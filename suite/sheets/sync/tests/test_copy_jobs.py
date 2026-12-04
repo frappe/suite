@@ -9,11 +9,11 @@ from frappe.utils import now_datetime
 
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import copies, copy_jobs, core, places, reads, rows, saves, upgrades
+from suite.sheets.sync import copies, copy_jobs, node, places, reads, rows, saves, upgrades
 from suite.sheets.sync.tables import ensure_tables
 from suite.sheets.sync.tests.support import add_sheet, delete_sheet
 
-HAS_CORE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
+HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
 USER = "Administrator"
 
 
@@ -37,7 +37,7 @@ class SheetCase(IntegrationTestCase):
         asked = patch.object(places, "request_calculation")
         self.asked = asked.start()
         self.addCleanup(asked.stop)
-        self.addCleanup(frappe.cache.delete_value, copy_jobs.FAILED_KEY.format(self.doc_id))
+        self.addCleanup(frappe.cache.delete_value, copy_jobs.TRIED_KEY.format(self.doc_id))
 
     @property
     def doc(self) -> frappe._dict:
@@ -77,7 +77,7 @@ class SheetCase(IntegrationTestCase):
 class TestCopyJobs(SheetCase):
     def setUp(self):
         super().setUp()
-        if not HAS_CORE:
+        if not HAS_NODE:
             self.skipTest("needs Node and the built Sheets converter")
 
     def test_a_tab_opens_the_newest_copy_and_the_changes_after_it(self):
@@ -104,7 +104,7 @@ class TestCopyJobs(SheetCase):
 
         with (
             self.subTest("the code can't run"),
-            patch.object(core, "ask", side_effect=core.CoreFailed("gone")),
+            patch.object(node, "ask", side_effect=node.NodeFailed("gone")),
         ):
             copy_jobs.make_copy(self.doc_id)
 
@@ -121,7 +121,7 @@ class TestCopyJobs(SheetCase):
 
     def test_a_copy_whose_rows_are_not_the_servers_is_refused(self):
         self.save(typed(A1="one"))
-        answer = core.ask
+        answer = node.ask
 
         def with_other_rows(header: dict, parts: list[bytes]) -> dict:
             found = answer(header, parts)
@@ -130,7 +130,7 @@ class TestCopyJobs(SheetCase):
             found["copy"]["files"][0] = copy_jobs.base64.b64encode(gzip.compress(orjson.dumps(file))).decode()
             return found
 
-        with patch.object(core, "ask", with_other_rows):
+        with patch.object(node, "ask", with_other_rows):
             copy_jobs.make_copy(self.doc_id)
 
         self.assertEqual(self.doc.copy_rev, 0)
@@ -163,31 +163,48 @@ class TestCopyJobs(SheetCase):
 
         self.assertEqual(self.texts(), {"0.1": ["old"], "0.2": ["after"]})
 
-    def test_after_a_deploy_with_another_apply_version_the_sheet_opens_from_a_copy_made_with_it(self):
+    def test_after_a_deploy_with_another_apply_version_old_tabs_cannot_save_and_the_sheet_opens(self):
         self.save(typed(A1="one"))
-        answer = core.ask
-
-        def newer(header: dict, parts: list[bytes]) -> dict:
-            found = answer(header, parts)
-            return {"copy": {**found["copy"], "apply": 2}}
-
-        with (
-            patch.object(upgrades, "APPLY_VERSION", 2),
-            patch.object(copy_jobs, "APPLY_VERSION", 2),
-            patch.object(core, "ask", newer),
-        ):
-            self.assertEqual(self.open(), {"state": "preparing", "apply": 2})
-            self.asked.assert_called_with(copy_jobs.MAKE_COPY, self.doc_id)
-            self.assertEqual(self.save(typed(A1="old tab"), apply=1), {"seq": 2, "refused": "version"})
+        before = self.open()
+        newer = upgrades.APPLY_VERSION + 1
+        with patch.object(upgrades, "APPLY_VERSION", newer), patch.object(copy_jobs, "APPLY_VERSION", newer):
+            opened = self.open()
+            self.assertEqual((opened["apply"], opened["epoch"]), (newer, before["epoch"] + 1))
+            self.assertEqual((opened["copy"], opened["changes"]), (before["copy"], before["changes"]))
+            refused = self.save(typed(A1="old tab"), apply=before["apply"])
+            self.assertEqual(refused["refused"], "version")
+            self.assertEqual(self.save(typed(A1="new tab"))["rev"], 2)
 
             copy_jobs.make_copy(self.doc_id)
-
-            opened = self.open()
-            self.assertEqual((opened["copy"], opened["apply"], opened["changes"]), (1, 2, []))
-            self.assertEqual(self.save(typed(A1="new tab"))["rev"], 2)
+            self.assertEqual(self.open()["copy"], 0, "the built code is of the old version")
 
 
 class TestCopySchedule(SheetCase):
+    def test_the_change_that_stops_the_calculation_is_found_by_halves(self):
+        for rev in range(1, 8):
+            self.save(typed(A1=str(rev)))
+
+        def ask(header: dict, _parts: list[bytes]) -> dict:
+            return {
+                "copy": {
+                    "apply": upgrades.APPLY_VERSION,
+                    **({"failed": None} if 5 in header["copy"]["revs"] else {"files": []}),
+                }
+            }
+
+        with patch.object(node, "ask", ask), patch.object(copy_jobs.upkeep, "void") as void:
+            copy_jobs.make_copy(self.doc_id)
+
+        void.assert_called_once_with(self.doc_id, 5, 0)
+
+    def test_a_job_that_was_killed_is_not_asked_for_again_at_once(self):
+        self.save(typed(A1="one"))
+        self.set_change(1, minutes=3)
+        with patch.object(node, "ask", side_effect=SystemExit), self.assertRaises(SystemExit):
+            copy_jobs.make_copy(self.doc_id)
+
+        self.assertFalse(self.is_asked())
+
     def set_change(self, rev: int, **age: int) -> None:
         created = now_datetime() - timedelta(**age)
         values = (created, self.doc_id, rev)
@@ -223,6 +240,20 @@ class TestCopySchedule(SheetCase):
 
         self.use_copy(2)
         self.assertFalse(self.is_asked(), "all in the copy")
+
+    def test_a_copy_that_a_kept_change_loads_is_kept(self):
+        for rev in (1, 2, 3):
+            self.save(typed(A1=str(rev)))
+            self.use_copy(rev)
+
+        self.save({"op": "load", "rev": 2})
+        for rev in (4, 5, 6):
+            self.save(typed(A1=str(rev)))
+            self.use_copy(rev)
+
+        copy_jobs.delete_old_copies(self.doc_id)
+
+        self.assertEqual(copies.copy_revs(self.doc_id), [6, 5, 2, 1])
 
     def test_old_changes_are_deleted_only_once_a_kept_copy_holds_them(self):
         for rev, days in ((1, 80), (2, 50), (3, 40), (4, 35), (5, 1), (6, 0)):

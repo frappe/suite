@@ -49,8 +49,7 @@ def empty_copy() -> list[bytes]:
 
 
 def store_copy(doc_id: str, rev: int, files: list[bytes]) -> None:
-    """Write a copy's files in the caller's transaction, each in a statement of its own, over any it had."""
-    delete_copies(doc_id, [rev])
+    """Write a copy's files in the caller's transaction, each in a statement of its own."""
     columns = ("doc_id", "rev", "chunk", "sha256", "gz")
     for number, packed in enumerate(files):
         sha256 = Unhex(hashlib.sha256(packed).hexdigest())

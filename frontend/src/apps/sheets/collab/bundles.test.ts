@@ -62,9 +62,9 @@ describe.skipIf(!fs.existsSync(CONVERTER))('converter bundle under --permission'
   it('makes the next saved copy of a sheet on the new sync', { timeout: 60_000 }, () => {
     const pack = (value: unknown) => gzipSync(JSON.stringify(value))
     const parts = [{ files: 1, ...emptyCopy }, { ops: [set({ A1: '5', B1: '=A1*2' })] }].map(pack)
-    const answer = run(CONVERTER, { copy: { files: 1, rev: 1, revs: [1], old: [] } }, ...parts)
-    const copy = fromPartial<{ apply: number; rev: number; files: string[] }>(answer.copy)
-    expect(copy).toMatchObject({ apply: APPLY_VERSION, rev: 1 })
+    const answer = run(CONVERTER, { copy: { rev: 1, revs: [1], onlyTry: false } }, ...parts)
+    const copy = fromPartial<{ apply: number; files: string[] }>(answer.copy)
+    expect(copy.apply).toBe(APPLY_VERSION)
     expect(JSON.parse(gunzipSync(Buffer.from(copy.files[0]!, 'base64')).toString())).toMatchObject({
       files: 1,
       chunks: { 'c0.1-0': { rows: [['0.1', ['5', '=A1*2']]] } },

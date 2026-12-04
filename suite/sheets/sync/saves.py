@@ -7,7 +7,6 @@ changes got the first time.
 
 import gzip
 import zlib
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
@@ -35,9 +34,6 @@ CHANGE_TEXT_MAX = 64 * 2**20
 PUSH_TEXT_MAX = CHANGE_TEXT_MAX + 2**20
 VALUES_MAX = 4_000_000
 MISSED_MAX = 1000
-
-
-type CopiedTabs = Callable[[int], Tabs | None]
 
 
 @dataclass(frozen=True)
@@ -152,14 +148,11 @@ def start_session(doc_id: str, sid: str, user: str) -> int:
     return browser
 
 
-def push_changes(doc_id: str, push: Push, user: str, copied_tabs: CopiedTabs | None = None) -> dict:
-    """Save what can land of a push and answer each change's rev, or why it was refused.
-
-    `copied_tabs` answers the tabs of the saved copy at a rev, instead of the sheet's stored ones.
-    """
+def push_changes(doc_id: str, push: Push, user: str) -> dict:
+    """Save what can land of a push and answer each change's rev, or why it was refused."""
     doc = rows.lock_doc(doc_id, push.session)
     try:
-        save = Save(doc, push, copied_tabs or partial(copies.copied_tabs, doc_id))
+        save = Save(doc, push)
         refused = refused_whole(doc, push, user)
         if refused:
             answers: list[dict] = [{"seq": sent.seq, "refused": refused} for sent in push.changes]
@@ -201,7 +194,6 @@ class Save:
 
     doc: frappe._dict
     push: Push
-    copied_tabs: CopiedTabs
     landed: list[StoredChange] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -250,7 +242,7 @@ class Save:
             trimmed_rev=int(self.doc.trimmed_rev),
             last_layout_rev=self.last_layout_rev,
             labels_since=self.labels_since,
-            copied_tabs=self.copied_tabs,
+            copied_tabs=partial(copies.copied_tabs, self.doc.id),
             work=self.work,
         )
         try:

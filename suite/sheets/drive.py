@@ -307,7 +307,7 @@ def access_changed(node: str) -> None:
 _LOGGED_SPEC = with_content(_ROW_SPEC)
 
 
-def create_document(node: str) -> str:
+def create_started(node: str) -> str:
     """Insert one empty sheet bound to `node`, on the new sync when the site puts new sheets there."""
     docname = _LOGGED_SPEC.create_empty(node)
     if new_sync_setting() == "new":
@@ -320,7 +320,7 @@ SPEC = dataclasses.replace(
     _LOGGED_SPEC,
     export=None,
     remap_media=None,
-    create_empty=create_document,
+    create_empty=create_started,
     access_changed=access_changed,
 )
 

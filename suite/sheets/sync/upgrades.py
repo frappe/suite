@@ -1,12 +1,11 @@
-"""Which version of the code that applies changes a sheet is on, and moving it to the one this site runs.
+"""The version of the code that applies changes, which a sheet's tabs must all share.
 
-The version covers IronCalc and all of the browser's own code that changes a sheet, as
-`frontend/src/apps/sheets/sync/version.ts` says: two tabs on different versions could apply one change differently.
+It covers IronCalc and all of the browser's own code that changes a sheet: two versions could apply one change
+differently. Raise it here and in `frontend/src/apps/sheets/sync/version.ts` together.
 """
 
 import frappe
 from frappe.query_builder import Table
-from pypika.terms import Case
 
 from suite.content.db import changed_rows
 from suite.sheets.sync import rows, saves
@@ -18,17 +17,15 @@ APPLY_VERSION = 1
 def upgraded(doc: frappe._dict) -> frappe._dict:
     """Answer the sheet's control row once the sheet is on this site's version.
 
-    Every tab opens the sheet again and no tab on another version can save. Unless the newest saved copy holds every
-    change, the sheet has none until the job has made one with the new code, so `copy_rev` is None.
+    The first one to open it after a deploy moves it there. Tabs on the old version can't save any more, and every tab
+    opens the sheet again: it applies the same changes to the same saved copy, now with the new code.
     """
     if doc.apply_version == APPLY_VERSION:
         return doc
 
     control = Table(DOC_TABLE)
-    copy_rev = Case().when(control.copy_rev == control.head_rev, control.copy_rev).else_(None)
     changed = changed_rows(
         frappe.qb.update(control)
-        .set(control.copy_rev, copy_rev)
         .set(control.epoch, control.epoch + 1)
         .set(control.apply_version, APPLY_VERSION)
         .where(control.id == doc.id)

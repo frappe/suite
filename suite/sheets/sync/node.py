@@ -14,33 +14,28 @@ HEAP_MB = 1024
 TIMEOUT_S = 240
 
 
-class CoreFailed(Exception):
+class NodeFailed(Exception):
     """The child is missing, crashed, ran out of time or memory, or found its own answer wrong."""
 
 
 def ask(header: dict, parts: list[bytes]) -> dict:
-    """Answer the child's reply to `header` on `parts`, or raise `CoreFailed`."""
+    """Answer the child's reply to `header` on `parts`, or raise `NodeFailed`."""
     node_path = checker.usable_node(convert.NODE_MIN)
     if not node_path or not CONVERTER_BUILD.is_file():
-        raise CoreFailed("it needs Node and the built Sheets converter")
+        raise NodeFailed("it needs Node and the built Sheets converter")
 
-    command = [
-        node_path,
-        "--permission",
-        f"--allow-fs-read={CONVERTER_BUILD.resolve()}",
-        f"--max-old-space-size={HEAP_MB}",
-        str(CONVERTER_BUILD.resolve()),
-    ]
+    bundle = CONVERTER_BUILD.resolve()
+    command = [node_path, "--permission", f"--allow-fs-read={bundle}", f"--max-old-space-size={HEAP_MB}"]
     frames = checker.framed([json.dumps(header).encode(), *parts])
     try:
         done = subprocess.run(
-            command, input=frames, capture_output=True, timeout=TIMEOUT_S, env={}, check=True
+            [*command, str(bundle)], input=frames, capture_output=True, timeout=TIMEOUT_S, env={}, check=True
         )
         return json.loads(done.stdout)
     except subprocess.CalledProcessError as error:
-        raise CoreFailed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
+        raise NodeFailed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
     except (OSError, subprocess.SubprocessError, ValueError) as error:
-        raise CoreFailed(type(error).__name__) from error
+        raise NodeFailed(type(error).__name__) from error
 
 
 def reason_in(stderr: bytes) -> str:

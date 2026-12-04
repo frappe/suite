@@ -9,11 +9,9 @@ import { SharedWorkbook } from './workbook'
 const FILE_CHARS = 2_000_000
 
 export interface CopyRequest {
-  files: number
   rev: number
   revs: number[]
-  old: [rev: number, files: number][]
-  evaluateEach?: true
+  onlyTry: boolean
 }
 
 interface CopyFile {
@@ -22,9 +20,7 @@ interface CopyFile {
   chunks: SavedCopy['chunks']
 }
 
-export type CopyAnswer =
-  | { apply: number; rev: number; files: string[] }
-  | { apply: number; failed: number | null; reason: string }
+type CopyAnswer = { apply: number } & ({ files: string[] } | { failed: number | null })
 
 const unpacked = (part: Uint8Array) => JSON.parse(gunzipSync(part).toString())
 
@@ -35,20 +31,25 @@ export function fromFiles(files: readonly CopyFile[]): SavedCopy {
 }
 
 export function toFiles({ head, chunks }: SavedCopy): CopyFile[] {
-  const first: CopyFile = { files: 1, head, chunks: {} }
-  const files = [first]
-  let chars = JSON.stringify(head).length
+  const groups: SavedCopy['chunks'][] = []
+  let chars = Infinity
   for (const [name, chunk] of Object.entries(chunks)) {
     const size = JSON.stringify(chunk).length
-    if (chars > 0 && chars + size > FILE_CHARS) {
-      files.push({ chunks: {} })
+    if (chars + size > FILE_CHARS) {
+      groups.push({})
       chars = 0
     }
-    files.at(-1)!.chunks[name] = chunk
+    groups.at(-1)![name] = chunk
     chars += size
   }
-  first.files = files.length
-  return files
+  if (groups.length <= 1) return [{ files: 1, head, chunks }]
+  const rest = groups.map((group) => ({ chunks: group }))
+  return [{ files: rest.length + 1, head, chunks: {} }, ...rest]
+}
+
+function takeCopy(parts: Uint8Array[]): SavedCopy {
+  const first: CopyFile = unpacked(parts.shift()!)
+  return fromFiles([first, ...parts.splice(0, (first.files ?? 1) - 1).map(unpacked)])
 }
 
 function shownIn(workbook: SharedWorkbook, { head, chunks }: SavedCopy): string {
@@ -82,36 +83,42 @@ function holdStill() {
 }
 
 export function nextCopy(
-  request: CopyRequest,
+  { rev, revs, onlyTry }: CopyRequest,
   parts: readonly Uint8Array[],
   isMemoryLow: () => boolean,
 ): CopyAnswer {
   holdStill()
   const left = [...parts]
-  const take = (count: number) => left.splice(0, count).map(unpacked)
-  const copy = fromFiles(take(request.files))
-  const changes: Change[] = take(request.revs.length)
-  const old = new Map(request.old.map(([rev, files]) => [rev, fromFiles(take(files))]))
-  const oldCopy = (rev: number) => {
-    const found = old.get(rev)
-    if (!found) throw new Error(`No saved copy at ${rev}`)
+  const copy = takeCopy(left)
+  const changes = left.splice(0, revs.length)
+  const old = new Map<number, SavedCopy>()
+  while (left.length) {
+    const oldCopy = takeCopy(left)
+    old.set(oldCopy.head.rev, oldCopy)
+  }
+  const oldCopy = (at: number) => {
+    const found = old.get(at)
+    if (!found) throw new Error(`No saved copy at ${at}`)
     return found
   }
-  const workbook = new SharedWorkbook(copy, oldCopy)
-  let failing: number | null = null
-  try {
-    for (const [at, change] of changes.entries()) {
-      failing = request.revs[at] ?? null
-      workbook.apply(change)
-      if (request.evaluateEach) workbook.evaluate()
+  const isBlamed = (work: () => void) => {
+    try {
+      work()
+      return false
+    } catch (error) {
+      if (isMemoryLow() || isTooLarge(error)) throw error
+      return true
     }
-    failing = null
-    workbook.evaluate()
-  } catch (error) {
-    if (isMemoryLow() || isTooLarge(error)) throw error
-    return { apply: APPLY_VERSION, failed: failing, reason: String(error).slice(0, 200) }
   }
-  const { rev } = request
+  const workbook = new SharedWorkbook(copy, oldCopy)
+  workbook.evaluate()
+  for (const [i, packed] of changes.entries()) {
+    const change: Change = unpacked(packed)
+    if (isBlamed(() => workbook.apply(change))) return { apply: APPLY_VERSION, failed: revs[i]! }
+  }
+  if (isBlamed(() => workbook.evaluate())) return { apply: APPLY_VERSION, failed: null }
+  if (onlyTry) return { apply: APPLY_VERSION, files: [] }
+
   const next = workbook.save(rev)
   const shown = shownIn(workbook, next)
   workbook.free()
@@ -122,8 +129,6 @@ export function nextCopy(
     JSON.stringify(again.save(rev)) === JSON.stringify(next) && shownIn(again, next) === shown
   if (!isSame) throw new Error('the saved copy does not open as the same sheet')
   again.free()
-  const files = toFiles(next).map((file) =>
-    gzipSync(JSON.stringify(file), { level: 6 }).toString('base64'),
-  )
-  return { apply: APPLY_VERSION, rev, files }
+  const files = toFiles(next).map((file) => gzipSync(JSON.stringify(file)).toString('base64'))
+  return { apply: APPLY_VERSION, files }
 }

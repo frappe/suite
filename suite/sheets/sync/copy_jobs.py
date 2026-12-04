@@ -6,11 +6,11 @@ again and found the same texts, formats, objects and shown values, and its rows,
 """
 
 import base64
+import contextlib
 import gzip
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
-from functools import partial
 
 import frappe
 import orjson
@@ -18,9 +18,9 @@ from frappe.query_builder import Order, Table
 from frappe.query_builder.functions import Length, Min
 from frappe.utils import now_datetime
 
-from suite.content import checker
+from suite.content import Refusal
 from suite.content.db import changed_rows
-from suite.sheets.sync import copies, core, places, rows, upkeep
+from suite.sheets.sync import copies, node, places, rows, upkeep
 from suite.sheets.sync.lists import Tabs
 from suite.sheets.sync.tables import CHANGE_TABLE, COPY_TABLE, DOC_TABLE
 from suite.sheets.sync.upgrades import APPLY_VERSION
@@ -30,11 +30,15 @@ DUE_CHANGES = 500
 QUIET = timedelta(minutes=2)
 LARGE_COPY_BYTES = 750_000
 JOB_BYTES = 32 * 2**20
-FAILED_KEY = "sheets_copy_failed:{}"
+TRIED_KEY = "sheets_copy_tried:{}"
 RETRY_S = 1800
 KEPT_COPIES = 2
 WEEK = timedelta(days=7)
 KEPT_CHANGES = timedelta(days=30)
+
+
+class CopyFailed(Exception):
+    """No copy can be made of what the child answered."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +49,6 @@ class Tail:
     """
 
     doc: frappe._dict
-    copy_rev: int
     rev: int
     changes: dict[int, bytes] = field(repr=False)
     loaded: list[int]
@@ -61,20 +64,17 @@ def request_due_copies() -> None:
         .on((change.doc_id == doc.id) & (change.rev == doc.head_rev))
         .select(doc.id, doc.head_rev, doc.last_layout_rev, doc.copy_rev, change.created)
         .where(doc.state == "live")
-        .where(doc.copy_rev.isnull() | (doc.copy_rev < doc.head_rev))
+        .where(doc.copy_rev < doc.head_rev)
         .run(as_dict=True)
     )
     for sheet in behind:
-        if is_due(sheet) and not frappe.cache.get_value(FAILED_KEY.format(sheet.id)):
+        if is_due(sheet) and not frappe.cache.get_value(TRIED_KEY.format(sheet.id)):
             places.request_calculation(MAKE_COPY, sheet.id)
 
 
 def is_due(sheet: frappe._dict) -> bool:
     """Whether a sheet with changes since its last copy needs a new one now."""
-    if sheet.copy_rev is None or sheet.head_rev - sheet.copy_rev >= DUE_CHANGES:
-        return True
-
-    if now_datetime() - sheet.created >= QUIET:
+    if sheet.head_rev - sheet.copy_rev >= DUE_CHANGES or now_datetime() - sheet.created >= QUIET:
         return True
 
     is_large = copies.size_of(sheet.id, sheet.copy_rev) > LARGE_COPY_BYTES
@@ -84,35 +84,38 @@ def is_due(sheet: frappe._dict) -> bool:
 def make_copy(doc_id: str) -> None:
     """Make the sheet's next saved copy, as a background calculation. Safe to repeat.
 
-    One that fails is logged, and isn't due again for a while: the sheet is saved and opened without it.
+    One that fails or is killed isn't due again for a while: the sheet is saved and opened without it.
     """
+    tried_key = TRIED_KEY.format(doc_id)
+    frappe.cache.set_value(tried_key, 1, expires_in_sec=RETRY_S)
     try:
         make_next(doc_id)
-    except core.CoreFailed as failed:
+    except (CopyFailed, node.NodeFailed) as failed:
         frappe.db.rollback()
-        frappe.cache.set_value(FAILED_KEY.format(doc_id), 1, expires_in_sec=RETRY_S)
         frappe.log_error(title="Sheets: no new saved copy", message=f"{doc_id}: {failed}")
+        return
+
+    frappe.cache.delete_value(tried_key)
 
 
 def make_next(doc_id: str) -> None:
     """Store the copy after the newest one, or take back the change that stops the code from making it."""
     tail = read_tail(doc_id)
     frappe.db.rollback()
-    if tail is None or tail.rev == tail.copy_rev:
+    if tail is None or tail.rev == tail.doc.copy_rev:
         return
 
-    answer = applied(tail)
-    if answer["apply"] != APPLY_VERSION:
-        raise core.CoreFailed("the built converter is of another version")
-
+    answer = applied(tail, tail.changes)
     if "failed" in answer:
-        take_back(tail, answer["failed"])
+        rev = failing_rev(tail, answer["failed"])
+        frappe.log_error(title="Sheets: took back a change", message=f"{doc_id} rev {rev}")
+        upkeep.void(doc_id, rev, int(tail.doc.copy_rev))
         places.request_calculation(MAKE_COPY, doc_id)
         return
 
     files = [base64.b64decode(file) for file in answer["files"]]
     if not has_same_lists(tail, files[0]):
-        raise core.CoreFailed("its rows, columns and tabs are not the server's")
+        raise CopyFailed("its rows, columns and tabs are not the server's")
 
     if install(tail, files):
         delete_old_copies(doc_id)
@@ -120,66 +123,69 @@ def make_next(doc_id: str) -> None:
             places.request_calculation(MAKE_COPY, doc_id)
 
 
-def take_back(tail: Tail, failed: int | None) -> None:
-    """Void the change that fails, once it has failed twice.
+def failing_rev(tail: Tail, failed: int | None) -> int:
+    """Answer the change to take back, once it has failed twice.
 
-    Without `failed` only the last calculation did, so this one calculates after every change to find which.
+    Without `failed` the changes could be applied and not calculated, so this finds the first that can't be, by halves.
     """
-    answer = applied(tail, evaluate_each=failed is None)
-    rev = answer.get("failed")
-    if rev is None:
-        raise core.CoreFailed("a change failed only once")
+    revs = list(tail.changes)
+    if failed is not None:
+        again = applied(tail, revs[: revs.index(failed) + 1], only_try=True)
+        if again.get("failed") != failed:
+            raise CopyFailed("a change failed only once")
 
-    reason = checker.plain_reason(answer["reason"])
-    frappe.log_error(title="Sheets: took back a change", message=f"{tail.doc.id} rev {rev}: {reason}")
-    upkeep.void(tail.doc.id, rev, tail.copy_rev, partial(copies.copied_tabs, tail.doc.id))
+        return failed
+
+    works, fails = 0, len(revs)
+    while fails - works > 1:
+        middle = (works + fails) // 2
+        if "failed" in applied(tail, revs[:middle], only_try=True):
+            fails = middle
+        else:
+            works = middle
+
+    return revs[works]
 
 
 def read_tail(doc_id: str) -> Tail | None:
-    """Read the sheet's newest copy and what came after it, as they are in one moment; None for a sheet that is gone."""
+    """Read the sheet's newest copy and what came after it; None for a sheet that is gone."""
     doc = rows.load_doc(doc_id)
     if doc is None:
         return None
 
-    [copy_rev, *_] = copies.copy_revs(doc_id)
     change = Table(CHANGE_TABLE)
-    after = (change.doc_id == doc_id) & (change.rev > copy_rev) & (change.rev <= doc.head_rev)
+    after = (change.doc_id == doc_id) & (change.rev > doc.copy_rev) & (change.rev <= doc.head_rev)
     sizes = frappe.qb.from_(change).select(change.rev, Length(change.gz)).where(after).orderby(change.rev)
-    through_rev, size = copy_rev, 0
+    through_rev, size = int(doc.copy_rev), 0
     for rev, row_size in sizes.run():
         size += row_size
-        if size > JOB_BYTES and through_rev > copy_rev:
+        if size > JOB_BYTES and through_rev > doc.copy_rev:
             break
 
         through_rev = int(rev)
 
-    marked = marked_changes(doc_id, copy_rev)
+    marked = dict(rows.marked_changes(doc_id, doc.copy_rev))
     voided = {one["voids"] for one in marked.values() if "voids" in one}
     stored = frappe.qb.from_(change).select(change.rev, change.gz)
     found = stored.where(after & (change.rev <= through_rev)).orderby(change.rev).run()
-    loaded = loaded_by(one for rev, one in marked.items() if rev <= through_rev and rev not in voided)
     return Tail(
         doc=doc,
-        copy_rev=copy_rev,
         rev=through_rev,
         changes={int(rev): bytes(packed) for rev, packed in found if rev not in voided},
-        loaded=sorted(loaded),
+        loaded=sorted(
+            loaded_by(one for rev, one in marked.items() if rev <= through_rev and rev not in voided)
+        ),
         tabs=rows.load_tabs(doc_id) if is_whole(doc, through_rev) else None,
     )
 
 
 def is_whole(doc: frappe._dict, rev: int) -> bool:
-    """Whether the sheet still ends at `rev`, so its lists are the ones of that rev."""
+    """Whether the sheet still ends at `rev`, so its lists are the ones of that rev.
+
+    It is read again: on SQLite each statement sees what was saved until then.
+    """
     current = rows.load_doc(doc.id)
     return current is not None and current.head_rev == rev
-
-
-def marked_changes(doc_id: str, after_rev: int) -> dict[int, dict]:
-    """Answer by rev every change after `after_rev` that can load a copy or void another change: those touch all tabs."""
-    change = Table(CHANGE_TABLE)
-    query = frappe.qb.from_(change).select(change.rev, change.gz).where(change.doc_id == doc_id)
-    found = query.where(change.rev > after_rev).where(change.labels.like("%null%")).run()
-    return {int(rev): orjson.loads(gzip.decompress(packed)) for rev, packed in found}
 
 
 def loaded_by(changes: Iterable[dict]) -> set[int]:
@@ -187,19 +193,21 @@ def loaded_by(changes: Iterable[dict]) -> set[int]:
     return {op["rev"] for change in changes for op in change["ops"] if op["op"] == "load"}
 
 
-def applied(tail: Tail, *, evaluate_each: bool = False) -> dict:
-    """Let the browser's code apply the tail to its copy, and answer the next copy or the change that failed."""
-    old_copies = {rev: copies.load_files(tail.doc.id, rev) for rev in [tail.copy_rev, *tail.loaded]}
-    request = {
-        "files": len(old_copies[tail.copy_rev]),
-        "rev": tail.rev,
-        "revs": list(tail.changes),
-        "old": [[rev, len(old_copies[rev])] for rev in tail.loaded],
-        **({"evaluateEach": True} if evaluate_each else {}),
-    }
-    parts = [*old_copies[tail.copy_rev], *tail.changes.values()]
-    parts += [file for rev in tail.loaded for file in old_copies[rev]]
-    return core.ask({"copy": request}, parts)["copy"]
+def applied(tail: Tail, revs: Iterable[int], *, only_try: bool = False) -> dict:
+    """Let the browser's code apply these changes to the copy: answers the next copy's files, or the change that failed."""
+    revs = list(revs)
+    request = {"rev": tail.rev, "revs": revs, "onlyTry": only_try}
+    used = [copies.load_files(tail.doc.id, rev) for rev in (tail.doc.copy_rev, *tail.loaded)]
+    if not all(used):
+        raise CopyFailed("a saved copy it needs is gone")
+
+    parts = [*used[0], *(tail.changes[rev] for rev in revs)]
+    parts += [file for files in used[1:] for file in files]
+    answer = node.ask({"copy": request}, parts)["copy"]
+    if answer["apply"] != APPLY_VERSION:
+        raise CopyFailed("the built converter is of another version")
+
+    return answer
 
 
 def has_same_lists(tail: Tail, first_file: bytes) -> bool:
@@ -231,7 +239,7 @@ def install(tail: Tail, files: list[bytes]) -> bool:
         .where(control.state == "live")
         .where(control.epoch == tail.doc.epoch)
         .where(control.apply_version == tail.doc.apply_version)
-        .where(control.copy_rev.isnull() | (control.copy_rev < tail.rev))
+        .where(control.copy_rev == tail.doc.copy_rev)
     )
     if not used:
         frappe.db.rollback()
@@ -242,12 +250,22 @@ def install(tail: Tail, files: list[bytes]) -> bool:
 
 
 def delete_old_copies(doc_id: str) -> None:
-    """Keep the two newest copies, one a week for `trim_old_changes`, and those that a change after them loads."""
+    """Keep the two newest copies, one a week for `trim_old_changes`, and those that a kept change loads.
+
+    The sheet is locked while they are deleted, so none is deleted that a change being saved loads.
+    """
     doc = rows.load_doc(doc_id)
-    copy, change = Table(COPY_TABLE), Table(CHANGE_TABLE)
-    if doc is None or doc.copy_rev is None:
+    if doc is None:
         return
 
+    loaded = loaded_by(change for _, change in rows.marked_changes(doc_id, doc.trimmed_rev))
+    try:
+        rows.lock_doc(doc_id)
+    except Refusal:
+        return
+
+    loaded |= loaded_by(change for _, change in rows.marked_changes(doc_id, doc.head_rev))
+    copy, change = Table(COPY_TABLE), Table(CHANGE_TABLE)
     found = (
         frappe.qb.from_(copy)
         .left_join(change)
@@ -258,7 +276,7 @@ def delete_old_copies(doc_id: str) -> None:
         .orderby(copy.rev)
         .run()
     )
-    kept = {rev for rev, _ in found[-KEPT_COPIES:]} | loaded_by(marked_changes(doc_id, doc.copy_rev).values())
+    kept = {rev for rev, _ in found[-KEPT_COPIES:]} | loaded
     last_kept = None
     for rev, created in found:
         if created is not None and (last_kept is None or created - last_kept >= WEEK):
@@ -266,6 +284,7 @@ def delete_old_copies(doc_id: str) -> None:
             kept.add(rev)
 
     copies.delete_copies(doc_id, [rev for rev, _ in found if rev not in kept])
+    frappe.db.commit()
 
 
 def trim_old_changes() -> None:
@@ -279,4 +298,5 @@ def trim_old_changes() -> None:
         found = old_enough.orderby(change.rev, order=Order.desc).limit(1).run()
         tabs = copies.copied_tabs(doc_id, int(found[0][0])) if found else None
         if tabs is not None and rows.load_doc(doc_id):
-            upkeep.trim(doc_id, int(found[0][0]), tabs)
+            with contextlib.suppress(Refusal):
+                upkeep.trim(doc_id, int(found[0][0]), tabs)

@@ -12,6 +12,7 @@ from suite.sheets.sync import copies, rows
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.lists import Tab, Tabs
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
+from suite.sheets.sync.upgrades import APPLY_VERSION
 
 MAIN = {"id": "0.1", "name": "Sheet1", "alive": 1, "rows": [[0, 1, 500_000, 1]], "cols": [[0, 1, 8192, 1]]}
 
@@ -33,7 +34,7 @@ def add_sheet(node: str, tabs: list[dict] | None = None, lineage: str = "") -> s
         "lineage": lineage,
         "head_chain": Unhex(chain_seed(lineage).hex()),
         "epoch": 1,
-        "apply_version": 1,
+        "apply_version": APPLY_VERSION,
         "copy_rev": 0,
         "state": "live",
         "created": now_datetime(),

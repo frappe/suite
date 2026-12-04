@@ -6,7 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.sheets.sync import ids, rows, saves, upkeep
+from suite.sheets.sync import copies, ids, rows, saves, upkeep
 from suite.sheets.sync.tables import ensure_tables
 from suite.sheets.sync.tests.support import add_sheet, delete_sheet, tabs_from
 
@@ -32,13 +32,13 @@ class Replay:
 
         if event["do"] == "push":
             push = saves.read_push(json.dumps(event["push"]).encode())
-            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""), self.copies.get)
+            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""))
 
         if event["do"] == "copy":
             self.copies[event["rev"]] = tabs_from(event["tabs"])
         elif event["do"] == "void":
             copy_rev = max(rev for rev in self.copies if rev < event["rev"])
-            return upkeep.void(self.doc_id, event["rev"], copy_rev, self.copies.get)
+            return upkeep.void(self.doc_id, event["rev"], copy_rev)
         else:
             upkeep.trim(self.doc_id, event["rev"], self.copies[event["rev"]])
 
@@ -81,6 +81,9 @@ class TestRecordedRuns(IntegrationTestCase):
                 patch("frappe.publish_realtime"),
             ):
                 replay = Replay(run)
+                copied = patch.object(copies, "copied_tabs", lambda _doc_id, rev: replay.copies.get(rev))
+                copied.start()
+                self.addCleanup(copied.stop)
                 self.addCleanup(delete_sheet, replay.doc_id)
                 for event in run["events"]:
                     answer = replay.play(event)
