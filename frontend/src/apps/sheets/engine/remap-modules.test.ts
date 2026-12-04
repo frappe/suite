@@ -37,6 +37,18 @@ describe('formats on inserted rows and columns', () => {
     expect(f.get('A5')).toEqual({ color: 'red' })
   })
 
+  it('copies the number formats typed beside them', () => {
+    const f = createFormatsEngine()
+    f.set('A2', { bold: true })
+    f.copyRow(1, 2, 2, 'Sheet1', { 0: 'currency:USD:0', 2: 'date:ymd' })
+    for (const r of [3, 4]) {
+      expect(f.get(`A${r}`)).toEqual({ bold: true, numberFormat: 'currency:USD:0' })
+      expect(f.get(`C${r}`)).toEqual({ numberFormat: 'date:ymd' })
+    }
+    f.copyCol(0, 4, 1, 'Sheet1', { 8: 'percentage:0' })
+    expect(f.get('E9')).toEqual({ numberFormat: 'percentage:0' })
+  })
+
   it('copies the look of the column beside them', () => {
     const f = createFormatsEngine()
     f.setCol(1, { italic: true })

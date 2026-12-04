@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 
+import { formatPainterOps } from '../../engine/format-painter.js'
 import { formatScope } from '../../engine/format-scope.js'
 
 export function useToolbar({
@@ -13,6 +14,7 @@ export function useToolbar({
   markDirty,
   readEngineFormats,
   clearEngineFormats,
+  usedExtent,
 }) {
   const activeFormat = ref({})
 
@@ -89,13 +91,34 @@ export function useToolbar({
     _formatOp('setColor', [key, value], _patchOps({ [key]: value }))
   }
 
-  async function clearFormatting() {
+  async function _clearTypedFormats() {
     const sn = currentSheet.value
-    const sel = getGrid()?.getSelection()
+    const all = getGrid()?.getSelection()
+    const used = usedExtent?.()
+    const sel =
+      all && used
+        ? { ...all, r1: Math.min(all.r1, used.maxRow), c1: Math.min(all.c1, used.maxCol) }
+        : all
     const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
     const engineFmts = small && readEngineFormats ? await readEngineFormats(sel, sn) : {}
     const engineIds = Object.keys(engineFmts)
     if (engineIds.length) await clearEngineFormats?.(engineIds, sn)
+  }
+
+  async function setNumberFormat(numberFormat) {
+    const ids = selectionIds()
+    if (!numberFormat) await _clearTypedFormats()
+    const apply = (_, sn) => formats.applyToRange(ids, { numberFormat }, sn)
+    _formatOp('setNumberFormat', [numberFormat], { cols: apply, rows: apply, cells: apply })
+  }
+
+  async function paintFormat(source) {
+    if (!source.numberFormat) await _clearTypedFormats()
+    _formatOp('paintFormat', [source], formatPainterOps(formats, source))
+  }
+
+  async function clearFormatting() {
+    await _clearTypedFormats()
     _formatOp('clearFormatting', [], {
       cols: (cols, sn) => formats.clearColumns(cols, sn),
       rows: (rows, sn) => formats.clearRows(rows, sn),
@@ -128,6 +151,8 @@ export function useToolbar({
     setValign,
     setColor,
     clearFormatting,
+    setNumberFormat,
+    paintFormat,
     getLastAction,
     recordAction,
   }

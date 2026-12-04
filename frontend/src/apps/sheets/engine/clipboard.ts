@@ -6,6 +6,7 @@ import { adjustFormula } from './formula-adjust.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
+import { withTypedFormat } from './typed-formats.js'
 import type { CellPort, CellPos, Rect, SheetFormulas } from './types.js'
 import type { ValidationEngine, ValidationRule } from './validation.js'
 import { numFmtFromEngine } from './xlsx-io.js'
@@ -220,6 +221,7 @@ export function createClipboard({
     historyPush?: HistoryPush,
     kind: PasteKind = 'all',
     destSel: Rect | null = null,
+    shownThere: Record<string, string> = {},
   ) {
     if (!_mode) return
     const sh = getCurrentSheet()
@@ -267,6 +269,7 @@ export function createClipboard({
           }
         }
       }
+      if (kind !== 'all') _keepTypedFormats(writes, shownThere)
       cells.write(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
@@ -317,6 +320,11 @@ export function createClipboard({
     return undefined
   }
 
+  function _keepTypedFormats(writes: Record<string, string>, shownThere: Record<string, string>) {
+    for (const [id, value] of Object.entries(writes))
+      writes[id] = withTypedFormat(value, shownThere[id] ?? '')
+  }
+
   function parseHTMLTable(html: string | null | undefined) {
     return _parseHTMLGrid(html)?.grid ?? null
   }
@@ -354,10 +362,11 @@ export function createClipboard({
     anchorId: string,
     historyPush?: HistoryPush,
     destSel: Rect | null = null,
+    shownThere: Record<string, string> = {},
   ) {
     const parsed = _parseHTMLGrid(html)
     if (!parsed) return false
-    return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, parsed.links)
+    return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, shownThere, parsed.links)
   }
 
   function pasteFromText(
@@ -365,9 +374,10 @@ export function createClipboard({
     anchorId: string,
     historyPush?: HistoryPush,
     destSel: Rect | null = null,
+    shownThere: Record<string, string> = {},
   ) {
     if (!text?.trim()) return
-    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel)
+    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel, shownThere)
   }
 
   function _textToGrid(text: string) {
@@ -421,6 +431,7 @@ export function createClipboard({
     anchorId: string,
     historyPush: HistoryPush,
     destSel: Rect | null = null,
+    shownThere: Record<string, string> = {},
     links: Record<string, string> | null = null,
   ) {
     const anch = parseCellId(anchorId)
@@ -463,6 +474,7 @@ export function createClipboard({
     ) {
       return { blocked: true }
     }
+    _keepTypedFormats(writes, shownThere)
     cells.write(sn, writes)
     if (formats)
       for (const [id, url] of Object.entries(linkAt)) formats.set(id, { hyperlink: url }, sn)

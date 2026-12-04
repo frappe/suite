@@ -4,6 +4,7 @@ import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
+import { withTypedFormat } from '../../engine/typed-formats.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 
 export function useWorkbook({
@@ -97,6 +98,16 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }))
   }
 
+  function typeInputs(sn, map) {
+    const writes = {}
+    for (const [id, value] of Object.entries(map)) {
+      const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
+      if (value === before && !value.startsWith('=')) continue
+      writes[id] = before.startsWith("'") ? value : withTypedFormat(value, displayValue(id, sn))
+    }
+    writeInputs(sn, writes)
+  }
+
   let namesInEngine = new Map()
   function syncDefinedNames() {
     if (!engine) return
@@ -168,16 +179,23 @@ export function useWorkbook({
   }
 
   async function readInputs(rect, sn = currentSheet.value) {
+    return byId(rect, rect ? (await readRect(sn, rect)).inputs : [])
+  }
+
+  async function readShown(rect, sn = currentSheet.value) {
+    return byId(rect, rect ? (await readRect(sn, rect)).displays : [])
+  }
+
+  function byId(rect, rows) {
     const out = {}
     if (!rect) return out
-    const { inputs } = await readRect(sn, rect)
     for (let r = rect.r0; r <= rect.r1; r++)
       for (let c = rect.c0; c <= rect.c1; c++)
-        out[cellId(r, c)] = inputs[r - rect.r0]?.[c - rect.c0] ?? ''
+        out[cellId(r, c)] = rows[r - rect.r0]?.[c - rect.c0] ?? ''
     return out
   }
 
-  async function readIds(ids, sn = currentSheet.value) {
+  async function readIds(ids, sn = currentSheet.value, what = 'input') {
     const out = {}
     const cells = []
     for (const id of ids) {
@@ -185,8 +203,8 @@ export function useWorkbook({
       if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
     }
     if (!engine || !cells.length) return out
-    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input'] })
-    for (const c of res.cells) out[cellId(c.row - 1, c.col - 1)] = c.input ?? ''
+    const res = await engine.client.readCells({ sheet: sn, cells, what: [what] })
+    for (const c of res.cells) out[cellId(c.row - 1, c.col - 1)] = c[what] ?? ''
     return out
   }
 
@@ -337,12 +355,14 @@ export function useWorkbook({
     dispatch,
     setRoute,
     writeInputs,
+    typeInputs,
     syncDefinedNames,
     resyncDefinedNames,
     inputAt,
     paintedInput,
     readRect,
     readInputs,
+    readShown,
     readIds,
     readInput,
     displayValue,

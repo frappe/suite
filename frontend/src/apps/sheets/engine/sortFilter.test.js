@@ -317,7 +317,7 @@ describe('numbers IronCalc formatted', () => {
     const sf = createSortFilter(cells)
     sf.setRange({ r0: 0, c0: 0, r1: 3, c1: 0 }, 'Sheet1')
     await sf.sort(0, 'desc', 'Sheet1')
-    expect(cells.writes[0][1]).toEqual({ A2: '1000', A3: '12', A4: '3' })
+    expect(cells.writes[0][1]).toEqual({ A2: '1,000', A3: '12', A4: '3' })
   })
 
   it('sorts 50% as a half', async () => {
@@ -325,7 +325,7 @@ describe('numbers IronCalc formatted', () => {
     const sf = createSortFilter(cells)
     sf.setRange({ r0: 0, c0: 1, r1: 3, c1: 1 }, 'Sheet1')
     await sf.sort(1, 'asc', 'Sheet1')
-    expect(cells.writes[0][1]).toEqual({ B2: '0.05', B3: '0.5', B4: '0.6' })
+    expect(cells.writes[0][1]).toEqual({ B2: '$0.05', B3: '50%', B4: '0.6' })
   })
 
   it('filters and lists by the number shown', async () => {

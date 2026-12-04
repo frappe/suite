@@ -285,23 +285,41 @@ export function createFormatsEngine() {
     s.rows = remapIndexKeys(s.rows, mapRow)
   }
 
-  function copyRow(from: number, to: number, count: number, sheet = 'Sheet1') {
+  function copyRow(
+    from: number,
+    to: number,
+    count: number,
+    sheet = 'Sheet1',
+    typed: Record<number, string> = {},
+  ) {
     const s = ensure(sheet)
     const cells = _entries(s.cells, (p) => p.row === from)
-    const perCell = cells.length * count <= MAX_COPIED_CELLS
+    const numberFormats = Object.entries(typed)
+    const perCell = (cells.length + numberFormats.length) * count <= MAX_COPIED_CELLS
     for (let r = to; r < to + count; r++) {
       replaceRow(r, _look(_row(from, sheet)), sheet)
-      if (perCell) for (const { p, fmt } of cells) _setLook(s, cellId(r, p.col), fmt)
+      if (!perCell) continue
+      for (const { p, fmt } of cells) _setLook(s, cellId(r, p.col), fmt)
+      for (const [c, numberFormat] of numberFormats) set(cellId(r, +c), { numberFormat }, sheet)
     }
   }
 
-  function copyCol(from: number, to: number, count: number, sheet = 'Sheet1') {
+  function copyCol(
+    from: number,
+    to: number,
+    count: number,
+    sheet = 'Sheet1',
+    typed: Record<number, string> = {},
+  ) {
     const s = ensure(sheet)
     const cells = _entries(s.cells, (p) => p.col === from)
-    const perCell = cells.length * count <= MAX_COPIED_CELLS
+    const numberFormats = Object.entries(typed)
+    const perCell = (cells.length + numberFormats.length) * count <= MAX_COPIED_CELLS
     for (let c = to; c < to + count; c++) {
       replaceCol(c, _look(_col(from, sheet)), sheet)
-      if (perCell) for (const { p, fmt } of cells) _setLook(s, cellId(p.row, c), fmt)
+      if (!perCell) continue
+      for (const { p, fmt } of cells) _setLook(s, cellId(p.row, c), fmt)
+      for (const [r, numberFormat] of numberFormats) set(cellId(+r, c), { numberFormat }, sheet)
     }
   }
 

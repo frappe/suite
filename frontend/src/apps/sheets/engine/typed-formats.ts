@@ -15,7 +15,24 @@ export interface TypedFormatDeps {
   readInputs: (sheet: string, rect: Rect) => Promise<string[][]>
 }
 
-export function resetFormatCommands(ids: string[], sheet: string, command: Command): unknown[] {
+const NUMBER = /^(-?)(\d+\.?\d*|\.\d+)$/
+const SHOWN = /^-?([$€£₹]?)[\d,]+(?:\.(\d+))?([%€]?)$/
+
+export function withTypedFormat(input: string, shown: string): string {
+  const [, sign = '', digits] = NUMBER.exec(input) ?? []
+  if (digits === undefined) return input
+  if (/E[+-]\d+$/.test(shown)) return Number(input).toExponential()
+  const [, symbol, decimals = '', unit = ''] = SHOWN.exec(shown) ?? []
+  if (symbol === undefined || !(symbol || unit || shown.includes(','))) return input
+  const amount = unit === '%' ? String(Number((Number(digits) * 100).toPrecision(15))) : digits
+  if (amount.includes('e')) return input
+  const [whole = '', fraction = ''] = amount.split('.')
+  const grouped = (whole || '0').replace(/\B(?=(\d{3})+$)/g, ',')
+  const padded = fraction.padEnd(decimals.length, '0')
+  return `${sign}${symbol}${grouped}${padded && `.${padded}`}${unit}`
+}
+
+function resetFormatCommands(ids: string[], sheet: string, command: Command): unknown[] {
   const out = []
   for (const id of ids) {
     const p = parseCellId(id)

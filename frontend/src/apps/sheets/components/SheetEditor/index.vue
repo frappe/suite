@@ -757,7 +757,6 @@ import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { fontSizeOps } from '../../engine/font-size.js'
-import { formatPainterOps } from '../../engine/format-painter.js'
 import { formatScope } from '../../engine/format-scope.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
@@ -771,7 +770,7 @@ import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats, resetFormatCommands } from '../../engine/typed-formats.js'
+import { clearTypedFormats, withTypedFormat } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
@@ -876,12 +875,14 @@ const {
   dispatch: _dispatch,
   setRoute: _setRoute,
   writeInputs: _writeInputs,
+  typeInputs: _typeInputs,
   syncDefinedNames: _syncDefinedNames,
   resyncDefinedNames: _resyncDefinedNames,
   inputAt: _inputAt,
   paintedInput: _paintedInput,
   readRect: _readRect,
   readInputs: _readInputs,
+  readShown: _readShown,
   readIds: _readIds,
   readInput: _readInput,
   readFormulas: _readFormulas,
@@ -1386,19 +1387,31 @@ function _refitRowsFor(sn, writes) {
 }
 
 async function _readEngineFormats(rect, sn) {
-  const { numFmts } = await _readRect(sn, rect, { numFmts: true })
+  const { inputs, numFmts } = await _readRect(sn, rect, { numFmts: true })
   const out = {}
   numFmts.forEach((row, i) =>
     row.forEach((fmt, j) => {
-      if (fmt && !/^general$/i.test(fmt)) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
+      if (fmt && !/^general$/i.test(fmt) && inputs[i]?.[j])
+        out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
     }),
   )
   return out
 }
 
-function _resetEngineFormats(ids, sn) {
-  const commands = resetFormatCommands(ids, sn, _command)
-  if (commands.length) _dispatch(_command('batch', { commands }))
+async function _typedFormats(axis, line, sn) {
+  const used = _usedExtent()
+  if (!used || line < 0 || (axis === 'row' ? used.maxCol : used.maxRow) >= 10000) return {}
+  const rect =
+    axis === 'row'
+      ? { r0: line, c0: 0, r1: line, c1: used.maxCol }
+      : { r0: 0, c0: line, r1: used.maxRow, c1: line }
+  const out = {}
+  for (const [id, code] of Object.entries(await _readEngineFormats(rect, sn))) {
+    const numberFormat = numFmtFromEngine(code, { dates: true })
+    if (numberFormat && !formats.get(id, sn).numberFormat)
+      out[parseCellId(id)[axis === 'row' ? 'col' : 'row']] = numberFormat
+  }
+  return out
 }
 
 function _clearEngineFormats(ids, sn) {
@@ -1547,6 +1560,8 @@ const {
   setValign,
   setColor,
   clearFormatting,
+  setNumberFormat,
+  paintFormat,
   getLastAction,
   recordAction,
 } = useToolbar({
@@ -1562,6 +1577,7 @@ const {
   },
   readEngineFormats: _readEngineFormats,
   clearEngineFormats: _clearEngineFormats,
+  usedExtent: _usedExtent,
 })
 
 function _selectionScope() {
@@ -2208,8 +2224,6 @@ const {
   },
   formats,
   captureFormatsRange: _captureFormatsRange,
-  readEngineFormats: _readEngineFormats,
-  resetEngineFormats: _resetEngineFormats,
 })
 
 const peersBySubSheet = computed(() => {
@@ -2360,7 +2374,7 @@ function _setupGridInstance() {
           }
         }
         const before = _inputAt(id, writeSheet) ?? ''
-        _writeInputs(writeSheet, { [id]: value })
+        _typeInputs(writeSheet, { [id]: value })
         if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
         if (writeSheet !== currentSheet.value) {
           switchSheet(writeSheet, {
@@ -2898,7 +2912,7 @@ function _commitFormulaBar() {
       preserveEdit: true,
     })
   }
-  _writeInputs(targetSheet, { [targetId]: value })
+  _typeInputs(targetSheet, { [targetId]: value })
   editingHomeSheet.value = null
   editingHomeCell.value = null
   _typedCell = null
@@ -3060,6 +3074,7 @@ const {
   flashProtected: _flashProtected,
   showInput: _showInputInFormulaBar,
   readInputs: _readInputs,
+  readShown: _readShown,
   pasteAffectedRects: _pasteAffectedRects,
   cutSourceElsewhere: _cutSourceElsewhere,
   captureFormatsRange: _captureFormatsRange,
@@ -3132,48 +3147,20 @@ function _startPainting(e) {
     once: true,
   })
 }
-function _applyPaintedFormat() {
-  if (!isPaintingFormat.value || !_copiedFormat) return
-  _recordScopedFormatOp(formatPainterOps(formats, _copiedFormat))
-  const { r0, r1 } = grid.getSelection()
-  if (_copiedFormat.textWrap) grid.refitRows(r0, r1)
-  grid.render()
-  syncFlags()
-  isDirty.value = true
+async function _applyPaintedFormat() {
+  const source = _copiedFormat
+  if (!isPaintingFormat.value || !source) return
   isPaintingFormat.value = false
   _copiedFormat = null
-  refreshActiveFormat()
+  const { r0, r1 } = grid.getSelection()
+  await paintFormat(source)
+  if (source.textWrap) grid.refitRows(r0, r1)
+  grid.render()
   _syncNumberFormat(grid.getActiveCell())
 }
 async function onNumberFormatChange(value) {
-  const sn = currentSheet.value
-  const ids = selectionIds()
-  let engineIds = []
-  if (!value) {
-    const sel = grid?.getSelection()
-    const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
-    const engineFmts = small ? await _readEngineFormats(sel, sn) : {}
-    engineIds = Object.keys(engineFmts)
-    for (const id of engineIds) {
-      const ours = numFmtFromEngine(engineFmts[id], { dates: true })
-      if (ours && !formats.get(id, sn).numberFormat)
-        formats.applyToRange([id], { numberFormat: ours }, sn)
-    }
-  }
-  _recordFormatOp(ids, sn, () =>
-    formats.applyToRange(
-      ids,
-      {
-        numberFormat: value,
-      },
-      sn,
-    ),
-  )
-  if (engineIds.length) _resetEngineFormats(engineIds, sn)
-  grid?.render?.()
+  await setNumberFormat(value)
   _syncNumberFormat(activeCell.value)
-  syncFlags()
-  isDirty.value = true
 }
 
 function openCommentPanel() {
@@ -3417,7 +3404,7 @@ async function pickDropdownOption(opt) {
   if (_cellBlocked(id, sn)) return
   const before = { [id]: await _readInput(id, sn) }
   const after = { [id]: String(opt) }
-  _writeInputs(sn, after)
+  _typeInputs(sn, after)
   _pushEditOp(sn, before, after, 'Edit cell')
   recomputePivotsForSheet(sn)
 }
@@ -3447,8 +3434,10 @@ async function _findCells(query, sheet) {
   const { cells } = await _client().findCells({ sheet, query })
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
-function _replaceCells(before, after, sn) {
+async function _replaceCells(before, after, sn) {
   if (sn !== currentSheet.value) return
+  const shown = await _readIds(Object.keys(after), sn, 'display')
+  for (const id of Object.keys(after)) after[id] = withTypedFormat(after[id], shown[id] ?? '')
   _writeInputs(sn, after)
   _pushEditOp(sn, before, after, 'Replace')
 }
@@ -3605,15 +3594,18 @@ function _targetCols() {
   return selectedLines('col', grid?.getSelection(), contextMenu.targetCol)
 }
 
-function doInsertRow(below = false, count = _targetRows().count) {
+async function doInsertRow(below = false, count = _targetRows().count) {
   contextMenu.open = false
   const rows = _targetRows()
   const at = below ? rows.start + rows.count : rows.start
+  const sheet = currentSheet.value
+  const typed = await _typedFormats('row', below ? at - 1 : at, sheet)
+  if (sheet !== currentSheet.value) return
   _structural(
     'row',
     insertMap(at, count),
     { type: 'insertRows', payload: { row: at + 1, count } },
-    (sn) => formats.copyRow(below ? at - 1 : at + count, at, count, sn),
+    (sn) => formats.copyRow(below ? at - 1 : at + count, at, count, sn, typed),
   )
 }
 
@@ -3823,15 +3815,18 @@ function doDeleteRow() {
   })
 }
 
-function doInsertCol(right = false, count = _targetCols().count) {
+async function doInsertCol(right = false, count = _targetCols().count) {
   contextMenu.open = false
   const cols = _targetCols()
   const at = right ? cols.start + cols.count : cols.start
+  const sheet = currentSheet.value
+  const typed = await _typedFormats('col', right ? at - 1 : at, sheet)
+  if (sheet !== currentSheet.value) return
   _structural(
     'col',
     insertMap(at, count),
     { type: 'insertColumns', payload: { col: at + 1, count } },
-    (sn) => formats.copyCol(right ? at - 1 : at + count, at, count, sn),
+    (sn) => formats.copyCol(right ? at - 1 : at + count, at, count, sn, typed),
   )
 }
 function doDeleteCol() {

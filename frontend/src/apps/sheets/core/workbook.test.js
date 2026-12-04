@@ -125,14 +125,6 @@ describe('workbook — a percent times plain numbers stays a percent', () => {
     expect(shown('=A1*2', '0.5')).toBe('1')
   })
 
-  it('keeps a format the cell already has', () => {
-    const wb = createWorkbook()
-    setInput(wb, 'Sheet1', 1, 1, '50%')
-    setInput(wb, 'Sheet1', 2, 1, '$5')
-    setInput(wb, 'Sheet1', 2, 1, '=A1*2')
-    expect(wb.getDisplayValue('Sheet1', 2, 1)).toBe('$1')
-  })
-
   it('reads a percent cell on another sheet', () => {
     const wb = createWorkbook()
     wb.apply(cmd(CommandTypes.addSheet, { name: 'Rates' }))
@@ -199,7 +191,7 @@ describe('workbook — ₹ and £ amounts are numbers', () => {
   })
 })
 
-describe('workbook — the plain value typed over a typed format drops it', () => {
+describe('workbook — a cell shows what its input alone would show', () => {
   it('shows a typed percent, amount or date plain', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 1, '15%')
@@ -213,11 +205,16 @@ describe('workbook — the plain value typed over a typed format drops it', () =
     expect(wb.getDisplayValue('Sheet1', 3, 1)).toBe('45306')
   })
 
-  it('keeps the format for a different number', () => {
+  it('whatever format the cell had before', () => {
     const wb = createWorkbook()
-    setInput(wb, 'Sheet1', 1, 1, '15%')
-    setInput(wb, 'Sheet1', 1, 1, '7')
-    expect(wb.getDisplayValue('Sheet1', 1, 1)).toBe('700%')
+    const shown = (...typed) => {
+      for (const input of typed) setInput(wb, 'Sheet1', 5, 1, input)
+      return wb.getDisplayValue('Sheet1', 5, 1)
+    }
+    setInput(wb, 'Sheet1', 1, 1, '50%')
+    expect(shown('15%', '7')).toBe('7')
+    expect(shown('2026-01-15', '0.15')).toBe('0.15')
+    expect(shown('$5', '=A1*2')).toBe('100%')
   })
 })
 
