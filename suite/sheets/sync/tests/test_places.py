@@ -1,0 +1,224 @@
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from threading import Barrier, Event, Thread
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils.background_jobs import get_redis_conn
+from rq.timeouts import JobTimeoutException, UnixSignalDeathPenalty
+
+from suite.sheets.sync import places
+
+HERE = "suite.sheets.sync.tests.test_places"
+GAVE_UP = "Sheets calculation: gave up"
+ran: list[str] = []
+while_running: dict[str, Callable[[], object]] = {}
+
+
+def calculate(sheet: str) -> None:
+    ran.append(sheet)
+    while_running.get(sheet, lambda: None)()
+
+
+def calculate_values(sheet: str) -> None:
+    ran.append(f"{sheet} values")
+
+
+def die(sheet: str) -> None:
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
+def clear() -> None:
+    ran.clear()
+    while_running.clear()
+    redis = get_redis_conn()
+    for key in redis.scan_iter(f"{places.KEY_PREFIX}*"):
+        redis.delete(key)
+
+
+class TestPlaces(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        clear()
+        self.addCleanup(clear)
+        queued = patch.object(frappe, "enqueue")
+        self.enqueue = queued.start()
+        self.addCleanup(queued.stop)
+
+    def ask(self, *sheets: str, method: str = "calculate") -> None:
+        for sheet in sheets:
+            places.run_in_place(f"{HERE}.{method}", sheet)
+
+    def allow(self, count: int) -> None:
+        allowed = patch.object(places, "PLACES", count)
+        allowed.start()
+        self.addCleanup(allowed.stop)
+
+    def start_worker(self, before: Callable[[], object] = lambda: None) -> Thread:
+        site = frappe.local.site
+
+        def work() -> None:
+            frappe.init(site)
+            frappe.connect()
+            before()
+            places.run_oldest()
+            frappe.destroy()
+
+        worker = Thread(target=work)
+        worker.start()
+        self.addCleanup(worker.join)
+        return worker
+
+    def hold(self, sheet: str) -> tuple[Event, Thread]:
+        """Calculate `sheet` in another worker until the event is set."""
+        started, done = Event(), Event()
+        while_running[sheet] = lambda: (started.set(), done.wait(10))
+        self.ask(sheet)
+        worker = self.start_worker()
+        self.addCleanup(done.set)
+        self.assertTrue(started.wait(10))
+        return done, worker
+
+    def given_up(self, sheet: str) -> list[str]:
+        about_sheet = {"method": GAVE_UP, "error": ["like", f"%for sheet {sheet}:%"]}
+        return frappe.get_all("Error Log", about_sheet, pluck="error")
+
+    def test_only_one_of_two_racing_workers_gets_the_last_place(self):
+        self.allow(1)
+        for _ in range(20):
+            clear()
+            done = Event()
+            while_running.update({"a": lambda done=done: done.wait(10), "b": lambda done=done: done.wait(10)})
+            self.ask("a", "b")
+            at_once = Barrier(2)
+            workers = [self.start_worker(at_once.wait) for _ in range(2)]
+
+            while all(worker.is_alive() for worker in workers):
+                time.sleep(0.005)
+            self.assertEqual(len(ran), 1)
+
+            done.set()
+            for worker in workers:
+                worker.join()
+            places.run_oldest()
+            self.assertEqual(sorted(ran), ["a", "b"])
+
+    def test_a_finished_calculation_starts_the_next_one_waiting(self):
+        self.ask("a", "b")
+        self.enqueue.reset_mock()
+
+        places.run_oldest()
+        self.assertEqual((ran, self.enqueue.call_count), (["a"], 1))
+
+        places.run_oldest()
+        self.assertEqual((ran, self.enqueue.call_count), (["a", "b"], 1))
+
+    def test_a_site_sets_how_many_run_at_once(self):
+        self.hold("a")
+        self.ask("b")
+        with patch.dict(frappe.local.conf, {"sheets_calculation_places": 1}):
+            places.run_oldest()
+        self.assertEqual(ran, ["a"])
+
+        with patch.dict(frappe.local.conf, {"sheets_calculation_places": 2}):
+            places.run_oldest()
+        self.assertEqual(ran, ["a", "b"])
+
+    def test_a_sheet_asked_for_twice_runs_once_at_a_time(self):
+        self.allow(3)
+        done, worker = self.hold("a")
+        self.ask("a", "a")
+        self.ask("a", method="calculate_values")
+        places.run_oldest()
+        self.assertEqual(ran, ["a"])
+
+        done.set()
+        worker.join()
+        for _ in range(3):
+            places.run_oldest()
+        self.assertEqual(ran, ["a", "a", "a values"])
+
+    def test_a_killed_worker_frees_its_place_and_its_calculation_runs_again(self):
+        self.allow(1)
+        self.ask("a", method="die")
+        script = f"""
+import frappe
+from suite.sheets.sync import places
+frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
+frappe.connect()
+places.LEASE_SECONDS = 2
+places.run_oldest()
+"""
+        killed = subprocess.run([sys.executable, "-c", script], cwd=frappe.local.sites_path, check=False)
+        self.assertEqual(killed.returncode, -signal.SIGKILL)
+
+        self.ask("b")
+        places.run_oldest()
+        self.assertEqual(ran, [])
+
+        time.sleep(2.1)
+        places.queue_waiting()
+        places.run_oldest()
+        self.assertEqual(ran, ["b"])
+        with patch(f"{HERE}.die", calculate):
+            places.run_oldest()
+        self.assertEqual(ran, ["b", "a"])
+
+    def test_a_calculation_past_its_time_limit_is_stopped_and_frees_its_place(self):
+        self.allow(1)
+        while_running["a"] = lambda: time.sleep(10)
+        self.ask("a", "b")
+        with self.assertRaises(JobTimeoutException), UnixSignalDeathPenalty(1, JobTimeoutException):
+            places.run_oldest()
+
+        places.run_oldest()
+        self.assertEqual(ran, ["a", "b"])
+
+    def test_a_late_worker_frees_nothing_the_next_one_holds(self):
+        self.allow(1)
+        with patch.object(places, "LEASE_SECONDS", 1):
+            late_done, late_worker = self.hold("a")
+        time.sleep(1.1)
+        self.hold("a")
+
+        late_done.set()
+        late_worker.join()
+        self.ask("a", "b")
+        places.run_oldest()
+        self.assertEqual(ran, ["a", "a"])
+
+    def test_a_calculation_that_never_gets_a_place_is_given_up_and_logged(self):
+        self.allow(1)
+        sheet = frappe.generate_hash()
+        self.hold("a")
+        self.ask(sheet)
+        for _ in range(places.MAX_TRIES - 1):
+            places.queue_waiting()
+        self.assertEqual(self.given_up(sheet), [])
+
+        places.queue_waiting()
+        [reason] = self.given_up(sheet)
+        self.assertIn("no place became free", reason)
+        self.enqueue.reset_mock()
+        places.queue_waiting()
+        self.enqueue.assert_not_called()
+
+    def test_a_calculation_that_keeps_failing_is_given_up_and_logged(self):
+        sheet = frappe.generate_hash()
+        while_running[sheet] = lambda: 1 / 0
+        self.ask(sheet)
+        for _ in range(places.MAX_TRIES):
+            try:
+                places.run_oldest()
+            except ZeroDivisionError:
+                frappe.db.rollback()
+            places.queue_waiting()
+
+        self.assertEqual(ran, [sheet] * 3)
+        [reason] = self.given_up(sheet)
+        self.assertIn("it failed", reason)
