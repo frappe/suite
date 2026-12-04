@@ -59,6 +59,7 @@ suite.writer.patches.turn_collaboration_on
 # --- sheets ---
 # After Writer's, for the same reason
 suite.sheets.patches.turn_collaboration_on
+suite.sheets.patches.create_sync_tables
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
