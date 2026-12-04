@@ -25,9 +25,10 @@ def mark_onboarded(timezone: str | None = None) -> None:
     from suite.suite_core.utils import is_suite_cloud_configured
 
     if is_suite_cloud_configured():
-        from suite.composition.admin_onboarding import require_readiness
+        from suite.composition.admin_onboarding import prepare_completion
 
-        require_readiness()
+        if not prepare_completion():
+            return
 
     if not frappe.is_setup_complete() and uses_suite_setup_wizard():
         from frappe.desk.page.setup_wizard.setup_wizard import complete_app_setup

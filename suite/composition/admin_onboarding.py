@@ -9,9 +9,12 @@ from suite import mail
 from suite.suite_core.storage import state
 
 
-def require_readiness() -> None:
-    mail.require_account_ready(frappe.session.user, onboarding=True)
+def prepare_completion() -> bool:
+    """Validate readiness under the same transaction lock as first-Admin provisioning."""
     doc, _policy, previous = state(lock=True)
+    if frappe.db.get_single_value("Suite Settings", "is_onboarded", for_update=True):
+        return False
+    mail.require_account_ready(frappe.session.user, onboarding=True)
     measured = mail.storage_measurements(previous, refresh=True)
     if measured.get("allowance") is None:
         frappe.throw(_("Confirm the site's storage allowance before completing onboarding"))
@@ -26,3 +29,4 @@ def require_readiness() -> None:
         frappe.throw(_("Provider readiness could not be confirmed. Retry business setup."))
     doc.measurements = json.dumps(measured)
     doc.save(ignore_permissions=True)
+    return True

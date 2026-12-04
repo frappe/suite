@@ -489,6 +489,7 @@ def workspace_get() -> Workspace:
 
 
 @frappe.whitelist(methods=["PATCH"])
+@refusals_as_bad_request
 def site_patch(
     is_onboarded: Given = None,
     timezone: Given = None,
