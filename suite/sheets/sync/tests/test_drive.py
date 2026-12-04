@@ -1,21 +1,18 @@
 import io
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.storage.blob import put_blob
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 from openpyxl import Workbook
 
 from suite import drive
 from suite.content import Refusal
-from suite.drive._core.nodes import create_file
-from suite.drive.framework import principals_for_request
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
-from suite.sheets.drive import SPEC, docname_for_node
+from suite.sheets.drive import SPEC, _workbook_from_xlsx, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
 from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
@@ -137,20 +134,8 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         book.create_sheet("Second")["A7"] = "x"
         stream = io.BytesIO()
         book.save(stream)
-        stream.seek(0)
-        blob = put_blob(stream, is_private=True, filename="book.xlsx")
-        title = uuid.uuid4().hex[:8]
-        file = create_file(
-            principals_for_request(),
-            self.home,
-            f"{title}.xlsx",
-            blob=blob.name,
-            size=blob.file_size,
-            mime=XLSX,
-        )
-
-        imported = drive.import_document(self.home, title, content_doctype="Sheet", from_node=file)
-
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, _workbook_from_xlsx(stream.getvalue()))
         frappe.db.commit()
         tab = Tab(imported, OWNER, session_for(OWNER))
         self.assertEqual(tab.ask("GET")[1], {"state": "preparing"})
@@ -229,16 +214,13 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
     def test_drive_hears_of_edits_and_gets_a_version_and_the_text(self):
         self.addCleanup(frappe.cache.delete_value, followups.OWED_KEY)
         tab = Tab(self.node, OWNER, session_for(OWNER)).start()
-        long_ago = now_datetime() - timedelta(days=2)
-        frappe.db.set_value("Drive Node", self.node, "content_modified", long_ago)
-        frappe.db.commit()
-
+        before = now_datetime()
         tab.push(tab.body(changed("<b>typed</b>", row=4, frame=2)))
         copy_jobs.make_copy(self.doc_id)
         followups.take_owed_versions()
 
         frappe.db.rollback()
-        self.assertGreater(frappe.db.get_value("Drive Node", self.node, "content_modified"), long_ago)
+        self.assertGreater(frappe.db.get_value("Drive Node", self.node, "content_modified"), before)
         self.assertIn("&lt;b&gt;typed&lt;/b&gt;", frappe.db.get_value("Sheet", {"node": self.node}, "html"))
         [version] = drive.list_versions(self.node)["rows"]
         self.assertEqual((version["kind"], version["owner"]), ("auto", OWNER))
