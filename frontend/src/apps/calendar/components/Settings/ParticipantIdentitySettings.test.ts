@@ -241,15 +241,11 @@ it('goes back to the list of invite addresses once an address is saved', async (
   expect(fields(dialog)).toEqual([])
   expect(menuOf(dialog, 'billing@example.com')).not.toEqual([])
 })
-it('keeps an invite address open, with what was typed, when the save is refused', async () => {
+it('keeps a refused invite address open with what was typed and an inline error', async () => {
   state.save.mockRejectedValue(new Error('Not your address'))
   const dialog = await saveNewName(mount())
   const name = dialog.querySelector('input[aria-label="Display name"]')
   expect(requireTestElement(name, HTMLInputElement).value).toBe('Maya K')
-})
-it('says on an invite address why its save was refused, in place of a toast', async () => {
-  state.save.mockRejectedValue(new Error('Not your address'))
-  const dialog = await saveNewName(mount())
   expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('Not your address')
   expect(state.failureToast).not.toHaveBeenCalled()
 })

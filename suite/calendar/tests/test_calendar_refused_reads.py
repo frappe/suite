@@ -97,12 +97,7 @@ class InviteDetails(RefusedReadsTestCase):
 
 
 class Calendars(RefusedReadsTestCase):
-    def test_a_refused_listing_is_an_empty_one(self):
-        self.refuse("Calendar/get")
-
-        self.assertEqual(calendar.fetch_calendars(ACCOUNT), [])
-
-    def test_a_refused_listing_leaves_the_count_of_the_last_one(self):
+    def test_a_refused_listing_is_empty_and_leaves_the_previous_count(self):
         self.count_for_any_account(calendar)
         calendars = [
             {
@@ -120,8 +115,8 @@ class Calendars(RefusedReadsTestCase):
         calendar.fetch_calendars(ACCOUNT)
 
         self.refuse("Calendar/get")
-        calendar.fetch_calendars(ACCOUNT)
 
+        self.assertEqual(calendar.fetch_calendars(ACCOUNT), [])
         self.assertEqual(calendar.Calendar.get_count(filters=[["Calendar", "account", "=", ACCOUNT]]), 2)
 
     def test_a_refused_read_of_one_calendar_says_why(self):
@@ -205,10 +200,26 @@ class DefaultAlerts(RefusedReadsTestCase):
         self.one_calendar_refuses_its_alerts()
         calendar.ensure_default_alerts(ACCOUNT)
 
-        calendar.forget_default_alerts_seeded(ACCOUNT)
+        [first_seed] = self.sent("Calendar/set")
+        self.server.handle(
+            "Calendar/set", lambda args, _: {"created": {key: {"id": "cal-3"} for key in args["create"]}}
+        )
+        self.assertEqual(api.create_calendar(ACCOUNT, "Project"), f"{ACCOUNT}|cal-3")
+        self.server.respond(
+            "Calendar/get",
+            {
+                "state": "s2",
+                "list": [{"id": "cal-1", **first_seed["update"]["cal-1"]}, {"id": "cal-2"}, {"id": "cal-3"}],
+                "notFound": [],
+            },
+        )
+        self.server.respond("Calendar/set", {"updated": {"cal-2": None, "cal-3": None}})
+
         calendar.ensure_default_alerts(ACCOUNT)
 
-        self.assertEqual(len(self.sent("Calendar/set")), 2)
+        seeds = [call["update"] for call in self.sent("Calendar/set") if "update" in call]
+        self.assertEqual([set(update) for update in seeds], [{"cal-1", "cal-2"}, {"cal-2", "cal-3"}])
+        self.assertEqual(set(seeds[1]["cal-3"]), {"defaultAlertsWithTime", "defaultAlertsWithoutTime"})
 
     def test_a_calendar_that_refused_its_alerts_is_asked_again_once_the_back_off_is_over(self):
         self.one_calendar_refuses_its_alerts()
@@ -298,12 +309,7 @@ class EventNotifications(RefusedReadsTestCase):
 
 
 class ParticipantIdentities(RefusedReadsTestCase):
-    def test_a_refused_listing_is_an_empty_one(self):
-        self.refuse("ParticipantIdentity/get")
-
-        self.assertEqual(participant_identity.fetch_participant_identities(ACCOUNT), [])
-
-    def test_a_refused_listing_leaves_the_count_of_the_last_one(self):
+    def test_a_refused_listing_is_empty_and_leaves_the_previous_count(self):
         self.count_for_any_account(participant_identity)
         identities = [
             {"id": id, "name": id, "isDefault": False, "calendarAddress": f"mailto:{id}@example.test"}
@@ -313,9 +319,9 @@ class ParticipantIdentities(RefusedReadsTestCase):
         participant_identity.fetch_participant_identities(ACCOUNT)
 
         self.refuse("ParticipantIdentity/get")
-        participant_identity.fetch_participant_identities(ACCOUNT)
 
         filters = [["Participant Identity", "account", "=", ACCOUNT]]
+        self.assertEqual(participant_identity.fetch_participant_identities(ACCOUNT), [])
         self.assertEqual(participant_identity.ParticipantIdentity.get_count(filters=filters), 2)
 
     def test_a_refused_read_of_one_identity_says_why(self):

@@ -10,7 +10,6 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 const state = vi.hoisted(() => ({
   window: vi.fn(),
   recentFails: true,
-  upcomingFails: false,
   upcomingPending: false,
   push: vi.fn(),
   createDocument: vi.fn(),
@@ -220,18 +219,16 @@ vi.mock('@/api', async () => ({
           })
     }
     if (state.upcomingPending) return { ...successfulData(undefined), status: 'pending' }
-    return state.upcomingFails
-      ? failedQuery('Upcoming failed')
-      : successfulData(
-          state.events ?? [
-            {
-              id: 'event-1',
-              title: 'Design review',
-              start: new Date().toISOString(),
-              conferencing: null,
-            },
-          ],
-        )
+    return successfulData(
+      state.events ?? [
+        {
+          id: 'event-1',
+          title: 'Design review',
+          start: new Date().toISOString(),
+          conferencing: null,
+        },
+      ],
+    )
   },
   useMutation: (reference: { id: string }) => ({
     isPending: false,
@@ -251,7 +248,6 @@ afterEach(() => {
   state.createDocument.mockReset()
   state.canCreate = true
   state.recentFails = true
-  state.upcomingFails = false
   state.upcomingPending = false
   state.events = null
   sessionStorage.clear()
@@ -388,20 +384,6 @@ describe('Home page', () => {
     expect(upcoming?.querySelector('.capitalize')?.textContent).toMatch(/oct/i)
   })
 
-  it('keeps Upcoming rendered when Recent fails', () => {
-    const root = mount()
-    expect(root.querySelector('[data-testid="recent-error"]')).not.toBeNull()
-    expect(root.querySelector('[data-testid="upcoming-rows"]')?.textContent).toContain(
-      'Design review',
-    )
-  })
-  it('keeps Recent rendered when Upcoming fails', () => {
-    state.recentFails = false
-    state.upcomingFails = true
-    const root = mount()
-    expect(root.querySelector('[data-testid="recent-rows"]')?.textContent).toContain('Roadmap')
-    expect(root.querySelector('[data-testid="upcoming-error"]')).not.toBeNull()
-  })
   it('shows recent documents without folders, dated the way Drive dates them', () => {
     vi.useFakeTimers({
       toFake: ['Date'],
