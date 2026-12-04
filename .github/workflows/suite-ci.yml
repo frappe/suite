@@ -392,13 +392,13 @@ jobs:
 
       - name: Combine MariaDB test reports
         if: always() && env.DB_ENGINE == 'mariadb' && steps.clone-sites.outcome == 'success'
-        working-directory: /home/runner/pilot/benches/frappe-bench
+        working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
         run: |
           results="$GITHUB_WORKSPACE/test-results/backend"
           cat "$results"/junit-{0..5}.xml > "$RUNNER_TEMP/junit-fragments.xml"
           python "$GITHUB_WORKSPACE/.github/scripts/merge_junit.py" "$RUNNER_TEMP/junit-fragments.xml" "$results/junit.xml"
-          env/bin/python -m coverage combine "$results"/coverage-{0..5}
-          env/bin/python -m coverage xml --rcfile="$GITHUB_WORKSPACE/.coveragerc" -o "$results/coverage.xml"
+          ../../env/bin/python -m coverage combine "$results"/coverage-{0..5}
+          ../../env/bin/python -m coverage xml --rcfile="$GITHUB_WORKSPACE/.coveragerc" -o "$results/coverage.xml"
           rm "$results"/junit-{0..5}.xml
 
       - name: Upload MariaDB evidence
