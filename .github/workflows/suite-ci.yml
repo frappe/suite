@@ -456,8 +456,8 @@ jobs:
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
             printf '%s\n' "$changed_files" | grep -Eq '^(realtime/|\.github/workflows/suite-ci\.yml)' && run_realtime=1 || run_realtime=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/sfu-server/|suite/meet/types/|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/recorder-server/|suite/meet/types/|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(sfu-server/|types/|recording/contracts/v1\.json$|speech-vocabulary\.json$)|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(recorder-server/|types/|recording/contracts/)|frontend/recorder/|vite\.recorder\.config\.ts$|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
           else
             if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
               changed_files="$(git diff --name-only HEAD~1 HEAD)"
@@ -465,8 +465,8 @@ jobs:
               changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
             fi
             printf '%s\n' "$changed_files" | grep -Eq '^(realtime/|\.github/workflows/suite-ci\.yml)' && run_realtime=1 || run_realtime=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/sfu-server/|suite/meet/types/|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/recorder-server/|suite/meet/types/|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(sfu-server/|types/|recording/contracts/v1\.json$|speech-vocabulary\.json$)|\.github/workflows/suite-ci\.yml)' && run_meet=1 || run_meet=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(suite/meet/(recorder-server/|types/|recording/contracts/)|frontend/recorder/|vite\.recorder\.config\.ts$|\.github/workflows/suite-ci\.yml)' && run_recorder=1 || run_recorder=0
           fi
 
           echo "run_realtime=$run_realtime" >> $GITHUB_OUTPUT
