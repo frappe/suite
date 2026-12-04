@@ -175,6 +175,15 @@ describe('CallbackClient', () => {
 	])(
 		'cancels stalled requests after $expectedMs ms and gives up after three attempts',
 		async ({ configuredMs, expectedMs }) => {
+			vi.useFakeTimers();
+			vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+				const controller = new AbortController();
+				setTimeout(
+					() => controller.abort(new DOMException('Timed out', 'TimeoutError')),
+					ms,
+				);
+				return controller.signal;
+			});
 			const cancellations: number[] = [];
 			const fetch = vi.fn(
 				(_url: URL, request: RequestInit) =>
@@ -205,20 +214,25 @@ describe('CallbackClient', () => {
 				timeoutMs: configuredMs,
 				sleep: async () => undefined,
 			});
-			await expect(
-				client.segmentProgress(
+			const outcome = client
+				.segmentProgress(
 					fromPartial<JobRecord>({ job: 'job', recording: 'recording' }),
 					1,
-				),
-			).rejects.toThrow('Frappe callback transport failed: timeout');
-			expect(fetch).toHaveBeenCalledTimes(3);
-			expect(cancellations).toHaveLength(3);
-			for (const elapsed of cancellations) {
-				expect(elapsed).toBeGreaterThanOrEqual(expectedMs - 10);
-				expect(elapsed).toBeLessThan(expectedMs + 5_000);
+				)
+				.catch((error: unknown) => error);
+			for (const attempt of [1, 2, 3]) {
+				expect(fetch).toHaveBeenCalledTimes(attempt);
+				await vi.advanceTimersByTimeAsync(expectedMs - 1);
+				expect(cancellations).toHaveLength(attempt - 1);
+				await vi.advanceTimersByTimeAsync(1);
+				expect(cancellations).toHaveLength(attempt);
 			}
+			expect(await outcome).toMatchObject({
+				message: 'Frappe callback transport failed: timeout',
+			});
+			expect(fetch).toHaveBeenCalledTimes(3);
+			expect(cancellations).toEqual([expectedMs, expectedMs, expectedMs]);
 		},
-		45_000,
 	);
 
 	it('stops retrying after three connection failures and logs the final failure', async () => {

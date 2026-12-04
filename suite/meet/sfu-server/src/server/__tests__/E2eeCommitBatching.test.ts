@@ -1,53 +1,17 @@
 import { fromPartial } from '@total-typescript/shoehorn';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { E2eeEpochEnvelope } from '../../types';
 import { E2EEEpochRelay } from '../E2EEEpochRelay';
-import {
-	InMemoryRosterPersistence,
-	type RosterEntry,
-} from '../E2eeRosterPersistence';
+import { InMemoryRosterPersistence } from '../E2eeRosterPersistence';
 import { E2eeRosterStore } from '../E2eeRosterStore';
 
-function assert<Condition>(
-	condition: Condition,
-	message: string,
-): asserts condition {
-	if (!condition) throw new Error(`assertion failed: ${message}`);
-}
+afterEach(() => vi.useRealTimers());
 
-function makeEntry(
-	senderId: number,
-	opts: Partial<RosterEntry> = {},
-): RosterEntry {
-	return {
-		participantId: opts.participantId ?? `user-${senderId}`,
-		senderId,
-		isHost: opts.isHost ?? false,
-		joinedAt: opts.joinedAt ?? Date.now(),
-	};
-}
-
-type CommitRequestEnvelope = {
-	type: string;
-	joiningSenderIds?: number[];
-	epochNumber?: number;
-};
-
-async function main(): Promise<void> {
-	const sent: Array<{ room: string; senderId: number; epoch: number }> = [];
-	const hostSocket = {
-		id: 'host-socket',
-		participantId: 'host-1',
-		emit: (_event: string, envelope: CommitRequestEnvelope) => {
-			if (envelope.type === 'commit-request') {
-				sent.push({
-					room: 'meeting-1',
-					senderId: envelope.joiningSenderIds?.[0] ?? -1,
-					epoch: envelope.epochNumber ?? 0,
-				});
-			}
-		},
-	};
+it('batches joining senders in one host commit request and cancels a batch when the room closes', async () => {
+	vi.useFakeTimers();
+	const emit = vi.fn<(event: string, envelope: E2eeEpochEnvelope) => void>();
+	const hostSocket = { id: 'host-socket', participantId: 'host-1', emit };
 	const fakeIo = fromPartial<ConstructorParameters<typeof E2EEEpochRelay>[0]>({
 		sockets: {
 			adapter: {
@@ -67,45 +31,75 @@ async function main(): Promise<void> {
 		]),
 	);
 	const roster = new E2eeRosterStore(new InMemoryRosterPersistence());
-	await roster.add(
-		'meeting-1',
-		makeEntry(7, { participantId: 'host-1', isHost: true }),
-	);
-	relay.setRoster(roster);
-	const testRelay = relay;
-
-	testRelay['enqueueCommitRequest']('meeting-1', [9], 1);
-	testRelay['enqueueCommitRequest']('meeting-1', [11], 1);
-
-	expect(
-		sent,
-		`expected no commit-request yet, got ${sent.length}`,
-	).toHaveLength(0);
-
-	await new Promise((resolve) => setTimeout(resolve, 400));
-
-	expect(
-		sent,
-		`expected exactly one commit-request after window, got ${sent.length}`,
-	).toHaveLength(1);
-	const first = sent[0] ?? {};
-	assert(first.room === 'meeting-1', 'commit-request should target meeting-1');
-	relay.clearRoom('meeting-1');
-
-	sent.splice(0, sent.length);
-	testRelay['enqueueCommitRequest']('meeting-1', [13], 2);
-	testRelay['flushPendingCommitRequests']('meeting-1');
-	await new Promise((resolve) => setTimeout(resolve, 400));
-	expect(
-		sent,
-		`flush should have cancelled the pending commit-request, got ${sent.length}`,
-	).toHaveLength(0);
-
-	console.log('Commit-request batching tests passed');
-}
-
-describe('E2EE commit batching', () => {
-	it('batches rapid commit requests and can flush pending batches', async () => {
-		await main();
+	await roster.add('meeting-1', {
+		participantId: 'host-1',
+		senderId: 7,
+		isHost: true,
+		joinedAt: Date.now(),
 	});
+	relay.setRoster(roster);
+
+	function join(senderId: number, epochNumber: number) {
+		type Socket = Parameters<E2EEEpochRelay['setup']>[0];
+		type KeyPackage = Pick<
+			Extract<E2eeEpochEnvelope, { type: 'key-package' }>,
+			'type' | 'epochNumber' | 'keyPackage'
+		>;
+		const on =
+			vi.fn<
+				(event: string, receive: (payload: KeyPackage) => void) => Socket
+			>();
+		const socket = fromPartial<Socket>({
+			scope: 'full',
+			roomId: 'meeting-1',
+			participantId: `user-${senderId}`,
+			senderId,
+			on,
+		});
+		on.mockReturnValue(socket);
+		relay.setup(socket);
+		expect(on).toHaveBeenCalledExactlyOnceWith(
+			'e2ee:epoch',
+			expect.any(Function),
+		);
+		const [, receive] = on.mock.calls[0]!;
+		receive({
+			type: 'key-package',
+			epochNumber,
+			keyPackage: 'a2V5LXBhY2thZ2U=',
+		});
+	}
+	const commits = () =>
+		emit.mock.calls.filter(([, payload]) => payload.type === 'commit-request');
+
+	join(9, 1);
+	join(11, 1);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(commits()).toEqual([]);
+	await vi.advanceTimersByTimeAsync(250);
+	expect(commits()).toEqual([
+		[
+			'e2ee:epoch',
+			expect.objectContaining({
+				type: 'commit-request',
+				epochNumber: 1,
+				nextEpochNumber: 2,
+				joiningSenderIds: [9, 11],
+			}),
+		],
+	]);
+
+	emit.mockClear();
+	join(13, 2);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(emit).toHaveBeenCalledWith(
+		'e2ee:epoch',
+		expect.objectContaining({
+			type: 'key-package',
+			fromSenderId: 13,
+		}),
+	);
+	relay.clearRoom('meeting-1');
+	await vi.advanceTimersByTimeAsync(250);
+	expect(commits()).toEqual([]);
 });
