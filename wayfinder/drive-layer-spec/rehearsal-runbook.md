@@ -790,8 +790,9 @@ On a rehearsal the scheduler stays paused, so no daily job ever runs on
 migrated data. In production the scheduler starts when the site opens.
 Two daily Drive jobs then make large changes that people did not ask for.
 Stop both before the scheduler starts. Start `thin_versions` again only
-after the 1-year ladder below is in the site config (#1267). Keep
-`sweep_unused_document_media` stopped until #1268 ships.
+after the 1-year ladder below is in the site config (#1267). Start
+`sweep_unused_document_media` again only once the deployed build includes
+the #1268 fix, which keeps every picture a stored version names.
 
 - `suite.drive.jobs.thin_versions` applies the retention ladder (spec
   §9.1) to every document. Build ports every old Writer version and Sheet
@@ -857,7 +858,28 @@ tiers at their defaults (24, 168, 720). `thin_versions` shows `stopped`
 
 Do not start `thin_versions` without the ladder in the site config. Its
 first run with the default would delete ported history older than 90
-days. Leave `sweep_unused_document_media` stopped until #1268 ships.
+days.
+
+### Start `sweep_unused_document_media` once #1268 is deployed
+
+First confirm the deployed Suite commit includes the #1268 fix (PR
+#1547). An older build trashes pictures that only an old version shows,
+so keep the job stopped on it. Then start the job:
+
+```bash
+bench --site $SITE console <<'PY'
+frappe.db.set_value("Scheduled Job Type", {"method": "suite.drive.jobs.sweep_unused_document_media"}, "stopped", 0)
+frappe.db.commit()
+print(sorted((r.method.rsplit(".", 1)[1], r.stopped) for r in frappe.get_all(
+    "Scheduled Job Type", filters={"method": ["like", "suite.drive.jobs.%"]}, fields=["method", "stopped"])))
+PY
+```
+
+**Pass:** every Drive job, `sweep_unused_document_media` included, shows
+`stopped` 0. The first nights remove the pictures that the old apps kept
+but no body or version names. After the first run, look for Error Logs
+titled `Drive: could not sweep one document's media`. Each is one
+document the sweep skipped with all its pictures kept, and it says why.
 
 ## Browser checks
 

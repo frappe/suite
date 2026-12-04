@@ -7,7 +7,7 @@ import io
 import os
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import IO
 from uuid import uuid4
@@ -1872,31 +1872,16 @@ def purge(principals: Principals, node: str) -> int:
 
 def purge_expired_trash_root(node: str, cutoff: datetime) -> int:
     """Purge one still-expired trash root under its row lock for the daily job."""
-    savepoint = f"drive_expired_purge_{uuid4().hex[:12]}"
-    frappe.db.savepoint(savepoint)
-    try:
-        current = _lock_node(node)
-        if (
-            current.state != "Trashed"
-            or current.trash_root != current.name
-            or not current.trashed_at
-            or get_datetime(current.trashed_at) >= get_datetime(cutoff)
-        ):
-            frappe.db.release_savepoint(savepoint)
-            return 0
-        system = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
-        subtree = _subtree(current)
-        _validate_purge_root(current)
-        count = _purge_locked(current, system, via_link=None, subtree=subtree)
-    except DriveNotFound as exc:
-        _rollback_savepoint(savepoint, exc)
-        return 0
-    except Exception as exc:
-        _rollback_savepoint(savepoint, exc)
-        raise
-    else:
-        frappe.db.release_savepoint(savepoint)
-    return count
+    return _system_purge(
+        node,
+        "drive_expired_purge",
+        lambda current: (
+            current.state == "Trashed"
+            and current.trash_root == current.name
+            and bool(current.trashed_at)
+            and get_datetime(current.trashed_at) < get_datetime(cutoff)
+        ),
+    )
 
 
 def discard_unused_media(document: str, node: str) -> int:
@@ -1909,16 +1894,29 @@ def discard_unused_media(document: str, node: str) -> int:
     root. A node that is no longer Active blob-backed media of `document` by
     the time its lock is held is left alone.
     """
-    savepoint = f"drive_discard_media_{uuid4().hex[:12]}"
+    return _system_purge(
+        node,
+        "drive_discard_media",
+        lambda current: (
+            current.parent_node == document
+            and current.state == "Active"
+            and current.kind == "file"
+            and bool(current.blob)
+        ),
+    )
+
+
+def _system_purge(node: str, savepoint_prefix: str, still_eligible: Callable[[frappe._dict], bool]) -> int:
+    """Purge `node` as the system for a daily job, if it is still eligible once its lock is held.
+
+    The job chose `node` from an unlocked read, so `still_eligible` checks the
+    locked row again. A node that is gone or no longer eligible purges nothing.
+    """
+    savepoint = f"{savepoint_prefix}_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
         current = _lock_node(node)
-        if (
-            current.parent_node != document
-            or current.state != "Active"
-            or current.kind != "file"
-            or not current.blob
-        ):
+        if not still_eligible(current):
             frappe.db.release_savepoint(savepoint)
             return 0
         system = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
