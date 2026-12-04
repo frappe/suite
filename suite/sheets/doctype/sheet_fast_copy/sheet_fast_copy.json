@@ -1,0 +1,64 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-04 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "doc_id",
+  "rev",
+  "apply_version",
+  "blob"
+ ],
+ "fields": [
+  {
+   "description": "The sheet's id in the __sheets_sync_doc table.",
+   "fieldname": "doc_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sheet ID",
+   "length": 20,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "rev",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Rev",
+   "length": 20
+  },
+  {
+   "fieldname": "apply_version",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Apply Version"
+  },
+  {
+   "fieldname": "blob",
+   "fieldtype": "Link",
+   "label": "Blob",
+   "options": "File Blob",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sheets",
+ "name": "Sheet Fast Copy",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
