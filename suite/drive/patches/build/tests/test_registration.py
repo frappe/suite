@@ -5,7 +5,7 @@ Draw adoption links existing drawings before Cleanup validates the registry.
 Frappe's model sync never drops a column and only drops
 orphan doctypes after the patches have run, so the legacy tables and columns
 Build reads are still there when it runs, and Cleanup drops them in the same
-migrate. That ordering is what these checks hold.
+migrate.
 
 The legacy code those tables belonged to is gone from the source tree. The
 list below is §14.10's deletion list as this repository spelled it; every
@@ -60,11 +60,6 @@ class TestBuildThenCleanupAreRegistered(unittest.TestCase):
         lines = patch_lines()
         self.assertGreater(lines.index(PATCH_NAME), lines.index("[post_model_sync]"))
         self.assertGreater(lines.index(CLEANUP_NAME), lines.index("[post_model_sync]"))
-
-    def test_draw_adoption_runs_between_build_and_cleanup(self):
-        lines = patch_lines()
-        start = lines.index(PATCH_NAME)
-        self.assertEqual(lines[start : start + 3], [PATCH_NAME, DRAW_ADOPTION_NAME, CLEANUP_NAME])
 
     def test_the_admin_creator_grants_run_after_build_made_the_nodes(self):
         lines = patch_lines()

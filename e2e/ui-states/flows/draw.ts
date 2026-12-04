@@ -185,6 +185,7 @@ const LEO = demoUser("leo");
 
 const FREE = { x: 460, y: 640 };
 const BRIEF_EDGE = { x: 321, y: 524 };
+const PLACED_TEXT = "Ship by Friday";
 
 const drawings = perScene<DriveNode>("draw: drawing");
 const viewers = perScene<Page>("draw: viewer page");
@@ -231,10 +232,12 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 	await page.mouse.up();
 }
 
-async function drawShape(page: Page, name: string): Promise<void> {
-	await tool(page, name);
+async function drawShape(page: Page, toolName: string, shapeName = toolName): Promise<void> {
+	await tool(page, toolName);
 	await drag(page, FREE, { x: FREE.x + 170, y: FREE.y + 100 });
-	await expect(objects(page, 1, FLOWCHART_OBJECTS + 1)).toBeAttached();
+	await expect(
+		objects(page, 1, FLOWCHART_OBJECTS + 1).getByRole("option", { name: shapeName, exact: true, selected: true }),
+	).toBeAttached();
 }
 
 async function drawStroke(page: Page): Promise<void> {
@@ -322,7 +325,7 @@ export const draw = defineFlow<Event, BaseScene>({
 			await drawShape(scene.page, "Line");
 		},
 		async DRAW_ARROW(scene) {
-			await drawShape(scene.page, "Arrows");
+			await drawShape(scene.page, "Arrows", "Arrow");
 		},
 		async DRAW_PEN(scene) {
 			await tool(scene.page, "Draw");
@@ -344,12 +347,15 @@ export const draw = defineFlow<Event, BaseScene>({
 		async TYPE_TEXT(scene) {
 			await tool(scene.page, "Text");
 			await scene.page.mouse.click(FREE.x + 400, FREE.y + 60);
-			await scene.page.keyboard.type("Ship by Friday");
+			await scene.page.keyboard.type(PLACED_TEXT);
 			await expect(scene.page.getByRole("textbox", { name: "Text editor" })).toBeFocused();
 		},
 		async FINISH_TEXT(scene) {
 			await scene.page.keyboard.press("Escape");
 			await expect(scene.page.getByRole("textbox", { name: "Text editor" })).toBeHidden();
+			await expect(
+				objects(scene.page, 1, FLOWCHART_OBJECTS + 1).getByRole("option", { name: PLACED_TEXT, exact: true, selected: true }),
+			).toBeVisible();
 		},
 		async OPEN_MORE(scene) {
 			await scene.page.getByRole("button", { name: "More tools" }).click();
