@@ -249,6 +249,7 @@ scheduler_events = {
     ],
     "daily_long": [
         "suite.mail.reminders.return_unheld",
+        "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
     "hourly": [
         "suite.content.jobs.trim_logs",
@@ -262,6 +263,7 @@ scheduler_events = {
     "all": [
         "suite.content.jobs.sweep",
         "suite.content.jobs.queue_conversion",
+        "suite.sheets.sync.places.queue_waiting",
     ],
     "cron": {
         "* * * * *": [
@@ -269,6 +271,7 @@ scheduler_events = {
             "suite.meet.api.recording.reconcile_pending_recordings",
             "suite.meet.recording.ingest.reconcile_due_finalizations",
             "suite.meet.api.transcription.maintenance",
+            "suite.sheets.sync.copy_jobs.request_due_copies",
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
