@@ -12,8 +12,8 @@ that is switched off answers as one that does not exist: both raise `frappe.Does
 with the same message. Nothing about what a host is doing leaves this module, only when slots
 start.
 
-`own_pages`, `create_page`, `change_page` and `delete_page` are what a signed-in host asks for
-from Calendar's settings. They write through the Booking Page DocType, so its validation and its
+`own_pages`, `create_page`, `change_page`, `delete_page` and `page_bookings` are what a signed-in
+host asks for from Calendar's settings. They write through the Booking Page DocType, so its validation and its
 rule that only a page's hosts change it decide; a page the caller does not host raises
 `frappe.DoesNotExistError`. A refused slug raises `BookingSlugRefused` and refused weekly hours
 `BookingHoursRefused`, both `frappe.ValidationError`s; any other refused setting raises a plain
@@ -78,6 +78,7 @@ __all__ = [
     "free_slots",
     "move_booking",
     "own_pages",
+    "page_bookings",
     "public_page",
     "public_slots",
     "send_code",
@@ -245,6 +246,15 @@ def delete_page(name: str) -> None:
     from suite.calendar.booking import hosting
 
     hosting.delete_page(frappe.session.user, name)
+
+
+def page_bookings(name: str, *, now: datetime | None = None) -> list[dict]:
+    """The bookings on a page the session user hosts: those not yet over, soonest first, then
+    the latest 50 past ones, newest first. Cancelled ones are included."""
+
+    from suite.calendar.booking import hosting
+
+    return hosting.page_bookings(frappe.session.user, name, now or datetime.now(UTC))
 
 
 def book(

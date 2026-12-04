@@ -1,7 +1,8 @@
-import { ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
+import { CalendarCheck, ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
 import { reactive, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
+import { openBookingList } from '@/apps/calendar/composables/bookingList'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
 import { confirm, toast } from '@/platform/feedback'
@@ -59,24 +60,38 @@ export function useBookingPages() {
   const openPage = (page: Pick<HostedBookingPage, 'slug'>) =>
     window.open(linkOf(page), '_blank', 'noopener')
 
-  const pageOptions = (page: HostedBookingPage, editing?: { onDeleted: () => void }) => [
-    { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
-    { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
-    ...(editing
-      ? []
-      : [{ label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) }]),
-    isOn(page)
-      ? { label: __('Turn off'), icon: PowerOff, onClick: () => switchPage(page, false) }
-      : { label: __('Turn on'), icon: Power, onClick: () => switchPage(page, true) },
-    {
-      label: __('Delete'),
-      icon: Trash2,
-      theme: 'red' as const,
-      onClick: async () => {
-        if ((await remove(page)) && editing) editing.onDeleted()
-      },
-    },
-  ]
+  const pageOptions = (page: HostedBookingPage, editing?: { onDeleted: () => void }) => {
+    const group = <Option>(name: string, options: Option[]) => ({
+      group: name,
+      hideLabel: true,
+      options,
+    })
+    return [
+      group('page', [
+        ...(editing
+          ? []
+          : [
+              { label: __('Bookings'), icon: CalendarCheck, onClick: () => openBookingList(page) },
+              { label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) },
+            ]),
+        { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
+        { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
+      ]),
+      group('state', [
+        isOn(page)
+          ? { label: __('Turn off'), icon: PowerOff, onClick: () => switchPage(page, false) }
+          : { label: __('Turn on'), icon: Power, onClick: () => switchPage(page, true) },
+        {
+          label: __('Delete'),
+          icon: Trash2,
+          theme: 'red' as const,
+          onClick: async () => {
+            if ((await remove(page)) && editing) editing.onDeleted()
+          },
+        },
+      ]),
+    ]
+  }
 
   return { pages, isOn, pageOptions, copyLink, openPage }
 }

@@ -17,13 +17,18 @@ team pages, which come later. Booking pages follow the busy rules of
   switched off, and its link can be copied from there. On the phone, the sidebar lists the
   pages. Tapping one shows its settings, and the host can copy or open its link. Pages are not
   made or changed there.
+- A host sees a page's bookings on the desktop, from the page's menu: upcoming and past ones
+  in two tabs, grouped by day. Upcoming means not yet over, soonest first; past shows the
+  latest 50. Cancelled bookings stay in the list and say so. Opening one shows the booker's
+  email, the time, their answers and any reason for cancelling. The phone does not list
+  bookings.
 
 ## The link
 
 - A page is at `/book/<slug>`, for example `suite.frappe.io/book/akash-onboarding`. The slug is
   unique on the site and names no person, so a team page later takes a slug in the same space.
 - The host picks the slug. It starts from the page's title.
-- A changed slug breaks the old link. The settings say so before the change is saved.
+- A changed slug breaks the old link. The settings say so below the link while it is changed.
 - The page works without signing in. A page that is switched off answers as one that does not
   exist.
 

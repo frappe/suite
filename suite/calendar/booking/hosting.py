@@ -6,6 +6,7 @@ page's hosts change it decide. A page the caller does not host answers as one th
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 
 import frappe
 from frappe import _
@@ -30,6 +31,18 @@ SETTINGS = (
 )
 
 TABLES = ("weekly_hours", "questions")
+
+PAST_SHOWN = 50
+BOOKING_FIELDS = (
+    "name",
+    "status",
+    "booker_name",
+    "booker_email",
+    "start",
+    "end",
+    "answers",
+    "cancel_reason",
+)
 
 
 def own_pages(user: str) -> list[Document]:
@@ -70,6 +83,29 @@ def delete_page(user: str, name: str) -> None:
 
     _hosted(user, name)
     frappe.delete_doc("Booking Page", name, force=True)
+
+
+def page_bookings(user: str, name: str, now: datetime) -> list[dict]:
+    """The caller's bookings on a page they host: every one not yet over, soonest first, then the
+    latest past ones, newest first. Cancelled bookings stay in the list."""
+
+    page = _hosted(user, name)
+    filters = {"booking_page": page.name, "host": user}
+    stored_now = now.astimezone(UTC).replace(tzinfo=None)
+    upcoming = frappe.get_all(
+        "Booking",
+        filters={**filters, "end": (">=", stored_now)},
+        fields=BOOKING_FIELDS,
+        order_by="start asc",
+    )
+    past = frappe.get_all(
+        "Booking",
+        filters={**filters, "end": ("<", stored_now)},
+        fields=BOOKING_FIELDS,
+        order_by="start desc",
+        limit=PAST_SHOWN,
+    )
+    return upcoming + past
 
 
 def _set_tables(page: Document, tables: Mapping[str, Sequence[Mapping]]) -> None:

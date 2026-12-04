@@ -4,10 +4,13 @@ import { createApp, Fragment, h, nextTick, type VNode } from 'vue'
 import { api, client } from '@/api'
 import { translationPlugin } from '@/platform/translation'
 
+import BookingListDialog from './BookingListDialog.vue'
 import BookingPageDialog from './BookingPageDialog.vue'
 import BookingPagesSection from './BookingPagesSection.vue'
 
 vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Avatar')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Badge')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Combobox')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Dialog')),
@@ -15,8 +18,10 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Select')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/SettingsDialog')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Skeleton')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
@@ -40,19 +45,24 @@ interface MenuOption {
   label: string
   onClick?: () => void
 }
+interface MenuGroup {
+  options: MenuOption[]
+}
 
 vi.mock('@/platform/feedback', async () => {
   const { defineComponent, h } = await import('vue')
   const menu = defineComponent({
-    props: { options: { type: Array<MenuOption>, default: () => [] } },
+    props: { options: { type: Array<MenuGroup>, default: () => [] } },
     setup:
       (props, { slots }) =>
       () =>
         h('div', [
           slots.default?.(),
-          ...props.options.map((option) =>
-            h('button', { type: 'button', onClick: () => option.onClick?.() }, option.label),
-          ),
+          ...props.options
+            .flatMap((group) => group.options)
+            .map((option) =>
+              h('button', { type: 'button', onClick: () => option.onClick?.() }, option.label),
+            ),
         ]),
   })
   return {
@@ -79,19 +89,21 @@ interface StubServer {
   pages: Record<string, unknown>[]
   writes: Write[]
   refusal: { type: string; message: string } | undefined
+  bookings: Record<string, unknown>[]
 }
 
 const server = vi.hoisted(() => {
-  const state: StubServer = { pages: [], writes: [], refusal: undefined }
+  const state: StubServer = { pages: [], writes: [], refusal: undefined, bookings: [] }
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
   globalThis.fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(url), 'http://suite.test').pathname
     const method = init.method ?? 'GET'
     if (path.endsWith('.get_timezones'))
       return json({ message: { timezones: ['Asia/Kolkata', 'Europe/Berlin'] } })
-    const [, page] = path.split('/api/suite/calendar/booking-pages')[1]?.split('/') ?? []
+    const [, page, part] = path.split('/api/suite/calendar/booking-pages')[1]?.split('/') ?? []
     if (!path.startsWith('/api/suite/calendar/booking-pages'))
       return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
+    if (method === 'GET' && part === 'bookings') return json({ data: state.bookings })
     if (method === 'GET') return json({ data: state.pages })
 
     const body = init.body ? JSON.parse(String(init.body)) : undefined
@@ -149,6 +161,7 @@ afterEach(() => {
   server.pages = []
   server.writes = []
   server.refusal = undefined
+  server.bookings = []
   feedback.confirm.mockClear()
   feedback.toasts = []
   feedback.actions = []
@@ -286,19 +299,15 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/book/welcome`)
   })
 
-  it('warns that the old link stops working before a changed slug is saved', async () => {
+  it('says the old link stops working while the slug is changed, and saves without asking', async () => {
     await render(page())
     await openPage('Intro call')
     await type(field('Link'), 'hello')
-    await submit()
-
-    feedback.confirm.mockResolvedValueOnce(false)
-    await submit()
-    expect(feedback.confirm).toHaveBeenCalledOnce()
-    expect(feedback.confirm.mock.calls[0]?.[0].message).toContain('/book/intro-call')
-    expect(server.writes).toEqual([])
+    expect(document.body.textContent).toContain('/book/intro-call, will stop working')
 
     await submit()
+    await submit()
+    expect(feedback.confirm).not.toHaveBeenCalled()
     expect(server.writes).toMatchObject([
       { method: 'PATCH', page: 'intro', body: { slug: 'hello' } },
     ])
@@ -387,7 +396,25 @@ describe('Booking pages in the Calendar sidebar', () => {
     open.mockRestore()
   })
 
-  it('shows a page’s settings on the phone, with no way to change them', async () => {
+  it('shows a page’s settings on the phone, with no bookings and no way to change them', async () => {
+    const booking = (name: string, days: number, extra: Record<string, unknown> = {}) => {
+      const start = new Date(Date.now() + days * 86_400_000)
+      return {
+        name,
+        booker_name: name,
+        booker_email: `${name.toLowerCase()}@example.com`,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + 30 * 60_000).toISOString(),
+        cancelled: false,
+        cancel_reason: null,
+        answers: [],
+        ...extra,
+      }
+    }
+    server.bookings = [
+      booking('Ada', 1, { answers: [{ question: 'Topic', answer: 'Pricing' }] }),
+      booking('Grace', -2, { cancelled: true, cancel_reason: 'Ill' }),
+    ]
     const root = await mount(() => h(BookingPagesSection, { isMobile: true }), [page()])
     const row = [...root.querySelectorAll('button')].find((candidate) =>
       candidate.textContent?.includes('Intro call'),
@@ -404,5 +431,59 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(labels).toContain('Copy link')
     for (const change of ['New booking page', 'Edit', 'Turn off', 'Delete', 'Save'])
       expect(labels).not.toContain(change)
+
+    expect(sheet?.textContent).not.toContain('Ada')
+  })
+
+  it('lists a page’s bookings by tab, and opens one', async () => {
+    const booking = (name: string, days: number, extra: Record<string, unknown> = {}) => {
+      const start = new Date(Date.now() + days * 86_400_000)
+      return {
+        name,
+        booker_name: name,
+        booker_email: `${name.toLowerCase()}@example.com`,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + 30 * 60_000).toISOString(),
+        cancelled: false,
+        cancel_reason: null,
+        answers: [],
+        ...extra,
+      }
+    }
+    server.bookings = [
+      booking('Ada', 1, { answers: [{ question: 'Topic', answer: 'Pricing' }] }),
+      booking('Grace', -2, { cancelled: true, cancel_reason: 'Ill' }),
+    ]
+    await mount(
+      () => h(Fragment, [h(BookingPagesSection, { isMobile: false }), h(BookingListDialog)]),
+      [page()],
+    )
+    button('Bookings').click()
+    await settled()
+    const sheet = button('Past').closest('[role="dialog"]')
+
+    expect(sheet?.textContent).toContain('Ada')
+    expect(sheet?.textContent).not.toContain('Grace')
+    expect(sheet?.textContent).not.toContain('Pricing')
+
+    button('Past').click()
+    await nextTick()
+    expect(sheet?.textContent).toContain('Grace')
+    expect(sheet?.textContent).toContain('Cancelled')
+    expect(sheet?.textContent).not.toContain('Ada')
+
+    button('Upcoming').click()
+    await nextTick()
+    const booked = [...(sheet?.querySelectorAll('button') ?? [])].find((candidate) =>
+      candidate.textContent?.includes('Ada'),
+    )
+    booked?.click()
+    await nextTick()
+    expect(shown('Topic').nextElementSibling?.textContent?.trim()).toBe('Pricing')
+    expect(shown('ada@example.com')).toBeTruthy()
+
+    button('Back to bookings').click()
+    await nextTick()
+    expect(document.body.textContent).not.toContain('Pricing')
   })
 })

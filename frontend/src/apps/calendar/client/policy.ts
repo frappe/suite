@@ -7,7 +7,12 @@ const eventReaders = [
   'get_calendar_event_density_with_shared',
   'search_calendar_events_with_shared',
 ]
-const bookingPageReaders = ['booking_pages_list', 'booking_page_get', 'booking_page_slots']
+const bookingPageReaders = [
+  'booking_pages_list',
+  'booking_page_get',
+  'booking_page_slots',
+  'booking_page_bookings',
+]
 const bookingReaders = ['booking_get', 'booking_slots']
 const effects = new Map<string, Effects>(
   Object.entries({

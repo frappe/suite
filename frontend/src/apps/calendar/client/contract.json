@@ -2439,6 +2439,112 @@
       "bytes": false
     },
     {
+      "id": "booking_page_bookings",
+      "kind": "query",
+      "publicName": "bookingPages.bookings",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "booking-pages/{page}/bookings",
+      "pathParams": [
+        "page"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "BookingAnswer": {
+            "properties": {
+              "question": {
+                "title": "Question",
+                "type": "string"
+              },
+              "answer": {
+                "title": "Answer",
+                "type": "string"
+              }
+            },
+            "required": [
+              "question",
+              "answer"
+            ],
+            "title": "BookingAnswer",
+            "type": "object"
+          },
+          "HostedBooking": {
+            "description": "A booking on one of the host's pages, as Calendar lists them.",
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "booker_name": {
+                "title": "Booker Name",
+                "type": "string"
+              },
+              "booker_email": {
+                "title": "Booker Email",
+                "type": "string"
+              },
+              "start": {
+                "title": "Start",
+                "type": "string"
+              },
+              "end": {
+                "title": "End",
+                "type": "string"
+              },
+              "cancelled": {
+                "title": "Cancelled",
+                "type": "boolean"
+              },
+              "cancel_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cancel Reason"
+              },
+              "answers": {
+                "items": {
+                  "$ref": "#/$defs/BookingAnswer"
+                },
+                "title": "Answers",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "booker_name",
+              "booker_email",
+              "start",
+              "end",
+              "cancelled",
+              "cancel_reason",
+              "answers"
+            ],
+            "title": "HostedBooking",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/HostedBooking"
+        },
+        "type": "array"
+      },
+      "errors": [
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "booking_page_delete",
       "kind": "mutation",
       "publicName": "bookingPages.delete",

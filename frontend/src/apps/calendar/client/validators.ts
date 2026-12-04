@@ -13,6 +13,8 @@ import type {
   BookingGetOutput,
   BookingMoveInput,
   BookingMoveOutput,
+  BookingPageBookingsInput,
+  BookingPageBookingsOutput,
   BookingPageBookInput,
   BookingPageBookOutput,
   BookingPageCodeInput,
@@ -1189,6 +1191,78 @@ export const operationBookingPagePatch: Validators<BookingPagePatchInput, Bookin
       )
     },
   }
+
+export const operationBookingPageBookings: Validators<
+  BookingPageBookingsInput,
+  BookingPageBookingsOutput
+> = {
+  validateInput(value: unknown): asserts value is BookingPageBookingsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { page: { type: 'string' } },
+        required: ['page'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_page_bookings input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingPageBookingsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          BookingAnswer: {
+            properties: {
+              question: { title: 'Question', type: 'string' },
+              answer: { title: 'Answer', type: 'string' },
+            },
+            required: ['question', 'answer'],
+            title: 'BookingAnswer',
+            type: 'object',
+          },
+          HostedBooking: {
+            description: "A booking on one of the host's pages, as Calendar lists them.",
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              booker_name: { title: 'Booker Name', type: 'string' },
+              booker_email: { title: 'Booker Email', type: 'string' },
+              start: { title: 'Start', type: 'string' },
+              end: { title: 'End', type: 'string' },
+              cancelled: { title: 'Cancelled', type: 'boolean' },
+              cancel_reason: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Cancel Reason',
+              },
+              answers: {
+                items: { $ref: '#/$defs/BookingAnswer' },
+                title: 'Answers',
+                type: 'array',
+              },
+            },
+            required: [
+              'name',
+              'booker_name',
+              'booker_email',
+              'start',
+              'end',
+              'cancelled',
+              'cancel_reason',
+              'answers',
+            ],
+            title: 'HostedBooking',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/HostedBooking' },
+        type: 'array',
+      },
+      'booking_page_bookings output',
+    )
+  },
+}
 
 export const operationBookingPageDelete: Validators<
   BookingPageDeleteInput,

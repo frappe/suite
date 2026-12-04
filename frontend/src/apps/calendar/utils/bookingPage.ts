@@ -3,6 +3,8 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { translate as __ } from '@/platform/translation'
 
 export type HostedBookingPage = OutputOf<typeof api.calendar.bookingPages.list>[number]
+
+export type HostedBooking = OutputOf<typeof api.calendar.bookingPages.bookings>[number]
 type BookingPageSettings = InputOf<typeof api.calendar.bookingPages.create>
 export type SlotInterval = HostedBookingPage['slot_interval']
 type MeetChoice = HostedBookingPage['meet']

@@ -8,6 +8,7 @@ Each test calls the host routes as a signed-in host who is a normal user. The ho
 calendar is the faked boundary, since finding it asks the mail server.
 """
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import frappe
@@ -97,6 +98,59 @@ class TestBookingPageSettings(IntegrationTestCase):
         with self.set_user(HOST):
             self.assertEqual([page["name"] for page in routes.booking_pages_list()], [mine["name"]])
 
+    def test_a_host_lists_a_pages_bookings_upcoming_first_then_past(self):
+        page = self.create(slug="listed")
+        other_page = self.create(slug="not-listed")
+        now = datetime.now(UTC).replace(microsecond=0)
+
+        def booked(page_name: str, days: int, **fields) -> str:
+            start = now + timedelta(days=days)
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Booking",
+                    "booking_page": page_name,
+                    "host": HOST,
+                    "status": "Booked",
+                    "booker_name": "Ada",
+                    "booker_email": "ada@example.com",
+                    "start": start.replace(tzinfo=None),
+                    "end": (start + timedelta(minutes=30)).replace(tzinfo=None),
+                    **fields,
+                }
+            ).insert(ignore_permissions=True)
+            self.addCleanup(frappe.delete_doc, "Booking", doc.name, force=True, ignore_permissions=True)
+            return doc.name
+
+        later = booked(page["name"], 3)
+        soon = booked(
+            page["name"],
+            1,
+            status="Cancelled",
+            cancel_reason="Ill",
+            answers='[{"question": "Topic", "answer": "Pricing"}]',
+        )
+        long_ago = booked(page["name"], -7)
+        yesterday = booked(page["name"], -1)
+        booked(other_page["name"], 2)
+
+        with self.set_user(HOST):
+            listed = routes.booking_page_bookings(page=page["name"])
+        self.assertEqual([row["name"] for row in listed], [soon, later, yesterday, long_ago])
+        start = now + timedelta(days=1)
+        self.assertEqual(
+            listed[0],
+            {
+                "name": soon,
+                "booker_name": "Ada",
+                "booker_email": "ada@example.com",
+                "start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "end": (start + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "cancelled": True,
+                "cancel_reason": "Ill",
+                "answers": [{"question": "Topic", "answer": "Pricing"}],
+            },
+        )
+
     def test_a_change_writes_only_what_was_sent_and_replaces_the_weekly_hours(self):
         page = self.create(description="Say hello.")
         with self.set_user(HOST):
@@ -165,6 +219,8 @@ class TestBookingPageSettings(IntegrationTestCase):
                 routes.booking_page_patch(page=page["name"], title="Taken over")
             with self.assertRaises(frappe.DoesNotExistError):
                 routes.booking_page_delete(page=page["name"])
+            with self.assertRaises(frappe.DoesNotExistError):
+                routes.booking_page_bookings(page=page["name"])
         self.assertEqual(frappe.db.get_value("Booking Page", page["name"], "title"), "Intro call")
 
     def test_a_host_deletes_their_page(self):

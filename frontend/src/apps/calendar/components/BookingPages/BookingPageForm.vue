@@ -78,6 +78,11 @@
                 />
               </div>
               <ErrorMessage :message="slugError" />
+              <p v-if="slugChanged && !slugError" class="text-p-sm text-ink-amber-6">
+                {{
+                  __('The old link, {0}, will stop working once you save.', [linkOf(page!.slug)])
+                }}
+              </p>
             </div>
             <FormControl
               v-model="draft.description"
@@ -372,6 +377,7 @@ function editSlug(slug: string) {
   draft.slug = slug
 }
 
+const slugChanged = computed(() => !!page && !!draft.slug.trim() && draft.slug.trim() !== page.slug)
 const slugPlaceholder = slugify(__('Intro call'))
 const host = window.location.host
 function linkOf(slug: string) {
@@ -421,17 +427,6 @@ async function save() {
     return
   }
   const settings = settingsOf(draft)
-  if (page && settings.slug !== page.slug) {
-    const agreed = await confirm({
-      title: __('Change the link?'),
-      message: __(
-        'The old link, {0}, will stop working. Anyone who has it will not find the page.',
-        [linkOf(page.slug)],
-      ),
-      confirmLabel: __('Change link'),
-    })
-    if (!agreed) return
-  }
   if (!page) {
     const agreed = await confirm({
       title: __('Create this booking page?'),

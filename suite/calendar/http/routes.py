@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import frappe
 from frappe import _
-from frappe.utils import get_system_timezone, get_url
+from frappe.utils import get_datetime, get_system_timezone, get_url
 from pydantic import BaseModel
 
 from suite.calendar import booking
@@ -264,6 +264,24 @@ class HostedBookingPage(TypedDict):
     meet_room: str | None
     verify_email: bool
     calendar: str
+
+
+class BookingAnswer(TypedDict):
+    question: str
+    answer: str
+
+
+class HostedBooking(TypedDict):
+    """A booking on one of the host's pages, as Calendar lists them."""
+
+    name: str
+    booker_name: str
+    booker_email: str
+    start: str
+    end: str
+    cancelled: bool
+    cancel_reason: str | None
+    answers: list[BookingAnswer]
 
 
 class BookingPageChange(TypedDict, total=False):
@@ -777,6 +795,15 @@ ROUTES = (
         public_name="bookingPages.update",
     ),
     Route(
+        "GET",
+        "booking-pages/{page}/bookings",
+        "booking_page_bookings",
+        errors=(frappe.DoesNotExistError,),
+        output=list[HostedBooking],
+        kind="query",
+        public_name="bookingPages.bookings",
+    ),
+    Route(
         "DELETE",
         "booking-pages/{page}",
         "booking_page_delete",
@@ -998,6 +1025,30 @@ def booking_page_delete(page: Given = None) -> Count:
 
     booking.delete_page(_required_text(page, "page"))
     return {"count": 1}
+
+
+@frappe.whitelist(methods=["GET"])
+def booking_page_bookings(page: Given = None) -> list[HostedBooking]:
+    """The bookings on a page the signed-in user hosts: those not yet over, soonest first, then
+    the latest past ones. Cancelled ones are included."""
+
+    return [_hosted_booking(row) for row in booking.page_bookings(_required_text(page, "page"))]
+
+
+def _hosted_booking(row) -> HostedBooking:
+    return {
+        "name": row.name,
+        "booker_name": row.booker_name,
+        "booker_email": row.booker_email,
+        "start": _utc(get_datetime(row.start).replace(tzinfo=UTC)),
+        "end": _utc(get_datetime(row.end).replace(tzinfo=UTC)),
+        "cancelled": row.status == "Cancelled",
+        "cancel_reason": row.cancel_reason or None,
+        "answers": [
+            {"question": str(item.get("question") or ""), "answer": str(item.get("answer") or "")}
+            for item in frappe.parse_json(row.answers or "[]")
+        ],
+    }
 
 
 def _hosted_page(page) -> HostedBookingPage:
