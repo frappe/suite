@@ -1,0 +1,55 @@
+"""Run one partition of Suite's MariaDB integration suite from the bench sites directory."""
+
+import argparse
+from pathlib import Path
+
+import frappe
+from frappe.commands.testing import main
+from frappe.coverage import CodeCoverage
+
+
+def shard_for(module):
+    """Balance whole modules by MariaDB JUnit duration, including new products in the fallback."""
+    if module.startswith(("suite.writer.http.", "suite.mail.")):
+        return 0
+    if module in ("suite.writer.content.tests.test_conversion", "suite.sheets.sync.tests.test_recorded_runs"):
+        return 1
+    if module.startswith(("suite.writer.", "suite.meet.")):
+        return 2
+    if module.startswith("suite.slides."):
+        return 3
+    return 4
+
+
+def modules_for(shard):
+    root = Path(frappe.get_app_path("suite"))
+    modules = []
+    for path, dirs, files in root.walk():
+        dirs[:] = [
+            d
+            for d in dirs
+            if not d.startswith(".") and d not in {"locals", "node_modules", "public", "__pycache__"}
+        ]
+        for name in files:
+            if name.startswith("test_") and name.endswith(".py") and name != "test_runner.py":
+                module = ".".join((path / name).relative_to(root.parent).with_suffix("").parts)
+                if shard_for(module) == shard:
+                    modules.append(module)
+    return sorted(modules)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("shard", type=int, choices=range(5))
+    parser.add_argument("site")
+    parser.add_argument("results", type=Path)
+    args = parser.parse_args()
+    coverage = CodeCoverage(True, "suite").__enter__().coverage
+    try:
+        modules = modules_for(args.shard)
+        if not modules:
+            raise RuntimeError(f"No modules assigned to shard {args.shard}")
+        main(site=args.site, app="suite", module=modules, junit_xml_output=str(args.results))
+    finally:
+        coverage.stop()
+        coverage.save()

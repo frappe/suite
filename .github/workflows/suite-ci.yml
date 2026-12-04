@@ -38,6 +38,10 @@ on:
       - ".github/workflows/suite-ci.yml"
   workflow_dispatch:
     inputs:
+      mariadb_backend_only:
+        description: Benchmark the push MariaDB backend job
+        type: boolean
+        default: false
       sqlite_backend_only:
         description: Run only the Pilot SQLite backend tests
         type: boolean
@@ -58,13 +62,13 @@ jobs:
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
-      DB_ENGINE: ${{ github.event_name == 'push' && 'mariadb' || 'sqlite' }}
+      DB_ENGINE: ${{ (github.event_name == 'push' || inputs.mariadb_backend_only) && 'mariadb' || 'sqlite' }}
 
     # Pilot runs with --ci, so it provisions no database server of its own;
     # the bench points at this container instead (see Setup Pilot).
     services:
       mariadb:
-        image: ${{ github.event_name == 'push' && 'mariadb:11.8' || '' }}
+        image: ${{ (github.event_name == 'push' || inputs.mariadb_backend_only) && 'mariadb:11.8' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -276,20 +280,9 @@ jobs:
       - name: Run MariaDB backend tests
         if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/test-results/backend"
-          pilot frappe --site test_site set-config allow_tests true
-          # Frappe refuses a new User once 60 were created in the last hour.
-          # The suite creates more than that, so the later modules would fail.
-          pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
-          status=0
-          pilot frappe --site test_site run-tests --app suite --coverage --junit-xml-output "$GITHUB_WORKSPACE/test-results/backend/junit-fragments.xml" || status=$?
-          python "$GITHUB_WORKSPACE/.github/scripts/merge_junit.py" \
-            "$GITHUB_WORKSPACE/test-results/backend/junit-fragments.xml" \
-            "$GITHUB_WORKSPACE/test-results/backend/junit.xml"
-          rm "$GITHUB_WORKSPACE/test-results/backend/junit-fragments.xml"
-          exit "$status"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-mariadb-backend-tests.sh"
         env:
+          MYSQL_PWD: root
           COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
           TYPE: server
 
@@ -435,7 +428,7 @@ jobs:
           retention-days: 7
 
   node-servers:
-    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     runs-on: ubuntu-latest
     name: Node Servers
     timeout-minutes: 30
@@ -543,7 +536,7 @@ jobs:
           retention-days: 30
 
   frontend:
-    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     runs-on: ubuntu-latest
     name: Frontend
     timeout-minutes: 15
@@ -678,7 +671,7 @@ jobs:
           retention-days: 7
 
   unified-e2e:
-    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     name: Unified Frontend E2E
     runs-on: suite-e2e-drive
     timeout-minutes: 60
