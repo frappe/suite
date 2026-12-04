@@ -75,6 +75,7 @@ from suite.sheets.doctype.sheet.storage import (
     decode_sheets_data,
     encode_sheets_data,
 )
+from suite.sheets.sync import reads
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -293,7 +294,18 @@ _ROW_SPEC = drive.ContentTypeSpec(
     legacy_fields=(),
 )
 
-SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None, remap_media=None)
+_CONTENT_SPEC = with_content(_ROW_SPEC)
+
+
+def access_changed(node: str) -> None:
+    """Move the sheet's open tabs to new rooms, on both syncs, so one that lost access hears no more changes."""
+    if _CONTENT_SPEC.access_changed:
+        _CONTENT_SPEC.access_changed(node)
+
+    reads.close_rooms(node)
+
+
+SPEC = dataclasses.replace(_CONTENT_SPEC, export=None, remap_media=None, access_changed=access_changed)
 
 
 def node_of(docname: str) -> str | None:

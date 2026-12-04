@@ -31,6 +31,14 @@ import type {
   SpreadsheetSheetAddOutput,
   SpreadsheetValuesInput,
   SpreadsheetValuesOutput,
+  SyncChangesGetInput,
+  SyncChangesGetOutput,
+  SyncChangesPostInput,
+  SyncChangesPostOutput,
+  SyncGetInput,
+  SyncGetOutput,
+  SyncSessionPostInput,
+  SyncSessionPostOutput,
 } from './generated'
 
 export const operationSpreadsheetCreate: Validators<
@@ -982,6 +990,86 @@ export const operationAgentGuide: Validators<AgentGuideInput, AgentGuideOutput> 
   },
   validateOutput(value: unknown): asserts value is AgentGuideOutput {
     if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
+export const operationSyncGet: Validators<SyncGetInput, SyncGetOutput> = {
+  validateInput(value: unknown): asserts value is SyncGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
+export const operationSyncChangesGet: Validators<SyncChangesGetInput, SyncChangesGetOutput> = {
+  validateInput(value: unknown): asserts value is SyncChangesGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_changes_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncChangesGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
+export const operationSyncChangesPost: Validators<SyncChangesPostInput, SyncChangesPostOutput> = {
+  validateInput(value: unknown): asserts value is SyncChangesPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' }, chunk: {} },
+        required: ['node', 'chunk'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_changes_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncChangesPostOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'sync_changes_post output')
+  },
+}
+
+export const operationSyncSessionPost: Validators<SyncSessionPostInput, SyncSessionPostOutput> = {
+  validateInput(value: unknown): asserts value is SyncSessionPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' }, chunk: {} },
+        required: ['node', 'chunk'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_session_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncSessionPostOutput {
+    assertSchema(
+      value,
+      { additionalProperties: { type: 'integer' }, type: 'object' },
+      'sync_session_post output',
+    )
   },
 }
 

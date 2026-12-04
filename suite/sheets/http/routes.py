@@ -15,6 +15,13 @@ from suite import drive
 from suite.composition.http import Route, refuse
 from suite.sheets.api import ai_assist, get_ai_settings, get_conversion, get_sheet, save_ai_settings
 from suite.sheets.content import agent
+from suite.sheets.http.sync_routes import (
+    SYNC_ROUTES,
+    sync_changes_get,
+    sync_changes_post,
+    sync_get,
+    sync_session_post,
+)
 from suite.sheets.link_preview import get_link_preview
 
 
@@ -352,6 +359,7 @@ ROUTES = (
         public_name="agentGuide.read",
         allow_guest=True,
     ),
+    *SYNC_ROUTES,
 )
 
 CONTRACT_ROUTES = (

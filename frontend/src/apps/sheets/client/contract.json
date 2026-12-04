@@ -2303,6 +2303,118 @@
       "bytes": true
     },
     {
+      "id": "sync_get",
+      "kind": "query",
+      "publicName": "sync.open",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "{node}/sync",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": true
+    },
+    {
+      "id": "sync_changes_get",
+      "kind": "query",
+      "publicName": "sync.pull",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "{node}/sync/changes",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": true
+    },
+    {
+      "id": "sync_changes_post",
+      "kind": "mutation",
+      "publicName": "sync.push",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "{node}/sync/changes",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": false
+    },
+    {
+      "id": "sync_session_post",
+      "kind": "mutation",
+      "publicName": "sync.startSession",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "{node}/sync/session",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "type": "object"
+      },
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": false
+    },
+    {
       "id": "get_sheet",
       "kind": "query",
       "publicName": "documents.get",
