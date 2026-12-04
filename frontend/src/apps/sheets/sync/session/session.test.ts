@@ -641,6 +641,31 @@ it('a missed live update is found again', async () => {
   expect(ben.text('A1')).toBe('missed')
 })
 
+it.each(['old', 'preparing', 'failed'])(
+  'a sheet that is %s says so instead of opening',
+  async (state) => {
+    const net = new Net()
+    net.answer = () => jsonAnswer(200, { state })
+    expect(await openSheet(net.host())).toEqual({ state })
+  },
+)
+
+it('asks for changes when its own access changed, not when that of another document did', async () => {
+  const net = new Net()
+  const tab = await net.open()
+  let pulls = 0
+  net.answer = ({ address }) => {
+    if (address === 'pull') pulls++
+    return undefined
+  }
+  tab.session.heard({ kind: 'access', message: { lineage: 'another', kind: 'threads' } })
+  await settle(100)
+  expect(pulls).toBe(0)
+  tab.session.heard({ kind: 'access', message: { lineage: 'L1', kind: 'access' } })
+  await settle(100)
+  expect(pulls).toBe(1)
+})
+
 it('a tab that no longer hears its own changes asks for new ones itself', async () => {
   const net = new Net()
   const [ada, ben] = [await net.open(), await net.open('ben@example.com')]

@@ -208,7 +208,9 @@ export interface SessionHost {
   joinRooms(rooms: RoomKeys): void
 }
 
-export type OpenedSheet = { state: 'open'; session: SheetSession } | { state: 'old' }
+export type NotOpened = 'old' | 'preparing' | 'failed'
+
+export type OpenedSheet = { state: 'open'; session: SheetSession } | { state: NotOpened }
 
 export type OpenSheet = (host: SessionHost) => Promise<OpenedSheet>
 
@@ -234,5 +236,4 @@ export interface SheetPresence {
   readonly ownArrival: number | null
   select(selection: PeerSelection | null): void
   onChange(listener: () => void): () => void
-  close(): void
 }
