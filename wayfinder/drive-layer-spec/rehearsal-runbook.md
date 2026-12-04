@@ -789,16 +789,19 @@ a known cause.
 On a rehearsal the scheduler stays paused, so no daily job ever runs on
 migrated data. In production the scheduler starts when the site opens.
 Two daily Drive jobs then make large changes that people did not ask for.
-Stop them before the scheduler starts, and keep them stopped until the
-team decides the version rule and tells people.
+Stop both before the scheduler starts. Start `thin_versions` again only
+after the 1-year ladder below is in the site config (#1267). Keep
+`sweep_unused_document_media` stopped until #1268 ships.
 
 - `suite.drive.jobs.thin_versions` applies the retention ladder (spec
   §9.1) to every document. Build ports every old Writer version and Sheet
-  snapshot as an `auto` version, and the ladder keeps no `auto` version
-  older than 90 days. So the first run deletes most ported history, and
-  many documents keep no version at all. Only `named`, `milestone` and
-  pinned versions stay. The current content is not touched. The rows are
-  deleted and the bytes follow, so this cannot be undone on the site.
+  snapshot as an `auto` version, and the default ladder keeps no `auto`
+  version older than 90 days. With the default, the first run deletes
+  most ported history, and many documents keep no version at all. Only
+  `named`, `milestone` and pinned versions stay. The current content is
+  not touched. The rows are deleted and the bytes follow, so this cannot
+  be undone on the site. The decision on #1267 is to keep one year of
+  `auto` versions instead, one per week from 30 days to 365 days.
 - `suite.drive.jobs.sweep_unused_document_media` moves every picture of a
   deck or Writer document that the document no longer names into its
   owner's Trash (spec §10.6). Right after a migration this is many
@@ -825,11 +828,35 @@ PY
 **Pass:** `stopped` is 1 for these two jobs and 0 for the other Drive
 jobs. The scheduler reads this column on every tick
 (`frappe/utils/scheduler.py`, `enqueue_events`), and a later migrate keeps
-it. To start a job again, set `stopped` to 0. `drive_version_ladder` in
-the site config changes the ladder (spec §9.1). Nothing else pauses the
-media sweep.
+it. Nothing else pauses the media sweep.
 
 If the check fails, do not start the scheduler.
+
+### Start `thin_versions` with the 1-year ladder
+
+Set the ladder first, then start the job. `drive_version_ladder` takes
+only the tiers it changes; the rest keep their defaults (spec §9.1).
+`8760` is `24 * 365` hours.
+
+```bash
+bench --site $SITE set-config drive_version_ladder '{"weekly_until_hours": 8760}' --parse-json
+bench --site $SITE console <<'PY'
+from suite.drive._core.versions import _normalized_ladder
+print(_normalized_ladder(None))
+frappe.db.set_value("Scheduled Job Type", {"method": "suite.drive.jobs.thin_versions"}, "stopped", 0)
+frappe.db.commit()
+print(sorted((r.method.rsplit(".", 1)[1], r.stopped) for r in frappe.get_all(
+    "Scheduled Job Type", filters={"method": ["like", "suite.drive.jobs.%"]}, fields=["method", "stopped"])))
+PY
+```
+
+**Pass:** the ladder prints `weekly_until_hours: 8760` with the other
+tiers at their defaults (24, 168, 720). `thin_versions` shows `stopped`
+0, and `sweep_unused_document_media` still shows 1.
+
+Do not start `thin_versions` without the ladder in the site config. Its
+first run with the default would delete ported history older than 90
+days. Leave `sweep_unused_document_media` stopped until #1268 ships.
 
 ## Browser checks
 
