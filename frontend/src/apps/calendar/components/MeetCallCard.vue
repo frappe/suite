@@ -26,6 +26,12 @@ const emit = defineEmits<{ toggle: [on: boolean]; pick: [url: string | null] }>(
 
 const id = useId()
 const fullUrl = computed(() => (url ? new URL(url, window.location.origin).href : ''))
+const shortUrl = computed(() => {
+  if (!fullUrl.value) return ''
+  const link = new URL(fullUrl.value)
+  const path = link.pathname.replace(/^\//, '')
+  return link.origin === window.location.origin ? path : `${link.host}/${path}`
+})
 const showsLink = computed(() => on && (pickable || !!url))
 
 async function copyLink() {
@@ -49,7 +55,7 @@ async function copyLink() {
       <span :id class="leading-tighter flex-1 text-base font-medium">{{
         __('Meet video call')
       }}</span>
-      <slot name="actions" />
+      <slot v-if="!showsLink" name="actions" />
       <Switch
         v-if="toggleable"
         :model-value="on"
@@ -64,18 +70,16 @@ async function copyLink() {
         <div v-if="pickable" class="flex min-w-0">
           <MeetRoomPicker :label :url :rooms :new-label @pick="emit('pick', $event)" />
         </div>
-        <span v-else class="text-ink-gray-8 truncate px-2 text-base" dir="ltr">
-          {{ fullUrl.replace(/^https?:\/\//, '') }}
-        </span>
         <Button
-          v-if="url"
+          v-else
           variant="ghost"
-          icon="lucide-copy"
-          class="shrink-0"
+          class="min-w-0"
+          :label="shortUrl"
           :tooltip="__('Copy link')"
-          :aria-label="__('Copy link')"
+          dir="ltr"
           @click="copyLink"
         />
+        <div v-if="$slots.actions" class="ms-1 shrink-0"><slot name="actions" /></div>
       </div>
     </div>
   </div>

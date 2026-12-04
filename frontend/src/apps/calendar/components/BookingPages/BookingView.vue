@@ -59,20 +59,22 @@
       </div>
     </template>
     <template v-else>
-      <BookingCard icon="lucide-calendar-check" :title="__('Booking')">
-        <dl class="flex flex-col px-3.5 py-1.5">
-          <div v-for="row in rows" :key="row.label" class="flex h-9 items-center gap-3">
-            <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
-            <dt class="text-ink-gray-7 leading-tighter flex-1 text-base">{{ row.label }}</dt>
-            <dd
-              class="leading-tighter min-w-0 truncate text-base"
-              :class="{ 'text-ink-gray-5 line-through': booking.cancelled }"
-            >
-              {{ row.value }}
-            </dd>
-          </div>
-        </dl>
-      </BookingCard>
+      <dl
+        class="rounded-7 border-outline-gray-2 divide-outline-gray-1 grid grid-cols-3 divide-x border"
+      >
+        <div v-for="row in rows" :key="row.label" class="flex min-w-0 flex-col gap-1.5 px-3.5 py-3">
+          <dt class="text-ink-gray-5 flex items-center gap-1.5 text-sm">
+            <span :class="[row.icon, 'size-3.5 shrink-0']" aria-hidden="true" />
+            {{ row.label }}
+          </dt>
+          <dd
+            class="leading-tighter truncate text-base"
+            :class="{ 'text-ink-gray-5 line-through': booking.cancelled }"
+          >
+            {{ row.value }}
+          </dd>
+        </div>
+      </dl>
 
       <div v-if="booking.cancel_reason" class="bg-surface-red-1 rounded-7 flex gap-3 px-3.5 py-3">
         <span class="lucide-calendar-x text-ink-red-6 mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -98,7 +100,6 @@ import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { lengthLabel, timeLabel } from '@/apps/calendar/booking/internal/labels'
-import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
 import type { HostedBooking } from '@/apps/calendar/utils/bookingPage'
 import { failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -151,9 +152,9 @@ const rows = computed(() => {
       label: __('Date'),
       icon: 'lucide-calendar',
       value: new Intl.DateTimeFormat(undefined, {
-        weekday: 'long',
+        weekday: 'short',
         day: 'numeric',
-        month: 'long',
+        month: 'short',
         year: 'numeric',
         timeZone: zone,
       }).format(start),
