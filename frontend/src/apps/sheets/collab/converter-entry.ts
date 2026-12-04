@@ -1,7 +1,7 @@
 import { setFlagsFromString } from 'node:v8'
 import { initSync } from '@ironcalc/wasm'
 
-import { nextCopy } from '../sync/nextCopy'
+import { nextCopy, type CopyRequest } from '../sync/nextCopy'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
 import { readFrames } from './child-input'
 import { convertSheetsData } from './conversion'
@@ -13,10 +13,11 @@ for (const name of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']) {
 interface ConverterInput extends AgentHeader {
   legacy?: { sheets_data: string | null }
   maxState?: number
-  copy?: true
+  copy?: CopyRequest
 }
 
 const VALUES_WASM_PAGES = 16_384
+const WASM_PAGE = 65_536
 
 const stdinChunks: Buffer[] = []
 
@@ -30,8 +31,9 @@ async function convertInput() {
 
   let result: Awaited<ReturnType<typeof convertSheetsData>> | undefined
   if (input.values || input.copy) setFlagsFromString(`--wasm-max-mem-pages=${VALUES_WASM_PAGES}`)
+  let wasm: ReturnType<typeof initSync> | undefined
   if (input.legacy || input.values || input.copy)
-    initSync({ module: Buffer.from(__IRONCALC_WASM__, 'base64') })
+    wasm = initSync({ module: Buffer.from(__IRONCALC_WASM__, 'base64') })
   if (input.legacy) {
     result = await convertSheetsData(input.legacy.sheets_data, input.maxState ?? 0)
   }
@@ -39,7 +41,9 @@ async function convertInput() {
     result?.kind === 'converted'
       ? { ...result, state: Buffer.from(result.state).toString('base64') }
       : result
-  const copy = input.copy ? { copy: nextCopy(parts) } : undefined
+  const isMemoryLow = () =>
+    (wasm?.memory.buffer.byteLength ?? 0) > (VALUES_WASM_PAGES * WASM_PAGE) / 2
+  const copy = input.copy ? { copy: nextCopy(input.copy, parts, isMemoryLow) } : undefined
   const agent = input.values ? await valuesAnswer(parts) : agentAnswer(input, parts)
   process.stdout.write(
     JSON.stringify({ ...answer, ...agent, ...copy, version: __CONVERTER_VERSION__ }),

@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 
 import { emptyCopy, set } from '../sync/test-workbook'
+import { APPLY_VERSION } from '../sync/version'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 import { docSheets } from './stores'
 
@@ -58,12 +60,14 @@ describe.skipIf(!fs.existsSync(CONVERTER))('converter bundle under --permission'
   })
 
   it('makes the next saved copy of a sheet on the new sync', { timeout: 60_000 }, () => {
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value))
-    const changes = [{ rev: 1, ops: [set({ A1: '5', B1: '=A1*2' })] }]
-    const answer = run(CONVERTER, { copy: true }, encode(emptyCopy), encode(changes))
-    expect(answer).toMatchObject({
-      version: VERSION,
-      copy: { head: { rev: 1 }, chunks: { 'c0.1-0': { rows: [['0.1', ['5', '=A1*2']]] } } },
+    const pack = (value: unknown) => gzipSync(JSON.stringify(value))
+    const parts = [{ files: 1, ...emptyCopy }, { ops: [set({ A1: '5', B1: '=A1*2' })] }].map(pack)
+    const answer = run(CONVERTER, { copy: { rev: 1, revs: [1], onlyTry: false } }, ...parts)
+    const copy = fromPartial<{ apply: number; files: string[] }>(answer.copy)
+    expect(copy.apply).toBe(APPLY_VERSION)
+    expect(JSON.parse(gunzipSync(Buffer.from(copy.files[0]!, 'base64')).toString())).toMatchObject({
+      files: 1,
+      chunks: { 'c0.1-0': { rows: [['0.1', ['5', '=A1*2']]] } },
     })
   })
 
