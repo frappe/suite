@@ -812,6 +812,7 @@ import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useLinkCard } from './useLinkCard.js'
+import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
 import { usePersistence } from './usePersistence.js'
 import { usePivotIntegration } from './usePivotIntegration.js'
@@ -2898,7 +2899,7 @@ function _commitFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
   const targetSheet = homeSheet || currentSheet.value
-  const targetId = homeCell || activeCell.value
+  const targetId = merge.resolveId(homeCell || activeCell.value, targetSheet)
   if (_cellBlocked(targetId, targetSheet)) {
     editingHomeSheet.value = null
     editingHomeCell.value = null
@@ -3271,10 +3272,7 @@ function goToCell(sheetName, id) {
   const p = parseCellId(id)
   if (!p) return false
   if (sheetName !== currentSheet.value) switchSheet(sheetName)
-  nextTick(() => {
-    grid.moveTo(p.row, p.col)
-    activeCell.value = id
-  })
+  nextTick(() => grid.moveTo(p.row, p.col))
   return true
 }
 
@@ -3869,41 +3867,16 @@ function applyBorder(preset) {
   markEdited()
   grid.render()
 }
-function toggleMerge() {
-  if (!grid) return
-  const sn = currentSheet.value
-  const { r0, c0, r1, c1 } = grid.getSelection()
-  const anchor = colLabel(c0) + (r0 + 1)
-  const masterId = merge.resolveId(anchor, sn)
-  const wasMaster = merge.isMaster(masterId, sn)
-  const beforeMerge = merge.snapshot()
-  if (wasMaster) {
-    const info = merge.getMasterInfo(masterId, sn)
-    merge.unmerge(info.r, info.c, info.r + info.rowSpan - 1, info.c + info.colSpan - 1, sn)
-  } else {
-    if (r0 === r1 && c0 === c1) return
-    merge.merge(r0, c0, r1, c1, sn)
-  }
-  const afterMerge = merge.snapshot()
-  if (JSON.stringify(beforeMerge) === JSON.stringify(afterMerge)) {
-    grid.render()
-    return
-  }
-  const op = {
-    opType: wasMaster ? 'unmerge' : 'merge',
-    subSheet: sn,
-    cellRefs: [],
-    before: {},
-    after: {},
-    beforeMerge,
-    afterMerge,
-    summary: wasMaster ? 'Unmerged cells' : 'Merged cells',
-  }
-  history.pushOp(op)
-  syncFlags()
-  isDirty.value = true
-  grid.render()
-}
+const { toggleMerge } = useMerge({
+  getGrid: () => grid,
+  currentSheet,
+  merge,
+  history,
+  syncFlags,
+  markDirty: () => {
+    isDirty.value = true
+  },
+})
 
 function doFreezeRow() {
   contextMenu.open = false
