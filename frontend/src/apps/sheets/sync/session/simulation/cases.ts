@@ -1,0 +1,470 @@
+import type { Run } from '../../ids'
+import type { Tab } from '../../lists'
+import type { Session } from '../session'
+import type { Edit, EditResult } from '../types'
+import { HARSH, startCopy, type Act, type PersonScript, type Script, type Spec } from './people'
+import { World, type Extra, type Result } from './world'
+
+const LUCK = Array.from({ length: 14 }, () => 0)
+
+const did = (at: number, kind: string, spec: Spec = {}): Act => ({ at, kind, luck: LUCK, spec })
+const doing = (at: number, work: (session: Session, tab: Tab) => EditResult | null): Act =>
+  did(at, 'work', { work })
+const type = (at: number, row: number, col: number, text: string, tab?: string): Act =>
+  did(at, 'text', tab ? { row, col, text, tab } : { row, col, text })
+const edit = (at: number, make: (session: Session, tab: Tab) => Edit | readonly Edit[]): Act =>
+  doing(at, (session, tab) => session.edit(make(session, tab)))
+const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => ({
+  delay: 20,
+  isSure: true,
+  offline: [],
+  reloads: [],
+  ...more,
+  acts,
+})
+
+const insertAt =
+  (before: string | null, count = 1) =>
+  (session: Session, tab: Tab): Edit => {
+    const ids: Run = session.newIds(count) ?? [0, 0, count]
+    return { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
+  }
+const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
+const isTold = ({ notices }: Result, who: number, kind: string) =>
+  notices.some((notice) => notice.who === who && notice.kind === kind)
+
+interface Case {
+  people: PersonScript[]
+  extras?: Extra[]
+  hasFaults?: boolean
+  isBig?: boolean
+  check: (result: Result) => unknown
+}
+
+const CASES = {
+  'text typed where a formula spilled stays, also in a browser that had not recalculated': {
+    people: [person([type(1000, 0, 6, '=A1:A3*2')]), person([type(1500, 1, 6, 'x')]), person([])],
+    check: ({ texts, shown }) => texts['Main!G2'] === 'x' && shown['Main!G1'] === '#SPILL!',
+  },
+  'two people add a tab with the same name': {
+    people: [person([did(1000, 'addTab')]), person([did(1001, 'addTab')])],
+    check: ({ tabs }) => tabs.length === 4 && new Set(tabs).size === 4,
+  },
+  'two people delete the last two tabs': {
+    people: [
+      person([did(1000, 'deleteTab', { tab: '0.1' })]),
+      person([did(1001, 'deleteTab', { tab: '0.2' })]),
+    ],
+    check: (result) =>
+      result.tabs.length === 1 && [0, 1].some((who) => isTold(result, who, 'last-tab')),
+  },
+  'a save whose answer is lost in a reload is saved once': {
+    people: [person([type(1000, 0, 0, 'kept')], { delay: 50, reloads: [1060] }), person([])],
+    check: ({ texts, world }) => texts['Main!A1'] === 'kept' && world.server.head === 1,
+  },
+  'undo of a deleted column: formulas that used it work again': {
+    people: [person([did(1000, 'deleteCol', { col: 1 }), did(1500, 'undo')]), person([])],
+    check: ({ texts }) => texts['Main!D1'] === '=A1+B1' && texts['Data!C1'] === '=Main!A1',
+  },
+  'undo of a deleted tab: its contents and the formulas that used it': {
+    people: [
+      person([
+        type(800, 0, 6, '=SUM(Data!A1:B3)'),
+        did(1000, 'deleteTab', { tab: '0.2' }),
+        did(1500, 'undo'),
+      ]),
+      person([]),
+    ],
+    check: ({ texts }) =>
+      texts['Main!G1'] === '=SUM(Data!A1:B3)' && texts['Data!C6'] === '=SUM(A1:A5)',
+  },
+  'undo of a new tab someone typed in': {
+    people: [
+      person([did(1000, 'addTab'), did(1500, 'undo')], { delay: 60 }),
+      person([type(1505, 0, 0, 'mine', '1.1')], { delay: 10 }),
+    ],
+    check: ({ tabs, texts }) => tabs.length === 3 && Object.values(texts).includes('mine'),
+  },
+  'text that starts with + is a formula too': {
+    people: [
+      person([type(1000, 0, 6, '=A5*2'), type(1001, 1, 6, '+A5*2')], { delay: 50 }),
+      person([edit(1000, insertAt('0.3'))], { delay: 5 }),
+    ],
+    check: ({ texts }) => texts['Main!G1'] === '=A6*2',
+  },
+  'copy =$A$5*2, see a row insert, then paste': {
+    people: [
+      person([
+        type(900, 1, 2, '=$A$5*2'),
+        did(1200, 'copy', { row: 1, col: 2, height: 1, width: 1, isCut: false }),
+        did(2000, 'paste', { row: 9, col: 6 }),
+      ]),
+      person([edit(1500, insertAt('0.4'))]),
+    ],
+    check: ({ texts }) => texts['Main!G10'] === '=$A$6*2',
+  },
+  'a cut whose target someone just filled keeps its source': {
+    people: [
+      person(
+        [
+          did(1000, 'copy', { row: 1, col: 0, height: 1, width: 1, isCut: true }),
+          did(2000, 'paste', { row: 9, col: 6 }),
+        ],
+        { delay: 60 },
+      ),
+      person([type(2005, 9, 6, 'first')], { delay: 5 }),
+    ],
+    check: (result) =>
+      result.texts['Main!G10'] === 'first' &&
+      result.texts['Main!A2'] &&
+      result.texts['Main!D2'] === '=A2+B2' &&
+      isTold(result, 0, 'changed'),
+  },
+  'cells cut onto a place that overlaps them move whole': {
+    people: [
+      person([
+        type(500, 0, 6, 'a'),
+        type(700, 1, 6, 'b'),
+        type(900, 5, 6, '=G1&G2'),
+        did(1000, 'copy', { row: 0, col: 6, height: 2, width: 1, isCut: true }),
+        did(1500, 'paste', { row: 1, col: 6 }),
+      ]),
+      person([]),
+    ],
+    check: ({ texts }) =>
+      !texts['Main!G1'] &&
+      texts['Main!G2'] === 'a' &&
+      texts['Main!G3'] === 'b' &&
+      texts['Main!G6'] === '=G2&G3',
+  },
+  'an insert past the grid limit is refused': {
+    isBig: true,
+    people: [person([edit(1000, insertAt(null, 600_000))]), person([])],
+    check: (result) => result.world.server.head === 0 && isTold(result, 0, 'grid-full'),
+  },
+  'a sort and a merge at the same moment': {
+    people: [
+      person([did(1000, 'sort', all)], { delay: 60 }),
+      person(
+        [
+          edit(1001, (_, { id }) => ({
+            op: 'put',
+            sheet: id,
+            type: 'merge',
+            id: '2.9',
+            value: { range: ['0.3', '0.1', '0.4', '0.1'] },
+          })),
+        ],
+        { delay: 5 },
+      ),
+    ],
+    check: (result) => isTold(result, 0, 'sort-merged'),
+  },
+  'a column goes in beside a formula that fills its row, seen by one browser only': {
+    people: [
+      person([
+        type(1000, 8, 0, '=1:1*2', '0.2'),
+        did(2000, 'insertCol', { col: 1, tab: '0.2' }),
+        type(2600, 0, 3, 'after', '0.2'),
+      ]),
+      person([]),
+    ],
+    check: ({ texts }) => texts['Data!A9'] === '=1:1*2' && texts['Data!D1'] === 'after',
+  },
+  'IronCalc refuses a change that the server accepted': {
+    hasFaults: true,
+    people: [
+      person([edit(1000, insertAt('0.3', 3)), type(4000, 0, 0, 'later')]),
+      person([type(1010, 1, 1, 'during'), type(1400, 1, 6, '=A5*2')]),
+      person([edit(5000, insertAt('0.3'))]),
+    ],
+    check: (result) =>
+      result.texts['Main!B2'] === 'during' &&
+      result.texts['Main!A1'] === 'later' &&
+      isTold(result, 0, 'refused'),
+  },
+  'the author of a change that IronCalc refuses reloads before it is taken back': {
+    hasFaults: true,
+    people: [person([edit(1000, insertAt('0.3', 3))], { reloads: [1100] }), person([])],
+    check: (result) => isTold(result, 0, 'refused'),
+  },
+  'the name of a deleted tab was taken before the undo': {
+    people: [
+      person(
+        [type(500, 0, 6, '=Data!A1'), did(1000, 'deleteTab', { tab: '0.2' }), did(2000, 'undo')],
+        {
+          delay: 40,
+        },
+      ),
+      person([did(1990, 'renameTab', { tab: '0.1', text: 'data' })], { delay: 5 }),
+    ],
+    check: ({ tabs, texts }) => tabs.length === 2 && texts['data!G1'] === "='Data (2)'!A1",
+  },
+  'a row that a restored version already brought back': {
+    people: [
+      person([did(1000, 'delete', { row: 3, count: 1 }), did(2000, 'undo')], { delay: 60 }),
+      person([edit(1980, () => ({ op: 'load', rev: 0 })), type(2030, 3, 0, '77')], { delay: 5 }),
+    ],
+    check: (result) => result.texts['Main!A4'] === '77' && isTold(result, 0, 'cant-undo'),
+  },
+  'a sheet trimmed to its last change still takes edits': {
+    people: [
+      person([type(1000, 0, 0, 'old'), type(3000, 1, 0, 'b')]),
+      person([type(3001, 2, 0, 'c')]),
+    ],
+    extras: [{ at: 2000, work: trim }],
+    check: ({ texts }) => texts['Main!A2'] === 'b' && texts['Main!A3'] === 'c',
+  },
+  'offline longer than the changes are kept': {
+    people: [
+      person([type(1000, 0, 0, 'mine')], { offline: [[500, 9000]] }),
+      person([type(1500, 1, 0, 'x'), type(1800, 2, 0, 'y')]),
+    ],
+    extras: [{ at: 4000, work: trim }],
+    check: (result) => isTold(result, 0, 'too-old') && result.texts['Main!A1'] !== 'mine',
+  },
+  'unsent before a reload, and typed again after it': {
+    people: [
+      person([type(1000, 0, 0, 'x'), type(1800, 0, 0, 'y')], { reloads: [1010], delay: 40 }),
+      person([edit(995, insertAt('0.6'))], { delay: 5 }),
+    ],
+    check: ({ texts }) => texts['Main!A1'] === 'y',
+  },
+  'undo of "insert a row and type" after a colleague changed the text': {
+    people: [
+      person([
+        edit(1000, (session, tab) => {
+          const insert = insertAt('0.3')(session, tab)
+          const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
+          return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text: 'a' }] }]
+        }),
+        did(2500, 'undo'),
+      ]),
+      person([type(1800, 2, 0, 'b')]),
+    ],
+    check: (result) => result.texts['Main!A3'] === 'b' && isTold(result, 0, 'cant-undo'),
+  },
+  'tab names that differ only in case': {
+    people: [
+      person([did(1000, 'renameTab', { tab: '0.1', text: 'ÉTÉ' })], { delay: 5 }),
+      person([did(1000, 'renameTab', { tab: '0.2', text: 'été' })], { delay: 60 }),
+    ],
+    check: (result) =>
+      isTold(result, 1, 'name-taken') &&
+      result.tabs.includes('ÉTÉ') &&
+      result.tabs.includes('Data'),
+  },
+  'undo a row delete after others inserted, renamed, deleted and sorted': {
+    people: [
+      person([
+        type(500, 0, 6, '=SUM(A3:A8)'),
+        type(600, 0, 4, '=Main!A5*2', '0.2'),
+        did(1000, 'delete', { row: 4, count: 1 }),
+        did(6000, 'undo'),
+      ]),
+      person([
+        edit(2000, insertAt('0.2', 2)),
+        did(2600, 'renameTab', { tab: '0.1', text: 'Costs' }),
+        did(3200, 'delete', { row: 9, count: 1 }),
+        did(3800, 'insertCol', { col: 0 }),
+        did(4400, 'sort', { ...all, from: 8, left: 1, right: 6, key: 1 }),
+      ]),
+    ],
+    check: ({ texts }) =>
+      texts['Costs!H1'] === '=SUM(B5:B10)' &&
+      texts['Data!E1'] === '=Costs!B7*2' &&
+      texts['Costs!E7'] === '=B7+C7',
+  },
+  'two people delete, then both undo: a formula that used both': {
+    people: [
+      person([
+        type(500, 0, 6, '=A5+A7'),
+        did(1000, 'delete', { row: 4, count: 1 }),
+        did(3000, 'undo'),
+      ]),
+      person([did(2000, 'delete', { row: 5, count: 1 }), did(4000, 'undo')]),
+    ],
+    check: ({ texts }) => texts['Main!G1'] === '=A5+A7',
+  },
+  'a row and a column delete cross, both undone': {
+    people: [
+      person([
+        type(500, 3, 2, 'corner'),
+        did(1000, 'delete', { row: 3, count: 1 }),
+        did(3000, 'undo'),
+      ]),
+      person([did(2000, 'deleteCol', { col: 2 }), did(4000, 'undo')]),
+    ],
+    check: ({ texts }) => texts['Main!C4'] === 'corner',
+  },
+  'an edit to a row that a sort moved at the same moment': {
+    people: [
+      person([type(500, 0, 0, '99'), did(1000, 'sort', all)], { delay: 5 }),
+      person([type(1000, 0, 2, 'note')], { delay: 60 }),
+    ],
+    check: ({ texts }) => texts['Main!C12'] === 'note',
+  },
+  'a note beside a table that is being sorted stays beside its row': {
+    people: [
+      person([type(500, 0, 0, '99'), did(1000, 'sort', all)], { delay: 5 }),
+      person([type(1000, 0, 7, 'note')], { delay: 60 }),
+    ],
+    check: ({ texts }) => texts['Main!H12'] === 'note',
+  },
+  'delete a row while someone sorts': {
+    people: [
+      person([type(500, 0, 2, 'gone'), type(700, 0, 0, '99'), did(1000, 'sort', all)], {
+        delay: 5,
+      }),
+      person([did(1000, 'delete', { row: 0, count: 1 })], { delay: 60 }),
+    ],
+    check: ({ texts }) => !Object.values(texts).includes('gone'),
+  },
+  'undo of a sort after a row on another tab was deleted': {
+    people: [
+      person(
+        [type(500, 5, 6, '=Data!A5*2'), did(1000, 'sort', { ...all, right: 6 }), did(2000, 'undo')],
+        { delay: 60 },
+      ),
+      person([did(2000, 'delete', { tab: '0.2', row: 1, count: 1 })], { delay: 5 }),
+    ],
+    check: ({ texts }) => texts['Main!G6'] === '=Data!A4*2',
+  },
+  'an edit to a row someone deleted': {
+    people: [
+      person([did(1000, 'delete', { row: 3, count: 1 })], { delay: 5 }),
+      person([type(1000, 3, 0, 'lost?')], { delay: 60 }),
+    ],
+    check: (result) => isTold(result, 1, 'gone'),
+  },
+  'a cut offline from a tab that is deleted meanwhile': {
+    people: [
+      person(
+        [
+          did(1500, 'copy', { tab: '0.2', row: 0, col: 0, height: 1, width: 1, isCut: true }),
+          did(2000, 'paste', { row: 9, col: 6 }),
+          type(2500, 10, 6, 'after'),
+        ],
+        { offline: [[1000, 5000]] },
+      ),
+      person([did(3000, 'deleteTab', { tab: '0.2' })]),
+    ],
+    check: ({ texts }) => texts['Main!G10'] && texts['Main!G11'] === 'after',
+  },
+  'text typed into a row just before someone deletes it': {
+    people: [
+      person([did(1000, 'delete', { row: 3, count: 1 })], { delay: 60 }),
+      person([type(1000, 3, 0, 'new')], { delay: 5 }),
+    ],
+    check: (result) => isTold(result, 1, 'deleted'),
+  },
+  'a sort while someone types in its range': {
+    people: [
+      person([did(1000, 'sort', all)], { delay: 60 }),
+      person([type(1001, 5, 0, '0')], { delay: 5 }),
+    ],
+    check: ({ texts }) => texts['Main!A1'] === '0',
+  },
+  'a sort puts words, numbers and blanks in order, whatever is beside them': {
+    people: [
+      person([
+        type(500, 0, 6, '5'),
+        type(700, 2, 6, 'word'),
+        type(900, 3, 6, '30'),
+        did(1500, 'sort', { ...all, through: 3, left: 6, right: 6, key: 6, direction: 'desc' }),
+      ]),
+      person([]),
+    ],
+    check: ({ texts }) =>
+      texts['Main!G1'] === 'word' &&
+      texts['Main!G2'] === '30' &&
+      texts['Main!G3'] === '5' &&
+      !texts['Main!G4'],
+  },
+  'cells cut from a tab that is waiting to be sorted': {
+    people: [
+      person(
+        [
+          type(1000, 0, 6, 'on its way'),
+          did(1010, 'sort', { ...all, tab: '0.2', through: 4, right: 1 }),
+          did(1020, 'copy', { tab: '0.2', row: 1, col: 0, height: 1, width: 1, isCut: true }),
+          did(1030, 'paste', { row: 5, col: 6 }),
+        ],
+        { delay: 200 },
+      ),
+      person([]),
+    ],
+    check: ({ shown }) => shown['Main!G6'],
+  },
+  'undo of a row insert that is still on its way leaves what was typed after it': {
+    people: [
+      person([edit(1000, insertAt('0.3')), did(1010, 'undo'), type(1020, 0, 6, 'kept')], {
+        delay: 200,
+      }),
+      person([]),
+    ],
+    check: ({ texts, world }) => texts['Main!G1'] === 'kept' && world.server.head === 3,
+  },
+  'undo of a change that is then refused undoes nothing else': {
+    people: [
+      person(
+        [
+          type(500, 0, 6, 'kept'),
+          did(1500, 'renameTab', { tab: '0.1', text: 'Data' }),
+          did(1510, 'undo'),
+        ],
+        { delay: 200 },
+      ),
+      person([type(3000, 1, 6, 'x')]),
+    ],
+    check: ({ texts }) => texts['Main!G1'] === 'kept',
+  },
+  "'007 stays text when a row is added above it": {
+    people: [person([type(1000, 5, 6, "'007"), edit(2000, insertAt('0.1'))]), person([])],
+    check: ({ texts, shown }) => texts['Main!G7'] === "'007" && shown['Main!G7'] === '007',
+  },
+  'typing right after adding a row waits for it and lands where it was meant': {
+    people: [
+      person([edit(1000, insertAt('0.3')), type(1001, 4, 6, '=A6*2')], { delay: 200 }),
+      person([]),
+    ],
+    check: ({ texts }) => texts['Main!G6'] === '=A7*2',
+  },
+  'undo of a change that was never sent, and of one whose answer is on its way': {
+    people: [
+      person([type(1000, 0, 6, 'on its way'), did(1010, 'undo'), type(1020, 0, 6, 'kept')], {
+        delay: 60,
+      }),
+      person([type(2000, 1, 6, 'offline'), did(2100, 'undo')], { offline: [[1900, 3000]] }),
+    ],
+    check: ({ texts }) => texts['Main!G1'] === 'kept' && !texts['Main!G2'],
+  },
+  'two people rename one tab at the same moment': {
+    people: [
+      person([did(1000, 'renameTab', { tab: '0.1', text: 'First' })], { delay: 5 }),
+      person([did(1000, 'renameTab', { tab: '0.1', text: 'Second' })], { delay: 60 }),
+    ],
+    check: (result) => result.tabs.includes('First') && isTold(result, 1, 'renamed'),
+  },
+} satisfies Record<string, Case>
+
+function trim(world: World): void {
+  world.copyNow()
+  world.server.trim(world.server.head)
+}
+
+export const cases: [string, Case][] = Object.entries(CASES)
+
+export async function runCase(found: Case): Promise<Result & { isRight: boolean }> {
+  const rows = found.isBig ? 500_000 : undefined
+  const script: Script = {
+    seed: 5,
+    mix: HARSH,
+    people: found.people,
+    start: startCopy(5, HARSH, rows),
+    newTab: found.isBig ? { row: 500_000, col: 8192 } : { row: 12, col: 6 },
+    hasFaults: !!found.hasFaults,
+  }
+  const result = await new World(script, found.extras).run()
+  return { ...result, isRight: !result.failures.length && !!found.check(result) }
+}

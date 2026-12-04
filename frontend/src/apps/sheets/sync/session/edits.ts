@@ -1,0 +1,178 @@
+import { fromRuns } from '../ids'
+import type { Lists } from '../lists'
+import { isFormula, toIds, type CellText, type Formula } from '../refs'
+import type { ObjectValue } from '../steps'
+import type { SharedWorkbook } from '../workbook'
+import type { FormCell, FormStep, WriteForm } from './forms'
+import type { CellArea, CellPlace, Edit } from './types'
+
+function meantBy(text: string, sheet: string, lists: Lists): CellText {
+  if (!/^[+-]/.test(text)) return toIds(text, sheet, lists)
+  const formula = toIds(`=${text.replace(/^\+/, '')}`, sheet, lists)
+  const hasRefs = typeof formula !== 'string' && formula.some((part) => typeof part !== 'string')
+  return hasRefs ? formula : text
+}
+
+const cellKey = (sheet: string, r: string, c: string) => `${sheet}|${r}|${c}`
+
+function wellFormed<One extends Edit>(edit: One): One {
+  const clean = (_: string, value: unknown) =>
+    typeof value === 'string' ? value.toWellFormed() : value
+  return JSON.parse(JSON.stringify(edit), clean)
+}
+
+export function toForm(edits: readonly Edit[], workbook: SharedWorkbook): FormStep[] {
+  return edits.flatMap((given): FormStep[] => {
+    const edit = given.op === 'set' ? given : wellFormed(given)
+    const { lists } = workbook
+    switch (edit.op) {
+      case 'set':
+        return [{ op: 'set', sheet: edit.sheet, cells: typedCells(edit, workbook) }]
+      case 'moveCells':
+        return movedCells(edit, workbook)
+      case 'name': {
+        const { name, to, formula } = edit
+        const held = workbook.names().find((one) => one.name.toLowerCase() === name.toLowerCase())
+        const refersTo = formula === null ? null : toIds(`=${formula}`, null, lists)
+        const form = {
+          op: 'name' as const,
+          name,
+          formula: refersTo,
+          before: held?.refersTo ?? null,
+        }
+        return [to === undefined ? form : { ...form, to }]
+      }
+      case 'tab':
+        if (edit.do !== 'rename') return [edit]
+        return [{ ...edit, was: lists.tab(edit.sheet)?.name ?? '' }]
+      case 'put': {
+        if (edit.sheet === null) {
+          const order = workbook.savedDateOrder
+          return [{ ...edit, before: order && { order } }]
+        }
+        const { saw, ...put } = edit
+        const { sheet } = put
+        const held = saw === undefined ? heldObject(workbook, edit) : saw
+        const ids = (value: ObjectValue | null) =>
+          isFormula(value?.formula)
+            ? { ...value, formula: toIds(value.formula, sheet, lists) }
+            : value
+        return [{ ...put, value: ids(put.value), before: ids(held) }]
+      }
+      default:
+        return [edit]
+    }
+  })
+}
+
+function heldObject(
+  workbook: SharedWorkbook,
+  { sheet, type, id }: { sheet: string; type: string; id: string },
+): ObjectValue | null {
+  const ids = new Set([id, `${sheet}/${type}`])
+  const held = workbook.objects(sheet).find(([one, kind]) => kind === type && ids.has(one))
+  return held?.[2] ?? null
+}
+
+function typedCells(edit: Edit & { op: 'set' }, workbook: SharedWorkbook): FormCell[] {
+  const { sheet } = edit
+  return edit.cells.map(({ row, col, text, numFmt, saw }) => {
+    const isOld = saw !== undefined && saw !== workbook.cellText(sheet, row, col)
+    const before = isOld
+      ? toIds(saw, sheet, workbook.lists)
+      : (workbook.cellMeaning(sheet, row, col) ?? '')
+    const typed = meantBy(text.toWellFormed(), sheet, workbook.lists)
+    return { r: row, c: col, text: typed, before, numFmt: numFmt ?? null }
+  })
+}
+
+export function textsIn(area: CellArea, workbook: SharedWorkbook): string[][] | null {
+  const tab = workbook.lists.tab(area.sheet)
+  const rows = fromRuns(area.rows)
+  const cols = fromRuns(area.cols)
+  if (!tab || rows.some((r) => tab.rows.pos(r) < 0) || cols.some((c) => tab.cols.pos(c) < 0))
+    return null
+  return rows.map((r) => cols.map((c) => workbook.cellText(area.sheet, r, c) ?? ''))
+}
+
+function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: SharedWorkbook) {
+  const source = workbook.lists.tab(from.sheet)
+  const target = workbook.lists.tab(to.sheet)
+  if (!source || !target) return []
+  const [top, left] = [target.rows.pos(to.row), target.cols.pos(to.col)]
+  const places = new Map<string, { r: string; c: string }>()
+  const cells: FormCell[] = []
+  const emptied: FormCell[] = []
+  const read = (sheet: string, r: string, c: string) => workbook.cellMeaning(sheet, r, c) ?? ''
+  const rows = fromRuns(from.rows)
+  const cols = fromRuns(from.cols)
+  for (const [i, r] of rows.entries())
+    for (const [j, c] of cols.entries()) {
+      const [row, col] = [target.rows.at(top + i), target.cols.at(left + j)]
+      if (row && col) places.set(cellKey(from.sheet, r, c), { r: row, c: col })
+    }
+  if (places.size < rows.length * cols.length) return []
+  const filled = new Set([...places.values()].map(({ r, c }) => cellKey(to.sheet, r, c)))
+  const point = (text: CellText, at: string, now: string) =>
+    pointAtMoved(text, at, now, to.sheet, places)
+  for (const r of rows)
+    for (const c of cols) {
+      const place = places.get(cellKey(from.sheet, r, c))
+      if (!place) continue
+      const held = read(from.sheet, r, c)
+      const numFmt = workbook.numFmt(from.sheet, r, c)
+      const before = read(to.sheet, place.r, place.c)
+      cells.push({ ...place, text: point(held, from.sheet, to.sheet), before, numFmt })
+      if (!filled.has(cellKey(from.sheet, r, c)))
+        emptied.push({ r, c, text: '', before: held, numFmt: null })
+    }
+  const form: WriteForm[] = [
+    { op: 'paste', sheet: to.sheet, cells, cut: { sheet: from.sheet, cells: emptied } },
+  ]
+  const followers = new Map<string, FormCell[]>()
+  for (const { tab, r, c, ids } of workbook.formulas()) {
+    const key = cellKey(tab, r, c)
+    if (filled.has(key) || places.has(key)) continue
+    const text = point(ids, tab, tab)
+    if (text === ids) continue
+    const held = followers.get(tab) ?? []
+    followers.set(tab, held)
+    held.push({ r, c, text, before: ids, numFmt: null })
+  }
+  for (const [sheet, held] of followers) form.push({ op: 'set', sheet, cells: held })
+  return form
+}
+
+type Ref = Exclude<Formula[number], string | { ghost: unknown }>
+
+function pointAtMoved(
+  text: CellText,
+  at: string,
+  now: string,
+  target: string,
+  places: ReadonlyMap<string, { r: string; c: string }>,
+): CellText {
+  if (typeof text === 'string') return text
+  let isMoved = false
+  const placeOf = (tab: string | null, end: Ref['a']) =>
+    typeof end.row === 'string' && typeof end.col === 'string'
+      ? places.get(cellKey(tab ?? at, end.row, end.col))
+      : undefined
+  const parts = text.map((part): Formula[number] => {
+    if (typeof part === 'string' || 'ghost' in part) return part
+    const a = placeOf(part.tab, part.a)
+    const b = part.b && placeOf(part.tab, part.b)
+    if (a && (!part.b || b)) {
+      isMoved = true
+      return {
+        tab: part.tab === null && target === now ? null : target,
+        a: { ...part.a, row: a.r, col: a.c },
+        b: part.b && b ? { ...part.b, row: b.r, col: b.c } : null,
+      }
+    }
+    if (part.tab !== null || at === now) return part
+    isMoved = true
+    return { ...part, tab: at }
+  })
+  return isMoved ? parts : text
+}
