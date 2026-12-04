@@ -4,6 +4,8 @@ results="$GITHUB_WORKSPACE/test-results/backend"
 mkdir -p "$results"
 run_shard() {
   local shard=$1 site=$2
+  pilot frappe --site "$site" set-config allow_tests true
+  pilot frappe --site "$site" set-config throttle_user_limit 1000 --parse
   cd sites
   ../env/bin/python "$GITHUB_WORKSPACE/.github/scripts/mariadb_test_shard.py" "$shard" "$site" "$results"
 }
