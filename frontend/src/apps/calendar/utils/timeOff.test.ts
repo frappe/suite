@@ -13,6 +13,9 @@ vi.mock('@/platform/session', () => ({
 }))
 
 const days = (startDate: string, endDate: string): TimeOffForm => ({
+  title: '',
+  recurrence_rule: {},
+  privacy: 'Public',
   startDate,
   endDate,
   startTime: '09:00',
@@ -39,6 +42,21 @@ describe('Time off', () => {
     )
   })
 
+  it('keeps the title, repeat and visibility it was given', () => {
+    const fridays = {
+      ...days('2026-12-25', '2026-12-25'),
+      title: 'School run',
+      recurrence_rule: { frequency: 'weekly' as const, interval: 1, byDay: [{ day: 'fr' }] },
+      privacy: 'Private',
+    }
+    expect(timeOffInput('acc', fridays, 'work', 'Time off')).toMatchObject({
+      title: 'School run',
+      recurrence_rule: { frequency: 'weekly', byDay: [{ day: 'fr' }] },
+      privacy: 'Private',
+      keywords: ['time-off'],
+    })
+  })
+
   it('can be part of a day', () => {
     const afternoon = { ...days('2026-12-24', '2026-12-24'), isAllDay: false, startTime: '13:00' }
     expect(timeOffInput('acc', afternoon, 'work', 'Time off')).toMatchObject({
@@ -53,6 +71,22 @@ describe('Time off', () => {
     expect(
       timeOffFormOf({ start: '2026-12-24T00:00:00', duration: 'P3D', show_without_time: 1 }),
     ).toEqual(days('2026-12-24', '2026-12-26'))
+    const weekly = { frequency: 'weekly' as const, interval: 1 }
+    expect(
+      timeOffFormOf({
+        start: '2026-12-24T00:00:00',
+        duration: 'P1D',
+        show_without_time: 1,
+        title: 'Holiday',
+        privacy: 'Private',
+        recurrence_rule: weekly,
+      }),
+    ).toEqual({
+      ...days('2026-12-24', '2026-12-24'),
+      title: 'Holiday',
+      privacy: 'Private',
+      recurrence_rule: weekly,
+    })
     expect(
       timeOffFormOf({
         start: '2026-12-24T09:30:00',

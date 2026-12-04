@@ -1,65 +1,103 @@
 <template>
-  <AdaptiveDialog
+  <component
+    :is="isMobile ? BottomSheet : Dialog"
+    v-bind="isMobile ? { title: heading } : { size: 'xl', bare: true }"
     v-model:open="open"
-    :title="__('Time off')"
-    size="sm"
-    :actions="[{ label: __('Save'), variant: 'solid', disabled: !!problem, onClick: save }]"
   >
-    <div class="text-ink-gray-8 flex flex-col gap-4">
-      <Switch v-model="form.isAllDay" :label="__('All day')" />
-      <div v-for="side in SIDES" :key="side.key" class="flex flex-col gap-1.5">
-        <span class="text-ink-gray-5 text-xs">{{ side.label }}</span>
-        <div class="flex gap-2">
-          <FormControl
-            v-model="form[side.date]"
-            type="date"
-            format="MMM D, YYYY"
-            class="min-w-0 flex-[7]"
-            :aria-label="side.dateLabel"
+    <template #default>
+      <div class="flex flex-col text-ink-gray-8">
+        <div v-if="!isMobile" class="flex items-center border-b px-6 py-4">
+          <DialogTitle class="text-md font-semibold">{{ heading }}</DialogTitle>
+          <DialogDescription class="sr-only">
+            {{ __('Mark time you are away.') }}
+          </DialogDescription>
+          <Button variant="ghost" class="ml-auto" :aria-label="__('Close')" @click="open = false">
+            <template #icon><X :size="18" class="icon text-ink-gray-5" /></template>
+          </Button>
+        </div>
+        <div
+          class="flex flex-col gap-4"
+          :class="isMobile ? 'px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]' : 'px-6 py-5'"
+        >
+          <EventTitleField ref="titleField" v-model="form.title" :placeholder="__('Time off')" />
+          <EventTimeCard
+            v-model:start-date="form.startDate"
+            v-model:start-time="form.startTime"
+            v-model:end-date="form.endDate"
+            v-model:end-time="form.endTime"
+            v-model:is-all-day="form.isAllDay"
+            :repeating="repeats"
+            :repeat-label="repeatLabel"
+            @toggle-repeat="showRepeat = true"
           />
-          <FormControl
-            v-if="!form.isAllDay"
-            v-model="form[side.time]"
-            type="time"
-            :interval="15"
-            format="h:mm A"
-            class="min-w-0 flex-[6]"
-            :aria-label="side.timeLabel"
+          <div v-if="calendarOptions.length > 1" class="flex gap-3">
+            <CalendarDays :size="16" class="icon mt-7 shrink-0 text-ink-gray-5" />
+            <FormControl
+              v-model="calendar"
+              type="select"
+              :label="__('Calendar')"
+              :options="calendarOptions"
+              class="min-w-0 flex-1"
+            >
+              <template #item-prefix="{ item }">
+                <span
+                  class="size-2.5 shrink-0 rounded-full"
+                  :style="{ background: eventColor(item.color) }"
+                />
+              </template>
+            </FormControl>
+          </div>
+          <p class="text-p-sm" :class="problem ? 'text-ink-red-4' : 'text-ink-gray-5'">
+            {{ problem ?? __('You show as busy, so nobody can book you then.') }}
+          </p>
+          <Button
+            v-if="isMobile"
+            variant="solid"
+            size="md"
+            :label="__('Save')"
+            :disabled="!!problem"
+            :loading="saving"
+            @click="save"
+          />
+        </div>
+        <div v-if="!isMobile" class="flex justify-end gap-2 border-t px-6 py-3.5">
+          <Button :label="__('Cancel')" variant="outline" @click="open = false" />
+          <Button
+            :label="__('Save')"
+            variant="solid"
+            :disabled="!!problem"
+            :loading="saving"
+            @click="save"
           />
         </div>
       </div>
-      <FormControl
-        v-if="calendarOptions.length > 1"
-        v-model="calendar"
-        type="select"
-        :label="__('Calendar')"
-        :options="calendarOptions"
-      >
-        <template #item-prefix="{ item }">
-          <span
-            class="size-2.5 shrink-0 rounded-full"
-            :style="{ background: eventColor(item.color) }"
-          />
-        </template>
-      </FormControl>
-      <p class="text-p-sm" :class="problem ? 'text-ink-red-4' : 'text-ink-gray-5'">
-        {{ problem ?? __('You show as busy, so nobody can book you then.') }}
-      </p>
-    </div>
-  </AdaptiveDialog>
+    </template>
+  </component>
+  <EventRepeatSettingsModal
+    v-model="showRepeat"
+    :start-date="form.startDate"
+    :r-rule="form.recurrence_rule"
+    @update-recurrence-rule="setRepeat"
+  />
 </template>
 
 <script setup lang="ts">
-import { FormControl, Switch, toast } from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { BottomSheet, Button, Dialog, FormControl, toast } from 'frappe-ui'
+import { CalendarDays, X } from 'lucide-vue-next'
+import { DialogDescription, DialogTitle } from 'reka-ui'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
+import EventTimeCard from '@/apps/calendar/components/EventTimeCard.vue'
+import EventTitleField from '@/apps/calendar/components/EventTitleField.vue'
+import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRepeatSettingsModal.vue'
 import { userStore } from '@/apps/calendar/stores/user'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { endFollowingStart, startBeforeEnd } from '@/apps/calendar/utils/eventWrite'
+import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import {
   timeOffFormOf,
   timeOffInput,
@@ -68,7 +106,7 @@ import {
   type TimeOffForm,
   type TimeOffProblem,
 } from '@/apps/calendar/utils/timeOff'
-import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -87,28 +125,15 @@ interface TimeOffRow extends TimeOffEvent {
 const { day, event = null } = defineProps<{ day: Date; event?: TimeOffRow | null }>()
 const emit = defineEmits<{ saved: [] }>()
 
-const SIDES = [
-  {
-    key: 'from',
-    label: __('From'),
-    date: 'startDate',
-    time: 'startTime',
-    dateLabel: __('First day'),
-    timeLabel: __('Start time'),
-  },
-  {
-    key: 'to',
-    label: __('To'),
-    date: 'endDate',
-    time: 'endTime',
-    dateLabel: __('Last day'),
-    timeLabel: __('End time'),
-  },
-] as const
-
 const store = userStore()
+const { isMobile } = useScreenSize()
+const titleField = useTemplateRef<InstanceType<typeof EventTitleField>>('titleField')
+const heading = computed(() => (event ? __('Edit time off') : __('New time off')))
+
+const BLANK = { title: __('Time off'), recurrence_rule: {}, privacy: 'Public' }
 
 const form = reactive<TimeOffForm>({
+  ...BLANK,
   startDate: '',
   startTime: '09:00',
   endDate: '',
@@ -135,11 +160,18 @@ watch(
       calendar.value = `${event.account}|${event.calendars?.[0]?.calendar_id ?? ''}`
     } else {
       const date = dayjs(day).format('YYYY-MM-DD')
-      Object.assign(form, { startDate: date, endDate: date, startTime: '09:00', endTime: '17:00' })
+      Object.assign(form, {
+        ...BLANK,
+        startDate: date,
+        endDate: date,
+        startTime: '09:00',
+        endTime: '17:00',
+      })
       form.isAllDay = true
       calendar.value = ''
     }
     previousStart = { date: form.startDate, time: form.startTime }
+    void nextTick(() => titleField.value?.focusAndSelect())
   },
   { immediate: true },
 )
@@ -172,6 +204,17 @@ watch(
   { immediate: true },
 )
 
+const showRepeat = ref(false)
+const repeats = computed(() => !!form.recurrence_rule.frequency)
+const repeatLabel = computed(() => {
+  if (!form.recurrence_rule.frequency) return __('Repeat')
+  const message = getRepeatMessage(form.recurrence_rule)
+  return __('Repeats {0}', [message.charAt(0).toLowerCase() + message.slice(1)])
+})
+const setRepeat = (rule: TimeOffForm['recurrence_rule']) => {
+  form.recurrence_rule = rule
+}
+
 const calendarId = computed(() => calendar.value.split('|')[1] ?? '')
 
 const PROBLEMS: Record<TimeOffProblem, string> = {
@@ -187,9 +230,17 @@ const problem = computed(() => {
 const create = useMutation(api.calendar.events.create)
 const update = useMutation(api.calendar.events.update)
 
-async function save({ close }: { close: () => void }) {
+const saving = computed(() => create.isPending || update.isPending)
+
+async function save() {
   if (problem.value) return
-  const fields = timeOffInput(account.value, form, calendarId.value, event?.title || __('Time off'))
+  const fields = timeOffInput(
+    account.value,
+    form,
+    calendarId.value,
+    __('Time off'),
+    event ?? undefined,
+  )
   if (event) {
     await update.run({
       ...fields,
@@ -204,6 +255,6 @@ async function save({ close }: { close: () => void }) {
     toast.success(__('Time off added'))
   }
   emit('saved')
-  close()
+  open.value = false
 }
 </script>

@@ -113,22 +113,6 @@ const onCalendar = computed(
 const currentView = computed<MobileView>(() => viewForRoute(route.name))
 const isCurrentView = (view: MobileView) => onCalendar.value && view === currentView.value
 
-const addTimeOff = () => {
-  const day = routeDate(route.params)
-  const query = onCalendar.value ? { ...route.query } : {}
-  query.new = 'time-off'
-  router.push({
-    name: onCalendar.value ? route.name! : routeForView(currentView.value),
-    params: {
-      accountId: store.accountId,
-      year: String(day.year()),
-      month: String(day.month() + 1),
-      day: String(day.date()),
-    },
-    query,
-  })
-}
-
 const selectView = (view: MobileView) => {
   if (onCalendar.value && view === currentView.value) return
   const day = routeDate(route.params)
@@ -189,14 +173,6 @@ const selectView = (view: MobileView) => {
         </button>
       </div>
       <div class="-mx-3 mt-3 border-t" />
-      <button
-        type="button"
-        class="mt-2 flex w-full items-center gap-3 rounded-6 px-3 py-2.5 text-base text-ink-gray-8 active:bg-surface-gray-1"
-        @click="addTimeOff"
-      >
-        <span class="lucide-calendar-off size-[18px] shrink-0 text-ink-gray-6" aria-hidden="true" />
-        <span class="flex-1 truncate text-left">{{ __('Add time off') }}</span>
-      </button>
       <template v-for="group in calendarGroups" :key="group.key">
         <div class="text-ink-gray-5 relative px-3 pb-1 pt-3 text-sm">
           {{ group.label }}

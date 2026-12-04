@@ -15,19 +15,19 @@ import {
   Briefcase,
   CalendarDays,
   ChevronDown,
-  Clock,
   MapPin,
   MoreHorizontal,
-  Pencil,
   Users,
   X,
 } from 'lucide-vue-next'
 import { DialogDescription, DialogTitle } from 'reka-ui'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventAlertList from '@/apps/calendar/components/EventAlertList.vue'
+import EventTimeCard from '@/apps/calendar/components/EventTimeCard.vue'
+import EventTitleField from '@/apps/calendar/components/EventTitleField.vue'
 import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import MobileEventForm from '@/apps/calendar/components/mobile/MobileEventForm.vue'
 import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
@@ -111,8 +111,7 @@ const loading = computed(
 const isDraft = computed(() => !!selectedEvent?.calendarEvent?.isDraft)
 const savingDraft = ref(false)
 
-const titleInput = ref<HTMLInputElement | null>(null)
-const isTitleFocused = ref(false)
+const titleField = useTemplateRef<InstanceType<typeof EventTitleField>>('titleField')
 
 const getEventData = () => {
   if (isNew.value) return getDefaultEventData()
@@ -371,8 +370,7 @@ watch(
 watch(loading, (now, before) => {
   if (before && !now && show.value && isNew.value && !isMobile.value)
     void nextTick(() => {
-      titleInput.value?.focus()
-      titleInput.value?.select()
+      titleField.value?.focusAndSelect()
     })
 })
 watch(show, (val) => {
@@ -940,119 +938,27 @@ const recurringScopeModalProps = computed(() => ({
 
         <div class="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
           <div class="min-w-0 flex-1 overflow-y-auto px-6 py-5">
-            <div class="pb-4">
-              <div
-                class="group flex w-full items-center gap-2"
-                :class="{ 'cursor-pointer': !isTitleFocused }"
-                @click="titleInput?.focus()"
-              >
-                <div class="grid min-w-0 max-w-full">
-                  <span
-                    aria-hidden="true"
-                    class="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-xl font-semibold tracking-tight"
-                    >{{ event.title || __('Add title') }}</span
-                  >
-                  <input
-                    ref="titleInput"
-                    v-model="event.title"
-                    size="1"
-                    :autofocus="isNew"
-                    :placeholder="__('Add title')"
-                    class="col-start-1 row-start-1 w-full border-none bg-transparent p-0 text-xl font-semibold tracking-tight text-ink-gray-8 decoration-[--ink-gray-4] decoration-dotted underline-offset-4 outline-none placeholder:text-ink-gray-4 focus:ring-0"
-                    :class="{ 'cursor-pointer group-hover:underline': !isTitleFocused }"
-                    @focus="isTitleFocused = true"
-                    @blur="isTitleFocused = false"
-                  />
-                </div>
-                <button
-                  v-if="event.title && !isTitleFocused"
-                  class="shrink-0 cursor-pointer text-ink-gray-4"
-                  :title="__('Edit title')"
-                >
-                  <Pencil class="icon size-4" />
-                </button>
-              </div>
-            </div>
+            <EventTitleField
+              ref="titleField"
+              v-model="event.title"
+              class="pb-4"
+              :placeholder="__('Add title')"
+              :autofocus="isNew"
+            />
 
-            <div class="rounded-7 border border-outline-gray-2">
-              <div class="flex items-center gap-3 border-b px-3.5 py-3">
-                <Clock :size="FIELD_ICON_SIZE" class="icon shrink-0 text-ink-gray-5" />
-                <span class="flex-1 text-base font-medium">
-                  {{ __('Date & time') }}
-                </span>
-                <FormControl
-                  :model-value="event.isAllDay"
-                  :label="__('All day')"
-                  type="checkbox"
-                  class="dark:[&_input:not(:checked)]:bg-surface-gray-2"
-                  @update:model-value="setAllDay"
-                />
-              </div>
-              <div class="flex gap-3 p-3.5">
-                <div class="min-w-0 flex-1 space-y-1.5">
-                  <label class="block text-xs text-ink-gray-5">
-                    {{ __('Starts') }}
-                  </label>
-                  <div class="flex gap-2">
-                    <FormControl
-                      v-model="event.startDate"
-                      type="date"
-                      format="MMM D, YYYY"
-                      :placeholder="__('Select date')"
-                      class="min-w-0 flex-[7]"
-                    />
-                    <FormControl
-                      v-if="!event.isAllDay"
-                      v-model="event.startTime"
-                      type="time"
-                      :interval="15"
-                      format="h:mm A"
-                      :placeholder="__('Select time')"
-                      class="min-w-0 flex-[6]"
-                    />
-                  </div>
-                </div>
-                <div class="min-w-0 flex-1 space-y-1.5">
-                  <label class="block text-xs text-ink-gray-5">
-                    {{ __('Ends') }}
-                  </label>
-                  <div class="flex gap-2">
-                    <FormControl
-                      v-model="event.endDate"
-                      type="date"
-                      format="MMM D, YYYY"
-                      :placeholder="__('Select date')"
-                      class="min-w-0 flex-[7]"
-                    />
-                    <FormControl
-                      v-if="!event.isAllDay"
-                      v-model="event.endTime"
-                      type="time"
-                      :interval="15"
-                      format="h:mm A"
-                      :placeholder="__('Select time')"
-                      class="min-w-0 flex-[6]"
-                    />
-                  </div>
-                </div>
-              </div>
+            <EventTimeCard
+              v-model:start-date="event.startDate"
+              v-model:start-time="event.startTime"
+              v-model:end-date="event.endDate"
+              v-model:end-time="event.endTime"
+              :is-all-day="event.isAllDay"
+              :repeating="!!event.repeat"
+              :repeat-label="repeatLabel"
+              @update:is-all-day="(value?: boolean) => setAllDay(!!value)"
+              @toggle-repeat="toggleRepeat"
+            >
               <ConflictNote v-if="conflicts.length" :conflicts="conflicts" class="px-3.5 pb-2" />
-              <div class="px-3.5 pb-3.5">
-                <div
-                  class="group -mx-1.5 flex cursor-pointer items-center gap-2 rounded-6 px-1.5 py-1.5 hover:bg-surface-gray-2"
-                  @click="toggleRepeat"
-                >
-                  <FormControl
-                    v-model="event.repeat"
-                    type="checkbox"
-                    class="pointer-events-none dark:[&_input:not(:checked)]:bg-surface-gray-2"
-                  />
-                  <span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
-                    {{ repeatLabel }}
-                  </span>
-                </div>
-              </div>
-            </div>
+            </EventTimeCard>
 
             <MeetCallCard
               class="mt-4"

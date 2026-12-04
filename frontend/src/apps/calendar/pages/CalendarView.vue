@@ -2,10 +2,8 @@
 import { useNow } from '@vueuse/core'
 import { Button, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
 import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
-import { CalendarOff } from 'lucide-vue-next'
 import {
   computed,
-  h,
   inject,
   nextTick,
   onMounted,
@@ -30,6 +28,7 @@ import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import TimeOffDialog from '@/apps/calendar/components/TimeOffDialog.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
+import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
@@ -335,10 +334,9 @@ const reloadEvents = () => {
 
 const withCalendarColor = (event) => {
   const row = { ...event, color: calendarColor(event.calendars[0]?.calendar) }
-  return isTimeOff(event) ? { ...row, type: TIME_OFF } : row
+  if (!isTimeOff(event)) return row
+  return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
-
-const timeOffMark = () => h(CalendarOff, { class: 'time-off-mark' })
 
 const eventsPending = computed(() => events.isFetching || (!eventRows.value && !events.error))
 
@@ -538,7 +536,12 @@ const openNewEventFromRoute = (flag) => {
   else handleOpenEvent({ date })
 }
 
-const addOptions = [
+const createOptions = [
+  {
+    label: __('Event'),
+    icon: 'lucide-calendar',
+    onClick: () => handleOpenEvent({ date: newEventDate() }),
+  },
   {
     label: __('Time off'),
     icon: 'lucide-calendar-off',
@@ -1002,7 +1005,7 @@ const NOTIFY_MODAL_OPTIONS = {
           :config="{
             isEditMode: true,
             enableShortcuts: false,
-            eventIcons: { [TIME_OFF]: timeOffMark },
+            eventIcons: timeOffIcons,
           }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
           :on-dbl-click="(event) => handleOpenEvent(event)"
@@ -1057,30 +1060,27 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <div class="flex items-center gap-px">
+                <AdaptiveDropdown :options="createOptions" placement="right">
                   <Button
                     variant="subtle"
-                    class="rounded-e-none"
                     icon-left="lucide-calendar-plus"
-                    :label="__('Event')"
-                    :tooltip="__('New event (E)')"
-                    @click="handleOpenEvent({ date: newEventDate() })"
+                    icon-right="lucide-chevron-down"
+                    :label="__('Create')"
                   />
-                  <AdaptiveDropdown :options="addOptions" placement="right">
-                    <Button
-                      variant="subtle"
-                      class="rounded-s-none"
-                      icon="lucide-chevron-down"
-                      :aria-label="__('More to add')"
-                    />
-                  </AdaptiveDropdown>
-                </div>
+                </AdaptiveDropdown>
               </div>
             </div>
           </template>
 
           <template #event-description="{ calendarEvent, date }">
             {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
+          </template>
+          <template #event-suffix="{ calendarEvent }">
+            <component
+              :is="timeOffIcon(calendarEvent)"
+              v-if="timeOffIcon(calendarEvent)"
+              class="size-4 shrink-0 text-ink-gray-6"
+            />
           </template>
         </Calendar>
       </div>

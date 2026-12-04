@@ -8,12 +8,20 @@ import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const calls = vi.hoisted(() => ({ sheets: fromPartial<string[]>([]) }))
+vi.hoisted(() => Object.defineProperty(window, 'innerWidth', { value: 375 }))
 
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {
     ...(await original<object>()),
     Avatar: defineComponent({ setup: () => () => h('span') }),
+    BottomSheet: defineComponent({
+      props: { open: Boolean },
+      setup:
+        (props, { slots }) =>
+        () =>
+          props.open ? h('div', slots.default?.()) : null,
+    }),
     usePortalTarget: () => undefined,
   }
 })
@@ -68,8 +76,12 @@ async function mountAt(path: string) {
   const tabs = () => [...(nav()?.querySelectorAll<HTMLElement>('button') ?? [])]
   const items = () => tabs().map((tab) => tab.textContent?.trim())
   const item = (label: string) => tabs().find((tab) => tab.textContent?.trim() === label)!
-  const newEvent = () => document.querySelector<HTMLElement>('button[aria-label="New event"]')
-  return { router, nav, items, item, newEvent }
+  const newEvent = () => document.querySelector<HTMLElement>('button[aria-label="Create"]')
+  const choice = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('button')].find(
+      (option) => option.textContent?.trim() === label,
+    )
+  return { router, nav, items, item, newEvent, choice }
 }
 
 describe("Calendar's bottom bar", () => {
@@ -117,8 +129,8 @@ describe("Calendar's bottom bar", () => {
     )
   })
 
-  it('starts a new event from the round button, which stays off Search and an open event', async () => {
-    const { newEvent, router } = await mountAt('/calendar/account/a/search')
+  it('starts an event or time off from the round button, which stays off Search and an open event', async () => {
+    const { newEvent, choice, router } = await mountAt('/calendar/account/a/search')
     expect(newEvent()).toBeNull()
     await router.push('/calendar/account/a/week?event=e1')
     await nextTick()
@@ -127,8 +139,19 @@ describe("Calendar's bottom bar", () => {
     await router.push('/calendar/account/a/week')
     await nextTick()
     newEvent()!.click()
+    await vi.waitFor(() => expect(choice('Event')).toBeTruthy())
+    choice('Event')!.click()
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=1'),
+    )
+
+    await router.push('/calendar/account/a/week')
+    await nextTick()
+    newEvent()!.click()
+    await vi.waitFor(() => expect(choice('Time off')).toBeTruthy())
+    choice('Time off')!.click()
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=time-off'),
     )
   })
 

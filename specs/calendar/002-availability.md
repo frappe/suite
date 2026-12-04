@@ -7,7 +7,9 @@ Scope: what the event form tells its writer about their own time that is already
 ## Your own conflicts
 
 The event form, on the desktop and on the phone, says under the time when the writer is
-already busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. The note
+already busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off
+is said apart, first and with the time-off icon, as the writer being away rather than booked:
+"You're off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. The note
 changes as the time changes and never stops a save. Moving an event by dragging it says
 nothing.
 
@@ -36,22 +38,23 @@ one. An event already saved keeps what it has.
 
 ## Time off
 
-**Time off** is a small form of its own, not the event form: a first and last day, an **All
-day** switch that, when off, adds a start and end time, and the calendar it goes on (the
-default calendar to start, and asked only when there is more than one). It does not repeat:
-time off every week is working hours, or a repeating event made in the event form. It starts on the day in view. Saving makes an ordinary event:
-"Time off", Busy, with no reminder and no mail to anyone, tagged as time off (the event's
-`time-off` keyword, which other clients keep). Because it is a Busy event, everything that
-reads busy time follows it: the conflict note above, [booking pages](003-booking-pages.md),
-other mail clients and anyone the calendar is shared with.
+**Time off** is a small form of its own, laid out like the event form but shorter: a title
+(it starts as "Time off", selected so typing replaces it, and blank means the same), the
+date and time card with **All day**, the first and last day and, when All day is off, a start
+and end time, **Repeat** (the same repeat settings as an event, for a regular afternoon off),
+and the calendar it goes on (the default calendar to start, and asked only when there is
+more than one). It starts on the day in view. Saving makes an ordinary event: Busy,
+with no reminder and no mail to anyone, tagged as time off (the event's `time-off` keyword,
+which other clients keep). Because it is a Busy event, everything that reads busy time follows
+it: the conflict note above, [booking pages](003-booking-pages.md), other mail clients and
+anyone the calendar is shared with. Editing repeating time off changes the whole series.
 
-Time off is drawn as a thin solid grey outline over the same lines as its time, with the
-time-off icon, and its calendar's colour only in the bar every event has, in every view. The
-outline is solid because a dashed one marks a draft. Time off covers whatever it is drawn over,
-so time off that overlaps other events stays readable. The time it covers is lined: in the week
-and day views the whole column for a day off and its hours for part of a day, and in the month
-view the whole day. The lines stay put as the view scrolls, so they run on unbroken from the
-all-day row into the hours. Time off is not listed under Upcoming events.
+Time off is drawn as a clear, dashed grey outline over the lines of its time, with the
+time-off icon, and its calendar's colour only in the bar every event has, in every view,
+Agenda included. The time it covers is lined: in the week and day views the whole column for a
+day off and its hours for part of a day, and in the month view the whole day for a day off and
+the event itself for part of one. The lines stay put as the view scrolls, so they run on
+unbroken from the all-day row into the hours. Time off is not listed under Upcoming events.
 
 Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
 and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)
@@ -59,8 +62,9 @@ and how many weekdays it takes. Its calendar's dot and name are the last row, as
 It shows no busy status, organizer or people. Its ⋯ menu has **Edit**, which opens the same
 small form, and **Delete**. A change from another client keeps the tag.
 
-It is reached from the menu beside **Event** and from the command palette on the desktop, and
-from **Add time off** in the Calendar sheet on the phone.
+It is reached from **Create**, a menu of **Event** and **Time off**: the button in the header on
+the desktop and the round button on the phone. The command palette has it too. Tapping or
+dragging on the grid, and E, still start an event.
 
 Invitations that fall in time off are not declined on their own; that comes later.
 

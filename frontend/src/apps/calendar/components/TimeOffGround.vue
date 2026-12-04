@@ -87,12 +87,21 @@ const daysOff = computed(() => {
 .event:has(.time-off-mark):hover,
 .event.active:has(.time-off-mark),
 .event.active:has(.time-off-mark):hover {
-  background-color: var(--surface-base);
-  background-image: var(--time-off-hatch);
-  background-attachment: fixed;
+  background-color: transparent;
 }
 .event:has(.time-off-mark) {
-  outline: 1px solid var(--outline-gray-3);
+  outline: 1px dashed var(--outline-gray-4);
   outline-offset: -1px;
+}
+.calendar-row.event:has(.time-off-mark) {
+  background-image: var(--time-off-hatch);
+}
+.calendar-row span:has(> .time-off-mark) {
+  order: -1;
+  align-self: center;
+}
+[data-week-row] .event:has(.time-off-hours) {
+  background-image: var(--time-off-hatch);
+  background-attachment: fixed;
 }
 </style>
