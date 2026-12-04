@@ -1,0 +1,33 @@
+<template>
+  <template v-if="found && page">
+    <div class="border-t" />
+    <div class="flex items-center gap-2.5 px-4.5 py-3">
+      <span class="lucide-calendar-clock text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
+      <button
+        type="button"
+        class="text-ink-gray-7 hover:text-ink-gray-9 min-w-0 truncate text-left text-sm hover:underline"
+        @click="openBookingList(page, found.booking)"
+      >
+        {{ __('Booked through {0}', [found.page_title]) }}
+      </button>
+    </div>
+  </template>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { api, useQuery } from '@/api'
+import { openBookingList } from '@/apps/calendar/composables/bookingList'
+import { translate as __ } from '@/platform/translation'
+
+const { eventId } = defineProps<{ eventId: string }>()
+
+// Only a host has bookings, so an event is looked up only once they have a page.
+const pages = useQuery(api.calendar.bookingPages.list, {})
+const lookup = useQuery(api.calendar.bookingPages.forEvent, () =>
+  pages.data?.length && eventId ? { event: eventId } : false,
+)
+const found = computed(() => lookup.data?.[0])
+const page = computed(() => pages.data?.find((row) => row.name === found.value?.page))
+</script>

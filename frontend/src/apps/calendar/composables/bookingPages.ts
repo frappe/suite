@@ -1,8 +1,7 @@
-import { CalendarCheck, ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
+import { ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
 import { reactive, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import { openBookingList } from '@/apps/calendar/composables/bookingList'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
 import { confirm, toast } from '@/platform/feedback'
@@ -70,10 +69,7 @@ export function useBookingPages() {
       group('page', [
         ...(editing
           ? []
-          : [
-              { label: __('Bookings'), icon: CalendarCheck, onClick: () => openBookingList(page) },
-              { label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) },
-            ]),
+          : [{ label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) }]),
         { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
         { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
       ]),

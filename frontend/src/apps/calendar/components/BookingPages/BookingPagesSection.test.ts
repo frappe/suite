@@ -215,12 +215,20 @@ function button(name: string) {
   return found
 }
 
-async function openPage(title: string) {
+function pageRow(title: string) {
   const row = [...document.body.querySelectorAll('[data-slot="sidebar-item"] button')].find(
     (candidate) => candidate.textContent?.includes(title),
   )
   if (!(row instanceof HTMLElement)) throw new Error(`No row for ${title}`)
-  row.click()
+  return row
+}
+
+async function openPage(title: string) {
+  const edit = [
+    ...(pageRow(title).closest('[data-slot="sidebar-item"]')?.querySelectorAll('button') ?? []),
+  ].find((candidate) => candidate.textContent?.trim() === 'Edit')
+  if (!edit) throw new Error(`No Edit for ${title}`)
+  edit.click()
   await settled()
 }
 
@@ -415,6 +423,8 @@ describe('Booking pages in the Calendar sidebar', () => {
         cancelled: false,
         cancel_reason: null,
         answers: [],
+        account: 'host',
+        event_id: `event-${name}`,
         ...extra,
       }
     }
@@ -454,6 +464,8 @@ describe('Booking pages in the Calendar sidebar', () => {
         cancelled: false,
         cancel_reason: null,
         answers: [],
+        account: 'host',
+        event_id: `event-${name}`,
         ...extra,
       }
     }
@@ -465,7 +477,7 @@ describe('Booking pages in the Calendar sidebar', () => {
       () => h(Fragment, [h(BookingPagesSection, { isMobile: false }), h(BookingListDialog)]),
       [page()],
     )
-    button('Bookings').click()
+    pageRow('Intro call').click()
     await settled()
     const sheet = button('Past').closest('[role="dialog"]')
 
@@ -489,6 +501,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(shown('Topic').nextElementSibling?.textContent?.trim()).toBe('Pricing')
     expect(shown('ada@example.com')).toBeTruthy()
 
+    expect(button('Show in calendar')).toBeTruthy()
     button('Cancel booking').click()
     await nextTick()
     await type(field('Reason (optional)'), ' Out sick ')

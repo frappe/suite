@@ -24,6 +24,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, useMutation } from '@/api'
+import EventBookingLink from '@/apps/calendar/components/BookingPages/EventBookingLink.vue'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
@@ -60,6 +61,8 @@ const router = useRouter()
 const { isMobile } = useScreenSize()
 
 const emit = defineEmits(['close', 'edit', 'reloadEvents', 'emailParticipants'])
+
+const bookedEventId = computed(() => serverEventId(calendarEvent) || '')
 
 const dayjs = inject('$dayjs')
 
@@ -640,6 +643,8 @@ const openInDesk = () =>
               </div>
             </template>
           </div>
+
+          <EventBookingLink v-if="!isMobile && bookedEventId" :event-id="bookedEventId" />
 
           <template v-if="calendarEvent.description">
             <div class="border-t" />

@@ -114,6 +114,22 @@ def page_bookings(user: str, name: str, now: datetime) -> list[dict]:
     return upcoming + past
 
 
+def event_booking(user: str, event_id: str) -> tuple | None:
+    """The caller's booking that put `event_id` on their calendar, with its page."""
+
+    rows = frappe.get_all(
+        "Booking",
+        filters={"host": user, "event_id": event_id},
+        fields=(*BOOKING_FIELDS, "booking_page"),
+        order_by="creation desc",
+        limit=1,
+    )
+    if not rows or not frappe.db.exists("Booking Page", rows[0].booking_page):
+        return None
+    page = frappe.get_doc("Booking Page", rows[0].booking_page)
+    return (rows[0], page) if user in host_users(page) else None
+
+
 def cancel_booking(user: str, page_name: str, name: str, reason: str | None, now: datetime):
     """Cancel an upcoming booking on a page the caller hosts, and return it."""
 

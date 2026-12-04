@@ -17,7 +17,7 @@ team pages, which come later. Booking pages follow the busy rules of
   switched off, and its link can be copied from there. On the phone, the sidebar lists the
   pages. Tapping one shows its settings, and the host can copy or open its link. Pages are not
   made or changed there.
-- A host sees a page's bookings on the desktop, from the page's menu: upcoming and past ones
+- A host sees a page's bookings on the desktop, by clicking the page in the sidebar: upcoming and past ones
   in two tabs, grouped by day. Upcoming means not yet over, soonest first; past shows the
   latest 50. Cancelled bookings stay in the list and say so. Opening one shows the booker's
   email, the time, their answers and any reason for cancelling. The phone does not list
@@ -28,6 +28,8 @@ team pages, which come later. Booking pages follow the busy rules of
   cancelled and the booker gets a cancellation email that says the host cancelled and gives
   the reason, which is the host's own words. The host gets no email for it.
 - The host can start a mail to the booker from a booking. It opens Mail's compose window.
+- A booking links to its event (Show in calendar), and the event says which page it was
+  booked through and opens the booking. Editing the page is in the page's menu.
 
 ## The link
 

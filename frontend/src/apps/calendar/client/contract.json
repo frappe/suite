@@ -2515,6 +2515,28 @@
                 },
                 "title": "Answers",
                 "type": "array"
+              },
+              "account": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Account"
+              },
+              "event_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Event Id"
               }
             },
             "required": [
@@ -2525,7 +2547,9 @@
               "end",
               "cancelled",
               "cancel_reason",
-              "answers"
+              "answers",
+              "account",
+              "event_id"
             ],
             "title": "HostedBooking",
             "type": "object"
@@ -2539,6 +2563,157 @@
       "errors": [
         "DoesNotExistError"
       ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booked_event_get",
+      "kind": "query",
+      "publicName": "bookingPages.forEvent",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "booked-events/{event}",
+      "pathParams": [
+        "event"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "BookingAnswer": {
+            "properties": {
+              "question": {
+                "title": "Question",
+                "type": "string"
+              },
+              "answer": {
+                "title": "Answer",
+                "type": "string"
+              }
+            },
+            "required": [
+              "question",
+              "answer"
+            ],
+            "title": "BookingAnswer",
+            "type": "object"
+          },
+          "EventBooking": {
+            "description": "The booking an event on the host's calendar came from.",
+            "properties": {
+              "page": {
+                "title": "Page",
+                "type": "string"
+              },
+              "page_title": {
+                "title": "Page Title",
+                "type": "string"
+              },
+              "booking": {
+                "$ref": "#/$defs/HostedBooking"
+              }
+            },
+            "required": [
+              "page",
+              "page_title",
+              "booking"
+            ],
+            "title": "EventBooking",
+            "type": "object"
+          },
+          "HostedBooking": {
+            "description": "A booking on one of the host's pages, as Calendar lists them.",
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "booker_name": {
+                "title": "Booker Name",
+                "type": "string"
+              },
+              "booker_email": {
+                "title": "Booker Email",
+                "type": "string"
+              },
+              "start": {
+                "title": "Start",
+                "type": "string"
+              },
+              "end": {
+                "title": "End",
+                "type": "string"
+              },
+              "cancelled": {
+                "title": "Cancelled",
+                "type": "boolean"
+              },
+              "cancel_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cancel Reason"
+              },
+              "answers": {
+                "items": {
+                  "$ref": "#/$defs/BookingAnswer"
+                },
+                "title": "Answers",
+                "type": "array"
+              },
+              "account": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Account"
+              },
+              "event_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Event Id"
+              }
+            },
+            "required": [
+              "name",
+              "booker_name",
+              "booker_email",
+              "start",
+              "end",
+              "cancelled",
+              "cancel_reason",
+              "answers",
+              "account",
+              "event_id"
+            ],
+            "title": "HostedBooking",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/EventBooking"
+        },
+        "type": "array"
+      },
+      "errors": [],
       "entity": null,
       "nodeParams": [],
       "stream": false,
@@ -2638,6 +2813,28 @@
             },
             "title": "Answers",
             "type": "array"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
           }
         },
         "required": [
@@ -2648,7 +2845,9 @@
           "end",
           "cancelled",
           "cancel_reason",
-          "answers"
+          "answers",
+          "account",
+          "event_id"
         ],
         "title": "HostedBooking",
         "type": "object"

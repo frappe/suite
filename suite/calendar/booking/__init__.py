@@ -76,6 +76,7 @@ __all__ = [
     "change_page",
     "create_page",
     "delete_page",
+    "event_booking",
     "free_slots",
     "move_booking",
     "own_pages",
@@ -256,6 +257,15 @@ def page_bookings(name: str, *, now: datetime | None = None) -> list[dict]:
     from suite.calendar.booking import hosting
 
     return hosting.page_bookings(frappe.session.user, name, now or datetime.now(UTC))
+
+
+def event_booking(event_id: str) -> tuple | None:
+    """The session user's booking behind an event on their calendar, as (booking, page), or None
+    when the event did not come from a booking page they host."""
+
+    from suite.calendar.booking import hosting
+
+    return hosting.event_booking(frappe.session.user, event_id)
 
 
 def cancel_page_booking(name: str, booking: str, reason: str | None = None, *, now: datetime | None = None):

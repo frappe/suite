@@ -282,6 +282,16 @@ class HostedBooking(TypedDict):
     cancelled: bool
     cancel_reason: str | None
     answers: list[BookingAnswer]
+    account: str | None
+    event_id: str | None
+
+
+class EventBooking(TypedDict):
+    """The booking an event on the host's calendar came from."""
+
+    page: str
+    page_title: str
+    booking: HostedBooking
 
 
 class BookingPageChange(TypedDict, total=False):
@@ -804,6 +814,14 @@ ROUTES = (
         public_name="bookingPages.bookings",
     ),
     Route(
+        "GET",
+        "booked-events/{event}",
+        "booked_event_get",
+        output=list[EventBooking],
+        kind="query",
+        public_name="bookingPages.forEvent",
+    ),
+    Route(
         "POST",
         "booking-pages/{page}/bookings/{booking}/cancel",
         "booking_page_booking_cancel",
@@ -1062,8 +1080,22 @@ def booking_page_booking_cancel(
     )
 
 
+@frappe.whitelist(methods=["GET"])
+def booked_event_get(event: Given = None) -> list[EventBooking]:
+    """The booking behind an event on the signed-in host's calendar: one entry, or none when the
+    event did not come from a booking page of theirs."""
+
+    found = booking.event_booking(_required_text(event, "event"))
+    if not found:
+        return []
+    row, page = found
+    return [{"page": page.name, "page_title": page.title, "booking": _hosted_booking(row)}]
+
+
 def _hosted_booking(row) -> HostedBooking:
     return {
+        "account": (row.calendar or "").partition("|")[0] or None,
+        "event_id": row.event_id or None,
         "name": row.name,
         "booker_name": row.booker_name,
         "booker_email": row.booker_email,

@@ -107,7 +107,12 @@ import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 const { booking, page } = defineProps<{ booking: HostedBooking; page: string }>()
-const emit = defineEmits<{ back: []; cancelled: [booking: HostedBooking]; mail: [] }>()
+const emit = defineEmits<{
+  back: []
+  cancelled: [booking: HostedBooking]
+  mail: []
+  show: []
+}>()
 
 const canCancel = computed(() => !booking.cancelled && new Date(booking.end).getTime() > Date.now())
 const cancelling = ref(false)
@@ -117,6 +122,15 @@ const menu = computed(() => [
     hideLabel: true,
     options: [
       { label: __('Send mail'), icon: 'lucide-mail', onClick: () => emit('mail') },
+      ...(booking.event_id && !booking.cancelled
+        ? [
+            {
+              label: __('Show in calendar'),
+              icon: 'lucide-calendar-search',
+              onClick: () => emit('show'),
+            },
+          ]
+        : []),
       ...(canCancel.value
         ? [
             {

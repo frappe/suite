@@ -7,6 +7,8 @@ import type {
   AddCalendarEventOutput,
   AddInviteToCalendarInput,
   AddInviteToCalendarOutput,
+  BookedEventGetInput,
+  BookedEventGetOutput,
   BookingCancelInput,
   BookingCancelOutput,
   BookingGetInput,
@@ -1243,6 +1245,8 @@ export const operationBookingPageBookings: Validators<
                 title: 'Answers',
                 type: 'array',
               },
+              account: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Account' },
+              event_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Event Id' },
             },
             required: [
               'name',
@@ -1253,6 +1257,8 @@ export const operationBookingPageBookings: Validators<
               'cancelled',
               'cancel_reason',
               'answers',
+              'account',
+              'event_id',
             ],
             title: 'HostedBooking',
             type: 'object',
@@ -1262,6 +1268,90 @@ export const operationBookingPageBookings: Validators<
         type: 'array',
       },
       'booking_page_bookings output',
+    )
+  },
+}
+
+export const operationBookedEventGet: Validators<BookedEventGetInput, BookedEventGetOutput> = {
+  validateInput(value: unknown): asserts value is BookedEventGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { event: { type: 'string' } },
+        required: ['event'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booked_event_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookedEventGetOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          BookingAnswer: {
+            properties: {
+              question: { title: 'Question', type: 'string' },
+              answer: { title: 'Answer', type: 'string' },
+            },
+            required: ['question', 'answer'],
+            title: 'BookingAnswer',
+            type: 'object',
+          },
+          EventBooking: {
+            description: "The booking an event on the host's calendar came from.",
+            properties: {
+              page: { title: 'Page', type: 'string' },
+              page_title: { title: 'Page Title', type: 'string' },
+              booking: { $ref: '#/$defs/HostedBooking' },
+            },
+            required: ['page', 'page_title', 'booking'],
+            title: 'EventBooking',
+            type: 'object',
+          },
+          HostedBooking: {
+            description: "A booking on one of the host's pages, as Calendar lists them.",
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              booker_name: { title: 'Booker Name', type: 'string' },
+              booker_email: { title: 'Booker Email', type: 'string' },
+              start: { title: 'Start', type: 'string' },
+              end: { title: 'End', type: 'string' },
+              cancelled: { title: 'Cancelled', type: 'boolean' },
+              cancel_reason: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Cancel Reason',
+              },
+              answers: {
+                items: { $ref: '#/$defs/BookingAnswer' },
+                title: 'Answers',
+                type: 'array',
+              },
+              account: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Account' },
+              event_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Event Id' },
+            },
+            required: [
+              'name',
+              'booker_name',
+              'booker_email',
+              'start',
+              'end',
+              'cancelled',
+              'cancel_reason',
+              'answers',
+              'account',
+              'event_id',
+            ],
+            title: 'HostedBooking',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/EventBooking' },
+        type: 'array',
+      },
+      'booked_event_get output',
     )
   },
 }
@@ -1312,6 +1402,8 @@ export const operationBookingPageBookingCancel: Validators<
           cancelled: { title: 'Cancelled', type: 'boolean' },
           cancel_reason: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cancel Reason' },
           answers: { items: { $ref: '#/$defs/BookingAnswer' }, title: 'Answers', type: 'array' },
+          account: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Account' },
+          event_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Event Id' },
         },
         required: [
           'name',
@@ -1322,6 +1414,8 @@ export const operationBookingPageBookingCancel: Validators<
           'cancelled',
           'cancel_reason',
           'answers',
+          'account',
+          'event_id',
         ],
         title: 'HostedBooking',
         type: 'object',

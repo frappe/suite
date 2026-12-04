@@ -34,9 +34,18 @@
         </BookingCard>
       </div>
 
-      <p v-else class="text-ink-gray-5 py-8 text-center text-base">
-        {{ tab === 'upcoming' ? __('No upcoming bookings.') : __('No past bookings.') }}
-      </p>
+      <div v-else class="flex flex-col items-center gap-3 py-12">
+        <p class="text-ink-gray-5 text-base">
+          {{ tab === 'upcoming' ? __('No upcoming bookings.') : __('No past bookings.') }}
+        </p>
+        <Button
+          v-if="!bookings.data.length"
+          variant="subtle"
+          icon-left="lucide-pencil"
+          :label="__('Edit page')"
+          @click="emit('edit')"
+        />
+      </div>
     </template>
     <p v-else-if="bookings.error" class="text-ink-gray-5 text-base">
       {{ __('Could not load the bookings.') }}
@@ -52,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, Skeleton, TabButtons } from 'frappe-ui'
+import { Avatar, Button, Skeleton, TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
@@ -63,7 +72,7 @@ import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 const { page } = defineProps<{ page: string }>()
-const emit = defineEmits<{ open: [booking: HostedBooking] }>()
+const emit = defineEmits<{ open: [booking: HostedBooking]; edit: [] }>()
 
 const bookings = useQuery(api.calendar.bookingPages.bookings, () => ({ page }))
 const zone = userTimeZone()

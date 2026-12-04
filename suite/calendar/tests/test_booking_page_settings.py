@@ -151,6 +151,15 @@ class TestBookingPageSettings(IntegrationTestCase):
             listed = routes.booking_page_bookings(page=page["name"])
         self.assertEqual([row["name"] for row in listed], [soon, deleted, later, moved, yesterday, long_ago])
         by_name = {row["name"]: row for row in listed}
+
+        with self.set_user(HOST):
+            found = routes.booked_event_get(event="moved-event")
+            self.assertEqual(
+                [(row["page"], row["booking"]["name"]) for row in found], [(page["name"], moved)]
+            )
+            self.assertEqual(routes.booked_event_get(event="not-a-booking"), [])
+        with self.set_user(OTHER):
+            self.assertEqual(routes.booked_event_get(event="moved-event"), [])
         self.assertTrue(by_name[deleted]["cancelled"])
         self.assertEqual(by_name[moved]["start"], moved_to.strftime("%Y-%m-%dT%H:%M:%SZ"))
         start = now + timedelta(days=1)
@@ -165,6 +174,8 @@ class TestBookingPageSettings(IntegrationTestCase):
                 "cancelled": True,
                 "cancel_reason": "Ill",
                 "answers": [{"question": "Topic", "answer": "Pricing"}],
+                "account": None,
+                "event_id": None,
             },
         )
 

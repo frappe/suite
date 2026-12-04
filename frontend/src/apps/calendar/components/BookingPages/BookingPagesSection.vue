@@ -62,7 +62,7 @@
           v-for="page in pages.data"
           :key="page.name"
           :label="page.title"
-          :on-click="() => openForm(page)"
+          :on-click="() => openBookingList(page)"
         >
           <template #prefix>
             <span class="grid size-4 place-items-center">
@@ -105,6 +105,7 @@ import { Ellipsis } from 'lucide-vue-next'
 import { ref } from 'vue'
 
 import BookingPageDetails from '@/apps/calendar/components/BookingPages/BookingPageDetails.vue'
+import { openBookingList } from '@/apps/calendar/composables/bookingList'
 import { openBookingPageForm as openForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
 import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'

@@ -645,6 +645,8 @@ export type BookingPageBookingsOutputHostedBooking = {
   cancelled: boolean
   cancel_reason: string | null
   answers: Array<BookingPageBookingsOutputBookingAnswer>
+  account: string | null
+  event_id: string | null
 }
 
 export type BookingPageBookingsInput = { page: string }
@@ -672,6 +674,52 @@ const operationBookingPageBookings: QueryRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageBookings,
 }
 
+export type BookedEventGetOutputBookingAnswer = { question: string; answer: string }
+
+export type BookedEventGetOutputEventBooking = {
+  page: string
+  page_title: string
+  booking: BookedEventGetOutputHostedBooking
+}
+
+export type BookedEventGetOutputHostedBooking = {
+  name: string
+  booker_name: string
+  booker_email: string
+  start: string
+  end: string
+  cancelled: boolean
+  cancel_reason: string | null
+  answers: Array<BookedEventGetOutputBookingAnswer>
+  account: string | null
+  event_id: string | null
+}
+
+export type BookedEventGetInput = { event: string }
+
+export type BookedEventGetOutput = Array<BookedEventGetOutputEventBooking>
+
+export type BookedEventGetError = never
+
+const operationBookedEventGet: QueryRef<
+  BookedEventGetInput,
+  BookedEventGetOutput,
+  BookedEventGetError
+> = {
+  id: 'booked_event_get',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'bookingPages.forEvent',
+  method: 'GET',
+  path: 'booked-events/{event}',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['event'],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationBookedEventGet,
+}
+
 export type BookingPageBookingCancelOutputBookingAnswer = { question: string; answer: string }
 
 export type BookingPageBookingCancelInput = {
@@ -689,6 +737,8 @@ export type BookingPageBookingCancelOutput = {
   cancelled: boolean
   cancel_reason: string | null
   answers: Array<BookingPageBookingCancelOutputBookingAnswer>
+  account: string | null
+  event_id: string | null
 }
 
 export type BookingPageBookingCancelError = 'BadRequest' | 'DoesNotExistError' | 'BookingClosed'
@@ -1854,6 +1904,7 @@ export const api = {
     create: operationBookingPageCreate,
     update: operationBookingPagePatch,
     bookings: operationBookingPageBookings,
+    forEvent: operationBookedEventGet,
     cancelBooking: operationBookingPageBookingCancel,
     delete: operationBookingPageDelete,
   },
