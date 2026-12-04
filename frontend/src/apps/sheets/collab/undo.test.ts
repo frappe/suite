@@ -256,6 +256,96 @@ describe('undo: own steps', () => {
   })
 })
 
+describe('undo: moved and deleted columns', () => {
+  const start = { 'Sheet1!A1': '1', 'Sheet1!B1': '2', 'Sheet1!C1': '3', 'Sheet1!D1': '=A1' }
+
+  async function expectAll(a: Tab, b: Tab, want: Record<string, string>) {
+    await expectConverged(a, b)
+    expect(await inputs(a)).toEqual(want)
+    const reloaded = await openTab('reload', a.doc)
+    expect(await inputs(reloaded)).toEqual(want)
+    expect(await displays(reloaded)).toEqual(await displays(a))
+  }
+
+  async function filledTabs() {
+    const [a, b, ua] = await undoTabs()
+    for (const [at, input] of Object.entries(start)) await type(a, 'Sheet1', at.slice(7), input)
+    await sync(a, b)
+    return [a, b, ua] as const
+  }
+
+  it.each([
+    [
+      'a column moved left',
+      'moveColumns',
+      { col: 3, count: 1, delta: -2 },
+      { 'Sheet1!A1': '3', 'Sheet1!B1': '1', 'Sheet1!C1': '2', 'Sheet1!D1': '=B1' },
+    ],
+    [
+      'a column moved right',
+      'moveColumns',
+      { col: 1, count: 1, delta: 2 },
+      { 'Sheet1!A1': '2', 'Sheet1!B1': '3', 'Sheet1!C1': '1', 'Sheet1!D1': '=C1' },
+    ],
+    [
+      'an unused column moved left',
+      'moveColumns',
+      { col: 6, count: 1, delta: -5 },
+      { 'Sheet1!B1': '1', 'Sheet1!C1': '2', 'Sheet1!D1': '3', 'Sheet1!E1': '=B1' },
+    ],
+    [
+      'a deleted column',
+      'deleteColumns',
+      { col: 2, count: 1 },
+      { 'Sheet1!A1': '1', 'Sheet1!B1': '3', 'Sheet1!C1': '=A1' },
+    ],
+  ])('undoes and redoes %s, twice', async (_name, command, payload, changed) => {
+    const [a, b, ua] = await filledTabs()
+    a.glue.dispatch(cmd(command, { sheet: 'Sheet1', ...payload }))
+    await a.glue.commit()
+    await expectAll(a, b, changed)
+    for (let i = 0; i < 2; i++) {
+      expect(await ua.undo()).toMatchObject({ done: true })
+      await expectAll(a, b, start)
+      expect(await ua.redo()).toMatchObject({ done: true })
+      await expectAll(a, b, changed)
+    }
+  })
+
+  it.each([
+    ['typed-in', 3, 'C2'],
+    ['never used', 6, 'F2'],
+  ])(
+    "moves a column that was %s back with the other tab's cell in it",
+    async (_name, col, back) => {
+      const [a, b, ua] = await filledTabs()
+      a.glue.dispatch(cmd('moveColumns', { sheet: 'Sheet1', col, count: 1, delta: 1 - col }))
+      await a.glue.commit()
+      await sync(a, b)
+      await type(b, 'Sheet1', 'A2', 'theirs')
+      await sync(a, b)
+      expect(await ua.undo()).toMatchObject({ done: true })
+      await expectAll(a, b, { ...start, [`Sheet1!${back}`]: 'theirs' })
+    },
+  )
+
+  it.each([
+    ['refuses to redo', 'in it', 'B2', { done: false, refused: 'edited' }],
+    ['redoes', 'beside it', 'C2', { done: true }],
+  ])('%s a column delete after the other tab typed %s', async (_does, _where, at, result) => {
+    const [a, b, ua] = await filledTabs()
+    a.glue.dispatch(cmd('deleteColumns', { sheet: 'Sheet1', col: 2, count: 1 }))
+    await a.glue.commit()
+    await ua.undo()
+    await sync(a, b)
+    await type(b, 'Sheet1', at, 'theirs')
+    await sync(a, b)
+    expect(await ua.redo()).toMatchObject(result)
+    await expectConverged(a, b)
+    expect(Object.values(await inputs(a))).toContain('theirs')
+  })
+})
+
 describe('undo: the old undo bugs (ISSUES #11 #13 #15 #16 #119)', () => {
   it('#11: add then edit a CF rule: two undos, no dead step', async () => {
     const [a, , ua] = await undoTabs()

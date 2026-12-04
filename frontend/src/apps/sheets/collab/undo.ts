@@ -1,7 +1,15 @@
 import * as Y from 'yjs'
 
 import type { Glue } from './glue'
-import { isTailId, parseCellKey, parseLineKey, parseStateKey, roots, type AxisName } from './schema'
+import {
+  isTailId,
+  lineKey,
+  parseCellKey,
+  parseLineKey,
+  parseStateKey,
+  roots,
+  type AxisName,
+} from './schema'
 import {
   readSavedSelection,
   selectionFromIds,
@@ -41,11 +49,17 @@ type DeleteSet = StackItem['deletions']
 type EntryMap = { _map: Map<string, Y.Item> }
 
 const CELL_MAPS = ['inputs', 'formats', 'comments', 'validations'] as const
-const LINE_MAPS = ['rowFormats', 'colFormats'] as const
+const LINE_MAPS = [
+  ['rows', 'rowFormats'],
+  ['cols', 'colFormats'],
+] as const
 const ITEM_MAPS = ['condFormats', 'slicers'] as const
 
+const axisLine = (name: AxisName, sheetId: string, id: string) => `${name}:${lineKey(sheetId, id)}`
+const isTailLine = (line: string) => isTailId(line.slice(line.lastIndexOf(':') + 1))
+
 interface Step {
-  lines: Map<string, Set<string>>
+  lines: Set<string>
   sheets: Set<string>
   listChange: boolean
   keys: { map: EntryMap; key: string }[]
@@ -61,7 +75,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   const um = new Y.UndoManager(scope, {
     trackedOrigins: new Set([glue.localOrigin]),
     captureTimeout: 0,
-    deleteFilter: (item) => !isGrowth(item),
   })
 
   const listeners = new Set<() => void>()
@@ -72,6 +85,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   let carry: SavedSelection | null | undefined
 
   um.on('stack-item-added', ({ stackItem, type }) => {
+    if (!um.undoing && !um.redoing) leaveOutGrowth(stackItem)
     stackItem.meta.set(SELECTION, carry !== undefined ? carry : saveSelection())
     if (type === 'undo' && um.undoStack.length > maxSteps) um.undoStack.shift()
     changed()
@@ -89,12 +103,39 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     return null
   }
 
-  function isGrowth(item: Y.Item): boolean {
-    return !!listOf(item) && item.content.getContent().every((id) => isTailId(String(id)))
+  function linesOf(struct: Y.Item | Y.GC): string[] {
+    if (!(struct instanceof Y.Item)) return []
+    const list = listOf(struct)
+    if (!list) return []
+    return struct.content.getContent().map((id) => axisLine(list.name, list.sheetId, String(id)))
+  }
+
+  function leaveOutGrowth(stackItem: StackItem): void {
+    const existing = new Set<string>()
+    const kept = Y.createDeleteSet()
+    let grew = false
+    doc.transact((tr) => {
+      Y.iterateDeletedStructs(tr, stackItem.deletions, (struct: Y.Item | Y.GC) => {
+        if (Y.isDeleted(stackItem.insertions, struct.id)) return
+        for (const line of linesOf(struct)) existing.add(line)
+      })
+      Y.iterateDeletedStructs(tr, stackItem.insertions, (struct: Y.Item | Y.GC) => {
+        const lines = linesOf(struct)
+        if (lines.length && lines.every((line) => isTailLine(line) && !existing.has(line))) {
+          grew = true
+          for (const line of lines) existing.add(line)
+          return
+        }
+        const { client, clock } = struct.id
+        if (!kept.clients.has(client)) kept.clients.set(client, [])
+        kept.clients.get(client)!.push({ clock, len: struct.length })
+      })
+    })
+    if (grew) stackItem.insertions = Y.mergeDeleteSets([kept])
   }
 
   function readStep(stackItem: StackItem): Step {
-    const step: Step = { lines: new Map(), sheets: new Set(), listChange: false, keys: [] }
+    const step: Step = { lines: new Set(), sheets: new Set(), listChange: false, keys: [] }
     const seen = new Set<string>()
     const visit = (inserted: boolean) => (struct: Y.Item | Y.GC) => {
       if (!(struct instanceof Y.Item)) return
@@ -112,12 +153,12 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
         if (inserted) for (const id of struct.content.getContent()) step.sheets.add(String(id))
         return
       }
-      const list = listOf(struct)
-      if (!list || isGrowth(struct)) return
+      const lines = linesOf(struct)
+      if (!lines.length) return
       step.listChange = true
-      if (!inserted) return
-      if (!step.lines.has(list.sheetId)) step.lines.set(list.sheetId, new Set())
-      for (const id of struct.content.getContent()) step.lines.get(list.sheetId)!.add(String(id))
+      if (inserted) for (const line of lines) step.lines.add(line)
+      else if (!Y.isDeleted(stackItem.insertions, struct.id))
+        for (const line of lines) step.lines.delete(line)
     }
     doc.transact((tr) => {
       Y.iterateDeletedStructs(tr, stackItem.insertions, visit(true))
@@ -136,23 +177,23 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
 
   function othersOnInserted(step: Step): boolean {
     if (!step.lines.size && !step.sheets.size) return false
-    const onLine = (sheetId: string, id: string) =>
-      step.sheets.has(sheetId) || !!step.lines.get(sheetId)?.has(id)
+    const onLine = (name: AxisName, sheetId: string, id: string) =>
+      step.sheets.has(sheetId) || step.lines.has(axisLine(name, sheetId, id))
     for (const name of CELL_MAPS) {
       for (const key of r[name].keys()) {
         const k = parseCellKey(key)
         if (
           k &&
-          (onLine(k.sheetId, k.rowId) || onLine(k.sheetId, k.colId)) &&
+          (onLine('rows', k.sheetId, k.rowId) || onLine('cols', k.sheetId, k.colId)) &&
           byOther(r[name], key)
         )
           return true
       }
     }
-    for (const name of LINE_MAPS) {
-      for (const key of r[name].keys()) {
+    for (const [name, formats] of LINE_MAPS) {
+      for (const key of r[formats].keys()) {
         const k = parseLineKey(key)
-        if (k && onLine(k.sheetId, k.id) && byOther(r[name], key)) return true
+        if (k && onLine(name, k.sheetId, k.id) && byOther(r[formats], key)) return true
       }
     }
     if (!step.sheets.size) return false
