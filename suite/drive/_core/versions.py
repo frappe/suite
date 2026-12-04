@@ -415,9 +415,15 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
     return captured_seq
 
 
-def last_seq(node: str) -> int:
-    """Answer the newest version sequence `node` has, or 0 when it has none."""
-    return int(frappe.db.get_value("Drive Node Version", {"node": node}, "seq", order_by="seq desc") or 0)
+def version_identities(node: str) -> frozenset[tuple[str, str]]:
+    """Answer the `(name, blob)` of every stored version of `node`.
+
+    Both fields are fixed when a version is inserted, so the answer changes
+    whenever a version is added or removed, even when a new version reuses a
+    removed one's `seq`, and stays the same when only a label or pin changes.
+    """
+    rows = frappe.db.get_values("Drive Node Version", {"node": node}, ["name", "blob"], order_by=None)
+    return frozenset((name, blob) for name, blob in rows)
 
 
 def media_named_by_versions(node: str, candidates: Mapping[str, set[bytes]]) -> set[str]:

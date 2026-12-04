@@ -1595,10 +1595,12 @@ class TestContentWorkflows(IntegrationTestCase):
 
     def test_a_version_or_an_edit_between_the_sweeps_read_and_its_lock_keeps_the_picture(self):
         read_versions = versions.media_named_by_versions
-        for change in ("version", "edit"):
+        for change in ("version", "edit", "replaced version"):
             with self.subTest(change), registered(spec()):
                 document = self._document(f"Deck {change}")
                 picture = self._media(document, "picture.png", change.encode())
+                if change == "replaced version":
+                    take_version(self.admin, document, kind="named", label="Before")
                 self._age(picture)
 
                 def name_it_meanwhile(node, candidates, document=document, picture=picture, change=change):
@@ -1606,6 +1608,10 @@ class TestContentWorkflows(IntegrationTestCase):
                     self._name_media(document, [picture])
                     if change == "version":
                         take_version(self.admin, document, kind="named", label="Meanwhile")
+                        self._name_media(document, [])
+                    if change == "replaced version":
+                        frappe.db.delete("Drive Node Version", {"node": document})
+                        self._store_version(document, json.dumps([picture]).encode())
                         self._name_media(document, [])
                     return named
 

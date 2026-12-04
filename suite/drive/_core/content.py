@@ -1111,27 +1111,29 @@ def copyable_media_bytes(document_nodes: Iterable[str]) -> int:
 def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
     """Remove one document's unnamed media in two phases, reading storage before any lock.
 
-    The first phase takes no lock. It notes the newest version sequence, asks
+    The first phase takes no lock. It notes which versions are stored, asks
     the app what the live body names, and reads every stored version for the
     pictures that are left. Version bytes live in object storage, so that read
     must never hold the document's lock.
 
     The second phase locks the tree and then the document node, the order
     `take_version` and `restore_version` use, and reads only the database. A
-    version taken since the first phase means its bytes were never read, so
-    the document keeps every picture until the next pass. Otherwise the live
-    body is asked again, and only what it still does not name is purged. The
-    caller runs each document at READ COMMITTED, so these reads see every edit
-    committed before the lock was granted.
+    version added or removed since the first phase means the versions read are
+    not the versions stored, so the document keeps every picture until the
+    next pass. A label or pin edit changes no version's name or blob, so it
+    does not skip. Otherwise the live body is asked again, and only what it
+    still does not name is purged. The caller runs each document at READ
+    COMMITTED, so these reads see every edit committed before the lock was
+    granted.
 
     A content-log push takes no Drive lock, and none would help: what a push
     names comes from the client, so a lock would only move the same push past
     the purge. That is the limit the seven-day grace already covers.
     """
     from suite.drive._core.nodes import _lock_node, discard_unused_media
-    from suite.drive._core.versions import last_seq, media_named_by_versions
+    from suite.drive._core.versions import media_named_by_versions, version_identities
 
-    seq = last_seq(row.name)
+    identities = version_identities(row.name)
     used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
     cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
     candidates = [
@@ -1145,7 +1147,7 @@ def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
         return 0
 
     document = _lock_node(row.name)
-    if document.state != "Active" or last_seq(row.name) != seq:
+    if document.state != "Active" or version_identities(row.name) != identities:
         return 0
     used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
     return sum(discard_unused_media(row.name, media) for media in unnamed if media not in used)
