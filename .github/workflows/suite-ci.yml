@@ -83,7 +83,7 @@ jobs:
       - name: Clone
         uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Check backend changes
         id: changes
@@ -253,6 +253,17 @@ jobs:
           fi
           exit "$site_status"
 
+      - name: Clone fresh MariaDB test sites
+        id: clone-sites
+        if: env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          sites=(test_site_peer)
+          if [[ "$GROUP" == 1 ]]; then sites+=(rehearsal_site); fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/clone-mariadb-test-site.sh" "${sites[@]}"
+
       - name: Check HTTP contract
         if: matrix.group == 0 && steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -310,14 +321,8 @@ jobs:
           pilot frappe --site test_site execute suite.tests.ci_smoke.enqueue_worker_smoke
           timeout 60 bash -c 'until [ -f /home/runner/pilot/benches/frappe-bench/sites/test_site/private/suite-ci-worker-ready ]; do sleep 1; done'
 
-      - name: Create Rehearsal Site
-        id: create-rehearsal-site
-        if: ${{ matrix.group == 0 && env.DB_ENGINE == 'mariadb' && !cancelled() && steps.changes.outputs.backend == '1' && steps.start-pilot.outcome == 'success' }}
-        working-directory: /home/runner/pilot/benches/frappe-bench
-        run: pilot new-site rehearsal_site --admin-password admin --apps frappe suite --skip-assets
-
       - name: Run Drive Migration Rehearsal
-        if: ${{ matrix.group == 0 && env.DB_ENGINE == 'mariadb' && !cancelled() && steps.create-rehearsal-site.outcome == 'success' }}
+        if: ${{ matrix.group == 1 && env.DB_ENGINE == 'mariadb' && !cancelled() && steps.clone-sites.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           mkdir -p "$GITHUB_WORKSPACE/test-results/drive-migration"
@@ -337,7 +342,7 @@ jobs:
           TYPE: server
 
       - name: Upload Drive Migration Evidence
-        if: ${{ matrix.group == 0 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
+        if: ${{ matrix.group == 1 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
         uses: actions/upload-artifact@v7
         with:
           name: suite-drive-migration-evidence
@@ -347,13 +352,13 @@ jobs:
 
       # Last, since it swaps Node for the oldest one the converter supports (suite/content/convert.py NODE_MIN)
       - name: Setup Node 22.13
-        if: ${{ matrix.group == 0 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
+        if: ${{ matrix.group == 1 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         uses: actions/setup-node@v7
         with:
           node-version: 22.13.0
 
       - name: Run Converter Tests On Node 22.13
-        if: ${{ matrix.group == 0 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
+        if: ${{ matrix.group == 1 && env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           test "$(node --version)" = v22.13.0

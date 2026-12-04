@@ -10,9 +10,6 @@ esac
 
 run_shard() {
   local shard=$1 site=$2
-  if [[ $site != test_site ]]; then
-    pilot new-site "$site" --admin-password admin --apps frappe suite --skip-assets
-  fi
   pilot frappe --site "$site" set-config allow_tests true
   pilot frappe --site "$site" set-config throttle_user_limit 1000 --parse
   cd sites
