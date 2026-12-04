@@ -41,7 +41,10 @@ const monthCell = (date: string) =>
 
 const daysOff = computed(() => {
   const shownDay = dayInView && dayjs(dayInView).format('YYYY-MM-DD')
-  const dayViewGrid = (date: string) => (date === shownDay ? [DAY_VIEW_GRID] : [])
+  const dayViewGrid = (date: string) => [
+    ...(date === shownDay ? [DAY_VIEW_GRID] : []),
+    `[data-day-pane="${date}"] [data-time-grid]`,
+  ]
   const wholeDays = new Set<string>()
   const stretches = new Map<string, { start: number; end: number }[]>()
   for (const row of rows) {
