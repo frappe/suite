@@ -179,7 +179,8 @@ class TestPresentationWrites(LoggedDeckCase):
 
     def create(self, slides: list[dict], title: str | None = None, template: str | None = None) -> str:
         title = title or f"Agent {uuid.uuid4().hex[:8]}"
-        node = slides_routes.presentation_create(self.folder, title, slides, template)["name"]
+        with patch.object(scheduling, "request_compaction"):
+            node = slides_routes.presentation_create(self.folder, title, slides, template)["name"]
         self.addCleanup(trash_node, node)
         self.addCleanup(delete_log, node)
         return node
@@ -416,8 +417,7 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual(self.kept_versions(node), [])
 
     def test_append_lands_after_a_slide_a_tab_added_last(self):
-        with patch.object(scheduling, "request_compaction"):
-            node = self.create([title_slide("First")])
+        node = self.create([title_slide("First")])
 
         def add_slide(doc: pycrdt.Doc) -> None:
             doc.get("slides", type=pycrdt.Map)["by-hand"] = pycrdt.Map({"order": "z"})

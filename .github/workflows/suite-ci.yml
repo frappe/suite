@@ -98,19 +98,6 @@ jobs:
             echo "backend=1" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Start Stalwart
-        if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
-        run: |
-          # The JMAP session advertises URLs at https://mail.example.test (the bootstrap
-          # serverHostname), which must resolve to the local container.
-          echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
-          bash $GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh
-        env:
-          STALWART_VERSION: v0.16.20
-          STALWART_CLI_VERSION: v1.0.12
-          STALWART_ADMIN_USER: admin
-          STALWART_ADMIN_PASSWORD: admin
-
       - name: Setup Python
         if: steps.changes.outputs.backend == '1'
         uses: actions/setup-python@v7
@@ -125,7 +112,7 @@ jobs:
           check-latest: true
 
       - name: Cache pip
-        if: steps.changes.outputs.backend == '1'
+        if: env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1'
         uses: actions/cache@v6
         with:
           path: |
@@ -158,7 +145,7 @@ jobs:
             printf '[client]\nskip-ssl\n' > ~/.my.cnf
             mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
             mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
-            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL innodb_snapshot_isolation = OFF"
+            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL innodb_snapshot_isolation = OFF; SET GLOBAL innodb_flush_log_at_trx_commit = 2"
           fi
 
       - name: Install Suite
@@ -176,17 +163,9 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Build backend content bundles
-        if: steps.changes.outputs.backend == '1'
+        if: env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
-        run: |
-          # Pilot clones the app with --skip-assets; tests use this clone, not the Actions checkout.
-          pnpm install --frozen-lockfile
-          pnpm exec vite build --config vite.checker.config.ts
-          pnpm exec vite build --config vite.checker.config.ts --mode converter
-          pnpm exec vite build --config vite.sheets-checker.config.ts
-          pnpm exec vite build --config vite.sheets-checker.config.ts --mode converter
-          pnpm exec vite build --config vite.slides-checker.config.ts
-          pnpm exec vite build --config vite.slides-checker.config.ts --mode converter
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh"
 
       - name: Start Pilot
         id: start-pilot
@@ -223,12 +202,20 @@ jobs:
         if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && ((success() && steps.changes.outputs.backend == '1') || (steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success')) }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         env:
+          STALWART_VERSION: v0.16.20
+          STALWART_CLI_VERSION: v1.0.12
+          STALWART_ADMIN_USER: admin
+          STALWART_ADMIN_PASSWORD: admin
           CREATE_TEST_SITE: ${{ job.status == 'success' }}
           CHECK_COMPACTION: ${{ steps.changes.outputs.backend == '1' }}
         run: |
-          # The differential check uses fixture files and does not need a test site.
+          echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
+          bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" &
+          mail_pid=$!
+          # Build the editor bundles before the comparison while Pilot installs the site.
           if [[ "$CHECK_COMPACTION" == true ]]; then
             (
+              (cd apps/suite && bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh")
               ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
               node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
             ) > "$RUNNER_TEMP/yjs-comparison.log" 2>&1 &
@@ -247,6 +234,7 @@ jobs:
             fi
             cat "$RUNNER_TEMP/yjs-comparison.log"
           fi
+          wait "$mail_pid"
           exit "$site_status"
 
       - name: Clone fresh MariaDB test sites
