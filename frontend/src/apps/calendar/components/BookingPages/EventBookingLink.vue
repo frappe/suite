@@ -6,7 +6,7 @@
       <button
         type="button"
         class="text-ink-gray-7 hover:text-ink-gray-9 min-w-0 truncate text-left text-sm hover:underline"
-        @click="openBookingList(page, found.booking)"
+        @click="open"
       >
         {{ __('Booked through {0}', [found.page_title]) }}
       </button>
@@ -22,6 +22,7 @@ import { openBookingList } from '@/apps/calendar/composables/bookingList'
 import { translate as __ } from '@/platform/translation'
 
 const { eventId } = defineProps<{ eventId: string }>()
+const emit = defineEmits<{ opened: [] }>()
 
 const pages = useQuery(api.calendar.bookingPages.list, {})
 const isHost = computed(() => !!pages.data?.length)
@@ -30,4 +31,10 @@ const lookup = useQuery(api.calendar.bookingPages.forEvent, () =>
 )
 const found = computed(() => lookup.data?.[0])
 const page = computed(() => pages.data?.find((row) => row.name === found.value?.page))
+
+function open() {
+  if (!page.value || !found.value) return
+  openBookingList(page.value, found.value.booking)
+  emit('opened')
+}
 </script>

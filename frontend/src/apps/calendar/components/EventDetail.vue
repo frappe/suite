@@ -644,7 +644,11 @@ const openInDesk = () =>
             </template>
           </div>
 
-          <EventBookingLink v-if="!isMobile && bookedEventId" :event-id="bookedEventId" />
+          <EventBookingLink
+            v-if="!isMobile && bookedEventId"
+            :event-id="bookedEventId"
+            @opened="emit('close')"
+          />
 
           <template v-if="calendarEvent.description">
             <div class="border-t" />
