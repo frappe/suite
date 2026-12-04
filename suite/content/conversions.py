@@ -12,12 +12,13 @@ the answer in one transaction under the row's lock: the app's `check` refuses be
 "Before collaboration" is kept, the log starts from the answer, the app's `fix_up` runs and the readable
 copy is written last. A refusal rolls back and writes only its record.
 
-A record with no outcome is an attempt in progress, committed before the converter runs, so a worker
-that dies on a body leaves it, and a later run records that body `crashed`.
-A run that fails on a body counts the failure on its record, so a body fails FAILURES times under each
-converter version before it is recorded with an outcome. Only `retry_over_quota` clears a refusal, an
-over_quota one, once space is freed. The record keeps `dropped`, which holds document text, so it goes
-nowhere else.
+A record with no outcome is an attempt, committed before the converter runs. It is in progress until
+`finished` reaches `started`, so a worker that dies on a body leaves it in progress, and a later run counts
+that as a failure and tries the body again. A run that fails on a body counts the failure and ends the
+attempt. Failures within COUNT_EVERY of the last counted one aren't counted, so a short fault counts once
+however often the body is tried. At FAILURES under one converter version a body is recorded with an outcome.
+Only `retry_over_quota` clears a refusal, an over_quota one, once space is freed. The record keeps `dropped`,
+which holds document text, so it goes nowhere else.
 """
 
 import json
@@ -39,6 +40,7 @@ from suite.content.editors import CheckedBody, Conversion, OldBody, spec_of
 from suite.content.tables import table
 
 FAILURES = 3
+COUNT_EVERY = timedelta(minutes=15)
 ATTEMPTS = 3
 STALE_ATTEMPT = timedelta(seconds=1500)
 PASSING = frozenset({"child_timeout", "child_crash"})
@@ -169,11 +171,19 @@ def convert_document(app: str, node: str, *, opened: bool = False) -> str | None
             return None
 
         held = held_attempt(app, node, old.fingerprint)
-        if held is not None and not has_failed(held):
-            if held.outcome is not None:
-                mark_checked(app, node, old.fingerprint, old.modified)
+        if held is not None and held.outcome is not None:
+            mark_checked(app, node, old.fingerprint, old.modified)
+            return None
 
-            return crashed_outcome(app, node, old.fingerprint, held, started)
+        if held is not None and not has_failed(held):
+            if started - held.started <= STALE_ATTEMPT:
+                return None
+
+            if held.failures + 1 >= FAILURES:
+                return crashed_outcome(app, node, old.fingerprint, held)
+
+            if not count_killed(app, node, old.fingerprint, held):
+                return None
 
         converted = run_converter(app, node, old, started, retry=held is not None)
         if converted is None:
@@ -205,11 +215,8 @@ def refused_outcome(
     return reason
 
 
-def crashed_outcome(app: str, node: str, fingerprint: str, held: frappe._dict, now: datetime) -> str | None:
-    """Record a held attempt with no outcome that is past its job's timeout as `crashed`; skip any other."""
-    if held.outcome is not None or now - held.started <= STALE_ATTEMPT:
-        return None
-
+def crashed_outcome(app: str, node: str, fingerprint: str, held: frappe._dict) -> str:
+    """Record a body whose workers keep dying on it as `crashed` and tell the rooms."""
     record(app, node, fingerprint, held.started, "crashed")
     frappe.db.commit()
     live.publish_conversion(app, node, "refused")
@@ -218,7 +225,7 @@ def crashed_outcome(app: str, node: str, fingerprint: str, held: frappe._dict, n
 
 def has_failed(held: frappe._dict) -> bool:
     """Whether a run failed on this attempt and ended it with no outcome, so the next run tries again."""
-    return held.outcome is None and held.finished is not None
+    return held.outcome is None and held.finished is not None and held.finished >= held.started
 
 
 def run_converter(
@@ -374,7 +381,13 @@ def held_attempt(app: str, node: str, fingerprint: str) -> frappe._dict | None:
     conversion = Table(table(app, "conversion"))
     rows = (
         frappe.qb.from_(conversion)
-        .select(conversion.started, conversion.finished, conversion.outcome, conversion.reason)
+        .select(
+            conversion.started,
+            conversion.finished,
+            conversion.outcome,
+            conversion.reason,
+            conversion.failures,
+        )
         .where(conversion.node == node)
         .where(conversion.fingerprint == fingerprint)
         .where(conversion.converter_version == conversion_of(app).version)
@@ -394,7 +407,6 @@ def start_attempt(app: str, node: str, fingerprint: str, started: datetime, retr
         (
             frappe.qb.update(conversion)
             .set(conversion.started, started)
-            .set(conversion.finished, None)
             .where(open_attempt(conversion, node, fingerprint, version))
             .run()
         )
@@ -405,8 +417,31 @@ def start_attempt(app: str, node: str, fingerprint: str, started: datetime, retr
     frappe.db.commit()
 
 
+def count_killed(app: str, node: str, fingerprint: str, held: frappe._dict) -> bool:
+    """Count the failure of an attempt whose worker died, in the caller's transaction; False if another run did."""
+    conversion = Table(table(app, "conversion"))
+    return bool(
+        changed_rows(
+            frappe.qb.update(conversion)
+            .set(conversion.failures, conversion.failures + 1)
+            .set(conversion.finished, conversion.started)
+            .where(open_attempt(conversion, node, fingerprint, conversion_of(app).version))
+            .where(conversion.started == held.started)
+            .where(conversion.failures == held.failures)
+        )
+    )
+
+
 def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | None:
-    """Count a run's failure on this body's attempt; at FAILURES under this converter, record and answer `outcome`."""
+    """Count a run's failure on this body's attempt, unless one counted within COUNT_EVERY before it began.
+
+    At FAILURES under this converter, record and answer `outcome`.
+    """
+    held = held_attempt(app, node, fingerprint)
+    if held and held.finished and held.started - held.finished < COUNT_EVERY:
+        drop_attempt(app, node, fingerprint)
+        return None
+
     conversion = Table(table(app, "conversion"))
     key = (node, fingerprint, conversion_of(app).version)
     (
@@ -432,13 +467,13 @@ def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | 
 
 
 def drop_attempt(app: str, node: str, fingerprint: str) -> None:
-    """Let go of an attempt with no outcome: delete it, or keep the failures it counted for the next run."""
+    """Let go of an attempt with no outcome: delete it, or end it and keep the failures counted before it."""
     conversion = Table(table(app, "conversion"))
     key = (node, fingerprint, conversion_of(app).version)
     frappe.qb.from_(conversion).delete().where(open_attempt(conversion, *key)).where(
         conversion.failures == 0
     ).run()
-    frappe.qb.update(conversion).set(conversion.finished, now_datetime()).where(
+    frappe.qb.update(conversion).set(conversion.started, conversion.finished).where(
         open_attempt(conversion, *key)
     ).run()
     frappe.db.commit()
