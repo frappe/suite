@@ -1544,15 +1544,8 @@ class TestContentWorkflows(IntegrationTestCase):
             stale = self._media(document, "stale.png", b"stale")
             self._name_media(document, [in_native])
             take_version(self.admin, document, kind="named", label="Native")
-            legacy_html = f'<p><img src="/api/method/suite.writer.api.embed.get?id={in_legacy}"></p>'.encode()
-            blob = put_blob(io.BytesIO(legacy_html), is_private=True, filename="legacy.html")
-            versions._insert_version(
-                frappe._dict(name=document),
-                self.admin,
-                blob=blob.name,
-                size=blob.file_size,
-                kind="auto",
-                label=None,
+            self._store_version(
+                document, f'<p><img src="/api/method/suite.writer.api.embed.get?id={in_legacy}"></p>'.encode()
             )
             self._name_media(document, [])
             self._age(in_native, in_legacy, stale)
@@ -1562,6 +1555,65 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", in_native, "state"), "Active")
         self.assertEqual(frappe.db.get_value("Drive Node", in_legacy, "state"), "Active")
         self.assertFalse(frappe.db.exists("Drive Node", stale))
+
+    def _store_version(self, document: str, payload: bytes) -> None:
+        """Store `payload` as a version of `document`, as Build stores the bytes it ported."""
+        blob = put_blob(io.BytesIO(payload), is_private=True, filename="version")
+        versions._insert_version(
+            frappe._dict(name=document),
+            self.admin,
+            blob=blob.name,
+            size=blob.file_size,
+            kind="auto",
+            label=None,
+        )
+
+    def test_the_sweep_keeps_media_an_older_version_names_by_its_legacy_file_address(self):
+        with registered(spec()):
+            document = self._document("Deck")
+            thumbnail = self._media(document, "thumbnail.webp", b"thumbnail")
+            old_address = f"/private/files/thumbnail-{frappe.generate_hash(length=8)}.webp"
+            frappe.get_doc(
+                {
+                    "doctype": "File",
+                    "file_name": old_address.rsplit("/", 1)[1],
+                    "file_url": old_address,
+                    "is_private": 1,
+                    "blob": frappe.db.get_value("Drive Node", thumbnail, "blob"),
+                }
+            ).db_insert()
+            self._store_version(
+                document,
+                json.dumps({"schema": "presentation/1", "slides": [{"thumbnail": old_address}]}).encode(),
+            )
+            self._name_media(document, [])
+            self._age(thumbnail)
+            result = sweep_unused_media()
+
+        self.assertEqual(result["removed"], 0)
+        self.assertEqual(frappe.db.get_value("Drive Node", thumbnail, "state"), "Active")
+
+    def test_a_version_or_an_edit_between_the_sweeps_read_and_its_lock_keeps_the_picture(self):
+        read_versions = versions.media_named_by_versions
+        for change in ("version", "edit"):
+            with self.subTest(change), registered(spec()):
+                document = self._document(f"Deck {change}")
+                picture = self._media(document, "picture.png", change.encode())
+                self._age(picture)
+
+                def name_it_meanwhile(node, candidates, document=document, picture=picture, change=change):
+                    named = read_versions(node, candidates)
+                    self._name_media(document, [picture])
+                    if change == "version":
+                        take_version(self.admin, document, kind="named", label="Meanwhile")
+                        self._name_media(document, [])
+                    return named
+
+                with patch.object(versions, "media_named_by_versions", side_effect=name_it_meanwhile):
+                    result = sweep_unused_media()
+
+                self.assertEqual(result["removed"], 0)
+                self.assertEqual(frappe.db.get_value("Drive Node", picture, "state"), "Active")
 
     def test_a_version_the_sweep_cannot_read_keeps_every_picture_of_its_document(self):
         with registered(spec()):

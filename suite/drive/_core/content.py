@@ -19,8 +19,9 @@ import `nodes` inside the function, the same one-way break `roots` uses.
 ## Transactions
 
 `touch` is one UPDATE and joins the caller's transaction. `sweep_unused_media`
-commits one document at a time and rolls a failing document back on its own,
-so a bad `used_nodes` answer never stops the pass. Its own commit and rollback
+runs each document in its own READ COMMITTED transaction
+(`framework.begin_drive_write`), commits it, and rolls a failing document back
+on its own, so a bad `used_nodes` answer never stops the pass. Its own commit and rollback
 sit outside `_sweep_document`, so the guard around `used_nodes` never disarms
 them.
 
@@ -863,8 +864,8 @@ def sweep_unused_media() -> dict:
 
     - the live body, through the app's `used_nodes`;
     - any stored `Drive Node Version` of the document, read by Drive itself
-      (`_named_by_versions`), so restoring an old version never brings back a
-      picture that is gone;
+      (`versions.media_named_by_versions`), so restoring an old version never
+      brings back a picture that is gone;
     - a node created in the last seven days, which an editor may not have
       saved into the body yet.
 
@@ -874,12 +875,15 @@ def sweep_unused_media() -> dict:
     cannot go back into the body. The purge is the ordinary §8.8 cascade, so
     the root's charge is released with it.
 
-    One document per transaction. A failing `used_nodes` answer or an
-    unreadable version is logged and the document is skipped with every
+    One READ COMMITTED transaction per document, read first and locked only
+    to re-check and purge (`_sweep_document`). A failing `used_nodes` answer
+    or an unreadable version is logged and the document is skipped with every
     picture kept, never the whole pass. One pass reads batches until it
     reaches the newest changed document, so a busy site never falls behind the
     cursor.
     """
+    from suite.drive.framework import begin_drive_write
+
     declared = tuple(sorted(doctype for doctype, spec in registry().items() if spec.used_nodes))
     if not declared:
         return {"documents": 0, "removed": 0, "skipped": 0, "failed": 0, "cursor": None}
@@ -897,6 +901,7 @@ def sweep_unused_media() -> dict:
                 skipped += 1
                 continue
             try:
+                begin_drive_write()
                 count = _sweep_document(spec, row)
                 frappe.db.commit()
             except Exception:
@@ -1104,55 +1109,68 @@ def copyable_media_bytes(document_nodes: Iterable[str]) -> int:
 
 
 def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
-    from suite.drive._core.nodes import discard_unused_media
+    """Remove one document's unnamed media in two phases, reading storage before any lock.
 
-    answer = call_app(spec.used_nodes, row.content_docname)
-    used = _validated_used_nodes(answer)
-    cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
-    unused = [
-        media.name for media in media_rows(row.name) if media.name not in used and media.creation < cutoff
-    ]
-    kept = _named_by_versions(row.name, unused)
-    return sum(discard_unused_media(row.name, media) for media in unused if media not in kept)
+    The first phase takes no lock. It notes the newest version sequence, asks
+    the app what the live body names, and reads every stored version for the
+    pictures that are left. Version bytes live in object storage, so that read
+    must never hold the document's lock.
 
+    The second phase locks the tree and then the document node, the order
+    `take_version` and `restore_version` use, and reads only the database. A
+    version taken since the first phase means its bytes were never read, so
+    the document keeps every picture until the next pass. Otherwise the live
+    body is asked again, and only what it still does not name is purged. The
+    caller runs each document at READ COMMITTED, so these reads see every edit
+    committed before the lock was granted.
 
-def _named_by_versions(document: str, candidates: list[str]) -> set[str]:
-    """Answer which candidate media nodes any stored version of `document` names.
-
-    Drive reads the bytes itself rather than asking each app to parse its own
-    history, because every version format Suite has stored names a picture by
-    its node id in plain text: the `writer-document/1` envelope in its `html`
-    mirror, the legacy Writer HTML Build copied with its ids rewritten, the
-    `presentation/1` and `sheet/1` JSON bodies, and the content layer's
-    `{app}-document/2` record in its `media` list. A node name is an opaque
-    hash, so finding it anywhere in the bytes is a reference, and a false match
-    only keeps a picture.
-
-    A version whose blob cannot be read raises, so the caller skips the whole
-    document and removes nothing from it.
+    A content-log push takes no Drive lock, and none would help: what a push
+    names comes from the client, so a lock would only move the same push past
+    the purge. That is the limit the seven-day grace already covers.
     """
-    from frappe.storage.driver import get_driver
+    from suite.drive._core.nodes import _lock_node, discard_unused_media
+    from suite.drive._core.versions import last_seq, media_named_by_versions
 
-    from suite.drive._core.versions import _validated_version_blob
-
+    seq = last_seq(row.name)
+    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
+    cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
+    candidates = [
+        media for media in media_rows(row.name) if media.name not in used and media.creation < cutoff
+    ]
     if not candidates:
-        return set()
-    wanted = {candidate: candidate.encode("utf-8") for candidate in candidates}
-    named: set[str] = set()
-    versions = frappe.get_all(
-        "Drive Node Version",
-        filters={"node": document},
-        fields=["name", "blob", "size"],
-        order_by="seq desc",
-    )
-    for version in versions:
-        blob = _validated_version_blob(version)
-        with get_driver(blob.driver).read(blob.key, is_private=bool(blob.is_private)) as stream:
-            raw = stream.read()
-        named |= {candidate for candidate, token in wanted.items() if token in raw}
-        if len(named) == len(wanted):
-            break
-    return named
+        return 0
+    kept = media_named_by_versions(row.name, _media_tokens(candidates))
+    unnamed = [media.name for media in candidates if media.name not in kept]
+    if not unnamed:
+        return 0
+
+    document = _lock_node(row.name)
+    if document.state != "Active" or last_seq(row.name) != seq:
+        return 0
+    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
+    return sum(discard_unused_media(row.name, media) for media in unnamed if media not in used)
+
+
+def _media_tokens(media: list[frappe._dict]) -> dict[str, set[bytes]]:
+    """Answer the byte strings a stored version may name each media node by.
+
+    A version names a picture by its node id, by its blob, or, for a deck from
+    before Drive, by the old `File` address of the same bytes, which Build left
+    in `Slide.thumbnail` as it was.
+    """
+    addresses: dict[str, set[str]] = {}
+    for file in frappe.get_all(
+        "File",
+        filters={"blob": ["in", sorted({item.blob for item in media})]},
+        fields=["blob", "file_url"],
+        order_by=None,
+    ):
+        if file.file_url:
+            addresses.setdefault(file.blob, set()).add(file.file_url)
+    return {
+        item.name: {token.encode("utf-8") for token in {item.name, item.blob, *addresses.get(item.blob, ())}}
+        for item in media
+    }
 
 
 def _validated_used_nodes(answer) -> set[str]:

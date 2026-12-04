@@ -1,5 +1,7 @@
 """Drive-owned immutable version history and retention workflows."""
 
+import base64
+import json
 import time
 from collections.abc import Mapping
 from contextlib import closing
@@ -54,6 +56,8 @@ VERSION_FIELDS = (
 VERSION_KINDS = ("auto", "named", "milestone")
 
 KEEP = object()
+
+WRITER_VERSION_SCHEMA = "writer-document/1"
 
 DEFAULT_LADDER = {
     "keep_all_hours": 24,
@@ -409,6 +413,67 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
     else:
         frappe.db.release_savepoint(savepoint)
     return captured_seq
+
+
+def last_seq(node: str) -> int:
+    """Answer the newest version sequence `node` has, or 0 when it has none."""
+    return int(frappe.db.get_value("Drive Node Version", {"node": node}, "seq", order_by="seq desc") or 0)
+
+
+def media_named_by_versions(node: str, candidates: Mapping[str, set[bytes]]) -> set[str]:
+    """Answer which candidate media nodes any stored version of `node` names.
+
+    `candidates` maps each media node to the byte strings that name it: its
+    node id, its blob name, and every old file address that serves that blob.
+    Drive reads the version bytes itself rather than asking each app to parse
+    its own history. Most stored formats carry those strings as plain text:
+    the legacy Writer HTML Build copied, the `presentation/1` and `sheet/1`
+    JSON bodies, a `Slide.thumbnail` address, and the `media` list of the
+    content layer's `{app}-document/2` record. The one exception is
+    `writer-document/1`, whose `content` is the Yjs body in base64 and whose
+    `html` mirror can be empty or stale, so that body is decoded and searched
+    too. Every token is an opaque hash or a hashed file address, so a match
+    anywhere is a reference, and a false match only keeps a picture.
+
+    A version whose blob cannot be read, or whose Yjs body will not decode,
+    raises, so the caller skips the whole document and removes nothing.
+    """
+    named: set[str] = set()
+    versions = frappe.get_all(
+        "Drive Node Version",
+        filters={"node": node},
+        fields=["name", "blob", "size"],
+        order_by="seq desc",
+    )
+    for version in versions:
+        if len(named) == len(candidates):
+            break
+        blob = _validated_version_blob(version)
+        with get_driver(blob.driver).read(blob.key, is_private=bool(blob.is_private)) as stream:
+            raw = stream.read()
+        searched = (raw, *_embedded_bodies(raw))
+        named |= {
+            candidate
+            for candidate, tokens in candidates.items()
+            if candidate not in named and any(token in body for token in tokens for body in searched)
+        }
+    return named
+
+
+def _embedded_bodies(raw: bytes) -> tuple[bytes, ...]:
+    """Decode the Yjs body a `writer-document/1` envelope carries in base64; nothing for any other format."""
+    if not raw.startswith(b"{"):
+        return ()
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return ()
+    if not isinstance(payload, dict) or payload.get("schema") != WRITER_VERSION_SCHEMA:
+        return ()
+    content = payload.get("content")
+    if not isinstance(content, str):
+        return ()
+    return (base64.b64decode(content, validate=True),)
 
 
 def thin(ladder: dict | None = None) -> dict:

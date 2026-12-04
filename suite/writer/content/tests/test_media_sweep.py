@@ -1,4 +1,6 @@
+import base64
 import io
+import json
 
 import frappe
 import pycrdt
@@ -74,7 +76,7 @@ class TestWriterMediaSweep(DriveCallbackCase):
         drive.take_version(node, kind="named", label="With the picture")
         self.push_edit(node, lambda body: body.children.__delitem__(len(body.children) - 1))
         self.compact(node)
-        self.legacy_version(node, f'<p><img src="{embed(in_legacy)}"></p>')
+        self.stored_version(node, f'<p><img src="{embed(in_legacy)}"></p>'.encode())
         self.assertNotIn(in_version, writer_drive.SPEC.used_nodes(self.docname_of(node)))
 
         removed = self.sweep(node)
@@ -84,14 +86,36 @@ class TestWriterMediaSweep(DriveCallbackCase):
         self.assertEqual(frappe.db.get_value("Drive Node", in_legacy, "state"), "Active")
         self.assertFalse(frappe.db.exists("Drive Node", unnamed))
 
+    def test_the_media_sweep_keeps_a_picture_only_a_native_versions_yjs_body_shows(self):
+        node = self.new_document()
+        in_body = self.old_media(node, "in-body.png")
+        unnamed = self.old_media(node, "unnamed.png")
+        body = pycrdt.Doc()
+        body.get("default", type=pycrdt.XmlFragment).children.append(
+            pycrdt.XmlElement("image", {"src": embed(in_body)})
+        )
+        envelope = {
+            "schema": writer_drive.VERSION_SCHEMA,
+            "content": base64.b64encode(body.get_update()).decode("ascii"),
+            "html": "",
+            "collab": 1,
+        }
+        self.stored_version(node, json.dumps(envelope).encode())
+
+        removed = self.sweep(node)
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(frappe.db.get_value("Drive Node", in_body, "state"), "Active")
+        self.assertFalse(frappe.db.exists("Drive Node", unnamed))
+
     def sweep(self, node: str) -> int:
         spec = drive_content.registry()[writer_drive.DOCTYPE]
         node_row = frappe._dict(name=node, content_docname=self.docname_of(node))
         return drive_content._sweep_document(spec, node_row)
 
-    def legacy_version(self, node: str, html: str) -> None:
-        """Store `html` as Build stores a ported `Writer Version`: the exact UTF-8 bytes."""
-        blob = put_blob(io.BytesIO(html.encode()), is_private=True, filename="legacy.html")
+    def stored_version(self, node: str, payload: bytes) -> None:
+        """Store `payload` as a version of `node`, as Build stores the bytes it ported."""
+        blob = put_blob(io.BytesIO(payload), is_private=True, filename="version")
         admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
         drive_versions._insert_version(
             frappe._dict(name=node), admin, blob=blob.name, size=blob.file_size, kind="auto", label=None
