@@ -1,3 +1,5 @@
+import { swapDayMonth } from '../core/date-order.js'
+
 export interface NumberFmt {
   type: string
   variant: string
@@ -147,7 +149,7 @@ function _toDate(value: unknown, isDayFirst = false): Date | null {
   if (s === '') return null
   const n = displayNumber(s)
   if (!isNaN(n)) return _serialToDate(n)
-  if (isDayFirst) return _toDate(s.replace(DAY_FIRST, '$3$2$1$2'))
+  if (isDayFirst) return _toDate(swapDayMonth(s))
   let norm = s.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')
   if (/^\d{4}-\d{2}-\d{2}$/.test(norm)) norm += 'T00:00:00'
   let d = new Date(norm)
@@ -213,7 +215,6 @@ export function dateShownFromSerial(serial: number, code: string | null | undefi
   return datePart.replace(/yyyy|yy|m{1,4}|d{1,4}/gi, (t) => tokens.get(t.toLowerCase())?.() ?? t)
 }
 
-const DAY_FIRST = /^([0-9]{1,2})([-/.])([0-9]{1,2})[-/.](?=[0-9])/
 const DATE_LIKE = new Set(['date', 'time', 'datetime'])
 
 export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false): T | string {
@@ -238,7 +239,10 @@ export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false)
   if (type === 'date') {
     const d = _toDate(value, isDayFirst)
     if (!d) return value
-    return _formatWith(DATE_FORMATTERS, variant, d) ?? d.toLocaleDateString()
+    return (
+      _formatWith(DATE_FORMATTERS, variant || (isDayFirst ? 'dmy' : ''), d) ??
+      d.toLocaleDateString()
+    )
   }
   if (type === 'time') {
     const d = _toDate(value, isDayFirst)
@@ -249,7 +253,8 @@ export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false)
     const d = _toDate(value, isDayFirst)
     if (!d) return value
     const [dv, tv] = String(variant || '').split('_')
-    const datePart = _formatWith(DATE_FORMATTERS, dv, d) ?? d.toLocaleDateString()
+    const datePart =
+      _formatWith(DATE_FORMATTERS, dv || (isDayFirst ? 'dmy' : ''), d) ?? d.toLocaleDateString()
     const timePart = _formatWith(TIME_FORMATTERS, tv, d) ?? d.toLocaleTimeString()
     return `${datePart}, ${timePart}`
   }

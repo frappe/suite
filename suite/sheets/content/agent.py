@@ -99,10 +99,10 @@ def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
         raise frappe.ValidationError(_("title must be {0} characters or fewer").format(TITLE_MAX))
 
     drive.check(parent, drive.UPLOAD)
-    write = {"kind": "sheets", "sheets": sheets}
+    write = {"kind": "sheets", "sheets": sheets, "timeZone": user_time_zone()}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
-    return node, push(node, write, user_time_zone())
+    return node, push(node, write)
 
 
 def write_cells(node: str, sheet: object, start: object, rows: object) -> int:
@@ -242,13 +242,10 @@ def asked(
     return answer
 
 
-def push(node: str, write: dict, time_zone: str | None = None) -> int:
-    """Push `write` to the spreadsheet as the request's user, and answer the rev it makes.
-
-    `time_zone` is its creator's, for a new spreadsheet: it decides the date order.
-    """
+def push(node: str, write: dict) -> int:
+    """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
     try:
-        return content.write(APP, node, writing(write, time_zone))
+        return content.write(APP, node, writing(write))
     except Unchanged:
         log = content.find(APP, node)
         if not log:
@@ -272,15 +269,11 @@ def push(node: str, write: dict, time_zone: str | None = None) -> int:
         raise WriteRefused(reason) from None
 
 
-def writing(write: dict, time_zone: str | None = None) -> Callable[[pycrdt.Doc], None]:
+def writing(write: dict) -> Callable[[pycrdt.Doc], None]:
     """Answer the change that applies the child's update for `write` to the doc as it stands."""
 
     def change(state: pycrdt.Doc) -> None:
-        header = {"write": write, "client": state.client_id}
-        if time_zone:
-            header["timeZone"] = time_zone
-
-        update = answered(header, state.get_update())["update"]
+        update = answered({"write": write, "client": state.client_id}, state.get_update())["update"]
         if update is None:
             raise Unchanged
 

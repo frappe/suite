@@ -1,3 +1,4 @@
+import { fromDayFirst, toDayFirst } from '../core/date-order.js'
 import type { SelMode } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
@@ -28,6 +29,7 @@ export interface ClipboardDeps {
   getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
+  isDayFirst?: () => boolean
 }
 
 interface Target {
@@ -39,6 +41,8 @@ interface Target {
 
 export type Clipboard = ReturnType<typeof createClipboard>
 
+const COPIED_ORDER = 'sheets:copied-date-order'
+
 export function createClipboard({
   cells,
   getCurrentSheet,
@@ -48,6 +52,7 @@ export function createClipboard({
   getPivotAt = null,
   createPivotFromPaste = null,
   protection = null,
+  isDayFirst = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -119,6 +124,7 @@ export function createClipboard({
     }
     if (typeof navigator !== 'undefined') {
       const text = rows.join('\n')
+      _keepDateOrder(text)
       const ready = _ready
       navigator.clipboard
         ?.writeText(text)
@@ -132,6 +138,29 @@ export function createClipboard({
   function reorderDates(reorder: (text: string) => string) {
     for (const texts of [_data, _shown])
       for (const [key, text] of Object.entries(texts ?? {})) texts![key] = reorder(text)
+  }
+
+  function _mark(text: string) {
+    let hash = 0
+    const norm = _normText(text)
+    for (let i = 0; i < norm.length; i++) hash = (hash * 31 + norm.charCodeAt(i)) | 0
+    return `${norm.length}:${hash}`
+  }
+
+  function _keepDateOrder(text: string) {
+    try {
+      localStorage.setItem(COPIED_ORDER, `${isDayFirst() ? 'dmy' : 'mdy'}:${_mark(text)}`)
+    } catch {}
+  }
+
+  function _inDateOrder(text: string, grid: string[][]) {
+    const source = isDayFirst() ? 'mdy' : 'dmy'
+    try {
+      if (localStorage.getItem(COPIED_ORDER) !== `${source}:${_mark(text)}`) return grid
+    } catch {
+      return grid
+    }
+    return grid.map((row) => row.map(isDayFirst() ? toDayFirst : fromDayFirst))
   }
 
   function _normText(s: string) {
@@ -376,7 +405,8 @@ export function createClipboard({
     destSel: Rect | null = null,
   ) {
     if (!text?.trim()) return
-    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel)
+    const grid = _inDateOrder(text, _textToGrid(text))
+    return _pasteGrid(grid, anchorId, historyPush, destSel)
   }
 
   function _textToGrid(text: string) {

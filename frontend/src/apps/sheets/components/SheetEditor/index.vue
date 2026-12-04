@@ -952,6 +952,7 @@ const clipboard = createClipboard({
   condFormat,
   validation,
   protection,
+  isDayFirst: () => isDayFirst.value,
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
@@ -1121,7 +1122,7 @@ watch([collab.canUndo, collab.canRedo], () => syncFlags())
 function _followDateOrder() {
   const next = collab.isDayFirst.value
   if (!collab.isLive.value || next === isDayFirst.value) return
-  if (grid?.isEditing?.() || _typedCell || splitText.open) return
+  if (grid?.isEditing?.() || _typedCell || splitText.open || filterPanel.open) return
   clipboard.reorderDates(isDayFirst.value ? fromDayFirst : toDayFirst)
   isDayFirst.value = next
   _refreshShown()

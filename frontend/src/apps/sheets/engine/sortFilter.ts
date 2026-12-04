@@ -74,7 +74,12 @@ export function createSortFilter(cells: CellPort, isDayFirst = () => false) {
   function _asNumber(v: string, code: string) {
     const n = displayNumber(v)
     if (!isNaN(n)) return n
-    return dateSerialFromShown(v, /^\d{4}[-/.]/.test(v.trim()) ? 'yyyy-mm-dd' : code || 'm/d/yyyy')
+    return dateSerialFromShown(
+      v,
+      /^\d{4}[-/.]/.test(v.trim())
+        ? 'yyyy-mm-dd'
+        : code || (isDayFirst() ? 'd/m/yyyy' : 'm/d/yyyy'),
+    )
   }
   function _compare(sheetName: string, r: number, c: number, spec: string) {
     const shown = _shownAt(sheetName, r, c)

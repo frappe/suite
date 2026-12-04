@@ -3,7 +3,7 @@ import init, { type ExtendedCellStyle } from '@ironcalc/wasm'
 import type { ViewportResult } from './client.js'
 import { dayFirstCode, dayFirstShown, toDayFirst } from './date-order.js'
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
-import { createWorkbook, WorkbookError, type FoundCell, type Workbook } from './workbook.js'
+import { createWorkbook, WorkbookError, type Workbook } from './workbook.js'
 
 export type ReadWhat = 'display' | 'input' | 'style'
 
@@ -229,19 +229,8 @@ export function createWorkerHost(): WorkerHost {
   }
 
   function onFindCells(p: unknown) {
-    const w = workbook()
-    const sheet = str(p, 'sheet')
-    const query = str(p, 'query')
-    if (field(p, 'dayFirst') !== true)
-      return { cells: w.findInputs(sheet, query, MAX_FIND_RESULTS) }
-    const cells: FoundCell[] = []
-    const q = query.toLowerCase()
-    const used = q ? w.usedCells(sheet) : []
-    for (let i = 0; i < used.length && cells.length < MAX_FIND_RESULTS; i += 2) {
-      const [row, col] = [used[i]!, used[i + 1]!]
-      const input = toDayFirst(w.getInput(sheet, row, col))
-      if (input.toLowerCase().includes(q)) cells.push({ row, col, input })
-    }
+    const shown = field(p, 'dayFirst') === true ? toDayFirst : undefined
+    const cells = workbook().findInputs(str(p, 'sheet'), str(p, 'query'), MAX_FIND_RESULTS, shown)
     return { cells }
   }
 

@@ -43,7 +43,6 @@ export interface AgentHeader {
   values?: true
   write?: unknown
   client?: number
-  timeZone?: string
 }
 
 type Reason =
@@ -91,7 +90,7 @@ export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {
   try {
     if (header.read) return { sheets: readSheets(doc) }
     if (header.render) return { html: docToHtml(doc) }
-    return { update: writeUpdate(doc, header.write, header.timeZone) }
+    return { update: writeUpdate(doc, header.write) }
   } catch (error) {
     if (error instanceof Refusal) return { refused: error.refused }
     throw error
@@ -199,15 +198,16 @@ function placer() {
   }
 }
 
-function writeUpdate(doc: Y.Doc, op: unknown, timeZone?: string): string | null {
+function writeUpdate(doc: Y.Doc, op: unknown): string | null {
   let update: Uint8Array | null = null
   doc.on('update', (u: Uint8Array) => (update = u))
   const write = checked(op)
   doc.transact(() => {
     initDoc(doc)
-    if (timeZone) setDateOrder(doc, dateOrderIn(timeZone))
-    if (write.kind === 'sheets') addSheets(doc, write.sheets)
-    else {
+    if (write.kind === 'sheets') {
+      if (write.timeZone) setDateOrder(doc, dateOrderIn(write.timeZone))
+      addSheets(doc, write.sheets)
+    } else {
       const { id, name } = sheetNamed(doc, write.sheet)
       if (write.kind === 'heights') putHeights(doc, id, write.start - 1, write.heights)
       else {
@@ -223,7 +223,7 @@ function writeUpdate(doc: Y.Doc, op: unknown, timeZone?: string): string | null 
 }
 
 type Write =
-  | { kind: 'sheets'; sheets: { name: string; rows: Value[][] }[] }
+  | { kind: 'sheets'; sheets: { name: string; rows: Value[][] }[]; timeZone: string }
   | { kind: 'cells'; sheet: string; start: string; rows: Value[][] }
   | { kind: 'rows'; sheet: string; rows: Value[][] }
   | { kind: 'heights'; sheet: string; start: number; heights: (number | null)[] }
@@ -237,7 +237,7 @@ function checked(op: unknown): Write {
       return { name: s.name, rows: s.rows === undefined ? [] : checkedRows(s.rows, s.name) }
     })
     countCells(sheets.flatMap((s) => s.rows))
-    return { kind: 'sheets', sheets }
+    return { kind: 'sheets', sheets, timeZone: typeof o.timeZone === 'string' ? o.timeZone : '' }
   }
   if (typeof o.sheet !== 'string') refuse('no_sheet')
   if (o.kind === 'heights') return checkedHeights(o.sheet, o.start, o.heights)

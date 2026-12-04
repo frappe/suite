@@ -3,6 +3,7 @@ import { toast } from 'frappe-ui'
 import { translate as __ } from '@/platform/translation'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants.js'
+import { fromDayFirst } from '../../core/date-order.js'
 import { DEFAULT_COL_W, DEFAULT_ROW_H, MIN_COL_W, MIN_ROW_H } from '../../core/view-model.js'
 import { renameSheetsInFormula } from '../../engine/formula-adjust.js'
 import { readCharts, sheetPaths, writeCharts } from '../../engine/xlsx-charts.js'
@@ -27,6 +28,8 @@ import {
 import { cellId, parseCellId } from '../../utils/cells.js'
 import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
+
+const EXCEL_SHORT_DATE = 'mm-dd-yy'
 
 function _parseCSV(text) {
   const rows = []
@@ -218,7 +221,7 @@ export function useExportImport({
               z: oursZ || engineCode,
             }
           : toXlsxCell(
-              /^'\d+[-/. ]/.test(raw) ? displays[r][c] : raw,
+              isDayFirst?.() && raw.startsWith("'") ? fromDayFirst(raw) : raw,
               computed,
               ours || numFmtFromEngine(engineCode) || '',
             )
@@ -314,6 +317,10 @@ export function useExportImport({
   async function exportXLSX() {
     const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     _download(new Blob([await buildXLSX()], { type }), 'xlsx')
+  }
+
+  function _shortDate(z) {
+    return isDayFirst?.() && z === EXCEL_SHORT_DATE ? 'dd/mm/yyyy' : z
   }
 
   function _excelSheetName(name, used) {
@@ -572,7 +579,7 @@ export function useExportImport({
     let n = 0
     for (const cell of all) {
       const id = cellId(cell.row - 1, cell.col - 1)
-      const { value, fmt } = fromXlsxCell(_cellIn(cell))
+      const { value, fmt } = fromXlsxCell({ ..._cellIn(cell), z: _shortDate(cell.numFmt) })
       if (value !== '' && value != null) out.add(id, renameSheetsInFormula(value, renames))
       const f = _withNumFmt(styleFromXlsx(cell.style, opts), fmt)
       if (f) fmts.push([id, f])
@@ -587,7 +594,7 @@ export function useExportImport({
       if (col.hidden) view.hiddenCols.push(c)
       const f = _withNumFmt(
         styleFromXlsx(col.style, opts),
-        fromXlsxCell({ z: col.style?.numFmt }).fmt,
+        fromXlsxCell({ z: _shortDate(col.style?.numFmt) }).fmt,
       )
       if (f) formats?.setCol(c, f, name)
     })
@@ -595,7 +602,7 @@ export function useExportImport({
       ws.eachRow({ includeEmpty: true }, (row) => {
         const f = _withNumFmt(
           styleFromXlsx(row.style, opts),
-          fromXlsxCell({ z: row.style?.numFmt }).fmt,
+          fromXlsxCell({ z: _shortDate(row.style?.numFmt) }).fmt,
         )
         if (f) formats.setRow(row.number - 1, f, name)
       })

@@ -3,7 +3,7 @@ export type DateOrder = 'dmy' | 'mdy'
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
 const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
-const MONTH_FIRST_SHOWN = /^(\d{1,2})([-/.])(\d{1,2})\2(?=\d)/
+const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=\d)/
 const MONTHS = [
   'january',
   'february',
@@ -76,7 +76,7 @@ export function toDayFirst(text: string): string {
 }
 
 export function swapDayMonth(text: string): string {
-  return text.replace(NUMERIC_DATE, '$3$2$1$2$4')
+  return text.replace(SHOWN_DATE, '$3$2$1$2')
 }
 
 export function copiedDayFirst(text: string): string {
@@ -88,5 +88,5 @@ export function dayFirstCode(numFmt: string): string {
 }
 
 export function dayFirstShown(shown: string, numFmt: string): string {
-  return MONTH_FIRST_CODE.test(numFmt) ? shown.replace(MONTH_FIRST_SHOWN, '$3$2$1$2') : shown
+  return MONTH_FIRST_CODE.test(numFmt) ? swapDayMonth(shown) : shown
 }

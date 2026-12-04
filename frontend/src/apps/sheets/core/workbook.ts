@@ -102,7 +102,12 @@ export interface Workbook {
   getFrozen(sheet: string): { rows: number; cols: number }
   getColumnWidth(sheet: string, col: number): number
   getRowHeight(sheet: string, row: number): number
-  findInputs(sheet: string, query: string, limit: number): FoundCell[]
+  findInputs(
+    sheet: string,
+    query: string,
+    limit: number,
+    shown?: (input: string) => string,
+  ): FoundCell[]
   formulaCells(sheet: string): FoundCell[]
   usedCells(sheet: string): number[]
   rangeStats(sheet: string, r1: number, c1: number, r2: number, c2: number): RangeStats
@@ -612,12 +617,13 @@ export function createWorkbook({
       }),
     getColumnWidth: (sheet, col) => read(() => model.getColumnWidth(sheetIndex(sheet), col)),
     getRowHeight: (sheet, row) => read(() => model.getRowHeight(sheetIndex(sheet), row)),
-    findInputs: (sheet, query, limit) =>
+    findInputs: (sheet, query, limit, shown = (input) => input) =>
       read(() => {
         const found: FoundCell[] = []
         const q = query.toLowerCase()
         if (!q) return found
-        scanCells(sheetIndex(sheet), (row, col, input) => {
+        scanCells(sheetIndex(sheet), (row, col, saved) => {
+          const input = shown(saved)
           if (input.toLowerCase().includes(q)) found.push({ row, col, input })
           return found.length >= limit
         })
