@@ -89,6 +89,25 @@ describe('cell text', () => {
     }
   })
 
+  it('calculates a formula with the digits that its text keeps', () => {
+    const cells = {
+      A1: '=0.30000000000000004+Z1',
+      A2: '=TEXTJOIN("",TRUE,A1,"0.30000000000000004")',
+      A3: '+0.70000000000000004+Z1',
+      A4: '=TEXTJOIN("",TRUE,A3)',
+      A5: '-0.30000000000000004',
+    }
+    const workbook = new TestWorkbook().do(set(cells))
+    for (const copy of [workbook, workbook.reopened()]) {
+      expect(['A1', 'A3', 'A5'].map((cell) => copy.textAt(cell))).toEqual([
+        '=0.3+Z1',
+        '=0.7+Z1',
+        '-0.30000000000000004',
+      ])
+      expect([copy.shownAt('A2'), copy.shownAt('A4')]).toEqual(['0.30.30000000000000004', '0.7'])
+    }
+  })
+
   it('shows what the editor shows today for the same typing', () => {
     const inputs = ['$5', '50%', '₹500', '12/25/2026', '1,234.5', '=A1*2', '=A2*3', '7', 'x', '007']
     const editor = createWorkbook()
