@@ -131,11 +131,21 @@ class IndexEntry(CopyEntry):
     duplicates: NotRequired[list[CopyEntry]]
 
 
+class Acting(TypedDict):
+    token: str
+    action: str
+    mailbox: str | None
+    state: Literal["running", "done", "failed", "undoing", "undone"]
+    done: int
+    total: int
+
+
 class OpenedConversation(TypedDict):
     """A conversation as a view opens it: the index of what it shows, and the open messages' content."""
 
     thread_id: str
     subject: str | None
+    acting: NotRequired[Acting | None]
     index: list[IndexEntry]
     messages: list[MessageContent]
 
@@ -190,6 +200,7 @@ class Thread(Copy, AccountTag):
     can_archive: Flag
     can_unarchive: Flag
     draft_ids: list[str]
+    acting: NotRequired[Acting | None]
     before_draft: NotRequired[BeforeDraft | None]
     draft_message: NotRequired[Message | None]
 

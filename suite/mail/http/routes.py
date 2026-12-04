@@ -110,6 +110,7 @@ from suite.mail.api.mail import (
     fetch_mail_as_eml,
     file_mails,
     get_all_inbox_unread_count,
+    get_conversation_action_progress,
     get_delivery_status,
     get_email_suggestions,
     get_global_screened_addresses,

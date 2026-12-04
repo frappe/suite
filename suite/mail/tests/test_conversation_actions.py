@@ -10,7 +10,7 @@ from unittest import mock
 from frappe.tests import UnitTestCase
 from frappe.utils import now_datetime
 
-from suite.mail import classification
+from suite.mail import classification, conversation_actions
 from suite.mail.api import mail as mail_api
 from suite.mail.tests.fake_mail_server import (
     ACCOUNT,
@@ -78,6 +78,13 @@ class ActionTestCase(UnitTestCase):
 
     def keywords(self, id: str) -> set[str]:
         return {keyword for keyword, held in self.server.emails[id].keywords.items() if held}
+
+    def with_jmap_account(self) -> None:
+        """Snoozes keep their time in a row of the account's."""
+
+        self.addCleanup(mail_api.frappe.db.rollback)
+        if not mail_api.frappe.db.exists("JMAP Account", ACCOUNT):
+            mail_api.frappe.get_doc({"doctype": "JMAP Account", "name": ACCOUNT}).db_insert()
 
     def state(self) -> dict:
         return {id: (self.folders(id), self.keywords(id)) for id in self.server.emails}
@@ -244,9 +251,7 @@ class ConversationActions(ActionTestCase):
 
     def test_undoing_an_unsnooze_has_the_conversation_wait_again_until_its_time(self):
         until = minutes_after(now_utc_z(), 24 * 60)
-        self.addCleanup(mail_api.frappe.db.rollback)
-        if not mail_api.frappe.db.exists("JMAP Account", ACCOUNT):
-            mail_api.frappe.get_doc({"doctype": "JMAP Account", "name": ACCOUNT}).db_insert()
+        self.with_jmap_account()
         self.act("snooze", until=until)
         self.assertIn("snoozed", self.folders("ana2"))
 
@@ -269,17 +274,50 @@ def snoozed_until() -> dict[str, str]:
     return {row.thread_id: to_utc_z(row.due_at) for row in rows}
 
 
+def in_another_request(call) -> None:
+    """Run `call` as another request would: what this one has read from the cache stays as read."""
+
+    local = dict(mail_api.frappe.local.cache)
+    call()
+    mail_api.frappe.local.cache.clear()
+    mail_api.frappe.local.cache.update(local)
+
+
 class LongConversationActions(ActionTestCase):
+    """Past `BACKGROUND_OVER` messages an action runs as a job; here the job runs as it is queued,
+    unless a test holds it to run it itself."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.queued: list[dict] = []
+        self.hold = False
+
+        def enqueue(method, **kwargs):
+            kwargs = {key: value for key, value in kwargs.items() if key not in ("queue", "timeout")}
+            if self.hold:
+                self.queued.append(kwargs)
+            else:
+                method(**kwargs)
+
+        patcher = mock.patch.object(conversation_actions, "enqueue_job", side_effect=enqueue)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(mail_api.frappe.cache.delete_keys, f"mail:acting:{ACCOUNT}:")
+        self.addCleanup(mail_api.frappe.cache.delete_value, f"mail:acting-account:{ACCOUNT}")
+
     def test_marking_a_long_conversation_unread_and_undoing_it_restores_every_message(self):
         fixture = build_large_fixture(self.server, size=3000)
         before = self.state()
 
         acted = mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "unread")
+        self.assertTrue(acted["running"])
         self.assertEqual(len(acted["ids"]), fixture.huge_size + len(fixture.reactions) + 1)
         self.assertFalse(any("$seen" in self.keywords(id) for id in acted["ids"]))
+        self.assertEqual(mail_api.get_conversation_action_progress(acted["undo"])["state"], "done")
 
         mail_api.undo_conversation_action(acted["undo"])
         self.assertEqual(self.state(), before)
+        self.assertEqual(mail_api.get_conversation_action_progress(acted["undo"])["state"], "undone")
 
     def test_starring_a_long_conversation_and_undoing_it_restores_every_message(self):
         fixture = build_large_fixture(self.server, size=3000)
@@ -290,3 +328,99 @@ class LongConversationActions(ActionTestCase):
         mail_api.undo_conversation_action(acted["undo"])
 
         self.assertEqual(self.state(), before)
+
+    def test_pinning_and_snoozing_a_long_conversation_run_as_jobs_that_undo_puts_back(self):
+        fixture = build_large_fixture(self.server, size=1000)
+        self.with_jmap_account()
+        before = self.state()
+
+        for action, kwargs in (
+            ("pin", {"mailbox": "inbox"}),
+            ("snooze", {"until": minutes_after(now_utc_z(), 24 * 60)}),
+        ):
+            with self.subTest(action):
+                acted = mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], action, **kwargs)
+                self.assertTrue(acted["running"])
+                self.assertNotEqual(self.state(), before)
+                mail_api.undo_conversation_action(acted["undo"])
+                self.assertEqual(self.state(), before)
+
+    def test_undoing_a_long_unsnooze_has_the_conversation_wait_again_until_its_time(self):
+        fixture = build_large_fixture(self.server, size=1000)
+        self.with_jmap_account()
+        until = minutes_after(now_utc_z(), 24 * 60)
+        mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "snooze", until=until)
+
+        acted = mail_api.act_on_conversations(ACCOUNT, "snoozed", [fixture.huge], "unsnooze")
+        self.assertTrue(acted["running"])
+        self.assertNotIn("snoozed", self.folders(fixture.huge_latest))
+        mail_api.undo_conversation_action(acted["undo"])
+
+        self.assertIn("snoozed", self.folders(fixture.huge_latest))
+        self.assertEqual(snoozed_until(), {fixture.huge: until})
+
+    def test_undo_while_the_action_runs_stops_it_and_puts_back_what_it_changed(self):
+        fixture = build_large_fixture(self.server, size=1000)
+        before = self.state()
+        self.hold = True
+        acted = mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "trash")
+        apply = conversation_actions.apply
+        chunks = []
+
+        def undo_after_the_first_chunk(*args, **kwargs):
+            chunks.append(args)
+            if len(chunks) == 2:
+                in_another_request(lambda: mail_api.undo_conversation_action(acted["undo"]))
+            return apply(*args, **kwargs)
+
+        with mock.patch.object(conversation_actions, "apply", side_effect=undo_after_the_first_chunk):
+            conversation_actions.run(**self.queued.pop())
+
+        self.assertLess(len(chunks), len(acted["ids"]) // conversation_actions.CHUNK)
+        self.assertEqual(self.state(), before)
+        self.assertEqual(mail_api.get_conversation_action_progress(acted["undo"])["state"], "undone")
+
+    def test_an_action_refused_part_way_puts_back_what_it_changed(self):
+        fixture = build_large_fixture(self.server, size=1000)
+        before = self.state()
+        self.hold = True
+        acted = mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "archive")
+        apply = conversation_actions.apply
+        chunks = []
+
+        def refuse_the_third_chunk(*args, **kwargs):
+            chunks.append(args)
+            if len(chunks) == 3:
+                apply(*args, **kwargs)
+                raise mail_api.frappe.ValidationError("refused")
+            return apply(*args, **kwargs)
+
+        with (
+            mock.patch.object(conversation_actions, "apply", side_effect=refuse_the_third_chunk),
+            mock.patch.object(mail_api.frappe, "log_error"),
+        ):
+            conversation_actions.run(**self.queued.pop())
+
+        self.assertEqual(self.state(), before)
+        self.assertEqual(mail_api.get_conversation_action_progress(acted["undo"])["state"], "failed")
+
+    def test_a_conversation_being_changed_is_marked_on_its_row_and_refuses_another_action(self):
+        fixture = build_large_fixture(self.server, size=1000)
+        self.hold = True
+        mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "trash")
+        rows = [{"thread_id": fixture.huge}, {"thread_id": "other"}]
+
+        conversation_actions.mark_acting(ACCOUNT, rows)
+        self.assertEqual(rows[0]["acting"]["action"], "trash")
+        self.assertIsNone(rows[1]["acting"])
+        with self.assertRaises(mail_api.frappe.ValidationError):
+            mail_api.act_on_conversations(ACCOUNT, "inbox", [fixture.huge], "read")
+        with self.assertRaises(mail_api.frappe.ValidationError):
+            mail_api.set_flagged(ACCOUNT, [fixture.huge_latest], True)
+
+        conversation_actions.run(**self.queued.pop())
+        conversation_actions.mark_acting(ACCOUNT, rows)
+        self.assertIsNone(rows[0]["acting"])
+        mail_api.set_flagged(ACCOUNT, [fixture.huge_latest], True)
+        self.hold = False
+        mail_api.act_on_conversations(ACCOUNT, "trash", [fixture.huge], "read")

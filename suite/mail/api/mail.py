@@ -361,6 +361,7 @@ def get_threads(
         account, mailbox, limit, start=start, cursor=cursor, filter_by=filter_by, category=category
     )
     add_user_images_to_emails(account, page["rows"], is_thread=False)
+    _mark_acting(account, page["rows"])
     return page
 
 
@@ -935,6 +936,7 @@ def get_unified_threads(
 
     for account in {thread["account"] for thread in rows}:
         add_user_images_to_emails(account, [thread for thread in rows if thread["account"] == account])
+        _mark_acting(account, [thread for thread in rows if thread["account"] == account])
     has_more = any(anchor is not False for anchor in next_anchors.values()) or len(listings) > len(
         [key for key, _page in listings if key in next_anchors]
     )
@@ -1215,7 +1217,7 @@ def clear_list(
                     done["mails"].extend(m for m in before if m["id"] in moved_ids)
                     if not complete:
                         raise frappe.ValidationError(_("Not all mail could be moved."))
-        except (MethodError, frappe.ValidationError):
+        except MethodError, frappe.ValidationError:
             failed.append(account_id)
         if done["ids"]:
             cleared.append(done)
@@ -1448,9 +1450,12 @@ def open_conversation(
 
     collapsed = collapse_reactions(collapse_duplicate_copies([serialize_mail(m, inbox) for m in shown], sent))
     index = [index_entry(message) for message in collapsed]
+    from suite.mail import conversation_actions
+
     return {
         "thread_id": thread_id,
         "subject": written_messages(skeletons)[0]["subject"],
+        "acting": conversation_actions.acting(account, [thread_id]).get(thread_id),
         "index": index,
         "messages": read_contents(account, conversations.open_ids(index, match))
         if cint(contents) or str(contents).lower() == "true"
@@ -1489,6 +1494,22 @@ def get_attachment(account: str, blob_id: str, filename: str | None = None) -> N
     frappe.local.response.filename = filename or blob_id
     frappe.local.response.filecontent = content
     frappe.local.response.type = "download"
+
+
+def _mark_acting(account: str, rows: list[dict]) -> None:
+    """Mark the rows whose conversation a job is changing (see suite.mail.conversation_actions)."""
+
+    from suite.mail import conversation_actions
+
+    conversation_actions.mark_acting(account, rows)
+
+
+def _refuse_while_changing(account: str, ids: list[str]) -> None:
+    """Refuse to change these messages while a job changes their conversation."""
+
+    from suite.mail import conversation_actions
+
+    conversation_actions.refuse_while_acting_on_messages(account, ids)
 
 
 def serialize_thread(
@@ -1800,7 +1821,7 @@ def forget_submission(client: SuiteJMAPClient, submission_id: str | None) -> Non
     try:
         with client.batch() as b:
             b.submission.email_submission.set(destroy=[submission_id])
-    except (MethodError, RequestError, TransportError):
+    except MethodError, RequestError, TransportError:
         log_mail_error(
             _("Failed to remove a reaction from the Outbox"), frappe.get_traceback(with_context=True)
         )
@@ -1827,7 +1848,7 @@ def add_reaction_refusals(account: str, mails: list[dict]) -> None:
 
     try:
         own = {i["email"].lower() for i in get_cached_identities(account)}
-    except (MethodError, RequestError, TransportError, CapabilityNotSupportedError, frappe.ValidationError):
+    except MethodError, RequestError, TransportError, CapabilityNotSupportedError, frappe.ValidationError:
         own = set()
 
     for mail in mails:
@@ -2127,8 +2148,19 @@ def undo_conversation_action(token: str) -> list[str]:
 
 
 @frappe.whitelist()
+def get_conversation_action_progress(token: str) -> dict:
+    """How far a running `act_on_conversations`, or its Undo, is: `done` of `total` messages."""
+
+    from suite.mail import conversation_actions
+
+    return conversation_actions.progress(token)
+
+
+@frappe.whitelist()
 def set_flagged(account: str, ids: list[str], flagged: bool) -> dict:
     """Sets flagged for mails."""
+
+    _refuse_while_changing(account, ids)
 
     set_flagged_status(account, ids, flagged)
 
@@ -2140,6 +2172,8 @@ def pin_mails(account: str, ids: list[str], pinned: bool, mailbox: str | None = 
     """Pins or unpins a conversation in the folder it is pinned from, the Inbox unless `mailbox` names
     another, given its messages (see suite.mail.pins)."""
 
+    _refuse_while_changing(account, ids)
+
     if not ids:
         frappe.throw(_("Account and Mail IDs are required."))
     return {"ids": set_pinned_status(account, ids, pinned, mailbox), "pinned": pinned}
@@ -2150,6 +2184,8 @@ def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = 
     """Hides a conversation until `until`, given its messages (see suite.mail.reminders). `leaves`
     names the list it leaves: the client's own hint, as in `file_mails`."""
 
+    _refuse_while_changing(account, ids)
+
     if not ids:
         frappe.throw(_("Account and Mail IDs are required."))
     return snooze(account, ids, until)
@@ -2158,6 +2194,8 @@ def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = 
 @frappe.whitelist()
 def unsnooze_mails(account: str, ids: list[str], leaves: str | None = None) -> Unsnoozed:
     """Brings a snoozed conversation back to the Inbox now (see suite.mail.reminders)."""
+
+    _refuse_while_changing(account, ids)
 
     if not ids:
         frappe.throw(_("Account and Mail IDs are required."))
@@ -2203,6 +2241,8 @@ def get_reply_reminder(account: str, thread_id: str) -> dict:
 def set_mails_seen(account: str, ids: list[str], seen: bool) -> list[str]:
     """Sets seen status for the given mails."""
 
+    _refuse_while_changing(account, ids)
+
     set_seen_status(account, ids, seen)
 
     return ids
@@ -2211,6 +2251,8 @@ def set_mails_seen(account: str, ids: list[str], seen: bool) -> list[str]:
 @frappe.whitelist()
 def move_mails(account: str, ids: list[str], mailbox: str, clear_junk: bool = False) -> None:
     """Sets mailbox for mails."""
+
+    _refuse_while_changing(account, ids)
 
     if clear_junk:
         set_spam_status(account, ids, spam=False)
@@ -2236,6 +2278,8 @@ def file_mails(
     taking rows off that list and showing the rest refiled before the answer comes. The server has
     no use for either."""
 
+    _refuse_while_changing(account, ids)
+
     filed = file_messages(account, ids, action, mailbox)
     _screen_senders(account, filed["updated"], screen_action)
     return filed
@@ -2245,12 +2289,16 @@ def file_mails(
 def add_mails_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
     """Adds mails to a mailbox without removing them from their existing mailboxes."""
 
+    _refuse_while_changing(account, ids)
+
     add_messages_to_mailbox(account, ids, mailbox_id)
 
 
 @frappe.whitelist()
 def remove_mails_from_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
     """Removes mails from a mailbox without deleting them."""
+
+    _refuse_while_changing(account, ids)
 
     remove_messages_from_mailbox(account, ids, mailbox_id)
 
@@ -2272,6 +2320,8 @@ def set_mails_mailboxes(account: str, mails: list[dict], screen_action: str | No
     """Restores each mail's exact mailbox membership and junk status (used to undo a move), optionally
     re-screening the senders with `screen_action` to reverse a junk/not-junk's screening on undo."""
 
+    _refuse_while_changing(account, [m["id"] for m in mails])
+
     set_messages_mailboxes(account, mails)
     _screen_senders(account, [m["id"] for m in mails], screen_action)
 
@@ -2282,6 +2332,8 @@ def set_mails_spam_status(
 ) -> list[str]:
     """Sets spam status of the given mails, optionally screening their senders with `screen_action`
     (Spam on Junk, Accepted on Not Junk) in the same call."""
+
+    _refuse_while_changing(account, ids)
 
     set_spam_status(account, ids, spam)
     _screen_senders(account, ids, screen_action)
@@ -2338,10 +2390,13 @@ def search_mails(
 
     if str(all_accounts).lower() in ("1", "true"):
         rows, total = _search_all_accounts(filter, limit=limit, start=start)
+        for owner in {row["account"] for row in rows}:
+            _mark_acting(owner, [row for row in rows if row["account"] == owner])
         return {"rows": rows, "total": total}
 
     rows, total = search_threads(account, normalize_filter(filter), start, limit)
     _tag_search_results(account, rows)
+    _mark_acting(account, rows)
 
     return {"rows": rows, "total": total}
 

@@ -15,13 +15,20 @@ A search acts on its matched messages, not on conversations (D4): it names them 
 
 Every action keeps what it changed as it was, each message's folders and keywords, for ten minutes:
 `undo` puts each back exactly, the conversation's every message included.
+
+An action that reaches more than `BACKGROUND_OVER` messages takes seconds (about 7 ms a message), so
+it runs as a job, a chunk at a time: `act` answers at once with `running`, `progress` says how far
+it is, and `undo` stops it and puts back what it had changed. Its Undo runs as a job too.
 """
 
 import json
+import pickle
+from itertools import batched
 from typing import Literal, TypedDict
 from uuid import uuid7
 
 import frappe
+import redis
 from frappe import _
 from frappe.utils import get_datetime, now_datetime
 
@@ -41,6 +48,7 @@ from suite.mail.jmap import get_cached_mailboxes
 from suite.mail.reminders import Waited, snooze, unsnooze
 from suite.mail.row_summary import is_received, visible_in_mailbox, written_messages
 from suite.mail.utils.dt import from_utc_z
+from suite.utils import enqueue_job
 
 Action = Literal[
     "read",
@@ -66,12 +74,32 @@ ACTIONS: tuple[Action, ...] = Action.__args__  # type: ignore[attr-defined]
 
 UNDO_SECONDS = 10 * 60
 
+BACKGROUND_OVER = 200
+CHUNK = 200
+PROGRESS_SECONDS = 60 * 60
+STALLED_SECONDS = 120
+JOB_TIMEOUT = 30 * 60
+
+State = Literal["running", "done", "failed", "undoing", "undone"]
+
 
 class Acted(TypedDict):
-    """What an action did: the messages it reached, and the token that undoes it."""
+    """What an action did: the messages it reached, and the token that undoes it. `running` when
+    the change is still being made by a job: `progress` of the token says when it is done, and
+    only then is `left_inbox` known."""
 
     ids: list[str]
     undo: str | None
+    left_inbox: bool
+    running: bool
+
+
+class Progress(TypedDict):
+    """How far a running action or its Undo is: `done` of `total` messages."""
+
+    state: State
+    done: int
+    total: int
     left_inbox: bool
 
 
@@ -100,6 +128,7 @@ def act(
     if not (ids if view == "search" else thread_ids):
         frappe.throw(_("Choose a conversation to act on."), frappe.ValidationError)
 
+    _refuse_if_busy(acting(account, thread_ids))
     if view == "search":
         messages = conversations.read_skeletons(account, list(dict.fromkeys(ids or [])))
         reached = reached_in_search(action, messages, mailbox)
@@ -107,7 +136,7 @@ def act(
         messages = conversations.read_threads(account, list(dict.fromkeys(thread_ids)))
         reached = reached_by(action, messages, view, mailbox, get_cached_mailboxes(account))
     if not reached:
-        return Acted(ids=[], undo=None, left_inbox=False)
+        return Acted(ids=[], undo=None, left_inbox=False, running=False)
     senders = screened_senders(account, action, reached) if screen_action else []
     kept = {
         "account": account,
@@ -117,6 +146,31 @@ def act(
         "screen_action": REVERSED_SCREENING.get(screen_action or ""),
     }
     reached_ids = [message["id"] for message in reached]
+    if len(reached_ids) > BACKGROUND_OVER:
+        token = keep_for_undo(
+            {
+                **kept,
+                "waited": [],
+                "action": action,
+                "mailbox": mailbox,
+                "until": until,
+                "screening": screen_action,
+            }
+        )
+        _note(
+            token,
+            "running",
+            0,
+            len(reached_ids),
+            start={
+                "account": account,
+                "action": action,
+                "mailbox": mailbox,
+                "thread_ids": list(dict.fromkeys(message["thread_id"] for message in reached)),
+            },
+        )
+        enqueue_job(run, queue="default", timeout=JOB_TIMEOUT, token=token)
+        return Acted(ids=reached_ids, undo=token, left_inbox=False, running=True)
     try:
         left_inbox, waited = apply(account, action, reached_ids, mailbox, until)
     except Exception:
@@ -124,7 +178,234 @@ def act(
         raise
     screen_senders(account, senders, screen_action)
     token = keep_for_undo({**kept, "waited": waited})
-    return Acted(ids=reached_ids, undo=token, left_inbox=left_inbox)
+    return Acted(ids=reached_ids, undo=token, left_inbox=left_inbox, running=False)
+
+
+def run(token: str) -> None:
+    """Make a kept action's change a chunk at a time, saying how far it is. A stop asked for
+    meanwhile, or a chunk refused, puts back what was changed."""
+
+    kept = _read(_undo_key(token))
+    if not kept:
+        return
+    account, snapshot = kept["account"], kept["snapshot"]
+    total, done, left_inbox = len(snapshot), 0, False
+    try:
+        for chunk in batched(snapshot, CHUNK, strict=False):
+            if _stopped(token):
+                return put_back(token, snapshot[:done], waited=kept["waited"])
+            left, waited = apply(
+                account,
+                kept["action"],
+                [message["id"] for message in chunk],
+                kept["mailbox"],
+                kept.get("until"),
+                part=True,
+            )
+            kept["waited"] += waited
+            left_inbox = left_inbox or left
+            done += len(chunk)
+            _note(token, "running", done, total, left_inbox)
+        if _stopped(token):
+            return put_back(token, snapshot, waited=kept["waited"])
+        screen_senders(account, kept["senders"], kept["screening"])
+    except Exception:
+        frappe.log_error(title="Mail action failed part way")
+        restore_messages(account, snapshot[: done + CHUNK])
+        snooze_again(account, kept["waited"])
+        frappe.cache.delete_value(_undo_key(token))
+        _note(token, "failed", done, total)
+        return
+    frappe.cache.set_value(_undo_key(token), kept, expires_in_sec=UNDO_SECONDS)
+    _note(token, "done", total, total, left_inbox)
+    if _stopped(token):
+        put_back(token, snapshot, screened=True)
+
+
+def put_back(
+    token: str, snapshot: list[dict], screened: bool = False, waited: list[Waited] | None = None
+) -> None:
+    """Put the messages of `snapshot` back as they were a chunk at a time, saying how far it is;
+    with `screened`, take back the screening the action did as well. An unsnooze's conversations
+    are snoozed again until when they waited for: `waited`, or what the finished job kept."""
+
+    kept = _read(_undo_key(token))
+    if not kept:
+        return
+    waited = kept.get("waited") or [] if waited is None else waited
+    frappe.cache.delete_value(_undo_key(token))
+    account, total, done = kept["account"], len(snapshot), 0
+    _note(token, "undoing", 0, total)
+    try:
+        for chunk in batched(snapshot, CHUNK, strict=False):
+            restore_messages(account, list(chunk))
+            done += len(chunk)
+            _note(token, "undoing", done, total)
+        snooze_again(account, waited)
+        if screened:
+            screen_senders(account, kept.get("senders") or [], kept.get("screen_action"))
+    except Exception:
+        frappe.log_error(title="Mail undo failed part way")
+        _note(token, "failed", done, total)
+        return
+    _note(token, "undone", total, total)
+
+
+def progress(token: str) -> Progress:
+    """How far the running action `token`, or its Undo, is. One whose job has said nothing for
+    two minutes is stopped and reported as failed."""
+
+    noted = _read(_progress_key(token))
+    if not noted or noted["user"] != frappe.session.user:
+        frappe.throw(_("This action is no longer running."), frappe.DoesNotExistError)
+    state: State = noted["state"]
+    if state in ("running", "undoing") and (now_datetime() - noted["at"]).total_seconds() > STALLED_SECONDS:
+        _stop(token)
+        state = "failed"
+    return Progress(state=state, done=noted["done"], total=noted["total"], left_inbox=noted["left_inbox"])
+
+
+# A running action is told apart by other requests, so what it reads of it must come from Redis,
+# never from what this request read before.
+def _read(key: str):
+    return frappe.cache.get_value(key, use_local_cache=False)
+
+
+def _note(
+    token: str, state: State, done: int, total: int, left_inbox: bool = False, start: dict | None = None
+) -> None:
+    noted = _read(_progress_key(token)) or {"user": frappe.session.user, **(start or {})}
+    frappe.cache.set_value(
+        _progress_key(token),
+        {
+            **noted,
+            "state": state,
+            "done": done,
+            "total": total,
+            "left_inbox": left_inbox,
+            "at": now_datetime(),
+        },
+        expires_in_sec=PROGRESS_SECONDS,
+    )
+    account, thread_ids = noted.get("account"), noted.get("thread_ids") or []
+    if not account:
+        return
+    keys = [_acting_key(account, thread_id) for thread_id in thread_ids]
+    if state in ("running", "undoing"):
+        frappe.cache.set_value(_account_acting_key(account), 1, expires_in_sec=PROGRESS_SECONDS)
+        for key in keys:
+            frappe.cache.set_value(key, token, expires_in_sec=PROGRESS_SECONDS)
+    else:
+        for key, thread_id in zip(keys, thread_ids, strict=True):
+            if _read(key) == token:
+                frappe.cache.delete_value(_acting_key(account, thread_id))
+
+
+class Acting(TypedDict):
+    """A conversation a job is changing: the token of its action, which, and how far it is."""
+
+    token: str
+    action: str
+    mailbox: str | None
+    state: State
+    done: int
+    total: int
+
+
+def acting(account: str, thread_ids: list[str]) -> dict[str, Acting]:
+    """Of `thread_ids`, those a job is changing now, and how far it is. A job gone quiet for two
+    minutes no longer holds its conversations."""
+
+    thread_ids = list(dict.fromkeys(thread_ids))
+    if not thread_ids:
+        return {}
+    tokens = _read_many([_acting_key(account, thread_id) for thread_id in thread_ids])
+    held = {thread_id: token for thread_id, token in zip(thread_ids, tokens, strict=True) if token}
+    noted = dict(
+        zip(held.values(), _read_many([_progress_key(token) for token in held.values()]), strict=True)
+    )
+    found: dict[str, Acting] = {}
+    for thread_id, token in held.items():
+        progress = noted.get(token)
+        if (
+            not progress
+            or progress["state"] not in ("running", "undoing")
+            or (now_datetime() - progress["at"]).total_seconds() > STALLED_SECONDS
+        ):
+            frappe.cache.delete_value(_acting_key(account, thread_id))
+            continue
+        found[thread_id] = Acting(
+            token=token,
+            action=progress.get("action") or "",
+            mailbox=progress.get("mailbox"),
+            state=progress["state"],
+            done=progress["done"],
+            total=progress["total"],
+        )
+    return found
+
+
+def refuse_while_acting_on_messages(account: str, ids: list[str]) -> None:
+    """Refuse to change messages one at a time while a job changes their conversation: the job's
+    Undo would put them back as they were before it. Costs one cache read while no job runs."""
+
+    if not ids or not _read(_account_acting_key(account)):
+        return
+    skeletons = conversations.read_skeletons(account, ids)
+    thread_ids = [message["thread_id"] for message in skeletons if message.get("thread_id")]
+    _refuse_if_busy(acting(account, thread_ids))
+
+
+def _refuse_if_busy(busy: dict) -> None:
+    if busy:
+        frappe.throw(
+            _("This conversation is still being changed. Try again once it is done.")
+            if len(busy) == 1
+            else _("These conversations are still being changed. Try again once they are done."),
+            frappe.ValidationError,
+        )
+
+
+def mark_acting(account: str, rows: list[dict]) -> None:
+    """Mark each row whose conversation a job is changing with how far it is, as `acting`."""
+
+    found = acting(account, [row["thread_id"] for row in rows if row.get("thread_id")])
+    for row in rows:
+        row["acting"] = found.get(row.get("thread_id") or "")
+
+
+def _read_many(keys: list[str]) -> list:
+    """Many cache values in one round trip, read from Redis as `_read` reads one."""
+
+    values = redis.Redis.mget(frappe.cache, [frappe.cache.make_key(key) for key in keys])
+    return [pickle.loads(value) if value is not None else None for value in values]
+
+
+def _account_acting_key(account: str) -> str:
+    """Set while any job of the account runs, so a message changed one at a time looks no further
+    in the common case. Left to expire: a stale one only costs a read of the messages' skeletons."""
+
+    return f"mail:acting-account:{account}"
+
+
+def _acting_key(account: str, thread_id: str) -> str:
+    return f"mail:acting:{account}:{thread_id}"
+
+
+def _stop(token: str) -> None:
+    frappe.cache.set_value(_stop_key(token), 1, expires_in_sec=PROGRESS_SECONDS)
+
+
+def _stopped(token: str) -> bool:
+    return bool(_read(_stop_key(token)))
+
+
+def _progress_key(token: str) -> str:
+    return f"mail:act:{token}"
+
+
+def _stop_key(token: str) -> str:
+    return f"mail:act:stop:{token}"
 
 
 def reached_in_search(action: Action, messages: list[dict], mailbox: str | None) -> list[dict]:
@@ -253,10 +534,16 @@ def in_view(message: dict, view: str, mailboxes: list[dict]) -> bool:
 
 
 def apply(
-    account: str, action: Action, ids: list[str], mailbox: str | None, until: str | None
+    account: str,
+    action: Action,
+    ids: list[str],
+    mailbox: str | None,
+    until: str | None,
+    part: bool = False,
 ) -> tuple[bool, list[Waited]]:
     """Make the change, through the workflow that owns it. Whether mail left the Inbox, and of an
-    unsnooze what each conversation was waiting for, which its Undo waits for again."""
+    unsnooze what each conversation was waiting for, which its Undo waits for again. A `part` of a
+    job's messages may hold none that a snooze moves."""
 
     if action in ("read", "unread"):
         set_seen_status(account, ids, action == "read")
@@ -267,7 +554,7 @@ def apply(
     elif action in ("archive", "unarchive", "move", "junk", "not_junk", "trash"):
         return file_messages(account, ids, action, mailbox)["left_inbox"], []
     elif action == "snooze":
-        return snooze(account, ids, until or "")["left_inbox"], []
+        return snooze(account, ids, until or "", part=part)["left_inbox"], []
     elif action == "unsnooze":
         return False, unsnooze(account, ids)["waited"]
     elif action == "add_to_folder":
@@ -309,17 +596,42 @@ def undo(token: str) -> list[str]:
 
     A deleted message can't come back: what an action deleted stays deleted, and what it only
     changed is restored. Taken once: a second undo of the same action does nothing.
+
+    An action that ran as a job is put back by a job as well, and one still running is stopped
+    first: `progress` says when the messages are back.
     """
 
     kept = frappe.cache.get_value(_undo_key(token))
     if not kept or kept.get("user") != frappe.session.user:
         frappe.throw(_("This can no longer be undone."), frappe.ValidationError)
-    frappe.cache.delete_value(_undo_key(token))
     account = kept["account"]
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    noted = _read(_progress_key(token))
+    if noted:
+        ids = [message["id"] for message in kept["snapshot"]]
+        _stop(token)
+        noted = _read(_progress_key(token))
+        if noted["state"] == "done":
+            _note(token, "undoing", 0, len(ids))
+            enqueue_job(
+                put_back,
+                queue="default",
+                timeout=JOB_TIMEOUT,
+                token=token,
+                snapshot=kept["snapshot"],
+                screened=True,
+            )
+        return ids
+    frappe.cache.delete_value(_undo_key(token))
     restored = restore_messages(account, kept["snapshot"])
     screen_senders(account, kept.get("senders") or [], kept.get("screen_action"))
-    for waited in kept.get("waited") or []:
-        if get_datetime(from_utc_z(waited["until"])) > now_datetime():
-            snooze(account, waited["ids"], waited["until"])
+    snooze_again(account, kept.get("waited") or [])
     return restored
+
+
+def snooze_again(account: str, waited: list[Waited]) -> None:
+    """Snooze again what an unsnooze brought back, until when it waited for, if that is still to come."""
+
+    for each in waited:
+        if get_datetime(from_utc_z(each["until"])) > now_datetime():
+            snooze(account, each["ids"], each["until"])

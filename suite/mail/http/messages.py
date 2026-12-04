@@ -119,6 +119,14 @@ class Acted(TypedDict):
     ids: list[str]
     undo: str | None
     left_inbox: bool
+    running: bool
+
+
+class ActionProgress(TypedDict):
+    state: Literal["running", "done", "failed", "undoing", "undone"]
+    done: int
+    total: int
+    left_inbox: bool
 
 
 class UndoInput(TypedDict):
@@ -473,6 +481,14 @@ _OPERATIONS: tuple[
     (mail.delete_mail, "mutation", "messages.deleteDraft", IdInput, type(None), None),
     (mail.act_on_conversations, "mutation", "conversations.act", ActInput, Acted, None),
     (mail.undo_conversation_action, "mutation", "conversations.undo", UndoInput, list[str], None),
+    (
+        mail.get_conversation_action_progress,
+        "query",
+        "conversations.progress",
+        UndoInput,
+        ActionProgress,
+        None,
+    ),
     (mail.set_flagged, "mutation", "messages.flag", FlagInput, FlagResult, None),
     (mail.pin_mails, "mutation", "messages.pin", PinInput, PinResult, None),
     (mail.snooze_mails, "mutation", "messages.snooze", SnoozeInput, FiledResult, None),
