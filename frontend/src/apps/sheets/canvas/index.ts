@@ -160,7 +160,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     ensureVisible: (r, c) => vp.ensureVisible(r, c),
     onInput: (v) => host.onInput?.(act.activeId(), v),
-    onCommit: (v) => host.onCommit?.(act.activeId(), v),
+    onCommit: (v, isTypedOver) => host.onCommit?.(act.activeId(), v, isTypedOver),
     onCancel: () => host.onCancel?.(act.activeId()),
     leave: (move) => keys?.afterEdit(move),
     focusGrid: () => canvas.focus(),

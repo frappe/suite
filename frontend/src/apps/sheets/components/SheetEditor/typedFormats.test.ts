@@ -5,12 +5,15 @@ import * as Y from 'yjs'
 
 import { createGlue } from '../../collab/glue'
 import { displays, makeStores, openTab, sync, type Tab } from '../../collab/test-tabs'
+import { typedInputs } from '../../collab/typed-inputs'
 import type { ClientOptions } from '../../core/client'
+import { createClipboard } from '../../engine/clipboard'
 import { createSortFilter } from '../../engine/sortFilter'
 import type { Rect } from '../../engine/types'
 import { cellId } from '../../utils/cells'
 import { applyNumberFmt } from '../../utils/format-number'
 import { useSortFilter } from './useSortFilter.js'
+import { useSplitText } from './useSplitText.js'
 import { useWorkbook } from './useWorkbook.js'
 
 vi.mock('../../core/client', async (importOriginal) => {
@@ -46,20 +49,24 @@ async function editor() {
     onVersion: () => {},
     onUsedExtent: () => {},
     onCrash: () => {},
+    numberFormatOf: (id: string, sheet: string) => stores.formats.get(id, sheet).numberFormat,
   })
   await book.startEngine()
   const client = book.engineClient()!
   const glue = createGlue({ doc, client, stores })
   await glue.load()
-  book.setRoute((c: unknown) => glue.dispatch(c))
+  book.setRoute(
+    (c: unknown) => glue.dispatch(c),
+    (sheet: string) => typedInputs(doc, sheet),
+  )
   const tab: Tab = { name: 'editor', doc, client, stores, glue, outbox: [] }
   doc.on('update', (update: Uint8Array, origin: unknown) => {
     if (origin !== glue.remoteOrigin) tab.outbox.push(update)
   })
-  const type = async (id: string, value: string) => {
+  const type = async (id: string, value: string, isTypedOver = false) => {
     await client.idle()
     await vi.waitFor(() => expect(book.inputAt(id)).toBeDefined())
-    book.typeInputs('Sheet1', { [id]: value })
+    book.typeInputs('Sheet1', { [id]: value }, isTypedOver)
     await glue.commit()
   }
   return { book, tab, type }
@@ -178,5 +185,118 @@ describe('a typed $5, 50% or date', () => {
       A3: '3',
       B3: '15%',
     })
+  })
+})
+
+describe('a date shown as 25/12/2026 and a number with more than 15 digits', () => {
+  it('keep their value when left as they were, copied and reloaded', async () => {
+    const { book, tab, type } = await editor()
+    const other = await openTab('other', tab.doc)
+    const { formats } = tab.stores
+    formats.set('A1', { numberFormat: 'date:dmy' })
+    const typed = { A1: '12/25/2026', A2: '1234567890123456', A3: '0.30000000000000004' }
+    for (const [id, text] of Object.entries(typed)) await type(id, text)
+    await tab.client.idle()
+    await vi.waitFor(() => expect(book.inputAt('A3')).toBeTruthy())
+    for (const id of Object.keys(typed)) await type(id, book.inputAt(id))
+
+    const clipboard = createClipboard({
+      cells: {
+        read: book.readRect,
+        write: book.writeInputs,
+        overwrite: book.overwriteInputs,
+        formulas: book.readFormulas,
+      },
+      getCurrentSheet: () => 'Sheet1',
+      formats,
+    })
+    await clipboard.copy({ r0: 0, c0: 0, r1: 2, c1: 0 })
+    await clipboard.paste('B1')
+    await type('C1', '=ISNUMBER(B1)')
+    await type('C2', '=B2&""')
+    await type('C3', '=B3&""')
+    await tab.glue.commit()
+    await expectEverywhere(tab, other, {
+      A1: '25/12/2026',
+      B1: '25/12/2026',
+      C1: 'TRUE',
+      A2: '1.23457E+15',
+      B2: '1.23457E+15',
+      C2: '1234567890123456',
+      A3: '0.3',
+      B3: '0.3',
+      C3: '0.30000000000000004',
+    })
+  })
+})
+
+describe('a number typed in a cell that shows percent', () => {
+  it('is a percentage, also in an empty cell', async () => {
+    const { tab, type } = await editor()
+    const other = await openTab('other', tab.doc)
+    for (const id of ['B1', 'B2']) tab.stores.formats.set(id, { numberFormat: 'percentage:0' })
+    await type('A1', '15%')
+    await type('A2', '15%')
+    await type('B1', '0.15')
+    await type('A1', '20', true)
+    await type('A2', '0.2', true)
+    await type('A3', '15%')
+    await type('A3', '20')
+    await type('A4', '=1/2')
+    await type('B3', '20')
+    for (const id of ['A4', 'B3']) tab.stores.formats.set(id, { numberFormat: 'percentage:0' })
+    await type('A4', '20')
+    await type('B3', '20', true)
+    await type('B1', '20', true)
+    await type('B2', '-7')
+    await expectEverywhere(tab, other, {
+      A1: '20%',
+      A2: '20%',
+      A3: '20%',
+      A4: '20%',
+      B1: '20%',
+      B2: '-7%',
+      B3: '20%',
+    })
+  })
+
+  it('is a fraction when the cell is opened and its 1.5 is edited', async () => {
+    const { tab, type } = await editor()
+    await type('A1', '150%')
+    await type('A1', '1.6')
+    expect(await shown(tab)).toEqual({ A1: '160%' })
+  })
+})
+
+describe('split text to columns', () => {
+  it('leaves typed formats as they were when it is cancelled', async () => {
+    const { book, tab, type } = await editor()
+    const other = await openTab('other', tab.doc)
+    const typed = { A1: 'a,b', B1: '50%', A2: '$5', A3: '1,234', B3: 'x,y', C3: '$7' }
+    for (const [id, text] of Object.entries(typed)) await type(id, text)
+    const split = useSplitText(
+      fromPartial({
+        readTyped: book.readTyped,
+        writeInputs: book.writeInputs,
+        getGrid: () => ({ getSelection: () => ({ r0: 0, c0: 0, r1: 2, c1: 1 }) }),
+        contextMenu: { open: true },
+        currentSheet: ref('Sheet1'),
+        pushEditOp: () => {},
+      }),
+    )
+    split.doSplitTextToColumns()
+    await vi.waitFor(() => expect(split.splitText.current).toBeTruthy())
+    await tab.glue.commit()
+    expect(await shown(tab)).toEqual({
+      A1: 'a',
+      B1: '50%',
+      A2: '$5',
+      A3: '1,234',
+      B3: 'x',
+      C3: 'y',
+    })
+    split.onSplitCancel()
+    await tab.glue.commit()
+    await expectEverywhere(tab, other, typed)
   })
 })

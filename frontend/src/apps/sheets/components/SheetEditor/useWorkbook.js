@@ -4,7 +4,12 @@ import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
-import { withTypedFormat } from '../../engine/typed-formats.js'
+import {
+  exactInput,
+  showsPercent,
+  typedAsPercent,
+  withTypedFormat,
+} from '../../engine/typed-formats.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 
 const MAX_FORMAT_CELLS = 10000
@@ -18,6 +23,7 @@ export function useWorkbook({
   onVersion,
   onUsedExtent,
   onCrash,
+  numberFormatOf,
 }) {
   let engine = null
 
@@ -66,8 +72,10 @@ export function useWorkbook({
   }
 
   let route = null
-  function setRoute(next) {
+  let typedInputs = null
+  function setRoute(next, readTypedInputs) {
     route = next
+    typedInputs = readTypedInputs
   }
   function dispatch(cmd) {
     if (route) route(cmd)
@@ -100,12 +108,17 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }))
   }
 
-  function typeInputs(sn, map) {
+  function typeInputs(sn, map, isTypedOver = false) {
     const writes = {}
     for (const [id, value] of Object.entries(map)) {
       const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
-      if (value === before && !value.startsWith('=')) continue
-      writes[id] = retype(value, before, displayValue(id, sn))
+      if (value === before && !isTypedOver && !value.startsWith('=')) continue
+      const shown = displayValue(id, sn)
+      const isPercent =
+        (isTypedOver || !(Math.abs(Number(before)) >= 1)) &&
+        !before.startsWith("'") &&
+        showsPercent(shown, numberFormatOf?.(id, sn))
+      writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
     writeInputs(sn, writes)
   }
@@ -192,12 +205,27 @@ export function useWorkbook({
       for (let i = 0; i < found.length; i += 2)
         numbers.add(cellId(r + found[i], rect.c0 + found[i + 1]))
     }
+    const typedAt = typedInputs?.(sn)
     inputs.forEach((row, i) =>
       row.forEach((input, j) => {
         if (parseSparkline(input)) displays[i][j] = ''
+        if (typedAt && input) row[j] = exactInput(input, typedAt(rect.r0 + i, rect.c0 + j))
       }),
     )
     return result()
+  }
+
+  async function readTyped(rect, sn) {
+    const { inputs, displays } = await readRect(sn, rect)
+    const out = { inputs: {}, typed: {} }
+    inputs.forEach((row, i) =>
+      row.forEach((input, j) => {
+        const id = cellId(rect.r0 + i, rect.c0 + j)
+        out.inputs[id] = input
+        out.typed[id] = withTypedFormat(input, displays[i][j])
+      }),
+    )
+    return out
   }
 
   async function readInputs(rect, sn = currentSheet.value) {
@@ -399,6 +427,7 @@ export function useWorkbook({
     paintedInput,
     readRect,
     readInputs,
+    readTyped,
     readEngineFormats,
     readUsedFormats,
     readIds,

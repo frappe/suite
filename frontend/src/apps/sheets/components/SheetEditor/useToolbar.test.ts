@@ -84,6 +84,21 @@ describe('clearFormatting', () => {
       expect(t.formats.getCellFormat(id, 'Sheet1') ?? {}).toEqual({})
   })
 
+  it.each([
+    ['column', { r0: 0, c0: 1, r1: 99, c1: 1 }, ['B1', 'B2', 'B3'], 'C3'],
+    ['row', { r0: 2, c0: 0, r1: 2, c1: 25 }, ['A3', 'B3', 'C3'], 'B2'],
+  ])('clears every cell of a whole %s, and no other', async (_, rect, cleared, kept) => {
+    const t = setup({}, { rect, totalRows: 100, totalCols: 26 })
+    t.formats.setCol(1, { italic: true })
+    t.formats.setRow(2, { bold: true })
+    for (const id of [...cleared, kept]) t.formats.set(id, { color: 'red' })
+    const before = t.formats.get(kept)
+    await t.toolbar.clearFormatting()
+    for (const id of cleared)
+      expect(Object.values(t.formats.get(id)).filter((v) => v != null)).toEqual([])
+    expect(t.formats.get(kept)).toEqual(before)
+  })
+
   it('leaves no typed format on a cell of a cleared column', async () => {
     const t = setup(
       { A1: '#,##0%' },

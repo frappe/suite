@@ -883,6 +883,7 @@ const {
   paintedInput: _paintedInput,
   readRect: _readRect,
   readInputs: _readInputs,
+  readTyped: _readTyped,
   readEngineFormats: _readEngineFormats,
   readUsedFormats: _readUsedFormats,
   readIds: _readIds,
@@ -910,6 +911,7 @@ const {
     if (grid) _expandGridTo(max.maxCol, max.maxRow)
   },
   onCrash: (reason) => _onEngineCrash(reason),
+  numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
 })
 const formats = createFormatsEngine()
 const merge = createMergeEngine()
@@ -2074,7 +2076,7 @@ const {
   revertSplitPreview: _revertSplitPreview,
   closeSplit: _closeSplit,
 } = useSplitText({
-  readInputs: (rect, sn) => _readInputs(rect, sn),
+  readTyped: _readTyped,
   writeInputs: (sn, map) => _writeInputs(sn, map),
   getGrid: () => grid,
   getGridWrap: () => gridWrapRef.value,
@@ -2327,7 +2329,7 @@ function _setupGridInstance() {
           broadcastCursor(p.row, p.col, currentSheet.value, range)
         }
       },
-      onCommit(id, value) {
+      onCommit(id, value, isTypedOver) {
         const homeSheet = editingHomeSheet.value
         const writeSheet =
           homeSheet && homeSheet !== currentSheet.value ? homeSheet : currentSheet.value
@@ -2366,14 +2368,14 @@ function _setupGridInstance() {
           }
         }
         const before = _inputAt(id, writeSheet) ?? ''
-        _typeInputs(writeSheet, { [id]: value })
+        _typeInputs(writeSheet, { [id]: value }, isTypedOver)
         if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
         if (writeSheet !== currentSheet.value) {
           switchSheet(writeSheet, {
             preserveEdit: true,
           })
         }
-        if (before !== value) {
+        if (before !== value || isTypedOver) {
           const op = {
             opType: 'edit',
             subSheet: writeSheet,
@@ -2567,7 +2569,7 @@ async function _openCollab() {
   collabState.value = state
   if (state !== 'live') return false
   _resyncDefinedNames()
-  _setRoute((cmd) => collab.dispatch(cmd))
+  _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
   void _recomputeAllPivots()

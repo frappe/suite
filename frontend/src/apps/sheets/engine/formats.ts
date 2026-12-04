@@ -37,6 +37,10 @@ function isFormatMap(value: unknown): value is Record<string, Format> {
 
 const MAX_COPIED_CELLS = 50000
 
+function _plain(keys: readonly string[]): Format {
+  return Object.fromEntries(keys.map((key) => [key, null]))
+}
+
 function _look({ hyperlink: _link, ...look }: Format): Format {
   return look
 }
@@ -191,11 +195,20 @@ export function createFormatsEngine() {
     const s = store[sheet]
     if (!s) return
     for (const c of cols) delete s.cols[c]
+    const inCols = new Set(cols)
+    for (const { id } of _entries(s.cells, (p) => inCols.has(p.col))) delete s.cells[id]
+    for (const [r, fmt] of Object.entries(s.rows)) {
+      const plain = _plain(Object.keys(fmt))
+      if (!_empty(plain)) for (const c of cols) s.cells[cellId(Number(r), c)] = { ...plain }
+    }
   }
   function clearRows(rows: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
-    for (const r of rows) delete s.rows[r]
+    const inRows = new Set(rows)
+    for (const { id } of _entries(s.cells, (p) => inRows.has(p.row))) delete s.cells[id]
+    const plain = _plain(colKeys(sheet))
+    for (const r of rows) replaceRow(r, plain, sheet)
   }
 
   function _shiftCells(
