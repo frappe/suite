@@ -303,7 +303,7 @@ describe('undo: the old undo bugs (ISSUES #11 #13 #15 #16 #119)', () => {
     expect(ua.canUndo()).toBe(false)
   })
 
-  it('#119: the editor is told Undo stays enabled while older steps are left', async () => {
+  it('#119: the toolbar tracks available steps as formatting is undone and redone', async () => {
     const [a, b, ua] = await undoTabs()
     const shown = toolbar(ua)
     const a1 = () => a.stores.formats.snapshot().Sheet1?.cells?.A1
@@ -316,14 +316,7 @@ describe('undo: the old undo bugs (ISSUES #11 #13 #15 #16 #119)', () => {
     }
     expect(shown.undo).toBe(false)
     await expectConverged(a, b)
-  })
 
-  it('#119: redo after several undos of one cell puts each step back', async () => {
-    const [a, b, ua] = await undoTabs()
-    const shown = toolbar(ua)
-    const a1 = () => a.stores.formats.snapshot().Sheet1?.cells?.A1
-    await boldItalicStrike(a)
-    for (let i = 0; i < 3; i++) await ua.undo()
     const looks = [
       { bold: true },
       { bold: true, italic: true },

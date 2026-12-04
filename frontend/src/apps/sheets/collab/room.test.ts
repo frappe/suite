@@ -113,22 +113,12 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     expect(opened).toEqual({ state: 'unconverted' })
   })
 
-  it('opens with the Sheets adapter', async () => {
+  it("opens with the Sheets adapter and builds the workbook from the room's doc", async () => {
     const server = fakeServer((await existingSheet()).doc)
     const open = vi.fn(server.open)
-    await openSheet(open)
+    const sheet = await openWithClient(open)
     expect(open).toHaveBeenCalledWith({ session, adapter: sheetsAdapter })
-  })
-
-  it("builds the workbook from the room's doc", async () => {
-    const server = fakeServer((await existingSheet()).doc)
-    const sheet = await openWithClient(server.open)
     expect(await cells(sheet)).toEqual({ A2: '42' })
-  })
-
-  it("writes with the room's clientID", async () => {
-    const server = fakeServer((await existingSheet()).doc)
-    const sheet = await openSheet(server.open)
     expect(sheet.doc.clientID).toBe(sheet.room.doc.clientID)
   })
 

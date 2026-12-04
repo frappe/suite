@@ -113,11 +113,6 @@ describe('SheetTabsBar', () => {
     expect(root.querySelectorAll('[role="tab"]').length).toBe(3)
     expect(tab(root, 'Sheet1').getAttribute('aria-selected')).toBe('true')
     expect(tab(root, 'Sheet2').getAttribute('aria-selected')).toBe('false')
-  })
-
-  it('has no chevron on a tab', async () => {
-    const { root } = mountBar()
-    await settle()
     expect(root.querySelector('[aria-label$="options"]')).toBeNull()
   })
 

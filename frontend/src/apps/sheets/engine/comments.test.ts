@@ -18,13 +18,6 @@ describe('CommentsEngine — threads', () => {
     })
   })
 
-  it('a second reply appends to the same thread', () => {
-    c.addReply('A1', reply('one'), 'Sheet1')
-    c.addReply('A1', reply('two', { author: 'b@x.com', name: 'Bob' }), 'Sheet1')
-    const t = c.getThread('A1', 'Sheet1')
-    expect(t.thread.map((r) => r.text)).toEqual(['one', 'two'])
-  })
-
   it('blank reply is ignored', () => {
     c.addReply('A1', reply('   '), 'Sheet1')
     expect(c.getThread('A1', 'Sheet1')).toBeNull()
@@ -67,21 +60,23 @@ describe('CommentsEngine — threads', () => {
     expect(c.getThread('A1', 'Sheet1')).toBeNull()
   })
 
-  it('mutations replace the object — a captured reference stays frozen', () => {
+  it('appends replies in order and resolves the thread while preserving the captured thread', () => {
     c.addReply('A1', reply('one'), 'Sheet1')
     const before = c.getThread('A1', 'Sheet1')
-    c.addReply('A1', reply('two'), 'Sheet1')
+    c.addReply('A1', reply('two', { author: 'b@x.com', name: 'Bob' }), 'Sheet1')
+    expect(c.getThread('A1', 'Sheet1').thread).toMatchObject([
+      { text: 'one', author: 'a@x.com' },
+      { text: 'two', author: 'b@x.com' },
+    ])
+    expect(c.preview('A1', 'Sheet1')).toBe('one')
+
     c.resolve('A1', true, 'Sheet1')
-    expect(before.thread).toHaveLength(1)
-    expect(before.resolved).toBe(false)
+    expect(before).toEqual({
+      resolved: false,
+      thread: [{ author: 'a@x.com', name: 'Ann', text: 'one', ts: 1000 }],
+    })
     expect(c.getThread('A1', 'Sheet1').thread).toHaveLength(2)
     expect(c.getThread('A1', 'Sheet1').resolved).toBe(true)
-  })
-
-  it('preview is the first reply text', () => {
-    c.addReply('A1', reply('first'), 'Sheet1')
-    c.addReply('A1', reply('second'), 'Sheet1')
-    expect(c.preview('A1', 'Sheet1')).toBe('first')
   })
 
   it('clear removes the thread', () => {
