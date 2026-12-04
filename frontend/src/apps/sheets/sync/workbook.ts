@@ -1,0 +1,271 @@
+import { openCopy, saveCopy, type SavedCopy } from './copy'
+import { GENERAL } from './engine'
+import { Grid, type PivotTable, type Place } from './grid'
+import { fromRuns } from './ids'
+import { Layout } from './layout'
+import type { Lists } from './lists'
+import { applyFormat, applySize } from './looks'
+import { Objects, type Box, type Outcome } from './objects'
+import { carry, fromIds, type CellText } from './refs'
+import {
+  editsOf,
+  isLayout,
+  sortedRows,
+  type CellEdit,
+  type Change,
+  type HeldObject,
+  type ObjectValue,
+  type SortStep,
+  type Step,
+  type Style,
+  type WriteStep,
+} from './steps'
+
+type OldCopy = (rev: number) => SavedCopy
+
+interface WroteCell {
+  r: string
+  c: string
+  status: Outcome | 'dead' | 'stopped'
+  was?: CellText
+  now?: CellText
+  f?: string | null
+}
+
+interface SortedFormula {
+  home: string
+  r: string
+  c: string
+  ids: CellText
+  next: CellText
+}
+
+export interface StepResult {
+  status?: Outcome | 'stopped'
+  full?: boolean
+  cells?: WroteCell[]
+  cut?: WroteCell[]
+  undo?: Step[]
+  rows?: string[]
+  moved?: SortedFormula[]
+  was?: ObjectValue | CellText | null
+}
+
+interface Trial {
+  results: StepResult[]
+  takeBack: () => void
+}
+
+interface Parts {
+  grid: Grid
+  objects: Objects
+  layout: Layout
+}
+
+function open(copy: SavedCopy): Parts {
+  const grid = new Grid(copy.head.tabs)
+  const objects = new Objects(grid)
+  const layout = new Layout(grid, objects)
+  openCopy(copy, grid, objects, layout)
+  return { grid, objects, layout }
+}
+
+export class SharedWorkbook {
+  private parts: Parts
+
+  constructor(
+    copy: SavedCopy,
+    private oldCopy: OldCopy,
+  ) {
+    this.parts = open(copy)
+  }
+
+  private get grid(): Grid {
+    return this.parts.grid
+  }
+
+  free(): void {
+    this.grid.engine.free()
+  }
+
+  get lists(): Lists {
+    return this.grid.lists
+  }
+
+  evaluate(): void {
+    this.grid.engine.evaluate()
+  }
+
+  cellText(tab: string, r: string, c: string): string | null {
+    const place = this.grid.at(tab, r, c)
+    return place && this.grid.text(place)
+  }
+
+  cellMeaning(tab: string, r: string, c: string): CellText | null {
+    const place = this.grid.at(tab, r, c)
+    return place && this.grid.meaning(place)
+  }
+
+  shown(tab: string, r: string, c: string): string | null {
+    const place = this.grid.at(tab, r, c)
+    return place && this.grid.engine.shown(place)
+  }
+
+  style(tab: string, r: string, c: string): Style {
+    const view = this.grid.view(tab)
+    if (!view) return {}
+    const { lines, styles } = view.content
+    return { ...lines.col.style.get(c), ...lines.row.style.get(r), ...styles.get(r, c) }
+  }
+
+  objects(tab: string): HeldObject[] {
+    return this.parts.objects.plain(tab)
+  }
+
+  range(tab: string, range: NonNullable<ObjectValue['range']>): Box | null {
+    return this.parts.objects.range(tab, range)
+  }
+
+  save(rev: number): SavedCopy {
+    return saveCopy(this.grid, this.parts.objects, rev)
+  }
+
+  apply({ ops }: Pick<Change, 'ops'>): StepResult[] {
+    let incomplete = false
+    return ops.map((step) => {
+      if (incomplete && !isLayout(step)) return { status: 'stopped' }
+      const result = this.step(step)
+      if (result.full === false || result.status === 'skip') incomplete = true
+      return result
+    })
+  }
+
+  try(ops: Step[]): Trial {
+    const journal: (() => void)[] = []
+    const takeBack = () => {
+      this.grid.journal = null
+      for (const undo of journal.splice(0).reverse()) undo()
+    }
+    this.grid.journal = journal
+    try {
+      return { results: this.apply({ ops }), takeBack }
+    } catch (error) {
+      takeBack()
+      throw error
+    } finally {
+      this.grid.journal = null
+    }
+  }
+
+  step(step: Step): StepResult {
+    const { grid, layout, objects } = this.parts
+    switch (step.op) {
+      case 'set':
+      case 'paste':
+        return this.write(step)
+      case 'format':
+        return { undo: applyFormat(grid, step) }
+      case 'size':
+        return { undo: applySize(grid, step) }
+      case 'insert':
+        layout.insert(step)
+        return {}
+      case 'delete':
+        return { undo: layout.delete(step) }
+      case 'move':
+        return { undo: layout.move(step) }
+      case 'restore':
+        if ('axis' in step) layout.restore(step)
+        else layout.restoreTab(step)
+        return {}
+      case 'sort':
+        return this.sort(step)
+      case 'tab':
+        return { undo: layout.tab(step) }
+      case 'name':
+        return layout.name(step)
+      case 'put':
+        if (step.type === 'pivot') grid.clearPivot(step.id)
+        return objects.put(step)
+      case 'load':
+        this.load(step.rev)
+        return {}
+      case 'version':
+        return {}
+    }
+  }
+
+  private load(rev: number): void {
+    const parts = open(this.oldCopy(rev))
+    this.free()
+    this.parts = parts
+  }
+
+  showPivot(id: string, table: PivotTable): void {
+    const { grid, objects } = this.parts
+    grid.clearPivot(id)
+    const pivot = objects.get(id)
+    const box = pivot?.value.range && objects.range(pivot.sheet, pivot.value.range)
+    const tab = pivot && grid.view(pivot.sheet)
+    if (box && tab) grid.showPivot(tab, id, box[0], box[1], table)
+  }
+
+  private write(step: WriteStep): StepResult {
+    const cells = editsOf(step).map((edit) => this.writeCell(step.sheet, edit))
+    const written = cells.every(({ status }) => status === 'write' || status === 'same')
+    const { cut } = step
+    const emptied = (cut?.cells ?? []).map(([r, c, text]): WroteCell =>
+      written
+        ? this.writeCell(cut?.sheet ?? '', [r, c, '', null, text])
+        : { r, c, status: 'stopped' },
+    )
+    const full = written && emptied.every(({ status }) => status !== 'skip' && status !== 'dead')
+    return { cells, cut: emptied, full }
+  }
+
+  private writeCell(tab: string, [r, c, text, numFmt, before]: CellEdit): WroteCell {
+    const { grid } = this
+    const place = grid.at(tab, r, c)
+    if (!place) return { r, c, status: 'dead' }
+    const now = grid.text(place)
+    if (before !== null && now !== before)
+      return { r, c, status: now === fromIds(text, tab, grid.lists) ? 'same' : 'skip' }
+    const was = grid.meaning(place)
+    const numFmtBefore = grid.numFmt(place)
+    grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
+    return { r, c, status: 'write', was, f: numFmtBefore, now: grid.meaning(place) }
+  }
+
+  private sort(step: SortStep): StepResult {
+    const { grid } = this
+    const tab = grid.view(step.sheet)
+    if (!tab) return { moved: [] }
+    const { styles, usedCols } = tab.content
+    const cols = step.cols
+      ? fromRuns(step.cols)
+      : new Set([...usedCols, ...Array.from(styles.entries(), ([, c]) => c)])
+    const moves: {
+      place: Place
+      from: string
+      ids: CellText
+      next: CellText
+      style: Style | null
+    }[] = []
+    for (const [from, { to }] of sortedRows(step))
+      for (const c of cols) {
+        const source = grid.place(tab, from, c)
+        const place = grid.place(tab, to, c)
+        if (!source || !place) continue
+        const [, , ids, style] = grid.hold(source)
+        const next = carry(ids, tab.id, grid.lists, { rows: place.row - source.row })
+        moves.push({ place, from, ids, next, style })
+      }
+    for (const { place } of moves) grid.engine.clear(place)
+    for (const { place, next, style } of moves) grid.put(place, next, style)
+    this.parts.objects.sort(step)
+    const moved = moves.flatMap(({ place, from, ids, next }) =>
+      typeof ids === 'string' ? [] : [{ home: from, r: place.r, c: place.c, ids, next }],
+    )
+    return { moved, rows: fromRuns(step.rows) }
+  }
+}
