@@ -36,7 +36,7 @@
         >
           <template #above>
             <Button
-              class="self-start"
+              class="-ms-2 self-start"
               variant="ghost"
               icon-left="lucide-arrow-left"
               :label="__('Back to your booking')"
@@ -50,7 +50,6 @@
             />
           </template>
           <Button
-            class="mt-2"
             size="md"
             variant="solid"
             :label="__('Move booking')"
@@ -72,11 +71,11 @@
           </template>
 
           <template v-else-if="shown.cancelled">
-            <div class="flex items-center gap-3">
+            <div class="flex items-start gap-3">
               <span
-                class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-7"
+                class="grid size-7 shrink-0 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-7"
               >
-                <span class="lucide-x size-4" aria-hidden="true" />
+                <span class="lucide-x size-3.5" aria-hidden="true" />
               </span>
               <div class="min-w-0">
                 <h2 class="text-lg-semibold text-ink-gray-9">
@@ -92,6 +91,13 @@
           </template>
 
           <template v-else-if="step === 'cancel'">
+            <Button
+              class="-ms-2 self-start"
+              variant="ghost"
+              icon-left="lucide-arrow-left"
+              :label="__('Back to your booking')"
+              @click="step = 'view'"
+            />
             <h2 class="text-xl-semibold text-ink-gray-9">{{ __('Cancel this booking?') }}</h2>
             <FormControl
               v-model="reason"
@@ -103,30 +109,23 @@
               :maxlength="1000"
             />
             <ErrorMessage :message="cancel.error ? failureLine(cancel.error) : undefined" />
-            <div class="grid gap-2 sm:grid-cols-2">
-              <Button
-                size="md"
-                variant="outline"
-                :label="__('Keep booking')"
-                @click="step = 'view'"
-              />
-              <Button
-                size="md"
-                theme="red"
-                variant="solid"
-                :label="__('Cancel booking')"
-                :loading="cancel.isPending"
-                @click="cancelIt"
-              />
-            </div>
+            <Button
+              class="mt-2"
+              size="md"
+              theme="red"
+              variant="solid"
+              :label="__('Cancel booking')"
+              :loading="cancel.isPending"
+              @click="cancelIt"
+            />
           </template>
 
           <template v-else>
-            <div class="flex items-center gap-3">
+            <div class="flex items-start gap-3">
               <span
-                class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-green-2 text-ink-green-6"
+                class="grid size-7 shrink-0 place-items-center rounded-full bg-surface-green-2 text-ink-green-6"
               >
-                <span class="lucide-check size-4" aria-hidden="true" />
+                <span class="lucide-check size-3.5" aria-hidden="true" />
               </span>
               <div class="min-w-0">
                 <h2 class="text-lg-semibold text-ink-gray-9">
@@ -141,30 +140,36 @@
                 </p>
               </div>
             </div>
-            <MeetCallCard
+            <div
               v-if="shown.meet_url"
-              :on="true"
-              :rooms="[]"
-              label=""
-              :url="shown.meet_url"
-              :toggleable="false"
-              :pickable="false"
+              class="flex items-center gap-3 rounded-7 border border-outline-gray-2 py-2.5 pe-2.5 ps-3.5"
             >
-              <template #actions>
-                <Button variant="solid" :label="__('Join')" :href="shown.meet_url" />
-              </template>
-            </MeetCallCard>
-            <div v-if="shown.can_change" class="grid gap-2 sm:grid-cols-2">
+              <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />
+              <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                <span class="text-base font-medium leading-tighter">{{
+                  __('Meet video call')
+                }}</span>
+                <button
+                  type="button"
+                  class="max-w-full truncate text-sm leading-tighter text-ink-gray-5 hover:text-ink-gray-7"
+                  dir="ltr"
+                  :title="__('Copy link')"
+                  @click="copyMeetLink"
+                >
+                  {{ meetShortUrl }}
+                </button>
+              </div>
+              <Button variant="solid" :label="__('Join')" :href="shown.meet_url" />
+            </div>
+            <div v-if="shown.can_change" class="-ms-2 flex flex-wrap gap-1">
               <Button
-                size="md"
-                variant="outline"
+                variant="ghost"
                 icon-left="lucide-calendar-clock"
                 :label="__('Pick another time')"
                 @click="step = 'reschedule'"
               />
               <Button
-                size="md"
-                variant="outline"
+                variant="ghost"
                 icon-left="lucide-calendar-x"
                 :label="__('Cancel booking')"
                 @click="step = 'cancel'"
@@ -185,6 +190,7 @@
           </template>
         </section>
       </div>
+      <BookingFooter />
     </div>
   </main>
 </template>
@@ -194,13 +200,14 @@ import { Alert, Button, ErrorMessage, FormControl, Skeleton } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery, type OutputOf } from '@/api'
+import BookingFooter from '@/apps/calendar/booking/features/BookingFooter.vue'
 import BookingHeader from '@/apps/calendar/booking/features/BookingHeader.vue'
 import BookingProblem from '@/apps/calendar/booking/features/BookingProblem.vue'
 import SlotPicker from '@/apps/calendar/booking/features/SlotPicker.vue'
 import { rangeLabel, zoneName } from '@/apps/calendar/booking/internal/labels'
 import { dayKey, monthOf, monthWindow, type Month } from '@/apps/calendar/booking/internal/slotDays'
-import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
-import { failureLine } from '@/platform/feedback'
+import { MeetIcon } from '@/apps/meet'
+import { failureLine, toast } from '@/platform/feedback'
 import { usePageTitle } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -213,6 +220,24 @@ const bookingQuery = useQuery(api.calendar.bookings.get, () => ({ token: props.t
 const booking = computed(() => bookingQuery.data)
 const changed = ref<Details>()
 const shown = computed(() => changed.value ?? booking.value)
+
+const meetShortUrl = computed(() => {
+  if (!shown.value?.meet_url) return ''
+  const link = new URL(shown.value.meet_url, window.location.origin)
+  const path = link.pathname.replace(/^\//, '')
+  return link.origin === window.location.origin ? path : `${link.host}/${path}`
+})
+
+async function copyMeetLink() {
+  if (!shown.value?.meet_url) return
+  try {
+    await navigator.clipboard.writeText(new URL(shown.value.meet_url, window.location.origin).href)
+  } catch {
+    toast.error(__('Could not copy the link'))
+    return
+  }
+  toast.success(__('Link copied'))
+}
 const moved = ref(false)
 
 const step = ref<'view' | 'reschedule' | 'cancel'>('view')

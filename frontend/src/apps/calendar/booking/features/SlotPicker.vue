@@ -1,84 +1,88 @@
 <template>
-  <section class="flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6" :aria-busy="loading">
-    <div v-if="$slots.above" class="flex flex-col gap-4"><slot name="above" /></div>
-    <div class="flex flex-col gap-3">
-      <BookingDays
-        :month
-        :free="freeDays"
-        :selected="selectedDay"
-        :today="today"
-        :loading
-        :can-go-back="canGoBack"
-        :can-go-forward="canGoForward"
-        @select="pickDay"
-        @page="turn"
-      />
-      <div class="flex min-w-0 items-center">
-        <span class="lucide-globe text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
-        <Combobox
-          trigger="button"
-          variant="ghost"
-          class="min-w-0"
-          :aria-label="__('Time zone')"
-          :model-value="zone"
-          :options="zones"
-          :placeholder="__('Time zone')"
-          @update:model-value="pickZone"
+  <section
+    class="flex flex-1 flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-6"
+    :aria-busy="loading"
+  >
+    <div v-if="$slots.above" class="flex flex-col gap-3 sm:gap-4"><slot name="above" /></div>
+    <div class="flex flex-col gap-5 sm:flex-row sm:gap-8">
+      <div class="flex shrink-0 flex-col gap-3 sm:w-72">
+        <BookingDays
+          :month
+          :free="freeDays"
+          :selected="selectedDay"
+          :today="today"
+          :loading
+          :can-go-back="canGoBack"
+          :can-go-forward="canGoForward"
+          @select="pickDay"
+          @page="turn"
         />
-      </div>
-    </div>
-
-    <div class="flex min-w-0 flex-col">
-      <div class="flex flex-col gap-4">
-        <template v-if="loading">
-          <div class="flex h-7 items-center"><Skeleton class="h-4 w-40 rounded-3" /></div>
-          <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            <Skeleton v-for="index in 8" :key="index" class="h-8 rounded-4" />
-          </div>
-          <slot />
-        </template>
-
-        <div v-else-if="!freeDays.size" class="py-6 text-center">
-          <p class="text-base text-ink-gray-7">
-            {{ __('No free times in {0}', [monthName]) }}
-          </p>
-          <Button
-            v-if="canGoForward"
-            class="mt-3"
-            :label="__('Next month')"
-            icon-right="lucide-arrow-right"
-            @click="turn(1)"
+        <div class="flex min-w-0 items-center">
+          <span class="lucide-globe text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
+          <Combobox
+            trigger="button"
+            variant="ghost"
+            class="min-w-0"
+            :aria-label="__('Time zone')"
+            :model-value="zone"
+            :options="zones"
+            :placeholder="__('Time zone')"
+            @update:model-value="pickZone"
           />
         </div>
+      </div>
 
-        <template v-else-if="selectedDay">
-          <h2 class="flex h-7 shrink-0 items-center text-base-medium text-ink-gray-9">
-            {{ dayHeading }}
-          </h2>
-          <div
-            class="grid grid-cols-3 gap-2 sm:grid-cols-4"
-            role="group"
-            :aria-label="__('Free times')"
-          >
+      <div class="flex min-w-0 flex-1 flex-col sm:relative">
+        <div class="flex flex-col gap-3 sm:absolute sm:inset-0 sm:gap-4">
+          <template v-if="loading">
+            <div class="flex h-7 items-center"><Skeleton class="h-4 w-40 rounded-3" /></div>
+            <div class="grid grid-cols-4 gap-1.5 sm:grid-cols-2 sm:gap-2">
+              <Skeleton v-for="index in 8" :key="index" class="h-7 rounded-4" />
+            </div>
+          </template>
+
+          <div v-else-if="!freeDays.size" class="py-6 text-center">
+            <p class="text-base text-ink-gray-7">
+              {{ __('No free times in {0}', [monthName]) }}
+            </p>
             <Button
-              v-for="start in daySlots"
-              :key="start"
-              size="md"
-              variant="outline"
-              :class="
-                start === slot
-                  ? '!border-outline-gray-5 !bg-surface-gray-2'
-                  : 'hover:!border-outline-gray-2 hover:!bg-surface-gray-2'
-              "
-              :aria-pressed="start === slot"
-              :label="timeLabel(start, zone)"
-              @click="slot = start"
+              v-if="canGoForward"
+              class="mt-3"
+              :label="__('Next month')"
+              icon-right="lucide-arrow-right"
+              @click="turn(1)"
             />
           </div>
-          <slot />
-        </template>
+
+          <template v-else-if="selectedDay">
+            <h2 class="flex h-7 shrink-0 items-center text-base-medium text-ink-gray-9">
+              {{ dayHeading }}
+            </h2>
+            <div
+              class="grid grid-cols-4 gap-1.5 sm:-m-0.5 sm:min-h-0 sm:flex-1 sm:auto-rows-min sm:grid-cols-2 sm:gap-2 sm:overflow-y-auto sm:p-0.5"
+              role="group"
+              :aria-label="__('Free times')"
+            >
+              <Button
+                v-for="start in daySlots"
+                :key="start"
+                size="sm"
+                variant="outline"
+                :class="
+                  start === slot
+                    ? '!border-outline-gray-5 !bg-surface-gray-2'
+                    : 'hover:!border-outline-gray-2 hover:!bg-surface-gray-2'
+                "
+                :aria-pressed="start === slot"
+                :label="timeLabel(start, zone)"
+                @click="slot = start"
+              />
+            </div>
+          </template>
+        </div>
       </div>
     </div>
+    <slot v-if="loading || (freeDays.size && selectedDay)" />
   </section>
 </template>
 
