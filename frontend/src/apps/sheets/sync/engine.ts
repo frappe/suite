@@ -37,8 +37,10 @@ export type Span = [row: number, col: number]
 export class Engine {
   private model: Model
 
-  constructor(name: string) {
-    this.model = new Model(name, LANGUAGE, 'UTC', LANGUAGE)
+  constructor(bytes: Uint8Array | null) {
+    this.model = bytes
+      ? Model.fromBytes(bytes, LANGUAGE)
+      : new Model('Workbook', LANGUAGE, 'UTC', LANGUAGE)
     this.model.pauseEvaluation()
   }
 
@@ -46,8 +48,12 @@ export class Engine {
     this.model.free()
   }
 
+  toBytes(): Uint8Array {
+    return this.model.toBytes()
+  }
+
   forgetHistory(): void {
-    const bytes = this.model.toBytes()
+    const bytes = this.toBytes()
     this.model.free()
     this.model = Model.fromBytes(bytes, LANGUAGE)
     this.model.pauseEvaluation()

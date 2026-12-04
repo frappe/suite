@@ -2,7 +2,7 @@ import type { Axis } from './ids'
 import type { CellText, Formula } from './refs'
 import type { Size, Style } from './steps'
 
-class CellMap<Value> {
+export class CellMap<Value> {
   private columns = new Map<string, Map<string, Value>>()
 
   get(row: string, col: string): Value | undefined {
@@ -22,6 +22,19 @@ class CellMap<Value> {
   delete(row: string, col: string): void {
     const column = this.columns.get(col)
     if (column?.delete(row) && !column.size) this.columns.delete(col)
+  }
+
+  byColumn(): ReadonlyMap<string, ReadonlyMap<string, Value>> {
+    return this.columns
+  }
+
+  addColumn(col: string, rows: readonly string[], valueAt: (i: number) => Value | undefined): void {
+    const column = this.columns.get(col) ?? new Map<string, Value>()
+    this.columns.set(col, column)
+    rows.forEach((row, i) => {
+      const value = valueAt(i)
+      if (value !== undefined) column.set(row, value)
+    })
   }
 
   *entries(): Generator<[row: string, col: string, value: Value]> {

@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { initSync } from '@ironcalc/wasm'
 
-import type { SavedCopy } from './copy'
+import type { OpenedCopy, SavedCopy } from './copy'
+import { openFast } from './fastFile'
 import type { CellEdit, Step } from './steps'
 import { SharedWorkbook } from './workbook'
 
@@ -49,7 +50,7 @@ const noOldCopy = (): SavedCopy => {
 }
 
 export class TestWorkbook extends SharedWorkbook {
-  constructor(copy: SavedCopy = emptyCopy, oldCopy = noOldCopy) {
+  constructor(copy: SavedCopy | OpenedCopy = emptyCopy, oldCopy = noOldCopy) {
     super(copy, oldCopy)
   }
 
@@ -84,6 +85,14 @@ export class TestWorkbook extends SharedWorkbook {
     const workbook = new TestWorkbook(copy)
     workbook.evaluate()
     return workbook
+  }
+
+  reopenedFast(oldCopy = noOldCopy): TestWorkbook {
+    const { head } = this.save(1)
+    const file = this.saveFast(head, 1)
+    const opened = openFast(JSON.parse(JSON.stringify(head)), file, 1)
+    if (!opened) throw new Error('The fast file was not used')
+    return new TestWorkbook(opened, oldCopy)
   }
 
   everything() {

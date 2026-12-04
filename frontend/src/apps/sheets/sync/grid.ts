@@ -1,5 +1,5 @@
 import { TabContent, type PivotCell } from './contents'
-import { Engine, GENERAL, isPlain, type Cell } from './engine'
+import { GENERAL, isPlain, type Cell, type Engine } from './engine'
 import type { Axis, Line } from './ids'
 import { Lists, type TabLines } from './lists'
 import { fromIds, hasDead, isFormula, toIds, type CellText } from './refs'
@@ -41,13 +41,14 @@ export function withProp(style: Style | undefined, prop: string, value: Style[st
 }
 
 export class Grid {
-  readonly engine: Engine
   readonly lists: Lists
   journal: (() => void)[] | null = null
   private contents = new Map<string, TabContent>()
 
-  constructor(tabs: readonly TabLines[]) {
-    this.engine = new Engine('Workbook')
+  constructor(
+    tabs: readonly TabLines[],
+    readonly engine: Engine,
+  ) {
     this.lists = new Lists(tabs)
   }
 
@@ -229,6 +230,19 @@ export class Grid {
     const asTyped = isPlain(cell.text) || Number.isFinite(Number(cell.text))
     this.engine.type(place, asTyped ? cell.text : `'${cell.text}`, GENERAL, GENERAL)
     place.tab.content.shownByPivot.set(place.r, place.c, cell)
+  }
+
+  withoutPivots<Result>(act: () => Result): Result {
+    const shown: [Place, PivotCell][] = []
+    for (const tab of this.views())
+      for (const [r, c, cell] of tab.content.shownByPivot.entries()) {
+        const place = this.place(tab, r, c)
+        if (place) shown.push([place, cell])
+      }
+    for (const [place] of shown) this.engine.clear(place)
+    const result = act()
+    for (const [place, cell] of shown) this.showInPivot(place, cell)
+    return result
   }
 
   clearPivot(id: string): void {
