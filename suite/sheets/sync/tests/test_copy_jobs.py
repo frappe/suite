@@ -1,5 +1,6 @@
 import gzip
 from datetime import timedelta
+from threading import Thread
 from unittest.mock import patch
 
 import frappe
@@ -150,6 +151,29 @@ class TestCopyJobs(SheetCase):
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual((self.open()["copy"], self.texts()), (4, {"0.1": ["kept"], "0.2": ["also kept"]}))
 
+    def test_a_save_while_the_copy_is_made_does_not_stop_it(self):
+        self.save(typed(A1="one"))
+        answer = node.ask
+
+        def ask_while_someone_saves(header: dict, parts: list[bytes]) -> dict:
+            site = frappe.local.site
+
+            def save() -> None:
+                frappe.init(site)
+                frappe.connect()
+                self.save(typed(A2="two"))
+                frappe.destroy()
+
+            saving = Thread(target=save)
+            saving.start()
+            saving.join()
+            return answer(header, parts)
+
+        with patch.object(node, "ask", ask_while_someone_saves):
+            copy_jobs.make_copy(self.doc_id)
+
+        self.assertEqual((self.doc.copy_rev, self.doc.head_rev), (1, 2))
+
     def test_restoring_an_older_copy_survives_the_next_copies(self):
         self.save(typed(A1="old"))
         copy_jobs.make_copy(self.doc_id)
@@ -196,6 +220,18 @@ class TestCopySchedule(SheetCase):
             copy_jobs.make_copy(self.doc_id)
 
         void.assert_called_once_with(self.doc_id, 5, 0)
+
+    def test_a_calculation_that_fails_only_once_takes_nothing_back(self):
+        self.save(typed(A1="one"))
+        works = {"copy": {"apply": upgrades.APPLY_VERSION, "files": []}}
+        fails = {"copy": {"apply": upgrades.APPLY_VERSION, "failed": None}}
+        with (
+            patch.object(node, "ask", side_effect=[fails, works]),
+            patch.object(copy_jobs.upkeep, "void") as void,
+        ):
+            copy_jobs.make_copy(self.doc_id)
+
+        void.assert_not_called()
 
     def test_a_job_that_was_killed_is_not_asked_for_again_at_once(self):
         self.save(typed(A1="one"))

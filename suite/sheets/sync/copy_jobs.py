@@ -144,6 +144,9 @@ def failing_rev(tail: Tail, failed: int | None) -> int:
         else:
             works = middle
 
+    if "failed" not in applied(tail, revs[: works + 1], only_try=True):
+        raise CopyFailed("a calculation failed only once")
+
     return revs[works]
 
 
@@ -194,10 +197,14 @@ def loaded_by(changes: Iterable[dict]) -> set[int]:
 
 
 def applied(tail: Tail, revs: Iterable[int], *, only_try: bool = False) -> dict:
-    """Let the browser's code apply these changes to the copy: answers the next copy's files, or the change that failed."""
+    """Let the browser's code apply these changes to the copy: answers the next copy's files, or the change that failed.
+
+    It ends the transaction it reads in: one that stays open meanwhile can't write once someone else has saved.
+    """
     revs = list(revs)
     request = {"rev": tail.rev, "revs": revs, "onlyTry": only_try}
     used = [copies.load_files(tail.doc.id, rev) for rev in (tail.doc.copy_rev, *tail.loaded)]
+    frappe.db.rollback()
     if not all(used):
         raise CopyFailed("a saved copy it needs is gone")
 
