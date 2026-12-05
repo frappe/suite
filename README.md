@@ -73,8 +73,9 @@ A site with no Suite Cloud value in its site config takes its Mailroom connectio
 who enters the Mailroom URL, Mail Tenant and Mail Tenant Secret in Mail Settings. The site checks
 them with Mailroom when they are saved: refused credentials are not saved, and Mailroom's JMAP URL
 becomes the site's, read-only from then on. Without a Mailroom connection the JMAP URL is the
-admin's to set. Once the site config has Suite Cloud, its connection replaces the entered one. A
-connection that Suite Cloud gave is cleared when Suite Cloud is removed.
+admin's to set, in Mail Settings only: the site config does not name the mail server. Once the site
+config has Suite Cloud, its connection replaces the entered one. A connection that Suite Cloud gave
+is cleared when Suite Cloud is removed.
 
 Update Suite Cloud to a release that has `tenant.get_mail_settings` before you update Suite. With an
 older one, users can still read and send mail, but the mail admin features do not work.

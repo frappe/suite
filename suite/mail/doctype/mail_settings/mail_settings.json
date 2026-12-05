@@ -84,7 +84,7 @@
    "label": "Mail Server"
   },
   {
-   "description": "Mail cluster URL, e.g. https://mail.bom.frappemail.com. Mailroom supplies it once connected; otherwise it overrides the one in the site config.",
+   "description": "URL of the mail cluster. Mailroom supplies it once connected.",
    "fieldname": "server_url",
    "fieldtype": "Data",
    "label": "JMAP URL",

@@ -347,7 +347,7 @@ def _save_jmap_url(jmap_url: str | None, replace: bool) -> None:
     if not jmap_url:
         return
     settings = frappe.get_doc("Mail Settings")
-    current = (settings.server_url or (frappe.conf.mail or {}).get("server_url") or "").rstrip("/")
+    current = (settings.server_url or "").rstrip("/")
     if current == jmap_url.rstrip("/") or (current and not replace):
         return
     settings.server_url = jmap_url

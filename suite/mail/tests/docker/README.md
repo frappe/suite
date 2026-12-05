@@ -29,16 +29,14 @@ Mailroom Settings (on a development site only). Then run these commands:
 ```sh
 bench --site <site> set-config allow_tests true
 bench --site <site> set-config mute_emails 1  # unless the site has an outgoing Email Account
-bench --site <site> set-config mail "{'server_url': 'https://mail.bom.frappemail.com', 'verify_ssl': 1}" --parse
 bench --site <site> set-config suite_cloud_url 'http://<suite cloud site>:8000'
 bench --site <site> set-config suite_cloud_tenant '<tenant id>'
 bench --site <site> set-config suite_cloud_secret '<secret>'
 bench --site <site> clear-cache
 ```
 
-Mail Settings takes priority over `site_config.json`, so leave its JMAP URL empty on a test
-site. Test data uses unique per-run names, so repeated runs against the same cluster are fine;
-cleanup is best-effort.
+The site takes its JMAP URL from Mailroom and saves it in Mail Settings. Test data uses unique
+per-run names, so repeated runs against the same cluster are fine; cleanup is best-effort.
 
 ## A standalone Stalwart container
 

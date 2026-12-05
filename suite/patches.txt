@@ -151,3 +151,5 @@ suite.drive.patches.grant_admin_creators_edit
 suite.drive.patches.optional_notification_activity
 # Screening is always on for a personal account: switch it back on where it was turned off.
 suite.mail.patches.screen_every_personal_account
+# The site config no longer names the JMAP server.
+suite.mail.patches.keep_jmap_url_from_site_config
