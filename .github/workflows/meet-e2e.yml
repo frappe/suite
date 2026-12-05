@@ -211,7 +211,7 @@ jobs:
       - name: Wait for the test site
         id: start-frappe
         run: |
-          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
             http://meet.test:8000/api/method/ping
 
       - name: Start SFU Server
