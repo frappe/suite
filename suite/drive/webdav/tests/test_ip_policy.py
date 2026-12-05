@@ -38,17 +38,16 @@ class TestWebDAVIPPolicy(unittest.TestCase):
         frappe.local.response = frappe._dict()
         frappe.local.message_log = []
         frappe.local.form_dict = frappe._dict()
+        docs = {"User": self.user_doc, "Drive Disk Settings": frappe._dict(webdav_enabled=1)}
+        self.enterContext(patch("frappe.get_cached_doc", side_effect=lambda doctype, *args: docs[doctype]))
         for target, value in (
-            ("frappe.get_cached_doc", self.user_doc),
             ("frappe.log_error", None),
             ("frappe.translate.get_all_translations", {}),
             ("suite.drive.webdav.auth._trackers", [self.tracker]),
             ("suite.drive.webdav.auth.check_password", self.user),
             ("suite.drive.webdav.auth._requires_two_factor", False),
             ("suite.drive.webdav.auth._store_cache", None),
-            ("suite.drive.webdav.settings.global_webdav_enabled", True),
             ("suite.drive.webdav.settings.user_webdav_enabled", True),
-            ("suite.drive.webdav.settings.allowed_webdav_methods", ("PROPFIND",)),
             ("suite.drive.webdav.context.build", Mock()),
             ("suite.composition.access.require_access", None),
             ("suite.drive.webdav.log.start_request", None),
