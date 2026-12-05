@@ -2941,13 +2941,33 @@ answers one question [012 §5].
 1. Select document nodes whose `content_modified` is newer than the last
    run.
 2. For each, call `spec.used_nodes(docname)`.
-3. Trash every Active child node of that document that is absent from the
-   answer and whose `creation` is older than 7 days.
-4. Trashed, never purged. The node lands in the owner's bin and follows the
-   30-day clock. Nothing deletes a person's content without showing it to
-   them first.
+3. Keep every Active child media node that is in the answer or whose
+   `creation` is newer than 7 days.
+4. Read the bytes of every `Drive Node Version` of the document and keep
+   every remaining node whose id appears in them. Each stored format names a
+   picture by node id in plain text: the `writer-document/1` envelope in its
+   `html` mirror, legacy Writer HTML (Build rewrote its ids), the
+   `presentation/1` and `sheet/1` JSON, and the content layer's
+   `{app}-document/2` record in its `media` list. A node id is an opaque
+   hash, so a match anywhere is a reference. Restoring an old version
+   therefore never brings back a picture that is gone.
+5. Purge what is left, quietly. It does not go to the owner's Trash:
+   document media is internal to the document, its owner never put it in
+   Drive as a file, and a picture restored on its own has nowhere in the
+   body to go back to. The purge is the §8.8 cascade, so the node's
+   comments, previews, versions, grants and activity go with it and its
+   bytes are released from the root's charge.
 
-An app with no `used_nodes` is skipped, and its media is never swept.
+An app with no `used_nodes` is skipped, and its media is never swept. A
+document whose `used_nodes` raises, or one of whose versions cannot be read,
+is logged and skipped with all its media kept.
+
+Slides answers its legacy slide thumbnails as used. A deck from before Drive
+keeps `Slide.thumbnail` as an old file address (`/private/files/…` or a blob
+URL). Build left that value as it was and turned the `File` behind it into a
+media node below the deck, and the address still serves the picture. Slides
+resolves each thumbnail URL to its blob, through the `File` row or the blob
+URL itself, and reports the media node below the deck that holds that blob.
 
 ### 10.7 Worked declarations
 

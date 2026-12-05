@@ -37,14 +37,14 @@ purge still deletes a sheet's rows from all four.
 A sheet body names no media node today: there is no image cell, no chart image,
 and no attachment. `used_nodes` still answers, and it answers wide. It walks
 every string in the decoded workbook at every depth and reports every whole
-token that could be a node id, because §10.6 trashes what the app does not
+token that could be a node id, because §10.6 removes what the app does not
 report. Over-reporting only keeps media alive; under-reporting loses a picture.
 
 `remap_media` is deliberately **not** declared. `nodes._copy_document_media`
 copies a document's media only for an app that can rewrite its own references,
 and a Sheets body has no reference to rewrite. Declaring a no-op would let a
 copy carry media nodes that nothing names, charge the destination root for them,
-and have §10.6 trash them seven days later. When Sheets grows an image cell,
+and have §10.6 remove them seven days later. When Sheets grows an image cell,
 that ticket declares `remap_media` and narrows `used_nodes` with it.
 
 ## Transactions

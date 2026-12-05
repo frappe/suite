@@ -126,6 +126,8 @@ BASELINE_DEBT = {
             "suite/writer/content/tests/test_drive_versions.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_drive_versions.py|import|suite.drive._core.versions",
             "suite/writer/content/tests/test_media_sweep.py|import|suite.drive._core",
+            "suite/writer/content/tests/test_media_sweep.py|import|suite.drive._core#2",
+            "suite/writer/content/tests/test_media_sweep.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_purges.py|import|suite.drive._core.nodes",
             "suite/writer/content/tests/test_purges.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_lock_order.py|import|suite.drive._core.nodes",
