@@ -18,7 +18,9 @@ import {
 import { useScreenSize } from '@/composables/useScreenSize'
 import { useTheme as useSuiteTheme } from '@/composables/useTheme'
 import { useOnScreenKeyboard } from '@/platform/keyboard-insets'
+import type { SearchWayOut } from '@/platform/search-results'
 import type { SettingsTabIds } from '@/platform/settings'
+import { translate as __ } from '@/platform/translation'
 import { openSettings as openSuiteSettings } from '@/shell/settings/useSettingsDialog'
 import { useRootStore } from '@/stores/root'
 
@@ -108,6 +110,51 @@ export const mailSearchRoute = (accountId: string, query: Record<string, string>
 })
 export function hasMailSearchQuery(query: LocationQuery): boolean {
   return Object.keys(query).some((key) => key !== 'all_accounts')
+}
+
+/** The one account a search looked in, named only when there are others it could have. */
+export function searchedOnlyAccount(allAccounts: boolean): string | undefined {
+  const store = userStore()
+  const accounts = store.userResource.data?.accounts ?? []
+  if (allAccounts || accounts.length < 2) return undefined
+  return accounts.find((account) => account.id === store.accountId)?._name ?? undefined
+}
+
+/**
+ * What a mail search that found nothing says, and the ways on from it: each offered only when it
+ * could change the answer.
+ */
+export function mailSearchEmptyState(search: {
+  text: string
+  filtered: boolean
+  /** See searchedOnlyAccount. */
+  account?: string
+  removeFilters: () => void
+  searchAllAccounts: () => void
+}) {
+  const { text, filtered, account } = search
+  return {
+    title: !text
+      ? __('No mail matches these filters')
+      : filtered
+        ? __('No mail matches “{0}” with these filters', [text])
+        : __('No mail matches “{0}”', [text]),
+    description: account ? __('Searched only {0}.', [account]) : undefined,
+    waysOut: [
+      ...(filtered
+        ? [{ label: __('Remove filters'), icon: 'lucide-filter-x', onClick: search.removeFilters }]
+        : []),
+      ...(account
+        ? [
+            {
+              label: __('Search all accounts'),
+              icon: 'lucide-inbox',
+              onClick: search.searchAllAccounts,
+            },
+          ]
+        : []),
+    ] satisfies SearchWayOut[],
+  }
 }
 
 export const useMobileSearch = () => {
