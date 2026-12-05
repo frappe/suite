@@ -163,7 +163,7 @@ jobs:
           e2e_pid=$!
 
           status=0
-          bash .github/scripts/setup-pilot-e2e.sh || status=$?
+          SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh || status=$?
           wait "$sfu_pid" || status=1
           wait "$e2e_pid" || status=1
           cat "$RUNNER_TEMP/sfu-build.log" "$RUNNER_TEMP/e2e-install.log"
@@ -172,8 +172,11 @@ jobs:
       - name: Configure Site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          pilot new-site meet.test --admin-password admin --apps frappe suite --skip-assets
-          ./env/bin/python - <<'PY'
+          (CI=Yes pilot build --app suite) > "$RUNNER_TEMP/suite-build.log" 2>&1 &
+          build_pid=$!
+          status=0
+          pilot new-site meet.test --admin-password admin --apps frappe suite --skip-assets || status=$?
+          ./env/bin/python - <<'PY' || status=$?
           import json
           from pathlib import Path
           path = Path("sites/meet.test/site_config.json")
@@ -189,13 +192,16 @@ jobs:
           path.write_text(json.dumps(cfg, indent=1))
           PY
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            pilot frappe set-config -g scheduler_tick_interval 5
-            pilot frappe --site meet.test enable-scheduler
-            pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging
+            pilot frappe set-config -g scheduler_tick_interval 5 || status=$?
+            pilot frappe --site meet.test enable-scheduler || status=$?
+            pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging || status=$?
           else
-            pilot frappe --site meet.test disable-scheduler
+            pilot frappe --site meet.test disable-scheduler || status=$?
           fi
-          pilot frappe --site meet.test clear-cache
+          pilot frappe --site meet.test clear-cache || status=$?
+          wait "$build_pid" || status=1
+          cat "$RUNNER_TEMP/suite-build.log"
+          exit "$status"
 
       - name: Install Playwright system dependencies
         if: runner.environment == 'github-hosted'
