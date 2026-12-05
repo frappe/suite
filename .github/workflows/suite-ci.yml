@@ -58,7 +58,7 @@ concurrency:
 jobs:
   backend:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'push' || inputs.mariadb_backend_only) && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
