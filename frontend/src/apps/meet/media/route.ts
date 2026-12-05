@@ -9,6 +9,7 @@ export interface AlternateMediaRoute {
   end_to_end_encrypted: false
   e2ee_pending: boolean
   transport: 'direct-or-relay' | 'relay-udp' | 'relay-tcp'
+  recording: boolean
 }
 
 export async function loadMeetingMediaRoute(
@@ -38,6 +39,7 @@ export async function loadMeetingMediaRoute(
       end_to_end_encrypted: data.end_to_end_encrypted,
       e2ee_pending: data.e2ee_pending,
       transport: data.transport,
+      recording: data.recording === true,
     }
   }
   throw new Error('The meeting media service returned an invalid route.')

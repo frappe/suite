@@ -1,5 +1,13 @@
 <template>
   <MeetingShell :meeting-id="meetingId" :meeting-title="title" :preview="showPreview">
+    <template #header>
+      <RecordingIndicator
+        v-if="state === 'joined' && recording.state.value"
+        :recording="recording.state.value"
+        :can-stop="recording.canManage.value"
+        @click="recordingStopOpen = true"
+      />
+    </template>
     <p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
       {{
         __(
@@ -74,27 +82,31 @@
         </template>
         <template #toolbar>
           <MeetingToolbar
+            v-model:is-reaction-picker-open="isReactionPickerOpen"
             media-only
             :media-chat-enabled="state === 'joined'"
             :media-activity-enabled="Boolean(chatAccess) && state === 'joined'"
             :is-hand-raised="isHandRaised"
-            v-model:is-reaction-picker-open="isReactionPickerOpen"
-            @toggle-raise-hand="activity.toggleHand"
-            @toggle-reactions="activity.sendReaction"
             :is-chat-open="chatStore.isChatOpen"
             :has-unread="chatStore.hasUnreadMessages"
             :are-captions-available="areCaptionsAvailable"
             :is-captions-enabled="isCaptionsEnabled"
-            @toggle-captions="toggleCaptions"
+            :can-manage-recording="recording.canManage.value"
+            :recording-status="recording.state.value?.status"
+            :recording-loading="recording.stopping.value"
             :meeting-id="meetingId"
             :meeting-title="title"
             :is-mic-on="Boolean(localTracks.mic)"
             :is-camera-on="Boolean(localTracks.camera)"
             :is-screen-sharing="Boolean(localTracks.screen)"
             :is-fullscreen="isFullscreen"
-            @toggle-fullscreen="toggleFullscreen"
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
+            @toggle-raise-hand="activity.toggleHand"
+            @toggle-reactions="activity.sendReaction"
+            @toggle-captions="toggleCaptions"
+            @manage-recording="manageRecording"
+            @toggle-fullscreen="toggleFullscreen"
             @toggle-microphone="toggleSource('mic')"
             @toggle-camera="toggleSource('camera')"
             @toggle-screen-share="toggleSource('screen')"
@@ -166,6 +178,17 @@
       @approve-user="control('admit', $event)"
       @reject-user="control('deny', $event)"
     />
+    <RecordingPreflightDialog
+      v-model:open="recordingDialogOpen"
+      video-only
+      :confirm="recording.start"
+    />
+    <RecordingStopDialog
+      v-model="recordingStopOpen"
+      :loading="recording.stopping.value"
+      :recording="recording.state.value"
+      @confirm="stopRecording"
+    />
     <Dialog v-model:open="departureOpen" :title="__('Leave meeting?')">
       <template #body-content>{{ __('You will be disconnected from the meeting.') }}</template>
       <template #actions>
@@ -208,6 +231,9 @@ import MeetingShell from '../components/MeetingShell.vue'
 import MeetingStageFrame from '../components/MeetingStageFrame.vue'
 import MeetingToolbar from '../components/MeetingToolbar.vue'
 import PeoplePanel from '../components/PeoplePanel.vue'
+import RecordingIndicator from '../components/RecordingIndicator.vue'
+import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
+import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
@@ -229,6 +255,7 @@ import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
 import { usePlatformCaptions } from '../media/usePlatformCaptions'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
+import { usePlatformRecording } from '../media/usePlatformRecording'
 import { usePlatformStage } from '../media/usePlatformStage'
 import audioNotificationManager from '../utils/audioNotifications'
 
@@ -308,6 +335,21 @@ const cohostIds = computed(() =>
 const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
 const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
 const canManage = computed(() => isHost.value || isCohost.value)
+const recording = usePlatformRecording(
+  client,
+  snapshot,
+  () => canManage.value && route.value.recording,
+)
+const recordingDialogOpen = ref(false)
+const recordingStopOpen = ref(false)
+function manageRecording() {
+  if (recording.isLive.value) recordingStopOpen.value = true
+  else recordingDialogOpen.value = true
+}
+async function stopRecording() {
+  await recording.stop()
+  recordingStopOpen.value = false
+}
 const peopleOpen = ref(false)
 const chatStore = useChatStore()
 const chatNames = computed(() =>

@@ -272,6 +272,29 @@ const captionOptions = () =>
       ]
     : []
 
+const recordingOptions = () =>
+  props.canManageRecording
+    ? [
+        {
+          icon: ['Recording', 'Interrupted', 'Stopping'].includes(props.recordingStatus || '')
+            ? 'lucide-circle-stop'
+            : 'lucide-disc',
+          label: ['Pending', 'Starting'].includes(props.recordingStatus || '')
+            ? __('Starting capture…')
+            : ['Recording', 'Interrupted', 'Stopping'].includes(props.recordingStatus || '')
+              ? __('Stop capture')
+              : __('Capture'),
+          disabled:
+            props.recordingLoading ||
+            ['Pending', 'Starting', 'Stopping'].includes(props.recordingStatus || ''),
+          onClick: () => {
+            emit('manage-recording')
+            resetHideTimer()
+          },
+        },
+      ]
+    : []
+
 const moreOptions = computed(() =>
   props.mediaOnly
     ? [
@@ -296,6 +319,7 @@ const moreOptions = computed(() =>
                 : []),
             ]
           : []),
+        ...recordingOptions(),
         ...captionOptions(),
         {
           icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
@@ -305,27 +329,7 @@ const moreOptions = computed(() =>
         { icon: 'lucide-settings', label: __('Settings'), onClick: openSettings },
       ]
     : [
-        ...(props.canManageRecording
-          ? [
-              {
-                icon: ['Recording', 'Interrupted', 'Stopping'].includes(props.recordingStatus || '')
-                  ? 'lucide-circle-stop'
-                  : 'lucide-disc',
-                label: ['Pending', 'Starting'].includes(props.recordingStatus || '')
-                  ? __('Starting capture…')
-                  : ['Recording', 'Interrupted', 'Stopping'].includes(props.recordingStatus || '')
-                    ? __('Stop capture')
-                    : __('Capture'),
-                disabled:
-                  props.recordingLoading ||
-                  ['Pending', 'Starting', 'Stopping'].includes(props.recordingStatus || ''),
-                onClick: () => {
-                  emit('manage-recording')
-                  resetHideTimer()
-                },
-              },
-            ]
-          : []),
+        ...recordingOptions(),
         ...captionOptions(),
         {
           icon: 'lucide-activity',

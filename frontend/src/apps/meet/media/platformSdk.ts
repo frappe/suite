@@ -39,10 +39,21 @@ interface MediaCaptions {
   sources: Readonly<Record<string, CaptionStatus>>
 }
 
+export interface MediaCapture {
+  capture: string
+  state: 'capturing' | 'stopped'
+  started_ms: number
+  max_ms: number
+  outputs?: { video: boolean; transcription: boolean }
+  video_interrupted?: boolean
+  reason?: string
+}
+
 export interface MediaSnapshot {
   state: 'idle' | 'connected' | 'joined' | 'closed'
   recovery?: string
   captions?: MediaCaptions
+  transcription?: MediaCapture
   error?: Error & { code?: string }
   participants: readonly MediaPeer[]
   publications: readonly MediaPublication[]
@@ -63,6 +74,10 @@ export interface PlatformSession {
   join(url: string, grant: MediaGrant): Promise<void>
   leave(): Promise<void> | void
   toggleCaptions?(enabled: boolean): Promise<{ enabled: boolean }>
+  toggleCapture?(
+    enabled: boolean,
+    outputs?: { video: boolean; transcription: boolean },
+  ): Promise<unknown>
   setSource(source: Source, enabled: boolean, deviceId?: string): Promise<unknown>
   selectDevice(source: 'mic' | 'camera', deviceId: string): Promise<unknown>
   selectSpeaker(deviceId: string): Promise<unknown>
