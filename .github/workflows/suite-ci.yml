@@ -54,7 +54,7 @@ concurrency:
 jobs:
   backend:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
@@ -127,10 +127,9 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/uv
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg') }}
           restore-keys: |
-            ${{ runner.os }}-pip-
-            ${{ runner.os }}-
+            ${{ runner.os }}-${{ runner.arch }}-pip-
 
       - name: Setup Pilot
         if: steps.changes.outputs.backend == '1'
@@ -171,18 +170,33 @@ jobs:
         if: steps.changes.outputs.backend == '1'
         uses: pnpm/action-setup@v6
 
+      - name: Identify backend bundle inputs
+        id: bundle-inputs
+        if: env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1'
+        run: |
+          paths=(frontend frappe-ui 'vite*checker.config.ts' 'tsconfig*.json'
+            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches
+            'suite/*/content/converter-version.json' .github/scripts/build-backend-content.sh)
+          inputs=$(git ls-files -s -- "${paths[@]}" | sha256sum)
+          echo "key=backend-bundles-${{ runner.os }}-${{ runner.arch }}-$(node --version)-$(pnpm --version)-${inputs%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore backend content bundles
+        id: backend-bundles
+        if: env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1'
+        uses: actions/cache@v6
+        with:
+          key: ${{ steps.bundle-inputs.outputs.key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+
       - name: Build backend content bundles
         if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
-        run: |
-          # Pilot clones the app with --skip-assets; tests use this clone, not the Actions checkout.
-          pnpm install --frozen-lockfile
-          pnpm exec vite build --config vite.checker.config.ts
-          pnpm exec vite build --config vite.checker.config.ts --mode converter
-          pnpm exec vite build --config vite.sheets-checker.config.ts
-          pnpm exec vite build --config vite.sheets-checker.config.ts --mode converter
-          pnpm exec vite build --config vite.slides-checker.config.ts
-          pnpm exec vite build --config vite.slides-checker.config.ts --mode converter
+        env:
+          BUNDLES_CACHED: ${{ steps.backend-bundles.outputs.cache-hit }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh"
 
       - name: Start Pilot
         id: start-pilot
@@ -426,7 +440,7 @@ jobs:
             ${{ runner.temp }}/redis-*.log
 
       - name: Upload Backend Coverage
-        if: always() && steps.changes.outputs.backend == '1' && github.event_name != 'workflow_dispatch'
+        if: always() && steps.changes.outputs.backend == '1' && (github.event_name != 'workflow_dispatch' || inputs.sqlite_backend_only)
         uses: actions/upload-artifact@v7
         with:
           name: suite-backend-coverage

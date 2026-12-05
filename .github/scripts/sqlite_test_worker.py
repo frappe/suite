@@ -50,14 +50,20 @@ def run_chunk(runner, chunk, chunks):
 def main(options):
     """Run chunks until the queue is empty; the exit code.
 
-    Coverage is started without CodeCoverage's __exit__, which would write a full
-    XML report; one report is built from every worker's combined data instead.
+    Save coverage per worker so the parent can build one combined report.
     """
     coverage = None
     if options.coverage:
-        from frappe.coverage import CodeCoverage
+        from coverage import Coverage
+        from frappe.coverage import FRAPPE_EXCLUSIONS, STANDARD_EXCLUSIONS
+        from frappe.utils import get_bench_path
 
-        coverage = CodeCoverage(True, options.app).__enter__().coverage
+        coverage = Coverage(source=[os.path.join(get_bench_path(), "apps", options.app)], data_suffix=True)
+        omit = list(STANDARD_EXCLUSIONS)
+        if options.app == "frappe":
+            omit.extend(FRAPPE_EXCLUSIONS)
+        coverage.set_option("run:omit", [*omit, *coverage.get_option("report:omit")])
+        coverage.start()
 
     from frappe.parallel_test_runner import ParallelTestRunner
 
