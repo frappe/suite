@@ -13,7 +13,7 @@ from suite import drive
 from suite.content import log
 from suite.content.db import Unhex, insert_into
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, rows
+from suite.sheets.sync import copies, fast_copies, rows
 from suite.sheets.sync.contents import Contents, beginning
 from suite.sheets.sync.labels import EVERYTHING
 from suite.sheets.sync.lists import Tabs, replayed
@@ -102,6 +102,8 @@ def delete_rows(doc_id: str) -> None:
         table = Table(name)
         key = table.id if name == DOC_TABLE else table.doc_id
         frappe.qb.from_(table).delete().where(key == doc_id).run()
+
+    frappe.db.delete(fast_copies.DOCTYPE, {"doc_id": doc_id})
 
 
 def create_test_sheet(user: str, title: str = "New sync test") -> str:
