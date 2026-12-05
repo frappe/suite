@@ -29,6 +29,13 @@ def read_all() -> dict[str, dict]:
     }
 
 
+def is_mail_locked(user: str) -> bool:
+    """Whether the provider holds the user's Mail account locked: its setup is unfinished or a
+    temporary password is still owed. A user without a state went through neither."""
+    state = read(user)
+    return bool(state) and (state.get("status") != "Active" or bool(state.get("must_change_password")))
+
+
 def write(user: str, **values) -> None:
     frappe.db.get_value("User", user, "name", for_update=True)
     doc = (
