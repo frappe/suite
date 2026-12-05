@@ -27,7 +27,7 @@ import { findArea, useAppRegistry, useAreaWork } from '@/composition/appRegistry
 import { settingsGroups } from '@/composition/settings'
 import { PALETTE_SEARCH_KEY, type AreaDefinition } from '@/platform/contracts'
 import { defineAsyncWrapper, openLoadError } from '@/platform/load-failure'
-import { preloadPage } from '@/router'
+import { pendingArea, preloadPage } from '@/router'
 import { AREA_PROGRESS_KEY } from '@/shell/areaProgress'
 import { SETTINGS_GROUPS_KEY } from '@/shell/settings/settings'
 
@@ -46,7 +46,7 @@ const NotificationsTab = defineAsyncWrapper(
   () => import('@/composition/notifications/NotificationsTab.vue'),
 )
 const registry = useAppRegistry()
-const activeArea = computed(() => findArea(String(route.meta.area ?? '')))
+const activeArea = computed(() => findArea(pendingArea.value ?? String(route.meta.area ?? '')))
 const preloadArea = (area: AreaDefinition) => preloadPage(area.to)
 provide(SETTINGS_GROUPS_KEY, settingsGroups)
 provide(PALETTE_SEARCH_KEY, drivePaletteSearch)

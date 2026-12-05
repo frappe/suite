@@ -26,7 +26,12 @@
       class="h-full suite-area-shell"
     >
       <template v-if="railShown" #rail>
-        <Rail :areas="areas" :badges="badges" :preload-area="preloadArea">
+        <Rail
+          :areas="areas"
+          :active-area="activeArea?.id"
+          :badges="badges"
+          :preload-area="preloadArea"
+        >
           <template #bell><slot name="bell" /></template>
         </Rail>
       </template>
@@ -61,7 +66,10 @@
       />
       <template v-if="!pageOwnsPhoneChrome" #nav>
         <div ref="phoneNav">
-          <component :is="activeArea.phoneNav" v-if="activeArea?.phoneNav && !unavailable" />
+          <component
+            :is="activeArea.phoneNav"
+            v-if="activeArea?.phoneNav && activeArea.id === route.meta.area && !unavailable"
+          />
           <MobileNav
             v-else
             :areas="areas"

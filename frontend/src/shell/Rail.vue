@@ -25,6 +25,7 @@
             :label="area.label()"
             :icon="area.icon"
             :to="area.to"
+            :active="area.id === activeArea"
             :badge="badges[area.id]?.count ?? 0"
             :badge-quiet="badges[area.id]?.quiet"
             :badge-parts="badges[area.id]?.parts"
@@ -83,6 +84,7 @@ import { useRootStore } from '@/stores/root'
 
 const props = defineProps<{
   areas: readonly AreaDefinition[]
+  activeArea?: string
   badges: Readonly<Record<string, AreaBadge | undefined>>
   preloadArea?: (area: AreaDefinition) => void
 }>()
