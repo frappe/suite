@@ -195,7 +195,10 @@ describe('SheetToolbar (row 2)', () => {
     expect(sizes.find((o) => o.getAttribute('aria-current') === 'true')?.textContent?.trim()).toBe(
       '14',
     )
-    expect(document.activeElement).toBe(field)
+    const fieldAfterTooltipMount = root.querySelector<HTMLInputElement>(
+      'input[aria-label="Font size"]',
+    )
+    expect(document.activeElement).toBe(fieldAfterTooltipMount)
     sizes.find((o) => o.textContent?.trim() === '18')!.click()
     await settle()
     expect(handlers.onSetFontSize.mock.calls).toEqual([[18]])
