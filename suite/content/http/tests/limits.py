@@ -1,7 +1,8 @@
 """Ask each route of a table until it turns the user away, as a tab that keeps asking would."""
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import contextmanager
 from types import ModuleType
 
 import frappe
@@ -28,6 +29,17 @@ def ask(module: ModuleType, route: Route) -> int:
     params = {name: "0" for name in PLACEHOLDER.findall(route.path)}
     try:
         return getattr(module, route.handler)(**params).status_code
+    finally:
+        frappe.local.request = None
+
+
+@contextmanager
+def requested():
+    """Stand in an empty GET request, as a limit counts only calls made over HTTP."""
+    frappe.local.request = Request(EnvironBuilder(method="GET").get_environ())
+    frappe.local.form_dict = frappe._dict()
+    try:
+        yield
     finally:
         frappe.local.request = None
 
@@ -61,3 +73,15 @@ class LimitCase(IntegrationTestCase):
 
                 frappe.set_user(SECOND)
                 self.assertIn(ask(module, route), REFUSED_EARLY)
+
+    def assert_call_limited(self, call: Callable[[], object], limit: int) -> None:
+        """`call` answers a user `limit` times in a minute, then turns them away, and not another user."""
+        with requested():
+            frappe.set_user(FIRST)
+            for _request in range(limit):
+                call()
+            with self.assertRaises(frappe.RateLimitExceededError):
+                call()
+
+            frappe.set_user(SECOND)
+            call()
