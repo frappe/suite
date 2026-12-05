@@ -166,9 +166,32 @@ jobs:
         if: steps.changes.outputs.backend == '1'
         uses: pnpm/action-setup@v6
 
+      - name: Identify backend bundle inputs
+        id: bundle-inputs
+        if: steps.changes.outputs.backend == '1'
+        run: |
+          paths=(frontend frappe-ui 'vite*checker.config.ts' 'tsconfig*.json'
+            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches
+            'suite/*/content/converter-version.json' .github/scripts/build-backend-content.sh)
+          inputs=$(git ls-files -s -- "${paths[@]}" | sha256sum)
+          echo "key=backend-bundles-${{ runner.os }}-${{ runner.arch }}-$(node --version)-$(pnpm --version)-${inputs%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore backend content bundles
+        id: backend-bundles
+        if: steps.changes.outputs.backend == '1'
+        uses: actions/cache@v6
+        with:
+          key: ${{ steps.bundle-inputs.outputs.key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+
       - name: Build backend content bundles
         if: env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
+        env:
+          BUNDLES_CACHED: ${{ steps.backend-bundles.outputs.cache-hit }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh"
 
       - name: Start Pilot
@@ -210,6 +233,7 @@ jobs:
           STALWART_CLI_VERSION: v1.0.12
           STALWART_ADMIN_USER: admin
           STALWART_ADMIN_PASSWORD: admin
+          BUNDLES_CACHED: ${{ steps.backend-bundles.outputs.cache-hit }}
           CREATE_TEST_SITE: ${{ job.status == 'success' }}
           CHECK_COMPACTION: ${{ steps.changes.outputs.backend == '1' }}
         run: |
