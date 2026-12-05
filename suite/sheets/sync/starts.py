@@ -103,7 +103,7 @@ def delete_rows(doc_id: str) -> None:
         key = table.id if name == DOC_TABLE else table.doc_id
         frappe.qb.from_(table).delete().where(key == doc_id).run()
 
-    frappe.db.delete(fast_copies.DOCTYPE, {"doc_id": doc_id})
+    fast_copies.forget(doc_id)
 
 
 def create_test_sheet(user: str, title: str = "New sync test") -> str:
