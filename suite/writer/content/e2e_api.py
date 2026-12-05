@@ -23,7 +23,7 @@ from suite.content import (
     trimming,
 )
 from suite.content.checkpoints import replace_start
-from suite.content.log import create, set_mode
+from suite.content.log import create, enabled, set_mode
 from suite.content.tables import KINDS, table
 from suite.writer import content as writer_content
 
@@ -40,7 +40,13 @@ def find_log(node: str) -> dict:
 @whitelist_for_tests(methods=["POST"])
 def enable_collab(node: str) -> dict:
     """Turn Writer's collaboration on and make `node`'s Writer document collaborative."""
-    set_mode(writer_content.APP, "on")
+    if not enabled(writer_content.APP):
+        try:
+            set_mode(writer_content.APP, "on")
+        except frappe.TimestampMismatchError:
+            frappe.db.rollback()
+            if not enabled(writer_content.APP):
+                set_mode(writer_content.APP, "on")
     frappe.db.set_value("Writer Document", {"node": node}, "collab", 1)
     if content.find(writer_content.APP, node) is None:
         create(writer_content.APP, node)
