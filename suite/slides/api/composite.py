@@ -183,7 +183,7 @@ REQUEST_TEXT_LIMIT = 8192
 REFUSED = "Presentation is not public"
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 def composite_manifest(name: str) -> dict:
     """Answer the composite's reference list, with no reference content.
 
@@ -257,7 +257,7 @@ def _requested_references(references) -> list[str]:
             _refuse_shape()
         try:
             references = json.loads(references)
-        except (ValueError, RecursionError):
+        except ValueError, RecursionError:
             _refuse_shape()
     if not isinstance(references, list) or not references:
         _refuse_shape()

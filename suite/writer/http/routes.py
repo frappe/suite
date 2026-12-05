@@ -21,6 +21,9 @@ from suite.writer import content as writer_content
 from suite.writer.api.docs import OldBody, VersionConversion, convert_version, old_body
 from suite.writer.content import markdown as markdown_body
 
+READS_A_MINUTE = 300
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+
 
 class WriterRow(TypedDict):
     name: str
@@ -64,6 +67,7 @@ class ConvertVersion(TypedDict):
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def document(name: str) -> WriterRow:
     doc = frappe.get_doc("Writer Document", name)
     doc.check_permission("read")

@@ -66,6 +66,11 @@ def call_route(
             frappe.db.rollback()
 
 
+def forget_request_counts() -> None:
+    """Forget each user's request count on the collab routes, for a test that asks faster than a tab would."""
+    frappe.cache.delete_keys("rl:suite.content")
+
+
 def answer(response) -> dict:
     return json.loads(response.get_data())
 
@@ -254,6 +259,7 @@ class CollabCase(IntegrationTestCase):
         super().setUp()
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
+        forget_request_counts()
         self.saved_mode = log.mode(writer_content.APP)
         self.addCleanup(self.restore_mode)
         frappe.set_user(WRITER)
@@ -420,6 +426,7 @@ class CheckpointCase(IntegrationTestCase):
         super().setUp()
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
+        forget_request_counts()
         self.saved_mode = log.mode(writer_content.APP)
         log.set_mode(writer_content.APP, "on")
         frappe.db.commit()
@@ -499,6 +506,7 @@ class CheckpointCase(IntegrationTestCase):
             update = doc.get_update(seen)
             seen = doc.get_state()
             body = body_for(node, frame.header["lineage"], sid, client_id, seq, update)
+            forget_request_counts()
             pushed = call_route(routes.updates_post, node, body=body)
             self.assertEqual(pushed.status_code, 200)
             self.last_answer = answer(pushed)
