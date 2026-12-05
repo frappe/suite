@@ -28,14 +28,15 @@ Breaking changes are acceptable. Compatibility redirects are not required. Non�
 
 ### 2.1 Instance classification
 
-Use existing server-side `is_suite_cloud_configured()`:
+Use server-side `suite.mail.is_directory_configured()` for onboarding, access and Mail administration: the site has a mail directory, through Suite Cloud or through a Mailroom connection entered in Mail Settings. Use `is_suite_cloud_configured()` for combined accounting and Drive enforcement.
 
 | Category | Behavior |
 | --- | --- |
 | Suite Cloud configured | Provider-backed onboarding, Mail administration, combined accounting, and Drive enforcement described here. A self-hosted instance configured with Suite Cloud opts into the same rules. |
+| Mailroom entered in Mail Settings, no Suite Cloud | Provider-backed onboarding and Mail administration, with Mailroom as the only provider. Storage is as on a Non–Suite Cloud instance: local Drive quotas, no combined accounting and no allowance. Nothing suspends the site, and its own emails go through its Email Account. |
 | Non–Suite Cloud | Preserve local onboarding/login, mailbox-less users, existing Mail access where independently configured, and local Drive quotas. Hide unavailable provider-dependent controls. Do not claim combined enforcement or invent a provider allowance. |
 
-Configuration means URL/key/secret are present, not that credentials are valid or resources ready. Provider failure does not reclassify a configured instance as standalone. Development uses these same categories and real onboarding against a configured local/test provider. `developer_mode` does not bypass readiness, activation, or security requirements.
+Configuration means URL/key/secret are present, in the site config for Suite Cloud or in Mail Settings for Mailroom, not that credentials are valid or resources ready. Provider failure does not reclassify a configured instance as standalone. Development uses these same categories and real onboarding against a configured local/test provider. `developer_mode` does not bypass readiness, activation, or security requirements.
 
 ### 2.2 Admin boundary
 

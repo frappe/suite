@@ -37,6 +37,7 @@ from suite.mail.tenant_client import (
     is_credentials_refusal,
 )
 from suite.mail.utils import get_config, log_mail_error
+from suite.suite_core import utils as suite_core_utils
 from suite.suite_core.utils import (
     get_suite_cloud_config,
     has_suite_cloud_config,
@@ -105,6 +106,25 @@ class MailroomClient(TenantClient):
         self.connection = connection
         self.sign_in(connection["mailroom_url"], connection["mail_tenant"], connection["mail_tenant_secret"])
         return super().send(method, params)
+
+
+def is_configured(raise_exception: bool = False) -> bool:
+    """Whether the site has a mail directory: Suite Cloud's, or a connection entered in Mail Settings.
+
+    Domains, accounts, groups, lists and signup need only this. The plan, a suspension of the whole
+    site and Suite's own emails are Suite Cloud's alone.
+    """
+
+    # Looked up at call time, as tests switch Suite Cloud on there.
+    if suite_core_utils.is_suite_cloud_configured():
+        return True
+    settings = frappe.get_cached_doc(SETTINGS)
+    entered = settings.mail_tenant and settings.mail_connection_source == DIRECT
+    if entered and not has_suite_cloud_config():
+        return True
+    if raise_exception:
+        frappe.throw(_("This site has no mail directory. Connect Mailroom in Mail Settings, or Suite Cloud."))
+    return False
 
 
 @request_cache

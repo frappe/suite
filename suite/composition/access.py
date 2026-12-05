@@ -3,8 +3,8 @@
 import frappe
 from frappe import _
 
+from suite import mail
 from suite.suite_core.account_state import read, require_temporary_valid
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils.user import is_suite_admin
 
 
@@ -47,10 +47,8 @@ def _mail_admin_method(method: str) -> bool:
 
 
 def require_access(user: str, *, method: str = "", page: bool = False) -> None:
-    if user in ("Guest", "Administrator") or not is_suite_cloud_configured():
+    if user in ("Guest", "Administrator") or not mail.is_directory_configured():
         return
-    from suite import mail
-
     if mail.provider_health()["suspended"]:
         frappe.throw(
             _("This site is suspended by Suite Cloud. Contact your provider."), frappe.PermissionError
@@ -85,10 +83,8 @@ def authenticated_request() -> None:
 
 def on_login(login_manager) -> None:
     user = login_manager.user
-    if user not in ("Guest", "Administrator") and is_suite_cloud_configured():
+    if user not in ("Guest", "Administrator") and mail.is_directory_configured():
         require_temporary_valid(user)
-        from suite import mail
-
         if mail.provider_health()["suspended"]:
             frappe.throw(_("This site is suspended by Suite Cloud"), frappe.AuthenticationError)
 
@@ -96,7 +92,7 @@ def on_login(login_manager) -> None:
 def before_login(login_manager) -> None:
     """A business address resolves its current holder, never its deleted identity."""
     address = (frappe.form_dict.get("usr") or "").strip().lower()
-    if address and is_suite_cloud_configured():
+    if address and mail.is_directory_configured():
         holder = frappe.db.get_value("User Settings", {"username": address}, "user")
         if holder:
             frappe.form_dict.usr = holder

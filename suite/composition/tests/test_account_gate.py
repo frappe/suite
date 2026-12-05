@@ -25,7 +25,7 @@ USER = "failed-setup@example.test"
 class TestFailedSetupGate(UnitTestCase):
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.object(access, "is_suite_cloud_configured", return_value=True))
+        self.enterContext(patch("suite.mail.mailroom.is_configured", return_value=True))
         self.enterContext(patch.object(mail, "provider_health", return_value={"suspended": False}))
         self.enterContext(patch.object(access, "read", return_value={"status": "Setup failed"}))
         self.enterContext(patch.object(access, "is_suite_admin", return_value=False))
@@ -55,7 +55,7 @@ class TestSpamScanWithoutMailAccount(UnitTestCase):
 
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.object(access, "is_suite_cloud_configured", return_value=True))
+        self.enterContext(patch("suite.mail.mailroom.is_configured", return_value=True))
         self.health = self.enterContext(
             patch.object(mail, "provider_health", return_value={"suspended": False})
         )

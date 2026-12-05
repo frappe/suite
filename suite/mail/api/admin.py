@@ -18,7 +18,7 @@ from frappe.query_builder.functions import Count, IfNull, Max
 from frappe.utils import cint, flt, validate_email_address
 from pypika import Case, Order
 
-from suite.mail import suite_cloud
+from suite.mail import mailroom, suite_cloud
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import GB, get_account_metadata, get_active_domain_names
 from suite.mail.directory import get_domains as get_site_domains
@@ -29,7 +29,6 @@ from suite.mail.utils.dt import from_utc_z, to_utc_z
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.user import get_account_email
 from suite.mail.utils.validation import is_subaddressed_email
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_admin, is_system_manager, is_user_enabled
 
@@ -62,7 +61,7 @@ def check_admin_permission(action: str, target: Any = None) -> str:
             _("User {0} does not have permission to {1}.").format(frappe.bold(user), action),
             frappe.PermissionError,
         )
-    is_suite_cloud_configured(raise_exception=True)
+    mailroom.is_configured(raise_exception=True)
     if not action.startswith("view "):
         log_admin_action(action, target)
     return user

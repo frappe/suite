@@ -97,12 +97,12 @@ class TestMailAndCalendarNeedOnlyTheJmapServer(SiteConnectionTestCase):
         log_mail_error.assert_not_called()
 
 
-class TestAdminDashboardNeedsSuiteCloud(SiteConnectionTestCase):
-    def test_an_admin_is_refused_while_the_site_has_no_suite_cloud(self) -> None:
+class TestAdminDashboardNeedsAMailDirectory(SiteConnectionTestCase):
+    def test_an_admin_is_refused_while_the_site_has_no_mail_directory(self) -> None:
         self.connect(jmap=True, suite_cloud=False)
         frappe.set_user("Administrator")
-        self.assertRaisesRegex(frappe.ValidationError, "Suite Cloud is not configured", admin.get_members)
-        self.assertRaisesRegex(frappe.ValidationError, "Suite Cloud is not configured", admin.get_overview)
+        self.assertRaisesRegex(frappe.ValidationError, "no mail directory", admin.get_members)
+        self.assertRaisesRegex(frappe.ValidationError, "no mail directory", admin.get_overview)
 
     def test_someone_who_is_no_admin_learns_nothing_about_the_connection(self) -> None:
         self.connect(jmap=True, suite_cloud=False)
@@ -133,12 +133,12 @@ class TestAdminDashboardNeedsSuiteCloud(SiteConnectionTestCase):
             self.assertNotIn("heidi@acme.test", fake.accounts)
             self.assertEqual([c for c in fake.calls if c[0] == "mail.accounts.create_account"], [])
 
-    def test_nobody_is_invited_on_a_site_without_suite_cloud(self) -> None:
+    def test_nobody_is_invited_on_a_site_without_a_mail_directory(self) -> None:
         self.connect(jmap=True, suite_cloud=False)
         request = frappe.new_doc("Mail Account Request")
         request.account = "ivan@acme.test"
         request.backup_email = "ivan@backup.test"
-        self.assertRaisesRegex(frappe.ValidationError, "Suite Cloud is not configured", request.insert)
+        self.assertRaisesRegex(frappe.ValidationError, "no mail directory", request.insert)
 
     def test_the_interface_is_told_whether_to_offer_the_dashboard(self) -> None:
         frappe.set_user("Administrator")

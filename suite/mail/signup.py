@@ -8,8 +8,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from suite.mail import mailroom
 from suite.mail.directory import get_active_domain_names
-from suite.suite_core.utils import is_suite_cloud_configured
 
 
 def get_signup_domains() -> list[str]:
@@ -18,7 +18,7 @@ def get_signup_domains() -> list[str]:
 
 
 def validate_settings(settings: Document, method: str | None = None) -> None:
-    """Runs as Suite Settings is saved: signup needs Suite Cloud and domains that are the site's own."""
+    """Runs as Suite Settings is saved: signup needs a mail directory and domains that are the site's own."""
 
     if frappe.flags.in_migrate:
         return
@@ -28,7 +28,7 @@ def validate_settings(settings: Document, method: str | None = None) -> None:
     if not (settings.has_value_changed("allow_signup") or settings.has_value_changed("signup_domains")):
         return
 
-    is_suite_cloud_configured(raise_exception=True)
+    mailroom.is_configured(raise_exception=True)
     domains = [domain.strip().lower() for domain in (settings.signup_domains or "").split("\n")]
     domains = [domain for domain in domains if domain]
     if not domains:

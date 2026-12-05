@@ -15,7 +15,7 @@ class TestSignupSettings(IntegrationTestCase):
 
     def setUp(self) -> None:
         self.enterContext(patch("suite.mail.signup.get_active_domain_names", return_value=["example.test"]))
-        self.enterContext(patch("suite.mail.signup.is_suite_cloud_configured", return_value=True))
+        self.enterContext(patch("suite.mail.mailroom.is_configured", return_value=True))
 
     def test_visitors_are_offered_the_domains_saved_in_suite_settings(self) -> None:
         with self.change_settings("Suite Settings", allow_signup=1, signup_domains=" Example.test \n"):

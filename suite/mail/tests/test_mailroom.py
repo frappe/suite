@@ -9,6 +9,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import mail
 from suite.mail import mailroom, suite_cloud
+from suite.mail.api.account import get_user_info
 from suite.mail.mailroom import MailroomCredentialsError, MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudUnavailableError
 from suite.suite_core.utils import SUITE_CLOUD_CONFIG_KEYS
@@ -215,6 +216,22 @@ class TestWithoutSuiteCloud(MailroomTestCase):
             mailroom.get_client().call("tenant.ping")
         self.assertEqual(self.network.requests, ["mailroom.api.tenant.ping"])
         self.assertFalse(frappe.cache.get_value(mailroom.RETRY_KEY))
+
+    def test_an_entered_connection_opens_mail_administration_with_no_suite_cloud_to_ask(self) -> None:
+        self.assertFalse(mail.is_directory_configured())
+        self.assertFalse(get_user_info()["is_suite_cloud_configured"])
+
+        self.enter(**ENTERED)
+        self.start_request()
+        self.assertTrue(mail.is_directory_configured())
+        self.assertTrue(get_user_info()["is_suite_cloud_configured"])
+        health = mail.provider_health(refresh=True)
+        self.assertEqual((health["cloud"], health["suspended"], health["stale"]), (True, False, False))
+        self.assertEqual(self.network.requests, [])
+
+        frappe.local.conf.update({"suite_cloud_url": CLOUD})
+        self.start_request()
+        self.assertFalse(mail.is_directory_configured())
 
     def test_suite_cloud_configured_later_replaces_the_entered_connection(self) -> None:
         self.enter(mailroom_url=MAILROOM, mail_tenant="mt-other", mail_tenant_secret="other-mail-secret")

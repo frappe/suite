@@ -144,10 +144,8 @@ class TestAdminLifecycle(IntegrationTestCase):
         ):
             self.enterContext(patch(target, return_value=self.provider))
         for target in (
-            "suite.mail.api.admin.is_suite_cloud_configured",
-            "suite.mail.doctype.mail_account_request.mail_account_request.is_suite_cloud_configured",
+            "suite.mail.mailroom.is_configured",
             "suite.suite_core.utils.is_suite_cloud_configured",
-            "suite.composition.access.is_suite_cloud_configured",
         ):
             self.enterContext(patch(target, return_value=True))
         self.enterContext(
@@ -159,7 +157,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.enterContext(patch.object(UserSettings, "validate_jmap_settings"))
         self.enterContext(patch.object(UserSettings, "on_update"))
         self.enterContext(patch("suite.mail.provider_health", return_value={"suspended": False}))
-        self.enterContext(patch("suite.mail.events.is_suite_cloud_configured", return_value=True))
         self.username = f"employee-{frappe.generate_hash(length=8)}"
         self.address = f"{self.username}@company.frappe.cloud"
 
@@ -999,6 +996,24 @@ class TestAdminLifecycle(IntegrationTestCase):
             options = mail.administer_account("onboarding_options")
         self.assertEqual(options["supplied_domain"], "acme.frappe.space")
         self.assertEqual(options["domains"], ["acme.frappe.space", "acme.com"])
+
+    def test_a_site_with_mailroom_alone_finishes_setup_with_no_plan_to_confirm(self):
+        frappe.db.set_single_value("Suite Settings", "is_onboarded", 0)
+        admin = f"first-admin-{frappe.generate_hash(length=8)}@contact.example.test"
+        ensure_user(admin)
+        frappe.get_doc("User", admin).add_roles("Suite Admin")
+        payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
+        self.provider.fail = "tenant.ping"  # all that Suite Cloud would be asked
+
+        with (
+            patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=False),
+            self.set_user(admin),
+            patch("frappe.is_setup_complete", return_value=True),
+        ):
+            self.assertTrue(mail.administer_account("onboard", **payload)["success"])
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+
+        self.assertTrue(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
 
     def test_first_admin_can_finish_site_setup_after_retrying_mail_provisioning(self):
         frappe.db.set_single_value("Suite Settings", "is_onboarded", 0)
