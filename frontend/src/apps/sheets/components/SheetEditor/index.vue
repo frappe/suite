@@ -775,6 +775,7 @@ import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
@@ -2660,6 +2661,13 @@ function _afterWorkbookLoaded() {
 
 async function _openVersion() {
   try {
+    if (isOnNewSync(props.version)) {
+      const { showVersion } = await import('../../sync/editor/versions')
+      const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
+      isDayFirst.value = shown.isDayFirst
+      _afterWorkbookLoaded()
+      return
+    }
     const stored = await readStoredVersion(props.version)
     if (!stored) throw new Error('unreadable version')
     if ('body' in stored) await loadBody(stored.body, { inDrive: true })

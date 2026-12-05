@@ -42,6 +42,7 @@ import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
+export type PreparedRestore = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {
@@ -55,6 +56,7 @@ export interface EditorSyncOptions {
   getSelection: () => Selection | null
   post: (message: ToWorker) => void
   presence: SheetPresence
+  prepareRestore: (version: number) => Promise<PreparedRestore>
   shown: Shown
   status: SessionStatus
   close: () => void
@@ -64,6 +66,16 @@ export interface EditorSyncOptions {
 const CLOSED: ReadonlySet<string> = new Set(['lost-edit', 'lost-read', 'too-many-cells'])
 
 const SAVING_MS = 5000
+
+type Refused = Extract<PreparedRestore, { refused: unknown }>['refused']
+
+function refusedText(refused: Refused): string {
+  if (refused === 'offline')
+    return __("You're offline, so the version was not restored. Try again when you're back online.")
+  if (refused === 'preparing')
+    return __('This version is still being prepared. Try again in a minute.')
+  return __('The version was not restored')
+}
 
 function isMemo(value: unknown): value is Memo {
   return isRecord(value) && typeof value.sheet === 'string' && Array.isArray(value.range)
@@ -97,6 +109,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private lists = new Lists([])
   private readonly edits: StoreEdits
   private readonly waiting = new Map<number, (reply: Reply) => void>()
+  private readonly contents: ((bytes: Uint8Array) => void)[] = []
   private events: SyncEvents | null = null
   private session: SessionStatus
   private selected: Memo | null = null
@@ -162,6 +175,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     else if (message.kind === 'shown') this.show(message.shown)
     else if (message.kind === 'recalculated') void this.options.client.refresh()
     else if (message.kind === 'kept') this.offer(message.edits)
+    else if (message.kind === 'contents') this.contents.shift()?.(message.bytes)
     else if (message.kind === 'notice') toast.info(noticeText(message.notice))
     else if (message.kind === 'status') {
       const { canUndo, canRedo } = this.session
@@ -207,16 +221,16 @@ export class EditorSync implements SheetSync, ServerEdits {
     return new Promise((resolve) => this.waiting.set(n, resolve))
   }
 
-  private async act(message: (n: number) => ToWorker): Promise<EditResult> {
+  private async act(message: (n: number) => ToWorker, isTold = true): Promise<EditResult> {
     const reply = await this.ask(message)
     const result: EditResult = reply.kind === 'done' ? reply.result : { state: 'nothing' }
-    if (result.state === 'refused') toast.info(noticeText(result.notice))
+    if (isTold && result.state === 'refused') toast.info(noticeText(result.notice))
     return result
   }
 
-  private send(edits: PageEdit[]): Promise<EditResult> {
+  private send(edits: PageEdit[], isTold = true): Promise<EditResult> {
     this.isActing = true
-    return this.act((n) => ({ kind: 'edit', n, edits }))
+    return this.act((n) => ({ kind: 'edit', n, edits }), isTold)
   }
 
   private changedStores(): PageEdit[] {
@@ -374,12 +388,26 @@ export class EditorSync implements SheetSync, ServerEdits {
     return null
   }
 
-  docState(): null {
-    return null
+  docState(): Promise<Uint8Array> {
+    return new Promise((resolve) => {
+      this.contents.push(resolve)
+      this.options.post({ kind: 'contents' })
+    })
   }
 
-  restore(): Promise<RestoreNotice> {
-    return Promise.resolve({ isRestored: false, message: __('The version was not restored') })
+  async restore(version: number): Promise<RestoreNotice> {
+    const isOffline = () => this.session.trouble === 'offline'
+    const notRestored = (refused: Refused) => ({ isRestored: false, message: refusedText(refused) })
+    if (isOffline()) return notRestored('offline')
+    const prepared = await this.options.prepareRestore(version)
+    if (isOffline()) return notRestored('offline')
+    if ('refused' in prepared) return notRestored(prepared.refused)
+    await this.commit()
+    const loaded = this.send([{ op: 'load', rev: prepared.rev }], false)
+    await this.commit()
+    const result = await loaded
+    if (result.state === 'refused') return { isRestored: false, message: noticeText(result.notice) }
+    return { isRestored: true, message: __('Version restored') }
   }
 
   async flush(): Promise<void> {

@@ -231,7 +231,7 @@ export function useCollabRoom({
     return same ? null : now
   }
 
-  async function restore(seq: number, bytes: Uint8Array): Promise<RestoreNotice> {
+  async function restore(seq: number, bytes: () => Promise<Uint8Array>): Promise<RestoreNotice> {
     const s = sync.value
     if (!s) return { isRestored: false, message: __('The version was not restored') }
     await commit()
@@ -246,8 +246,8 @@ export function useCollabRoom({
     return sync.value?.typedInputs(name) ?? null
   }
 
-  function docState(): Uint8Array | null {
-    return sync.value?.docState() ?? null
+  async function docState(): Promise<Uint8Array | null> {
+    return (await sync.value?.docState()) ?? null
   }
 
   async function flush() {
