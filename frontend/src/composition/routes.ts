@@ -1,6 +1,7 @@
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
 
+import { loadBookingManagePage, loadBookingPage } from '@/apps/calendar'
 import { RECOVERY_COPIES_TITLE } from '@/apps/drive'
 import { areaDefinitions } from '@/composition/appRegistry'
 import type { PhoneChromeOwner, ShellFrame } from '@/platform/contracts'
@@ -137,6 +138,24 @@ export const routes: RouteRecordRaw[] = [
       title: 'Join Frappe Suite',
       onboarding: true,
     },
+  },
+  {
+    path: '/book/:slug',
+    name: 'calendar-booking-page',
+    component: loadBookingPage,
+    props: true,
+    meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Book a time' },
+  },
+  {
+    path: '/book/:slug/:token',
+    name: 'calendar-booking-manage',
+    component: loadBookingManagePage,
+    props: (route) => ({
+      slug: route.params.slug,
+      token: route.params.token,
+      action: typeof route.query.do === 'string' ? route.query.do : undefined,
+    }),
+    meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Your booking' },
   },
   {
     path: '/suite/welcome',

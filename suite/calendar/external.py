@@ -213,6 +213,7 @@ def event_row(calendar: frappe._dict, row: frappe._dict, day: date, stamp: str) 
         "creation": stamp,
         "modified": stamp,
         "sequence": 0,
+        "keywords": [],
     }
 
 

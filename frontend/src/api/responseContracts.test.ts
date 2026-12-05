@@ -53,6 +53,7 @@ const event = {
   modified: '',
   sequence: 0,
   links: [],
+  keywords: [],
   participants: [participant],
 }
 

@@ -27,6 +27,7 @@ const props = withDefaults(
     placeholder?: string
     displayParticipants?: any[]
     excludedEmails?: string[]
+    busyEmails?: string[]
     variant?: 'dropdown' | 'inline'
   }>(),
   {
@@ -215,6 +216,7 @@ const removeParticipant = (email: string) => {
       <EventParticipantList
         v-else
         :participants="visibleParticipants"
+        :busy-emails="busyEmails"
         @remove-participant="removeParticipant"
       />
     </div>

@@ -53,6 +53,7 @@ class AbsoluteAlert(BaseModel):
 
 Alert = Annotated[OffsetAlert | AbsoluteAlert, Field(discriminator="type")]
 KNOWN_TRIGGERS = ("OffsetTrigger", "AbsoluteTrigger")
+TIME_OFF = "time-off"
 
 
 class EventFields(BaseModel):
@@ -78,6 +79,7 @@ class EventFields(BaseModel):
     participants: list[dict] | None = None
     alerts: list[Alert] | None = None
     use_default_alerts: bool = False
+    keywords: list[str] | None = None
 
     def for_service(self) -> dict:
         """The fields as jmap_events.create_events/update_events read them."""

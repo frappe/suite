@@ -90,6 +90,12 @@ class TestBookingSlots(IntegrationTestCase):
         reader = patch("suite.calendar.booking.busy.read_host_events", side_effect=self.held)
         reader.start()
         self.addCleanup(reader.stop)
+        calendars = patch(
+            "suite.calendar.doctype.booking_page.booking_page._own_calendars",
+            return_value=[{"name": CALENDAR, "default": 1, "may_write_all": 1}],
+        )
+        calendars.start()
+        self.addCleanup(calendars.stop)
 
     def held(self, host, start, end) -> HostEvents:
         return HostEvents(

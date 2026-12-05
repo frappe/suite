@@ -4,16 +4,17 @@
     :tabs
     :action="
       onCalendar && !route.query.event
-        ? { label: __('New event'), icon: 'lucide-calendar-plus', onClick: openCreate }
+        ? { label: __('Create'), icon: 'lucide-calendar-plus', onClick: () => (createOpen = true) }
         : undefined
     "
     :hidden="editing"
     :transition-name="showSettings ? undefined : 'calendar-tab-bar'"
   />
+  <AdaptiveDropdown v-model:open="createOpen" :options="createOptions" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { usePhoneEventFormOpen } from '@/apps/calendar/composables/phoneEventForm'
@@ -21,6 +22,7 @@ import { userStore } from '@/apps/calendar/stores/user'
 import { lastCalendarView } from '@/apps/calendar/utils/lastView'
 import { routeForView, viewForRoute, viewIcon, viewLabel } from '@/apps/calendar/utils/mobileView'
 import { openAreaSidebar } from '@/platform/area-sidebar'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { whenIdle } from '@/platform/idle'
 import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
@@ -59,7 +61,12 @@ onMounted(() =>
   whenIdle(() => void import('@/apps/calendar/pages/ProfileView.vue').catch(() => undefined), 3000),
 )
 
-const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
+const createOpen = ref(false)
+const openCreate = (kind: string) => router.replace({ query: { ...route.query, new: kind } })
+const createOptions = [
+  { label: __('Event'), icon: 'lucide-calendar', onClick: () => openCreate('1') },
+  { label: __('Time off'), icon: 'lucide-calendar-off', onClick: () => openCreate('time-off') },
+]
 
 const tabs = computed(() => [
   {

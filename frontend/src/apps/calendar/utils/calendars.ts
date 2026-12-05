@@ -18,6 +18,11 @@ export const calendarsByOwner = <T extends Pick<CalendarRow, 'account'>>(
   shared: calendars.filter((calendar) => calendar.account !== account),
 })
 
+export const calendarLabel = (calendar: { _name?: string }) => {
+  const match = /^(.*?)\s*\(([^()]*@[^()]*)\)$/.exec(calendar._name || '')
+  return match ? { label: match[1], email: match[2] } : { label: calendar._name ?? '', email: '' }
+}
+
 export const EXTERNAL_ACCOUNT = 'external'
 
 export type SharedVisibility = Record<string, 0 | 1>
