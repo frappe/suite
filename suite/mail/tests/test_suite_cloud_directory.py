@@ -29,6 +29,13 @@ def run_queued_job_now(method, **kwargs):
     return _enqueue(method, **{**kwargs, "now": True, "enqueue_after_commit": False})
 
 
+SUITE_CLOUD = {
+    "suite_cloud_url": "https://cloud.example.test",
+    "suite_cloud_tenant": "key",
+    "suite_cloud_secret": "secret",
+}
+
+
 class SuiteCloudTestCase(IntegrationTestCase):
     """The settings point at a Suite Cloud, and every call lands on an in-memory fake."""
 
@@ -41,14 +48,7 @@ class SuiteCloudTestCase(IntegrationTestCase):
         self._settings.enter_context(
             self.change_settings("Mail Settings", server_url="https://mail.c1.example.test")
         )
-        self._settings.enter_context(
-            self.change_settings(
-                "Suite Settings",
-                suite_cloud_url="https://cloud.example.test",
-                suite_cloud_tenant="key",
-                suite_cloud_secret="secret",
-            )
-        )
+        self._settings.enter_context(patch.dict(frappe.local.conf, SUITE_CLOUD))
         frappe.local.request_cache.clear()
         self.fake.calls.clear()
         self.fake.domains__create_domain(DOMAIN, description="Acme")
@@ -70,23 +70,10 @@ class TestClient(IntegrationTestCase):
         self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
 
     def test_configuration_needs_all_three_values(self) -> None:
-        with self.change_settings(
-            "Suite Settings",
-            suite_cloud_url="https://cloud.test",
-            suite_cloud_tenant="k",
-            suite_cloud_secret="",
-        ):
-            frappe.local.request_cache.clear()
+        with patch.dict(frappe.local.conf, {**SUITE_CLOUD, "suite_cloud_secret": None}):
             self.assertFalse(is_suite_cloud_configured())
-        with self.change_settings(
-            "Suite Settings",
-            suite_cloud_url="https://cloud.test",
-            suite_cloud_tenant="k",
-            suite_cloud_secret="s",
-        ):
-            frappe.local.request_cache.clear()
+        with patch.dict(frappe.local.conf, SUITE_CLOUD):
             self.assertTrue(is_suite_cloud_configured())
-        frappe.local.request_cache.clear()
 
 
 class TestSuiteSettings(SuiteCloudTestCase):
@@ -107,14 +94,12 @@ class TestSuiteSettings(SuiteCloudTestCase):
         self.assertEqual([c for c in self.fake.calls[calls:] if c[0] == "tenant.update_tenant_profile"], [])
 
     def test_validate_credentials_needs_configuration(self) -> None:
-        with self.change_settings("Suite Settings", suite_cloud_secret=""):
-            frappe.local.request_cache.clear()
+        with patch.dict(frappe.local.conf, {"suite_cloud_secret": None}):
             self.assertRaisesRegex(
                 frappe.ValidationError,
                 "not configured",
                 frappe.get_doc("Suite Settings").validate_suite_cloud_credentials,
             )
-        frappe.local.request_cache.clear()
 
 
 class TestDomains(SuiteCloudTestCase):

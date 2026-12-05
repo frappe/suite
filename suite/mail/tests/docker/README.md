@@ -20,7 +20,7 @@ DNS Record.
 1. On the Mailroom site, register a cluster and bootstrap a node as Mailroom's README describes.
 2. On the Suite Cloud site, connect to Mailroom as its `docs/mailroom.md` describes. Then create a
    Suite Tenant for the Suite site in the desk, and its Mail Tenant.
-3. Point the Suite site's Suite Settings, or its site config, at Suite Cloud.
+3. Point the Suite site's site config at Suite Cloud.
 
 Test domains are made-up `*.example.test` names. They can neither publish the TXT record Mailroom
 asks for as proof of control nor verify DNS records. Turn on **Skip Domain Verification** in
@@ -29,15 +29,15 @@ Mailroom Settings (on a development site only). Then run these commands:
 ```sh
 bench --site <site> set-config allow_tests true
 bench --site <site> set-config mute_emails 1  # unless the site has an outgoing Email Account
-bench --site <site> set-config mail "{'server_url': 'https://mail.c1.frappemail.com', 'verify_ssl': 1}" --parse
+bench --site <site> set-config mail "{'server_url': 'https://mail.bom.frappemail.com', 'verify_ssl': 1}" --parse
 bench --site <site> set-config suite_cloud_url 'http://<suite cloud site>:8000'
 bench --site <site> set-config suite_cloud_tenant '<tenant id>'
 bench --site <site> set-config suite_cloud_secret '<secret>'
 bench --site <site> clear-cache
 ```
 
-Mail Settings and Suite Settings take priority over `site_config.json`, so leave their Mail Server
-and Suite Cloud fields empty on a test site. Test data uses unique per-run names, so repeated runs against the same cluster are fine;
+Mail Settings takes priority over `site_config.json`, so leave its JMAP URL empty on a test
+site. Test data uses unique per-run names, so repeated runs against the same cluster are fine;
 cleanup is best-effort.
 
 ## A standalone Stalwart container

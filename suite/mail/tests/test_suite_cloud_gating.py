@@ -21,7 +21,7 @@ SUITE_CLOUD = {
     "suite_cloud_tenant": "key",
     "suite_cloud_secret": "secret",
 }
-NO_SUITE_CLOUD = {"suite_cloud_url": "", "suite_cloud_tenant": "", "suite_cloud_secret": ""}
+NO_SUITE_CLOUD = dict.fromkeys(SUITE_CLOUD)
 
 
 class SiteConnectionTestCase(IntegrationTestCase):
@@ -30,10 +30,8 @@ class SiteConnectionTestCase(IntegrationTestCase):
     def connect(self, jmap: bool, suite_cloud: bool) -> None:
         self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         self.enterContext(self.change_settings("Mail Settings", server_url=JMAP_URL if jmap else ""))
-        self.enterContext(
-            self.change_settings("Suite Settings", **(SUITE_CLOUD if suite_cloud else NO_SUITE_CLOUD))
-        )
-        self.enterContext(patch.dict(frappe.local.conf, {"mail": {}, **{key: None for key in SUITE_CLOUD}}))
+        config = SUITE_CLOUD if suite_cloud else NO_SUITE_CLOUD
+        self.enterContext(patch.dict(frappe.local.conf, {"mail": {}, **config}))
         frappe.local.request_cache.clear()
         self.addCleanup(frappe.local.request_cache.clear)
         forget_logged_in_users()

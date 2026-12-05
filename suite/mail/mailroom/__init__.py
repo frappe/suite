@@ -4,12 +4,16 @@ The site never talks to Stalwart's management API itself: every directory change
 accounts, groups, mailing lists) goes through Mailroom, which checks ownership and pushes to the
 cluster.
 
-Suite Cloud gives the site its connection: Mailroom's URL, the site's tenant id and secret there, and
-the mail server's URL. The site asks when its Suite Cloud credentials are saved or validated, when it
-has no connection, and when Mailroom refuses the secret. The last two use the answer at once and
-save it in a job, since a request can be a read or can roll back. A connection belongs to the Suite
-Cloud tenant that it came from. Credentials can also change in the site config, so one that came
-from another tenant is never used.
+Mail Settings holds the connection: Mailroom's URL and the site's tenant id and secret there. On a
+site with Suite Cloud in its site config, Suite Cloud gives it, with the mail server's URL, and
+nobody edits it. The site asks when the credentials are validated, when it has no connection, and
+when Mailroom refuses the secret. The last two use the answer at once and save it in a job, since
+a request can be a read or can roll back. A connection belongs to the Suite Cloud tenant that it
+came from. The site config can change, so one that came from another tenant is never used.
+
+On a site with no Suite Cloud value at all, an admin enters the connection, and Mailroom gives the
+mail server's URL. Suite Cloud replaces an entered connection as soon as the site has it, and one
+that Suite Cloud gave is never kept without it.
 """
 
 from typing import Any, TypedDict
@@ -23,7 +27,7 @@ from frappe.utils.caching import request_cache
 from frappe.utils.password import remove_encrypted_password, set_encrypted_password
 
 from suite.mail import suite_cloud
-from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudCredentialsError, SuiteCloudUnavailableError
+from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudUnavailableError
 from suite.mail.tenant_client import (
     MailNotConfiguredError,
     ServiceAddressError,
@@ -34,17 +38,18 @@ from suite.mail.tenant_client import (
 )
 from suite.mail.utils import get_config, log_mail_error
 from suite.suite_core.utils import (
-    SUITE_CLOUD_CONFIG_KEYS,
     get_suite_cloud_config,
+    has_suite_cloud_config,
     is_suite_cloud_configured,
     muted_messages,
     read_stored_secret,
     uses_suite_cloud_fake,
 )
 
-SETTINGS = "Suite Settings"
+SETTINGS = "Mail Settings"
 SECRET = "mail_tenant_secret"
 CONNECTION_FIELDS = ("mailroom_url", "mail_tenant", SECRET, "mail_connection_source")
+DIRECT = "Mail Settings"
 RETRY_KEY = "suite:mailroom_connection_attempt"
 RETRY_SECONDS = 60
 
@@ -73,6 +78,7 @@ class MailroomClient(TenantClient):
     """A suspension here stops only the site's mail administration, never the site."""
 
     service = "Mailroom"
+    set_in = "Mail Settings"
     api_prefix = "/api/v2/method/mailroom.api."
     unavailable = MailroomUnavailableError
     bad_credentials = MailroomCredentialsError
@@ -109,8 +115,10 @@ def get_client() -> MailroomClient:
         from suite.mail import dev_suite_cloud
 
         return dev_suite_cloud.DevSuiteCloud("mailroom")  # type: ignore[return-value]
-    is_suite_cloud_configured(raise_exception=True)
-    return MailroomClient(_get_stored() or _get_missing())
+    connection = _get_stored()
+    if not (connection and connection["mail_connection_source"] == DIRECT):
+        is_suite_cloud_configured(raise_exception=True)
+    return MailroomClient(connection or _get_missing())
 
 
 def fetch(cloud: SuiteCloudClient) -> Connection | None:
@@ -162,59 +170,94 @@ def refresh_job() -> None:
 
 
 def prepare_settings(settings: Document) -> None:
-    """Runs before Suite Settings is saved.
+    """Runs before Mail Settings is saved.
 
-    New Suite Cloud credentials are checked, and refused ones are not saved. They replace the
-    connection, or clear it when Suite Cloud cannot give one now: the old one is another tenant's.
-    Otherwise the saved connection stays, whatever a form that was opened earlier holds.
+    Suite Cloud's connection stays as saved, whatever the form holds. Only a site with no Suite
+    Cloud value takes the connection the form holds. Either way the mail server's URL is the
+    connection's to give: with one, the form cannot change it.
     """
 
-    if not _has_new_credentials(settings):
-        saved = frappe.db.get_value(SETTINGS, None, CONNECTION_FIELDS, as_dict=True) or {}
+    fields = (*CONNECTION_FIELDS, "server_url")
+    saved = frappe.db.get_value(SETTINGS, None, fields, as_dict=True) or {}
+    jmap_url = None
+    if has_suite_cloud_config():
         settings.update({field: saved.get(field) for field in CONNECTION_FIELDS})
-        return
-
-    settings.update(dict.fromkeys(CONNECTION_FIELDS))
-    credentials = _get_credentials(settings)
-    if not all(credentials) or uses_suite_cloud_fake() or _is_installing():
-        return
-    connection = _get_checked(suite_cloud.build_client(*credentials))
-    if connection:
-        settings.update({field: connection[field] for field in CONNECTION_FIELDS})
-        settings.flags.jmap_url = connection["jmap_url"]
+    else:
+        jmap_url = _prepare_direct(settings, saved)
+    if jmap_url:
+        settings.server_url = jmap_url
+    elif settings.mail_tenant and _is_saved_connection(settings, saved):
+        settings.server_url = saved.get("server_url")
 
 
-def finish_settings(settings: Document) -> None:
-    """Runs after Suite Settings is saved."""
+def _is_saved_connection(settings: Document, saved: dict) -> bool:
+    """A form sends the saved secret as asterisks, so any other value is a new one."""
 
-    frappe.cache.delete_value(RETRY_KEY)
-    _save_jmap_url(settings.flags.pop("jmap_url", None), replace=True)
+    fields = ("mailroom_url", "mail_tenant", "mail_connection_source")
+    kept_secret = settings.is_dummy_password(settings.get(SECRET) or "")
+    return kept_secret and all(settings.get(field) == saved.get(field) for field in fields)
 
 
-def _get_checked(cloud: SuiteCloudClient) -> Connection | None:
-    """``None`` as well when Suite Cloud cannot answer, with a warning: it must not block the save
-    that points the site at another Suite Cloud."""
+def _prepare_direct(settings: Document, saved: dict) -> str | None:
+    """Takes the connection an admin entered, once Mailroom accepts it, and returns the mail
+    server's URL that Mailroom gives for a new one. A saved connection that Suite Cloud gave goes
+    unless its secret was entered again: an unchanged form still holds it, and it is that tenant's."""
 
+    from_suite_cloud = saved.get("mail_tenant") and saved.get("mail_connection_source") != DIRECT
+    if from_suite_cloud and settings.is_dummy_password(settings.get(SECRET) or ""):
+        settings.update(dict.fromkeys(CONNECTION_FIELDS))
+        return None
+
+    settings.mailroom_url = (settings.mailroom_url or "").strip().rstrip("/")
+    settings.mail_tenant = (settings.mail_tenant or "").strip()
+    values = [settings.mailroom_url, settings.mail_tenant, settings.get(SECRET)]
+    if any(values) and not all(values):
+        frappe.throw(_("Set the Mailroom URL, Mail Tenant and Mail Tenant Secret together."))
+    settings.mail_connection_source = DIRECT if all(values) else None
+
+    if all(values) and not _is_saved_connection(settings, saved) and not _is_installing():
+        return _get_checked(settings)
+    return None
+
+
+def _get_checked(settings: Document) -> str | None:
+    """The mail server's URL as Mailroom gives it for an entered connection. Refused credentials
+    are not saved. ``None`` when Mailroom cannot answer, with a warning: an outage must not block
+    the save."""
+
+    secret = settings.get(SECRET)
+    if settings.is_dummy_password(secret):
+        secret = read_stored_secret(settings, SECRET)
+    connection: Connection = {
+        "mailroom_url": settings.mailroom_url,
+        "mail_tenant": settings.mail_tenant,
+        "mail_tenant_secret": secret or "",
+        "mail_connection_source": DIRECT,
+        "jmap_url": None,
+    }
     try:
         with muted_messages():
-            return fetch(cloud)
-    except SuiteCloudCredentialsError:
+            answer = MailroomClient(connection).call("tenant.ping")
+    except MailroomCredentialsError:
         frappe.throw(
-            _("Suite Cloud rejected these credentials, so they were not saved."), SuiteCloudCredentialsError
+            _("Mailroom rejected these credentials, so they were not saved."), MailroomCredentialsError
         )
     except Exception:
-        log_mail_error("The mail connection could not be read", frappe.get_traceback())
+        log_mail_error("The Mailroom connection could not be checked", frappe.get_traceback())
         frappe.msgprint(
-            _("Suite Cloud could not confirm the mail settings now. The site asks again when it needs them."),
+            _("Mailroom could not confirm this connection now. Check the JMAP URL once it can."),
             indicator="orange",
             alert=True,
         )
-    return None
+        return None
+    return (answer or {}).get("jmap_url") or None
 
 
 def _get_stored() -> Connection | None:
     settings = frappe.get_cached_doc(SETTINGS)
-    source = _get_source(*get_suite_cloud_config(("suite_cloud_url", "suite_cloud_tenant")))
+    source = DIRECT
+    if has_suite_cloud_config():
+        source = _get_source(*get_suite_cloud_config(("suite_cloud_url", "suite_cloud_tenant")))
     if not settings.mail_tenant or settings.mail_connection_source != source:
         return None
     secret = read_stored_secret(settings, SECRET)
@@ -241,8 +284,11 @@ def _get_missing() -> Connection:
 
 
 def _get_renewed(refused: Connection) -> Connection | None:
-    """``None`` when Suite Cloud still gives the refused one: then the secret is not the problem."""
+    """``None`` when Suite Cloud still gives the refused one: then the secret is not the problem.
+    ``None`` as well for a connection an admin entered: there is nobody to ask."""
 
+    if refused["mail_connection_source"] == DIRECT:
+        return None
     connection = _ask()
     if connection is None:
         return None
@@ -316,28 +362,3 @@ def _get_source(url: str | None, tenant: str | None) -> str:
 
 def _is_installing() -> bool:
     return bool(frappe.flags.in_migrate or frappe.flags.in_install or frappe.flags.in_patch)
-
-
-def _has_new_credentials(settings: Document) -> bool:
-    """A form sends the saved secret as asterisks, so any other value is a new one."""
-
-    before = settings.get_doc_before_save() or {}
-    if any(
-        (before.get(field) or "") != (settings.get(field) or "")
-        for field in ("suite_cloud_url", "suite_cloud_tenant")
-    ):
-        return True
-    secret = settings.suite_cloud_secret or ""
-    if settings.is_dummy_password(secret):
-        return False
-    return bool(secret or before.get("suite_cloud_secret"))
-
-
-def _get_credentials(settings: Document) -> tuple[str, str, str]:
-    """What the site will use once these settings are saved."""
-
-    values = {field: settings.get(field) for field in SUITE_CLOUD_CONFIG_KEYS}
-    if settings.is_dummy_password(values["suite_cloud_secret"] or ""):
-        values["suite_cloud_secret"] = read_stored_secret(settings, "suite_cloud_secret")
-    url, tenant, secret = (value or frappe.conf.get(field) or "" for field, value in values.items())
-    return url, tenant, secret

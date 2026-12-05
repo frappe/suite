@@ -13,7 +13,6 @@ from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import get_domains
 from suite.mail.doctype.identity.identity import fetch_identities
 from suite.mail.doctype.mail_account_request.mail_account_request import otp_cache_key
-from suite.mail.doctype.mail_settings.mail_settings import get_signup_domains
 from suite.mail.doctype.participant_identity.participant_identity import fetch_participant_identities
 from suite.mail.doctype.user_account.user_account import (
     get_account_apps,
@@ -21,6 +20,7 @@ from suite.mail.doctype.user_account.user_account import (
     is_jmap_account_belongs_to_user,
 )
 from suite.mail.notify import stored_categories
+from suite.mail.signup import get_signup_domains
 from suite.mail.utils import get_config, is_jmap_server_configured, log_mail_error
 from suite.mail.utils.dt import to_utc_z
 from suite.mail.utils.logger import log_admin_action
@@ -63,7 +63,7 @@ def signup(username: str, domain: str, email: str) -> str:
     key creates the account.
     """
 
-    if not frappe.db.get_single_value("Mail Settings", "allow_signup"):
+    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
         frappe.throw(_("Signup is disabled."))
 
     if domain not in get_signup_domains():

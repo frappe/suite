@@ -75,6 +75,7 @@ _CREDENTIAL_REFUSALS = ("TenantAuthError", "AuthenticationError")
 
 class TenantClient:
     service: ClassVar[str]
+    set_in: ClassVar[str]
     api_prefix: ClassVar[str]
     unavailable: ClassVar[type[ServiceUnavailableError]]
     bad_credentials: ClassVar[type[ServiceCredentialsError]]
@@ -139,7 +140,7 @@ class TenantClient:
         if is_credentials_refusal(response):
             log_mail_error(f"{self.service} rejected the site credentials ({method})", response.text[:2000])
             frappe.throw(
-                _("{0} rejected this site's credentials; check Suite Settings.").format(self.service),
+                _("{0} rejected this site's credentials; check {1}.").format(self.service, self.set_in),
                 self.bad_credentials,
             )
 

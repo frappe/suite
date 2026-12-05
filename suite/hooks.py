@@ -207,6 +207,9 @@ doc_events = {
         ],
         "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
     },
+    "Suite Settings": {
+        "validate": ["suite.mail.signup.validate_settings"],
+    },
     "JMAP Account": {
         "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],
         "on_trash": ["suite.mail.email_suggestions.clear_directory_addresses"],
