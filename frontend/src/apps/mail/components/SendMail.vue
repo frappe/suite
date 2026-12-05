@@ -26,7 +26,7 @@
         class="border-outline-gray-2 bg-surface-base fixed z-40 flex flex-col rounded-6 border shadow-xl"
         :class="
           minimised
-            ? 'bottom-4 right-4 w-[28rem] max-w-[calc(100vw-2rem)]'
+            ? 'bottom-4 right-4 w-112 max-w-[calc(100vw-2rem)]'
             : expanded
               ? 'inset-0 m-auto h-[min(85vh,760px)] w-[min(960px,calc(100vw-4rem))]'
               : 'bottom-4 right-4 max-h-[calc(100vh-2rem)] w-[600px] max-w-[calc(100vw-2rem)]'
