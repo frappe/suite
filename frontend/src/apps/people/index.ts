@@ -7,6 +7,7 @@ export const peopleArea: AreaDefinition = {
   label: () => __('People'),
   icon: PeopleIcon,
   to: '/people',
+  skeleton: { sidebarTitle: () => __('People'), pane: 'list' },
   placement: 'account',
   menuIcon: 'lucide-users',
   requires: ['jmap'],

@@ -12,11 +12,20 @@ import type { Reminder } from '@/platform/reminders'
 import { hasCapabilities, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
+const MAIL_LIST_PATH =
+  /^\/mail(?:\/account\/[^/]+(?:\/mailbox\/[^/]+|\/profile|\/outbox(?:\/[^/]+)?)?|\/mailbox(?:\/[^/]+)?|\/all\/[^/]+|\/all-inboxes|\/not-ready)?\/?$/
+
 export const mailArea: AreaDefinition = {
   id: 'mail',
   label: () => __('Mail'),
   icon: MailIcon,
   to: '/mail',
+  skeleton: {
+    sidebarTitle: () => __('Mail'),
+    pane: 'list',
+    phoneHeader: true,
+    shellPhoneChrome: (path) => MAIL_LIST_PATH.test(path),
+  },
   requires: ['jmap'],
   phonePlacement: 'account',
   menuIcon: 'lucide-mail',

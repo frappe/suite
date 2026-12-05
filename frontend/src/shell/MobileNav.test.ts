@@ -53,6 +53,7 @@ const area = (id: string, label: string, to = `/${id}`) => ({
   label: () => label,
   icon,
   to,
+  skeleton: { pane: 'list' as const },
   loadRoutes: vi.fn(),
 })
 const areas: AreaDefinition[] = [

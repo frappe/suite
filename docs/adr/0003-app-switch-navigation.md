@@ -44,5 +44,13 @@ Prefetching available area chunks on hover, focus, and idle (`NAV-05`) complemen
 
 - A signed-in switch to an area whose code has not loaded lands on that area's placeholder route at once. The router loads the area's routes after landing, then replaces the landed location with the same URL so the real route, its guards and its page take over. The replace adds no history entry, and it is skipped when a later navigation has started.
 - The first navigation of a page load and every guest navigation still load the area before landing. Nothing is on screen yet during the first navigation, and the real route decides the frame (a meeting or a mail message opens without the shell). Guest access depends on the real route's `allowGuest`, which the placeholder does not know.
-- While the area's code loads behind the landed placeholder route, the content pane shows the empty `RouteLoading` view. `NAV-09` replaces it with per-area skeletons.
+- While the area's code loads behind the landed placeholder route, the content pane shows the area's frame skeleton (`NAV-09`).
 - Area guards now run during the replace, after the user has already landed. Today every area entry guard redirects; none returns `false`. Future area guards should also redirect rather than cancel, because a cancelled replace leaves the user on the loading view instead of returning them to the previous app.
+
+## Implementation note (`NAV-09`)
+
+- Each `AreaDefinition` declares its frame shape as `skeleton`: the area sidebar title, if the area draws a sidebar, and the pane kind (`list`, `calendar`, or `page`). The shell renders that shape in `AreaFrameSkeleton.vue` with no product branch.
+- The placeholder route imports the skeleton synchronously, so a cold click draws the frame on the first render with no network wait. The skeleton is about 1 KiB and is built only from components the shell already loads.
+- The skeleton draws the platform `AreaSidebar` in its loading state, so the sidebar width and borders do not move when the page replaces it. The rail is not part of the route and never moves.
+- On desktop, list and page panes draw the frappe-ui `PageHeader`, as the real list and page views do. Below the `sm` breakpoint, the skeleton draws a 56px header in place of the root view's phone title header. Calendar panes get it from `pane: 'calendar'`; other areas, such as Mail, opt in with `phoneHeader`. The calendar pane drops its padding and grid border below `sm`, as the mobile calendar does.
+- An area whose route owns the phone chrome (`phoneChrome: 'page'`) can declare `shellPhoneChrome(path)`. While the skeleton is shown on a phone at a path where the real layout keeps the shell bottom navigation, the skeleton requests it too, so the navigation stays visible and the pane does not resize when the page mounts. Mail declares it for its list views and not for a single message.
