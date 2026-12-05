@@ -178,7 +178,7 @@ class DavCase(UnitTestCase):
     def make_ctx(self, method: str, path: str, *, headers=None, data: bytes = b"") -> context.DavContext:
         builder = EnvironBuilder(method=method, path=path, headers=dict(headers or {}), data=data)
         request = Request(builder.get_environ())
-        frappe.local.request = request
+        self.bind("request", request)
         ctx = context.build(request, USER)
         ctx.__dict__["principals"] = PRINCIPALS
         return ctx
@@ -1165,7 +1165,7 @@ class TestDavPrincipals(DavCase):
     def build_ctx(self, headers=None):
         builder = EnvironBuilder(method="PROPFIND", path="/dav/", headers=dict(headers or {}))
         request = Request(builder.get_environ())
-        frappe.local.request = request
+        self.bind("request", request)
         return context.build(request, USER)
 
     def test_a_dav_session_carries_the_user_their_groups_general_and_public(self):
@@ -1200,7 +1200,7 @@ class TestDavPrincipals(DavCase):
 
         builder = EnvironBuilder(method="PROPFIND", path="/dav/", headers=dict(headers))
         request = Request(builder.get_environ())
-        frappe.local.request = request
+        self.bind("request", request)
         seen = {}
 
         def handler(ctx):

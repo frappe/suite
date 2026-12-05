@@ -34,9 +34,14 @@ from frappe.utils import cint
 
 from suite.mail.directory import get_mailing_list_index
 from suite.mail.utils import get_config, log_mail_error
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.suite_core import utils as suite_core_utils
 
 DEFAULT_MAX_PARTICIPANTS = 100
+
+
+def is_suite_cloud_configured() -> bool:
+    """Resolve via suite_core.utils at call time so test patches do not stick across lazy imports."""
+    return suite_core_utils.is_suite_cloud_configured()
 
 
 def expand_mailing_list_participants(participants: list[dict] | None) -> list[dict] | None:
