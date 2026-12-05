@@ -98,6 +98,7 @@ const preview = shallowRef<VersionPreview | null>(null)
 const previewStep = ref<number | null>(null)
 const picked = shallowRef<DocumentVersion | null>(null)
 let liveState: Uint8Array | null = null
+let liveIsCollab = false
 let previewPick = 0
 let pickLoad: Promise<void> = Promise.resolve()
 const sidePanel = useTemplateRef('sidePanel')
@@ -228,6 +229,7 @@ async function loadPick(version: DocumentVersion, pick: number) {
   try {
     if (!preview.value) {
       await flushEdits()
+      liveIsCollab = editor.value?.isCollab === true
       liveState = (await editor.value?.docState()) ?? null
     }
     const bytes = await fetchVersion(props.session, version.seq)
@@ -325,8 +327,19 @@ async function flushEdits() {
   }
 }
 async function restoreVersion(seq: string) {
+  const isLive = preview.value ? liveIsCollab : editor.value?.isCollab === true
+  if (isLive && globalThis.navigator?.onLine === false)
+    throw new Error(
+      __("You're offline, so the version was not restored. Try again when you're back online."),
+    )
   await leavePreview()
   await flushEdits()
+  if (isLive && !editor.value?.isCollab)
+    throw new Error(
+      __(
+        'The spreadsheet is not connected yet, so the version was not restored. Try again in a moment.',
+      ),
+    )
   restoring.value = true
   try {
     if (editor.value?.isCollab) {
