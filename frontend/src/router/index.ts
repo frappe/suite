@@ -14,7 +14,11 @@ import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
 import { areaPlaceholderNames, canonicalRoutes, routes } from '@/composition/routes'
-import { installLoadFailureRecovery } from '@/platform/load-failure'
+import {
+  installLoadFailureRecovery,
+  recoverFromLoadFailure,
+  type LoadFailureOptions,
+} from '@/platform/load-failure'
 import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
@@ -40,6 +44,8 @@ const navigation = trackNavigation(router)
 export const pendingArea = navigation.pendingArea
 const session = useSession()
 const registeredAreas = new Set<string>()
+const landedBeforeLoad = new WeakMap<RouteLocationNormalizedLoaded, string>()
+const loadFailure: LoadFailureOptions = { errorRoute: 'app-load-error' }
 const preloadedAreas = new Set<string>()
 
 type OnboardingState = { isOnboarded: boolean; canOnboard: boolean }
@@ -154,16 +160,32 @@ router.beforeEach(async (to, from) => {
   if (areaId) {
     const area = findArea(areaId)
     if (area && !areaIsAvailable(area, session) && !isMailPathWithoutAccount(to.path)) return true
-    await ensureAreaRoutesLoaded(areaId)
-    return resumeAfterLoad(to)
+    if (from === START_LOCATION) {
+      await ensureAreaRoutesLoaded(areaId)
+      return resumeAfterLoad(to)
+    }
+    landedBeforeLoad.set(to, areaId)
   }
 
   return true
 })
 
+router.afterEach((to, _from, failure) => {
+  const areaId = landedBeforeLoad.get(to)
+  if (!areaId || failure) return
+  ensureAreaRoutesLoaded(areaId).then(
+    () => {
+      if (!navigation.isSuperseded(to)) router.replace(to.fullPath).catch(() => {})
+    },
+    (error: unknown) => {
+      if (!navigation.isSuperseded(to)) recoverFromLoadFailure(router, error, to, loadFailure)
+    },
+  )
+})
+
 installPageMeta(router)
 installScrollRestoration(router)
-installLoadFailureRecovery(router, { errorRoute: 'app-load-error' })
+installLoadFailureRecovery(router, loadFailure)
 installPwa(session, {
   path: () =>
     router.currentRoute.value === START_LOCATION

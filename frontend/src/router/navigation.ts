@@ -28,7 +28,6 @@ export function trackNavigation(router: Router): NavigationTracker {
   })
 
   function settle() {
-    latest = null
     pendingArea.value = null
   }
 
