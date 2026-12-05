@@ -14,7 +14,11 @@ import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
 import { areaPlaceholderNames, canonicalRoutes, routes } from '@/composition/routes'
-import { installLoadFailureRecovery } from '@/platform/load-failure'
+import {
+  installLoadFailureRecovery,
+  recoverFromLoadFailure,
+  type LoadFailureOptions,
+} from '@/platform/load-failure'
 import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
@@ -36,7 +40,11 @@ const router = createRouter({
   routes: routerRoutes,
 })
 
-const navigation = trackNavigation(router)
+const loadFailure: LoadFailureOptions = { errorRoute: 'app-load-error' }
+const navigation = trackNavigation(router, {
+  load: ensureAreaRoutesLoaded,
+  onFailure: (error, to) => recoverFromLoadFailure(router, error, to, loadFailure),
+})
 export const pendingArea = navigation.pendingArea
 const session = useSession()
 const registeredAreas = new Set<string>()
@@ -154,8 +162,11 @@ router.beforeEach(async (to, from) => {
   if (areaId) {
     const area = findArea(areaId)
     if (area && !areaIsAvailable(area, session) && !isMailPathWithoutAccount(to.path)) return true
-    await ensureAreaRoutesLoaded(areaId)
-    return resumeAfterLoad(to)
+    if (from === START_LOCATION) {
+      await ensureAreaRoutesLoaded(areaId)
+      return resumeAfterLoad(to)
+    }
+    navigation.landBeforeLoad(to, areaId)
   }
 
   return true
@@ -163,7 +174,7 @@ router.beforeEach(async (to, from) => {
 
 installPageMeta(router)
 installScrollRestoration(router)
-installLoadFailureRecovery(router, { errorRoute: 'app-load-error' })
+installLoadFailureRecovery(router, loadFailure)
 installPwa(session, {
   path: () =>
     router.currentRoute.value === START_LOCATION

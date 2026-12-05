@@ -39,3 +39,10 @@ Prefetching available area chunks on hover, focus, and idle (`NAV-05`) complemen
 - `NAV-08` remains a launch gate (blocked on `NAV-04`), followed by `NAV-09` for per-app sidebar and pane skeletons.
 - Deep links, guest routes, onboarding redirects, admin capability checks, `redirectOldPath`, and `takeLinkFragment` must be preserved by `NAV-08`.
 - Once `NAV-08` lands, `currentRoute` itself updates immediately on click and any temporary `pendingArea` shim from `NAV-04` can be simplified or removed.
+
+## Implementation note (`NAV-08`)
+
+- A signed-in switch to an area whose code has not loaded lands on that area's placeholder route at once. The router loads the area's routes after landing, then replaces the landed location with the same URL so the real route, its guards and its page take over. The replace adds no history entry, and it is skipped when a later navigation has started.
+- The first navigation of a page load and every guest navigation still load the area before landing. Nothing is on screen yet during the first navigation, and the real route decides the frame (a meeting or a mail message opens without the shell). Guest access depends on the real route's `allowGuest`, which the placeholder does not know.
+- While the area's code loads behind the landed placeholder route, the content pane shows the empty `RouteLoading` view. `NAV-09` replaces it with per-area skeletons.
+- Area guards now run during the replace, after the user has already landed. Today every area entry guard redirects; none returns `false`. Future area guards should also redirect rather than cancel, because a cancelled replace leaves the user on the loading view instead of returning them to the previous app.

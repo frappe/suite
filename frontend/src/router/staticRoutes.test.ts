@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { watch } from 'vue'
-import { START_LOCATION, type RouteLocationNormalized } from 'vue-router'
+import { START_LOCATION, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 
 import type { SessionUser } from '@/platform/session'
 
@@ -254,92 +253,281 @@ describe('suite route table', () => {
   )
 })
 
-describe('area highlight while an area loads', () => {
+describe('switching to an area whose code has not loaded', () => {
   let cold: Awaited<typeof import('./index')> | undefined
 
   afterEach(() => {
     cold?.default.options.history.destroy()
     cold = undefined
     vi.restoreAllMocks()
+    state.status = 'authenticated'
   })
 
   async function startAtHome() {
+    const started = await startCold()
+    await started.router.push('/home')
+    return started
+  }
+
+  async function startCold() {
     vi.resetModules()
     cold = await import('./index')
+    const router = cold.default
     const registry = await import('@/composition/appRegistry')
     vi.spyOn(registry.findArea('home')!, 'loadRoutes').mockResolvedValue({
       routes: [{ path: '', name: 'home', component: { render: () => null } }],
     })
-    await cold.default.push('/home')
-    const seen: (string | null)[] = []
-    watch(cold.pendingArea, (area) => seen.push(area), { flush: 'sync' })
-    const loading = (id: string) => {
+    const loading = (
+      id: string,
+      routes: RouteRecordRaw[] = [{ path: '', name: id, component: {} }],
+    ) => {
       let finish: (failure?: Error) => void = () => {}
-      vi.spyOn(registry.findArea(id)!, 'loadRoutes').mockReturnValue(
+      const loadRoutes = vi.spyOn(registry.findArea(id)!, 'loadRoutes').mockReturnValue(
         new Promise((resolve, reject) => {
-          finish = (failure) =>
-            failure ? reject(failure) : resolve({ routes: [{ path: '', name: id, component: {} }] })
+          finish = (failure) => (failure ? reject(failure) : resolve({ routes }))
         }),
       )
-      return (failure?: Error) => finish(failure)
+      return { finish: (failure?: Error) => finish(failure), loadRoutes }
     }
-    return { router: cold.default, pendingArea: cold.pendingArea, seen, loading }
+    const hold = (path: string) => {
+      let release: () => void = () => {}
+      const held = new Promise<boolean>((resolve) => (release = () => resolve(true)))
+      router.beforeEach((to) => (to.path === path ? held : true))
+      return () => release()
+    }
+    const landed = () => {
+      const names: unknown[] = []
+      router.afterEach((to, _from, failure) => {
+        if (!failure) names.push(to.name)
+      })
+      return names
+    }
+    return { router, pendingArea: cold.pendingArea, loading, hold, landed }
   }
 
-  const settledArea = (router: typeof import('./index').default) =>
-    router.currentRoute.value.meta.area
+  const flush = () => new Promise((resolve) => setTimeout(resolve))
 
-  it('marks the clicked area before its code loads and keeps it until the area opens', async () => {
-    const { router, pendingArea, seen, loading } = await startAtHome()
-    const finish = loading('files')
+  it('waits for the area code on the first navigation of a page load and lands on the real route', async () => {
+    const { router, loading, landed } = await startCold()
+    const files = loading('files')
+    const names = landed()
 
     const opening = router.push('/drive')
-    await vi.waitFor(() => expect(pendingArea.value).toBe('files'))
-    expect(settledArea(router)).toBe('home')
+    await vi.waitFor(() => expect(files.loadRoutes).toHaveBeenCalled())
+    await flush()
+    expect(router.currentRoute.value).toBe(START_LOCATION)
 
-    finish()
+    files.finish()
     await opening
-    expect(settledArea(router)).toBe('files')
-    expect(seen).toEqual(['files', null])
+    expect(names).toEqual(['files'])
   })
 
-  it('ends on the last of two quick clicks while the first area is still loading', async () => {
-    const { router, pendingArea, seen, loading } = await startAtHome()
-    const finishMeet = loading('meet')
-    const finishFiles = loading('files')
+  it('waits for the area code before a guest lands so the real route decides guest access', async () => {
+    const { router, loading, landed } = await startAtHome()
+    state.status = 'guest'
+    const files = loading('files', [
+      { path: 'f/:node/:slug?', name: 'files-folder', component: {}, meta: { allowGuest: true } },
+    ])
+    const names = landed()
 
-    const first = router.push('/meet')
-    await vi.waitFor(() => expect(pendingArea.value).toBe('meet'))
-    const second = router.push('/drive')
-    await vi.waitFor(() => expect(pendingArea.value).toBe('files'))
+    const opening = router.push('/drive/f/node-1/plans')
+    await vi.waitFor(() => expect(files.loadRoutes).toHaveBeenCalled())
+    await flush()
+    expect(router.currentRoute.value.path).toBe('/home')
 
-    finishMeet()
-    await first
-    expect(pendingArea.value).toBe('files')
-    finishFiles()
-    await second
-    expect(settledArea(router)).toBe('files')
-    expect(seen).toEqual(['meet', 'files', null])
+    files.finish()
+    await opening
+    expect(names).toEqual(['files-folder'])
+    expect(router.currentRoute.value.path).toBe('/drive/f/node-1/plans')
   })
 
-  it('returns the highlight to the open area when the navigation is cancelled or fails', async () => {
-    const { router, pendingArea, loading } = await startAtHome()
-    loading('files')
+  it('opens the last place clicked when the user leaves and returns to an area while it loads', async () => {
+    const { router, loading } = await startAtHome()
+    const files = loading('files', [
+      { path: '', name: 'files', component: {} },
+      { path: 'f/:node/:slug?', name: 'files-folder', component: {} },
+    ])
+    const meet = loading('meet')
 
-    void router.push('/drive')
-    await vi.waitFor(() => expect(pendingArea.value).toBe('files'))
-    await router.push('/home')
-    expect(pendingArea.value).toBeNull()
-    expect(settledArea(router)).toBe('home')
+    await router.push('/drive')
+    await router.push('/meet')
+    await router.push('/drive')
+    await router.push('/drive/f/node-1/plans')
+    files.finish()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files-folder'))
+    meet.finish()
+    await flush()
 
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const fail = loading('meet')
-    const opening = router.push('/meet').catch((error: unknown) => error)
-    await vi.waitFor(() => expect(pendingArea.value).toBe('meet'))
-    fail(new Error('offline'))
+    expect(router.currentRoute.value.name).toBe('files-folder')
+    expect(router.currentRoute.value.fullPath).toBe('/drive/f/node-1/plans')
+  })
+
+  it('follows a redirect from the area guard once the area code arrives', async () => {
+    const { router, loading } = await startAtHome()
+    const files = loading('files', [
+      { path: '', name: 'files', component: {}, beforeEnter: () => '/drive/recent' },
+      { path: 'recent', name: 'files-recent', component: {} },
+    ])
+
+    await router.push('/drive')
+    files.finish()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files-recent'))
+    expect(router.currentRoute.value.path).toBe('/drive/recent')
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/home'))
+  })
+
+  it('opens the error page once when the page fails to open after the area code arrives', async () => {
+    const { router, loading } = await startAtHome()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const meet = loading('meet', [
+      {
+        path: '',
+        name: 'meet',
+        component: {},
+        beforeEnter: () => {
+          throw new Error('guard failed')
+        },
+      },
+    ])
+    const files = loading('files')
+    router.afterEach((to) => {
+      if (to.name === 'files') throw new Error('page failed')
+    })
+
+    await router.push('/meet')
+    meet.finish()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('app-load-error'))
+    expect(router.currentRoute.value.query.redirect).toBe('/meet')
+    expect(error.mock.calls.filter(([message]) => message === 'Could not load /meet')).toHaveLength(
+      1,
+    )
+
+    await router.push('/drive')
+    files.finish()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.redirect).toBe('/drive'))
+    expect(router.currentRoute.value.name).toBe('app-load-error')
+  })
+
+  it('stays on the landed area without an error page when the area guard cancels', async () => {
+    const { router, loading } = await startAtHome()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const files = loading('files', [
+      { path: '', name: 'files', component: {}, beforeEnter: () => false },
+    ])
+
+    await router.push('/drive')
+    files.finish()
+    await flush()
+    await flush()
+
+    expect(router.currentRoute.value.path).toBe('/drive')
+    expect(router.currentRoute.value.name).not.toBe('app-load-error')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('lands on the area at the click and opens its page in the same history entry once the code arrives', async () => {
+    const { router, loading } = await startAtHome()
+    const files = loading('files')
+
+    await router.push('/drive')
+    expect(router.currentRoute.value.fullPath).toBe('/drive')
+    expect(router.currentRoute.value.meta.area).toBe('files')
+    expect(router.currentRoute.value.name).not.toBe('files')
+
+    files.finish()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files'))
+    expect(files.loadRoutes).toHaveBeenCalledTimes(1)
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/home'))
+    router.forward()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files'))
+  })
+
+  it('keeps the deep link, query, and hash the user clicked when the area code arrives', async () => {
+    const { router, loading } = await startAtHome()
+    const files = loading('files', [
+      { path: '', name: 'files', component: {} },
+      { path: 'f/:node/:slug?', name: 'files-folder', component: {} },
+    ])
+
+    await router.push('/drive/f/node-1/plans?view=list#top')
+    files.finish()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files-folder'))
+    expect(router.currentRoute.value.fullPath).toBe('/drive/f/node-1/plans?view=list#top')
+    expect(router.currentRoute.value.params.node).toBe('node-1')
+  })
+
+  it('never lets an earlier click take over a later one when its code arrives', async () => {
+    const { router, pendingArea, loading, hold } = await startAtHome()
+    const meet = loading('meet')
+    const files = loading('files')
+
+    await router.push('/meet')
+    await router.push('/drive')
+    meet.finish()
+    await flush()
+    expect(router.currentRoute.value.path).toBe('/drive')
+
+    const release = hold('/home')
+    const opening = router.push('/home')
+    await vi.waitFor(() => expect(pendingArea.value).toBe('home'))
+    files.finish()
+    await flush()
+    expect(router.currentRoute.value.path).toBe('/drive')
+
+    release()
+    await opening
+    await flush()
+    expect(router.currentRoute.value.path).toBe('/home')
+  })
+
+  it('opens the error page when the landed area cannot load, but not after the user moved on', async () => {
+    const { router, loading } = await startAtHome()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const meet = loading('meet')
+
+    await router.push('/meet')
+    await router.push('/home')
+    meet.finish(new Error('offline'))
+    await flush()
+    expect(router.currentRoute.value.path).toBe('/home')
+
+    const files = loading('files')
+    await router.push('/drive')
+    files.finish(new Error('offline'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('app-load-error'))
+    expect(router.currentRoute.value.query.redirect).toBe('/drive')
+  })
+
+  it('highlights the clicked area while its navigation waits and clears it when another click lands', async () => {
+    const { router, pendingArea, loading, hold } = await startAtHome()
+    const files = loading('files')
+    await router.push('/drive')
+    files.finish()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('files'))
+
+    hold('/home')
+    void router.push('/home')
+    await vi.waitFor(() => expect(pendingArea.value).toBe('home'))
+    expect(router.currentRoute.value.meta.area).toBe('files')
+
+    loading('meet')
+    await router.push('/meet')
     expect(pendingArea.value).toBeNull()
-    expect(await opening).toEqual(new Error('offline'))
+    expect(router.currentRoute.value.meta.area).toBe('meet')
+  })
+
+  it('sends a person who is not a Suite admin from Admin to Home without loading Admin', async () => {
+    const { router, loading } = await startAtHome()
+    const admin = loading('admin')
+
+    await router.push('/admin/users')
+    expect(router.currentRoute.value.path).toBe('/home')
+    expect(admin.loadRoutes).not.toHaveBeenCalled()
   })
 })
 
