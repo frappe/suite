@@ -257,7 +257,7 @@ def _requested_references(references) -> list[str]:
             _refuse_shape()
         try:
             references = json.loads(references)
-        except ValueError, RecursionError:
+        except (ValueError, RecursionError):
             _refuse_shape()
     if not isinstance(references, list) or not references:
         _refuse_shape()

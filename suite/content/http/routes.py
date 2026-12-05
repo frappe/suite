@@ -283,7 +283,7 @@ def can_access(node: str, role: int) -> bool:
     """Whether Drive lets this user take `role` on the node."""
     try:
         check_drive_access(node, role)
-    except content.Refusal, drive.DriveError:
+    except (content.Refusal, drive.DriveError):
         return False
 
     return True

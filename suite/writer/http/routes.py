@@ -21,6 +21,8 @@ from suite.writer import content as writer_content
 from suite.writer.api.docs import OldBody, VersionConversion, convert_version, old_body
 from suite.writer.content import markdown as markdown_body
 
+WRITES_A_MINUTE = 30
+write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 READS_A_MINUTE = 300
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
@@ -105,8 +107,6 @@ WRITE_REFUSALS = (markdown_body.MarkdownRefused, markdown_body.WriteRefused, mar
 
 Given = str | int | float | bool | list | dict | None
 MODES: tuple[Literal["replace", "append"], ...] = ("replace", "append")
-WRITES_A_MINUTE = 30
-write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 def refusing(handler: Callable) -> Callable:
