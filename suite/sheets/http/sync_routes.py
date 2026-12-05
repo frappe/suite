@@ -21,7 +21,7 @@ from suite.content.http.routes import (
     json_response,
 )
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, followups, imports, reads, rows, saves, versions
+from suite.sheets.sync import copies, fast_copies, followups, imports, reads, rows, saves, versions
 
 SID = re.compile(r"[0-9a-f]{32}")
 REV = re.compile(r"[0-9]{1,15}")
@@ -165,17 +165,23 @@ def sync_session_post(node: str) -> Response:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def sync_copy_get(node: str, rev: str, file: str) -> Response:
-    """Answer one gzipped JSON file of the saved copy at `rev`."""
+    """Answer one gzipped file of the saved copy at `rev`: a numbered one is JSON, and `fast` is its fast file."""
     try:
         doc = authorized_doc(node, drive.READ)
-        if not REV.fullmatch(rev) or not REV.fullmatch(file):
+        is_fast = file == "fast"
+        if not REV.fullmatch(rev) or not (is_fast or REV.fullmatch(file)):
             raise Refusal(400, "malformed")
 
-        packed = copies.load_file(doc.id, int(rev), int(file))
+        if is_fast:
+            packed = fast_copies.load(doc.id, int(rev))
+        else:
+            packed = copies.load_file(doc.id, int(rev), int(file))
+
         if packed is None:
             raise Refusal(404, "not_found")
 
-        response = Response(packed, mimetype="application/json")
+        mimetype = "application/octet-stream" if is_fast else "application/json"
+        response = Response(packed, mimetype=mimetype)
         response.content_encoding = "gzip"
         return response
     except Refusal as refusal:

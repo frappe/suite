@@ -17,7 +17,7 @@ from frappe.utils import now_datetime
 
 from suite.content import Refusal
 from suite.content.db import changed_rows
-from suite.sheets.sync import copies, followups, node, places, rows, upkeep
+from suite.sheets.sync import copies, fast_copies, followups, node, places, rows, upkeep
 from suite.sheets.sync.contents import Contents, CopyFailed, loaded_by, next_copy, read
 from suite.sheets.sync.lists import Tabs
 from suite.sheets.sync.tables import CHANGE_TABLE, COPY_TABLE, DOC_TABLE
@@ -106,6 +106,7 @@ def make_next(doc_id: str) -> None:
         raise CopyFailed("its rows, columns and tabs are not the server's")
 
     if install(tail, files):
+        keep_fast_file(doc_id, tail.contents.rev, answer["fast"])
         write_text(tail.doc.node, answer["html"])
         followups.owe_version(tail.doc)
         delete_old_copies(doc_id)
@@ -197,6 +198,18 @@ def install(tail: Tail, files: list[bytes]) -> bool:
 
     frappe.db.commit()
     return True
+
+
+def keep_fast_file(doc_id: str, rev: int, packed: str | None) -> None:
+    """Store the fast file of the new copy, if it has one. The copy is in use already, so this can fail."""
+    if packed is None:
+        return
+
+    try:
+        fast_copies.keep(doc_id, rev, base64.b64decode(packed))
+    except Exception as failed:
+        frappe.db.rollback()
+        frappe.log_error(title="Sheets: no fast file", message=f"{doc_id}: {type(failed).__name__}")
 
 
 def write_text(node: str, html: str) -> None:

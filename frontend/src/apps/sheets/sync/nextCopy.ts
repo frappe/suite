@@ -7,10 +7,12 @@ import type { SavedCopy } from './copy'
 import { fromFiles, type CopyFile } from './copyFiles'
 import { Line } from './ids'
 import type { Change } from './steps'
+import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
 
 const FILE_CHARS = 2_000_000
 const TEXT_CHARS = 1_000_000
+const FAST_CELLS = 20_000
 
 export interface CopyRequest {
   rev: number
@@ -18,7 +20,7 @@ export interface CopyRequest {
   onlyTry: boolean
 }
 
-type CopyAnswer = { files: string[]; html: string } | { failed: number | null }
+type CopyAnswer = { files: string[]; html: string; fast: string | null } | { failed: number | null }
 
 export const unpacked = (part: Uint8Array) => JSON.parse(gunzipSync(part).toString())
 
@@ -41,6 +43,15 @@ export function toFiles({ head, chunks }: SavedCopy): CopyFile[] {
 
 export function packedFiles(copy: SavedCopy): string[] {
   return toFiles(copy).map((file) => gzipSync(JSON.stringify(file)).toString('base64'))
+}
+
+function packedFast(workbook: SharedWorkbook, head: SavedCopy['head']): string | null {
+  if (head.cells < FAST_CELLS) return null
+  try {
+    return gzipSync(workbook.saveFast(head, APPLY_VERSION), { level: 1 }).toString('base64')
+  } catch {
+    return null
+  }
 }
 
 function takeCopy(parts: Uint8Array[]): SavedCopy {
@@ -143,7 +154,7 @@ export function nextCopy(
     if (isBlamed(() => workbook.apply(change))) return { failed: revs[i]! }
   }
   if (isBlamed(() => workbook.evaluate())) return { failed: null }
-  if (onlyTry) return { files: [], html: '' }
+  if (onlyTry) return { files: [], html: '', fast: null }
 
   const next = workbook.save(rev)
   const shown = shownIn(workbook, next)
@@ -152,9 +163,10 @@ export function nextCopy(
 
   const again = new SharedWorkbook(next, oldCopy)
   again.evaluate()
-  const isSame =
-    JSON.stringify(again.save(rev)) === JSON.stringify(next) && shownIn(again, next) === shown
+  const saved = again.save(rev)
+  const isSame = JSON.stringify(saved) === JSON.stringify(next) && shownIn(again, next) === shown
   if (!isSame) throw new Error('the saved copy does not open as the same sheet')
+  const fast = packedFast(again, saved.head)
   again.free()
-  return { files: packedFiles(next), html }
+  return { files: packedFiles(next), html, fast }
 }
