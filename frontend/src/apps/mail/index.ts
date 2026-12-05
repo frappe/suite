@@ -13,7 +13,7 @@ import { hasCapabilities, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 const MAIL_LIST_PATH =
-  /^\/mail(?:\/account\/[^/]+(?:\/mailbox\/[^/]+)?|\/mailbox(?:\/[^/]+)?|\/all\/[^/]+|\/all-inboxes)?\/?$/
+  /^\/mail(?:\/account\/[^/]+(?:\/mailbox\/[^/]+|\/profile|\/outbox(?:\/[^/]+)?)?|\/mailbox(?:\/[^/]+)?|\/all\/[^/]+|\/all-inboxes|\/not-ready)?\/?$/
 
 export const mailArea: AreaDefinition = {
   id: 'mail',

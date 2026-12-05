@@ -101,10 +101,18 @@ describe('an area whose code is still loading', () => {
     const { isMobile } = useScreenSize()
     isMobile.value = true
     try {
-      await land('/mail/account/me/mailbox/inbox')
-      expect(shellPhoneChromeRequested.value).toBe(true)
-      cleanup?.()
-      expect(shellPhoneChromeRequested.value).toBe(false)
+      for (const path of [
+        '/mail/account/me/mailbox/inbox',
+        '/mail/account/me/outbox',
+        '/mail/account/me/outbox/submission-1',
+        '/mail/account/me/profile',
+        '/mail/not-ready',
+      ]) {
+        await land(path)
+        expect(shellPhoneChromeRequested.value, path).toBe(true)
+        cleanup?.()
+        expect(shellPhoneChromeRequested.value).toBe(false)
+      }
 
       await land('/mail/account/me/mailbox/inbox/thread-1')
       expect(shellPhoneChromeRequested.value).toBe(false)
