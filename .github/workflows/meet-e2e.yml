@@ -117,7 +117,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -147,40 +147,61 @@ jobs:
       - name: Add to Hosts
         run: echo "127.0.0.1 meet.test" | sudo tee -a /etc/hosts
 
-      - name: Set up Pilot
-        run: bash .github/scripts/setup-pilot-e2e.sh
+      - name: Set up Pilot, SFU, and E2E dependencies
+        run: |
+          (
+            cd "$GITHUB_WORKSPACE/suite/meet/sfu-server"
+            yarn install --frozen-lockfile
+            yarn build
+          ) > "$RUNNER_TEMP/sfu-build.log" 2>&1 &
+          sfu_pid=$!
+          (
+            cd "$GITHUB_WORKSPACE/e2e"
+            yarn install --frozen-lockfile --non-interactive
+            google-chrome --version
+          ) > "$RUNNER_TEMP/e2e-install.log" 2>&1 &
+          e2e_pid=$!
+
+          status=0
+          SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh || status=$?
+          wait "$sfu_pid" || status=1
+          wait "$e2e_pid" || status=1
+          cat "$RUNNER_TEMP/sfu-build.log" "$RUNNER_TEMP/e2e-install.log"
+          exit "$status"
 
       - name: Configure Site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          pilot new-site meet.test --admin-password admin --apps frappe suite --skip-assets
-          pilot frappe --site meet.test set-config sfu_secret "e2e-test-secret-key-12345"
-          pilot frappe --site meet.test set-config sfu_server_url "http://localhost"
-          pilot frappe --site meet.test set-config sfu_server_port "3000"
-          pilot frappe --site meet.test set-config ignore_csrf 1
-          pilot frappe --site meet.test set-config allow_tests true
-          pilot frappe --site meet.test set-config host_name "http://meet.test:8000"
+          (CI=Yes pilot build --app suite) > "$RUNNER_TEMP/suite-build.log" 2>&1 &
+          build_pid=$!
+          status=0
+          pilot new-site meet.test --admin-password admin --apps frappe suite --skip-assets || status=$?
+          ./env/bin/python - <<'PY' || status=$?
+          import json
+          from pathlib import Path
+          path = Path("sites/meet.test/site_config.json")
+          cfg = json.loads(path.read_text())
+          cfg.update({
+              "sfu_secret": "e2e-test-secret-key-12345",
+              "sfu_server_url": "http://localhost",
+              "sfu_server_port": "3000",
+              "ignore_csrf": 1,
+              "allow_tests": True,
+              "host_name": "http://meet.test:8000",
+          })
+          path.write_text(json.dumps(cfg, indent=1))
+          PY
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            pilot frappe set-config -g scheduler_tick_interval 5
-            pilot frappe --site meet.test enable-scheduler
-            pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging
+            pilot frappe set-config -g scheduler_tick_interval 5 || status=$?
+            pilot frappe --site meet.test enable-scheduler || status=$?
+            pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging || status=$?
           else
-            pilot frappe --site meet.test disable-scheduler
+            pilot frappe --site meet.test disable-scheduler || status=$?
           fi
-          pilot frappe --site meet.test clear-cache
-
-      - name: Build SFU Server
-        working-directory: ${{ github.workspace }}/suite/meet/sfu-server
-        run: |
-          yarn install --frozen-lockfile
-          yarn build
-
-      - name: Install E2E Dependencies
-        working-directory: ${{ github.workspace }}/e2e
-        timeout-minutes: 20
-        run: |
-          yarn install --frozen-lockfile --non-interactive
-          google-chrome --version
+          pilot frappe --site meet.test clear-cache || status=$?
+          wait "$build_pid" || status=1
+          cat "$RUNNER_TEMP/suite-build.log"
+          exit "$status"
 
       - name: Install Playwright system dependencies
         if: runner.environment == 'github-hosted'
@@ -190,7 +211,7 @@ jobs:
       - name: Wait for the test site
         id: start-frappe
         run: |
-          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
             http://meet.test:8000/api/method/ping
 
       - name: Start SFU Server
@@ -207,7 +228,7 @@ jobs:
           JWT_SECRET: e2e-test-secret-key-12345
           WEBRTC_LISTEN_IP: 0.0.0.0
           WEBRTC_ANNOUNCED_IP: ""
-          MEDIASOUP_NUM_WORKERS: 1
+          MEDIASOUP_NUM_WORKERS: 2
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
 
