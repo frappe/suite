@@ -284,7 +284,7 @@ def onboarding_options() -> dict:
     backup_email = get_backup_email(user)
     if not mailroom.is_configured():
         return {
-            "cloud": False,
+            "has_mail_directory": False,
             "domains": [],
             "supplied_domain": None,
             "account": None,
@@ -299,7 +299,7 @@ def onboarding_options() -> dict:
     ]
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     return {
-        "cloud": True,
+        "has_mail_directory": True,
         "domains": domains,
         "supplied_domain": domains[0] if domains else None,
         "account": account,

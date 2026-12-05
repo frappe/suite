@@ -23,7 +23,13 @@ def ping(cached: dict) -> None:
 
 def status(*, refresh: bool = False, domains: bool = False) -> dict:
     if not mailroom.is_configured():
-        return {"cloud": False, "suspended": False, "stale": False, "fetched_at": None, "alerts": []}
+        return {
+            "has_mail_directory": False,
+            "suspended": False,
+            "stale": False,
+            "fetched_at": None,
+            "alerts": [],
+        }
     cached = frappe.cache.get_value("suite:provider_health") or {}
     due = refresh or not frappe.cache.get_value("suite:provider_health_attempt")
     if due and is_suite_cloud_configured():
@@ -49,7 +55,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
         except Exception:
             alerts.append(_("Mail domain health is unavailable. Retry from Admin → Mail → Domains."))
     return {
-        "cloud": True,
+        "has_mail_directory": True,
         "suspended": bool(frappe.cache.get_value("suite:provider_suspended")),
         "stale": bool(cached.get("stale")),
         "fetched_at": cached.get("fetched_at"),

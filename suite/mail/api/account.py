@@ -270,9 +270,7 @@ def get_user_info() -> dict | None:
     data.split_inbox = int(split)
     data.inbox_tabs = [tab.value for tab in chosen]
     data.notify_categories = [category.value for category in stored_categories(data.notify_categories)]
-    data.is_suite_cloud_configured = (
-        data.is_suite_admin or data.is_system_manager
-    ) and mailroom.is_configured()
+    data.has_mail_directory = (data.is_suite_admin or data.is_system_manager) and mailroom.is_configured()
     data.accounts = frappe.db.get_all("User Account", {"user": user}, ["account"])
     personal = get_user_personal_jmap_account(user) if data.is_jmap_configured else None
     apps = get_account_apps(user) if data.is_jmap_configured else {}

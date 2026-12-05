@@ -28,7 +28,7 @@ Breaking changes are acceptable. Compatibility redirects are not required. Nonâ€
 
 ### 2.1 Instance classification
 
-Use server-side `suite.mail.is_directory_configured()` for onboarding, access and Mail administration: the site has a mail directory, through Suite Cloud or through a Mailroom connection entered in Mail Settings. Use `is_suite_cloud_configured()` for combined accounting and Drive enforcement.
+Use server-side `suite.mail.is_directory_configured()` for onboarding, access and Mail administration: the site has a mail directory, through Suite Cloud or through a Mailroom connection entered in Mail Settings. Use `is_suite_cloud_configured()` for combined accounting and Drive enforcement. The API reports the two as `has_mail_directory` and `has_combined_storage`.
 
 | Category | Behavior |
 | --- | --- |

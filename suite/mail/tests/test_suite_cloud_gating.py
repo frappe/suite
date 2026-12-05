@@ -143,9 +143,9 @@ class TestAdminDashboardNeedsAMailDirectory(SiteConnectionTestCase):
     def test_the_interface_is_told_whether_to_offer_the_dashboard(self) -> None:
         frappe.set_user("Administrator")
         self.connect(jmap=True, suite_cloud=False)
-        self.assertFalse(get_user_info()["is_suite_cloud_configured"])
+        self.assertFalse(get_user_info()["has_mail_directory"])
 
     def test_the_interface_offers_the_dashboard_once_connected(self) -> None:
         frappe.set_user("Administrator")
         self.connect(jmap=True, suite_cloud=True)
-        self.assertTrue(get_user_info()["is_suite_cloud_configured"])
+        self.assertTrue(get_user_info()["has_mail_directory"])

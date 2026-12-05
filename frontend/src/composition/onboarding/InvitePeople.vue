@@ -6,8 +6,8 @@ import InviteStep from '@/shell/InviteStep.vue'
 
 import TeamInviteStep from './TeamInviteStep.vue'
 
-const { cloud, domains } = defineProps<{
-  cloud: boolean
+const { hasMailDirectory, domains } = defineProps<{
+  hasMailDirectory: boolean
   domains: readonly string[]
 }>()
 const emit = defineEmits<{ sent: [summary: string] }>()
@@ -16,14 +16,14 @@ const teamInvite = useTemplateRef<InstanceType<typeof TeamInviteStep>>('teamInvi
 const selfHostedInvite = useTemplateRef<InstanceType<typeof InviteStep>>('selfHostedInvite')
 
 const working = computed(() =>
-  Boolean(cloud ? teamInvite.value?.working : selfHostedInvite.value?.loading),
+  Boolean(hasMailDirectory ? teamInvite.value?.working : selfHostedInvite.value?.loading),
 )
 const canSubmit = computed(() =>
-  Boolean(cloud ? teamInvite.value?.canSubmit : selfHostedInvite.value?.canSubmit),
+  Boolean(hasMailDirectory ? teamInvite.value?.canSubmit : selfHostedInvite.value?.canSubmit),
 )
 
 async function submit(): Promise<void> {
-  if (cloud) await teamInvite.value?.submit()
+  if (hasMailDirectory) await teamInvite.value?.submit()
   else await selfHostedInvite.value?.submit()
 }
 
@@ -35,7 +35,7 @@ defineExpose({ working, canSubmit, submit })
 </script>
 
 <template>
-  <TeamInviteStep v-if="cloud" ref="teamInvite" :domains="domains" @sent="onTeamSent" />
+  <TeamInviteStep v-if="hasMailDirectory" ref="teamInvite" :domains="domains" @sent="onTeamSent" />
   <InviteStep
     v-else
     ref="selfHostedInvite"

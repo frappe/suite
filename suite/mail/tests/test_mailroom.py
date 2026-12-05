@@ -219,14 +219,16 @@ class TestWithoutSuiteCloud(MailroomTestCase):
 
     def test_an_entered_connection_opens_mail_administration_with_no_suite_cloud_to_ask(self) -> None:
         self.assertFalse(mail.is_directory_configured())
-        self.assertFalse(get_user_info()["is_suite_cloud_configured"])
+        self.assertFalse(get_user_info()["has_mail_directory"])
 
         self.enter(**ENTERED)
         self.start_request()
         self.assertTrue(mail.is_directory_configured())
-        self.assertTrue(get_user_info()["is_suite_cloud_configured"])
+        self.assertTrue(get_user_info()["has_mail_directory"])
         health = mail.provider_health(refresh=True)
-        self.assertEqual((health["cloud"], health["suspended"], health["stale"]), (True, False, False))
+        self.assertEqual(
+            (health["has_mail_directory"], health["suspended"], health["stale"]), (True, False, False)
+        )
         self.assertEqual(self.network.requests, [])
 
         frappe.local.conf.update({"suite_cloud_url": CLOUD})

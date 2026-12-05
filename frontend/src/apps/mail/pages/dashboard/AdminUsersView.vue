@@ -1,7 +1,7 @@
 <template>
   <DashboardLayout area="admin" :breadcrumbs="[{ label: __('Users') }]">
     <template #actions>
-      <Button v-if="cloud" :label="__('Add user')" @click="adding = true">
+      <Button v-if="hasMailDirectory" :label="__('Add user')" @click="adding = true">
         <template #prefix>
           <span class="lucide-user-plus size-4" aria-hidden="true" />
         </template>
@@ -10,13 +10,13 @@
     </template>
     <div class="flex min-h-0 flex-1 flex-col gap-5">
       <Alert
-        v-if="cloud && tab === 'users' && onlyActiveAdmin"
+        v-if="hasMailDirectory && tab === 'users' && onlyActiveAdmin"
         theme="amber"
         :title="__('Only one active admin')"
         :description="__('Make another user an admin so someone else can manage the workspace.')"
       />
       <section
-        v-if="cloud && tab === 'users' && failedUsers.length"
+        v-if="hasMailDirectory && tab === 'users' && failedUsers.length"
         class="space-y-3"
         :aria-label="__('User accounts needing attention')"
       >
@@ -48,12 +48,12 @@
         </Alert>
       </section>
       <slot v-if="tab === 'users'" name="users" />
-      <InvitesView v-else ref="invitations" :enabled="cloud === true">
+      <InvitesView v-else ref="invitations" :enabled="hasMailDirectory === true">
         <template #lead><slot name="tabs" /></template>
       </InvitesView>
     </div>
   </DashboardLayout>
-  <AddAccountModal v-if="cloud && adding" v-model="adding" @reload="reload" />
+  <AddAccountModal v-if="hasMailDirectory && adding" v-model="adding" @reload="reload" />
 </template>
 
 <script setup lang="ts">
@@ -74,17 +74,18 @@ const FailedCreationActions = defineAsyncComponent(
   () => import('@/apps/mail/pages/dashboard/FailedCreationActions.vue'),
 )
 
-const { cloud = true } = defineProps<{ cloud?: boolean | null }>()
+const { hasMailDirectory = true } = defineProps<{ hasMailDirectory?: boolean | null }>()
 defineSlots<{ users: () => unknown; tabs: () => unknown; 'local-actions'?: () => unknown }>()
 
 const route = useRoute()
 const router = useRouter()
 const tab = computed({
-  get: () => (cloud !== false && route.path.endsWith('/invitations') ? 'invitations' : 'users'),
+  get: () =>
+    hasMailDirectory !== false && route.path.endsWith('/invitations') ? 'invitations' : 'users',
   set: (value: string) =>
     void router.push(value === 'invitations' ? '/admin/users/invitations' : '/admin/users'),
 })
-const users = useQuery(api.suite.users.list, () => (cloud ? {} : false))
+const users = useQuery(api.suite.users.list, () => (hasMailDirectory ? {} : false))
 const onlyActiveAdmin = computed(
   () => !users.error && users.data?.filter((user) => user.enabled && user.is_admin).length === 1,
 )
@@ -94,14 +95,14 @@ const failedUsers = computed(() =>
   ),
 )
 const failedCreations = useQuery(api.mail.admin.invites.list, () =>
-  cloud ? { status: 'Setup failed' as const, start: 0, page_length: 100 } : false,
+  hasMailDirectory ? { status: 'Setup failed' as const, start: 0, page_length: 100 } : false,
 )
 function failedCreation(account: string) {
   return failedCreations.data?.items.find((request) => request.account === account)
 }
 const reloadUsers = () => Promise.all([users.refetch(), failedCreations.refetch()]).catch(() => {})
 const adding = ref(false)
-useAddOnArrival(adding, () => cloud === true)
+useAddOnArrival(adding, () => hasMailDirectory === true)
 const invitations = useTemplateRef('invitations')
 async function reload(invited: boolean) {
   if (!invited) {
