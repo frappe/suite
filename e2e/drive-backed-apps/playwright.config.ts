@@ -65,8 +65,14 @@ const config = defineConfig({
 	},
 	projects: [
 		{
+			name: "collab-gates",
+			use: browser,
+			testMatch: /collab-gates\.spec\.ts/,
+		},
+		{
 			name: "chromium",
 			use: browser,
+			testIgnore: /collab-gates\.spec\.ts/,
 		},
 	],
 	globalSetup: "./global-setup.ts",
