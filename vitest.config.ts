@@ -4,6 +4,42 @@ import { lucideIconsPlugin } from 'frappe-ui/vite/lucideIconsPlugin'
 import { defineConfig } from 'vitest/config'
 
 const frontend = path.resolve(__dirname, 'frontend')
+const jsdomVmEnvironment = path.resolve(frontend, 'src/test/jsdom-vm-env.mjs')
+
+const UNIFIED_INCLUDES = [
+  'src/{api,shell,platform,composition}/**/*.test.{js,ts}',
+  'src/apps/drive/{files,client}/**/*.test.{js,ts}',
+  'src/apps/{writer,sheets,slides}/surface/**/*.test.{js,ts}',
+  'packages/collab-client/src/**/*.test.ts',
+]
+
+const UNIFIED_NATIVE_THREADS = [
+  'src/composition/routes.test.ts',
+  'src/composition/notifications/NotificationsBell.test.ts',
+  'src/shell/GuestSurface.test.ts',
+  'src/apps/sheets/surface/SheetsSurface.versions.test.ts',
+  'src/apps/sheets/surface/recovery.test.ts',
+  'src/apps/writer/surface/writer-surface-freeze.test.ts',
+  'src/apps/drive/files/pages/FilesPage.test.ts',
+  'src/apps/drive/files/features/downloads.test.ts',
+]
+
+const LEGACY_NATIVE_THREADS = [
+  'src/apps/sheets/collab/**/*.test.{js,ts}',
+  'src/apps/sheets/sync/**/*.test.{js,ts}',
+  'src/apps/sheets/core/**/*.test.{js,ts}',
+  'src/router/staticRoutes.test.ts',
+  'src/apps/mail/router.test.ts',
+  'src/apps/mail/stores/session.test.ts',
+  'src/apps/slides/index.test.ts',
+  'src/apps/slides/collab/deckJson.test.ts',
+  'src/apps/sheets/canvas/text-centre.test.ts',
+  'src/apps/sheets/components/SheetEditor/useShortcuts.test.ts',
+  'src/apps/writer/collab/bundles.test.ts',
+  'src/apps/writer/recovery/deviceCopies.test.ts',
+  'src/apps/meet/utils/diagnostics/problemReport.test.ts',
+  'src/apps/drive/index.test.ts',
+]
 
 export default defineConfig({
   root: frontend,
@@ -19,7 +55,8 @@ export default defineConfig({
     ],
   },
   test: {
-    environment: 'jsdom',
+    environment: jsdomVmEnvironment,
+    pool: 'vmForks',
     passWithNoTests: true,
     setupFiles: [path.resolve(frontend, 'src/test/setup.ts')],
     server: { deps: { inline: [/@tiptap\/extension-collaboration/] } },
@@ -30,12 +67,17 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unified',
-          include: [
-            'src/{api,shell,platform,composition}/**/*.test.{js,ts}',
-            'src/apps/drive/{files,client}/**/*.test.{js,ts}',
-            'src/apps/{writer,sheets,slides}/surface/**/*.test.{js,ts}',
-            'packages/collab-client/src/**/*.test.ts',
-          ],
+          include: UNIFIED_INCLUDES,
+          exclude: UNIFIED_NATIVE_THREADS,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'unified-native',
+          pool: 'threads',
+          environment: 'jsdom',
+          include: UNIFIED_NATIVE_THREADS,
         },
       },
       {
@@ -47,7 +89,17 @@ export default defineConfig({
             'src/{api,shell,platform,composition}/**/*.test.{js,ts}',
             'src/apps/drive/{files,client}/**/*.test.{js,ts}',
             'src/apps/{writer,sheets,slides}/surface/**/*.test.{js,ts}',
+            ...LEGACY_NATIVE_THREADS,
           ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'legacy-native',
+          pool: 'threads',
+          environment: 'jsdom',
+          include: LEGACY_NATIVE_THREADS,
         },
       },
     ],

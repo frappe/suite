@@ -79,6 +79,7 @@ const {
   useDriveDocumentActions,
   useDriveDocumentCreation,
 } = await import('./index')
+await import('./files/features/document/DocumentHeader.vue')
 
 describe('Opening a node', () => {
   it('opens a file preview or a document from one read of the node', async () => {

@@ -544,7 +544,7 @@ jobs:
 
   frontend:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     name: Frontend
     timeout-minutes: 15
 
@@ -587,76 +587,71 @@ jobs:
 
       - name: Install dependencies
         if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm install --frozen-lockfile
-
-      - name: Install E2E dependencies for typed lint
-        if: steps.frontend-changes.outputs.run == '1'
-        working-directory: e2e
-        run: corepack yarn install --frozen-lockfile --non-interactive
-
-      - name: Check frontend formatting and types
-        if: steps.frontend-changes.outputs.run == '1'
         run: |
-          pnpm format:check > "$RUNNER_TEMP/frontend-format.log" 2>&1 &
-          format_pid=$!
-          typecheck_status=0
-          pnpm typecheck || typecheck_status=$?
-          format_status=0
-          wait "$format_pid" || format_status=$?
-          cat "$RUNNER_TEMP/frontend-format.log"
-          test "$typecheck_status" -eq 0 && test "$format_status" -eq 0 || exit 1
+          (cd e2e && corepack yarn install --frozen-lockfile --non-interactive) > "$RUNNER_TEMP/e2e-install.log" 2>&1 &
+          e2e_pid=$!
+          status=0
+          pnpm install --frozen-lockfile || status=$?
+          wait "$e2e_pid" || status=1
+          cat "$RUNNER_TEMP/e2e-install.log"
+          exit "$status"
 
-      - name: Test anti-slop integration
+      - name: Run frontend checks and build
         if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm test:anti-slop
-
-      - name: Test Meet type policy
-        if: steps.frontend-changes.outputs.run == '1'
-        run: |
-          mkdir -p frontend/test-results
-          node --test \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
-            suite/meet/type-policy/check.test.mjs
-
-      - name: Lint JavaScript and TypeScript
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm lint
-
-      - name: Check untranslated text
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm check:untranslated
-
-      - name: Check generated contract types
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm check:contract
-
-      - name: Create bench site config
-        if: steps.frontend-changes.outputs.run == '1'
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/../../sites"
-          printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > "$GITHUB_WORKSPACE/../../sites/common_site_config.json"
-
-      - name: Check frontend import boundaries
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm check:import-boundaries
-
-      - name: Build
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm build
         env:
           SUITE_BUILD_MANIFEST: .vite/bundle-budget-manifest.json
+        run: |
+          mkdir -p frontend/test-results "$GITHUB_WORKSPACE/../../sites"
+          printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > "$GITHUB_WORKSPACE/../../sites/common_site_config.json"
 
-      - name: Check frontend bundle budget
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm check:bundle-budget --built
+          node scripts/typecheck.mjs > "$RUNNER_TEMP/check-typecheck.log" 2>&1 &
+          p_typecheck=$!
+
+          (
+            pnpm exec oxlint --threads=2 --quiet .
+            pnpm build
+            pnpm check:bundle-budget --built
+          ) > "$RUNNER_TEMP/check-build.log" 2>&1 &
+          p_build=$!
+
+          node scripts/lint.mjs > "$RUNNER_TEMP/check-eslint.log" 2>&1 &
+          p_eslint=$!
+
+          (
+            pnpm typecheck:sheets
+            pnpm format:check
+            pnpm check:meet-types
+            node --test \
+              --test-reporter=spec --test-reporter-destination=stdout \
+              --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
+              suite/meet/type-policy/check.test.mjs
+            pnpm check:untranslated
+            pnpm test:anti-slop
+            pnpm check:contract
+            pnpm check:import-boundaries
+            pnpm test:coverage-reporting
+          ) > "$RUNNER_TEMP/check-misc.log" 2>&1 &
+          p_misc=$!
+
+          status=0
+          wait "$p_typecheck" || status=1
+          wait "$p_build" || status=1
+          wait "$p_eslint" || status=1
+          wait "$p_misc" || status=1
+
+          for name in typecheck build eslint misc; do
+            echo "::group::Frontend $name"
+            cat "$RUNNER_TEMP/check-$name.log"
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       - name: Test
         if: steps.frontend-changes.outputs.run == '1'
         run: |
           mkdir -p frontend/test-results
-          pnpm test:coverage-reporting
-          VITEST_MAX_WORKERS="$(nproc)" pnpm test:ci
+          cores=$(nproc)
+          VITEST_MAX_WORKERS=$((cores + cores / 2)) pnpm test:ci
           test -s frontend/test-results/coverage/cobertura-coverage.xml
 
       - name: Upload Frontend Evidence
