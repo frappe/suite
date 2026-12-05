@@ -76,11 +76,13 @@ class TestWriterCollabStage(CollabCase):
         stage_id = self.stage(node, sid, change)
         pieces = len(pieces_of(change))
 
-        with patch.object(capacity, "STATE_MAX", 2**19):
+        with patch.object(capacity, "STATE_MAX", 2**19), patch.object(scheduling, "enqueue") as queued:
             waiting = self.push_staged(node, sid, client_id, change, stage_id)
 
         self.assertEqual(waiting[1]["collab"], "compacting")
         self.assertEqual(self.staged(node), pieces)
+        self.assertEqual(queued.call_args.args[0], jobs.COMPACT)
+        jobs.compact(**queued.call_args.kwargs)
         status, _ = self.push_staged(node, sid, client_id, change, stage_id)
         self.assertEqual((status, self.staged(node)), (200, 0))
 
