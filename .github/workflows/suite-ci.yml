@@ -73,8 +73,6 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        volumes:
-          - /tmp/suite-ci-mariadb:/run/mysqld
         options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
@@ -305,11 +303,8 @@ jobs:
       - name: Run MariaDB backend tests
         if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          test -S "$FRAPPE_DB_SOCKET"
-          bash "$GITHUB_WORKSPACE/.github/scripts/run-mariadb-backend-tests.sh"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-mariadb-backend-tests.sh"
         env:
-          FRAPPE_DB_SOCKET: /tmp/suite-ci-mariadb/mysqld.sock
           COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
           TYPE: server
 
