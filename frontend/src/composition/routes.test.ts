@@ -7,32 +7,15 @@ import { DOCUMENT_VIEW_SEGMENTS, driveNodeRoute } from '@/apps/drive'
 import { canonicalRoutes, routes } from '@/composition/routes'
 import { AreaSidebarTarget } from '@/platform/area-sidebar'
 import { installLoadFailureRecovery } from '@/platform/load-failure'
+import { shellPhoneChromeRequested } from '@/platform/phone-chrome'
+import { useScreenSize } from '@/platform/phone-width'
 
 const phone = vi.hoisted(() => ({ isMobile: { value: false } }))
 vi.mock('@/shell/useIsMobile', () => phone)
 
-vi.mock('frappe-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('frappe-ui')>()),
-  BottomSheet: (
-    await import('../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')
-  ).default,
-  DesktopShell: (
-    await import('../../../node_modules/frappe-ui/src/components/DesktopShell/DesktopShell.vue')
-  ).default,
-  PageHeader: (
-    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeader.vue')
-  ).default,
-  PageHeaderTitle: (
-    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeaderTitle.vue')
-  ).default,
-  ScrollArea: (
-    await import('../../../node_modules/frappe-ui/src/components/ScrollArea/ScrollArea.vue')
-  ).default,
-  Sidebar: (await import('../../../node_modules/frappe-ui/src/components/Sidebar/Sidebar.vue'))
-    .default,
-  Skeleton: (await import('../../../node_modules/frappe-ui/src/components/Skeleton/Skeleton.vue'))
-    .default,
-}))
+vi.mock('frappe-ui', async (importOriginal) =>
+  (await import('@/platform/testing/frappe-ui-shell')).withShellComponents(importOriginal),
+)
 
 describe('canonical route metadata', () => {
   it('declares a frame and scroll owner on every canonical route', () => {
@@ -71,11 +54,11 @@ describe('an area whose code is still loading', () => {
     app.use(router)
     app.mount(root)
     cleanup = () => {
+      cleanup = undefined
       app.unmount()
       root.remove()
     }
     await router.push(path)
-    await vi.waitFor(() => expect(root.querySelector('[data-area-frame-skeleton]')).not.toBeNull())
     await nextTick()
     return root
   }
@@ -95,6 +78,39 @@ describe('an area whose code is still loading', () => {
     const frame = root.querySelector(`[data-area-frame-skeleton="${area}"]`)
     expect(frame?.getAttribute('role')).toBe('status')
     expect(frame?.getAttribute('data-pane')).toBe(pane)
+  })
+
+  it('draws the phone title header and unpadded calendar on phones, and keeps desktop headers from sm up', async () => {
+    const mail = await land('/mail')
+    expect(mail.querySelector('[data-phone-header]')?.classList).toContain('sm:hidden')
+    expect(mail.querySelector('header')?.classList).toContain('hidden')
+    cleanup?.()
+
+    const calendar = await land('/calendar')
+    expect(calendar.querySelector('[data-phone-header]')?.classList).toContain('h-14')
+    const surface = calendar.querySelector('[data-calendar-surface]')
+    expect(surface?.classList).toContain('sm:p-4')
+    expect(surface?.classList).not.toContain('p-4')
+    cleanup?.()
+
+    const people = await land('/people')
+    expect(people.querySelector('[data-phone-header]')).toBeNull()
+  })
+
+  it('keeps the shell phone navigation on a loading Mail list but not on a loading message', async () => {
+    const { isMobile } = useScreenSize()
+    isMobile.value = true
+    try {
+      await land('/mail/account/me/mailbox/inbox')
+      expect(shellPhoneChromeRequested.value).toBe(true)
+      cleanup?.()
+      expect(shellPhoneChromeRequested.value).toBe(false)
+
+      await land('/mail/account/me/mailbox/inbox/thread-1')
+      expect(shellPhoneChromeRequested.value).toBe(false)
+    } finally {
+      isMobile.value = false
+    }
   })
 
   it.each([

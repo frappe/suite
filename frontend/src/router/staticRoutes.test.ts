@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 import { START_LOCATION, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 
 import type { SessionUser } from '@/platform/session'
@@ -48,28 +48,9 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
   rememberDriveLink: (token: string, node: string) => state.remembered.push([token, node]),
 }))
 
-vi.mock('frappe-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('frappe-ui')>()),
-  BottomSheet: (
-    await import('../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')
-  ).default,
-  DesktopShell: (
-    await import('../../../node_modules/frappe-ui/src/components/DesktopShell/DesktopShell.vue')
-  ).default,
-  PageHeader: (
-    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeader.vue')
-  ).default,
-  PageHeaderTitle: (
-    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeaderTitle.vue')
-  ).default,
-  ScrollArea: (
-    await import('../../../node_modules/frappe-ui/src/components/ScrollArea/ScrollArea.vue')
-  ).default,
-  Sidebar: (await import('../../../node_modules/frappe-ui/src/components/Sidebar/Sidebar.vue'))
-    .default,
-  Skeleton: (await import('../../../node_modules/frappe-ui/src/components/Skeleton/Skeleton.vue'))
-    .default,
-}))
+vi.mock('frappe-ui', async (importOriginal) =>
+  (await import('@/platform/testing/frappe-ui-shell')).withShellComponents(importOriginal),
+)
 
 const { default: router, preloadPage } = await import('./index')
 const { findArea } = await import('@/composition/appRegistry')
@@ -576,16 +557,15 @@ describe('switching to an area whose code has not loaded', () => {
     expect(router.currentRoute.value.meta.area).toBe('meet')
   })
 
-  it('shows the area sidebar and pane skeleton while its code loads, then its page in their place', async () => {
+  it('shows the area sidebar and pane skeleton as soon as it lands, then its page in their place', async () => {
     const { router, loading } = await startAtHome()
     const contacts = { render: () => h('p', { 'data-contacts': '' }, 'Contacts') }
     const people = loading('people', [{ path: '', name: 'people', component: contacts }])
     const root = await mountShell(router)
 
     await router.push('/people')
-    await vi.waitFor(() =>
-      expect(root.querySelector('[data-area-frame-skeleton="people"]')).not.toBeNull(),
-    )
+    await nextTick()
+    expect(root.querySelector('[data-area-frame-skeleton="people"]')).not.toBeNull()
     expect(
       root.querySelector(
         '#suite-area-sidebar [data-area-sidebar="people"] [data-area-sidebar-skeleton]',

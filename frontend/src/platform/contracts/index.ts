@@ -31,6 +31,8 @@ export type AreaPane = 'list' | 'calendar' | 'page'
 export interface AreaSkeleton {
   sidebarTitle?: () => string
   pane: AreaPane
+  phoneHeader?: boolean
+  shellPhoneChrome?: (path: string) => boolean
 }
 
 interface AreaBase {

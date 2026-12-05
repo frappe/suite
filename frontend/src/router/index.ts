@@ -218,7 +218,6 @@ export function preloadPage(path: string): void {
     preloadedAreas.delete(areaId)
   }
   import('@/shell/AppContainer.vue').catch(forget)
-  import('@/shell/AreaFrameSkeleton.vue').catch(forget)
   void area.loadRoutes().then(({ routes: children }) => {
     const matcher = createRouter({
       history: createMemoryHistory(),

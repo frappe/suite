@@ -5,13 +5,12 @@ import { RECOVERY_COPIES_TITLE } from '@/apps/drive'
 import { areaDefinitions, findArea } from '@/composition/appRegistry'
 import type { PhoneChromeOwner, ShellFrame } from '@/platform/contracts'
 import AppLoadErrorView from '@/shell/AppLoadErrorView.vue'
+import AreaFrameSkeleton from '@/shell/AreaFrameSkeleton.vue'
 
 const RouteLoading = defineComponent({
   name: 'RouteLoading',
   setup: () => () => h('div', { class: 'h-full min-h-0 w-full min-w-0' }),
 })
-
-const AreaFrameSkeleton = defineAsyncComponent(() => import('@/shell/AreaFrameSkeleton.vue'))
 
 const AreaLoading = defineComponent({
   name: 'AreaLoading',
