@@ -28,6 +28,7 @@ printf '[client]\nskip-ssl\n' > "$HOME/.my.cnf"
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "
   SET GLOBAL character_set_server = 'utf8mb4';
   SET GLOBAL collation_server = 'utf8mb4_unicode_ci';
+  SET GLOBAL innodb_flush_log_at_trx_commit = 0;
 "
 
 pilot start > "$RUNNER_TEMP/pilot.log" 2>&1 &
