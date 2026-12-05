@@ -13,11 +13,25 @@ from suite.sheets.sync.upgrades import APPLY_VERSION
 DOCTYPE = "Sheet Fast Copy"
 
 
-def keep(doc_id: str, rev: int, packed: bytes) -> None:
-    """Store the gzipped file of the copy at `rev`, instead of the sheet's older one, and commit."""
-    if not storage.enabled():
-        return
+def keep(doc_id: str, rev: int, packed: bytes | None) -> None:
+    """Store the gzipped file of the copy at `rev`, if it has one, delete the sheet's older ones, and commit.
 
+    The copy is in use already, so a file that can't be stored is logged and left out.
+    """
+    if packed is not None and storage.enabled():
+        try:
+            add(doc_id, rev, packed)
+            frappe.db.commit()
+        except Exception as failed:
+            frappe.db.rollback()
+            frappe.log_error(title="Sheets: no fast file", message=f"{doc_id}: {type(failed).__name__}")
+
+    frappe.db.delete(DOCTYPE, {"doc_id": doc_id, "rev": ["<", rev]})
+    frappe.db.commit()
+
+
+def add(doc_id: str, rev: int, packed: bytes) -> None:
+    """Store the file's bytes and the row that says which copy they are, in the caller's transaction."""
     blob = storage.put_blob(io.BytesIO(packed), is_private=True, filename="sheet.fast")
     row = {
         "doctype": DOCTYPE,
@@ -26,32 +40,36 @@ def keep(doc_id: str, rev: int, packed: bytes) -> None:
         "apply_version": APPLY_VERSION,
         "blob": blob.name,
     }
-    kept = frappe.get_doc(row).insert(ignore_permissions=True)
-    frappe.db.delete(DOCTYPE, {"doc_id": doc_id, "name": ["!=", kept.name]})
-    frappe.db.commit()
+    frappe.get_doc(row).insert(ignore_permissions=True)
 
 
-def blob_of(doc_id: str, rev: int) -> str | None:
-    """Answer the stored file of the copy at `rev`, when there is one that this site's code can open."""
-    return frappe.db.get_value(
-        DOCTYPE, {"doc_id": doc_id, "rev": rev, "apply_version": APPLY_VERSION}, "blob"
-    )
+def forget(doc_id: str) -> None:
+    """Delete the rows of the sheet's fast files, in the caller's transaction."""
+    frappe.db.delete(DOCTYPE, {"doc_id": doc_id})
 
 
 def stored(doc_id: str, rev: int) -> frappe._dict | None:
-    """Answer where the bytes of the copy's file are kept: its driver and key."""
-    name = blob_of(doc_id, rev)
+    """Answer where the bytes of the copy's file are kept, its driver and key, when this site's code can open it."""
+    name = frappe.db.get_value(
+        DOCTYPE, {"doc_id": doc_id, "rev": rev, "apply_version": APPLY_VERSION}, "blob"
+    )
     return name and frappe.db.get_value("File Blob", name, ("driver", "key"), as_dict=True)
 
 
 def exists(doc_id: str, rev: int) -> bool:
     """Whether the copy at `rev` has a file that this site's code can open, with its bytes still there."""
     blob = stored(doc_id, rev)
-    return bool(blob) and storage.get_driver(blob.driver).exists(blob.key, is_private=True)
+    if not blob:
+        return False
+
+    try:
+        return storage.get_driver(blob.driver).exists(blob.key, is_private=True)
+    except Exception:
+        return False
 
 
 def load(doc_id: str, rev: int) -> bytes | None:
-    """Load the gzipped file of the copy at `rev`; None without one, or when its bytes are gone."""
+    """Load the gzipped file of the copy at `rev`; None without one, or when its bytes can't be read."""
     blob = stored(doc_id, rev)
     if not blob:
         return None
@@ -59,5 +77,5 @@ def load(doc_id: str, rev: int) -> bytes | None:
     try:
         with storage.get_driver(blob.driver).read(blob.key, is_private=True) as stream:
             return stream.read()
-    except OSError:
+    except Exception:
         return None
