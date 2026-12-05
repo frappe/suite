@@ -246,8 +246,8 @@ export function useCollabRoom({
     return sync.value?.typedInputs(name) ?? null
   }
 
-  function docState(): Uint8Array | null {
-    return sync.value?.docState() ?? null
+  async function docState(): Promise<Uint8Array | null> {
+    return (await sync.value?.docState()) ?? null
   }
 
   async function flush() {

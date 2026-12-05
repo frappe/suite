@@ -1,3 +1,4 @@
+import type { ChangedCell } from '../../collab/changes'
 import type { Axis, Run } from '../ids'
 import type { TabLines } from '../lists'
 import type {
@@ -53,6 +54,8 @@ export interface Shown {
 
 export type ToWorker =
   | { kind: 'open'; host: Pick<SessionHost, 'node' | 'user'>; newSheetOrder: DateOrder }
+  | { kind: 'openVersion'; bytes: Uint8Array<ArrayBuffer> }
+  | { kind: 'compare'; bytes: Uint8Array<ArrayBuffer>; now: Uint8Array<ArrayBuffer> }
   | { kind: 'client'; message: unknown }
   | { kind: 'edit'; n: number; edits: PageEdit[] }
   | { kind: 'finish'; n: number; memo: unknown }
@@ -65,7 +68,7 @@ export type ToWorker =
   | { kind: 'answer'; n: number; answer: SyncAnswer | null }
   | { kind: 'copy'; area: CellArea }
   | { kind: 'copied'; n: number }
-  | { kind: 'access' | 'send' | 'close' }
+  | { kind: 'access' | 'send' | 'close' | 'contents' }
 
 export type FromWorker =
   | { kind: 'opened'; shown: Shown; status: SessionStatus }
@@ -79,6 +82,8 @@ export type FromWorker =
   | { kind: 'notice'; notice: Notice }
   | { kind: 'copied'; n: number; copied: CopiedCells | null }
   | { kind: 'kept'; edits: KeptEdits[] }
+  | { kind: 'contents'; bytes: Uint8Array<ArrayBuffer> }
+  | { kind: 'compared'; cells: ChangedCell[] }
   | { kind: 'request'; n: number; request: SyncRequest }
   | { kind: 'rooms'; rooms: RoomKeys }
   | { kind: 'crashed'; message: string }

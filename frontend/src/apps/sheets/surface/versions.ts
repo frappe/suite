@@ -7,6 +7,7 @@ import { TransportError } from '@/platform/transport'
 
 import { changedCells, type ChangedCell } from '../collab/changes'
 import { readStoredVersion, writeVersionToCopy } from '../collab/restore'
+import { isOnNewSync } from '../sync/editor/versionKind'
 import { stampLabel } from './records'
 
 export interface VersionPreview {
@@ -29,6 +30,10 @@ export async function readPreview(
   bytes: Uint8Array<ArrayBuffer>,
   current: Uint8Array | null,
 ): Promise<VersionPreview> {
+  if (isOnNewSync(bytes)) {
+    const { changesIn } = await import('../sync/editor/versions')
+    return { version, bytes, changes: current && (await changesIn(bytes, current)) }
+  }
   const stored = await readStoredVersion(bytes)
   if (!stored) throw new Error(__("This version can't be shown."))
   const changes = current && 'state' in stored ? listChanges(stored.state, current) : null
@@ -60,7 +65,14 @@ export async function copyFromVersion(
   bytes: Uint8Array,
   title: string,
   write: typeof writeVersionToCopy = writeVersionToCopy,
+  version = 0,
 ): Promise<{ name: string; title: string }> {
+  if (isOnNewSync(bytes)) {
+    const copy = await session.copy(folder, title)
+    const { fillCopy } = await import('../sync/editor/versions')
+    await fillCopy(session, copy.name, version).catch(() => discardCopy(copy.name))
+    return { name: copy.name, title: copy.title }
+  }
   const stored = await readStoredVersion(bytes)
   if (!stored || !('state' in stored)) {
     throw new Error(
@@ -74,13 +86,15 @@ export async function copyFromVersion(
     title: { value: copy.title },
   }
   const isWritten = await write(target, stored.state).catch(() => false)
-  if (!isWritten) {
-    await client
-      .mutation(api.drive.nodes.trash, { node: copy.name, state: 'Trashed' }, { silent: true })
-      .catch(() => {})
-    throw new Error(__('The copy could not be made. Try again in a moment.'))
-  }
+  if (!isWritten) await discardCopy(copy.name)
   return { name: copy.name, title: copy.title }
+}
+
+async function discardCopy(node: string): Promise<never> {
+  await client
+    .mutation(api.drive.nodes.trash, { node, state: 'Trashed' }, { silent: true })
+    .catch(() => {})
+  throw new Error(__('The copy could not be made. Try again in a moment.'))
 }
 
 const KIND_LABELS = new Map<string, () => string>(

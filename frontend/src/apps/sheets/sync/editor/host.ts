@@ -18,6 +18,7 @@ import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
 import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
 import { readsOf } from './reads'
+import { changesSince, openVersion } from './storedVersion'
 import { UsedCells } from './usedCells'
 import { isRecord } from './values'
 
@@ -55,6 +56,8 @@ export class SyncHost {
 
   async handle(message: ToWorker): Promise<void> {
     if (message.kind === 'open') await this.start(message.host, message.newSheetOrder)
+    else if (message.kind === 'openVersion') await this.startVersion(message.bytes)
+    else if (message.kind === 'compare') await this.compare(message.bytes, message.now)
     else if (message.kind === 'answer') this.answered(message.n, message.answer)
     else if (this.session) await this.run(this.session, message)
   }
@@ -80,6 +83,16 @@ export class SyncHost {
     const isNew = workbook.lists.live().every(({ id }) => workbook.filled(id).next().done)
     this.newSheetOrder = isNew ? order : null
     this.use(opened.session)
+  }
+
+  private async startVersion(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    const session = await openVersion(bytes).catch((error: unknown) => this.failed(error))
+    if (session) this.use(session)
+  }
+
+  private async compare(bytes: Uint8Array<ArrayBuffer>, now: Uint8Array): Promise<void> {
+    const cells = await changesSince(bytes, JSON.parse(new TextDecoder().decode(now)))
+    this.post({ kind: 'compared', cells })
   }
 
   private failed(error: unknown): void {
@@ -135,7 +148,7 @@ export class SyncHost {
 
   private async run(
     session: SheetSession,
-    message: Exclude<ToWorker, { kind: 'open' | 'answer' }>,
+    message: Exclude<ToWorker, { kind: 'open' | 'openVersion' | 'compare' | 'answer' }>,
   ): Promise<void> {
     if ('n' in message) this.seen = message.n
     switch (message.kind) {
@@ -173,6 +186,10 @@ export class SyncHost {
       case 'discard':
         for (const id of message.ids) await session.discardKept(id)
         return
+      case 'contents': {
+        const bytes = new TextEncoder().encode(JSON.stringify(session.workbook.save(0)))
+        return this.post({ kind: 'contents', bytes }, [bytes.buffer])
+      }
       case 'heard':
         return session.heard(message.event)
       case 'access':

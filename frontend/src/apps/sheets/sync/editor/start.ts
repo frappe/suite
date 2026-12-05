@@ -6,7 +6,7 @@ import type { FromWorker } from './messages'
 import { openEditorSync, type WorkerLink } from './open'
 import type { EditorStores } from './storeEdits'
 
-function spawn(): WorkerLink {
+export function spawn(): WorkerLink {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   return {
     post: (message, transfer = []) => worker.postMessage(message, transfer),
@@ -19,7 +19,7 @@ function spawn(): WorkerLink {
   }
 }
 
-function isEditorStores(stores: GlueStores): stores is EditorStores {
+export function isEditorStores(stores: GlueStores): stores is EditorStores {
   return !!stores.formats && 'trackWrites' in stores.formats
 }
 
@@ -30,5 +30,7 @@ export async function openNewSync({
 }: OpenSheetOptions): Promise<OpenedSync> {
   if (!isEditorStores(stores)) throw new TypeError('The editor has no formats')
   const host = pageHost(session)
-  return openEditorSync({ ...options, stores, host, link: spawn() })
+  const readyVersion = async (version: number) =>
+    (await import('./versions')).readyVersion(session, version)
+  return openEditorSync({ ...options, stores, host, link: spawn(), readyVersion })
 }

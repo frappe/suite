@@ -42,6 +42,7 @@ import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
+export type ReadyVersion = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {
@@ -55,6 +56,7 @@ export interface EditorSyncOptions {
   getSelection: () => Selection | null
   post: (message: ToWorker) => void
   presence: SheetPresence
+  readyVersion: (version: number) => Promise<ReadyVersion>
   shown: Shown
   status: SessionStatus
   close: () => void
@@ -64,6 +66,16 @@ export interface EditorSyncOptions {
 const CLOSED: ReadonlySet<string> = new Set(['lost-edit', 'lost-read', 'too-many-cells'])
 
 const SAVING_MS = 5000
+
+const OFFLINE: ReadyVersion = { refused: 'offline' }
+
+function refusedText(refused: Extract<ReadyVersion, { refused: unknown }>['refused']): string {
+  if (refused === 'offline')
+    return __("You're offline, so the version was not restored. Try again when you're back online.")
+  if (refused === 'preparing')
+    return __('This version is still being prepared. Try again in a minute.')
+  return __('The version was not restored')
+}
 
 function isMemo(value: unknown): value is Memo {
   return isRecord(value) && typeof value.sheet === 'string' && Array.isArray(value.range)
@@ -97,6 +109,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private lists = new Lists([])
   private readonly edits: StoreEdits
   private readonly waiting = new Map<number, (reply: Reply) => void>()
+  private readonly contents: ((bytes: Uint8Array) => void)[] = []
   private events: SyncEvents | null = null
   private session: SessionStatus
   private selected: Memo | null = null
@@ -162,6 +175,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     else if (message.kind === 'shown') this.show(message.shown)
     else if (message.kind === 'recalculated') void this.options.client.refresh()
     else if (message.kind === 'kept') this.offer(message.edits)
+    else if (message.kind === 'contents') this.contents.shift()?.(message.bytes)
     else if (message.kind === 'notice') toast.info(noticeText(message.notice))
     else if (message.kind === 'status') {
       const { canUndo, canRedo } = this.session
@@ -374,12 +388,24 @@ export class EditorSync implements SheetSync, ServerEdits {
     return null
   }
 
-  docState(): null {
-    return null
+  docState(): Promise<Uint8Array> {
+    return new Promise((resolve) => {
+      this.contents.push(resolve)
+      this.options.post({ kind: 'contents' })
+    })
   }
 
-  restore(): Promise<RestoreNotice> {
-    return Promise.resolve({ isRestored: false, message: __('The version was not restored') })
+  async restore(version: number): Promise<RestoreNotice> {
+    const isOffline = () => this.session.trouble === 'offline'
+    const ready = isOffline() ? OFFLINE : await this.options.readyVersion(version)
+    const refused = isOffline() ? OFFLINE : ready
+    if ('refused' in refused) return { isRestored: false, message: refusedText(refused.refused) }
+    await this.commit()
+    const loaded = this.send([{ op: 'load', rev: refused.rev }])
+    await this.commit()
+    const result = await loaded
+    if (result.state === 'refused') return { isRestored: false, message: noticeText(result.notice) }
+    return { isRestored: true, message: __('Version restored') }
   }
 
   async flush(): Promise<void> {

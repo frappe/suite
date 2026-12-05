@@ -3,7 +3,7 @@ import type { OpenedSync } from '../../collab/sheet-sync'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import type { DateOrder } from '../../core/date-order'
 import type { PageHost } from '../session/page'
-import { EditorSync } from './editorSync'
+import { EditorSync, type ReadyVersion } from './editorSync'
 import type { FromWorker, ToWorker } from './messages'
 import type { EditorStores } from './storeEdits'
 
@@ -21,7 +21,10 @@ export interface OpenEditorOptions {
   newSheetOrder: DateOrder
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   keepWaiting: () => Promise<boolean>
+  readyVersion?: (version: number) => Promise<ReadyVersion>
 }
+
+const NOT_READY: ReadyVersion = { refused: 'failed' }
 
 export class OpenRefused extends Error {
   constructor(
@@ -95,7 +98,8 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
   const { post } = link
   const { presence, close } = host
   const crashed = (reason: string) => port.onerror?.(new ErrorEvent('error', { message: reason }))
-  const page = { crashed, client, stores, getSelection, post, presence, close }
+  const readyVersion = options.readyVersion ?? (() => Promise.resolve(NOT_READY))
+  const page = { crashed, client, stores, getSelection, post, presence, close, readyVersion }
   sync = new EditorSync({ ...page, shown, status })
   for (const message of early) sync.heard(message)
   return { state: 'live', sync }

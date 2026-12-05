@@ -55,7 +55,7 @@ interface SheetEditorHandle {
   loseAccess(lost: 'lost_edit' | 'lost_read'): Promise<void>
   regainAccess(mayEdit: () => boolean): Promise<void>
   whenLoaded(): Promise<void>
-  docState(): Uint8Array | null
+  docState(): Promise<Uint8Array | null>
   showChanges(cells: readonly ChangedCell[] | null): void
   exportXLSX(): Promise<void>
 }
@@ -228,7 +228,7 @@ async function loadPick(version: DocumentVersion, pick: number) {
   try {
     if (!preview.value) {
       await flushEdits()
-      liveState = editor.value?.docState() ?? null
+      liveState = (await editor.value?.docState()) ?? null
     }
     const bytes = await fetchVersion(props.session, version.seq)
     const read = await readPreview(version, bytes, liveState)
@@ -302,7 +302,14 @@ function makeCopy(version: DocumentVersion) {
       const shown = preview.value?.version.seq === version.seq ? preview.value.bytes : null
       const bytes = shown ?? (await fetchVersion(props.session, version.seq))
       const title = String(values.title ?? '').trim()
-      const copy = await copyFromVersion(props.session, folder.name, bytes, title)
+      const copy = await copyFromVersion(
+        props.session,
+        folder.name,
+        bytes,
+        title,
+        undefined,
+        version.seq,
+      )
       toast.success(__('Copy made'), {
         action: {
           label: __('Open'),
