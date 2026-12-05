@@ -62,13 +62,13 @@ jobs:
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
-      DB_ENGINE: ${{ (github.event_name == 'push' || inputs.mariadb_backend_only) && 'mariadb' || 'sqlite' }}
+      DB_ENGINE: mariadb
 
     # Pilot runs with --ci, so it provisions no database server of its own;
     # the bench points at this container instead (see Setup Pilot).
     services:
       mariadb:
-        image: ${{ (github.event_name == 'push' || inputs.mariadb_backend_only) && 'mariadb:11.8' || '' }}
+        image: mariadb:11.8
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
