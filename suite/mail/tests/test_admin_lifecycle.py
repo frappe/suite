@@ -33,6 +33,7 @@ from suite.mail.api.admin import (
     retry_account_creation,
 )
 from suite.mail.directory import provision_account
+from suite.mail.doctype.push_subscription import push_subscription
 from suite.mail.doctype.user_settings.user_settings import UserSettings
 from suite.mail.events import update_password
 from suite.mail.http.invites import send_invite, update_invite
@@ -787,6 +788,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             patch.object(
                 frappe.local, "login_manager", SimpleNamespace(check_password=check_password), create=True
             ),
+            patch.object(push_subscription, "enqueue_job") as enqueue_job,
         ):
             with self.assertRaises(frappe.ValidationError):
                 update_password(created["temporary_password"], old_password=created["temporary_password"])
@@ -795,6 +797,24 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertFalse(read(user)["must_change_password"])
         self.assertEqual(check_password(user, permanent), user)
         self.assertTrue(self.provider.authenticates(self.address, permanent))
+        enqueue_job.assert_called_once()
+        self.assertIs(enqueue_job.call_args.args[0], push_subscription.ensure_push_subscription)
+        self.assertEqual(enqueue_job.call_args.kwargs["user"], user)
+
+    def test_push_subscription_healing_leaves_a_locked_account_alone(self):
+        user = self.create()["user"]
+        with (
+            patch.object(
+                push_subscription.frappe.utils, "get_url", return_value="https://suite.example.test"
+            ),
+            patch.object(push_subscription, "get_jmap_configured_users", return_value=[user]),
+            patch.object(push_subscription, "_fetch_subscriptions", return_value=[]) as fetch,
+            patch.object(push_subscription, "_create_push_subscription"),
+        ):
+            push_subscription.ensure_push_subscription(user)
+            fetch.assert_not_called()
+            push_subscription.renew_expiring_push_subscriptions()
+            fetch.assert_not_called()
 
     def test_an_expired_reset_link_cannot_replace_a_temporary_password(self):
         created = self.create()

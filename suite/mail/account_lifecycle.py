@@ -12,6 +12,7 @@ from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
 from suite.mail.directory import get_active_domain_names, provision_account, set_account_enabled
+from suite.mail.doctype.push_subscription.push_subscription import queue_push_subscription_healing
 from suite.mail.jmap import clear_jmap_session, provisioning
 from suite.mail.mailroom import get_client
 from suite.mail.storage import queue_refresh
@@ -156,7 +157,10 @@ def invalidate_measurements(user: str, address: str) -> None:
 
 
 def complete_password_change(user: str, password: str, *, allow_expired: bool = False) -> None:
-    """Provider remains locked through password rotation; unlock is the last effect."""
+    """Provider remains locked through password rotation; unlock is the last effect.
+
+    Login could not heal the push subscription of a locked account, so the unlock queues it.
+    """
     from suite.mail.directory import update_password
 
     current = read(user)
@@ -167,6 +171,7 @@ def complete_password_change(user: str, password: str, *, allow_expired: bool = 
     update_password(user, new_password=password)
     if frappe.db.get_value("User", user, "enabled"):
         set_account_enabled(user, True)
+        queue_push_subscription_healing(user)
     write(user, must_change_password=0, temporary_expires_at=None, status="Active")
     clear_jmap_session(user)
 
