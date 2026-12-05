@@ -105,8 +105,12 @@ concurrency:
 jobs:
   e2e:
     runs-on: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'suite-e2e-meet' }}
-    name: E2E Tests
+    name: E2E Tests (${{ matrix.shard }}/2)
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     permissions:
       contents: read
 
@@ -117,7 +121,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -188,7 +192,7 @@ jobs:
           })
           path.write_text(json.dumps(cfg, indent=1))
           PY
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.shard }}" = "1" ]; then
             pilot frappe set-config -g scheduler_tick_interval 5
             pilot frappe --site meet.test enable-scheduler
             pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging
@@ -222,13 +226,13 @@ jobs:
           JWT_SECRET: e2e-test-secret-key-12345
           WEBRTC_LISTEN_IP: 0.0.0.0
           WEBRTC_ANNOUNCED_IP: ""
-          MEDIASOUP_NUM_WORKERS: 2
+          MEDIASOUP_NUM_WORKERS: 1
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
 
       - name: Run E2E Tests
         working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:meet
+        run: yarn test:meet --shard=${{ matrix.shard }}/2
         env:
           BASE_URL: http://meet.test:8000
           SFU_URL: http://localhost:3000
@@ -237,7 +241,7 @@ jobs:
           SFU_E2E_DISCONNECT_WAIT_MS: 7000
 
       - name: Check Scheduled Job Execution
-        if: always() && github.event_name == 'schedule' && steps.start-frappe.outcome == 'success'
+        if: always() && github.event_name == 'schedule' && matrix.shard == 1 && steps.start-frappe.outcome == 'success'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: timeout 90 bash -c 'until [ "$(pilot frappe --site meet.test execute suite.tests.ci_smoke.scheduler_smoke_ran)" = "true" ]; do sleep 5; done'
 
@@ -245,7 +249,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && !cancelled()
         with:
-          name: meet-playwright-report
+          name: meet-playwright-report-shard-${{ matrix.shard }}
           path: |
             e2e/meet/playwright-report/
             e2e/meet/test-results/
@@ -258,7 +262,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: meet-junit
+          name: meet-junit-shard-${{ matrix.shard }}
           path: e2e/meet/results.xml
           if-no-files-found: warn
           retention-days: 14
