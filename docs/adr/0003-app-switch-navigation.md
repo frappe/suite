@@ -44,5 +44,11 @@ Prefetching available area chunks on hover, focus, and idle (`NAV-05`) complemen
 
 - A signed-in switch to an area whose code has not loaded lands on that area's placeholder route at once. The router loads the area's routes after landing, then replaces the landed location with the same URL so the real route, its guards and its page take over. The replace adds no history entry, and it is skipped when a later navigation has started.
 - The first navigation of a page load and every guest navigation still load the area before landing. Nothing is on screen yet during the first navigation, and the real route decides the frame (a meeting or a mail message opens without the shell). Guest access depends on the real route's `allowGuest`, which the placeholder does not know.
-- While the area's code loads behind the landed placeholder route, the content pane shows the empty `RouteLoading` view. `NAV-09` replaces it with per-area skeletons.
+- While the area's code loads behind the landed placeholder route, the content pane shows the area's frame skeleton (`NAV-09`).
 - Area guards now run during the replace, after the user has already landed. Today every area entry guard redirects; none returns `false`. Future area guards should also redirect rather than cancel, because a cancelled replace leaves the user on the loading view instead of returning them to the previous app.
+
+## Implementation note (`NAV-09`)
+
+- Each `AreaDefinition` declares its frame shape as `skeleton`: the area sidebar title, if the area draws a sidebar, and the pane kind (`list`, `calendar`, or `page`). The shell renders that shape in `AreaFrameSkeleton.vue` with no product branch.
+- The skeleton draws the platform `AreaSidebar` in its loading state and the frappe-ui `PageHeader`, the same components the real pages use, so the sidebar width, header height, and borders do not move when the page replaces the skeleton. The rail is not part of the route and never moves.
+- The skeleton is a lazy chunk that adds nothing to the initial bundle. Area preloading on hover and idle (`NAV-05`) fetches it with the area's first page.

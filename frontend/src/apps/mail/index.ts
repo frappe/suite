@@ -17,6 +17,7 @@ export const mailArea: AreaDefinition = {
   label: () => __('Mail'),
   icon: MailIcon,
   to: '/mail',
+  skeleton: { sidebarTitle: () => __('Mail'), pane: 'list' },
   requires: ['jmap'],
   phonePlacement: 'account',
   menuIcon: 'lucide-mail',

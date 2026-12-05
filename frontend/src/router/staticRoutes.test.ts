@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h } from 'vue'
 import { START_LOCATION, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 
 import type { SessionUser } from '@/platform/session'
@@ -45,6 +46,29 @@ vi.mock('@/platform/session', async (importOriginal) => {
 vi.mock('@/apps/drive', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apps/drive')>()),
   rememberDriveLink: (token: string, node: string) => state.remembered.push([token, node]),
+}))
+
+vi.mock('frappe-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('frappe-ui')>()),
+  BottomSheet: (
+    await import('../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')
+  ).default,
+  DesktopShell: (
+    await import('../../../node_modules/frappe-ui/src/components/DesktopShell/DesktopShell.vue')
+  ).default,
+  PageHeader: (
+    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeader.vue')
+  ).default,
+  PageHeaderTitle: (
+    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeaderTitle.vue')
+  ).default,
+  ScrollArea: (
+    await import('../../../node_modules/frappe-ui/src/components/ScrollArea/ScrollArea.vue')
+  ).default,
+  Sidebar: (await import('../../../node_modules/frappe-ui/src/components/Sidebar/Sidebar.vue'))
+    .default,
+  Skeleton: (await import('../../../node_modules/frappe-ui/src/components/Skeleton/Skeleton.vue'))
+    .default,
 }))
 
 const { default: router, preloadPage } = await import('./index')
@@ -255,8 +279,11 @@ describe('suite route table', () => {
 
 describe('switching to an area whose code has not loaded', () => {
   let cold: Awaited<typeof import('./index')> | undefined
+  let unmount: (() => void) | undefined
 
   afterEach(() => {
+    unmount?.()
+    unmount = undefined
     cold?.default.options.history.destroy()
     cold = undefined
     vi.restoreAllMocks()
@@ -306,6 +333,34 @@ describe('switching to an area whose code has not loaded', () => {
   }
 
   const flush = () => new Promise((resolve) => setTimeout(resolve))
+
+  async function mountShell(router: Awaited<typeof import('./index')>['default']) {
+    const [{ DesktopShell }, { RouterView }, { createPinia }, { AreaSidebarTarget }] =
+      await Promise.all([
+        import('frappe-ui'),
+        import('vue-router'),
+        import('pinia'),
+        import('@/platform/area-sidebar'),
+      ])
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () =>
+        h(
+          DesktopShell,
+          { scroll: false },
+          { sidebar: () => h(AreaSidebarTarget), default: () => h(RouterView) },
+        ),
+    })
+    app.use(createPinia())
+    app.use(router)
+    app.mount(root)
+    unmount = () => {
+      app.unmount()
+      root.remove()
+    }
+    return root
+  }
 
   it('waits for the area code on the first navigation of a page load and lands on the real route', async () => {
     const { router, loading, landed } = await startCold()
@@ -519,6 +574,28 @@ describe('switching to an area whose code has not loaded', () => {
     await router.push('/meet')
     expect(pendingArea.value).toBeNull()
     expect(router.currentRoute.value.meta.area).toBe('meet')
+  })
+
+  it('shows the area sidebar and pane skeleton while its code loads, then its page in their place', async () => {
+    const { router, loading } = await startAtHome()
+    const contacts = { render: () => h('p', { 'data-contacts': '' }, 'Contacts') }
+    const people = loading('people', [{ path: '', name: 'people', component: contacts }])
+    const root = await mountShell(router)
+
+    await router.push('/people')
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-area-frame-skeleton="people"]')).not.toBeNull(),
+    )
+    expect(
+      root.querySelector(
+        '#suite-area-sidebar [data-area-sidebar="people"] [data-area-sidebar-skeleton]',
+      ),
+    ).not.toBeNull()
+
+    people.finish()
+    await vi.waitFor(() => expect(root.querySelector('[data-contacts]')).not.toBeNull())
+    expect(root.querySelector('[data-area-frame-skeleton]')).toBeNull()
+    expect(root.querySelector('[data-area-sidebar-skeleton]')).toBeNull()
   })
 
   it('sends a person who is not a Suite admin from Admin to Home without loading Admin', async () => {

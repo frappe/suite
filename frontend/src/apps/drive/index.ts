@@ -137,6 +137,7 @@ export const filesArea: AreaDefinition = {
   label: () => __('Drive'),
   icon: FilesIcon,
   to: '/drive',
+  skeleton: { sidebarTitle: () => __('Drive'), pane: 'list' },
   loadRoutes: () => import('@/apps/drive/files/pages/routes'),
 }
 

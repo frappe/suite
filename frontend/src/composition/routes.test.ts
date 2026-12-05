@@ -1,13 +1,38 @@
+import { DesktopShell } from 'frappe-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 import { DOCUMENT_VIEW_SEGMENTS, driveNodeRoute } from '@/apps/drive'
 import { canonicalRoutes, routes } from '@/composition/routes'
+import { AreaSidebarTarget } from '@/platform/area-sidebar'
 import { installLoadFailureRecovery } from '@/platform/load-failure'
 
 const phone = vi.hoisted(() => ({ isMobile: { value: false } }))
 vi.mock('@/shell/useIsMobile', () => phone)
+
+vi.mock('frappe-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('frappe-ui')>()),
+  BottomSheet: (
+    await import('../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')
+  ).default,
+  DesktopShell: (
+    await import('../../../node_modules/frappe-ui/src/components/DesktopShell/DesktopShell.vue')
+  ).default,
+  PageHeader: (
+    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeader.vue')
+  ).default,
+  PageHeaderTitle: (
+    await import('../../../node_modules/frappe-ui/src/components/PageHeader/PageHeaderTitle.vue')
+  ).default,
+  ScrollArea: (
+    await import('../../../node_modules/frappe-ui/src/components/ScrollArea/ScrollArea.vue')
+  ).default,
+  Sidebar: (await import('../../../node_modules/frappe-ui/src/components/Sidebar/Sidebar.vue'))
+    .default,
+  Skeleton: (await import('../../../node_modules/frappe-ui/src/components/Skeleton/Skeleton.vue'))
+    .default,
+}))
 
 describe('canonical route metadata', () => {
   it('declares a frame and scroll owner on every canonical route', () => {
@@ -24,6 +49,65 @@ describe('canonical route metadata', () => {
 
   it.each(['mail', 'calendar', 'people', 'meet'])('renders %s in the shell', (area) => {
     expect(canonicalRoutes.find((route) => route.meta?.area === area)?.meta?.frame).toBe('shell')
+  })
+})
+
+describe('an area whose code is still loading', () => {
+  let cleanup: (() => void) | undefined
+  afterEach(() => cleanup?.())
+
+  async function land(path: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes: canonicalRoutes })
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () =>
+        h(
+          DesktopShell,
+          { scroll: false },
+          { sidebar: () => h(AreaSidebarTarget), default: () => h(RouterView) },
+        ),
+    })
+    app.use(router)
+    app.mount(root)
+    cleanup = () => {
+      app.unmount()
+      root.remove()
+    }
+    await router.push(path)
+    await vi.waitFor(() => expect(root.querySelector('[data-area-frame-skeleton]')).not.toBeNull())
+    await nextTick()
+    return root
+  }
+
+  it.each([
+    ['/mail', 'mail', 'Mail', 'list'],
+    ['/calendar', 'calendar', 'Calendar', 'calendar'],
+    ['/people', 'people', 'People', 'list'],
+    ['/drive', 'files', 'Drive', 'list'],
+    ['/admin', 'admin', 'Suite Admin', 'list'],
+  ])('frames %s with its sidebar and pane skeletons', async (path, area, title, pane) => {
+    const root = await land(path)
+
+    const sidebar = root.querySelector(`#suite-area-sidebar [data-area-sidebar="${area}"]`)
+    expect(sidebar?.getAttribute('aria-label')).toBe(title)
+    expect(sidebar?.querySelector('[data-area-sidebar-skeleton]')).not.toBeNull()
+    const frame = root.querySelector(`[data-area-frame-skeleton="${area}"]`)
+    expect(frame?.getAttribute('role')).toBe('status')
+    expect(frame?.getAttribute('data-pane')).toBe(pane)
+  })
+
+  it.each([
+    ['/meet', 'meet', 'Meet'],
+    ['/home', 'home', 'Home'],
+  ])('frames %s as a titled page without a sidebar', async (path, area, title) => {
+    const root = await land(path)
+
+    expect(root.querySelector('[data-area-sidebar]')).toBeNull()
+    expect(
+      root.querySelector(`[data-area-frame-skeleton="${area}"]`)?.getAttribute('data-pane'),
+    ).toBe('page')
+    expect(root.querySelector('[data-slot="desktop-shell-content"]')?.textContent).toContain(title)
   })
 })
 

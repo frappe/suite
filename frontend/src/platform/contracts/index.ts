@@ -26,6 +26,13 @@ export interface AreaBadge {
   parts?: readonly { label: string; count: number }[]
 }
 
+export type AreaPane = 'list' | 'calendar' | 'page'
+
+export interface AreaSkeleton {
+  sidebarTitle?: () => string
+  pane: AreaPane
+}
+
 interface AreaBase {
   id: string
   label: () => string
@@ -36,6 +43,7 @@ interface AreaBase {
   badgeNoun?: () => string
   installable?: boolean
   phoneNav?: Component
+  skeleton: AreaSkeleton
 }
 
 export type AreaDefinition = AreaBase &

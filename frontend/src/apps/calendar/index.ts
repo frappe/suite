@@ -34,6 +34,7 @@ export const calendarArea: AreaDefinition = {
   label: () => __('Calendar'),
   icon: CalendarIcon,
   to: '/calendar',
+  skeleton: { sidebarTitle: () => __('Calendar'), pane: 'calendar' },
   requires: ['jmap'],
   badgeNoun: () => __('upcoming'),
   phonePlacement: 'account',
