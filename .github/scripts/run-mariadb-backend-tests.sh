@@ -4,6 +4,8 @@ results="$GITHUB_WORKSPACE/test-results/backend"
 mkdir -p "$results"
 run_shard() {
   local shard=$1 site=$2
+  # Pilot grants the original site user access from its TCP host; cloned users accept local connections.
+  if [[ $site == test_site ]]; then unset FRAPPE_DB_SOCKET; fi
   cd sites
   ../env/bin/python "$GITHUB_WORKSPACE/.github/scripts/mariadb_test_shard.py" "$shard" "$site" "$results"
 }
