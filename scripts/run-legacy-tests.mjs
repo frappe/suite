@@ -20,6 +20,8 @@ const result = spawnSync(
     'run',
     '--project',
     'legacy',
+    '--project',
+    'legacy-native',
     '--reporter=default',
     '--reporter=json',
     `--outputFile.json=${reportPath}`,

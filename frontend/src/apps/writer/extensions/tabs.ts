@@ -316,6 +316,7 @@ export const TabsExtension = TabNode.extend({
         },
       focusTab: (tabId: string) => () => {
         setTimeout(() => {
+          if (this.editor.isDestroyed) return
           const { doc } = this.editor.state
           const tab = tabId === FIRST_TAB_ID ? firstTabBlocks(doc)[0] : findTab(doc, tabId)
           if (tab) this.editor.commands.focus(tab.pos + 1)
@@ -406,7 +407,10 @@ export const TabsExtension = TabNode.extend({
             tr.insert(state.doc.content.size, tab)
             dispatch(tr)
 
-            setTimeout(() => this.editor.commands.changeTab(attrs.id), 10)
+            setTimeout(() => {
+              if (this.editor.isDestroyed) return
+              this.editor.commands.changeTab(attrs.id)
+            }, 10)
           }
           return true
         },
