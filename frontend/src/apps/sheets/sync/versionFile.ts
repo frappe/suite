@@ -1,9 +1,7 @@
 import type { SavedCopy } from './copy'
 import { fromFiles, type CopyFile } from './copyFiles'
 import type { Step } from './steps'
-
-const SCHEMA = 'sheets-sync/1'
-const NEWLINE = 10
+import { isOnNewSync, NEWLINE } from './versionKind'
 
 interface VersionHead {
   schema: string
@@ -25,19 +23,10 @@ async function unpack<Value>(part: Uint8Array<ArrayBuffer>): Promise<Value> {
   return new Response(text).json()
 }
 
-function readHead(line: Uint8Array): VersionHead | null {
-  try {
-    const head: VersionHead = JSON.parse(new TextDecoder().decode(line))
-    return head.schema === SCHEMA ? head : null
-  } catch {
-    return null
-  }
-}
-
 export async function readVersion(bytes: Uint8Array<ArrayBuffer>): Promise<StoredVersion | null> {
+  if (!isOnNewSync(bytes)) return null
   const headEnd = bytes.indexOf(NEWLINE)
-  const head = headEnd < 0 ? null : readHead(bytes.subarray(0, headEnd))
-  if (!head) return null
+  const head: VersionHead = JSON.parse(new TextDecoder().decode(bytes.subarray(0, headEnd)))
   let at = headEnd + 1
   const take = (size: number) => bytes.subarray(at, (at += size))
 

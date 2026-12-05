@@ -3,7 +3,7 @@ import type { OpenedSync } from '../../collab/sheet-sync'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import type { DateOrder } from '../../core/date-order'
 import type { PageHost } from '../session/page'
-import { EditorSync, type ReadyVersion } from './editorSync'
+import { EditorSync, type PreparedRestore } from './editorSync'
 import type { FromWorker, ToWorker } from './messages'
 import type { EditorStores } from './storeEdits'
 
@@ -21,10 +21,9 @@ export interface OpenEditorOptions {
   newSheetOrder: DateOrder
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   keepWaiting: () => Promise<boolean>
-  readyVersion?: (version: number) => Promise<ReadyVersion>
+  prepareRestore: (version: number) => Promise<PreparedRestore>
+  version?: Uint8Array<ArrayBuffer>
 }
-
-const NOT_READY: ReadyVersion = { refused: 'failed' }
 
 export class OpenRefused extends Error {
   constructor(
@@ -41,12 +40,14 @@ type Opened = Extract<FromWorker, { kind: 'opened' | 'notOpened' }>
 
 export async function openEditorSync(options: OpenEditorOptions): Promise<OpenedSync> {
   const { host, link, stores, getSelection, newSheetOrder, startEngine, keepWaiting } = options
+  const { prepareRestore, version } = options
   const early: FromWorker[] = []
   let sync: EditorSync | null = null
   let asked = { resolve(_opened: Opened) {}, reject(_error: Error) {} }
   const port: WorkerPort = {
     onmessage: null,
     postMessage: (message) => link.post({ kind: 'client', message }),
+    terminate: version ? () => link.close() : undefined,
   }
 
   const answer = async ({ n, request }: Extract<FromWorker, { kind: 'request' }>) => {
@@ -70,7 +71,11 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
 
   const ask = (): Promise<Opened> => {
     const { node, user } = host
-    link.post({ kind: 'open', host: { node, user }, newSheetOrder })
+    link.post(
+      version
+        ? { kind: 'openVersion', bytes: version }
+        : { kind: 'open', host: { node, user }, newSheetOrder },
+    )
     return new Promise((resolve, reject) => (asked = { resolve, reject }))
   }
   const leave = () => {
@@ -98,8 +103,7 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
   const { post } = link
   const { presence, close } = host
   const crashed = (reason: string) => port.onerror?.(new ErrorEvent('error', { message: reason }))
-  const readyVersion = options.readyVersion ?? (() => Promise.resolve(NOT_READY))
-  const page = { crashed, client, stores, getSelection, post, presence, close, readyVersion }
+  const page = { crashed, client, stores, getSelection, post, presence, close, prepareRestore }
   sync = new EditorSync({ ...page, shown, status })
   for (const message of early) sync.heard(message)
   return { state: 'live', sync }

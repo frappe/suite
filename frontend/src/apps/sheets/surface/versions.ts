@@ -7,7 +7,7 @@ import { TransportError } from '@/platform/transport'
 
 import { changedCells, type ChangedCell } from '../collab/changes'
 import { readStoredVersion, writeVersionToCopy } from '../collab/restore'
-import { isOnNewSync } from '../sync/editor/versionKind'
+import { isOnNewSync } from '../sync/versionKind'
 import { stampLabel } from './records'
 
 export interface VersionPreview {
@@ -64,8 +64,8 @@ export async function copyFromVersion(
   folder: string,
   bytes: Uint8Array,
   title: string,
+  version: number,
   write: typeof writeVersionToCopy = writeVersionToCopy,
-  version = 0,
 ): Promise<{ name: string; title: string }> {
   if (isOnNewSync(bytes)) {
     const copy = await session.copy(folder, title)

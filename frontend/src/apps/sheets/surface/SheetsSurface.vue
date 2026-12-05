@@ -51,7 +51,7 @@ interface SheetEditorHandle {
   closeNotes(): void
   readonly hasLoadError: boolean
   readonly isCollab: boolean
-  restoreVersion(seq: string, bytes: Uint8Array): Promise<string>
+  restoreVersion(seq: string, bytes: () => Promise<Uint8Array>): Promise<string>
   loseAccess(lost: 'lost_edit' | 'lost_read'): Promise<void>
   regainAccess(mayEdit: () => boolean): Promise<void>
   whenLoaded(): Promise<void>
@@ -302,14 +302,7 @@ function makeCopy(version: DocumentVersion) {
       const shown = preview.value?.version.seq === version.seq ? preview.value.bytes : null
       const bytes = shown ?? (await fetchVersion(props.session, version.seq))
       const title = String(values.title ?? '').trim()
-      const copy = await copyFromVersion(
-        props.session,
-        folder.name,
-        bytes,
-        title,
-        undefined,
-        version.seq,
-      )
+      const copy = await copyFromVersion(props.session, folder.name, bytes, title, version.seq)
       toast.success(__('Copy made'), {
         action: {
           label: __('Open'),
@@ -337,9 +330,12 @@ async function restoreVersion(seq: string) {
   restoring.value = true
   try {
     if (editor.value?.isCollab) {
-      const response = await props.session.credentials.fetch(props.session.versions.contentUrl(seq))
-      if (!response.ok) throw new Error(__('The version could not be read.'))
-      await editor.value.restoreVersion(seq, new Uint8Array(await response.arrayBuffer()))
+      await editor.value.restoreVersion(seq, async () => {
+        const url = props.session.versions.contentUrl(seq)
+        const response = await props.session.credentials.fetch(url)
+        if (!response.ok) throw new Error(__('The version could not be read.'))
+        return new Uint8Array(await response.arrayBuffer())
+      })
       return
     }
     await props.session.versions.restore(seq)

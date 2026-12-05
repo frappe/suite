@@ -93,10 +93,10 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     },
     sharedSelection: () => selectionFromIds(doc, selected),
     typedInputs: (name) => typedInputs(doc, name),
-    docState: () => Y.encodeStateAsUpdate(doc),
+    docState: async () => Y.encodeStateAsUpdate(doc),
     async restore(version, bytes) {
       await glue.settled()
-      return restoreVersion(room, version, bytes)
+      return restoreVersion(room, version, await bytes())
     },
     async flush() {
       await glue.settled()

@@ -10,7 +10,7 @@ import { TestServer, type Push } from '../session/simulation/server'
 import type { LiveEvent, SyncAnswer, SyncRequest } from '../session/types'
 import type { DateOrder } from '../steps'
 import { emptyCopy } from '../test-workbook'
-import type { ReadyVersion } from './editorSync'
+import type { PreparedRestore } from './editorSync'
 import { SyncHost } from './host'
 import type { FromWorker, ToWorker } from './messages'
 import { openEditorSync, type WorkerLink } from './open'
@@ -35,7 +35,7 @@ export class Sheet {
   readonly server = new TestServer(emptyCopy.head.tabs)
   private readonly listeners = new Set<(event: LiveEvent) => void>()
   isOnline = true
-  ready: ReadyVersion = { rev: 0 }
+  ready: PreparedRestore = { rev: 0 }
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')
@@ -140,7 +140,7 @@ export async function openEditor(
     getSelection: () => null,
     newSheetOrder,
     keepWaiting: () => Promise.resolve(false),
-    readyVersion: () => Promise.resolve(sheet.ready),
+    prepareRestore: () => Promise.resolve(sheet.ready),
     startEngine: async (port) => (client = await createWorkbookClient({ port })),
   })
   if (opened.state !== 'live' || !client) throw new Error('not opened')

@@ -30,7 +30,7 @@ export async function openNewSync({
 }: OpenSheetOptions): Promise<OpenedSync> {
   if (!isEditorStores(stores)) throw new TypeError('The editor has no formats')
   const host = pageHost(session)
-  const readyVersion = async (version: number) =>
-    (await import('./versions')).readyVersion(session, version)
-  return openEditorSync({ ...options, stores, host, link: spawn(), readyVersion })
+  const prepareRestore = async (version: number) =>
+    (await import('./versions')).prepareRestore(session, version)
+  return openEditorSync({ ...options, stores, host, link: spawn(), prepareRestore })
 }

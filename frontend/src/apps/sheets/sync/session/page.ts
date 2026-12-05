@@ -31,6 +31,8 @@ const OPERATIONS: Record<SyncRequest['address'], Operation> = {
   push: api.sync.push,
   session: api.sync.startSession,
   copy: api.sync.copyFile,
+  version: api.sync.prepareVersion,
+  copyVersion: api.sync.startFromVersion,
 }
 
 function readSelection(raw: unknown): PeerSelection | null {
@@ -47,14 +49,24 @@ function readSelection(raw: unknown): PeerSelection | null {
   return isRead ? { sheet, row, col, lastRow, lastCol } : null
 }
 
-export function pageHost(
-  { nodeId: node, credentials }: Pick<CollabSession, 'nodeId' | 'credentials'>,
-  socket = getRealtimeSocket(),
-): PageHost {
+type SheetPage = Pick<CollabSession, 'nodeId' | 'credentials'>
+
+export function syncRequester({ nodeId: node, credentials }: SheetPage): SessionHost['request'] {
   const user = getCookieSessionUser() ?? 'Guest'
   const transport = createTransport({
     fetch: (url, init) => credentials.fetch(String(url), init),
   })
+  return async ({ address, body, keepalive, ...input }) => {
+    const options = { headers: { 'X-Expected-User': user }, body, keepalive }
+    const operation = OPERATIONS[address]
+    const { status, bytes } = await transport.requestBytes(operation, { node, ...input }, options)
+    return { status, bytes }
+  }
+}
+
+export function pageHost(page: SheetPage, socket = getRealtimeSocket()): PageHost {
+  const node = page.nodeId
+  const user = getCookieSessionUser() ?? 'Guest'
   const listeners = new Set<(event: LiveEvent) => void>()
   const tell = (event: LiveEvent) => {
     for (const heard of listeners) heard(event)
@@ -84,12 +96,7 @@ export function pageHost(
     node,
     user,
     presence: sheetPresence(live.presence),
-    async request({ address, body, keepalive, ...input }) {
-      const options = { headers: { 'X-Expected-User': user }, body, keepalive }
-      const operation = OPERATIONS[address]
-      const { status, bytes } = await transport.requestBytes(operation, { node, ...input }, options)
-      return { status, bytes }
-    },
+    request: syncRequester(page),
     joinRooms: (rooms) => live.setRoomKeys(rooms),
     listen(heard) {
       listeners.add(heard)

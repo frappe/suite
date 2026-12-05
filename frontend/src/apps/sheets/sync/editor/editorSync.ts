@@ -42,7 +42,7 @@ import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
-export type ReadyVersion = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
+export type PreparedRestore = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {
@@ -56,7 +56,7 @@ export interface EditorSyncOptions {
   getSelection: () => Selection | null
   post: (message: ToWorker) => void
   presence: SheetPresence
-  readyVersion: (version: number) => Promise<ReadyVersion>
+  prepareRestore: (version: number) => Promise<PreparedRestore>
   shown: Shown
   status: SessionStatus
   close: () => void
@@ -67,9 +67,9 @@ const CLOSED: ReadonlySet<string> = new Set(['lost-edit', 'lost-read', 'too-many
 
 const SAVING_MS = 5000
 
-const OFFLINE: ReadyVersion = { refused: 'offline' }
+type Refused = Extract<PreparedRestore, { refused: unknown }>['refused']
 
-function refusedText(refused: Extract<ReadyVersion, { refused: unknown }>['refused']): string {
+function refusedText(refused: Refused): string {
   if (refused === 'offline')
     return __("You're offline, so the version was not restored. Try again when you're back online.")
   if (refused === 'preparing')
@@ -221,16 +221,16 @@ export class EditorSync implements SheetSync, ServerEdits {
     return new Promise((resolve) => this.waiting.set(n, resolve))
   }
 
-  private async act(message: (n: number) => ToWorker): Promise<EditResult> {
+  private async act(message: (n: number) => ToWorker, isTold = true): Promise<EditResult> {
     const reply = await this.ask(message)
     const result: EditResult = reply.kind === 'done' ? reply.result : { state: 'nothing' }
-    if (result.state === 'refused') toast.info(noticeText(result.notice))
+    if (isTold && result.state === 'refused') toast.info(noticeText(result.notice))
     return result
   }
 
-  private send(edits: PageEdit[]): Promise<EditResult> {
+  private send(edits: PageEdit[], isTold = true): Promise<EditResult> {
     this.isActing = true
-    return this.act((n) => ({ kind: 'edit', n, edits }))
+    return this.act((n) => ({ kind: 'edit', n, edits }), isTold)
   }
 
   private changedStores(): PageEdit[] {
@@ -397,11 +397,13 @@ export class EditorSync implements SheetSync, ServerEdits {
 
   async restore(version: number): Promise<RestoreNotice> {
     const isOffline = () => this.session.trouble === 'offline'
-    const ready = isOffline() ? OFFLINE : await this.options.readyVersion(version)
-    const refused = isOffline() ? OFFLINE : ready
-    if ('refused' in refused) return { isRestored: false, message: refusedText(refused.refused) }
+    const notRestored = (refused: Refused) => ({ isRestored: false, message: refusedText(refused) })
+    if (isOffline()) return notRestored('offline')
+    const prepared = await this.options.prepareRestore(version)
+    if (isOffline()) return notRestored('offline')
+    if ('refused' in prepared) return notRestored(prepared.refused)
     await this.commit()
-    const loaded = this.send([{ op: 'load', rev: refused.rev }])
+    const loaded = this.send([{ op: 'load', rev: prepared.rev }], false)
     await this.commit()
     const result = await loaded
     if (result.state === 'refused') return { isRestored: false, message: noticeText(result.notice) }
