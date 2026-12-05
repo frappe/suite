@@ -19,6 +19,9 @@ from suite.content.http.routes import (
     can_access,
     json_body,
     json_response,
+    push_limit,
+    read_limit,
+    write_limit,
 )
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, followups, imports, reads, rows, saves, versions
@@ -106,6 +109,7 @@ SYNC_ROUTES = (
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_get(node: str) -> Response:
     """Answer what a tab needs to open the sheet, and whether this user can edit it."""
     try:
@@ -122,6 +126,7 @@ def sync_get(node: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_changes_get(node: str, after: str | None = None) -> Response:
     """Answer the changes after the rev `after`."""
     try:
@@ -135,6 +140,7 @@ def sync_changes_get(node: str, after: str | None = None) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@push_limit
 def sync_changes_post(node: str) -> Response:
     """Save a push, sent as JSON or gzipped JSON with the type `application/octet-stream`."""
     try:
@@ -150,6 +156,7 @@ def sync_changes_post(node: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
 def sync_session_post(node: str) -> Response:
     """Answer the browser number of the tab's session; a session keeps its number."""
     try:
@@ -164,6 +171,7 @@ def sync_session_post(node: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_copy_get(node: str, rev: str, file: str) -> Response:
     """Answer one gzipped JSON file of the saved copy at `rev`."""
     try:
@@ -183,6 +191,7 @@ def sync_copy_get(node: str, rev: str, file: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
 def sync_version_post(node: str, seq: str) -> Response:
     """Answer the rev to load version `seq` by, or null while it is made ready: ask again in a moment."""
     try:
@@ -193,6 +202,7 @@ def sync_version_post(node: str, seq: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
 def sync_copied_version_post(node: str, source: str, seq: str) -> Response:
     """Put version `seq` of the sheet `source` in its new copy `node`."""
     try:

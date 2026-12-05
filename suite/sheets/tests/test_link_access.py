@@ -126,6 +126,20 @@ class TestSheetBodyThroughDrive(IntegrationTestCase):
         self.assertEqual(sheet["name"], self.name)
         self.assertFalse(sheet["can_write"])
 
+    def test_a_guest_with_a_read_link_reads_the_sheet_by_get_and_not_by_post(self):
+        code = self._link(drive.READ)
+        frappe.db.commit()
+        headers = {"X-Drive-Links": code}
+
+        def ask(method: str, endpoint: str) -> int:
+            path = f"/api/method/suite.sheets.api.{endpoint}?name={self.name}"
+            kwargs = {"method": method, "headers": headers}
+            return make_request(target=self.CLIENT.open, args=(path,), kwargs=kwargs).status_code
+
+        for endpoint in ("get_sheet", "get_conversion"):
+            with self.subTest(endpoint):
+                self.assertEqual((ask("GET", endpoint), ask("POST", endpoint)), (200, 403))
+
     def test_a_guest_without_a_link_is_refused(self):
         self._link(drive.READ)
         frappe.set_user("Guest")
