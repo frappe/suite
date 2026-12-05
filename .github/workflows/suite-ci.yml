@@ -692,7 +692,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     env:
       SITE: unified.test
@@ -736,7 +736,7 @@ jobs:
           ) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
           playwright_pid=$!
           pilot_status=0
-          bash .github/scripts/setup-pilot-e2e.sh || pilot_status=$?
+          SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh || pilot_status=$?
           playwright_status=0
           wait "$playwright_pid" || playwright_status=$?
           cat "$RUNNER_TEMP/playwright-install.log"
@@ -745,24 +745,42 @@ jobs:
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          pilot new-site "$SITE" --admin-password admin --apps frappe suite --skip-assets
-          pilot frappe --site "$SITE" set-config allow_tests true
-          pilot frappe --site "$SITE" set-config storage_v2 1
-          pilot frappe --site "$SITE" set-config ignore_csrf 1
-          pilot frappe --site "$SITE" set-config host_name "http://$SITE:8000"
-          pilot frappe --site "$SITE" disable-scheduler
+          (CI=Yes pilot build --app suite) > "$RUNNER_TEMP/suite-build.log" 2>&1 &
+          build_pid=$!
+          (cd "$GITHUB_WORKSPACE/e2e" && yarn typecheck) > "$RUNNER_TEMP/e2e-typecheck.log" 2>&1 &
+          typecheck_pid=$!
+          status=0
+          pilot new-site "$SITE" --admin-password admin --apps frappe suite --skip-assets || status=$?
+          ./env/bin/python - "$SITE" <<'PY' || status=$?
+          import json, sys
+          from pathlib import Path
+          site = sys.argv[1]
+          path = Path("sites") / site / "site_config.json"
+          cfg = json.loads(path.read_text())
+          cfg.update({
+              "allow_tests": True,
+              "storage_v2": 1,
+              "ignore_csrf": 1,
+              "host_name": f"http://{site}:8000",
+              "pause_scheduler": 1,
+          })
+          path.write_text(json.dumps(cfg, indent=1))
+          PY
           # A fresh site sends everyone to the setup wizard; the journeys start past it.
-          pilot frappe --site "$SITE" execute suite.api.account.mark_onboarded
+          pilot frappe --site "$SITE" execute suite.api.account.mark_onboarded || status=$?
+          wait "$build_pid" || status=1
+          wait "$typecheck_pid" || status=1
+          cat "$RUNNER_TEMP/suite-build.log" "$RUNNER_TEMP/e2e-typecheck.log"
+          exit "$status"
 
       - name: Wait for the test site
         run: |
-          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
             "http://$SITE:8000/api/method/ping"
 
       - name: Run E2E tests
         working-directory: ${{ github.workspace }}/e2e
         run: |
-          yarn typecheck
           status=0
           for suite in shell files home; do
             yarn "test:unified-$suite" || status=1
