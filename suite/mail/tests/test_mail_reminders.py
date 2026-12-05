@@ -17,6 +17,7 @@ from suite.mail.utils.dt import to_utc_z
 ACCOUNT = "reminder-test-account"
 USER = "Administrator"
 READER = "reminder-reader@example.test"
+AWAY = "reminder-away@example.test"
 SITE = "https://mail.example.test"
 THREAD_PATH = f"/mail/account/{ACCOUNT}/mailbox/inbox/t1"
 REAL_TELL = reminders._tell
@@ -546,19 +547,33 @@ class TestSnooze(ReminderTestCase):
         self.assertTrue(threads[0]["snoozed_until"].endswith("Z"))
         self.assertIsNone(threads[1]["snoozed_until"])
 
-    def sweep(self):
+    def sweep(self, run=lambda: reminders._return_unheld(ACCOUNT)):
         client = mock.MagicMock()
         batch = client.batch.return_value.__enter__.return_value
         batch.mail.email.query.return_value.result.ids = list(self.server.emails)
+        snoozed = [{"id": "snoozed", "role": "snoozed", "totalEmails": 2}]
         with (
             mock.patch.object(reminders, "get_account_client", return_value=client),
             mock.patch.object(
                 reminders,
                 "get_cached_mailboxes",
-                return_value=[{"id": "snoozed", "role": "snoozed", "totalEmails": 2}],
+                side_effect=lambda account: snoozed if account == ACCOUNT else [],
             ),
         ):
-            reminders._return_unheld(ACCOUNT)
+            run()
+
+    def hand_account_to_a_disabled_user(self):
+        if not frappe.db.exists("User", AWAY):
+            frappe.get_doc(
+                {"doctype": "User", "email": AWAY, "first_name": "Away", "send_welcome_email": 0}
+            ).insert(ignore_permissions=True)
+        frappe.db.set_value("User Settings", {"user": AWAY}, "username", AWAY)
+        frappe.db.set_value("User", AWAY, "enabled", 0)
+        frappe.db.delete("User Account", {"account": ACCOUNT})
+        frappe.get_doc(
+            {"doctype": "User Account", "name": AWAY, "account": ACCOUNT, "user": AWAY}
+        ).db_insert()
+        self.addCleanup(frappe.db.delete, "User Account", {"account": ACCOUNT})
 
     def test_the_sweep_returns_snoozed_mail_held_only_by_a_kept_row(self):
         self.snooze()
@@ -584,6 +599,20 @@ class TestSnooze(ReminderTestCase):
         self.sweep()
 
         self.assertEqual(self.server.boxes("t1"), {"snoozed"})
+
+    def test_the_daily_sweep_waits_until_a_user_of_the_account_can_sign_in(self):
+        self.snooze()
+        frappe.db.delete("Mail Reminder", {"account": ACCOUNT})
+        self.hand_account_to_a_disabled_user()
+
+        self.sweep(reminders.return_unheld)
+
+        self.assertEqual(self.server.boxes("t1"), {"snoozed"})
+
+        frappe.db.set_value("User", AWAY, "enabled", 1)
+        self.sweep(reminders.return_unheld)
+
+        self.assertEqual(self.server.boxes("t1"), {"inbox"})
 
 
 class TestNoReply(ReminderTestCase):
