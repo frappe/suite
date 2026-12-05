@@ -4,8 +4,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite.meet.api.meeting import create, get_sfu_connection_details
 from suite.meet.api.media import route
+from suite.meet.api.meeting import create, get_sfu_connection_details
 
 
 class TestMeetingMediaRoute(IntegrationTestCase):
@@ -21,16 +21,28 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             "Meet Room",
             meeting_id,
             "media_call",
-            json.dumps({
-                "id": "a" * 32, "state": "active", "room": meeting_id,
-                "project": "example", "session": "active-session", "incarnation": 1,
-                "sdk_url": "/files/test-sdk.js",
-            }),
+            json.dumps(
+                {
+                    "id": "a" * 32,
+                    "state": "active",
+                    "room": meeting_id,
+                    "project": "example",
+                    "session": "active-session",
+                    "incarnation": 1,
+                    "sdk_url": "/files/test-sdk.js",
+                }
+            ),
         )
-        with patch("suite.meet.media_route.platform", return_value={
-            "project": "example", "room": meeting_id, "session": "active-session",
-            "incarnation": 1, "status": "active",
-        }):
+        with patch(
+            "suite.meet.media_route.platform",
+            return_value={
+                "project": "example",
+                "room": meeting_id,
+                "session": "active-session",
+                "incarnation": 1,
+                "status": "active",
+            },
+        ):
             self.assertEqual(
                 route(meeting_id),
                 {
@@ -40,6 +52,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "end_to_end_encrypted": False,
                     "e2ee_pending": True,
                     "transport": "direct-or-relay",
+                    "recording": False,
                 },
             )
         with self.assertRaises(frappe.PermissionError):
@@ -53,17 +66,29 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             "Meet Room",
             meeting_id,
             "media_call",
-            json.dumps({
-                "id": "b" * 32, "state": "active", "room": meeting_id,
-                "project": "example", "session": "old-session", "incarnation": 1,
-                "sdk_url": "/files/test-sdk.js",
-            }),
+            json.dumps(
+                {
+                    "id": "b" * 32,
+                    "state": "active",
+                    "room": meeting_id,
+                    "project": "example",
+                    "session": "old-session",
+                    "incarnation": 1,
+                    "sdk_url": "/files/test-sdk.js",
+                }
+            ),
         )
         with (
-            patch("suite.meet.media_route.platform", return_value={
-                "project": "example", "room": meeting_id, "session": "old-session",
-                "incarnation": 1, "status": "ended",
-            }) as platform,
+            patch(
+                "suite.meet.media_route.platform",
+                return_value={
+                    "project": "example",
+                    "room": meeting_id,
+                    "session": "old-session",
+                    "incarnation": 1,
+                    "status": "ended",
+                },
+            ) as platform,
             patch("suite.meet.media_route.exclusion", return_value="released") as exclusion,
         ):
             self.assertEqual(route(meeting_id), {"backend": "meet"})

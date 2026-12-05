@@ -70,13 +70,16 @@ def configuration(room):
     transport = config.get("transport", "direct-or-relay")
     grant_ttl = config.get("grant_ttl", 300)
     if not (
-        api_url and signaling_url and exclusion_url
+        api_url
+        and signaling_url
+        and exclusion_url
         and re.fullmatch(r"/(?:files|assets)/[a-zA-Z0-9/_\-.]+\.m?js", sdk_url)
         and ".." not in sdk_url
         and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)
         and config.get("credential_file")
         and transport in ("direct-or-relay", "relay-udp", "relay-tcp")
-        and type(grant_ttl) is int and 15 <= grant_ttl <= 300
+        and type(grant_ttl) is int
+        and 15 <= grant_ttl <= 300
     ):
         return None
     return {
@@ -91,6 +94,8 @@ def configuration(room):
 
 
 def public_route(room, call):
+    from suite.meet import media_recording
+
     return {
         "backend": "alternate",
         "call": call.get("id"),
@@ -98,6 +103,7 @@ def public_route(room, call):
         "end_to_end_encrypted": False,
         "e2ee_pending": bool(room.e2ee_enabled),
         "transport": call.get("transport", "direct-or-relay"),
+        "recording": media_recording.allowed(room),
     }
 
 
@@ -128,7 +134,7 @@ def _send_authority_request(url, credential, payload):
 
 def exclusion(room, call, action):
     return authority_request(
-        f'{call["exclusion_url"]}/internal/media-exclusion',
+        f"{call['exclusion_url']}/internal/media-exclusion",
         frappe.conf.get("sfu_secret", ""),
         {"site": frappe.local.site, "room": room.name, "owner": call["id"], "action": action},
     ).get("status")
@@ -152,7 +158,7 @@ def read_credential(project):
 
 def platform(call, operation, **payload):
     return authority_request(
-        f'{call["api_url"]}/v1/{operation}',
+        f"{call['api_url']}/v1/{operation}",
         read_credential(call["project"]),
         {"room": call["room"], **payload},
     )
@@ -175,8 +181,11 @@ def describe(room):
 
 def check_session(call, observed):
     if (
-        not observed or observed.get("project") != call["project"] or observed.get("room") != call["room"]
-        or not observed.get("session") or type(observed.get("incarnation")) is not int
+        not observed
+        or observed.get("project") != call["project"]
+        or observed.get("room") != call["room"]
+        or not observed.get("session")
+        or type(observed.get("incarnation")) is not int
     ):
         unavailable()
     if call.get("session") and (
@@ -259,9 +268,7 @@ def subject(user):
 
 
 def end_call(call):
-    result = platform(
-        call, "sessions/end", session=call["session"], operation_id=call["end_operation"]
-    )
+    result = platform(call, "sessions/end", session=call["session"], operation_id=call["end_operation"])
     check_session(call, result)
     if not result.get("accepted"):
         unavailable()
@@ -272,8 +279,12 @@ def ban_guest(room, guest_id):
     if not call or call["state"] != "active":
         return
     result = platform(
-        call, "moderation", kind="ban_subject", subject=subject(guest_id),
-        session=call["session"], operation_id=uuid4().hex,
+        call,
+        "moderation",
+        kind="ban_subject",
+        subject=subject(guest_id),
+        session=call["session"],
+        operation_id=uuid4().hex,
     )
     if not result.get("accepted"):
         unavailable()
@@ -284,8 +295,13 @@ def ban_guest(room, guest_id):
 
 def close_endpoint(call, user, endpoint_id):
     result = platform(
-        call, "moderation", kind="close_endpoint", subject=subject(user),
-        session=call["session"], endpoint=endpoint_id, operation_id=endpoint_id,
+        call,
+        "moderation",
+        kind="close_endpoint",
+        subject=subject(user),
+        session=call["session"],
+        endpoint=endpoint_id,
+        operation_id=endpoint_id,
     )
     if not result.get("accepted"):
         unavailable()
@@ -294,7 +310,7 @@ def close_endpoint(call, user, endpoint_id):
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
         receipt = authority_request(
-            f'{call["api_url"]}/v1/operations/{endpoint_id}', read_credential(call["project"])
+            f"{call['api_url']}/v1/operations/{endpoint_id}", read_credential(call["project"])
         )
         if (receipt.get("enforcement") or {}).get("delivered_at"):
             return

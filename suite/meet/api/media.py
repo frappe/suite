@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import frappe
 from frappe import _
 
-from suite.meet import chat_history, guest_access, media_route
+from suite.meet import chat_history, guest_access, media_recording, media_route
 from suite.meet.api.meeting import (
     _redact_guest_proof_from_request,
     _user_payload,
@@ -402,3 +402,9 @@ def finish_call(room, call):
     chat_history.History(call["id"]).clear()
     frappe.db.commit()
     media_route.end_call(call)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def platform_event():
+    """Receive one signed media platform event; the signature is the only credential."""
+    return media_recording.receive(frappe.request.get_data(), frappe.get_request_header)
