@@ -1,6 +1,7 @@
+import { inertHtml } from '@/apps/mail/utils/html'
+
 const linesOf = (html: string) => {
-  const element = document.createElement('div')
-  element.innerHTML = html
+  const element = inertHtml(html)
   for (const br of element.querySelectorAll('br')) br.replaceWith('\n')
   for (const block of element.querySelectorAll('p, div, li, h1, h2, h3, blockquote'))
     block.append('\n')

@@ -17,6 +17,7 @@ vi.mock('@/apps/mail/components/ThreadHeader.vue', empty)
 vi.mock('@/apps/mail/components/SendMail.vue', empty)
 const quickReply = vi.hoisted(() => ({
   holds: new Array<string | undefined>(),
+  details: { html_body: '', quoted_content: '' },
   reloadMails: () => {},
 }))
 vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
@@ -29,6 +30,10 @@ vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
       },
       setup(props) {
         quickReply.holds.push(props.mailDetails.name)
+        quickReply.details = {
+          html_body: props.mailDetails.html_body,
+          quoted_content: props.mailDetails.quoted_content,
+        }
         // SAFETY: MailThread hands the quick reply a function of no arguments to reload with.
         quickReply.reloadMails = props.reloadMails as () => void
         return () => h('div', { 'data-quick-reply': '' })
@@ -280,4 +285,46 @@ it('reads the rows again for a draft let back by Undo that they do not hold yet'
   releaseDraft('reply')
 
   await vi.waitFor(() => expect(reloads).toBe(1))
+})
+
+const shownText = (html = '') => {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return {
+    text: (template.content.textContent ?? '').replace(/\s+/g, ' '),
+    markup: template.content.querySelector('b, i'),
+  }
+}
+
+it('shows the sender, subject and recipients of a forwarded mail as they were written', async () => {
+  query.current.data = [
+    message('trail', {
+      from_name: '<b>Bob</b>',
+      subject: '<i>Trail</i> map',
+      recipients: [{ type: 'To', email: 'tj@example.com', display_name: 'Tom & Jerry' }],
+    }),
+  ]
+  await openThread()
+  const forwardButton = () => root.querySelector<HTMLElement>('button[aria-label="Forward"]')
+  await vi.waitFor(() => expect(forwardButton()).not.toBeNull())
+  forwardButton()!.click()
+  await vi.waitFor(() => expect(quickReply.holds).toHaveLength(1))
+
+  const header = shownText(quickReply.details.html_body)
+  expect(header.text).toContain('From: <b>Bob</b> <bob@example.com>')
+  expect(header.text).toContain('Subject: <i>Trail</i> map')
+  expect(header.text).toContain('To: Tom & Jerry <tj@example.com>')
+  expect(header.markup).toBeNull()
+})
+
+it('shows the sender of a replied-to mail as written in the quote', async () => {
+  query.current.data = [message('trail', { from_email: '<b>bob</b>@example.com' })]
+  await openThread()
+  await vi.waitFor(() => expect(replyButton()).toBeDefined())
+  replyButton()!.click()
+  await vi.waitFor(() => expect(quickReply.holds).toHaveLength(1))
+
+  const quote = shownText(quickReply.details.quoted_content)
+  expect(quote.text).toContain('<b>bob</b>@example.com wrote:')
+  expect(quote.markup).toBeNull()
 })
