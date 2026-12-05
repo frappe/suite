@@ -40,12 +40,14 @@ const router = createRouter({
   routes: routerRoutes,
 })
 
-const navigation = trackNavigation(router)
+const loadFailure: LoadFailureOptions = { errorRoute: 'app-load-error' }
+const navigation = trackNavigation(router, {
+  load: ensureAreaRoutesLoaded,
+  onFailure: (error, to) => recoverFromLoadFailure(router, error, to, loadFailure),
+})
 export const pendingArea = navigation.pendingArea
 const session = useSession()
 const registeredAreas = new Set<string>()
-const landedBeforeLoad = new WeakMap<RouteLocationNormalizedLoaded, string>()
-const loadFailure: LoadFailureOptions = { errorRoute: 'app-load-error' }
 const preloadedAreas = new Set<string>()
 
 type OnboardingState = { isOnboarded: boolean; canOnboard: boolean }
@@ -164,23 +166,10 @@ router.beforeEach(async (to, from) => {
       await ensureAreaRoutesLoaded(areaId)
       return resumeAfterLoad(to)
     }
-    landedBeforeLoad.set(to, areaId)
+    navigation.landBeforeLoad(to, areaId)
   }
 
   return true
-})
-
-router.afterEach((to, _from, failure) => {
-  const areaId = landedBeforeLoad.get(to)
-  if (!areaId || failure) return
-  ensureAreaRoutesLoaded(areaId).then(
-    () => {
-      if (!navigation.isSuperseded(to)) router.replace(to.fullPath).catch(() => {})
-    },
-    (error: unknown) => {
-      if (!navigation.isSuperseded(to)) recoverFromLoadFailure(router, error, to, loadFailure)
-    },
-  )
 })
 
 installPageMeta(router)
