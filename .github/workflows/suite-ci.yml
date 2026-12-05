@@ -206,27 +206,36 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:7000/api/v1/health
 
-      - name: Start Redis and create SQLite test site
+      - name: Start Redis, create SQLite test site, and run site-independent checks
         if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
+          # The differential check and the type check need the bench, not the site,
+          # so they run while the site is created.
+          (
+            ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json" &&
+              node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+          ) > "$RUNNER_TEMP/yjs-comparison.log" 2>&1 &
+          comparison_pid=$!
+          (cd apps/suite && pip install "mypy~=2.4" && mypy) > "$RUNNER_TEMP/mypy.log" 2>&1 &
+          mypy_pid=$!
+
+          status=0
           for service in cache queue; do
             redis-server "config/redis_$service.conf" > "$RUNNER_TEMP/redis-$service.log" 2>&1 &
             url=$(jq -r ".redis_$service" sites/common_site_config.json)
             timeout 15 bash -c 'until redis-cli -u "$1" ping | grep -qx PONG; do sleep 1; done' _ "$url"
           done
-          pilot new-site test_site --admin-password admin --apps frappe suite --skip-assets
-          ./env/bin/python -c 'import json; assert json.load(open("sites/test_site/site_config.json"))["db_type"] == "sqlite"'
-          pilot frappe --site test_site disable-scheduler
-          pilot frappe --site test_site set-config allow_tests true
-          pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
+          pilot new-site test_site --admin-password admin --apps frappe suite --skip-assets || status=$?
+          ./env/bin/python -c 'import json; assert json.load(open("sites/test_site/site_config.json"))["db_type"] == "sqlite"' || status=$?
+          pilot frappe --site test_site disable-scheduler || status=$?
+          pilot frappe --site test_site set-config allow_tests true || status=$?
+          pilot frappe --site test_site set-config throttle_user_limit 1000 --parse || status=$?
 
-      - name: Check Collab Compaction With Yjs
-        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
-        working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
-          node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+          wait "$comparison_pid" || status=1
+          wait "$mypy_pid" || status=1
+          cat "$RUNNER_TEMP/yjs-comparison.log" "$RUNNER_TEMP/mypy.log"
+          exit "$status"
 
       - name: Create Test Site and Compare Collab Compaction With Yjs
         id: create-site
@@ -270,7 +279,7 @@ jobs:
           git -C apps/suite diff --exit-code --stat -- ':(glob)frontend/src/**/contract.json'
 
       - name: Type-check Python
-        if: steps.changes.outputs.backend == '1'
+        if: ${{ steps.changes.outputs.backend == '1' && env.DB_ENGINE != 'sqlite' }}
         working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
         run: |
           pip install "mypy~=2.4"
