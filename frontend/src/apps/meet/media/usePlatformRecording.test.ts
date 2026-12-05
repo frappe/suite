@@ -41,9 +41,17 @@ function fixture() {
     toggleCapture,
   })
   const host = ref(true)
+  const transcribe = ref(false)
   const scope = effectScope()
-  const recording = scope.run(() => usePlatformRecording(client, snapshot, () => host.value))!
-  return { toggleCapture, host, recording, stop: () => scope.stop() }
+  const recording = scope.run(() =>
+    usePlatformRecording(
+      client,
+      snapshot,
+      () => host.value,
+      () => transcribe.value,
+    ),
+  )!
+  return { toggleCapture, host, transcribe, recording, stop: () => scope.stop() }
 }
 
 it('lets a host record video through the media session and announces it', async () => {
@@ -68,6 +76,17 @@ it('lets a host record video through the media session and announces it', async 
     await recording.stop()
     expect(toggleCapture).toHaveBeenLastCalledWith(false)
     expect(recording.state.value).toBeNull()
+  } finally {
+    stop()
+  }
+})
+
+it('asks the platform to transcribe only where the site attached transcription', async () => {
+  const { toggleCapture, transcribe, recording, stop } = fixture()
+  try {
+    transcribe.value = true
+    await recording.start({ video_enabled: true, transcription_enabled: true, language: 'en' })
+    expect(toggleCapture).toHaveBeenCalledWith(true, { video: true, transcription: true })
   } finally {
     stop()
   }

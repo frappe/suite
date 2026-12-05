@@ -30,6 +30,7 @@ export function usePlatformRecording(
   client: Ref<PlatformSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,
   allowed: () => boolean,
+  transcriptionAllowed: () => boolean = () => false,
 ) {
   const capture = computed(() => snapshot.value?.transcription)
   const isLive = computed(() => capture.value?.state === 'capturing')
@@ -57,7 +58,7 @@ export function usePlatformRecording(
     try {
       await client.value!.toggleCapture!(true, {
         video: options.video_enabled,
-        transcription: false,
+        transcription: options.transcription_enabled && transcriptionAllowed(),
       })
     } catch (error) {
       toast.error(refusal(error))

@@ -104,6 +104,7 @@ def public_route(room, call):
         "e2ee_pending": bool(room.e2ee_enabled),
         "transport": call.get("transport", "direct-or-relay"),
         "recording": media_recording.allowed(room),
+        "transcription": media_recording.transcription_allowed(room),
     }
 
 

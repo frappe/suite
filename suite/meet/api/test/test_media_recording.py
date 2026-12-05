@@ -71,7 +71,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.directory.cleanup()
         frappe.set_user("Administrator")
 
-    def deliver(self, event, *, secret=None, response=None):
+    def deliver(self, event, *, secret=None, response=None, transcript=None):
         body = json.dumps(event).encode()
         timestamp = str(int(time.time()))
         signature = hmac.new(
@@ -83,7 +83,10 @@ class TestMediaPlatformRecording(IntegrationTestCase):
                 "suite.meet.media_recording.requests.post", return_value=response or artifact_response()
             ) as download,
             patch(
-                "suite.meet.media_route.authority_request", return_value={"acknowledged": True}
+                "suite.meet.media_route.authority_request",
+                side_effect=lambda url, *_: (
+                    transcript if url.endswith("/v1/transcription/artifact") else {"acknowledged": True}
+                ),
             ) as platform,
         ):
             result = media_recording.receive(body, headers.get)
@@ -101,6 +104,18 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             "artifact": "a" * 32,
             **changes,
         }
+
+    def files(self, title):
+        folders = frappe.get_all(
+            "Drive Node",
+            filters={"title": ["like", f"% - {self.capture[:10]}"], "owner": OWNER},
+            pluck="name",
+        )
+        return frappe.get_all(
+            "Drive Node",
+            filters={"title": title, "parent_node": ["in", folders or [""]]},
+            fields=["name", "size", "parent_node", "read_only"],
+        )
 
     def recordings(self):
         folders = frappe.get_all(
@@ -161,3 +176,27 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
         frappe.clear_cache(doctype="Meet Settings")
         self.assertFalse(media_recording.allowed(self.room))
+
+    def test_transcript_lands_read_only_beside_the_recording_of_the_same_capture(self):
+        text = "Transcript\n\n[00:00:01 - 00:00:04] Avery: The morning train leaves at seven.\n"
+        self.deliver(self.event())
+        _, _, platform = self.deliver(
+            self.event(type="transcription_completed"),
+            transcript={"text": text, "state": "complete", "segments": [], "gaps": []},
+        )
+
+        [recording] = self.files("Recording.mp4")
+        [transcript] = self.files("Original Transcript.txt")
+        self.assertEqual(transcript.parent_node, recording.parent_node)
+        self.assertEqual(transcript.size, len(text.encode()))
+        self.assertTrue(transcript.read_only)
+        self.assertEqual(platform.call_args.args[0], "http://127.0.0.1:9/v1/transcription/ack")
+
+        _, _, platform = self.deliver(
+            self.event(type="transcription_completed"),
+            transcript={"text": text, "state": "complete", "segments": [], "gaps": []},
+        )
+        self.assertEqual(len(self.files("Original Transcript.txt")), 1)
+        self.assertEqual(
+            [c.args[0] for c in platform.call_args_list], ["http://127.0.0.1:9/v1/transcription/ack"]
+        )

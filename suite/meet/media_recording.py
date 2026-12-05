@@ -1,11 +1,12 @@
-"""Recordings captured by the alternate media platform, delivered to the Room Owner's Drive.
+"""Captures made by the alternate media platform, delivered to the Room Owner's Drive.
 
-The platform records the call itself: a host starts and stops capture through
-the media SDK, and the platform renders one MP4 per capture. When the capture
-ends the platform sends a signed `recording_completed` event. Suite then
-downloads the MP4 with the project credential, stores it in the owner's Drive
-and notifies them. Suite acknowledges the event only after its transaction
-commits, so a receiver crash leaves the platform retrying.
+The platform captures the call itself: a host starts and stops capture through
+the media SDK, selecting video, transcription or both. When an output is ready
+the platform sends a signed `recording_completed` or `transcription_completed`
+event. Suite then fetches the output with the project credential, stores it in
+the owner's Drive next to the other output of the same capture, and notifies
+them. Suite acknowledges the event only after its transaction commits, so a
+receiver crash leaves the platform retrying.
 """
 
 import hashlib
@@ -29,6 +30,7 @@ MAX_RECORDING_BYTES = 512 * 1024**2
 SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
+MAX_TRANSCRIPT_CHARS = 8 * 1024**2
 # Deployments built before the platform rename still send the older header prefix.
 HEADER_PREFIXES = ("X-Flock", "X-Jetbridge")
 
@@ -42,10 +44,17 @@ def allowed(room) -> bool:
     )
 
 
+def transcription_allowed(room) -> bool:
+    """Whether a host may also transcribe: the site attached a batch transcription worker."""
+    config = frappe.conf.get("meet_media_platform") or {}
+    return bool(config.get("transcription")) and allowed(room)
+
+
 def receive(body: bytes, header) -> dict:
-    """Verify one signed platform event and deliver it when it completes a recording."""
+    """Verify one signed platform event and deliver it when it completes a capture output."""
     event = _verified_event(body, header)
-    if event.get("type") != "recording_completed":
+    output = OUTPUTS.get(event.get("type"))
+    if not output:
         return {"ok": True}
     config = frappe.conf.get("meet_media_platform") or {}
     capture = event.get("capture")
@@ -63,10 +72,10 @@ def receive(body: bytes, header) -> dict:
     # the second one observes the first one's receipt.
     room.lock_for_update()
     platform = _Platform(config)
-    if not _receipt(capture):
-        _deliver(platform, room, event)
+    if not _receipt(output, capture):
+        _deliver(output, platform, room, event)
     frappe.db.commit()
-    platform.call("recording/ack", {"capture": capture})
+    platform.call(f"{output.api}/ack", {"capture": capture})
     return {"ok": True}
 
 
@@ -118,22 +127,18 @@ def _invalid():
     frappe.throw(_("Invalid media platform event"), frappe.PermissionError)
 
 
-def _receipt(capture: str) -> bool:
-    return bool(frappe.db.exists("Integration Request", _receipt_name(capture)))
+def _receipt(output, capture: str) -> bool:
+    return bool(frappe.db.exists("Integration Request", output.receipt(capture)))
 
 
-def _receipt_name(capture: str) -> str:
-    return f"meet-media-recording-{capture}"
-
-
-def _deliver(platform, room, event):
+def _deliver(output, platform, room, event):
     capture, outcome = event["capture"], event["outcome"]
     title = event.get("title") or room.title or room.name
     started = datetime.fromtimestamp(event.get("started_ms", 0) / 1000, UTC).replace(tzinfo=None)
     artifact = None
     if outcome != "failed" and event.get("artifact"):
-        artifact = _store(platform, room, capture, outcome, title, started)
-    subject, detail = _notice(title, outcome if artifact else "failed")
+        artifact = _store(output, platform, room, capture, outcome, title, started)
+    subject, detail = output.notice(title, outcome if artifact else "failed")
     drive.notify_user(room.owner, subject, detail=detail, node=artifact)
     receipt = frappe.get_doc(
         {
@@ -146,10 +151,10 @@ def _deliver(platform, room, event):
             "output": json.dumps({"artifact": artifact, "outcome": outcome}),
         }
     )
-    receipt.insert(ignore_permissions=True, set_name=_receipt_name(capture))
+    receipt.insert(ignore_permissions=True, set_name=output.receipt(capture))
 
 
-def _store(platform, room, capture, outcome, title, started) -> str:
+def _store(output, platform, room, capture, outcome, title, started) -> str:
     from suite.meet.transcription.artifacts import capture_folder
 
     root = drive.personal_root_for(room.owner)
@@ -157,18 +162,35 @@ def _store(platform, room, capture, outcome, title, started) -> str:
         raise drive.DriveNotFound("The Room Owner has no Active Personal Drive root")
     receiver = frappe.session.user
     with tempfile.TemporaryDirectory(dir=frappe.get_site_path("private")) as directory:
-        path = Path(directory) / "Recording.mp4"
-        platform.download(capture, outcome, path)
+        path = Path(directory) / output.file
+        output.fetch(platform, capture, outcome, path)
         try:
             frappe.set_user(room.owner)
+            # Both outputs of one capture share its folder: same capture, title and start.
             parent = capture_folder(capture, root, title, started)
             with path.open("rb") as stream:
-                return drive.store_file(parent, "Recording.mp4", stream, content_modified=started)
+                return drive.store_file(
+                    parent, output.file, stream, content_modified=started, read_only=output.read_only
+                )
         finally:
             frappe.set_user(receiver)
 
 
-def _notice(title, outcome) -> tuple[str, str | None]:
+def _fetch_recording(platform, capture, outcome, path: Path):
+    platform.download(capture, outcome, path)
+
+
+def _fetch_transcript(platform, capture, outcome, path: Path):
+    artifact = platform.call("transcription/artifact", {"capture": capture})
+    if not isinstance(artifact, dict) or artifact.get("state") != outcome:
+        media_route.unavailable()
+    text = artifact.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TRANSCRIPT_CHARS:
+        media_route.unavailable()
+    path.write_bytes(text.encode("utf-8"))
+
+
+def _recording_notice(title, outcome) -> tuple[str, str | None]:
     if outcome == "complete":
         return _("Your recording of {0} is ready").format(title), None
     if outcome == "partial":
@@ -180,6 +202,44 @@ def _notice(title, outcome) -> tuple[str, str | None]:
         _("Your recording of {0} could not be processed").format(title),
         _("No recording was added to Drive."),
     )
+
+
+def _transcript_notice(title, outcome) -> tuple[str, str | None]:
+    if outcome == "complete":
+        return _("Your transcript of {0} is ready").format(title), None
+    if outcome == "partial":
+        return (
+            _("Your partial transcript of {0} is ready").format(title),
+            _("Speech may be missing within the marked intervals."),
+        )
+    return (
+        _("Your transcript of {0} could not be processed").format(title),
+        _("No transcript was added to Drive."),
+    )
+
+
+class _Output:
+    def __init__(self, api, file, prefix, fetch, notice, read_only):
+        self.api, self.file, self.prefix = api, file, prefix
+        self.fetch, self.notice, self.read_only = fetch, notice, read_only
+
+    def receipt(self, capture: str) -> str:
+        return f"{self.prefix}-{capture}"
+
+
+OUTPUTS = {
+    "recording_completed": _Output(
+        "recording", "Recording.mp4", "meet-media-recording", _fetch_recording, _recording_notice, False
+    ),
+    "transcription_completed": _Output(
+        "transcription",
+        "Original Transcript.txt",
+        "meet-media-transcript",
+        _fetch_transcript,
+        _transcript_notice,
+        True,
+    ),
+}
 
 
 class _Platform:

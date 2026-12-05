@@ -180,7 +180,7 @@
     />
     <RecordingPreflightDialog
       v-model:open="recordingDialogOpen"
-      video-only
+      :video-only="!route.transcription"
       :confirm="recording.start"
     />
     <RecordingStopDialog
@@ -339,6 +339,7 @@ const recording = usePlatformRecording(
   client,
   snapshot,
   () => canManage.value && route.value.recording,
+  () => route.value.transcription,
 )
 const recordingDialogOpen = ref(false)
 const recordingStopOpen = ref(false)

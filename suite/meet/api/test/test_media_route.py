@@ -53,6 +53,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "e2ee_pending": True,
                     "transport": "direct-or-relay",
                     "recording": False,
+                    "transcription": False,
                 },
             )
         with self.assertRaises(frappe.PermissionError):
