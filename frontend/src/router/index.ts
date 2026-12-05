@@ -19,6 +19,7 @@ import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
+import { trackNavigation } from '@/router/navigation'
 
 const startPath = '/home'
 const notFoundRoute = routes.at(-1)!
@@ -35,6 +36,8 @@ const router = createRouter({
   routes: routerRoutes,
 })
 
+const navigation = trackNavigation(router)
+export const pendingArea = navigation.pendingArea
 const session = useSession()
 const registeredAreas = new Set<string>()
 const preloadedAreas = new Set<string>()
@@ -104,18 +107,18 @@ router.beforeEach(async (to, from) => {
     !registeredAreas.has('mail')
   ) {
     await ensureAreaRoutesLoaded('mail')
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   if (session.status.value === 'guest' && areaPlaceholderId(to) === 'meet') {
     await ensureAreaRoutesLoaded('meet')
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   const guestAreaId = areaPlaceholderId(to)
   if (session.status.value === 'guest' && to.meta.allowGuest && guestAreaId) {
     await ensureAreaRoutesLoaded(guestAreaId)
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   if (session.status.value === 'guest') {
@@ -152,7 +155,7 @@ router.beforeEach(async (to, from) => {
     const area = findArea(areaId)
     if (area && !areaIsAvailable(area, session) && !isMailPathWithoutAccount(to.path)) return true
     await ensureAreaRoutesLoaded(areaId)
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   return true
@@ -268,6 +271,10 @@ function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): 
     String(record.name ?? '').startsWith('area-placeholder-'),
   )
   return matched && typeof matched.meta.area === 'string' ? matched.meta.area : null
+}
+
+function resumeAfterLoad(to: RouteLocationNormalizedLoaded): string | false {
+  return navigation.isSuperseded(to) ? false : to.fullPath
 }
 
 function isServerLinkPath(path: string): boolean {
