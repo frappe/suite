@@ -16,6 +16,7 @@ const registryState = vi.hoisted(() => ({
 }))
 
 vi.mock('@/apps/drive', () => ({
+  drivePaletteSearch: { area: 'files', label: () => 'files', use: vi.fn() },
   filesArea: {
     id: 'files',
     label: () => 'files',
@@ -38,6 +39,7 @@ vi.mock('@/apps/mail', () => ({
 }))
 
 vi.mock('@/apps/calendar', () => ({
+  calendarPaletteSearch: { area: 'calendar', label: () => 'calendar', use: vi.fn() },
   calendarArea: {
     id: 'calendar',
     label: () => 'calendar',
@@ -50,6 +52,7 @@ vi.mock('@/apps/calendar', () => ({
 }))
 
 vi.mock('@/apps/people', () => ({
+  peoplePaletteSearch: { area: 'people', label: () => 'people', use: vi.fn() },
   peopleArea: {
     id: 'people',
     label: () => 'people',
@@ -61,6 +64,7 @@ vi.mock('@/apps/people', () => ({
 }))
 
 vi.mock('@/apps/meet', () => ({
+  meetPaletteSearch: { area: 'meet', label: () => 'meet', use: vi.fn() },
   meetArea: {
     id: 'meet',
     label: () => 'meet',

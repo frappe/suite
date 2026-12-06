@@ -2,6 +2,8 @@ import PeopleIcon from '@/apps/people/AreaIcon.vue'
 import type { AreaDefinition } from '@/platform/contracts'
 import { translate as __ } from '@/platform/translation'
 
+export { peoplePaletteSearch } from './paletteSearch'
+
 export const peopleArea: AreaDefinition = {
   id: 'people',
   label: () => __('People'),

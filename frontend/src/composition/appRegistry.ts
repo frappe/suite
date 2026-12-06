@@ -1,14 +1,14 @@
 import { computed, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { calendarArea, useUpcomingSummary } from '@/apps/calendar'
-import { driveUploadProgress, filesArea } from '@/apps/drive'
+import { calendarArea, calendarPaletteSearch, useUpcomingSummary } from '@/apps/calendar'
+import { drivePaletteSearch, driveUploadProgress, filesArea } from '@/apps/drive'
 import { mailArea, useInboxSummary, type InboxSummary } from '@/apps/mail'
-import { meetArea } from '@/apps/meet'
-import { peopleArea } from '@/apps/people'
+import { meetArea, meetPaletteSearch } from '@/apps/meet'
+import { peopleArea, peoplePaletteSearch } from '@/apps/people'
 import { adminArea } from '@/composition/admin'
 import { homeArea } from '@/composition/home'
-import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
+import type { AreaBadge, AreaDefinition, PaletteSearchSource } from '@/platform/contracts'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
@@ -20,6 +20,13 @@ export const areaDefinitions: readonly AreaDefinition[] = [
   meetArea,
   peopleArea,
   adminArea,
+]
+
+export const paletteSearchSources: readonly PaletteSearchSource[] = [
+  drivePaletteSearch,
+  calendarPaletteSearch,
+  peoplePaletteSearch,
+  meetPaletteSearch,
 ]
 
 export function findArea(id: string): AreaDefinition | undefined {

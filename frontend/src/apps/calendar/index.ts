@@ -12,6 +12,7 @@ import { realtime, type Realtime } from '@/platform/realtime'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
+export { calendarPaletteSearch } from './paletteSearch'
 export { default as ParticipantSelector } from './components/ParticipantSelector.vue'
 export { userStore as useCalendarUserStore } from './stores/user'
 export { default as calendarDayjs } from './utils/dayjs'

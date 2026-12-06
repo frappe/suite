@@ -247,6 +247,7 @@ export function driveNodeRoute(
 }
 
 export const drivePaletteSearch: PaletteSearchSource = {
+  area: 'files',
   label: () => __('Drive'),
   use: (term) => usePaletteSearch(term, driveNodeRoute),
 }

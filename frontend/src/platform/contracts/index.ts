@@ -109,8 +109,10 @@ export interface PaletteSearch {
 }
 
 export interface PaletteSearchSource {
+  area: string
   label: () => string
   use(term: () => string | false): PaletteSearch
 }
 
-export const PALETTE_SEARCH_KEY: InjectionKey<PaletteSearchSource> = Symbol('suite:palette-search')
+export const PALETTE_SEARCH_KEY: InjectionKey<readonly PaletteSearchSource[]> =
+  Symbol('suite:palette-search')
