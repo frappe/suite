@@ -723,9 +723,11 @@ jobs:
           path: |
             .cache/.eslintcache
             .cache/.prettiercache
-          key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
+            .cache/.untranslatedcache
+          key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-
+            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-
+            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install dependencies
         if: steps.frontend-changes.outputs.run == '1'
@@ -738,7 +740,7 @@ jobs:
           cat "$RUNNER_TEMP/e2e-install.log"
           exit "$status"
 
-      - name: Run frontend checks, build, and tests
+      - name: Run frontend checks and build
         if: steps.frontend-changes.outputs.run == '1'
         env:
           SUITE_BUILD_MANIFEST: .vite/bundle-budget-manifest.json
@@ -746,9 +748,6 @@ jobs:
           mkdir -p frontend/test-results "$GITHUB_WORKSPACE/../../sites"
           printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > "$GITHUB_WORKSPACE/../../sites/common_site_config.json"
 
-          # vue-tsc is single-threaded (~70-95s); run it across the whole step so
-          # Vitest starts as soon as the parallel checks and build finish instead of
-          # leaving 3 cores idle waiting for typecheck.
           node scripts/typecheck.mjs > "$RUNNER_TEMP/check-typecheck.log" 2>&1 &
           p_typecheck=$!
 
@@ -781,30 +780,26 @@ jobs:
           p_misc=$!
 
           status=0
+          wait "$p_typecheck" || status=1
           wait "$p_build" || status=1
           wait "$p_eslint" || status=1
           wait "$p_untranslated" || status=1
           wait "$p_misc" || status=1
 
-          for name in build eslint untranslated misc; do
+          for name in typecheck build eslint untranslated misc; do
             echo "::group::Frontend $name"
             cat "$RUNNER_TEMP/check-$name.log"
             echo "::endgroup::"
           done
-
-          if [ "$status" -eq 0 ]; then
-            cores=$(nproc)
-            VITEST_MAX_WORKERS=$((cores + cores / 2)) pnpm test:ci || status=1
-            if [ "$status" -eq 0 ]; then
-              test -s frontend/test-results/coverage/cobertura-coverage.xml || status=1
-            fi
-          fi
-
-          wait "$p_typecheck" || status=1
-          echo "::group::Frontend typecheck"
-          cat "$RUNNER_TEMP/check-typecheck.log"
-          echo "::endgroup::"
           exit "$status"
+
+      - name: Test
+        if: steps.frontend-changes.outputs.run == '1'
+        run: |
+          mkdir -p frontend/test-results
+          cores=$(nproc)
+          VITEST_MAX_WORKERS=$((cores + cores / 2)) pnpm test:ci
+          test -s frontend/test-results/coverage/cobertura-coverage.xml
 
       - name: Upload Frontend Evidence
         if: always() && steps.frontend-changes.outputs.run == '1'
