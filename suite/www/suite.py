@@ -1,12 +1,27 @@
 import os
+import re
+from dataclasses import dataclass
 
 import frappe
+from frappe import _
 from frappe.core.api.file import get_max_file_size
+from frappe.utils import get_url
 
 from suite import __version__, drive
 from suite.api.account import get_onboarding_state, get_workspace
 
 no_cache = 1
+
+DOCUMENT_PATH = re.compile(r"^/d/([^/]+)")
+SUITE_TITLE = "Frappe Suite"
+SUITE_ICON = "/assets/suite/images/suite.png"
+
+
+@dataclass(frozen=True)
+class LinkPreview:
+    title: str
+    description: str | None
+    image: str
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
@@ -36,8 +51,50 @@ def get_context(context):
     context.boot.csrf_token = csrf_token
     context.csrf_token = csrf_token
     context.desk_theme = get_desk_theme()
-    context.title = "Frappe Suite"
+    context.link_preview = link_preview(_request_path())
+    context.title = context.link_preview.title
     return context
+
+
+def link_preview(path: str) -> LinkPreview:
+    """Answer the title, description and icon a link unfurler shows for one page address.
+
+    A Writer, Sheets or Slides document at `/d/<node>` shows its own title and
+    app icon only when the caller may read it. Unfurlers fetch as Guest, so in
+    practice that means a published document. Every other address, including a
+    document the caller cannot read or one that does not exist, answers the
+    same generic Suite preview, so a preview never tells a private document
+    apart from a missing one.
+    """
+    generic = LinkPreview(title=SUITE_TITLE, description=None, image=get_url(SUITE_ICON))
+    address = DOCUMENT_PATH.match(path)
+    if address is None:
+        return generic
+
+    try:
+        node = drive.get_node(address[1])
+    except drive.DriveError:
+        return generic
+
+    if node["state"] != "Active":
+        return generic
+
+    match node["content_doctype"]:
+        case "Writer Document":
+            icon, description = "/assets/suite/writer/images/writer.png", _("Document in Writer")
+        case "Sheet":
+            icon, description = "/assets/suite/sheets/images/sheets.png", _("Spreadsheet in Sheets")
+        case "Presentation":
+            icon, description = "/assets/suite/slides/images/slides.png", _("Presentation in Slides")
+        case _:
+            return generic
+
+    return LinkPreview(title=node["title"], description=description, image=get_url(icon))
+
+
+def _request_path() -> str:
+    request = getattr(frappe.local, "request", None)
+    return request.path if request else ""
 
 
 def get_desk_theme():
