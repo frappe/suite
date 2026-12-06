@@ -8,9 +8,26 @@ from frappe import _
 
 from suite.suite_core.administration import require_admin
 
+MEASURE_KEY = "suite:storage:measure"
+MEASURE_SECONDS = 60
+
 
 class StorageUnmeasured(frappe.ValidationError):
-    """Mail usage or the site allowance isn't measured yet; refreshing storage measures it."""
+    """Mail usage or the site allowance isn't measured yet; `measure` measures it."""
+
+
+def measure() -> bool:
+    """Measure storage now through the `suite_storage_measure` hook; whether a measurement ran.
+
+    A site runs at most one a minute, so a provider that fails is not asked again by every addition
+    that finds storage unmeasured.
+    """
+    measurers = frappe.get_hooks("suite_storage_measure", app_name="suite")
+    if not measurers or frappe.cache.get_value(MEASURE_KEY, expires=True):
+        return False
+    frappe.cache.set_value(MEASURE_KEY, 1, expires_in_sec=MEASURE_SECONDS)
+    frappe.get_attr(measurers[-1])()
+    return True
 
 
 def state(*, lock: bool = False):

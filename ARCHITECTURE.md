@@ -296,6 +296,10 @@ is declared in `suite/hooks.py` and points to Mail's package-root provider inter
 owns Suite Cloud delivery; Suite Core owns the local Email Account fallback, post-commit scheduling,
 and retries.
 
+Suite Core owns combined storage measurement on demand. At most one `suite_storage_measure` Frappe hook
+points to Mail's package-root `refresh_storage`. Drive asks Suite Core to measure when an addition finds
+storage unmeasured; Suite Core runs at most one such measurement a minute.
+
 1. Introduce a seam only when behavior genuinely varies or a remote/external dependency requires one.
 2. A proposed seam SHOULD have at least two justified adapters.
 3. HTTP and WebDAV are adapters into the same Drive workflows; they MUST NOT own Drive policy.

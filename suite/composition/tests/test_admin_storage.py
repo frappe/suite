@@ -1,13 +1,74 @@
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite import drive
 from suite.composition.admin_storage import report
-from suite.suite_core.storage import state
+from suite.suite_core.storage import MEASURE_KEY, state
 from suite.tests.utils import ensure_user
+
+
+class Mailroom:
+    """One mailbox using `used_bytes`, answered as the Mail provider would."""
+
+    def __init__(self, *, used_bytes: int):
+        self.used_bytes = used_bytes
+
+    def call(self, method, **args):
+        if method == "mail.accounts.list_accounts":
+            return {"items": [{"email": "office@example.test"}], "total": 1}
+        if method == "mail.groups.list_groups":
+            return {"items": [], "total": 0}
+        if method == "mail.accounts.get_quotas":
+            return {email: {"used_disk_bytes": self.used_bytes} for email in args["emails"]}
+        raise AssertionError(method)
+
+
+class TestUnmeasuredSiteStorage(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        frappe.set_user("Administrator")
+        self.user = f"storage-unmeasured-{frappe.generate_hash(length=6)}@example.com"
+        ensure_user(self.user)
+        self.root = drive.ensure_personal_root(self.user)
+        doc, _policy, _measurements = state()
+        kept = {"policy": doc.policy, "measurements": doc.measurements}
+        self.addCleanup(frappe.db.set_value, "Suite Storage State", "site", kept)
+        frappe.db.set_value("Suite Storage State", "site", "measurements", "{}")
+        frappe.cache.delete_value(MEASURE_KEY)
+        self.addCleanup(frappe.cache.delete_value, MEASURE_KEY)
+        cloud = Mock()
+        cloud.call.return_value = {"limits": {"max_disk_gb": 1}}
+        self.enterContext(patch("suite.mail.suite_cloud.get_client", return_value=cloud))
+        self.enterContext(patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=True))
+
+    def upload(self) -> str:
+        return drive.store_file(self.root, "upload.bin", BytesIO(b"x" * 100))
+
+    def test_an_unmeasured_site_measures_its_storage_and_accepts_an_upload(self):
+        with patch("suite.mail.storage.get_client", return_value=Mailroom(used_bytes=10)):
+            self.upload()
+
+        measurements = frappe.parse_json(frappe.db.get_value("Suite Storage State", "site", "measurements"))
+        self.assertEqual((measurements["site_mail"], measurements["allowance"]), (10, 1_000_000_000))
+
+    def test_an_unmeasured_site_over_its_allowance_is_still_refused_after_measuring(self):
+        with (
+            patch("suite.mail.storage.get_client", return_value=Mailroom(used_bytes=2_000_000_000)),
+            self.assertRaises(drive.DriveOverQuota) as caught,
+        ):
+            self.upload()
+
+        self.assertIs(type(caught.exception), drive.DriveOverQuota)
+
+    def test_a_site_whose_provider_is_down_pauses_uploads_and_asks_it_once_a_minute(self):
+        with patch("suite.mail.storage.get_client", side_effect=frappe.ValidationError("offline")) as client:
+            for _attempt in range(3):
+                self.assertRaises(drive.DriveStorageUnmeasured, self.upload)
+
+        self.assertEqual(client.call_count, 1)
 
 
 class TestAdminStorageReport(IntegrationTestCase):

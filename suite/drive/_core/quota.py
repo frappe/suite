@@ -123,9 +123,15 @@ def admit(root: str, delta: int, *, source_root: str | None = None, site_limit_o
 
 
 def _check_combined(
-    root: str, delta: int, *, lock: bool, source_root: str | None = None, site_limit_only: bool = False
+    root: str,
+    delta: int,
+    *,
+    lock: bool,
+    source_root: str | None = None,
+    site_limit_only: bool = False,
+    measured: bool = False,
 ) -> None:
-    from suite.suite_core.storage import StorageUnmeasured, check_addition, state
+    from suite.suite_core.storage import StorageUnmeasured, check_addition, measure, state
 
     _, policy, measurements = state(lock=lock)
     rows = frappe.db.sql(
@@ -155,6 +161,15 @@ def _check_combined(
             personal_drive=sum(int(row.used_bytes or 0) for row in rows if user and row.user == user),
         )
     except StorageUnmeasured as exc:
+        if not measured and measure():
+            return _check_combined(
+                root,
+                delta,
+                lock=lock,
+                source_root=source_root,
+                site_limit_only=site_limit_only,
+                measured=True,
+            )
         raise DriveStorageUnmeasured(str(exc)) from exc
     except frappe.ValidationError as exc:
         raise DriveOverQuota(str(exc)) from exc
