@@ -66,6 +66,8 @@ function takeBytes(n) {
   return out;
 }
 
+let callCount = 0;
+
 function pump() {
   if (busy) return;
   while (true) {
@@ -86,7 +88,7 @@ function pump() {
     hdr.writeUInt32LE(replyBuf.length, 0);
     origWrite(hdr);
     origWrite(replyBuf);
-    if (typeof globalThis.gc === 'function') globalThis.gc();
+    if (++callCount % 25 === 0 && typeof globalThis.gc === 'function') globalThis.gc();
     busy = false;
     pump();
   };
@@ -102,7 +104,7 @@ origOn('data', (chunk) => {
 origOn('end', () => process.exit(0));
 """
 
-MAX_CALLS_PER_CHILD = 150
+MAX_CALLS_PER_CHILD = 400
 
 
 class _WarmNodeChild:

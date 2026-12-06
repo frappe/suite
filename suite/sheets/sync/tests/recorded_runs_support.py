@@ -11,6 +11,7 @@ from suite.sheets.sync.tables import ensure_tables
 from suite.sheets.sync.tests.support import add_sheet, delete_sheet, tabs_from
 
 RECORDED = Path(__file__).with_name("recorded_runs.json.xz")
+SHARD_COUNT = 6
 
 
 class Replay:
@@ -66,29 +67,34 @@ def expected_state(after: dict) -> dict:
     return {**after, "lists": lists}
 
 
-class TestRecordedRuns(IntegrationTestCase):
-    def test_every_answer_and_every_list_is_the_models(self):
-        ensure_tables()
-        runs = json.loads(lzma.decompress(RECORDED.read_bytes()))
-        answers = {"session": "browser", "push": "answer", "void": "as"}
-        played = 0
-        for run in runs:
-            start = run["start"]
-            with (
-                self.subTest(run["name"]),
-                patch.dict(ids.NEW_TAB, start["new_tab"]),
-                patch.object(saves, "CHANGE_TEXT_MAX", start["max_bytes"]),
-                patch("frappe.publish_realtime"),
-            ):
-                replay = Replay(run)
-                copied = patch.object(copies, "copied_tabs", lambda _doc_id, rev: replay.copies.get(rev))
-                copied.start()
-                self.addCleanup(copied.stop)
-                self.addCleanup(delete_sheet, replay.doc_id)
-                for event in run["events"]:
-                    answer = replay.play(event)
-                    self.assertEqual(answer, event.get(answers.get(event["do"], "")), event)
-                    self.assertEqual(replay.state(), expected_state(event["after"]), event)
-                    played += 1
+def run_recorded_shard(test_case: IntegrationTestCase, shard_index: int) -> None:
+    """Play one strided shard of the recorded model runs and verify full archive invariants."""
+    ensure_tables()
+    all_runs = json.loads(lzma.decompress(RECORDED.read_bytes()))
+    total_events = sum(len(run["events"]) for run in all_runs)
+    test_case.assertEqual((len(all_runs), total_events), (235, 14_970))
 
-        self.assertEqual((len(runs), played), (235, 14_970))
+    runs = all_runs[shard_index::SHARD_COUNT]
+    expected_shard_events = sum(len(run["events"]) for run in runs)
+    answers = {"session": "browser", "push": "answer", "void": "as"}
+    played = 0
+    for run in runs:
+        start = run["start"]
+        with (
+            test_case.subTest(run["name"]),
+            patch.dict(ids.NEW_TAB, start["new_tab"]),
+            patch.object(saves, "CHANGE_TEXT_MAX", start["max_bytes"]),
+            patch("frappe.publish_realtime"),
+        ):
+            replay = Replay(run)
+            copied = patch.object(copies, "copied_tabs", lambda _doc_id, rev: replay.copies.get(rev))
+            copied.start()
+            test_case.addCleanup(copied.stop)
+            test_case.addCleanup(delete_sheet, replay.doc_id)
+            for event in run["events"]:
+                answer = replay.play(event)
+                test_case.assertEqual(answer, event.get(answers.get(event["do"], "")), event)
+                test_case.assertEqual(replay.state(), expected_state(event["after"]), event)
+                played += 1
+
+    test_case.assertEqual(played, expected_shard_events)

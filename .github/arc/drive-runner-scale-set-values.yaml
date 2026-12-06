@@ -69,7 +69,7 @@ template:
             cpu: "2"
             memory: 6Gi
           limits:
-            cpu: "2"
+            cpu: "6"
             memory: 13Gi
         volumeMounts:
           - name: work

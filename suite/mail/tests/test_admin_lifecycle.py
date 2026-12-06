@@ -251,13 +251,11 @@ class TestAdminLifecycle(IntegrationTestCase):
         with self.set_user(user), self.assertRaisesRegex(drive.DriveOverQuota, "user's storage cap"):
             drive.store_file(root, "too-big.txt", BytesIO(b"x" * 200))
 
-    def test_a_refresh_that_cannot_be_queued_keeps_the_change_and_leaves_additions_to_the_hourly_refresh(
-        self,
-    ):
+    def test_a_refresh_that_cannot_be_queued_keeps_the_change_and_the_next_upload_measures_storage(self):
         from suite import drive
-        from suite.composition.admin_jobs import refresh_storage
 
         mail.refresh_storage()
+        self.provider.used_bytes[self.address] = 300
         user = self.create()["user"]
         with patch("frappe.enqueue", side_effect=RuntimeError("redis down")) as enqueue:
             frappe.db.after_commit.run()
@@ -266,13 +264,10 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("User Settings", {"user": user}, "username"), self.address)
         self.assertIn(self.address, self.provider.accounts)
         root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
-        with self.set_user(user), self.assertRaisesRegex(frappe.ValidationError, "unavailable"):
-            drive.store_file(root, "too-soon.txt", BytesIO(b"usage is unknown"))
-
-        with patch("suite.composition.admin_jobs.is_suite_cloud_configured", return_value=True):
-            refresh_storage()
         with self.set_user(user):
-            drive.store_file(root, "after-the-hour.txt", BytesIO(b"usage is known"))
+            drive.store_file(root, "right-away.txt", BytesIO(b"usage is measured on demand"))
+        _doc, _policy, measurements = state()
+        self.assertEqual(measurements["personal"][user], 300)
 
     def test_a_locked_save_keeps_what_a_worker_committed_after_this_transaction_began(self):
         self.use_committed_storage_row()

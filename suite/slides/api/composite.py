@@ -168,6 +168,7 @@ from typing import NoReturn
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from suite import drive
 from suite.slides import drive as slides_drive
@@ -181,9 +182,12 @@ REFERENCE_ID_LIMIT = 140
 REQUEST_TEXT_LIMIT = 8192
 
 REFUSED = "Presentation is not public"
+READS_A_MINUTE = 300
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def composite_manifest(name: str) -> dict:
     """Answer the composite's reference list, with no reference content.
 
@@ -203,6 +207,7 @@ def composite_manifest(name: str) -> dict:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@read_limit
 def composite_group(name: str, references: object = None) -> dict:
     """Answer one bounded group of this composite's references.
 

@@ -224,6 +224,7 @@ user_invitation = {
 }
 
 suite_email_provider = "suite.mail"
+suite_storage_measure = "suite.mail.refresh_storage"
 
 setup_wizard_url = "/suite/setup"
 

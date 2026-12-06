@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import CalendarIcon from '@/apps/calendar/AreaIcon.vue'
+import { calendarPaletteSearch } from '@/apps/calendar/paletteSearch'
 import { showEventReminder, type EventReminder } from '@/apps/calendar/reminders'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import type { AreaDefinition } from '@/platform/contracts'
@@ -44,6 +45,7 @@ export const calendarArea: AreaDefinition = {
     () => import('@/apps/calendar/components/mobile/CalendarTabBar.vue'),
   ),
   loadRoutes: () => import('@/apps/calendar/routes'),
+  paletteSearch: calendarPaletteSearch,
 }
 
 export function useNewEventDialog(): (draft: NewEventDraft) => Promise<CreatedEvent | undefined> {
