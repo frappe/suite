@@ -23,6 +23,13 @@ def is_configured() -> bool:
     return is_suite_cloud_configured()
 
 
+def is_directory_configured() -> bool:
+    """Return whether this site has a mail directory, so admins manage accounts and domains here."""
+    from suite.mail import mailroom
+
+    return mailroom.is_configured()
+
+
 def is_server_configured() -> bool:
     """Return whether this site knows its mail server, so people can have Mail accounts at all."""
     from suite.mail.utils import is_jmap_server_configured
@@ -170,8 +177,6 @@ def resolve_business_user(address: str) -> str | None:
     """Resolve an authenticated transport's submitted business address to its current holder."""
     import frappe
 
-    from suite.suite_core.utils import is_suite_cloud_configured
-
-    if not is_suite_cloud_configured():
+    if not is_directory_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")

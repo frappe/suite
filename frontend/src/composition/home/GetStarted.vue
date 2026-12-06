@@ -28,14 +28,16 @@ const admin = computed(() => session.capabilities.value.suiteAdmin === true)
 const hasMail = computed(() => session.capabilities.value.jmap)
 
 const onboarding = useQuery(api.suite.site.mailOnboarding, () => (admin.value ? {} : false))
-const cloud = computed(() => onboarding.data?.cloud === true)
+const hasMailDirectory = computed(() => onboarding.data?.has_mail_directory === true)
 const domains = useQuery(api.mail.admin.domains.list, () =>
-  admin.value && cloud.value ? { page_length: 100 } : false,
+  admin.value && hasMailDirectory.value ? { page_length: 100 } : false,
 )
 const invites = useQuery(api.mail.admin.invites.list, () =>
-  admin.value && cloud.value ? { status: 'All', page_length: 20 } : false,
+  admin.value && hasMailDirectory.value ? { status: 'All', page_length: 20 } : false,
 )
-const people = useQuery(api.suite.people.list, () => (admin.value && !cloud.value ? {} : false))
+const people = useQuery(api.suite.people.list, () =>
+  admin.value && !hasMailDirectory.value ? {} : false,
+)
 const imports = useQuery(api.mail.exchanges.list, () =>
   hasMail.value
     ? { doctype: 'Mail Exchange', operation: 'Import', status: 'Completed', page_length: 1 }
@@ -48,7 +50,7 @@ const ownDomain = computed(() => {
   return own.find((row) => row.is_verified) ?? own[0]
 })
 const teamDone = computed(() =>
-  cloud.value
+  hasMailDirectory.value
     ? (invites.data?.total ?? 0) > 0
     : (people.data?.rows ?? []).some((row) => isTeammate(row, session.user.value?.id)),
 )
@@ -67,7 +69,7 @@ const importTask = computed<Task[]>(() =>
 )
 
 const adminTasks = computed<Task[]>(() => [
-  ...(cloud.value
+  ...(hasMailDirectory.value
     ? [
         {
           id: 'domain' as const,
@@ -117,9 +119,9 @@ const columns = computed(() =>
 const loaded = computed(() => {
   const inUse = [
     [onboarding, admin.value],
-    [domains, admin.value && cloud.value],
-    [invites, admin.value && cloud.value],
-    [people, admin.value && !cloud.value],
+    [domains, admin.value && hasMailDirectory.value],
+    [invites, admin.value && hasMailDirectory.value],
+    [people, admin.value && !hasMailDirectory.value],
     [imports, hasMail.value],
   ] as const
   return inUse.every(([query, used]) => !used || query.status !== 'pending')
@@ -173,7 +175,7 @@ const invitePeople = useTemplateRef<InstanceType<typeof InvitePeople>>('invitePe
 function onInvited(summary: string): void {
   active.value = null
   toast.success(summary)
-  void (cloud.value ? invites.refetch() : people.refetch())
+  void (hasMailDirectory.value ? invites.refetch() : people.refetch())
 }
 
 const brandingForm = useTemplateRef<InstanceType<typeof WorkspaceBrandingForm>>('brandingForm')
@@ -232,7 +234,7 @@ const brandingForm = useTemplateRef<InstanceType<typeof WorkspaceBrandingForm>>(
     <InvitePeople
       v-else-if="active === 'team'"
       ref="invitePeople"
-      :cloud="cloud"
+      :has-mail-directory="hasMailDirectory"
       :domains="onboarding.data?.domains ?? []"
       @sent="onInvited"
     />

@@ -50,7 +50,7 @@ vi.mock('@/api', async () => {
     [
       'onboarding_get',
       () => ({
-        cloud: server.cloud,
+        has_mail_directory: server.cloud,
         domains: server.domains.filter((d) => d.is_verified).map((d) => d.name),
         supplied_domain: server.domains.find((d) => d.is_verified)?.name ?? null,
       }),

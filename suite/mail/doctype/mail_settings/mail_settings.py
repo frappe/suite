@@ -8,8 +8,8 @@ from frappe import _
 from frappe.model.document import Document
 from jmap.push import PushKeyPair
 
-from suite.mail.directory import get_active_domain_names
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.mail import mailroom
+from suite.suite_core.utils import has_suite_cloud_config
 
 
 class MailSettings(Document):
@@ -25,7 +25,6 @@ class MailSettings(Document):
             MailClientConfiguration,
         )
 
-        allow_signup: DF.Check
         custom_event_invites: DF.Check
         default_gravatar: DF.Literal[
             "404", "mp", "identicon", "monsterid", "wavatar", "retro", "robohash", "blank"
@@ -46,6 +45,10 @@ class MailSettings(Document):
         log_level: DF.Literal["ERROR", "WARNING", "INFO", "DEBUG"]
         log_max_file_size_mb: DF.Int
         mail_client_configurations: DF.Table[MailClientConfiguration]
+        mail_connection_source: DF.Data | None
+        mail_tenant: DF.Data | None
+        mail_tenant_secret: DF.Password | None
+        mailroom_url: DF.Data | None
         max_email_sync: DF.Int
         max_mailing_list_participants: DF.Int
         max_message_payload_size_mb: DF.Int
@@ -57,7 +60,6 @@ class MailSettings(Document):
         server_url: DF.Data | None
         show_calendar_client_config: DF.Check
         show_mail_client_config: DF.Check
-        signup_domains: DF.SmallText | None
         spamd_host: DF.Data | None
         spamd_hybrid_scanning_threshold: DF.Float
         spamd_port: DF.Int
@@ -65,10 +67,15 @@ class MailSettings(Document):
         verify_ssl: DF.Check
     # end: auto-generated types
 
+    def onload(self) -> None:
+        """The form locks the Mailroom connection on a site that Suite Cloud connects."""
+
+        self.set_onload("has_suite_cloud_config", has_suite_cloud_config())
+
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
             self.validate_jmap_push_subscription_keys()
-            self.validate_signup()
+            mailroom.prepare_settings(self)
 
     def on_update(self) -> None:
         self.clear_cache()
@@ -88,39 +95,6 @@ class MailSettings(Document):
 
         accounts = frappe.get_all("JMAP Account", pluck="name")
         enqueue_automation_sieve_rebuilds(accounts, job_id_prefix="rebuild-category-sieves")
-
-    def validate_signup(self) -> None:
-        """Validates the Signup."""
-
-        if not self.allow_signup:
-            self.signup_domains = ""
-            return
-
-        if not (self.has_value_changed("allow_signup") or self.has_value_changed("signup_domains")):
-            return
-
-        is_suite_cloud_configured(raise_exception=True)
-
-        if not self.signup_domains:
-            frappe.throw(_("Please add at least one Signup Domain."))
-
-        signup_domains = self.signup_domains.split("\n")
-
-        if not signup_domains:
-            frappe.throw(_("Invalid Signup Domains format. Please provide one domain per line."))
-
-        site_domains = set(get_active_domain_names())
-        valid_signup_domains = []
-        for domain in signup_domains:
-            domain = domain.strip().lower()
-            if domain:
-                if domain not in site_domains:
-                    frappe.throw(
-                        _("Domain {0} is not an active mail domain of this site.").format(frappe.bold(domain))
-                    )
-                valid_signup_domains.append(domain)
-
-        self.signup_domains = "\n".join(valid_signup_domains)
 
     def validate_jmap_push_subscription_keys(self) -> None:
         """Validates site-level JMAP push subscription encryption keys."""
@@ -190,10 +164,3 @@ def _unbase64(text: str) -> bytes:
     """URL-safe base64 to bytes, whether or not the text kept its padding."""
 
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
-def get_signup_domains() -> list:
-    """Returns the signup domains."""
-
-    settings = frappe.get_cached_doc("Mail Settings")
-    return settings.signup_domains.split("\n") if settings.signup_domains else []

@@ -25,7 +25,7 @@ async function save(region: Region) {
 
 export function useRegionalPreferences() {
   const user = userStore().userResource
-  const hasProvider = computed(() => !!user.data?.is_suite_cloud_configured)
+  const hasProvider = computed(() => !!user.data?.has_mail_directory)
   const regional = useQuery(api.mail.settings.regional, () => hasProvider.value && {})
   function shown(): Region | undefined {
     const saved = regional.data

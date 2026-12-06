@@ -376,7 +376,7 @@ async function shapeHealth(scene: BaseScene, health: { suspended: boolean; stale
 		route.fulfill({
 			status: 200,
 			contentType: "application/json",
-			body: JSON.stringify({ data: { cloud: false, alerts: [], fetched_at: null, ...health } }),
+			body: JSON.stringify({ data: { has_mail_directory: false, alerts: [], fetched_at: null, ...health } }),
 		}),
 	);
 	await reloadOverview(scene);

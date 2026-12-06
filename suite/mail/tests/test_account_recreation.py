@@ -174,11 +174,8 @@ class TestAccountRecreation(IntegrationTestCase):
         ):
             self.enterContext(patch(target, return_value=self.provider))
         for target in (
-            "suite.mail.api.admin.is_suite_cloud_configured",
-            "suite.mail.doctype.mail_account_request.mail_account_request.is_suite_cloud_configured",
+            "suite.mail.mailroom.is_configured",
             "suite.suite_core.utils.is_suite_cloud_configured",
-            "suite.composition.access.is_suite_cloud_configured",
-            "suite.mail.events.is_suite_cloud_configured",
         ):
             self.enterContext(patch(target, return_value=True))
         self.enterContext(patch("suite.mail.provider_health", return_value={"suspended": False}))

@@ -139,7 +139,7 @@ class TestSuiteCloudClient(UnitTestCase):
             _frappe_error(401, "TenantAuthError", "Tenant authentication failed."),
             _response(403),
         ):
-            with self.assertRaisesRegex(SuiteCloudCredentialsError, "check Suite Settings"):
+            with self.assertRaisesRegex(SuiteCloudCredentialsError, "check the site config"):
                 self._call(response)
 
     def test_address_refusals_point_at_the_allowed_list(self) -> None:

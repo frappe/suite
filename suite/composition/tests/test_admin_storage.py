@@ -120,3 +120,18 @@ class TestAdminStorageReport(IntegrationTestCase):
             (2000, 500, 8000, 10000),
         )
         self.assertEqual((row["cap_bytes"], row["effective_cap_bytes"]), (20000, 22000))
+
+    def test_a_site_with_mailroom_alone_has_a_mail_directory_and_drive_only_storage(self):
+        measured = {"site_mail": 9000, "allowance": 5000, "personal": {self.user: 8000}}
+        frappe.db.set_value("Suite Storage State", "site", "measurements", frappe.as_json(measured))
+
+        with (
+            patch("suite.composition.admin_storage.is_suite_cloud_configured", return_value=False),
+            patch("suite.mail.mailroom.is_configured", return_value=True),
+        ):
+            site = report()
+
+        self.assertEqual((site["has_mail_directory"], site["has_combined_storage"]), (True, False))
+        self.assertEqual((site["mail_bytes"], site["allowance_bytes"]), (0, None))
+        row = next(user for user in site["users"] if user["name"] == self.user)
+        self.assertEqual(row["mail_bytes"], 0)

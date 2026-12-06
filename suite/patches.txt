@@ -26,6 +26,9 @@ suite.mail.patches.rebuild_rate_limit_unique_constraint
 suite.mail.patches.rename_account_settings_to_jmap_account
 # --- suite_core ---
 suite.suite_core.patches.move_rate_limit_to_suite_core
+suite.suite_core.patches.move_signup_settings_to_suite_settings
+suite.suite_core.patches.move_suite_cloud_credentials_to_site_config
+suite.mail.patches.move_mailroom_connection_to_mail_settings
 [post_model_sync]
 # --- slides ---
 suite.slides.doctype.presentation.patches.sanitize_attachment_urls
@@ -148,3 +151,5 @@ suite.drive.patches.grant_admin_creators_edit
 suite.drive.patches.optional_notification_activity
 # Screening is always on for a personal account: switch it back on where it was turned off.
 suite.mail.patches.screen_every_personal_account
+# The site config no longer names the JMAP server.
+suite.mail.patches.keep_jmap_url_from_site_config

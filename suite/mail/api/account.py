@@ -6,14 +6,13 @@ from frappe import _
 from frappe.utils import cint, get_datetime, get_system_timezone, get_url, now_datetime
 from frappe.utils.data import sha256_hash
 
-from suite.mail import classification
+from suite.mail import classification, mailroom
 from suite.mail.account_setup import InvitationClosed, WeakPassword
 from suite.mail.api.mail import MAX_ATTACHMENT_SIZE, normalize_filter
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import get_domains
 from suite.mail.doctype.identity.identity import fetch_identities
 from suite.mail.doctype.mail_account_request.mail_account_request import otp_cache_key
-from suite.mail.doctype.mail_settings.mail_settings import get_signup_domains
 from suite.mail.doctype.participant_identity.participant_identity import fetch_participant_identities
 from suite.mail.doctype.user_account.user_account import (
     get_account_apps,
@@ -21,6 +20,7 @@ from suite.mail.doctype.user_account.user_account import (
     is_jmap_account_belongs_to_user,
 )
 from suite.mail.notify import stored_categories
+from suite.mail.signup import get_signup_domains
 from suite.mail.utils import get_config, is_jmap_server_configured, log_mail_error
 from suite.mail.utils.dt import to_utc_z
 from suite.mail.utils.logger import log_admin_action
@@ -29,7 +29,6 @@ from suite.mail.utils.user import (
     has_user_settings,
 )
 from suite.suite_core import suite_email
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils import user_context
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_admin, is_system_manager
@@ -63,7 +62,7 @@ def signup(username: str, domain: str, email: str) -> str:
     key creates the account.
     """
 
-    if not frappe.db.get_single_value("Mail Settings", "allow_signup"):
+    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
         frappe.throw(_("Signup is disabled."))
 
     if domain not in get_signup_domains():
@@ -271,9 +270,7 @@ def get_user_info() -> dict | None:
     data.split_inbox = int(split)
     data.inbox_tabs = [tab.value for tab in chosen]
     data.notify_categories = [category.value for category in stored_categories(data.notify_categories)]
-    data.is_suite_cloud_configured = (
-        data.is_suite_admin or data.is_system_manager
-    ) and is_suite_cloud_configured()
+    data.has_mail_directory = (data.is_suite_admin or data.is_system_manager) and mailroom.is_configured()
     data.accounts = frappe.db.get_all("User Account", {"user": user}, ["account"])
     personal = get_user_personal_jmap_account(user) if data.is_jmap_configured else None
     apps = get_account_apps(user) if data.is_jmap_configured else {}
@@ -337,7 +334,7 @@ def get_mail_client_config() -> list[dict]:
             for row in settings.mail_client_configurations
         ]
 
-    if is_suite_cloud_configured():
+    if mailroom.is_configured():
         return _get_client_config_from_dns()
 
     return []

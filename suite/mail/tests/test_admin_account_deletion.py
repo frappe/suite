@@ -25,7 +25,7 @@ class TestMailAccountDeletion(IntegrationTestCase):
         settings = frappe.get_doc("User Settings", {"user": self.user})
         frappe.db.set_value("User Settings", settings.name, "username", self.user)
         frappe.local.request_cache.clear()
-        self.enterContext(patch("suite.mail.api.admin.is_suite_cloud_configured", return_value=True))
+        self.enterContext(patch("suite.mail.mailroom.is_configured", return_value=True))
 
     def test_confirmed_deletion_preserves_the_disabled_user_root_and_clears_usage_identity(self):
         doc, _policy, _measurements = state(lock=True)

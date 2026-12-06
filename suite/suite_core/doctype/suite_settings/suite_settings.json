@@ -10,17 +10,10 @@
   "workspace_logo",
   "contact_section",
   "contact_email",
-  "suite_cloud_section",
-  "suite_cloud_url",
-  "column_break_suite_cloud",
-  "suite_cloud_tenant",
-  "suite_cloud_secret",
-  "mail_section",
-  "mailroom_url",
-  "column_break_mail",
-  "mail_tenant",
-  "mail_tenant_secret",
-  "mail_connection_source",
+  "signup_section",
+  "allow_signup",
+  "column_break_signup",
+  "signup_domains",
   "setup_section",
   "is_onboarded",
   "min_builds"
@@ -60,75 +53,28 @@
    "description": "Where connected services send notices about this workspace, such as planned downtime or quota warnings."
   },
   {
-   "fieldname": "suite_cloud_section",
+   "fieldname": "signup_section",
    "fieldtype": "Section Break",
-   "label": "Suite Cloud"
+   "label": "Signup"
   },
   {
-   "fieldname": "suite_cloud_url",
-   "fieldtype": "Data",
-   "label": "Suite Cloud URL",
-   "options": "URL",
-   "description": "Suite Cloud that manages this site, e.g. https://cloud.frappemail.com. It also connects the site to its mail. Frappe Cloud writes it into the site config; set it here to override."
+   "default": "0",
+   "description": "Let visitors create their own account with a username of their choice on one of the signup domains.",
+   "fieldname": "allow_signup",
+   "fieldtype": "Check",
+   "label": "Allow Signup"
   },
   {
-   "fieldname": "column_break_suite_cloud",
+   "fieldname": "column_break_signup",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "suite_cloud_tenant",
-   "fieldtype": "Data",
-   "label": "Suite Cloud Tenant",
-   "mandatory_depends_on": "eval: doc.suite_cloud_secret",
-   "description": "This site's tenant id at Suite Cloud: the name of its Suite Tenant record."
-  },
-  {
-   "fieldname": "suite_cloud_secret",
-   "fieldtype": "Password",
-   "label": "Suite Cloud Secret",
-   "mandatory_depends_on": "eval: doc.suite_cloud_tenant",
-   "description": "This site's secret at Suite Cloud, shown once by a Suite Cloud operator with Rotate Secret."
-  },
-  {
-   "fieldname": "mail_section",
-   "fieldtype": "Section Break",
-   "label": "Mail",
-   "description": "Suite Cloud supplies these when its credentials are saved or validated."
-  },
-  {
-   "fieldname": "mailroom_url",
-   "fieldtype": "Data",
-   "label": "Mailroom URL",
-   "no_copy": 1,
-   "read_only": 1,
-   "description": "The Mailroom that manages this site's mail domains, accounts, groups and lists."
-  },
-  {
-   "fieldname": "column_break_mail",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "mail_tenant",
-   "fieldtype": "Data",
-   "label": "Mail Tenant",
-   "no_copy": 1,
-   "read_only": 1,
-   "description": "This site's tenant id at Mailroom: the name of its Mail Tenant record."
-  },
-  {
-   "fieldname": "mail_tenant_secret",
-   "fieldtype": "Password",
-   "label": "Mail Tenant Secret",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "mail_connection_source",
-   "fieldtype": "Data",
-   "hidden": 1,
-   "label": "Mail Connection Source",
-   "no_copy": 1,
-   "read_only": 1
+   "depends_on": "eval: doc.allow_signup",
+   "description": "One domain per line. Each must be one of this site's mail domains.",
+   "fieldname": "signup_domains",
+   "fieldtype": "Small Text",
+   "label": "Signup Domains",
+   "mandatory_depends_on": "eval: doc.allow_signup"
   },
   {
    "fieldname": "setup_section",
@@ -152,7 +98,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Suite Settings",

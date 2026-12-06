@@ -4,7 +4,7 @@ import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
 export type AdminHealthGetInput = Record<string, never>
 
 export type AdminHealthGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
   suspended: boolean
   stale: boolean
   fetched_at: string | null
@@ -128,7 +128,7 @@ const operationMailAccountDelete: MutationRef<
 export type OnboardingGetInput = Record<string, never>
 
 export type OnboardingGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
   domains: Array<string>
   supplied_domain: string | null
   account: string | null
@@ -348,7 +348,8 @@ export type StorageGetOutputStorageUser = {
 export type StorageGetInput = Record<string, never>
 
 export type StorageGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
+  has_combined_storage: boolean
   drive_bytes: number
   personal_drive_bytes: number
   shared_drive_bytes: number
@@ -444,7 +445,8 @@ export type StorageDefaultOutputStorageUser = {
 export type StorageDefaultInput = { cap_bytes: number | null }
 
 export type StorageDefaultOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
+  has_combined_storage: boolean
   drive_bytes: number
   personal_drive_bytes: number
   shared_drive_bytes: number

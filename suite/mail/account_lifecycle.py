@@ -274,7 +274,7 @@ def forget_local_account(user: str) -> None:
 
 
 def onboarding_options() -> dict:
-    from suite.mail import suite_cloud
+    from suite.mail import mailroom, suite_cloud
     from suite.mail.api.account import get_backup_email
     from suite.mail.directory import get_domains
     from suite.suite_core.utils import is_suite_cloud_configured
@@ -282,23 +282,24 @@ def onboarding_options() -> dict:
     require_admin()
     user = frappe.session.user
     backup_email = get_backup_email(user)
-    if not is_suite_cloud_configured():
+    if not mailroom.is_configured():
         return {
-            "cloud": False,
+            "has_mail_directory": False,
             "domains": [],
             "supplied_domain": None,
             "account": None,
             "ready": True,
             "backup_email": backup_email,
         }
-    suite_cloud.get_client().call("tenant.ping")
+    if is_suite_cloud_configured():
+        suite_cloud.get_client().call("tenant.ping")
     active = [domain for domain in get_domains() if domain.get("enabled") and domain.get("is_verified")]
     domains = [
         domain["domain"] for domain in sorted(active, key=lambda domain: domain.get("created_at") or "")
     ]
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     return {
-        "cloud": True,
+        "has_mail_directory": True,
         "domains": domains,
         "supplied_domain": domains[0] if domains else None,
         "account": account,
@@ -314,12 +315,12 @@ def onboarding_options() -> dict:
 def provision_first_admin(address: str, password: str) -> dict:
     from frappe.core.doctype.user.user import test_password_strength
 
-    from suite.suite_core.utils import is_suite_cloud_configured
+    from suite.mail import mailroom
 
     user = require_admin()
     if user == "Administrator":
         frappe.throw(_("Create a business Admin first. Administrator is reserved for recovery."))
-    if not is_suite_cloud_configured():
+    if not mailroom.is_configured():
         frappe.throw(_("Business Mail onboarding is not available on this site"))
     test_password_strength(password, user_data=[user])
     state(lock=True)

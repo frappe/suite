@@ -1009,7 +1009,7 @@ export type GetUserInfoOutputUserInfo = {
   notify_categories: Array<'updates' | 'forums' | 'promotions' | 'social'>
   notify_unknown_senders: 0 | 1
   email_classification: boolean
-  is_suite_cloud_configured: boolean
+  has_mail_directory: boolean
   accounts: Array<GetUserInfoOutputUserAccount>
 }
 

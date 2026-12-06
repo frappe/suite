@@ -394,16 +394,17 @@ export const mailAdmin = defineFlow<Event, BaseScene>({
 		async SUITE_CLOUD_OFF(scene) {
 			await scene.page.route("**/api/method/suite.mail.api.account.get_user_info*", async (route) => {
 				const response = await acrossRestarts(scene.baseURL, () => route.fetch());
-				// SAFETY: get_user_info answers `{ message: { ...user, is_suite_cloud_configured } }`.
+				// SAFETY: get_user_info answers `{ message: { ...user, has_mail_directory } }`.
 				const body = (await response.json()) as { message: Record<string, unknown> };
-				body.message.is_suite_cloud_configured = false;
+				body.message.has_mail_directory = false;
 				await route.fulfill({ response, json: body });
 			});
 			await scene.page.route(/\/api\/suite\/storage(\?|$)/, async (route) => {
 				const response = await acrossRestarts(scene.baseURL, () => route.fetch());
-				// SAFETY: the storage report answers `{ data: { cloud, ... } }`.
+				// SAFETY: the storage report answers `{ data: { has_mail_directory, has_combined_storage, ... } }`.
 				const body = (await response.json()) as { data: Record<string, unknown> };
-				body.data.cloud = false;
+				body.data.has_mail_directory = false;
+				body.data.has_combined_storage = false;
 				await route.fulfill({ response, json: body });
 			});
 			await scene.page.reload();

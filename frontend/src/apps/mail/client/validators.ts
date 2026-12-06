@@ -1790,7 +1790,7 @@ export const operationGetUserInfo: Validators<GetUserInfoInput, GetUserInfoOutpu
                 type: 'integer',
               },
               email_classification: { title: 'Email Classification', type: 'boolean' },
-              is_suite_cloud_configured: { title: 'Is Suite Cloud Configured', type: 'boolean' },
+              has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
               accounts: {
                 items: { $ref: '#/$defs/UserAccount' },
                 title: 'Accounts',
@@ -1824,7 +1824,7 @@ export const operationGetUserInfo: Validators<GetUserInfoInput, GetUserInfoOutpu
               'notify_categories',
               'notify_unknown_senders',
               'email_classification',
-              'is_suite_cloud_configured',
+              'has_mail_directory',
               'accounts',
             ],
             title: 'UserInfo',

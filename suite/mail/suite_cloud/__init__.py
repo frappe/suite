@@ -45,6 +45,7 @@ class SuiteCloudClient(TenantClient):
     """Only Suite Cloud suspends the whole site. A successful ``tenant.ping`` ends the suspension."""
 
     service = "Suite Cloud"
+    set_in = "the site config"
     api_prefix = "/api/v2/method/suite_cloud.api."
     unavailable = SuiteCloudUnavailableError
     bad_credentials = SuiteCloudCredentialsError
@@ -67,15 +68,8 @@ def get_client() -> SuiteCloudClient:
 
         return dev_suite_cloud.DevSuiteCloud("suite_cloud")  # type: ignore[return-value]
     is_suite_cloud_configured(raise_exception=True)
-    url, tenant, secret = get_suite_cloud_config(SUITE_CLOUD_CONFIG_KEYS)
-    if not secret:
-        log_mail_error("Suite Cloud secret can't be read")
-        frappe.throw(_("This site can't read its Suite Cloud secret."), SuiteCloudUnavailableError)
-
-    return build_client(url, tenant, secret)
+    return build_client(*get_suite_cloud_config(SUITE_CLOUD_CONFIG_KEYS))
 
 
 def build_client(url: str, tenant: str, secret: str) -> SuiteCloudClient:
-    """A client for credentials that may not be saved yet."""
-
     return SuiteCloudClient(url, tenant, secret, verify_ssl=bool(cint(get_config("verify_ssl"))))

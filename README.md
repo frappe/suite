@@ -53,29 +53,44 @@ manages the site as a customer. A Suite site is one tenant of each, and calls ea
   site. A suspension in Mailroom stops only the mail administration.
 
 You give a site three values: `suite_cloud_url`, `suite_cloud_tenant` and `suite_cloud_secret`. Set
-them in Suite Settings. A value left blank there comes from the top-level key of the same name in
-`site_config.json`. `get_suite_cloud_config` in `suite/suite_core/utils.py` reads them.
+them as top-level keys in `site_config.json`, the only place they are read from.
+`get_suite_cloud_config` in `suite/suite_core/utils.py` reads them.
 
 Suite Cloud supplies the rest: Mailroom's URL, the site's tenant id and secret at Mailroom, and the
-JMAP URL. The site saves the first three in Suite Settings, with the secret encrypted. It saves the
-JMAP URL as `server_url` in Mail Settings. `verify_ssl` is also in Mail Settings.
+JMAP URL. The site saves them in Mail Settings, with the secret encrypted and the JMAP URL as
+`server_url`. `verify_ssl` is also in Mail Settings. On such a site nobody edits the Mailroom
+connection or the JMAP URL: the form shows them read-only and a save keeps what Suite Cloud gave.
 
-- **When you save new credentials**, the site checks them with Suite Cloud and reads the mail
-  settings. Refused credentials are not saved. If Suite Cloud cannot answer, the credentials are
-  saved and the old mail settings are cleared, because they can belong to another tenant.
-- **Validate Suite Cloud Credentials** in Suite Settings checks the saved credentials and reads the
-  mail settings again. Suite Cloud calls it after it sets up a site or changes one of its secrets.
+- **Validate Suite Cloud Credentials** in Suite Settings checks the credentials and reads the mail
+  settings again. Suite Cloud calls it after it sets up a site or changes one of its secrets.
 - **When the site has no mail settings, or Mailroom refuses its secret**, the site asks Suite Cloud
   and uses the answer at once. A background job then saves it. The job replaces the JMAP URL only
   when none is set. If the answer does not help, the site asks again after a minute.
+- **When the site config names another tenant**, the saved mail settings are no longer used,
+  because they belong to the old one. The site asks Suite Cloud again.
+
+A site with no Suite Cloud value in its site config takes its Mailroom connection from an admin,
+who enters the Mailroom URL, Mail Tenant and Mail Tenant Secret in Mail Settings. The site checks
+them with Mailroom when they are saved: refused credentials are not saved, and Mailroom's JMAP URL
+becomes the site's, read-only from then on. Without a Mailroom connection the JMAP URL is the
+admin's to set, in Mail Settings only: the site config does not name the mail server. Once the site
+config has Suite Cloud, its connection replaces the entered one. A connection that Suite Cloud gave
+is cleared when Suite Cloud is removed.
 
 Update Suite Cloud to a release that has `tenant.get_mail_settings` before you update Suite. With an
 older one, users can still read and send mail, but the mail admin features do not work.
 
 The two halves stand apart. Mail and Calendar need only the JMAP server: a site with `server_url`
-and no Suite Cloud is fully usable by anyone who has an account. The Admin Dashboard, account
-creation and signup need Suite Cloud and Mailroom: without Suite Cloud the dashboard is hidden from
-admins, its routes lead back to the mailbox, and every endpoint in `suite/mail/api/admin.py` refuses.
+and no mail directory is fully usable by anyone who has an account. The Admin Dashboard, account
+creation and signup need the mail directory, which is Mailroom: through Suite Cloud, or through a
+connection entered in Mail Settings. `suite.mail.is_directory_configured` tells which a site is.
+Without a directory the dashboard is hidden from admins, its routes lead back to the mailbox, and
+every endpoint in `suite/mail/api/admin.py` refuses.
+
+A site with an entered connection and no Suite Cloud manages its accounts as one with Suite Cloud
+does, and every user needs a business mailbox. Three things stay Suite Cloud's alone. Such a site has
+no plan, so Drive keeps its own quotas and does not count Mail usage. Nobody can suspend it. And it
+sends its own emails through its Email Account.
 
 Suite's own emails, such as invites, password resets and share notices, go through `suite/suite_core/suite_email.py`. On a site connected to Suite Cloud, Suite names the email and its parameters, and Suite Cloud sends it from its own template. A site without Suite Cloud renders it from the templates in `suite/templates/emails/` and sends it through its own Email Account. Any other mail of the site, such as Frappe's own notifications, always goes through an Email Account the site owner sets up.
 

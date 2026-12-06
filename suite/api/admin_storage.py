@@ -35,7 +35,8 @@ class StorageRoot(TypedDict):
 
 
 class StorageReport(TypedDict):
-    cloud: bool
+    has_mail_directory: bool
+    has_combined_storage: bool
     drive_bytes: int
     personal_drive_bytes: int
     shared_drive_bytes: int

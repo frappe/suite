@@ -19,7 +19,7 @@ LOCAL = {"subject": "Reset Password", "template": "reset_password", "args": PARA
 
 class TestSuiteEmailProvider(IntegrationTestCase):
     def connect(self, connected: bool = True) -> None:
-        settings = (
+        config = (
             {
                 "suite_cloud_url": "https://cloud.example.test",
                 "suite_cloud_tenant": "tenant",
@@ -29,7 +29,7 @@ class TestSuiteEmailProvider(IntegrationTestCase):
             else {"suite_cloud_url": "", "suite_cloud_tenant": "", "suite_cloud_secret": ""}
         )
         self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
-        self.enterContext(self.change_settings("Suite Settings", **settings))
+        self.enterContext(patch.dict(frappe.local.conf, config))
         frappe.local.request_cache.clear()
 
     def test_mail_provider_module_resolves_in_a_fresh_process(self) -> None:

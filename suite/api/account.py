@@ -22,9 +22,9 @@ def get_onboarding_state() -> dict[str, bool]:
 @frappe.whitelist(methods=["POST"])
 def mark_onboarded(timezone: str | None = None) -> None:
     require_admin()
-    from suite.suite_core.utils import is_suite_cloud_configured
+    from suite import mail
 
-    if is_suite_cloud_configured():
+    if mail.is_directory_configured():
         from suite.composition.admin_onboarding import prepare_completion
 
         if not prepare_completion():
