@@ -117,7 +117,7 @@ jobs:
 
       - name: Restore Pilot bench cache
         id: bench-cache
-        if: steps.changes.outputs.backend == '1'
+        if: steps.changes.outputs.backend == '1' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/pilot
@@ -142,7 +142,7 @@ jobs:
         run: bash .github/scripts/be-prepare-bench.sh
 
       - name: Save Pilot bench cache
-        if: steps.changes.outputs.backend == '1' && steps.bench-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.backend == '1' && runner.environment != 'self-hosted' && steps.bench-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: /home/runner/pilot

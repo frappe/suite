@@ -28,7 +28,7 @@ elif [[ -x "$bench_dir/env/bin/python" && -d "$bench_dir/apps/frappe" ]]; then
   if [[ "$DB_ENGINE" == sqlite ]]; then
     pilot -b frappe-bench set-bench-config db_type sqlite
     pilot -b frappe-bench set-bench-config mariadb_existing false
-    jq 'del(.db_host, .db_port) + {db_type: "sqlite"}' \
+    jq 'del(.db_type, .db_host, .db_port)' \
       "$bench_dir/sites/common_site_config.json" > /tmp/csc.json
     mv /tmp/csc.json "$bench_dir/sites/common_site_config.json"
   fi
