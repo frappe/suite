@@ -107,17 +107,21 @@ RUN curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh
 ENV PATH="/home/runner/pilot/bin:/home/runner/.local/bin:${PATH}"
 RUN pilot --version
 
-RUN pilot new frappe-bench --frappe-branch develop \
+RUN pilot new frappe-bench --frappe-branch develop --database sqlite \
     && pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false \
+    && pilot -b frappe-bench set-bench-config watch_apps_js false \
+    && pilot -b frappe-bench set-bench-config lite_mode_enabled false \
+    && pilot -b frappe-bench set-bench-config reload_python false \
+    && pilot -b frappe-bench init \
+    && pilot -b frappe-bench set-bench-config db_type mariadb \
     && pilot -b frappe-bench set-bench-config mariadb_existing true \
     && pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1 \
     && pilot -b frappe-bench set-bench-config mariadb_port 3306 \
     && pilot -b frappe-bench set-bench-config mariadb_admin_user root \
     && pilot -b frappe-bench set-bench-config mariadb_password root \
-    && pilot -b frappe-bench set-bench-config watch_apps_js false \
-    && pilot -b frappe-bench set-bench-config lite_mode_enabled false \
-    && pilot -b frappe-bench set-bench-config reload_python false \
-    && pilot -b frappe-bench init \
+    && jq 'del(.db_type) + {db_host: "127.0.0.1", db_port: 3306}' \
+        /home/runner/pilot/benches/frappe-bench/sites/common_site_config.json > /tmp/csc.json \
+    && mv /tmp/csc.json /home/runner/pilot/benches/frappe-bench/sites/common_site_config.json \
     && uv pip compile --quiet /tmp/suite-cache/pyproject.toml -o /tmp/suite-cache/requirements.txt \
     && grep -v '^-e ' /tmp/suite-cache/requirements.txt > /tmp/suite-cache/dependencies.txt \
     && uv pip install --quiet --python /home/runner/pilot/benches/frappe-bench/env/bin/python -r /tmp/suite-cache/dependencies.txt \
