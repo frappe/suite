@@ -22,6 +22,8 @@ const result = spawnSync(
     'legacy',
     '--project',
     'legacy-native',
+    '--project',
+    'legacy-node',
     '--reporter=default',
     '--reporter=json',
     `--outputFile.json=${reportPath}`,
