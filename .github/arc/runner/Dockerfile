@@ -101,15 +101,25 @@ RUN "$PYTHON_ROOT/bin/python" -m pip install "frappe-bench==$FRAPPE_BENCH_VERSIO
 
 USER runner
 
-RUN bench init --skip-redis-config-generation --skip-assets --python "$PYTHON_ROOT/bin/python" /tmp/frappe-bench \
-    && uv pip compile --quiet /tmp/suite-cache/pyproject.toml -o /tmp/suite-cache/requirements.txt \
-    && grep -v '^-e ' /tmp/suite-cache/requirements.txt > /tmp/suite-cache/dependencies.txt \
-    && uv pip install --quiet --target /tmp/suite-cache/packages -r /tmp/suite-cache/dependencies.txt \
-    && uv cache prune --ci \
-    && rm -rf /tmp/frappe-bench /tmp/suite-cache /var/cache/yarn/* /home/runner/.cache/puccinialin
-
 ARG PILOT_VERSION=v1.0.0-rc.5
 RUN curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh \
     | sh -s -- --ci --version "$PILOT_VERSION"
 ENV PATH="/home/runner/pilot/bin:/home/runner/.local/bin:${PATH}"
 RUN pilot --version
+
+RUN pilot new frappe-bench --frappe-branch develop \
+    && pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false \
+    && pilot -b frappe-bench set-bench-config mariadb_existing true \
+    && pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1 \
+    && pilot -b frappe-bench set-bench-config mariadb_port 3306 \
+    && pilot -b frappe-bench set-bench-config mariadb_admin_user root \
+    && pilot -b frappe-bench set-bench-config mariadb_password root \
+    && pilot -b frappe-bench set-bench-config watch_apps_js false \
+    && pilot -b frappe-bench set-bench-config lite_mode_enabled false \
+    && pilot -b frappe-bench set-bench-config reload_python false \
+    && pilot -b frappe-bench init \
+    && uv pip compile --quiet /tmp/suite-cache/pyproject.toml -o /tmp/suite-cache/requirements.txt \
+    && grep -v '^-e ' /tmp/suite-cache/requirements.txt > /tmp/suite-cache/dependencies.txt \
+    && uv pip install --quiet --python /home/runner/pilot/benches/frappe-bench/env/bin/python -r /tmp/suite-cache/dependencies.txt \
+    && uv cache prune --ci \
+    && rm -rf /tmp/suite-cache /var/cache/yarn/* /home/runner/.cache/puccinialin /home/runner/pilot/benches/frappe-bench/logs/*

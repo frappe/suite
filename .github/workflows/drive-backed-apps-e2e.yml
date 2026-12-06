@@ -168,40 +168,60 @@ jobs:
           cat "$RUNNER_TEMP/e2e-install.log"
           test "$pilot_status" -eq 0 && test "$e2e_status" -eq 0 || exit 1
 
+      - name: Compute E2E cache keys
+        id: e2e-cache-keys
+        run: bash .github/scripts/e2e-cache-keys.sh drive-writer.test
+
+      - name: Restore built frontend assets cache
+        id: e2e-assets-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/frontend
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/noise-suppression
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/suite.html
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/service-worker.js
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+
+      - name: Restore E2E site snapshot cache
+        id: e2e-site-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.site_key }}
+          path: /home/runner/.cache/e2e-sites/drive-writer.test
+
       - name: Configure site for E2E
-        working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          (CI=Yes pilot build --app suite) > "$RUNNER_TEMP/suite-build.log" 2>&1 &
-          build_pid=$!
-          status=0
-          pilot new-site drive-writer.test --admin-password admin --apps frappe suite --skip-assets || status=$?
-          enable_schedule=0
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            enable_schedule=1
-          fi
-          ./env/bin/python - "$enable_schedule" <<'PY' || status=$?
-          import json, sys
-          from pathlib import Path
-          path = Path("sites/drive-writer.test/site_config.json")
-          cfg = json.loads(path.read_text())
-          cfg.update({
-              "allow_tests": True,
-              "storage_v2": 1,
-              "ignore_csrf": 1,
-              "host_name": "http://drive-writer.test:8000",
-          })
-          if sys.argv[1] != "1":
-              cfg["pause_scheduler"] = 1
-          path.write_text(json.dumps(cfg, indent=1))
-          PY
-          if [ "$enable_schedule" = "1" ]; then
-            pilot frappe set-config -g scheduler_tick_interval 5 || status=$?
-            pilot frappe --site drive-writer.test enable-scheduler || status=$?
-            pilot frappe --site drive-writer.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging || status=$?
-          fi
-          wait "$build_pid" || status=1
-          cat "$RUNNER_TEMP/suite-build.log"
-          exit "$status"
+        env:
+          E2E_SITE: drive-writer.test
+          ASSETS_HIT: ${{ steps.e2e-assets-cache.outputs.cache-hit }}
+          SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
+          SITE_EXTRA_JSON: '{"allow_tests":true,"storage_v2":1,"ignore_csrf":1,"host_name":"http://drive-writer.test:8000","pause_scheduler":1}'
+          ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: bash .github/scripts/e2e-configure-site.sh
+
+      - name: Save built frontend assets cache
+        if: steps.e2e-assets-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/frontend
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/noise-suppression
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/suite.html
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/service-worker.js
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+
+      - name: Save E2E site snapshot cache
+        if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.site_key }}
+          path: /home/runner/.cache/e2e-sites/drive-writer.test
 
       - name: Install Playwright system dependencies
         if: runner.environment == 'github-hosted'
