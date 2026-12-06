@@ -30,7 +30,8 @@ from suite.drive.framework import begin_drive_write
 from suite.meet import media_route
 
 MAX_EVENT_BYTES = 16 * 1024
-MAX_RECORDING_BYTES = 512 * 1024**2
+# Above the platform's own default allowance (a whole Capture, about 1.3 GiB).
+MAX_RECORDING_BYTES = 3 * 1024**3 // 2
 SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
