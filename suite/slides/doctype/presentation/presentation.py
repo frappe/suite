@@ -399,6 +399,11 @@ def get_updated_json(presentation: str, elements: list[dict]):
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @read_limit
 def is_composite_presentation(name: str):
+    return is_composite(name)
+
+
+def is_composite(name: str) -> bool:
+    """Whether the deck `name` is a composite of other decks."""
     return frappe.db.get_value("Presentation", name, "is_composite") == 1
 
 
@@ -479,7 +484,7 @@ def get_composite_presentation(name: str):
     cannot read is marked in `references`, never dropped silently, and the
     client decides whether to draw a placeholder.
     """
-    if not is_composite_presentation(name) or not slides_drive.deck_is_readable(name):
+    if not is_composite(name) or not slides_drive.deck_is_readable(name):
         frappe.throw("Presentation is not public", frappe.PermissionError)
     doc = frappe.get_doc("Presentation", name)
     references = slides_drive.composite_references(name)
