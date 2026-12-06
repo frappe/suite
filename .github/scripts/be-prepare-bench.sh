@@ -22,6 +22,36 @@ if [[ "${BENCH_HIT:-}" == "true" && -d "$bench_dir/env" ]]; then
     echo 'man-db man-db/auto-update boolean false' | sudo debconf-set-selections
     sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing_pkgs[@]}"
   fi
+elif [[ -x "$bench_dir/env/bin/python" && -d "$bench_dir/apps/frappe" ]]; then
+  echo "::notice::Backend bench cache MISS — reusing pre-baked Pilot bench ($DB_ENGINE)"
+  rm -rf "$bench_dir/logs"/* "$bench_dir/apps/suite"
+  if [[ "$DB_ENGINE" == sqlite ]]; then
+    pilot -b frappe-bench set-bench-config db_type sqlite
+    pilot -b frappe-bench set-bench-config mariadb_existing false
+    jq 'del(.db_type, .db_host, .db_port)' \
+      "$bench_dir/sites/common_site_config.json" > /tmp/csc.json
+    mv /tmp/csc.json "$bench_dir/sites/common_site_config.json"
+  fi
+  cd "$bench_dir"
+  git -C apps/frappe fetch --no-tags --depth 1 origin develop
+  git -C apps/frappe checkout -f FETCH_HEAD
+  uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4"
+  CI=Yes pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
+  # FastAPI 0.165.1 calls the pre-1.46 logging API on every Flow health check.
+  if [[ "$DB_ENGINE" == mariadb ]] && env/bin/python -c 'from importlib.metadata import version; raise SystemExit(version("fastapi") != "0.165.1" or version("opentelemetry-api") != "1.46.0")'; then
+    uv pip install --quiet --python env/bin/python 'opentelemetry-api~=1.45.0'
+  fi
+
+  missing_pkgs=()
+  command -v redis-server >/dev/null || missing_pkgs+=(redis-server)
+  ldconfig -p | grep -q libmariadb.so.3 || missing_pkgs+=(libmariadb3)
+  if [[ "$DB_ENGINE" == mariadb ]]; then
+    command -v mariadb >/dev/null || missing_pkgs+=(mariadb-client)
+  fi
+  if [[ "${#missing_pkgs[@]}" -gt 0 ]]; then
+    echo 'man-db man-db/auto-update boolean false' | sudo debconf-set-selections
+    sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing_pkgs[@]}"
+  fi
 else
   echo "::notice::Backend bench cache MISS — initializing Pilot bench ($DB_ENGINE)"
   echo 'man-db man-db/auto-update boolean false' | sudo debconf-set-selections

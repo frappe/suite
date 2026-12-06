@@ -58,7 +58,7 @@ concurrency:
 jobs:
   backend:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
@@ -117,7 +117,7 @@ jobs:
 
       - name: Restore Pilot bench cache
         id: bench-cache
-        if: steps.changes.outputs.backend == '1'
+        if: steps.changes.outputs.backend == '1' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/pilot
@@ -142,7 +142,7 @@ jobs:
         run: bash .github/scripts/be-prepare-bench.sh
 
       - name: Save Pilot bench cache
-        if: steps.changes.outputs.backend == '1' && steps.bench-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.backend == '1' && runner.environment != 'self-hosted' && steps.bench-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: /home/runner/pilot
@@ -247,7 +247,8 @@ jobs:
           mypy_pid=$!
 
           status=0
-          if [ -d /dev/shm ] && [ -w /dev/shm ]; then
+          shm_avail_kb=$(df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $4}')
+          if [ -d /dev/shm ] && [ -w /dev/shm ] && [ "${shm_avail_kb:-0}" -ge 524288 ]; then
             rm -rf /dev/shm/frappe-sites
             cp -a sites /dev/shm/frappe-sites
             sudo mount --bind /dev/shm/frappe-sites sites || true
@@ -305,6 +306,9 @@ jobs:
           ln -sfn /home/runner/.cache/yjs-judge/node_modules/yjs apps/suite/node_modules/yjs
 
           echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
+          if ! docker compose version >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
+          fi
           bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" > "$RUNNER_TEMP/stalwart.log" 2>&1 &
           mail_pid=$!
 
@@ -382,8 +386,8 @@ jobs:
           CI: "Yes"
           COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
         run: |
-          cores=$(nproc)
-          workers=$((cores + cores / 2))
+          cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
+          workers=$((cores <= 4 ? cores + cores / 2 : cores))
           bash "$GITHUB_WORKSPACE/.github/scripts/run-sqlite-backend-shards.sh" test_site "$workers" "$RUNNER_TEMP/suite-sqlite-shards" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
 
