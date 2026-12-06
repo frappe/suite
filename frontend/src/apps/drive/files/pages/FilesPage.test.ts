@@ -9,7 +9,12 @@ import {
 } from 'vue-router'
 
 import type { DriveNode } from '@/apps/drive/client/types'
-import { DOCUMENT_TYPES_KEY, type DocumentTypeDefinition } from '@/platform/contracts'
+import {
+  DOCUMENT_TYPES_KEY,
+  GUEST_FRAME_KEY,
+  type DocumentTypeDefinition,
+  type GuestFrame,
+} from '@/platform/contracts'
 import { TransportError, type Operation } from '@/platform/transport'
 
 import { openingLocation } from '../features/document/openingLocation'
@@ -27,6 +32,7 @@ const server = vi.hoisted(() => ({
   nextCursor: fromPartial<string | null>(null),
   gate: fromPartial<Promise<void> | null>(null),
   detailGate: fromPartial<Promise<void> | null>(null),
+  detailRefusal: fromPartial<Error | null>(null),
   searchGate: fromPartial<Promise<void> | null>(null),
   listGate: fromPartial<Promise<void> | null>(null),
   refusal: fromPartial<Error | null>(null),
@@ -46,6 +52,7 @@ vi.mock('@/platform/transport', async (original) => {
             return { personal: { node: 'root', title: 'My files' }, organization: null }
           case 'node_get':
             await server.detailGate
+            if (server.detailRefusal) throw server.detailRefusal
             return {
               ...(node(input.node) ?? {
                 name: input.node,
@@ -412,6 +419,7 @@ afterEach(() => {
   server.nextCursor = null
   server.gate = null
   server.detailGate = null
+  server.detailRefusal = null
   server.searchGate = null
   server.listGate = null
   notificationsArrive = Promise.resolve()
@@ -441,6 +449,7 @@ let held: { path: string; by: 'beforeEach' | 'beforeResolve'; until: Promise<voi
 async function mount(
   path: string,
   history = createMemoryHistory(),
+  guestFrame?: GuestFrame,
 ): Promise<{ root: HTMLElement; router: Router }> {
   const router = createRouter({
     history,
@@ -478,6 +487,7 @@ async function mount(
   const app = createApp({ render: () => h(RouterView) })
   app.use(router)
   app.provide(DOCUMENT_TYPES_KEY, [spreadsheets])
+  if (guestFrame) app.provide(GUEST_FRAME_KEY, guestFrame)
   app.mount(root)
   unmount = () => app.unmount()
   return { root, router }
@@ -504,6 +514,22 @@ function choose(root: HTMLElement, trigger: string, option: string) {
   const items = [...(menu?.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]') ?? [])]
   items.find((item) => item.textContent === option)?.click()
 }
+
+describe('A share link to a folder in Trash', () => {
+  it('shows a guest the Sign-in screen, because Drive answers that the folder is not found', async () => {
+    server.detailRefusal = new TransportError({
+      type: 'DriveNotFound',
+      status: 404,
+      message: 'Drive node folder-1 was not found',
+      details: {},
+    })
+    const requireSignIn = vi.fn()
+
+    await mount('/drive/f/folder-1', createMemoryHistory(), { requireSignIn })
+
+    await vi.waitFor(() => expect(requireSignIn).toHaveBeenCalled())
+  })
+})
 
 describe("The open folder's menu", () => {
   it('offers its row actions, and leaves the folder it moves to Trash', async () => {

@@ -287,6 +287,9 @@ _Avoid_: Deletion, Ownership transfer, Handover
 - A **Share Link** is a **Grant**. There is no link without one, and
   revoking the grant ends the link.
 - A **Share Link** works for whoever holds it, signed in or not.
+- A **Share Link** stops working while its node is in Trash, including when
+  the node was trashed with a folder above it. Its **Grant** stays, so
+  restoring the node makes the same link work again.
 - A **Share Link** never lowers what a person already holds. It can only
   add.
 - A **Deny** naming a person or a group is final. No **Share Link** below

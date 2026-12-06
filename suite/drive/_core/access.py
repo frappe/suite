@@ -29,37 +29,56 @@ from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
 
-POINT_SQL = """
-SELECT node, principal, role, password_hash
-FROM `tabDrive Grant`
-WHERE node IN %(chain)s
-  AND principal IN %(principals)s
-  AND (expires_on IS NULL OR expires_on > %(now)s)
+LINK_OUTSIDE_TRASH = "(n.state <> 'Trashed' OR g.principal NOT LIKE '$LINK:%%')"
+
+POINT_SQL = f"""
+SELECT g.node, g.principal, g.role, g.password_hash
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.node IN %(chain)s
+  AND g.principal IN %(principals)s
+  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+  AND {LINK_OUTSIDE_TRASH}
 """
 
-EXPLAIN_SQL = """
-SELECT node, principal, role, expires_on, password_hash
-FROM `tabDrive Grant`
-WHERE node IN %(chain)s
-  AND (expires_on IS NULL OR expires_on > %(now)s)
+EXPLAIN_SQL = f"""
+SELECT g.node, g.principal, g.role, g.expires_on, g.password_hash
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.node IN %(chain)s
+  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+  AND {LINK_OUTSIDE_TRASH}
 """
 
-INHERITED_SQL = """
+INHERITED_SQL = f"""
 SELECT g.name, g.node, g.principal, g.role, g.expires_on, g.password_hash, g.sent_to,
        n.title AS source_title
 FROM `tabDrive Grant` g
 JOIN `tabDrive Node` n ON n.name = g.node
 WHERE g.node IN %(chain)s
   AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+  AND {LINK_OUTSIDE_TRASH}
 """
 
-EXPIRED_LINK_SQL = """
-SELECT node, principal, role, expires_on, password_hash
-FROM `tabDrive Grant`
-WHERE node IN %(chain)s
-  AND principal IN %(principals)s
-  AND expires_on IS NOT NULL
-  AND expires_on <= %(now)s
+EXPIRED_LINK_SQL = f"""
+SELECT g.node, g.principal, g.role, g.expires_on, g.password_hash
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.node IN %(chain)s
+  AND g.principal IN %(principals)s
+  AND g.expires_on IS NOT NULL
+  AND g.expires_on <= %(now)s
+  AND {LINK_OUTSIDE_TRASH}
+"""
+
+LINK_CAPABILITIES_SQL = f"""
+SELECT g.name, g.node, g.role, g.expires_on, g.password_hash
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.principal = %(principal)s
+  AND g.role > 0
+  AND {LINK_OUTSIDE_TRASH}
+ORDER BY g.name
 """
 
 BASE62 = string.ascii_letters + string.digits
@@ -191,6 +210,10 @@ def effective_role(node: Mapping, principals: Principals) -> int:
 
     A Suite Admin gets the role their grants give, not MANAGE: this is what an
     editor shows them. `check` and `require` add the admin's Manage on top.
+
+    A link grant on a Trashed node counts for nothing until the node is
+    restored (§6.10). `POINT_SQL` leaves those rows out, so every point check,
+    folder page and listing built on it agrees, and the rows themselves stay.
     """
     if principals.is_system:
         return MANAGE
@@ -797,26 +820,19 @@ def resolve_link(token: str) -> dict:
     Refuses an unknown or malformed token with `DriveNotFound`, and a token
     whose every capability row is past `expires_on` with `DriveLinkExpired`, so
     an expired link stays distinguishable from one that never existed (§6.4).
+    A token whose node is in Trash is refused as unknown (§6.10).
     """
     if not isinstance(token, str) or not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
     principal = f"$LINK:{token}"
-    rows = frappe.get_all(
-        "Drive Grant",
-        filters={"principal": principal},
-        fields=["name", "node", "role", "expires_on", "password_hash"],
-        order_by="name asc",
-    )
-    if not rows:
+    capabilities = _link_capabilities(principal)
+    if not capabilities:
         raise DriveNotFound(_("Drive link was not found"))
-    capabilities = [row for row in rows if row.role > NONE]
     current = [
         row for row in capabilities if not row.expires_on or get_datetime(row.expires_on) > now_datetime()
     ]
     if not current:
-        if capabilities:
-            raise DriveLinkExpired(_("This Drive link has expired"))
-        raise DriveNotFound(_("Drive link was not found"))
+        raise DriveLinkExpired(_("This Drive link has expired"))
     row = current[0]
     return {
         "token": token,
@@ -1178,19 +1194,14 @@ def rotate_link(grant_id: str, principals: Principals) -> dict:
 
 
 def unlock_link(token: str, password: str) -> dict:
-    """Verify one link password and return a stateless, 30-day proof."""
+    """Verify one link password and return a stateless, 30-day proof.
+
+    A link whose node is in Trash is refused as unknown before any password is
+    checked, so its holder learns nothing about it (§6.10).
+    """
     if not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
-    rows = frappe.get_all(
-        "Drive Grant",
-        filters={"principal": f"$LINK:{token}"},
-        fields=["name", "role", "expires_on", "password_hash"],
-        order_by="name asc",
-    )
-    if not rows:
-        raise DriveNotFound(_("Drive link was not found"))
-
-    capabilities = [row for row in rows if row.role > NONE]
+    capabilities = _link_capabilities(f"$LINK:{token}")
     current = [
         row for row in capabilities if not row.expires_on or get_datetime(row.expires_on) > now_datetime()
     ]
@@ -1230,6 +1241,11 @@ def unlock_link(token: str, password: str) -> dict:
         "ticket": make_ticket(token, row.password_hash, expires),
         "expires": expires,
     }
+
+
+def _link_capabilities(principal: str) -> list:
+    """Answer one link principal's rows that give a role, leaving out those on a Trashed node."""
+    return frappe.db.sql(LINK_CAPABILITIES_SQL, {"principal": principal}, as_dict=True)
 
 
 @dataclasses.dataclass(frozen=True)

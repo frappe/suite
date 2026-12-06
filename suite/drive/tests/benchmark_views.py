@@ -43,7 +43,7 @@ def run(rows: int = 250_000, iterations: int = 25) -> dict:
         folder_query = _on_temp_table(_folder_page_query())
         trash_query = _on_temp_table(TRASH_SQL)
         search_query = _on_temp_table(SEARCH_SQL)
-        grant_query = POINT_SQL.replace("`tabDrive Grant`", f"`{TEMP_GRANT_TABLE}`")
+        grant_query = _on_temp_table(POINT_SQL).replace("`tabDrive Grant`", f"`{TEMP_GRANT_TABLE}`")
         subtree_query = f"""
 SELECT `name`, `root`, `path`, `size`, `state`
 FROM `{TEMP_TABLE}`

@@ -910,16 +910,20 @@ remain unchanged.
 Used by the autosave check, by byte serving, and by `require()`.
 
 ```sql
-SELECT node, principal, role
-FROM `tabDrive Grant`
-WHERE node IN %(chain)s
-  AND principal IN %(principals)s
-  AND (expires_on IS NULL OR expires_on > %(now)s)
+SELECT g.node, g.principal, g.role
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.node IN %(chain)s
+  AND g.principal IN %(principals)s
+  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+  AND (n.state <> 'Trashed' OR g.principal NOT LIKE '$LINK:%%')
 ```
 
-Index: `grant_node_principal`. At most 42 chain ids, and the principal
+Index: `grant_node_principal`, then the node's primary key for each
+candidate row. At most 42 chain ids, and the principal
 list is the caller's own principals plus `$PUBLIC` plus at most 20
-links.
+links. The last line is §6.10: a link grant on a Trashed node is not a
+candidate.
 
 ```python
 def effective_role(node: dict, p: Principals) -> int:
@@ -1131,7 +1135,8 @@ state; root nodes are not surfaced by general node listings [001].
 Only the trash roots are listed. A node trashed as part of a subtree
 carries the same `trash_root` and is reached by opening it.
 
-A trashed folder opens read-only. Its children page lists the children
+A trashed folder opens read-only to a caller whose own grants reach it.
+A share link does not reach it (§6.10). Its children page lists the children
 that share its `state` and `trash_root`, which are the nodes trashed with
 it; child counts follow the same rule. A child trashed earlier on its own
 has its own `trash_root`, so it is listed only here, at the top of Trash,
@@ -1652,6 +1657,35 @@ WebDAV clients present user credentials and have no place for a token, so a
 DAV session's principals are the signed-in user's: email, groups, `$GENERAL`,
 `$PUBLIC`. Rejected: the link token as a Basic password, which is an anonymous
 bearer with a lockable, PUT-able endpoint [008 §9, 009 §11].
+
+### 6.10 A link stops at Trash
+
+Decided on 2026-12-06 in issue #1270. A link grant counts only while the node
+it sits on is not Trashed. Trashing stamps the whole subtree (§8.8), so a link
+on a node trashed with a folder above it stops too, and so does a folder
+link for every node below the folder.
+
+- The grant rows stay. Restore flips the state back, and the same URL, the
+  same password, and every unlock ticket already issued work again at once.
+- Every grant query that resolves a role or explains one leaves the row out:
+  the point check (§5.2), the folder page, the list views, the share
+  dialog's explanation and inherited rows, and the expired-link probe. A link
+  holder below READ gets `DriveNotFound`, never `DriveLocked` or
+  `DriveLinkExpired`, so nothing tells them the node exists.
+- `/l/<token>` and `POST /links/unlock` treat the token as unknown and
+  answer 404. The page shows the same dead-link message as a revoked link,
+  and the unlock never checks the password.
+- A person's own grants, a group's, and `$GENERAL` are unaffected. Owners
+  and members still open, restore, and purge from Trash as before.
+- The rule follows the node the link sits on, not the node asked for. A
+  link on an Active folder still reaches a child that was trashed on its
+  own, so a visitor with an EDIT link can restore what they trashed there.
+- `$PUBLIC` is unchanged. A published node in Trash stays readable at its
+  own address until it is restored or purged.
+
+Rejected: deleting link grants on trash (restore would not bring the link
+back); refusing only on `/l/<token>` (a holder who already opened the item
+keeps reading it through `X-Drive-Links`).
 
 ---
 
@@ -2236,6 +2270,9 @@ Restore rules.
   the state flips [011 §8].
 - A document node opens read-only while it is Trashed. Edits and comments
   are refused [005].
+- Trash and restore leave every grant row in place. While a node is Trashed,
+  a link grant on it counts for nothing, and restore makes the same link
+  work again (§6.10).
 
 Accepted on 2026-09-05 in [accepted decisions](#accepted-decisions): when the
 original parent chain is not Active, the user chooses the restore destination.
@@ -4641,7 +4678,8 @@ dropped too: the first reads through `is_drive_admin`, the second through
 `$PUBLIC`. Surrounding whitespace in a stored address is stripped before
 the row is classified. Duplicate `(entity, user)` rows collapse as
 `dedupe_drive_permissions.py` does: deny wins, else the most permissive.
-Every grant gets `expires_on = NULL`. Grants on Trashed nodes are kept.
+Every grant gets `expires_on = NULL`. Grants on Trashed nodes are kept. A
+link grant among them counts for nothing until its node is restored (§6.10).
 
 Anchors: the owner row on `Users/<email>` becomes MANAGE for that user on
 the Personal root node; `$GENERAL` read on `Drive` becomes `$GENERAL` READ
