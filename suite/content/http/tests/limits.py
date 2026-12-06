@@ -33,6 +33,20 @@ def ask(module: ModuleType, route: Route) -> int:
         frappe.local.request = None
 
 
+def swallowing_refusals(call: Callable[[], object]) -> Callable[[], None]:
+    """`call` as a tab makes it: the handler may answer or refuse, and only a limit's refusal escapes."""
+
+    def call_ignoring_refusal() -> None:
+        try:
+            call()
+        except frappe.RateLimitExceededError:
+            raise
+        except Exception:
+            frappe.local.message_log = []
+
+    return call_ignoring_refusal
+
+
 @contextmanager
 def requested():
     """Stand in an empty GET request, as a limit counts only calls made over HTTP."""
@@ -85,3 +99,9 @@ class LimitCase(IntegrationTestCase):
 
             frappe.set_user(SECOND)
             call()
+
+    def assert_each_call_limited(self, calls: Mapping[str, tuple[Callable[[], object], int]]) -> None:
+        """Each named call answers a user its limit's times in a minute, then turns them away, and not another user."""
+        for name, (call, limit) in calls.items():
+            with self.subTest(name):
+                self.assert_call_limited(swallowing_refusals(call), limit)

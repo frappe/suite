@@ -9,15 +9,19 @@ shown a draft this device kept for no one.
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from suite import drive
 from suite.content.http.routes import can_access
 from suite.slides import drive as slides_drive
 
 NAMES_LIMIT = 200
+RECOVERIES_A_MINUTE = 60
+recovery_limit = rate_limit(limit=RECOVERIES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 @frappe.whitelist(methods=["POST"])
+@recovery_limit
 def recovery_names(presentations: list[str], nodes: list[str]) -> list[dict]:
     """Each named presentation the person can read, with its node, title and whether they can edit."""
     if len(presentations) + len(nodes) > NAMES_LIMIT:
