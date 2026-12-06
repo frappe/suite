@@ -46,6 +46,7 @@ export interface MediaCapture {
   max_ms: number
   outputs?: { video: boolean; transcription: boolean }
   video_interrupted?: boolean
+  transcription_interrupted?: boolean
   reason?: string
 }
 

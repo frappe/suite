@@ -9,6 +9,8 @@ import type { MediaSnapshot, PlatformSession } from './platformSdk'
 
 const REFUSALS = {
   action_denied: () => __('Only hosts and co-hosts can record.'),
+  capture_capacity: () => __('Transcription capacity is unavailable. Try again shortly.'),
+  capture_storage_limit: () => __('There is not enough storage to transcribe.'),
   capture_busy: () => __('A recording is already in progress.'),
   capture_encrypted: () => __('Capture is unavailable in end-to-end encrypted meetings'),
   recording_capacity: () => __('Recording capacity is unavailable. Try again shortly.'),
@@ -45,6 +47,7 @@ export function usePlatformRecording(
       started_at: new Date(current.started_ms).toISOString(),
       video_enabled: current.outputs?.video ?? true,
       transcription_enabled: current.outputs?.transcription ?? false,
+      transcription_capture_state: current.transcription_interrupted ? 'failed' : 'capturing',
     }
   })
   const canManage = computed(() => allowed() && typeof client.value?.toggleCapture === 'function')
@@ -53,6 +56,17 @@ export function usePlatformRecording(
     if (live && !wasLive) toast.info(captureNotice(state.value))
     if (!live) stopping.value = false
   })
+  watch(
+    () => isLive.value && capture.value?.transcription_interrupted === true,
+    (interrupted) => {
+      if (interrupted)
+        toast.error(
+          __(
+            'Transcription capture was interrupted. Missing speech will be marked in any recovered transcript.',
+          ),
+        )
+    },
+  )
 
   async function start(options: CaptureOptions) {
     try {

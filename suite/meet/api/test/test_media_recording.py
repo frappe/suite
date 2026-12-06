@@ -63,8 +63,12 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.credential.start()
         self.commit = patch.object(frappe.db, "commit")
         self.commit.start()
+        # It commits for real; the test transaction must stay open to roll back.
+        self.isolation = patch("suite.meet.media_recording.begin_drive_write")
+        self.begin_drive_write = self.isolation.start()
 
     def tearDown(self):
+        self.isolation.stop()
         self.commit.stop()
         self.credential.stop()
         self.config.stop()
@@ -133,6 +137,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         result, download, platform = self.deliver(self.event())
 
         self.assertEqual(result, {"ok": True})
+        self.begin_drive_write.assert_called_once()
         [recording] = self.recordings()
         self.assertEqual(recording.size, len(VIDEO))
         folder = frappe.db.get_value(
@@ -177,6 +182,15 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.clear_cache(doctype="Meet Settings")
         self.assertFalse(media_recording.allowed(self.room))
 
+    def test_transcription_is_offered_only_where_the_site_attached_it_and_recording_is_allowed(self):
+        frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
+        frappe.clear_cache(doctype="Meet Settings")
+        self.assertFalse(media_recording.transcription_allowed(self.room))
+        frappe.conf.meet_media_platform["transcription"] = True
+        self.assertTrue(media_recording.transcription_allowed(self.room))
+        self.room.e2ee_enabled = 1
+        self.assertFalse(media_recording.transcription_allowed(self.room))
+
     def test_transcript_lands_read_only_beside_the_recording_of_the_same_capture(self):
         text = "Transcript\n\n[00:00:01 - 00:00:04] Avery: The morning train leaves at seven.\n"
         self.deliver(self.event())
@@ -200,3 +214,26 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.assertEqual(
             [c.args[0] for c in platform.call_args_list], ["http://127.0.0.1:9/v1/transcription/ack"]
         )
+
+    def test_a_transcript_that_can_never_be_stored_is_recorded_as_failed_and_acknowledged(self):
+        # An unacknowledged event would hold back every later event of the room.
+        for transcript in (
+            {"text": "  ", "state": "complete"},
+            {"text": "x" * (media_recording.MAX_TRANSCRIPT_CHARS + 1), "state": "complete"},
+            {"text": "Transcript", "state": "partial"},
+        ):
+            with self.subTest(state=transcript["state"], size=len(transcript["text"])):
+                self.capture = uuid4().hex
+                with patch("suite.meet.media_recording.frappe.log_error"):
+                    result, _, platform = self.deliver(
+                        self.event(type="transcription_completed"), transcript=transcript
+                    )
+                self.assertEqual(result, {"ok": True})
+                self.assertEqual(self.files("Original Transcript.txt"), [])
+                self.assertEqual(
+                    frappe.db.get_value(
+                        "Integration Request", f"meet-media-transcript-{self.capture}", "status"
+                    ),
+                    "Failed",
+                )
+                self.assertEqual(platform.call_args.args[0], "http://127.0.0.1:9/v1/transcription/ack")

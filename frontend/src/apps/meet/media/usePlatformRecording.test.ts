@@ -16,18 +16,20 @@ function fixture() {
     localTracks: {},
     visibleCameraLimit: 16,
   })
-  const toggleCapture = vi.fn(async (enabled: boolean) => {
-    snapshot.value = {
-      ...snapshot.value,
-      transcription: {
-        capture: 'capture-1',
-        state: enabled ? 'capturing' : 'stopped',
-        started_ms: Date.parse('2026-12-05T10:00:00Z'),
-        max_ms: 3_600_000,
-        outputs: { video: true, transcription: false },
-      },
-    }
-  })
+  const toggleCapture = vi.fn(
+    async (enabled: boolean, outputs = { video: true, transcription: false }) => {
+      snapshot.value = {
+        ...snapshot.value,
+        transcription: {
+          capture: 'capture-1',
+          state: enabled ? 'capturing' : 'stopped',
+          started_ms: Date.parse('2026-12-05T10:00:00Z'),
+          max_ms: 3_600_000,
+          outputs,
+        },
+      }
+    },
+  )
   const client = shallowRef<PlatformSession>({
     getSnapshot: () => snapshot.value,
     subscribe: () => () => {},
@@ -51,7 +53,7 @@ function fixture() {
       () => transcribe.value,
     ),
   )!
-  return { toggleCapture, host, transcribe, recording, stop: () => scope.stop() }
+  return { snapshot, toggleCapture, host, transcribe, recording, stop: () => scope.stop() }
 }
 
 it('lets a host record video through the media session and announces it', async () => {
@@ -87,6 +89,29 @@ it('asks the platform to transcribe only where the site attached transcription',
     transcribe.value = true
     await recording.start({ video_enabled: true, transcription_enabled: true, language: 'en' })
     expect(toggleCapture).toHaveBeenCalledWith(true, { video: true, transcription: true })
+  } finally {
+    stop()
+  }
+})
+
+it('tells the host when transcription stops while video recording continues', async () => {
+  const { snapshot, transcribe, recording, stop } = fixture()
+  try {
+    transcribe.value = true
+    await recording.start({ video_enabled: true, transcription_enabled: true, language: 'en' })
+    expect(recording.state.value?.transcription_capture_state).toBe('capturing')
+    snapshot.value = {
+      ...snapshot.value,
+      transcription: { ...snapshot.value.transcription!, transcription_interrupted: true },
+    }
+    await nextTick()
+    expect(recording.state.value).toMatchObject({
+      status: 'Recording',
+      transcription_capture_state: 'failed',
+    })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Transcription capture was interrupted. Missing speech will be marked in any recovered transcript.',
+    )
   } finally {
     stop()
   }

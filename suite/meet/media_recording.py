@@ -6,7 +6,10 @@ the platform sends a signed `recording_completed` or `transcription_completed`
 event. Suite then fetches the output with the project credential, stores it in
 the owner's Drive next to the other output of the same capture, and notifies
 them. Suite acknowledges the event only after its transaction commits, so a
-receiver crash leaves the platform retrying.
+receiver crash leaves the platform retrying. An output that can never be
+stored (an invalid transcript, an owner without Drive) is recorded as failed
+and acknowledged: the platform delivers a room's events in order, so an
+unacknowledged one would hold back every later event of that room.
 """
 
 import hashlib
@@ -23,6 +26,7 @@ import requests
 from frappe import _
 
 from suite import drive
+from suite.drive.framework import begin_drive_write
 from suite.meet import media_route
 
 MAX_EVENT_BYTES = 16 * 1024
@@ -56,6 +60,10 @@ def receive(body: bytes, header) -> dict:
     output = OUTPUTS.get(event.get("type"))
     if not output:
         return {"ok": True}
+    # The recording and the transcript of one capture arrive on separate platform
+    # streams, concurrently. READ COMMITTED lets the one that waited on the room
+    # lock see the other's capture folder and receipt; Drive writes need it anyway.
+    begin_drive_write()
     config = frappe.conf.get("meet_media_platform") or {}
     capture = event.get("capture")
     if (
@@ -127,6 +135,10 @@ def _invalid():
     frappe.throw(_("Invalid media platform event"), frappe.PermissionError)
 
 
+class _Undeliverable(Exception):
+    """The output can never be stored; retrying the event would not change that."""
+
+
 def _receipt(output, capture: str) -> bool:
     return bool(frappe.db.exists("Integration Request", output.receipt(capture)))
 
@@ -137,7 +149,10 @@ def _deliver(output, platform, room, event):
     started = datetime.fromtimestamp(event.get("started_ms", 0) / 1000, UTC).replace(tzinfo=None)
     artifact = None
     if outcome != "failed" and event.get("artifact"):
-        artifact = _store(output, platform, room, capture, outcome, title, started)
+        try:
+            artifact = _store(output, platform, room, capture, outcome, title, started)
+        except _Undeliverable as reason:
+            frappe.log_error(f"Meet media {output.api} {capture} not delivered", str(reason))
     subject, detail = output.notice(title, outcome if artifact else "failed")
     drive.notify_user(room.owner, subject, detail=detail, node=artifact)
     receipt = frappe.get_doc(
@@ -159,7 +174,7 @@ def _store(output, platform, room, capture, outcome, title, started) -> str:
 
     root = drive.personal_root_for(room.owner)
     if not root:
-        raise drive.DriveNotFound("The Room Owner has no Active Personal Drive root")
+        raise _Undeliverable("The Room Owner has no Active Personal Drive root")
     receiver = frappe.session.user
     with tempfile.TemporaryDirectory(dir=frappe.get_site_path("private")) as directory:
         path = Path(directory) / output.file
@@ -183,10 +198,12 @@ def _fetch_recording(platform, capture, outcome, path: Path):
 def _fetch_transcript(platform, capture, outcome, path: Path):
     artifact = platform.call("transcription/artifact", {"capture": capture})
     if not isinstance(artifact, dict) or artifact.get("state") != outcome:
-        media_route.unavailable()
+        raise _Undeliverable(f"The transcript does not match the {outcome} capture")
     text = artifact.get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TRANSCRIPT_CHARS:
-        media_route.unavailable()
+    if not isinstance(text, str) or not text.strip():
+        raise _Undeliverable("The transcript is empty")
+    if len(text) > MAX_TRANSCRIPT_CHARS:
+        raise _Undeliverable(f"The transcript has {len(text)} characters")
     path.write_bytes(text.encode("utf-8"))
 
 

@@ -24,6 +24,8 @@ const route: AlternateMediaRoute = {
   end_to_end_encrypted: false,
   e2ee_pending: false,
   transport: 'relay-tcp',
+  recording: false,
+  transcription: false,
 }
 
 async function fixture() {
