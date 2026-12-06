@@ -11,7 +11,6 @@ from suite.suite_core.utils import is_suite_cloud_configured
 def report() -> dict:
     require_admin()
     _doc, policy, cached = state()
-    # Mail counts against the plan and each user's cap only where Suite Cloud gives a plan.
     combined = is_suite_cloud_configured()
     directory = mail.is_directory_configured()
     roots = drive.administration_usage()

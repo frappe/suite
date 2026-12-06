@@ -998,7 +998,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         ensure_user(admin)
         frappe.get_doc("User", admin).add_roles("Suite Admin")
         payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
-        self.provider.fail = "tenant.ping"  # all that Suite Cloud would be asked
+        self.provider.fail = "tenant.ping"
 
         with (
             patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=False),

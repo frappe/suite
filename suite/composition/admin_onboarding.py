@@ -17,7 +17,6 @@ def prepare_completion() -> bool:
     if frappe.db.get_single_value("Suite Settings", "is_onboarded", for_update=True):
         return False
     mail.require_account_ready(frappe.session.user, onboarding=True)
-    # Only a site with Suite Cloud has a plan whose allowance Drive admits files against.
     measured = None
     if is_suite_cloud_configured():
         measured = mail.storage_measurements(previous, refresh=True)

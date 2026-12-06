@@ -114,8 +114,6 @@ def is_configured(raise_exception: bool = False) -> bool:
     Domains, accounts, groups, lists and signup need only this. The plan, a suspension of the whole
     site and Suite's own emails are Suite Cloud's alone.
     """
-
-    # Looked up at call time, as tests switch Suite Cloud on there.
     if suite_core_utils.is_suite_cloud_configured():
         return True
     settings = frappe.get_cached_doc(SETTINGS)
