@@ -774,18 +774,15 @@ jobs:
           (
             cd e2e
             yarn install --frozen-lockfile --non-interactive
-            yarn playwright install --only-shell chromium
-            if ! node --input-type=module -e 'import { chromium } from "@playwright/test"; const browser = await chromium.launch(); await browser.close()'; then
-              yarn playwright install --with-deps --only-shell chromium
-            fi
-          ) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
-          playwright_pid=$!
+            google-chrome --version
+          ) > "$RUNNER_TEMP/e2e-install.log" 2>&1 &
+          e2e_pid=$!
           pilot_status=0
           SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh || pilot_status=$?
-          playwright_status=0
-          wait "$playwright_pid" || playwright_status=$?
-          cat "$RUNNER_TEMP/playwright-install.log"
-          test "$pilot_status" -eq 0 && test "$playwright_status" -eq 0 || exit 1
+          e2e_status=0
+          wait "$e2e_pid" || e2e_status=$?
+          cat "$RUNNER_TEMP/e2e-install.log"
+          test "$pilot_status" -eq 0 && test "$e2e_status" -eq 0 || exit 1
 
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -825,12 +822,7 @@ jobs:
 
       - name: Run E2E tests
         working-directory: ${{ github.workspace }}/e2e
-        run: |
-          status=0
-          for suite in shell files home; do
-            yarn "test:unified-$suite" || status=1
-          done
-          exit $status
+        run: yarn test:unified-all
         env:
           BASE_URL: http://unified.test:8000
           BENCH_WEB_URL: http://unified.test:8000
@@ -844,8 +836,9 @@ jobs:
         with:
           name: unified-e2e-playwright-report
           path: |
-            e2e/unified-frontend/*/playwright-report/
-            e2e/unified-frontend/*/test-results/
+            e2e/unified-frontend/playwright-report/
+            e2e/unified-frontend/test-results/
+            e2e/unified-frontend/results.xml
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14
