@@ -32,8 +32,12 @@ A Drive file's PDF ends at `/private/files/<blob>/<name>`, the signed URL Drive'
 content route redirects to when the storage driver has no URL of its own. A
 frame policy applies to every response in a frame, so that PDF needs the same
 ancestors as the Drive page that frames it. Only an inline PDF whose blob a
-Drive node holds is embeddable. Every other private file, a PDF saved as a
-download, and other types shown inline keep the site-only policy.
+Drive node holds is embeddable. A PDF is inline when its `Content-Disposition`
+says so, or when it has none and nginx serves it through `X-Accel-Redirect`,
+which Frappe sends without a disposition unless the file is a download. Every
+other private file, a PDF saved as a download, and other types shown inline
+keep the site-only policy. When the lookup of the blob fails, the PDF keeps
+the site-only policy too, and the response still gets the site headers.
 
 Desk pages get no report-only policy. The desk evaluates scripts at runtime,
 so every desk page would report.
@@ -92,11 +96,11 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
     owns_framing = _present("Content-Security-Policy", response, pending) or _present(
         "X-Frame-Options", response, pending
     )
-    path = request.environ.get(ORIGINAL_PATH, request.path)
-    embeddable = _within(path, EMBEDDABLE_ROOTS) or _is_drive_pdf(path, response)
-
     for name, value in SITE_HEADERS:
         _default(name, value, response, pending)
+
+    path = request.environ.get(ORIGINAL_PATH, request.path)
+    embeddable = _within(path, EMBEDDABLE_ROOTS) or _is_drive_pdf(path, response)
     if not embeddable:
         _default("X-Frame-Options", "SAMEORIGIN", response, pending)
     if owns_framing:
@@ -110,13 +114,24 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
 
 
 def _is_drive_pdf(path: str, response: Response) -> bool:
-    if response.mimetype != EMBEDDABLE_FILE_TYPE or not path.startswith(PRIVATE_PREFIX):
+    if (response.mimetype or "").lower() != EMBEDDABLE_FILE_TYPE or not path.startswith(PRIVATE_PREFIX):
         return False
-    disposition = response.headers.get("Content-Disposition", "")
-    if disposition.partition(";")[0].strip().lower() != "inline":
+    if not _is_inline(response):
         return False
     blob = parse_blob_url(path)
-    return blob is not None and bool(frappe.db.exists("Drive Node", {"blob": blob[1]}))
+    if blob is None:
+        return False
+    try:
+        return bool(frappe.db.exists("Drive Node", {"blob": blob[1]}))
+    except Exception:
+        return False
+
+
+def _is_inline(response: Response) -> bool:
+    disposition = response.headers.get("Content-Disposition")
+    if disposition is None:
+        return "X-Accel-Redirect" in response.headers
+    return disposition.partition(";")[0].strip().lower() == "inline"
 
 
 def _reported_directives(secure: bool) -> tuple[Directive, ...]:

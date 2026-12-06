@@ -1,4 +1,5 @@
-from unittest.mock import patch
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -17,6 +18,33 @@ EMBEDDING_SITES = (
 
 DRIVE_BLOB = "drive0blob"
 OTHER_BLOB = "other0blob"
+
+
+_MISSING = object()
+
+
+class UnreachableDatabase:
+    def exists(self, doctype: str, filters: dict) -> bool:
+        raise ConnectionError("database unreachable")
+
+
+@contextmanager
+def bind_local(name: str, value: object) -> Iterator[None]:
+    """Bind `frappe.local.<name>` for one block and restore the binding it replaced.
+
+    `unittest.mock.patch.object` cannot do this: `frappe.local` keeps its
+    attributes outside `__dict__`, so patch thinks they are new and deletes
+    them on exit.
+    """
+    previous = getattr(frappe.local, name, _MISSING)
+    setattr(frappe.local, name, value)
+    try:
+        yield
+    finally:
+        if previous is _MISSING:
+            delattr(frappe.local, name)
+        else:
+            setattr(frappe.local, name, previous)
 
 
 class DriveFiles:
@@ -40,9 +68,8 @@ def directives(policy: str) -> dict[str, str]:
 
 class TestSecurityHeaders(UnitTestCase):
     def setUp(self):
-        self.addCleanup(setattr, frappe.local, "response_headers", frappe.local.response_headers)
         self.pending = Headers()
-        frappe.local.response_headers = self.pending
+        self.enterContext(bind_local("response_headers", self.pending))
 
     def answer(self, path: str, response: Response | None = None, **environ) -> Response:
         request = Request(EnvironBuilder(path=path, **environ).get_environ())
@@ -91,29 +118,56 @@ class TestSecurityHeaders(UnitTestCase):
                 self.assertEqual(reported["frame-ancestors"], EMBEDDING_SITES)
                 self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
-    def file(self, blob: str, mimetype: str, disposition: str) -> Response:
-        body = Response(b"%PDF-1.4", mimetype=mimetype, headers={"Content-Disposition": disposition})
-        with patch.object(frappe.local, "db", DriveFiles(DRIVE_BLOB), create=True):
+    def file(
+        self, blob: str, mimetype: str, headers: dict[str, str], db: object = DriveFiles(DRIVE_BLOB)
+    ) -> Response:
+        body = Response(b"%PDF-1.4", headers={"Content-Type": mimetype, **headers})
+        with bind_local("db", db):
             return self.answer(f"/private/files/{blob}/brief.pdf", body, query_string="e=1&s=signature")
 
     def test_a_drive_pdf_shown_in_place_may_be_framed_by_the_frappe_sites(self):
-        headers = self.file(DRIVE_BLOB, "application/pdf", 'inline; filename="brief.pdf"').headers
-
-        self.assertEqual(headers["Content-Security-Policy"], f"frame-ancestors {EMBEDDING_SITES}")
-        self.assertNotIn("X-Frame-Options", headers)
-        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
-
-    def test_every_other_private_file_may_be_framed_by_the_site_alone(self):
         cases = (
-            ("a private PDF no Drive file holds", OTHER_BLOB, "application/pdf", "inline"),
-            ("a Drive PDF saved as a download", DRIVE_BLOB, "application/pdf", "attachment"),
-            ("a Drive file of another type", DRIVE_BLOB, "image/svg+xml", "inline"),
+            ("served by Frappe", "application/pdf", {"Content-Disposition": 'inline; filename="brief.pdf"'}),
+            ("served by nginx", "application/pdf", {"X-Accel-Redirect": "/protected/brief.pdf"}),
+            ("with an uppercase type", "APPLICATION/PDF", {"Content-Disposition": "INLINE"}),
         )
-        for case, blob, mimetype, disposition in cases:
+        for case, mimetype, own in cases:
             with self.subTest(case):
                 self.pending.clear()
 
-                headers = self.file(blob, mimetype, f'{disposition}; filename="brief.pdf"').headers
+                headers = self.file(DRIVE_BLOB, mimetype, own).headers
+
+                self.assertEqual(headers["Content-Security-Policy"], f"frame-ancestors {EMBEDDING_SITES}")
+                self.assertNotIn("X-Frame-Options", headers)
+                self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    def test_a_drive_pdf_whose_lookup_fails_still_gets_the_site_headers(self):
+        inline = {"Content-Disposition": "inline"}
+
+        headers = self.file(DRIVE_BLOB, "application/pdf", inline, UnreachableDatabase()).headers
+
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
+        self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
+
+    def test_every_other_private_file_may_be_framed_by_the_site_alone(self):
+        pdf = "application/pdf"
+        inline = {"Content-Disposition": "inline"}
+        attachment = {"Content-Disposition": "attachment"}
+        accel = {"X-Accel-Redirect": "/protected/brief.pdf"}
+        cases = (
+            ("a private PDF no Drive file holds", OTHER_BLOB, pdf, inline),
+            ("a Drive PDF saved as a download", DRIVE_BLOB, pdf, attachment),
+            ("a Drive PDF nginx serves as a download", DRIVE_BLOB, pdf, {**accel, **attachment}),
+            ("a Drive PDF with no disposition", DRIVE_BLOB, pdf, {}),
+            ("a Drive file of another type", DRIVE_BLOB, "image/svg+xml", inline),
+        )
+        for case, blob, mimetype, own in cases:
+            with self.subTest(case):
+                self.pending.clear()
+
+                headers = self.file(blob, mimetype, own).headers
 
                 self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
                 self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
