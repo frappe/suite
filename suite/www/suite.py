@@ -22,6 +22,7 @@ class LinkPreview:
     title: str
     description: str | None
     image: str
+    site_name: str = SUITE_TITLE
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])

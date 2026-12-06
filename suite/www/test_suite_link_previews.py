@@ -1,18 +1,21 @@
 import uuid
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_api import make_request
+from frappe.utils import get_test_client
 from werkzeug.datastructures import Headers
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-import suite.drive._core as drive_core
 from suite import drive
-from suite.tests.utils import ensure_user
+from suite.tests.utils import ensure_user, session_for
 from suite.www import suite as www
 
 OWNER = "link-preview-owner@example.com"
 SITE = "http://suite.example.com"
+DRIVE = "/api/suite/drive"
 TITLE = '<script>alert("x")</script> Q3 & plan'
 ESCAPED_TITLE = "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt; Q3 &amp; plan"
 APPS = (
@@ -23,10 +26,15 @@ APPS = (
 
 
 class SuiteLinkPreviews(IntegrationTestCase):
+    CLIENT = get_test_client(use_cookies=False)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         ensure_user(OWNER)
+        drive.ensure_personal_root(OWNER)
+        frappe.db.commit()
+        cls.owner_sid = session_for(OWNER)
 
     def setUp(self):
         super().setUp()
@@ -36,21 +44,47 @@ class SuiteLinkPreviews(IntegrationTestCase):
         self.parent = frappe.db.get_value("Drive Root", root, "node")
 
     def document(self, content_doctype: str, *, published: bool) -> tuple[str, str]:
-        """Create a document titled with markup and answer its node and the title as HTML escapes it."""
+        """Create a document titled with markup and answer its node and the title as HTML escapes it.
+
+        Publishing goes through Drive's HTTP route, which commits, so every
+        document is rolled back or deleted through Drive when the test ends.
+        """
         frappe.set_user(OWNER)
         suffix = uuid.uuid4().hex[:8]
         node = drive.create_document(self.parent, f"{TITLE} {suffix}", content_doctype=content_doctype)
+        self.addCleanup(self._drop, node)
         if published:
-            owner = drive_core.principals.Principals(OWNER, (OWNER, "$GENERAL"), ("$PUBLIC",))
-            drive_core.access.grant(node, "$PUBLIC", drive.READ, owner)
+            self._drive("PUT", f"nodes/{node}/grants/$PUBLIC", {"role": drive.READ})
         return node, f"{ESCAPED_TITLE} {suffix}"
 
+    def _drive(self, method: str, path: str, body: dict | None = None) -> None:
+        """Send one Drive request as the owner, then read what it committed."""
+        frappe.db.commit()
+        kwargs = {"method": method, "headers": {"Cookie": f"sid={self.owner_sid}"}}
+        if body is not None:
+            kwargs["json"] = body
+        response = make_request(target=self.CLIENT.open, args=(f"{DRIVE}/{path}",), kwargs=kwargs)
+        frappe.db.rollback()
+        self.assertLess(response.status_code, 300, response.get_data(as_text=True))
+
+    def _drop(self, node: str):
+        frappe.set_user("Administrator")
+        frappe.db.rollback()
+        if not frappe.db.exists("Drive Node", node):
+            return
+        if frappe.db.get_value("Drive Node", node, "state") != "Trashed":
+            self._drive("PATCH", f"nodes/{node}", {"state": "Trashed"})
+        self._drive("DELETE", f"nodes/{node}")
+
     def head(self, path: str, *, user: str) -> str:
+        """Render the page head for `path` as `user` sees it on `SITE`, leaving the test's writes uncommitted."""
         frappe.set_user(user)
         frappe.local.request = Request(EnvironBuilder(path=path, base_url=SITE).get_environ())
         frappe.local.response_headers = Headers()
+        site = {"host_name": SITE, "hostname": None, "http_port": None, "webserver_port": None}
         try:
-            context = www.get_context(frappe._dict())
+            with patch.dict(frappe.local.conf, site), patch.object(frappe.local.db, "commit"):
+                context = www.get_context(frappe._dict())
         finally:
             frappe.local.request = None
         return frappe.render_template("suite/templates/includes/link_preview.html", context)

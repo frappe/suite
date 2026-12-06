@@ -1,6 +1,6 @@
 <title>{{ link_preview.title | e }}</title>
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Frappe Suite" />
+<meta property="og:site_name" content="{{ link_preview.site_name | e }}" />
 <meta property="og:title" content="{{ link_preview.title | e }}" />
 {%- if link_preview.description %}
 <meta name="description" content="{{ link_preview.description | e }}" />
