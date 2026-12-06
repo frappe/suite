@@ -19,6 +19,8 @@ class SuiteRoutes(IntegrationTestCase):
             "admin",
             "admin/users",
             "admin/mail/domains",
+            "book/onboarding-call",
+            "book/onboarding-call/eyJiIjoiYWJjIn0.c2lnbmF0dXJl",
         ):
             with self.subTest(path=path):
                 frappe.local.request = Request(EnvironBuilder(path="/" + path).get_environ())

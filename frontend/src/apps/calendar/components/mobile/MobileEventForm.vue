@@ -93,6 +93,12 @@
                       class="-ml-2 ring-1 ring-outline-gray-2 first:ml-0"
                     />
                   </div>
+                  <Badge
+                    v-if="busyEmails.length"
+                    :label="__('{0} busy', [busyEmails.length])"
+                    theme="amber"
+                    size="sm"
+                  />
                   <span :class="VALUE">{{ participants.length }}</span>
                   <ChevronRight :class="CHEVRON" />
                 </button>
@@ -100,40 +106,21 @@
 
               <div ref="locationsEl" :class="GROUP">
                 <div :class="ROW">
-                  <MeetIcon class="size-4 shrink-0 text-[#E54E17]" />
-                  <template v-if="isNew && inviteRooms.length && (meetUrl || event.addMeetLink)">
-                    <div class="min-w-0 flex-1">
-                      <MeetRoomPicker
-                        :label="roomChoiceLabel"
-                        :url="meetUrl"
-                        :rooms="inviteRooms"
-                        size="sm"
-                        @pick="emit('pickInviteRoom', $event)"
-                      />
-                    </div>
-                    <Switch
-                      :model-value="true"
-                      :aria-label="__('Frappe Meet video call')"
-                      @update:model-value="emit('setMeet', $event)"
-                    />
-                  </template>
-                  <template v-else-if="meetUrl">
-                    <span class="min-w-0 flex-1 truncate">{{ meetLinkDisplay }}</span>
-                    <Button v-if="!isNew" :label="__('Join')" size="sm" @click="emit('joinMeet')" />
-                    <Switch
-                      v-if="isNew"
-                      :model-value="true"
-                      :aria-label="__('Frappe Meet video call')"
-                      @update:model-value="emit('setMeet', $event)"
-                    />
-                  </template>
+                  <MeetCallSwitch
+                    v-if="isNew || !meetUrl"
+                    :on="!!meetUrl || event.addMeetLink"
+                    :pickable="isNew"
+                    :rooms="inviteRooms"
+                    :label="roomChoiceLabel"
+                    :url="meetUrl"
+                    size="sm"
+                    @toggle="emit('setMeet', $event)"
+                    @pick="emit('pickInviteRoom', $event)"
+                  />
                   <template v-else>
-                    <span class="flex-1">{{ __('Add Frappe Meet video call') }}</span>
-                    <Switch
-                      :model-value="event.addMeetLink"
-                      :aria-label="__('Frappe Meet video call')"
-                      @update:model-value="emit('setMeet', $event)"
-                    />
+                    <MeetIcon class="size-4 shrink-0 text-[#E54E17]" />
+                    <span class="min-w-0 flex-1 truncate">{{ meetLinkDisplay }}</span>
+                    <Button :label="__('Join')" size="sm" @click="emit('joinMeet')" />
                   </template>
                 </div>
                 <div v-for="(_, i) in event.locations" :key="i" :class="ROW">
@@ -221,6 +208,7 @@
                 v-model="event.participants"
                 :account="event.account"
                 :display-participants="participants"
+                :busy-emails="busyEmails"
                 label=""
                 variant="inline"
               />
@@ -334,7 +322,7 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, BottomSheet, Button, Dropdown, Switch } from 'frappe-ui'
+import { Avatar, Badge, BottomSheet, Button, Dropdown, Switch } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
@@ -352,7 +340,7 @@ import {
 import { computed, h, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
+import MeetCallSwitch from '@/apps/calendar/components/MeetCallSwitch.vue'
 import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import { requestAlertPermission } from '@/apps/calendar/reminders'
@@ -377,6 +365,7 @@ const {
   participants,
   calendarChoices,
   conflicts = [],
+  busyEmails = [],
 } = defineProps<{
   event: any
   title: string
@@ -384,6 +373,7 @@ const {
   disableSave: boolean
   participants: any[]
   conflicts?: (BusyCandidate & { title?: string | null })[]
+  busyEmails?: string[]
   calendarChoices: { label: string; value: string; color: string }[]
   meetUrl?: string
   meetLinkDisplay?: string

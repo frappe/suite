@@ -5,3 +5,13 @@ body.calendar-app .icon {
 :where(body.calendar-app svg.lucide) {
   stroke-width: 1.5;
 }
+
+body.calendar-app .event.event-draft .event-border {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  body.calendar-app .event.event-draft:not(.active):hover {
+    background-color: var(--bg);
+  }
+}

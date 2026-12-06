@@ -12,13 +12,26 @@ from suite.calendar.doctype.booking_page.booking_page import WEEKDAYS, hours_spa
 
 
 @dataclass(frozen=True)
+class Question:
+    id: str
+    label: str
+    kind: str
+    required: bool
+
+
+@dataclass(frozen=True)
 class LoadedPage:
+    name: str
     slug: str
     title: str
     description: str | None
     hosts: tuple[Host, ...]
     public_hosts: list[dict]
     schedule: Schedule
+    questions: tuple[Question, ...]
+    meet: str
+    meet_room: str | None
+    verifies_email: bool
 
 
 def load_public(slug: str) -> LoadedPage:
@@ -31,13 +44,37 @@ def load_public(slug: str) -> LoadedPage:
     if not people or None in people:
         raise frappe.DoesNotExistError(_("That booking page does not exist."))
 
+    return loaded(page, people)
+
+
+def load_named(name: str) -> LoadedPage | None:
+    """The page a booking was made on, switched on or not, or None once it is gone."""
+
+    if not name or not frappe.db.exists("Booking Page", name):
+        return None
+    page = frappe.get_doc("Booking Page", name)
+    return loaded(
+        page,
+        [_signed_in_person(host.user) or {"full_name": host.user, "user_image": None} for host in page.hosts],
+    )
+
+
+def loaded(page, people: list[dict]) -> LoadedPage:
     return LoadedPage(
+        name=page.name,
         slug=page.slug,
         title=page.title,
         description=page.description or None,
         hosts=tuple(Host(host.user, host.calendar) for host in page.hosts),
         public_hosts=people,
         schedule=schedule_of(page),
+        questions=tuple(
+            Question(row.name, row.label, row.kind or "Short text", bool(row.required))
+            for row in page.questions
+        ),
+        meet=page.meet or "No room",
+        meet_room=page.meet_room or None,
+        verifies_email=bool(page.verify_email),
     )
 
 

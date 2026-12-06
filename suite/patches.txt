@@ -114,6 +114,8 @@ suite.mail.patches.drop_cached_drafts
 suite.mail.patches.set_default_message_cache_quota
 # --- calendar ---
 suite.calendar.patches.add_booking_page_rate_limits
+suite.calendar.patches.add_booking_page_rate_limits #2026-12-02 booking, codes and the booker's link
+suite.calendar.patches.add_participant_availability_rate_limit
 # --- suite_core ---
 # Existing, already-set-up sites shouldn't be sent through Suite's onboarding.
 suite.suite_core.patches.grant_suite_admin_to_system_managers

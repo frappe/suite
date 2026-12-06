@@ -69,6 +69,7 @@ function calendarEvent(fields: { id: string; title: string; start: string; durat
 		links: [],
 		participants: [],
 		conferencing: null,
+		keywords: [],
 		...fields,
 	};
 }

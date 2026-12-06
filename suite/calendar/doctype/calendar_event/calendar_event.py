@@ -376,6 +376,7 @@ def add_calendar_event(
     participants: list[dict] | None = None,
     alerts: list[dict] | None = None,
     use_default_alerts: bool = False,
+    keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> str:
     """Adds a calendar event for the given account and returns the event ID."""
@@ -403,6 +404,7 @@ def add_calendar_event(
             "participants": expand_mailing_list_participants(participants),
             "alerts": alerts,
             "use_default_alerts": use_default_alerts,
+            "keywords": keywords,
         },
     )
     event = {"creation_id": creation_id, "uid": uid, **fields.for_service()}
@@ -492,6 +494,7 @@ def update_calendar_event(
     participants: list[dict] | None = None,
     alerts: list[dict] | None = None,
     use_default_alerts: bool = False,
+    keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> None:
     """Updates a calendar event for the given account and event ID."""
@@ -517,6 +520,7 @@ def update_calendar_event(
             "participants": expand_mailing_list_participants(participants),
             "alerts": alerts,
             "use_default_alerts": use_default_alerts,
+            "keywords": keywords,
         },
     )
     event = {"id": id, "uid": uid, **fields.for_service()}
@@ -810,6 +814,7 @@ def format_calendar_event(account: str, calendar_map: dict, event: dict) -> dict
         "creation": created_utc,
         "modified": updated_utc,
         "sequence": cint(event.get("sequence") or False),
+        "keywords": sorted(event.get("keywords") or {}),
     }
 
 
