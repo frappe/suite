@@ -43,6 +43,7 @@ vi.mock('@/api', async () => {
   return { api, useQuery: engine.useQuery }
 })
 vi.mock('frappe-ui', () => ({
+  toast: { success: () => {}, error: () => {}, warning: () => {}, info: () => {} },
   Avatar: defineComponent({
     props: ['label'],
     setup: (props) => () => h('span', { 'aria-label': props.label }),

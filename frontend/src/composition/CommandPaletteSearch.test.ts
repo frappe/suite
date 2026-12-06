@@ -3,13 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, type App } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
+import type { api, OutputOf } from '@/api'
 import { calendarArea } from '@/apps/calendar'
 import { filesArea } from '@/apps/drive'
 import { meetArea } from '@/apps/meet'
 import { peopleArea } from '@/apps/people'
 import { paletteSearchSources } from '@/composition/appRegistry'
 import { PALETTE_SEARCH_KEY, type AreaDefinition } from '@/platform/contracts'
+import { useSession } from '@/platform/session'
 import SuiteCommandPalette from '@/shell/SuiteCommandPalette.vue'
+
+type SuiteAccount = NonNullable<OutputOf<typeof api.suite.account.get>>
+type MailUser = NonNullable<OutputOf<typeof api.mail.account.get>>
+type FoundEvent = OutputOf<typeof api.calendar.events.search>[number]
 
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../node_modules/frappe-ui/src/components/Button')),
@@ -67,8 +73,8 @@ const net = vi.hoisted(() => {
     email_classification: false,
     is_suite_cloud_configured: false,
     accounts: [account],
-  }
-  const event = {
+  } satisfies MailUser
+  const planReview = {
     name: 'evt-row',
     account: 'acc',
     id: 'evt-1',
@@ -103,6 +109,21 @@ const net = vi.hoisted(() => {
     sequence: 0,
     links: [],
     participants: [],
+  } satisfies FoundEvent
+  const events: FoundEvent[] = []
+  const session: SuiteAccount = {
+    name: 'maya@example.com',
+    email: 'maya@example.com',
+    full_name: 'Maya',
+    avatar: null,
+    time_zone: null,
+    roles: { system_manager: false, suite_admin: false },
+    is_jmap_configured: true,
+    is_mail_server_configured: true,
+    must_change_password: false,
+    setup_required: false,
+    needs_welcome: false,
+    get_started_hidden: false,
   }
   const contact = {
     id: 'contact-1',
@@ -138,9 +159,10 @@ const net = vi.hoisted(() => {
     asked.push(method === 'search' ? address.pathname : method)
     if (failing.has(method))
       return json({ errors: [{ type: 'PermissionError', message: 'Not allowed' }] }, 403)
+    if (address.pathname === '/api/suite/account') return json(session)
     if (method === 'get_user_info') return new Response(JSON.stringify({ message: user }))
     if (method === 'search_calendar_events_with_shared')
-      return new Response(JSON.stringify({ message: [event] }))
+      return new Response(JSON.stringify({ message: events }))
     if (method === 'get_contact_cards')
       return new Response(JSON.stringify({ message: { rows: [contact], total: 1 } }))
     if (address.pathname === '/api/suite/meet/rooms/search')
@@ -160,13 +182,15 @@ const net = vi.hoisted(() => {
     }
     return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
   }
-  return { searches, asked, failing }
+  return { searches, asked, failing, events, planReview, session }
 })
 
 beforeEach(() => {
   net.searches.length = 0
   net.asked.length = 0
   net.failing.clear()
+  net.events.splice(0, net.events.length, net.planReview)
+  net.session.time_zone = null
   Element.prototype.scrollIntoView = () => {}
 })
 
@@ -174,6 +198,9 @@ const mounted: App[] = []
 afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount()
   document.body.replaceChildren()
+  vi.unstubAllEnvs()
+  useSession().expire()
+  document.cookie = 'user_id=Guest; path=/'
 })
 
 async function mountPalette(
@@ -235,7 +262,7 @@ const everyApp = [filesArea, calendarArea, peopleArea, meetArea]
 
 const rowText = (row: Element) => ({
   name: row.querySelector('[data-slot="command-palette-item-label"]')?.textContent?.trim(),
-  folder: row.lastElementChild?.textContent?.trim(),
+  folder: row.lastElementChild?.textContent?.trim().replace(/\s/g, ' '),
 })
 
 describe('Suite command palette', () => {
@@ -283,14 +310,14 @@ describe('Suite command palette', () => {
   it('finds events, contacts and meeting rooms from Home, grouped by app', async () => {
     await mountPalette('/home', everyApp)
     await search(await openPalette(), 'plan', 'Plan sync')
-    await vi.waitFor(() => expect(groupLabels()).toEqual(['Drive', 'Calendar', 'People', 'Meet']))
+    await vi.waitFor(() => expect(groupLabels()).toEqual(['Drive', 'Calendar', 'Meet', 'People']))
     const rows = document.querySelectorAll('[role="dialog"] [data-slot="command-palette-item"]')
     expect([...rows].map((row) => rowText(row).name)).toEqual([
       'Quarterly plan',
       'Plans',
       'Plan review',
-      'Planner Priya',
       'Plan sync',
+      'Planner Priya',
     ])
   })
 
@@ -302,6 +329,37 @@ describe('Suite command palette', () => {
     contact.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() =>
       expect(router.currentRoute.value.path).toBe('/people/account/acc/contacts/contact-1'),
+    )
+  })
+
+  it("shows and opens events on the user's own day and time when the browser is in another zone", async () => {
+    vi.stubEnv('TZ', 'Asia/Kolkata')
+    net.session.time_zone = 'America/Los_Angeles'
+    document.cookie = 'user_id=maya%40example.com; path=/'
+    await useSession().refresh()
+    net.events.splice(
+      0,
+      net.events.length,
+      { ...net.planReview, start: '2026-12-10T03:00:00', time_zone: 'UTC' },
+      {
+        ...net.planReview,
+        id: 'evt-2',
+        title: 'Plan holiday',
+        start: '2026-12-24T00:00:00',
+        duration: 'P1D',
+        time_zone: 'UTC',
+        show_without_time: 1,
+      },
+    )
+    const router = await mountPalette('/home', [calendarArea])
+    const rows = await search(await openPalette(), 'holiday', 'Plan holiday')
+    expect(rows.map(rowText)).toEqual([
+      { name: 'Plan review', folder: 'Dec 9, 2026, 7:00 PM' },
+      { name: 'Plan holiday', folder: 'Dec 24, 2026' },
+    ])
+    rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.path).toBe('/calendar/account/acc/month/2026/12/9'),
     )
   })
 

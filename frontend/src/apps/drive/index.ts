@@ -132,6 +132,11 @@ export type DriveNodeSummary = Pick<
 
 export { RECOVERY_COPIES_TITLE } from '@/apps/drive/files/pages/recoveryCopies'
 
+const drivePaletteSearch: PaletteSearchSource = {
+  label: () => __('Drive'),
+  use: (term) => usePaletteSearch(term, driveNodeRoute),
+}
+
 export const filesArea: AreaDefinition = {
   id: 'files',
   label: () => __('Drive'),
@@ -139,6 +144,7 @@ export const filesArea: AreaDefinition = {
   to: '/drive',
   skeleton: { sidebarTitle: () => __('Drive'), pane: 'list' },
   loadRoutes: () => import('@/apps/drive/files/pages/routes'),
+  paletteSearch: drivePaletteSearch,
 }
 
 export const DriveStorageUsage = defineAsyncComponent(
@@ -244,12 +250,6 @@ export function driveNodeRoute(
   const state = openingTitleState(label)
   if (nodeKind === 'file') Object.assign(state, openingFileState())
   return { path: `${base}${slug ? `/${slug}` : ''}`, state }
-}
-
-export const drivePaletteSearch: PaletteSearchSource = {
-  area: 'files',
-  label: () => __('Drive'),
-  use: (term) => usePaletteSearch(term, driveNodeRoute),
 }
 
 export function newDocumentRoute(node: DriveNodeSummary): RouteLocationPathRaw {

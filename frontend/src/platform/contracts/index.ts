@@ -46,6 +46,7 @@ interface AreaBase {
   installable?: boolean
   phoneNav?: Component
   skeleton: AreaSkeleton
+  paletteSearch?: PaletteSearchSource
 }
 
 export type AreaDefinition = AreaBase &
@@ -109,10 +110,14 @@ export interface PaletteSearch {
 }
 
 export interface PaletteSearchSource {
-  area: string
   label: () => string
   use(term: () => string | false): PaletteSearch
 }
 
-export const PALETTE_SEARCH_KEY: InjectionKey<readonly PaletteSearchSource[]> =
+export interface RegisteredPaletteSearch {
+  area: string
+  source: PaletteSearchSource
+}
+
+export const PALETTE_SEARCH_KEY: InjectionKey<readonly RegisteredPaletteSearch[]> =
   Symbol('suite:palette-search')

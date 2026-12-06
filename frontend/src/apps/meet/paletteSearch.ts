@@ -31,7 +31,6 @@ function useRoomSearch(term: () => string | false): PaletteSearch {
 }
 
 export const meetPaletteSearch: PaletteSearchSource = {
-  area: 'meet',
   label: () => __('Meet'),
   use: useRoomSearch,
 }

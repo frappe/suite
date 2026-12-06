@@ -622,10 +622,11 @@ const contentSearchActive = computed(
 )
 const contentInput = ref<string | false>(false)
 const debouncedContentInput = refDebounced(contentInput, 180)
-const contentSearches = inject(PALETTE_SEARCH_KEY, []).map((source) => ({
+const contentSearches = inject(PALETTE_SEARCH_KEY, []).map(({ area, source }) => ({
+  area,
   source,
   search: source.use(() =>
-    contentInput.value !== false && availableAreas.value.has(source.area)
+    contentInput.value !== false && availableAreas.value.has(area)
       ? debouncedContentInput.value
       : false,
   ),
@@ -642,14 +643,14 @@ const appQuery = computed(() => normalizedQuery.value.replace(/^>\s*/, '').trim(
 const contentGroups = computed<ContentGroup[]>(() => {
   if (!contentSearchActive.value || contentInput.value === false) return []
   return contentSearches
-    .filter(({ source }) => availableAreas.value.has(source.area))
-    .map(({ source, search }) => ({
-      area: source.area,
+    .filter(({ area }) => availableAreas.value.has(area))
+    .map(({ area, source, search }) => ({
+      area,
       label: source.label(),
       results: search.results.map((result) => ({
         ...result,
         resultType: 'content' as const,
-        key: `${source.area}:${result.id}`,
+        key: `${area}:${result.id}`,
       })),
     }))
     .filter((group) => group.results.length > 0)
@@ -678,15 +679,15 @@ const resultsLabel = (label: string) => (hasOtherSections.value ? label : undefi
 const contextSearchLabel = computed(
   () =>
     ({
-      mail: 'Mail',
-      calendar: 'Calendar',
-    })[activeApp.value] ?? (contentSearchActive.value ? 'Suite' : undefined),
+      mail: __('Mail'),
+      calendar: __('Calendar'),
+    })[activeApp.value] ?? (contentSearchActive.value ? __('Suite') : undefined),
 )
 const palettePlaceholder = computed(() => {
-  if (navigationMode.value) return 'Switch apps'
+  if (navigationMode.value) return __('Switch apps')
   if (contentSearchActive.value) return __('Search Suite')
-  if (contextSearchLabel.value) return `Search in ${contextSearchLabel.value}`
-  return 'Type a command'
+  if (contextSearchLabel.value) return __('Search in {0}', [contextSearchLabel.value])
+  return __('Type a command')
 })
 const apps = computed<AreaSwitchItem[]>(() =>
   props.areas.map((area) => ({ area, label: area.label() })),
@@ -880,7 +881,7 @@ const emptyMessage = computed(() => {
     text.length < minimumQuery.value &&
     contextSearchLabel.value
   )
-    return `Type more to search ${contextSearchLabel.value}`
+    return __('Type more to search {0}', [contextSearchLabel.value])
   if (!contextSearchLabel.value) return `No commands match "${text}"`
   if (isSearching.value) return 'Searching…'
   if (mailAppliedFilters.value.length) return 'No mail matches these filters'

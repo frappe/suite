@@ -1,34 +1,13 @@
 import { computed } from 'vue'
 
 import { api, useQuery, type OutputOf } from '@/api'
+import { useDefaultMailAccount } from '@/apps/mail'
 import type { PaletteSearch, PaletteSearchResult, PaletteSearchSource } from '@/platform/contracts'
 import { translate as __ } from '@/platform/translation'
 
 const RESULT_LIMIT = 5
 
 type FoundContact = OutputOf<typeof api.mail.contacts.list>['rows'][number]
-
-function useDefaultAccount(enabled: () => boolean): () => string | false {
-  const user = useQuery(api.mail.account.get, () => (enabled() ? {} : false))
-  const accountId = computed(() => {
-    const accounts = (user.data?.accounts ?? []).filter((account) => account.in_mail)
-    const stored = storedAccountId()
-    const account =
-      accounts.find((candidate) => candidate.id === stored) ??
-      accounts.find((candidate) => candidate.is_personal) ??
-      accounts[0]
-    return account?.id ?? false
-  })
-  return () => accountId.value
-}
-
-function storedAccountId(): string | null {
-  try {
-    return localStorage.getItem('mail-account-id')
-  } catch {
-    return null
-  }
-}
 
 function contactResult(account: string, contact: FoundContact): PaletteSearchResult {
   const email = contact.emails.find((entry) => entry.address)?.address ?? undefined
@@ -42,7 +21,10 @@ function contactResult(account: string, contact: FoundContact): PaletteSearchRes
 }
 
 function useContactSearch(term: () => string | false): PaletteSearch {
-  const account = useDefaultAccount(() => Boolean(term()))
+  const account = useDefaultMailAccount(
+    (candidate) => candidate.in_mail,
+    () => Boolean(term()),
+  )
   const found = useQuery(api.mail.contacts.list, () => {
     const text = term()
     const id = account()
@@ -64,7 +46,6 @@ function useContactSearch(term: () => string | false): PaletteSearch {
 }
 
 export const peoplePaletteSearch: PaletteSearchSource = {
-  area: 'people',
   label: () => __('People'),
   use: useContactSearch,
 }
