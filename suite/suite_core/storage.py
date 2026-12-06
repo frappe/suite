@@ -16,17 +16,48 @@ class StorageUnmeasured(frappe.ValidationError):
     """Mail usage or the site allowance isn't measured yet; `measure` measures it."""
 
 
-def measure() -> bool:
-    """Measure storage now through the `suite_storage_measure` hook; whether a measurement ran.
+def ensure_measured(*, user: str | None, site: bool = True) -> None:
+    """Measure storage first when an addition for `user`, or the site with `site`, would find it unmeasured.
 
-    A site runs at most one a minute, so a provider that fails is not asked again by every addition
-    that finds storage unmeasured.
+    Call it before locking the site's storage row: a measurement calls the provider, and spec §7 makes
+    no provider call while that lock is held.
+    """
+    _doc, _policy, measurements = state()
+    if not is_measured(measurements, user=user, site=site):
+        measure(user=user, site=site)
+
+
+def is_measured(measurements: Mapping, *, user: str | None = None, site: bool = True) -> bool:
+    """Whether `check_addition` has what it needs: the site's Mail and allowance, and `user`'s Mail."""
+    if site and (measurements.get("site_mail") is None or measurements.get("allowance") is None):
+        return False
+    return user is None or personal_mail_usage(measurements, user) is not None
+
+
+def measure(*, user: str | None = None, site: bool = True) -> bool:
+    """Measure storage now through the `suite_storage_measure` hook; whether storage is measured after.
+
+    A failed measurement, one that raises or still leaves storage unmeasured, keeps the site from
+    measuring again for a minute, so a provider that is down is asked once a minute, not by every
+    addition. A successful one lifts that pause at once. The measurement is one provider round trip,
+    paid by the first addition that finds storage unmeasured.
     """
     measurers = frappe.get_hooks("suite_storage_measure", app_name="suite")
-    if not measurers or frappe.cache.get_value(MEASURE_KEY, expires=True):
+    if len(measurers) > 1:
+        raise RuntimeError("Suite storage supports at most one suite_storage_measure hook")
+    if not measurers:
         return False
-    frappe.cache.set_value(MEASURE_KEY, 1, expires_in_sec=MEASURE_SECONDS)
-    frappe.get_attr(measurers[-1])()
+    if not frappe.cache.set(frappe.cache.make_key(MEASURE_KEY), 1, nx=True, ex=MEASURE_SECONDS):
+        return False
+    try:
+        frappe.get_attr(measurers[0])()
+    except Exception:
+        frappe.log_error("Suite storage measurement failed", defer_insert=True)
+        return False
+    _doc, _policy, measurements = state()
+    if not is_measured(measurements, user=user, site=site):
+        return False
+    frappe.cache.delete_value(MEASURE_KEY)
     return True
 
 

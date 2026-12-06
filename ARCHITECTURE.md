@@ -297,8 +297,9 @@ owns Suite Cloud delivery; Suite Core owns the local Email Account fallback, pos
 and retries.
 
 Suite Core owns combined storage measurement on demand. At most one `suite_storage_measure` Frappe hook
-points to Mail's package-root `refresh_storage`. Drive asks Suite Core to measure when an addition finds
-storage unmeasured; Suite Core runs at most one such measurement a minute.
+points to Mail's package-root `refresh_storage`. Drive asks Suite Core to measure, before it locks the
+site's storage row, when an addition finds storage unmeasured. A failed measurement keeps the site from
+measuring again for a minute; a successful one does not.
 
 1. Introduce a seam only when behavior genuinely varies or a remote/external dependency requires one.
 2. A proposed seam SHOULD have at least two justified adapters.

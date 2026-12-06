@@ -123,17 +123,20 @@ def admit(root: str, delta: int, *, source_root: str | None = None, site_limit_o
 
 
 def _check_combined(
-    root: str,
-    delta: int,
-    *,
-    lock: bool,
-    source_root: str | None = None,
-    site_limit_only: bool = False,
-    measured: bool = False,
+    root: str, delta: int, *, lock: bool, source_root: str | None = None, site_limit_only: bool = False
 ) -> None:
-    from suite.suite_core.storage import StorageUnmeasured, check_addition, measure, state
+    from suite.suite_core.storage import StorageUnmeasured, check_addition, ensure_measured, state
 
-    _, policy, measurements = state(lock=lock)
+    unlocked = frappe.db.get_value("Drive Root", root, ["kind", "user"], as_dict=True)
+    if unlocked is None:
+        raise DriveNotFound(_("The Drive root was not found"))
+    if delta > 0:
+        ensure_measured(
+            user=unlocked.user if unlocked.kind == "Personal" and not site_limit_only else None,
+            site=source_root is None,
+        )
+
+    _doc, policy, measurements = state(lock=lock)
     rows = frappe.db.sql(
         "SELECT name, user, kind, used_bytes FROM `tabDrive Root` ORDER BY name"
         + (" FOR UPDATE" if lock else ""),
@@ -161,15 +164,6 @@ def _check_combined(
             personal_drive=sum(int(row.used_bytes or 0) for row in rows if user and row.user == user),
         )
     except StorageUnmeasured as exc:
-        if not measured and measure():
-            return _check_combined(
-                root,
-                delta,
-                lock=lock,
-                source_root=source_root,
-                site_limit_only=site_limit_only,
-                measured=True,
-            )
         raise DriveStorageUnmeasured(str(exc)) from exc
     except frappe.ValidationError as exc:
         raise DriveOverQuota(str(exc)) from exc

@@ -6,7 +6,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import drive
 from suite.composition.admin_storage import report
-from suite.suite_core.storage import MEASURE_KEY, state
+from suite.suite_core.storage import MEASURE_KEY, MEASURE_SECONDS, measure, state
 from suite.tests.utils import ensure_user
 
 
@@ -44,8 +44,8 @@ class TestUnmeasuredSiteStorage(IntegrationTestCase):
         self.enterContext(patch("suite.mail.suite_cloud.get_client", return_value=cloud))
         self.enterContext(patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=True))
 
-    def upload(self) -> str:
-        return drive.store_file(self.root, "upload.bin", BytesIO(b"x" * 100))
+    def upload(self, size: int = 100) -> str:
+        return drive.store_file(self.root, "upload.bin", BytesIO(b"x" * size))
 
     def test_an_unmeasured_site_measures_its_storage_and_accepts_an_upload(self):
         with patch("suite.mail.storage.get_client", return_value=Mailroom(used_bytes=10)):
@@ -54,14 +54,17 @@ class TestUnmeasuredSiteStorage(IntegrationTestCase):
         measurements = frappe.parse_json(frappe.db.get_value("Suite Storage State", "site", "measurements"))
         self.assertEqual((measurements["site_mail"], measurements["allowance"]), (10, 1_000_000_000))
 
-    def test_an_unmeasured_site_over_its_allowance_is_still_refused_after_measuring(self):
-        with (
-            patch("suite.mail.storage.get_client", return_value=Mailroom(used_bytes=2_000_000_000)),
-            self.assertRaises(drive.DriveOverQuota) as caught,
-        ):
-            self.upload()
+    def test_a_refused_upload_after_measuring_leaves_later_uploads_to_the_measured_headroom(self):
+        site_drive = int(frappe.db.sql("SELECT COALESCE(SUM(used_bytes), 0) FROM `tabDrive Root`")[0][0])
+        headroom = 50
+        mailroom = Mailroom(used_bytes=1_100_000_000 - site_drive - headroom)
 
-        self.assertIs(type(caught.exception), drive.DriveOverQuota)
+        with patch("suite.mail.storage.get_client", return_value=mailroom):
+            for _attempt in range(2):
+                with self.assertRaises(drive.DriveOverQuota) as caught:
+                    self.upload(headroom + 1)
+                self.assertIs(type(caught.exception), drive.DriveOverQuota)
+            self.upload(headroom)
 
     def test_a_site_whose_provider_is_down_pauses_uploads_and_asks_it_once_a_minute(self):
         with patch("suite.mail.storage.get_client", side_effect=frappe.ValidationError("offline")) as client:
@@ -69,6 +72,19 @@ class TestUnmeasuredSiteStorage(IntegrationTestCase):
                 self.assertRaises(drive.DriveStorageUnmeasured, self.upload)
 
         self.assertEqual(client.call_count, 1)
+
+    def test_a_measurement_another_worker_claimed_is_not_repeated(self):
+        frappe.cache.set(frappe.cache.make_key(MEASURE_KEY), 1, nx=True, ex=MEASURE_SECONDS)
+
+        with patch("suite.mail.storage.get_client", return_value=Mailroom(used_bytes=10)) as client:
+            self.assertRaises(drive.DriveStorageUnmeasured, self.upload)
+
+        client.assert_not_called()
+
+    def test_two_storage_measure_hooks_are_a_configuration_error(self):
+        hooks = ["suite.mail.refresh_storage", "suite.mail.refresh_storage"]
+        with patch.object(frappe, "get_hooks", return_value=hooks), self.assertRaises(RuntimeError):
+            measure()
 
 
 class TestAdminStorageReport(IntegrationTestCase):
