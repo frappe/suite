@@ -72,7 +72,6 @@ frappe.init(site=site)
 test_files = get_all_tests("suite")
 
 HEAVY_FIRST = (
-	"test_recorded_runs.py",
 	"test_conversion.py",
 	"test_compaction_failures.py",
 	"test_presentation_writes.py",
@@ -95,6 +94,12 @@ HEAVY_FIRST = (
 	"test_checker.py",
 	"test_architecture.py",
 	"test_build.py",
+	"test_recorded_runs_0.py",
+	"test_recorded_runs_1.py",
+	"test_recorded_runs_2.py",
+	"test_recorded_runs_3.py",
+	"test_recorded_runs_4.py",
+	"test_recorded_runs_5.py",
 )
 priority = {name: i for i, name in enumerate(HEAVY_FIRST)}
 

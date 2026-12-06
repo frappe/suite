@@ -18,13 +18,18 @@ from pathlib import Path
 import frappe
 
 HEAVY_FIRST = (
-    "suite.sheets.sync.tests.test_recorded_runs",
     "suite.writer.content.tests.test_conversion",
     "suite.writer.http.tests.test_document_writes",
     "suite.drive.tests.test_build_content",
     "suite.writer.content.tests.test_opening",
     "suite.slides.http.tests.test_presentation_writes",
     "suite.drive.http.tests.test_dispatch",
+    "suite.sheets.sync.tests.test_recorded_runs_0",
+    "suite.sheets.sync.tests.test_recorded_runs_1",
+    "suite.sheets.sync.tests.test_recorded_runs_2",
+    "suite.sheets.sync.tests.test_recorded_runs_3",
+    "suite.sheets.sync.tests.test_recorded_runs_4",
+    "suite.sheets.sync.tests.test_recorded_runs_5",
     "suite.slides.tests.test_composite_groups",
     "suite.writer.tests.test_drive_adoption",
     "suite.drive.tests.test_build_tree",
