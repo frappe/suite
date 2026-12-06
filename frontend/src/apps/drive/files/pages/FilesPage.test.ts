@@ -8,6 +8,7 @@ import {
   type Router,
 } from 'vue-router'
 
+import { driveLinks } from '@/apps/drive/client/links'
 import type { DriveNode } from '@/apps/drive/client/types'
 import {
   DOCUMENT_TYPES_KEY,
@@ -515,19 +516,36 @@ function choose(root: HTMLElement, trigger: string, option: string) {
   items.find((item) => item.textContent === option)?.click()
 }
 
-describe('A share link to a folder in Trash', () => {
-  it('shows a guest the Sign-in screen, because Drive answers that the folder is not found', async () => {
-    server.detailRefusal = new TransportError({
+describe('A guest refused an open folder', () => {
+  const notFound = () =>
+    new TransportError({
       type: 'DriveNotFound',
       status: 404,
       message: 'Drive node folder-1 was not found',
       details: {},
     })
-    const requireSignIn = vi.fn()
+  const frame = () => ({ requireSignIn: vi.fn(), reportUnavailableLink: vi.fn() })
 
-    await mount('/drive/f/folder-1', createMemoryHistory(), { requireSignIn })
+  it('is told the share link no longer works when they opened the folder through one', async () => {
+    driveLinks.seed('L0000000000000000000a1', 'folder-1')
+    onTestFinished(() => driveLinks.clear())
+    server.detailRefusal = notFound()
+    const guestFrame = frame()
 
-    await vi.waitFor(() => expect(requireSignIn).toHaveBeenCalled())
+    await mount('/drive/f/folder-1', createMemoryHistory(), guestFrame)
+
+    await vi.waitFor(() => expect(guestFrame.reportUnavailableLink).toHaveBeenCalled())
+    expect(guestFrame.requireSignIn).not.toHaveBeenCalled()
+  })
+
+  it('is asked to sign in when they hold no share link for it', async () => {
+    server.detailRefusal = notFound()
+    const guestFrame = frame()
+
+    await mount('/drive/f/folder-1', createMemoryHistory(), guestFrame)
+
+    await vi.waitFor(() => expect(guestFrame.requireSignIn).toHaveBeenCalled())
+    expect(guestFrame.reportUnavailableLink).not.toHaveBeenCalled()
   })
 })
 

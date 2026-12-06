@@ -34,6 +34,7 @@ from suite.drive._core.access import (
     effective_role,
     effective_roles,
     holds_without_grant,
+    reaching,
     require,
     require_from_rows,
     require_link,
@@ -2289,8 +2290,10 @@ def _original_parent_available(node: dict) -> bool:
 def _require_restore_actor(node: dict, principals: Principals) -> str | None:
     """Require EDIT of whoever trashed the node and MANAGE of anyone else.
 
-    Returns the link that supplied the right. A guest counts as the one who
-    trashed it only through the same link.
+    Returns the link that supplied the right. No share link reaches a Trashed
+    node (§6.10), except here: whoever trashed the node through a link may
+    undo that with the same link, which is checked as it stood before the
+    trash. A guest counts as the one who trashed it only through that link.
     """
     if holds_without_grant(MANAGE, principals):
         return None
@@ -2302,8 +2305,8 @@ def _require_restore_actor(node: dict, principals: Principals) -> str | None:
         order_by="creation desc",
     )
     if activity and activity.actor == principals.user:
-        via_link = require(node, EDIT, principals)
-        if principals.user != "Guest" or (via_link and activity.via_link == via_link):
+        via_link = require(frappe._dict(node, state="Active"), EDIT, principals)
+        if (via_link and via_link == activity.via_link) or (not via_link and principals.user != "Guest"):
             return via_link
     return require(node, MANAGE, principals)
 
@@ -2971,6 +2974,7 @@ def _folder_page_from_result(
     if not parent_row:
         raise DriveNotFound(_("Drive node {0} was not found").format(parent))
 
+    principals = reaching(parent_row, principals)
     chain = chain_ids(parent_row)
     chain_rows = _grant_rows(chain, principals)
     child_ids = [row.name for row in window]
@@ -3330,7 +3334,7 @@ def _readable_rows(
         detail = (
             _system_description()
             if principals.is_system
-            else _describe_rows(candidate_rows, depth, principals, ticket_results)
+            else _describe_rows(candidate_rows, depth, reaching(row, principals), ticket_results)
         )
         if detail["role"] < READ:
             continue

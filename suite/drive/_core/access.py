@@ -29,55 +29,46 @@ from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
 
-LINK_OUTSIDE_TRASH = "(n.state <> 'Trashed' OR g.principal NOT LIKE '$LINK:%%')"
-
-POINT_SQL = f"""
-SELECT g.node, g.principal, g.role, g.password_hash
-FROM `tabDrive Grant` g
-JOIN `tabDrive Node` n ON n.name = g.node
-WHERE g.node IN %(chain)s
-  AND g.principal IN %(principals)s
-  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
-  AND {LINK_OUTSIDE_TRASH}
+POINT_SQL = """
+SELECT node, principal, role, password_hash
+FROM `tabDrive Grant`
+WHERE node IN %(chain)s
+  AND principal IN %(principals)s
+  AND (expires_on IS NULL OR expires_on > %(now)s)
 """
 
-EXPLAIN_SQL = f"""
-SELECT g.node, g.principal, g.role, g.expires_on, g.password_hash
-FROM `tabDrive Grant` g
-JOIN `tabDrive Node` n ON n.name = g.node
-WHERE g.node IN %(chain)s
-  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
-  AND {LINK_OUTSIDE_TRASH}
+EXPLAIN_SQL = """
+SELECT node, principal, role, expires_on, password_hash
+FROM `tabDrive Grant`
+WHERE node IN %(chain)s
+  AND (expires_on IS NULL OR expires_on > %(now)s)
 """
 
-INHERITED_SQL = f"""
+INHERITED_SQL = """
 SELECT g.name, g.node, g.principal, g.role, g.expires_on, g.password_hash, g.sent_to,
        n.title AS source_title
 FROM `tabDrive Grant` g
 JOIN `tabDrive Node` n ON n.name = g.node
 WHERE g.node IN %(chain)s
   AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
-  AND {LINK_OUTSIDE_TRASH}
 """
 
-EXPIRED_LINK_SQL = f"""
-SELECT g.node, g.principal, g.role, g.expires_on, g.password_hash
-FROM `tabDrive Grant` g
-JOIN `tabDrive Node` n ON n.name = g.node
-WHERE g.node IN %(chain)s
-  AND g.principal IN %(principals)s
-  AND g.expires_on IS NOT NULL
-  AND g.expires_on <= %(now)s
-  AND {LINK_OUTSIDE_TRASH}
+EXPIRED_LINK_SQL = """
+SELECT node, principal, role, expires_on, password_hash
+FROM `tabDrive Grant`
+WHERE node IN %(chain)s
+  AND principal IN %(principals)s
+  AND expires_on IS NOT NULL
+  AND expires_on <= %(now)s
 """
 
-LINK_CAPABILITIES_SQL = f"""
+LINK_CAPABILITIES_SQL = """
 SELECT g.name, g.node, g.role, g.expires_on, g.password_hash
 FROM `tabDrive Grant` g
 JOIN `tabDrive Node` n ON n.name = g.node
 WHERE g.principal = %(principal)s
   AND g.role > 0
-  AND {LINK_OUTSIDE_TRASH}
+  AND n.state <> 'Trashed'
 ORDER BY g.name
 """
 
@@ -211,16 +202,35 @@ def effective_role(node: Mapping, principals: Principals) -> int:
     A Suite Admin gets the role their grants give, not MANAGE: this is what an
     editor shows them. `check` and `require` add the admin's Manage on top.
 
-    A link grant on a Trashed node counts for nothing until the node is
-    restored (§6.10). `POINT_SQL` leaves those rows out, so every point check,
-    folder page and listing built on it agrees, and the rows themselves stay.
+    No share link reaches a Trashed node (`reaching`).
     """
     if principals.is_system:
         return MANAGE
-    if not principals.all():
-        return 0
+    return _point_state(node, reaching(node, principals))[0]
 
-    return _point_state(node, principals)[0]
+
+def reaching(node: Mapping, principals: Principals) -> Principals:
+    """Answer the caller's principals that count on `node`.
+
+    A share link never reaches a Trashed node, whether the link sits on the
+    node itself or on a folder above it (§6.10). Its grant row stays, so
+    restoring the node makes the same link work again. Person, group,
+    `$GENERAL` and `$PUBLIC` grants are untouched.
+
+    A node read without its `state` costs one query, and only when the caller
+    presents a link.
+    """
+    kept = principals.without_links()
+    if kept is principals:
+        return principals
+    return kept if _state(node) == "Trashed" else principals
+
+
+def _state(node: Mapping) -> str | None:
+    """Answer a node's state, reading it only when the mapping does not carry it."""
+    if "state" in node:
+        return node["state"]
+    return frappe.db.get_value("Drive Node", node.get("name"), "state")
 
 
 def effective_roles(
@@ -252,6 +262,8 @@ def _point_state(node: Mapping, principals: Principals):
 
     chain = chain_ids(node)
     depth = {node_id: index for index, node_id in enumerate(chain)}
+    if not principals.all():
+        return NONE, [], depth, {}
     rows = frappe.db.sql(
         POINT_SQL,
         {"chain": chain, "principals": principals.all(), "now": now()},
@@ -296,6 +308,7 @@ def _grant_is_unlocked(row: Mapping, principals: Principals, ticket_results=None
 
 def locked_link_in_play(node: Mapping, principals: Principals, need: int) -> bool:
     """Return whether unlocking a current password link would satisfy this check."""
+    principals = reaching(node, principals)
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
     if not links:
         return False
@@ -318,6 +331,7 @@ def _locked_link_in_rows(rows, depth, principals, need, ticket_results) -> bool:
 
 def expired_link_in_play(node: Mapping, principals: Principals, need: int) -> bool:
     """Return whether a presented expired link would otherwise satisfy this check."""
+    principals = reaching(node, principals)
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
     if not links:
         return False
@@ -361,10 +375,8 @@ def require(node: Mapping, need: int, principals: Principals) -> str | None:
     """
     if holds_without_grant(need, principals):
         return None
-    if not principals.all():
-        role, rows, depth, ticket_results = 0, [], {}, {}
-    else:
-        role, rows, depth, ticket_results = _point_state(node, principals)
+    principals = reaching(node, principals)
+    role, rows, depth, ticket_results = _point_state(node, principals)
     if role >= need:
         return _authorizing_link(rows, depth, principals, need, ticket_results)
     if _expired_link_in_rows(node, principals, need, rows, depth, ticket_results):
@@ -441,6 +453,7 @@ def require_from_rows(
     """
     if holds_without_grant(need, principals):
         return
+    principals = reaching(node, principals)
     depth = {node_id: index for index, node_id in enumerate(chain_ids(node))}
     ticket_results = {}
     role = _resolve_rows(rows, depth, principals, ticket_results=ticket_results)
@@ -487,6 +500,7 @@ def describe(node: Mapping, principals: Principals) -> dict:
     """
     if principals.is_system:
         return _system_description()
+    principals = reaching(node, principals)
     if not principals.all():
         return _empty_description()
 
@@ -574,10 +588,13 @@ def chain_roles(node: Mapping, principals: Principals) -> dict[str, int]:
     One grant query over the whole chain, then the same nearest-wins pass per
     prefix. A breadcrumb trail needs to know where a caller's sight begins, and
     the chain is capped at depth 40 (§3.1), so the repeated pass is bounded.
+    A Trashed node's chain is read without the caller's links, as the node
+    itself is (`reaching`).
     """
     chain = chain_ids(node)
     if principals.is_system:
         return dict.fromkeys(chain, MANAGE)
+    principals = reaching(node, principals)
     if not principals.all():
         return dict.fromkeys(chain, NONE)
 
@@ -615,7 +632,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
     of the question the dialog asks.
     """
     require(node, MANAGE, principals)
-    subject = subject or principals
+    subject = reaching(node, subject or principals)
     if subject.is_system:
         return {"role": MANAGE, "source": "system", "rows": []}
 
@@ -705,7 +722,7 @@ def is_blocked(node: Mapping, principals: Principals) -> bool:
     A deny on `$GENERAL` only restricts the node, so it is ordinary lack of access. Leaving it
     out also finds a person's own deny on a folder above a node that `$GENERAL` denies nearer.
     """
-    role, rows, depth, _tickets = _point_state(node, principals)
+    role, rows, depth, _tickets = _point_state(node, reaching(node, principals))
     acc = Acc()
     for row in rows:
         if own_tier(row.principal, principals.user) < SITE_TIER:
@@ -1243,7 +1260,7 @@ def unlock_link(token: str, password: str) -> dict:
     }
 
 
-def _link_capabilities(principal: str) -> list:
+def _link_capabilities(principal: str) -> list[dict]:
     """Answer one link principal's rows that give a role, leaving out those on a Trashed node."""
     return frappe.db.sql(LINK_CAPABILITIES_SQL, {"principal": principal}, as_dict=True)
 

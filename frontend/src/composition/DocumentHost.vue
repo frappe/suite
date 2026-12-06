@@ -29,12 +29,13 @@ import {
   DriveUnlockScreen,
   openingLocation as historyOpeningLocation,
   opensFile as historyOpensFile,
+  holdsDriveLink,
   isDriveLocked,
   isDriveNodeLocked,
   openDocumentSession,
 } from '@/apps/drive'
 import { documentTypes, findDocumentType } from '@/composition/documentRegistry'
-import { GUEST_FRAME_KEY } from '@/platform/contracts'
+import { GUEST_FRAME_KEY, type GuestFrame } from '@/platform/contracts'
 import { describeFailure } from '@/platform/open-failure'
 import {
   mentionedBy as historyMentionedBy,
@@ -59,6 +60,7 @@ const locked = shallowRef(false)
 const guestFrame = inject(GUEST_FRAME_KEY, null)
 
 const reopen = shallowRef(0)
+let openedThroughLink = false
 
 const FORBIDDEN = 403
 const NOT_FOUND = 404
@@ -103,6 +105,7 @@ watch(
   [nodeId, reopen],
   async ([node]) => {
     const request = ++opening
+    openedThroughLink = !!node && holdsDriveLink(node)
     error.value = ''
     locked.value = false
     const keep = !!node && !!surface.value && session.value?.contentDoctype === FILE_CONTENT_DOCTYPE
@@ -144,7 +147,7 @@ watch(
         reason instanceof TransportError &&
         [401, 403, 404, 410].includes(reason.status)
       ) {
-        guestFrame.requireSignIn()
+        refuseGuest(guestFrame)
         return
       }
 
@@ -171,7 +174,7 @@ watch(
     if (request !== opening) return
     if (!lockedAgain) {
       forgetNode(lapsed.nodeId)
-      guestFrame?.requireSignIn()
+      if (guestFrame) refuseGuest(guestFrame)
       return
     }
     opening += 1
@@ -192,6 +195,11 @@ function present(next: DocumentSession | null, nextSurface: Component | null) {
   session.value = next
   surface.value = nextSurface
   if (previous !== next) previous?.dispose()
+}
+
+function refuseGuest(frame: GuestFrame) {
+  if (openedThroughLink) frame.reportUnavailableLink()
+  else frame.requireSignIn()
 }
 
 function forgetNode(node: string) {

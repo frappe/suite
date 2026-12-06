@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import frappe
 from frappe import _
@@ -50,6 +50,13 @@ class Principals:
             if candidate == principal:
                 return exp, mac
         return None
+
+    def without_links(self) -> Principals:
+        """Return these principals with no share link, or these same ones when none was presented."""
+        kept = tuple(principal for principal in self.open if not principal.startswith("$LINK:"))
+        if kept == self.open:
+            return self
+        return replace(self, open=kept, link_tickets=())
 
 
 def parse_link_header(header: str | None) -> tuple[LinkCredential, ...]:

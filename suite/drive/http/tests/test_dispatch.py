@@ -1463,7 +1463,7 @@ class TestByteEgress(DriveHTTPCase):
         response = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content-url", links=token)
         self.refusal(response, 410, "DriveLinkExpired")
 
-    def test_a_trashed_file_is_signed_for_a_link_holder_as_content_redirects_its_owner(self):
+    def test_a_trashed_file_still_redirects_its_owner_but_is_not_found_by_a_folder_link(self):
         token = self.read_link()
         self.data(self.as_owner("PATCH", f"{PREFIX}/nodes/{self.file}", body={"state": "Trashed"}))
         self.addCleanup(
@@ -1472,7 +1472,7 @@ class TestByteEgress(DriveHTTPCase):
         owner = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content")
         holder = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content-url", links=token)
         self.assertEqual(owner.status_code, 302)
-        self.assertEqual(urlsplit(self.data(holder)["url"]).path, urlsplit(owner.headers["Location"]).path)
+        self.refusal(holder, 404, "DriveNotFound")
 
     def test_a_folder_or_a_document_has_no_signed_url(self):
         token = self.read_link()
@@ -2406,8 +2406,8 @@ class TestShareLinkInTrash(DriveHTTPCase):
         drop_node_rows([self.inside, self.shared])
         frappe.db.commit()
 
-    def link(self, node: str, **kwargs) -> str:
-        created = grant(node, "$LINK", READ, self.owner, **kwargs)
+    def link(self, node: str, role: int = READ, **kwargs) -> str:
+        created = grant(node, "$LINK", role, self.owner, **kwargs)
         frappe.db.commit()
         token = created["principal"].removeprefix("$LINK:")
         self.addCleanup(frappe.cache.delete_value, f"drive:link_unlock:{token}")
@@ -2488,6 +2488,56 @@ class TestShareLinkInTrash(DriveHTTPCase):
         self.set_state(self.inside, "Active")
         signed = self.data(self.drive("GET", f"{PREFIX}/nodes/{self.inside}/content-url", links=token))
         self.assertTrue(signed["url"])
+
+    def test_a_folder_link_does_not_reach_a_file_trashed_inside_it_until_the_file_is_restored(self):
+        token = self.link(self.shared)
+        stranger = self.session_for(STRANGER)
+        file_reads = {
+            "file": f"{PREFIX}/nodes/{self.inside}",
+            "signed url": f"{PREFIX}/nodes/{self.inside}/content-url",
+        }
+        self.set_state(self.inside, "Trashed")
+
+        for name, path in file_reads.items():
+            with self.subTest(read=name):
+                self.refusal(self.drive("GET", path, links=token), 404, "DriveNotFound")
+        self.assertEqual(self.drive("GET", f"{PREFIX}/nodes/{self.shared}", links=token).status_code, 200)
+        self.assertEqual(self.trash_listed_for(token, stranger), [])
+        self.assertEqual(self.trash_listed_for(None, self.owner_sid), [self.inside])
+
+        self.set_state(self.inside, "Active")
+        for name, path in file_reads.items():
+            with self.subTest(read=name, restored=True):
+                self.data(self.drive("GET", path, links=token))
+
+    def test_a_link_denied_on_a_file_stays_denied_through_trash_and_restore(self):
+        token = self.link(self.shared)
+        grant(self.inside, f"$LINK:{token}", NONE, self.owner)
+        frappe.db.commit()
+
+        for step in ("before trash", "in trash", "after restore"):
+            if step == "in trash":
+                self.set_state(self.inside, "Trashed")
+            elif step == "after restore":
+                self.set_state(self.inside, "Active")
+            with self.subTest(step=step):
+                response = self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=token)
+                self.refusal(response, 404, "DriveNotFound")
+
+    def test_a_guest_who_trashed_a_file_through_an_edit_link_can_undo_it_with_that_link(self):
+        token = self.link(self.shared, role=EDIT)
+        trashed = self.drive("PATCH", f"{PREFIX}/nodes/{self.inside}", body={"state": "Trashed"}, links=token)
+        self.assertEqual(self.data(trashed)["state"], "Trashed")
+        self.reread()
+        self.refusal(self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=token), 404, "DriveNotFound")
+
+        restored = self.drive("PATCH", f"{PREFIX}/nodes/{self.inside}", body={"state": "Active"}, links=token)
+        self.assertEqual(self.data(restored)["state"], "Active")
+
+    def trash_listed_for(self, links: str | None, sid: str) -> list[str]:
+        query = {"root": self.root.name}
+        response = self.drive("GET", f"{PREFIX}/views/trash", query=query, links=links, sid=sid)
+        return [row["name"] for row in self.data(response)["rows"]]
 
     def test_its_owner_and_a_member_with_a_grant_still_open_it_in_trash(self):
         ensure_user(MEMBER)
