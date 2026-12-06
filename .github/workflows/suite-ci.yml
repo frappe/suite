@@ -531,48 +531,108 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node
+        if: steps.node-server-changes.outputs.run_realtime == '1' || steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
         uses: actions/setup-node@v7
         with:
           node-version: 24
           check-latest: true
+          cache: ${{ steps.node-server-changes.outputs.run_recorder == '1' && 'pnpm' || '' }}
 
-      - name: Run Realtime Handler Tests
-        if: steps.node-server-changes.outputs.run_realtime == '1'
-        run: |
-          mkdir -p test-results/realtime
-          node --test \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=junit --test-reporter-destination=test-results/realtime/junit.xml \
-            'realtime/*.test.js'
+      - name: Cache Node Server dependencies
+        if: steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
+        uses: actions/cache@v6
+        with:
+          path: |
+            suite/meet/sfu-server/node_modules
+            suite/meet/recorder-server/node_modules
+            ~/.cache/yarn-sfu
+            ~/.cache/yarn-rec
+          key: node-servers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('suite/meet/sfu-server/yarn.lock', 'suite/meet/recorder-server/yarn.lock') }}
+          restore-keys: |
+            node-servers-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Run Meet SFU Server Tests
-        if: always() && steps.node-server-changes.outputs.run_meet == '1'
-        working-directory: suite/meet/sfu-server
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          yarn install --frozen-lockfile
-          node -e 'require("mediasoup").createWorker().then(worker => worker.close())'
-          mkdir -p test-results
-          yarn test:ci
-
-      - name: Build Meet Recorder UI
-        if: always() && steps.node-server-changes.outputs.run_recorder == '1'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build:recorder
-
-      - name: Run Meet Recorder Server Tests
-        if: always() && steps.node-server-changes.outputs.run_recorder == '1'
-        working-directory: suite/meet/recorder-server
-        run: |
-          yarn install --frozen-lockfile
-          mkdir -p test-results
-          xvfb-run --auto-servernum yarn test:ci
+      - name: Install Node Server dependencies and run tests in parallel
+        if: steps.node-server-changes.outputs.run_realtime == '1' || steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
         env:
-          RECORDER_CHROMIUM_NO_SANDBOX: "1"
+          RUN_REALTIME: ${{ steps.node-server-changes.outputs.run_realtime }}
+          RUN_MEET: ${{ steps.node-server-changes.outputs.run_meet }}
+          RUN_RECORDER: ${{ steps.node-server-changes.outputs.run_recorder }}
+        run: |
+          # Phase 1: install dependencies and build Recorder UI concurrently before running tests.
+          install_pids=()
+          install_logs=()
+          if [ "$RUN_MEET" = "1" ]; then
+            (
+              if ! command -v ffmpeg >/dev/null; then
+                sudo apt-get update
+                sudo apt-get install -y --no-install-recommends ffmpeg
+              fi
+            ) > "$RUNNER_TEMP/ns-ffmpeg.log" 2>&1 &
+            install_pids+=("$!"); install_logs+=("ffmpeg")
+            (cd suite/meet/sfu-server && yarn install --frozen-lockfile --prefer-offline --cache-folder "$HOME/.cache/yarn-sfu") > "$RUNNER_TEMP/ns-sfu-install.log" 2>&1 &
+            install_pids+=("$!"); install_logs+=("sfu-install")
+          fi
+          if [ "$RUN_RECORDER" = "1" ]; then
+            (cd suite/meet/recorder-server && yarn install --frozen-lockfile --prefer-offline --cache-folder "$HOME/.cache/yarn-rec") > "$RUNNER_TEMP/ns-recorder-install.log" 2>&1 &
+            install_pids+=("$!"); install_logs+=("recorder-install")
+            (pnpm install --frozen-lockfile && pnpm build:recorder) > "$RUNNER_TEMP/ns-recorder-build.log" 2>&1 &
+            install_pids+=("$!"); install_logs+=("recorder-build")
+          fi
+
+          install_status=0
+          for pid in "${install_pids[@]}"; do
+            wait "$pid" || install_status=1
+          done
+          if [ "$install_status" -ne 0 ]; then
+            for name in "${install_logs[@]}"; do
+              echo "::group::Node Servers $name"
+              cat "$RUNNER_TEMP/ns-$name.log"
+              echo "::endgroup::"
+            done
+            exit "$install_status"
+          fi
+
+          # Phase 2: run all selected test suites concurrently.
+          test_pids=()
+          test_logs=()
+          if [ "$RUN_REALTIME" = "1" ]; then
+            (
+              mkdir -p test-results/realtime
+              node --test \
+                --test-reporter=spec --test-reporter-destination=stdout \
+                --test-reporter=junit --test-reporter-destination=test-results/realtime/junit.xml \
+                'realtime/*.test.js'
+            ) > "$RUNNER_TEMP/ns-realtime.log" 2>&1 &
+            test_pids+=("$!"); test_logs+=("realtime")
+          fi
+          if [ "$RUN_MEET" = "1" ]; then
+            (
+              cd suite/meet/sfu-server
+              node -e 'require("mediasoup").createWorker().then(worker => worker.close())'
+              mkdir -p test-results
+              yarn test:ci
+            ) > "$RUNNER_TEMP/ns-sfu.log" 2>&1 &
+            test_pids+=("$!"); test_logs+=("sfu")
+          fi
+          if [ "$RUN_RECORDER" = "1" ]; then
+            (
+              cd suite/meet/recorder-server
+              mkdir -p test-results
+              RECORDER_CHROMIUM_NO_SANDBOX=1 xvfb-run --auto-servernum yarn test:ci
+            ) > "$RUNNER_TEMP/ns-recorder.log" 2>&1 &
+            test_pids+=("$!"); test_logs+=("recorder")
+          fi
+
+          test_status=0
+          for pid in "${test_pids[@]}"; do
+            wait "$pid" || test_status=1
+          done
+          for name in "${test_logs[@]}"; do
+            echo "::group::Node Servers $name"
+            cat "$RUNNER_TEMP/ns-$name.log"
+            echo "::endgroup::"
+          done
+          exit "$test_status"
 
       - name: Run Meet Recorder Integration Tests
         if: always() && (github.event_name == 'schedule' || inputs.run_recorder_integration) && steps.node-server-changes.outputs.run_recorder == '1'
