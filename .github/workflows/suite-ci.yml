@@ -564,7 +564,7 @@ jobs:
           cache: ${{ steps.node-server-changes.outputs.run_recorder == '1' && 'pnpm' || '' }}
 
       - name: Cache Node Server dependencies
-        if: steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1'
+        if: runner.environment != 'self-hosted' && (steps.node-server-changes.outputs.run_meet == '1' || steps.node-server-changes.outputs.run_recorder == '1')
         uses: actions/cache@v6
         with:
           path: |
