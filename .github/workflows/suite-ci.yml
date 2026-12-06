@@ -954,8 +954,7 @@ jobs:
         working-directory: ${{ github.workspace }}/e2e
         run: |
           if [ "${{ runner.environment }}" = "self-hosted" ]; then
-            cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
-            pw_workers=$((cores <= 6 ? 5 : 6))
+            pw_workers=5
           else
             pw_workers=2
           fi
