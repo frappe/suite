@@ -177,7 +177,7 @@ describe('Upload tracker rows', () => {
 
   it('closes only once nothing is uploading, and marks a finished upload without a Remove', () => {
     const close = (shown: ReturnType<typeof mount>) =>
-      shown.root.querySelector('header button[aria-label$="uploads"]')
+      shown.root.querySelector('header button[aria-label="Close uploads"]')
     const removes = (shown: ReturnType<typeof mount>) =>
       [...shown.root.querySelectorAll('li button[aria-label^="Remove"]')].map((button) =>
         button.getAttribute('aria-label'),
@@ -205,5 +205,63 @@ describe('Upload tracker rows', () => {
     expect(
       [...header.querySelectorAll('button')].map((button) => button.textContent),
     ).not.toContain('Retry all')
+  })
+})
+
+describe('Upload tracker collapse', () => {
+  const toggle = (root: Element) =>
+    root.querySelector<HTMLButtonElement>('header button[aria-expanded]')!
+  const rows = (root: Element) => root.querySelectorAll("[data-slot='upload-entry']").length
+  const tick = () => new Promise((resolve) => setTimeout(resolve))
+
+  it('folds to the heading and overall progress while uploads run, and unfolds again', async () => {
+    const shown = mount(fakeQueue([entry('uploading'), entry('uploading'), entry('done')]))
+    expect(toggle(shown.root).getAttribute('aria-expanded')).toBe('true')
+    expect(toggle(shown.root).getAttribute('aria-label')).toBe('Collapse uploads')
+    expect(rows(shown.root)).toBe(3)
+
+    toggle(shown.root).click()
+    await tick()
+    expect(toggle(shown.root).getAttribute('aria-expanded')).toBe('false')
+    expect(toggle(shown.root).getAttribute('aria-label')).toBe('Expand uploads')
+    expect(rows(shown.root)).toBe(0)
+    expect(shown.root.querySelector('h2')?.textContent?.trim()).toBe('Uploading 2 files')
+    expect(shown.root.querySelectorAll("header [data-slot='progress']")).toHaveLength(1)
+
+    toggle(shown.root).click()
+    await tick()
+    expect(toggle(shown.root).getAttribute('aria-expanded')).toBe('true')
+    expect(rows(shown.root)).toBe(3)
+  })
+
+  it('keeps the progress of a lone upload and new failures in the folded header', async () => {
+    const lone = mount(fakeQueue([entry('uploading')]))
+    toggle(lone.root).click()
+    await tick()
+    expect(lone.root.querySelectorAll("header [data-slot='progress']")).toHaveLength(1)
+    app!.unmount()
+
+    const queue = fakeQueue([entry('uploading'), entry('uploading')])
+    const shown = mount(queue)
+    toggle(shown.root).click()
+    await tick()
+    queue.entries.value[0]!.state = 'failed'
+    await tick()
+    expect(shown.root.querySelector("[data-slot='upload-summary']")?.textContent).toMatch(
+      /· 1 failed$/,
+    )
+  })
+
+  it('opens expanded again for the next batch after it was closed', async () => {
+    const queue = fakeQueue([entry('done')])
+    const shown = mount(queue)
+    toggle(shown.root).click()
+    await tick()
+    queue.state.trackerOpen = false
+    await tick()
+    queue.state.trackerOpen = true
+    await tick()
+    expect(toggle(shown.root).getAttribute('aria-expanded')).toBe('true')
+    expect(rows(shown.root)).toBe(1)
   })
 })
