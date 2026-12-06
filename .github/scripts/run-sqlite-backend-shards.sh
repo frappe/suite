@@ -32,7 +32,13 @@ with sqlite3.connect(template / "db" / f"{db_name}.db") as conn:
 	conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 sites_on_tmpfs = os.stat("sites").st_dev == os.stat("/dev/shm").st_dev if os.path.isdir("/dev/shm") else False
-use_shm = (not sites_on_tmpfs) and os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK)
+shm_free = shutil.disk_usage("/dev/shm").free if os.path.isdir("/dev/shm") else 0
+use_shm = (
+	(not sites_on_tmpfs)
+	and os.path.isdir("/dev/shm")
+	and os.access("/dev/shm", os.W_OK)
+	and shm_free >= 512 * 1024 * 1024
+)
 if use_shm:
 	shutil.rmtree(shm_root, ignore_errors=True)
 	shm_root.mkdir(parents=True, exist_ok=True)

@@ -6,13 +6,16 @@ because the E2E workflows require MariaDB and Redis service containers.
 
 ## Security boundary
 
-- Both scale sets are scoped to `frappe/suite` and start at zero. Meet permits
-  three 6-CPU jobs (3-CPU request); Drive permits two 6-CPU-limit jobs (2-CPU
-  request), keeping total max CPU requests within a 16-core host.
-- Self-hosted E2E jobs run only for pushes, schedules, manual dispatches, and
-  `pull_request_target` events whose head repository is `frappe/suite`.
-  Fork pull requests run on GitHub-hosted runners instead; fork code
-  never reaches these scale sets.
+- Both scale sets are scoped to `frappe/suite` and start at zero on the
+  32-logical-CPU / 125 GiB AX102 host (16 physical cores / 32 threads). Meet
+  permits three 10-CPU-limit jobs (3-CPU request); Drive permits eight
+  10-CPU-limit jobs (2-CPU request), keeping total max CPU requests at
+  27.75 / 32 logical CPUs (`4`-CPU `dind` limit and `2Gi` memory-backed
+  `/dev/shm` per pod).
+- Self-hosted ARC jobs run only for pushes, schedules, manual dispatches, and
+  same-repository pull requests (`head.repo.full_name == github.repository`).
+  Fork pull requests run on GitHub-hosted runners instead; fork code never
+  reaches these scale sets.
 - The Yarn Classic cache for `e2e/` and the SFU server is baked into the runner
   image. Each runner receives a private writable copy-on-write view, so cache
   misses and dependency changes remain pod-local and are discarded with the

@@ -58,7 +58,7 @@ concurrency:
 jobs:
   backend:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
     name: Backend
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
@@ -247,7 +247,8 @@ jobs:
           mypy_pid=$!
 
           status=0
-          if [ -d /dev/shm ] && [ -w /dev/shm ]; then
+          shm_avail_kb=$(df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $4}')
+          if [ -d /dev/shm ] && [ -w /dev/shm ] && [ "${shm_avail_kb:-0}" -ge 524288 ]; then
             rm -rf /dev/shm/frappe-sites
             cp -a sites /dev/shm/frappe-sites
             sudo mount --bind /dev/shm/frappe-sites sites || true
@@ -305,6 +306,9 @@ jobs:
           ln -sfn /home/runner/.cache/yjs-judge/node_modules/yjs apps/suite/node_modules/yjs
 
           echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
+          if ! docker compose version >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
+          fi
           bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" > "$RUNNER_TEMP/stalwart.log" 2>&1 &
           mail_pid=$!
 
@@ -382,8 +386,8 @@ jobs:
           CI: "Yes"
           COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
         run: |
-          cores=$(nproc)
-          workers=$((cores + cores / 2))
+          cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
+          workers=$((cores <= 4 ? cores + cores / 2 : cores))
           bash "$GITHUB_WORKSPACE/.github/scripts/run-sqlite-backend-shards.sh" test_site "$workers" "$RUNNER_TEMP/suite-sqlite-shards" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
 
@@ -508,7 +512,7 @@ jobs:
 
   node-servers:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-latest' }}
     name: Node Servers
     timeout-minutes: 30
 
@@ -557,7 +561,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          check-latest: true
           cache: ${{ steps.node-server-changes.outputs.run_recorder == '1' && 'pnpm' || '' }}
 
       - name: Cache Node Server dependencies
@@ -676,7 +679,7 @@ jobs:
 
   frontend:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
     name: Frontend
     timeout-minutes: 15
 
@@ -749,11 +752,14 @@ jobs:
           mkdir -p frontend/test-results "$GITHUB_WORKSPACE/../../sites"
           printf '{"default_site":"localhost","webserver_port":8000,"socketio_port":9000}\n' > "$GITHUB_WORKSPACE/../../sites/common_site_config.json"
 
+          cores=$(bash .github/scripts/effective-cpus.sh)
+          oxlint_threads=$((cores <= 4 ? 2 : 4))
+
           node scripts/typecheck.mjs > "$RUNNER_TEMP/check-typecheck.log" 2>&1 &
           p_typecheck=$!
 
           (
-            pnpm exec oxlint --threads=2 --quiet .
+            pnpm exec oxlint --threads="$oxlint_threads" --quiet .
             pnpm build
             pnpm check:bundle-budget --built
           ) > "$RUNNER_TEMP/check-build.log" 2>&1 &
@@ -798,8 +804,9 @@ jobs:
         if: steps.frontend-changes.outputs.run == '1'
         run: |
           mkdir -p frontend/test-results
-          cores=$(nproc)
-          VITEST_MAX_WORKERS=$((cores + cores / 2)) pnpm test:ci
+          cores=$(bash .github/scripts/effective-cpus.sh)
+          workers=$((cores <= 4 ? cores + cores / 2 : cores))
+          VITEST_MAX_WORKERS="$workers" pnpm test:ci
           test -s frontend/test-results/coverage/cobertura-coverage.xml
 
       - name: Upload Frontend Evidence
@@ -823,7 +830,7 @@ jobs:
   unified-e2e:
     if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     name: Unified Frontend E2E
-    runs-on: suite-e2e-drive
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -945,7 +952,14 @@ jobs:
 
       - name: Run E2E tests
         working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:unified-all
+        run: |
+          if [ "${{ runner.environment }}" = "self-hosted" ]; then
+            cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
+            pw_workers=$((cores <= 6 ? 5 : 6))
+          else
+            pw_workers=2
+          fi
+          PLAYWRIGHT_WORKERS="$pw_workers" yarn test:unified-all
         env:
           BASE_URL: http://unified.test:8000
           BENCH_WEB_URL: http://unified.test:8000
