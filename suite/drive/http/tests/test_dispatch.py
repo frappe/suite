@@ -175,6 +175,25 @@ def storage_v2_on():
         yield
 
 
+@contextmanager
+def site_config(**values):
+    """Add keys to the site config the requests inside this block read.
+
+    Every request rebuilds `frappe.conf` from the site's config files, so a
+    test cannot reach it by writing `frappe.conf`. Wrap the reader instead,
+    for the length of the block, and leave the files alone.
+    """
+    read = frappe.config.get_site_config
+
+    def configured(*args, **kwargs):
+        config = read(*args, **kwargs)
+        config.update(values)
+        return config
+
+    with patch("frappe.config.get_site_config", configured):
+        yield
+
+
 def drop_node_rows(nodes) -> None:
     """Delete a set of nodes and everything that hangs off them.
 
@@ -1316,20 +1335,40 @@ class TestByteEgress(DriveHTTPCase):
         self.assertIn("s=", location)
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
 
-    def test_a_file_opens_in_place_unless_the_caller_asks_to_save_it(self):
-        def served(query):
-            response = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content", query=query)
-            self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
-            location = urlsplit(response.headers["Location"])
-            return self.drive("GET", location.path, query=dict(parse_qsl(location.query)))
+    def served(self, node, query):
+        response = self.as_owner("GET", f"{PREFIX}/nodes/{node}/content", query=query)
+        self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
+        location = urlsplit(response.headers["Location"])
+        return self.drive("GET", location.path, query=dict(parse_qsl(location.query)))
 
-        shown = served({})
-        saved = served({"download": "1"})
+    def test_a_file_opens_in_place_unless_the_caller_asks_to_save_it(self):
+        shown = self.served(self.file, {})
+        saved = self.served(self.file, {"download": "1"})
         self.assertEqual(shown.status_code, 200, shown.get_data(as_text=True))
         self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
         self.assertTrue(shown.headers["Content-Disposition"].startswith("inline;"), shown.headers)
         self.assertTrue(saved.headers["Content-Disposition"].startswith("attachment;"), saved.headers)
         self.assertEqual(saved.get_data(), b"drive bytes")
+
+    def test_a_pdf_shown_in_place_may_be_framed_by_the_sites_that_frame_drive(self):
+        pdf = self.make_file(self.root.name, "brief.pdf", b"%PDF-1.4\n%%EOF\n")
+        frappe.db.commit()
+        portal = "https://portal.example.test"
+
+        with site_config(embed_frame_ancestors=[portal]):
+            shown = self.served(pdf, {})
+            saved = self.served(pdf, {"download": "1"})
+            other = self.served(self.file, {})
+        unconfigured = self.served(pdf, {})
+
+        self.assertEqual(shown.status_code, 200, shown.get_data(as_text=True))
+        self.assertEqual(shown.mimetype, "application/pdf")
+        self.assertEqual(shown.headers["Content-Security-Policy"], f"frame-ancestors {portal} 'self'")
+        self.assertNotIn("X-Frame-Options", shown.headers)
+        for response in (saved, other, unconfigured):
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
+            self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
 
     def test_the_signed_url_expires_within_the_declared_window(self):
         response = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content")
