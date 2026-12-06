@@ -587,10 +587,9 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       failures = uploads.failures
       if (uploads.uploaded) {
         const editor = host()?.editor
-        if (editor) {
+        if (editor)
           editor.commands.command(({ tr }) => uploads.inDocument(tr.setMeta('addToHistory', false)))
-          onEditorChange(editor.getHTML())
-        } else mail.html_body = uploads.inHtml(mail.html_body)
+        else mail.html_body = uploads.inHtml(mail.html_body)
         mail.quoted_content = uploads.inHtml(mail.quoted_content)
       }
     }

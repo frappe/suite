@@ -260,9 +260,18 @@ async function openVersions() {
 }
 const lastEditor = () => seen.editors.at(-1)!
 
-async function show(shown: DocumentVersion) {
-  seen.panel!.emit('update:previewedVersion', shown)
-  await settle()
+async function pick(version: DocumentVersion) {
+  seen.panel!.emit('update:previewedVersion', version)
+  await nextTick()
+}
+
+async function show(version: DocumentVersion) {
+  await pick(version)
+  await vi.waitFor(() =>
+    expect(seen.bar?.props.preview).toMatchObject({
+      version: { seq: version.seq, label: version.label },
+    }),
+  )
 }
 
 describe('SheetsSurface version preview', () => {
@@ -271,12 +280,14 @@ describe('SheetsSurface version preview', () => {
 
     await show(version)
 
+    await vi.waitFor(() =>
+      expect(lastEditor().showChanges).toEqual([[{ sheet: 'Sheet1', cell: 'A1' }]]),
+    )
     expect(fetchVersion).toHaveBeenCalledWith('/versions/3/content')
     const shown = lastEditor()
     expect(shown.props.version).toBeInstanceOf(Uint8Array)
     expect(shown.props.collabSession).toBeNull()
     expect(shown.props.writable).toBe(false)
-    expect(shown.showChanges).toEqual([[{ sheet: 'Sheet1', cell: 'A1' }]])
     expect(seen.panel!.props.previewedVersion).toEqual(version)
   })
 
@@ -362,7 +373,7 @@ describe('SheetsSurface version preview', () => {
     let send = (_: Response) => {}
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
-    await show(newer)
+    await pick(newer)
     expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 4 })
     send(new Response(stored))
     await vi.waitFor(() =>
@@ -376,7 +387,7 @@ describe('SheetsSurface version preview', () => {
     let send = (_: Response) => {}
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
-    await show(newer)
+    await pick(newer)
     await show(version)
     send(new Response(stored))
     await settle()
@@ -390,12 +401,12 @@ describe('SheetsSurface version preview', () => {
     let send = (_: Response) => {}
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
-    await show(newer)
-    await show({ ...newer, label: 'Renamed' })
+    await pick(newer)
+    await pick({ ...newer, label: 'Renamed' })
     send(new Response(stored))
-    await settle()
-
-    expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 4, label: 'Renamed' } })
+    await vi.waitFor(() =>
+      expect(seen.bar?.props.preview).toMatchObject({ version: { seq: 4, label: 'Renamed' } }),
+    )
     expect(fetchVersion).toHaveBeenCalledOnce()
   })
 
@@ -404,7 +415,8 @@ describe('SheetsSurface version preview', () => {
     await show(version)
     fetchVersion.mockRejectedValueOnce(new Error('offline'))
 
-    await show(newer)
+    await pick(newer)
+    await vi.waitFor(() => expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 3 }))
 
     expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 3 } })
     expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 3 })
@@ -415,27 +427,29 @@ describe('SheetsSurface version preview', () => {
     const live = lastEditor()
 
     seen.panel!.emit('downloadVersion', version)
-    await settle()
+    await vi.waitFor(() => expect(lastEditor().exports).toBe(1))
 
     const shown = lastEditor()
     expect(shown.props.version).toBeInstanceOf(Uint8Array)
-    expect(shown.exports).toBe(1)
     expect(live.exports).toBe(0)
   })
 
   it('downloads a version picked a moment before, once its one read has landed', async () => {
     await openVersions()
+    const live = lastEditor()
     let send = (_: Response) => {}
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
-    await show(version)
+    await pick(version)
     seen.panel!.emit('downloadVersion', version)
     send(new Response(stored))
-    await settle()
+    await vi.waitFor(() => expect(lastEditor().exports).toBe(1))
 
-    expect(lastEditor().props.version).not.toBeNull()
-    expect(lastEditor().exports).toBe(1)
-    expect(fetchVersion).toHaveBeenCalledOnce()
+    const bytes = lastEditor().props.version
+    const decoder = new TextDecoder()
+    expect(ArrayBuffer.isView(bytes) && decoder.decode(bytes)).toBe(decoder.decode(stored))
+    expect(live.exports).toBe(0)
+    expect(fetchVersion).toHaveBeenCalledExactlyOnceWith('/versions/3/content')
   })
 
   it('exports nothing when another version is picked while the download loads its sheet', async () => {

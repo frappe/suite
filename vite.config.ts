@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import vue from '@vitejs/plugin-vue'
 import frappeui from 'frappe-ui/vite'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const frappeUIPath = path.resolve(__dirname, 'frappe-ui/src/index.ts')
@@ -47,20 +47,6 @@ const serveNoiseSuppressionAssets = () => {
   }
 }
 
-const dropFrappeUICodeLanguagesEsbuildPlugin = (): Plugin => ({
-  name: 'drop-frappeui-code-languages-esbuild-plugin',
-  apply: 'serve',
-  enforce: 'post',
-  config(config) {
-    const esbuildOptions = config.optimizeDeps?.esbuildOptions
-    if (esbuildOptions?.plugins) {
-      esbuildOptions.plugins = esbuildOptions.plugins.filter(
-        (plugin: { name: string }) => plugin.name !== 'frappeui-code-languages',
-      )
-    }
-  },
-})
-
 const benchRoot = path.resolve(__dirname, '../..')
 const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json')
 const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
@@ -92,7 +78,6 @@ export default defineConfig(({ mode }) => ({
         sourcemap: true,
       },
     }),
-    dropFrappeUICodeLanguagesEsbuildPlugin(),
     vue(),
     {
       name: 'suite-build-stamp',

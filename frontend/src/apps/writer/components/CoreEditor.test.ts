@@ -14,6 +14,13 @@ vi.mock('frappe-ui', async () => {
   return {
     Button: passthrough,
     Dropdown: passthrough,
+    Popover: define({
+      setup:
+        (_, { slots }) =>
+        () =>
+          slots.trigger?.(),
+    }),
+    Tooltip: passthrough,
     toast: { info: () => {}, success: () => {}, warning: () => {}, error: () => {} },
   }
 })
