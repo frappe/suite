@@ -22,8 +22,13 @@
 import { computed, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { drivePaletteSearch, DriveUploadTracker } from '@/apps/drive'
-import { findArea, useAppRegistry, useAreaWork } from '@/composition/appRegistry'
+import { DriveUploadTracker } from '@/apps/drive'
+import {
+  findArea,
+  paletteSearchSources,
+  useAppRegistry,
+  useAreaWork,
+} from '@/composition/appRegistry'
 import { settingsGroups } from '@/composition/settings'
 import { PALETTE_SEARCH_KEY, type AreaDefinition } from '@/platform/contracts'
 import { defineAsyncWrapper, openLoadError } from '@/platform/load-failure'
@@ -49,7 +54,7 @@ const registry = useAppRegistry()
 const activeArea = computed(() => findArea(pendingArea.value ?? String(route.meta.area ?? '')))
 const preloadArea = (area: AreaDefinition) => preloadPage(area.to)
 provide(SETTINGS_GROUPS_KEY, settingsGroups)
-provide(PALETTE_SEARCH_KEY, drivePaletteSearch)
+provide(PALETTE_SEARCH_KEY, paletteSearchSources)
 const areaWork = useAreaWork()
 provide(AREA_PROGRESS_KEY, areaWork.progress)
 </script>

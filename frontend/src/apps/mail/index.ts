@@ -71,6 +71,7 @@ export function useInboxSummary(enabled: () => boolean = () => true) {
 }
 
 export type { MailRecipient } from '@/apps/mail/types'
+export { useDefaultMailAccount } from '@/apps/mail/defaultAccount'
 export { composeLink } from '@/apps/mail/utils/composeLink'
 
 interface MailCompose {
