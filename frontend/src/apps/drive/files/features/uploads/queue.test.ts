@@ -51,7 +51,7 @@ const drive = vi.hoisted(() => {
       ((method: string, path: string, body: string) => 'network' | number | Response | null) | null
     >(null),
     bucketDrop: fromPartial<(() => number | null) | null>(null),
-    lose: fromPartial<((method: string, path: string) => boolean) | null>(null),
+    lose: fromPartial<((method: string, path: string, body: string) => boolean) | null>(null),
     nextId: 0,
   }
   const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status })
@@ -101,14 +101,15 @@ const drive = vi.hoisted(() => {
     const path = parsed.pathname.replace('/api/suite/drive/', '')
     const method = init.method ?? 'GET'
     await state.before?.(method, path)
-    const dropped = state.drop?.(method, path, typeof init.body === 'string' ? init.body : '')
+    const body = typeof init.body === 'string' ? init.body : ''
+    const dropped = state.drop?.(method, path, body)
     if (dropped instanceof Response) return dropped
     if (dropped === 'network') throw new TypeError('Failed to fetch')
     if (typeof dropped === 'number') return new Response('Busy', { status: dropped })
     if (init.body instanceof Blob && init.body.size > state.bodyLimit)
       return new Response('<html>413 Request Entity Too Large</html>', { status: 413 })
     const response = await answer(parsed, path, method, init)
-    if (state.lose?.(method, path)) throw new TypeError('Failed to fetch')
+    if (state.lose?.(method, path, body)) throw new TypeError('Failed to fetch')
     return response
   }
 
@@ -870,6 +871,7 @@ describe('Rate-limited folder imports', () => {
     files: [
       { folder: '', file: file('cover.jpg', 3) },
       { folder: '2024/june', file: file('beach.jpg', 4) },
+      { folder: '2024/june', file: file('sunset.jpg', 5) },
       { folder: 'misc', file: file('notes.txt', 2) },
     ],
   }
@@ -877,14 +879,46 @@ describe('Rate-limited folder imports', () => {
     [...drive.state.nodes.values()].filter((node) => node.title === title)
   const folderTitle = (path: string, body: string) =>
     path === 'nodes' ? String(JSON.parse(body || '{}').title) : null
+  const entryNamed = (queue: UploadQueue, title: string) =>
+    queue.entries.value.find((entry) => entry.title === title)!
+  const states = (queue: UploadQueue) => queue.entries.value.map((entry) => entry.state)
   const expectFullTree = () => {
-    const [top] = folderNamed('photos')
     expect(folderNamed('photos')).toHaveLength(1)
-    expect(drive.titlesIn(top!.name)).toEqual(['2024', 'cover.jpg', 'misc'])
-    const [year] = folderNamed('2024')
-    expect(drive.titlesIn(year!.name)).toEqual(['june'])
-    expect(drive.titlesIn(folderNamed('june')[0]!.name)).toEqual(['beach.jpg'])
+    expect(folderNamed('2024')).toHaveLength(1)
+    expect(folderNamed('june')).toHaveLength(1)
+    expect(folderNamed('misc')).toHaveLength(1)
+    expect(drive.titlesIn(folderNamed('photos')[0]!.name)).toEqual(['2024', 'cover.jpg', 'misc'])
+    expect(drive.titlesIn(folderNamed('2024')[0]!.name)).toEqual(['june'])
+    expect(drive.titlesIn(folderNamed('june')[0]!.name)).toEqual(['beach.jpg', 'sunset.jpg'])
     expect(drive.titlesIn(folderNamed('misc')[0]!.name)).toEqual(['notes.txt'])
+  }
+
+  async function importWhileLimited(limitedTitle: string, options: { parallel?: number } = {}) {
+    const server = {
+      clock: 0,
+      jump: RETRY_FOR_MS,
+      wait: 0,
+      limited: true,
+      attempts: new Array<string>(),
+    }
+    drive.state.drop = (method, path, body) => {
+      const title = folderTitle(path, body)
+      if (method !== 'POST' || !title) return null
+      server.attempts.push(title)
+      if (title !== limitedTitle || !server.limited) return null
+      server.clock += server.jump
+      return 429
+    }
+    const queue = createUploadQueue({
+      records: memoryRecords(),
+      now: () => server.clock,
+      backoff: () => server.wait,
+      ...options,
+    })
+    queue.setPrompts(prompts())
+    await queue.uploadFolders([tree], target)
+    await settled(queue)
+    return { queue, server }
   }
 
   it('waits out a 429 on folder creation, with and without Retry-After, before uploading into it', async () => {
@@ -905,56 +939,128 @@ describe('Rate-limited folder imports', () => {
         ? new Response('Slow down', { status: 429, headers: { 'Retry-After': '0' } })
         : 429
     }
-    const backoff = vi.fn(() => 0)
-    const queue = createUploadQueue({ records: memoryRecords(), backoff })
+    const queue = createUploadQueue({ records: memoryRecords(), backoff: () => 0 })
     queue.setPrompts(prompts())
 
     await queue.uploadFolders([tree], target)
     await settled(queue)
 
-    expect(backoff).toHaveBeenCalledTimes(1)
-    expect(order.indexOf('upload')).toBeGreaterThan(order.lastIndexOf('folder:misc'))
+    expect(order.filter((step) => step === 'folder:photos')).toHaveLength(2)
     expect(order.filter((step) => step === 'folder:june')).toHaveLength(2)
-    expect(queue.entries.value.map((entry) => entry.state)).toEqual(['done', 'done', 'done'])
+    expect(order.indexOf('upload')).toBeGreaterThan(order.lastIndexOf('folder:misc'))
+    expect(states(queue)).toEqual(['done', 'done', 'done', 'done'])
     expectFullTree()
   })
 
-  it('keeps files Retry-able when folder creation stays rate limited, and Retry all resumes without duplicate folders', async () => {
-    let clock = 0
-    const created: string[] = []
-    let limited = true
-    drive.state.drop = (method, path, body) => {
-      const title = folderTitle(path, body)
-      if (method !== 'POST' || !title) return null
-      if (title === 'june' && limited) {
-        clock += 30_000
-        return 429
-      }
-      created.push(title)
-      return null
+  it('keeps files Retry-able while folder creation stays rate limited, and Retry all creates each missing folder once', async () => {
+    const { queue, server } = await importWhileLimited('2024')
+
+    expect(entryNamed(queue, 'cover.jpg').state).toBe('done')
+    for (const title of ['beach.jpg', 'sunset.jpg', 'notes.txt'])
+      expect(entryNamed(queue, title)).toMatchObject({ state: 'failed', retryable: true })
+    expect(folderNamed('2024')).toEqual([])
+
+    server.limited = false
+    server.attempts = []
+    let held = 0
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    drive.state.before = (method, path) => {
+      if (method !== 'POST' || path !== 'nodes') return
+      held += 1
+      return gate
     }
-    const queue = createUploadQueue({
-      records: memoryRecords(),
-      now: () => clock,
-      backoff: () => 0,
-    })
+    queue.retryAll()
+    await until(() => held > 0, 'the retried folders to be requested')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    release()
+    await settled(queue)
+
+    expect(server.attempts.sort()).toEqual(['2024', 'june', 'misc'])
+    expect(states(queue)).toEqual(['done', 'done', 'done', 'done'])
+    expectFullTree()
+  })
+
+  it('stops creating a folder, and frees its upload slot, once every upload waiting for it is cancelled', async () => {
+    const { queue, server } = await importWhileLimited('june', { parallel: 1 })
+    server.jump = 0
+    server.wait = 100
+    server.attempts = []
+
+    queue.retryAll()
+    await until(() => server.attempts.includes('june'), 'the retried folder to be rate limited')
+    queue.cancelAll()
+    server.limited = false
+    await queue.uploadFiles([{ file: file('late.txt', 3) }], target)
+    await until(() => entryNamed(queue, 'late.txt').state === 'done', 'the next upload to finish')
+
+    expect(server.attempts).toEqual(['june'])
+    expect(folderNamed('june')).toEqual([])
+    expect(states(queue)).toEqual(['done', 'cancelled', 'cancelled', 'cancelled', 'done'])
+  })
+
+  it('keeps creating a folder for the uploads still waiting when one of them is cancelled', async () => {
+    const { queue, server } = await importWhileLimited('june')
+    server.jump = 0
+    server.wait = 50
+    server.attempts = []
+
+    queue.retryAll()
+    await until(() => server.attempts.includes('june'), 'the retried folder to be rate limited')
+    queue.cancel(entryNamed(queue, 'beach.jpg').id)
+    server.limited = false
+    await settled(queue)
+
+    expect(states(queue)).toEqual(['done', 'cancelled', 'done', 'done'])
+    expect(folderNamed('june')).toHaveLength(1)
+    expect(drive.titlesIn(folderNamed('june')[0]!.name)).toEqual(['sunset.jpg'])
+  })
+
+  it('uses the top folder whose creation reply was lost, without asking about a collision', async () => {
+    let lost = false
+    drive.state.lose = (method, path, body) => {
+      if (lost || method !== 'POST' || folderTitle(path, body) !== 'photos') return false
+      return (lost = true)
+    }
+    const asked = prompts()
+    const queue = createUploadQueue({ records: memoryRecords(), backoff: () => 0 })
+    queue.setPrompts(asked)
+
+    await queue.uploadFolders([tree], target)
+    await settled(queue)
+
+    expect(lost).toBe(true)
+    expect(asked.asked).toEqual([])
+    expect(states(queue)).toEqual(['done', 'done', 'done', 'done'])
+    expect(drive.titlesIn('folder')).toEqual(['photos'])
+    expectFullTree()
+  })
+
+  it('keeps files Retry-able when finding a folder whose creation reply was lost fails for a while', async () => {
+    let lost = false
+    let listing = false
+    drive.state.lose = (method, path, body) => {
+      if (lost || method !== 'POST' || folderTitle(path, body) !== '2024') return false
+      return (lost = true)
+    }
+    drive.state.drop = (method, path) =>
+      method === 'GET' && path.endsWith('/children') && !listing
+        ? new Response('Unavailable', { status: 503, headers: { 'Retry-After': '0' } })
+        : null
+    const queue = createUploadQueue({ records: memoryRecords(), backoff: () => 0 })
     queue.setPrompts(prompts())
 
     await queue.uploadFolders([tree], target)
     await settled(queue)
 
-    const byTitle = () =>
-      Object.fromEntries(queue.entries.value.map((entry) => [entry.title, entry]))
-    expect(byTitle()['cover.jpg']!.state).toBe('done')
-    expect(byTitle()['beach.jpg']).toMatchObject({ state: 'failed', retryable: true })
-    expect(byTitle()['notes.txt']).toMatchObject({ state: 'failed', retryable: true })
+    expect(lost).toBe(true)
+    expect(entryNamed(queue, 'beach.jpg')).toMatchObject({ state: 'failed', retryable: true })
 
-    limited = false
+    listing = true
     queue.retryAll()
     await settled(queue)
 
-    expect(queue.entries.value.map((entry) => entry.state)).toEqual(['done', 'done', 'done'])
-    expect(created.sort()).toEqual(['2024', 'june', 'misc', 'photos'])
+    expect(states(queue)).toEqual(['done', 'done', 'done', 'done'])
     expectFullTree()
   })
 
@@ -971,13 +1077,9 @@ describe('Rate-limited folder imports', () => {
     await queue.uploadFolders([tree], target)
     await settled(queue)
 
-    expect(queue.entries.value.map((entry) => [entry.title, entry.state, entry.retryable])).toEqual(
-      [
-        ['cover.jpg', 'done', true],
-        ['beach.jpg', 'failed', false],
-        ['notes.txt', 'done', true],
-      ],
-    )
+    expect(states(queue)).toEqual(['done', 'failed', 'failed', 'done'])
+    expect(entryNamed(queue, 'beach.jpg').retryable).toBe(false)
+    expect(entryNamed(queue, 'sunset.jpg').retryable).toBe(false)
   })
 })
 
