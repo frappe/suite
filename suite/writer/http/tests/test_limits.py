@@ -20,7 +20,7 @@ class TestWriterLimits(LimitCase):
                 "update_settings": (lambda: WriterDocument.update_settings(unsaved, "{}"), 120),
                 "agent_guide": (routes.agent_guide, 300),
                 "unknown": (routes.unknown, 300),
-                "embed.add": (lambda: embed.add("missing"), 120),
+                "embed.add": (lambda: embed.add("missing"), 300),
                 "get_extension": (lambda: docs.get_extension("missing"), 300),
                 "create_blog": (lambda: docs.create_blog("missing", "<p></p>"), 30),
             }

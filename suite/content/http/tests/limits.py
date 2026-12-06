@@ -33,10 +33,10 @@ def ask(module: ModuleType, route: Route) -> int:
         frappe.local.request = None
 
 
-def asked(call: Callable[[], object]) -> Callable[[], None]:
+def swallowing_refusals(call: Callable[[], object]) -> Callable[[], None]:
     """`call` as a tab makes it: the handler may answer or refuse, and only a limit's refusal escapes."""
 
-    def ask() -> None:
+    def call_ignoring_refusal() -> None:
         try:
             call()
         except frappe.RateLimitExceededError:
@@ -44,7 +44,7 @@ def asked(call: Callable[[], object]) -> Callable[[], None]:
         except Exception:
             frappe.local.message_log = []
 
-    return ask
+    return call_ignoring_refusal
 
 
 @contextmanager
@@ -104,4 +104,4 @@ class LimitCase(IntegrationTestCase):
         """Each named call answers a user its limit's times in a minute, then turns them away, and not another user."""
         for name, (call, limit) in calls.items():
             with self.subTest(name):
-                self.assert_call_limited(asked(call), limit)
+                self.assert_call_limited(swallowing_refusals(call), limit)

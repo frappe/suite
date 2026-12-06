@@ -11,7 +11,7 @@ class TestSlidesLimits(LimitCase):
                 "agent_guide": (routes.agent_guide, 300),
                 "unknown": (routes.unknown, 300),
                 "recovery_names": (lambda: recovery.recovery_names([], []), 60),
-                "media.add": (lambda: media.add("missing"), 120),
+                "media.add": (lambda: media.add("missing"), 300),
                 "composite_manifest": (lambda: composite.composite_manifest("missing"), 300),
                 "composite_group": (lambda: composite.composite_group("missing", ["missing"]), 300),
                 "get_presentations": (presentation.get_presentations, 300),

@@ -20,13 +20,12 @@ from suite.content.conversions import ConversionStatus, conversion_status
 from suite.writer import content as writer_content
 from suite.writer.api.docs import OldBody, VersionConversion, convert_version, old_body
 from suite.writer.content import markdown as markdown_body
+from suite.writer.doctype.writer_document.writer_document import settings_limit
 
 WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 READS_A_MINUTE = 300
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
-SETTINGS_A_MINUTE = 120
-settings_limit = rate_limit(limit=SETTINGS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 class WriterRow(TypedDict):
