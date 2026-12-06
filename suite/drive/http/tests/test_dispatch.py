@@ -175,6 +175,25 @@ def storage_v2_on():
         yield
 
 
+@contextmanager
+def site_config(**values):
+    """Add keys to the site config the requests inside this block read.
+
+    Every request rebuilds `frappe.conf` from the site's config files, so a
+    test cannot reach it by writing `frappe.conf`. Wrap the reader instead,
+    for the length of the block, and leave the files alone.
+    """
+    read = frappe.config.get_site_config
+
+    def configured(*args, **kwargs):
+        config = read(*args, **kwargs)
+        config.update(values)
+        return config
+
+    with patch("frappe.config.get_site_config", configured):
+        yield
+
+
 def drop_node_rows(nodes) -> None:
     """Delete a set of nodes and everything that hangs off them.
 
@@ -1334,20 +1353,19 @@ class TestByteEgress(DriveHTTPCase):
     def test_a_pdf_shown_in_place_may_be_framed_by_the_sites_that_frame_drive(self):
         pdf = self.make_file(self.root.name, "brief.pdf", b"%PDF-1.4\n%%EOF\n")
         frappe.db.commit()
+        portal = "https://portal.example.test"
 
-        shown = self.served(pdf, {})
-        saved = self.served(pdf, {"download": "1"})
-        other = self.served(self.file, {})
+        with site_config(embed_frame_ancestors=[portal]):
+            shown = self.served(pdf, {})
+            saved = self.served(pdf, {"download": "1"})
+            other = self.served(self.file, {})
+        unconfigured = self.served(pdf, {})
 
         self.assertEqual(shown.status_code, 200, shown.get_data(as_text=True))
         self.assertEqual(shown.mimetype, "application/pdf")
-        self.assertEqual(
-            shown.headers["Content-Security-Policy"],
-            "frame-ancestors https://gameplan.frappe.cloud https://frappecloud.com"
-            " https://frappe.io https://cloud.frappe.io 'self'",
-        )
+        self.assertEqual(shown.headers["Content-Security-Policy"], f"frame-ancestors {portal} 'self'")
         self.assertNotIn("X-Frame-Options", shown.headers)
-        for response in (saved, other):
+        for response in (saved, other, unconfigured):
             self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
             self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
             self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")

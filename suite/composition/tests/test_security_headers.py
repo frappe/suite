@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -12,8 +13,16 @@ from werkzeug.wrappers import Request, Response
 from suite.composition import http
 from suite.composition.security_headers import apply_security_headers
 
-EMBEDDING_SITES = (
-    "https://gameplan.frappe.cloud https://frappecloud.com https://frappe.io https://cloud.frappe.io 'self'"
+PORTAL = "https://portal.example.test"
+DOCS = "https://docs.example.test"
+EMBEDDING_SITES = f"{PORTAL} {DOCS} 'self'"
+EMBEDDABLE_PATHS = (
+    "/drive",
+    "/drive/f/n1",
+    "/d/n1",
+    "/drive/l/token",
+    "/api/suite/drive/nodes/n1",
+    "/api/method/suite.api.ping",
 )
 
 DRIVE_BLOB = "drive0blob"
@@ -52,8 +61,10 @@ class DriveFiles:
 
     def __init__(self, *blobs: str):
         self.blobs = blobs
+        self.lookups: list[str] = []
 
     def exists(self, doctype: str, filters: dict) -> bool:
+        self.lookups.append(filters.get("blob"))
         return doctype == "Drive Node" and filters.get("blob") in self.blobs
 
 
@@ -70,6 +81,17 @@ class TestSecurityHeaders(UnitTestCase):
     def setUp(self):
         self.pending = Headers()
         self.enterContext(bind_local("response_headers", self.pending))
+        self.enterContext(patch.dict(frappe.conf))
+        frappe.conf.pop("embed_frame_ancestors", None)
+
+    def embed(self, configured: object = (PORTAL, DOCS)) -> None:
+        frappe.conf["embed_frame_ancestors"] = (
+            list(configured) if isinstance(configured, tuple) else configured
+        )
+
+    def assertSiteOnly(self, headers: Headers) -> None:
+        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
+        self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
 
     def answer(self, path: str, response: Response | None = None, **environ) -> Response:
         request = Request(EnvironBuilder(path=path, **environ).get_environ())
@@ -100,15 +122,24 @@ class TestSecurityHeaders(UnitTestCase):
                 self.assertEqual(reported["object-src"], "'none'")
                 self.assertEqual(reported["base-uri"], "'self'")
 
-    def test_drive_pages_documents_and_drive_answers_may_be_framed_by_the_frappe_sites(self):
-        for path in (
-            "/drive",
-            "/drive/f/n1",
-            "/d/n1",
-            "/drive/l/token",
-            "/api/suite/drive/nodes/n1",
-            "/api/method/suite.api.ping",
-        ):
+    def test_by_default_drive_may_be_framed_by_the_site_alone_without_a_database_read(self):
+        for path in EMBEDDABLE_PATHS:
+            with self.subTest(path=path):
+                headers = self.answer(path).headers
+
+                self.assertSiteOnly(headers)
+                reported = directives(headers["Content-Security-Policy-Report-Only"])
+                self.assertEqual(reported["frame-ancestors"], "'self'")
+        drive = DriveFiles(DRIVE_BLOB)
+
+        headers = self.file(DRIVE_BLOB, "application/pdf", {"Content-Disposition": "inline"}, drive).headers
+
+        self.assertSiteOnly(headers)
+        self.assertEqual(drive.lookups, [])
+
+    def test_drive_pages_documents_and_drive_answers_may_be_framed_by_the_configured_sites(self):
+        self.embed()
+        for path in EMBEDDABLE_PATHS:
             with self.subTest(path=path):
                 headers = self.answer(path).headers
 
@@ -118,6 +149,44 @@ class TestSecurityHeaders(UnitTestCase):
                 self.assertEqual(reported["frame-ancestors"], EMBEDDING_SITES)
                 self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
+    def test_a_config_that_is_not_a_list_of_origins_leaves_drive_to_the_site_alone(self):
+        for configured in (
+            ("; script-src *",),
+            ("*",),
+            ("javascript:alert(1)",),
+            ("data:",),
+            ("'self' https://evil.example.test",),
+            ("https://ok.example.test\r\nX-Evil: 1",),
+            ("https://ok.example.test, https://evil.example.test",),
+            ("https://portal.example.test/drive",),
+            ("https://*.example.test",),
+            ("",),
+            (None, 42),
+            PORTAL,
+            {"origin": PORTAL},
+            None,
+        ):
+            with self.subTest(configured=configured):
+                self.pending.clear()
+                self.embed(configured)
+
+                headers = self.answer("/drive").headers
+
+                self.assertSiteOnly(headers)
+                reported = directives(headers["Content-Security-Policy-Report-Only"])
+                self.assertEqual(reported["frame-ancestors"], "'self'")
+
+    def test_only_the_valid_origins_in_a_mixed_config_may_frame_drive(self):
+        self.embed((f"  {PORTAL} ", "*", "; script-src *", DOCS, "http://localhost:8080"))
+
+        headers = self.answer("/drive").headers
+
+        self.assertEqual(
+            headers["Content-Security-Policy"],
+            f"frame-ancestors {PORTAL} {DOCS} http://localhost:8080 'self'",
+        )
+        self.assertNotIn("X-Frame-Options", headers)
+
     def file(
         self, blob: str, mimetype: str, headers: dict[str, str], db: object = DriveFiles(DRIVE_BLOB)
     ) -> Response:
@@ -125,7 +194,8 @@ class TestSecurityHeaders(UnitTestCase):
         with bind_local("db", db):
             return self.answer(f"/private/files/{blob}/brief.pdf", body, query_string="e=1&s=signature")
 
-    def test_a_drive_pdf_shown_in_place_may_be_framed_by_the_frappe_sites(self):
+    def test_a_drive_pdf_shown_in_place_may_be_framed_by_the_configured_sites(self):
+        self.embed()
         cases = (
             ("served by Frappe", "application/pdf", {"Content-Disposition": 'inline; filename="brief.pdf"'}),
             ("served by nginx", "application/pdf", {"X-Accel-Redirect": "/protected/brief.pdf"}),
@@ -142,16 +212,17 @@ class TestSecurityHeaders(UnitTestCase):
                 self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
     def test_a_drive_pdf_whose_lookup_fails_still_gets_the_site_headers(self):
+        self.embed()
         inline = {"Content-Disposition": "inline"}
 
         headers = self.file(DRIVE_BLOB, "application/pdf", inline, UnreachableDatabase()).headers
 
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["Referrer-Policy"], "strict-origin-when-cross-origin")
-        self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
-        self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
+        self.assertSiteOnly(headers)
 
     def test_every_other_private_file_may_be_framed_by_the_site_alone(self):
+        self.embed()
         pdf = "application/pdf"
         inline = {"Content-Disposition": "inline"}
         attachment = {"Content-Disposition": "attachment"}
@@ -169,16 +240,15 @@ class TestSecurityHeaders(UnitTestCase):
 
                 headers = self.file(blob, mimetype, own).headers
 
-                self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
-                self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
+                self.assertSiteOnly(headers)
 
     def test_a_path_that_only_shares_a_prefix_with_drive_is_not_embeddable(self):
-        for path in ("/drivers", "/docs", "/api/suite/drive-legacy"):
+        self.embed()
+        for path in ("/drivers", "/docs", "/api/suite/drive-legacy", "/mail/inbox"):
             with self.subTest(path=path):
                 headers = self.answer(path).headers
 
-                self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
-                self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
+                self.assertSiteOnly(headers)
 
     def test_a_sandboxed_download_keeps_its_own_policy_and_gets_no_report_only_policy(self):
         for policy in ("sandbox", "default-src 'none'; sandbox"):
@@ -251,11 +321,12 @@ class TestSecurityHeaders(UnitTestCase):
 
 
 class TestSecurityHeadersOnTheWire(IntegrationTestCase):
-    def test_an_api_answer_leaves_frappe_with_the_site_headers(self):
+    def test_an_api_answer_leaves_frappe_with_the_site_headers_and_the_default_frame_policy(self):
         response = make_request(target=get_test_client().get, args=("/api/method/ping",), kwargs={})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
-        self.assertEqual(response.headers["Content-Security-Policy"], f"frame-ancestors {EMBEDDING_SITES}")
+        self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
+        self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
         self.assertIn("Content-Security-Policy-Report-Only", response.headers)
