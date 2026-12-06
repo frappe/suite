@@ -3,14 +3,26 @@
 Objects are keyed by address like the real services; ``call`` dispatches ``module.method`` names
 exactly as the clients send them, so the code under test runs unchanged. The two share one state
 but answer only their own methods, so a call sent to the wrong one fails.
+
+``tenant_apis.json`` records those methods as the two services define them, and the fake refuses
+a call that the service itself would refuse (``suite.mail.tests.tenant_apis``).
 """
 
+import json
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
 
-SERVICE_APIS = {"suite_cloud": ("tenant", "email"), "mailroom": ("tenant", "mail")}
+RECORD = Path(__file__).with_name("tenant_apis.json")
+TENANT_APIS: dict[str, dict[str, dict]] = json.loads(RECORD.read_text())
+
+
+def get_handler_name(service: str, method: str) -> str:
+    api, _, name = method.partition(".")
+    prefix = f"{service}_tenant__" if api == "tenant" else ""
+    return prefix + name.replace(".", "__")
 
 
 class FakeService:
@@ -41,14 +53,21 @@ class FakeSuiteCloud:
 
     def call(self, service: str, method: str, **params):
         """``tenant.<call>`` of either service, ``email.<call>`` of Suite Cloud or
-        ``mail.<resource>.<call>`` of Mailroom, as the real clients address them."""
+        ``mail.<resource>.<call>`` of Mailroom, as the real clients address them.
+
+        Only what the service's own method takes passes. The clients leave out a parameter that
+        is ``None``, so it does not count as sent.
+        """
 
         self.calls.append((method, params))
-        api, _, name = method.partition(".")
-        assert api in SERVICE_APIS[service], f"{service} has no {method}"
-        prefix = f"{service}_tenant__" if api == "tenant" else ""
-        handler = getattr(self, prefix + name.replace(".", "__"))
-        return handler(**params)
+        definition = TENANT_APIS[service].get(method)
+        assert definition, f"{service} has no {method}"
+        sent = {name for name, value in params.items() if value is not None}
+        unknown = sent - set(definition["parameters"])
+        missing = set(definition["required"]) - sent
+        assert not unknown, f"{method} of {service} takes no {sorted(unknown)}"
+        assert not missing, f"{method} of {service} needs {sorted(missing)}"
+        return getattr(self, get_handler_name(service, method))(**params)
 
     def send_email(self, email_type: str, recipient: str, params: dict, request_key: str) -> dict:
         self.emails.append(
@@ -506,10 +525,6 @@ class FakeSuiteCloud:
         self._require(self.accounts, email)
         return {"app_password": f"apppassword-{email}"}
 
-    def accounts__set_aliases(self, email, aliases=None) -> dict:
-        self._require(self.accounts, email)["aliases"] = self._alias_rows(aliases)
-        return self._account(email)
-
     def accounts__set_groups(self, email, groups=None) -> dict:
         account = self._require(self.accounts, email)
         for group in self.groups.values():
@@ -577,10 +592,6 @@ class FakeSuiteCloud:
         self._require(self.groups, email).update({k: v for k, v in changes.items() if v is not None})
         return self._group(email)
 
-    def groups__set_aliases(self, email, aliases=None) -> dict:
-        self._require(self.groups, email)["aliases"] = self._alias_rows(aliases)
-        return self._group(email)
-
     def groups__set_members(self, email, members=None) -> dict:
         group = self._require(self.groups, email)
         group["members"] = list(members or [])
@@ -639,10 +650,6 @@ class FakeSuiteCloud:
     def mailing_lists__update_mailing_list(self, email, description=None) -> dict:
         if description is not None:
             self._require(self.lists, email)["description"] = description
-        return self._list(email)
-
-    def mailing_lists__set_aliases(self, email, aliases=None) -> dict:
-        self._require(self.lists, email)["aliases"] = self._alias_rows(aliases)
         return self._list(email)
 
     def mailing_lists__list_recipients(self, email, search=None, start=0, limit=200) -> dict:

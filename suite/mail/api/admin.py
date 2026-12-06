@@ -1175,13 +1175,11 @@ def update_member(
         get_client().call("mail.accounts.update_account", email=email, **changes)
 
 
-_RECEIVING_CALLS = {"accounts": "update_account", "groups": "update_group"}
+_RECEIVING_CALLS = {"accounts": "mail.accounts.update_account", "groups": "mail.groups.update_group"}
 
 
 def _set_receiving_enabled(kind: str, email_id: str, enabled: bool) -> None:
-    updated = get_client().call(
-        f"mail.{kind}.{_RECEIVING_CALLS[kind]}", email=email_id, disable_receiving=not enabled
-    )
+    updated = get_client().call(_RECEIVING_CALLS[kind], email=email_id, disable_receiving=not enabled)
     if bool(updated.get("disable_receiving")) == enabled:
         frappe.throw(_("Mailroom cannot change whether an address receives mail yet."))
 
