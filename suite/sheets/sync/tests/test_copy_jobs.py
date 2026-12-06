@@ -10,7 +10,6 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from suite.content import checker, convert
-from suite.drive.tests.fixtures import storage_v2
 from suite.sheets import content as sheets_content
 from suite.sheets.sync import copies, copy_jobs, fast_copies, node, places, upgrades
 from suite.sheets.sync.tables import ensure_tables
@@ -112,7 +111,7 @@ class TestCopyJobs(SheetCase):
         self.assertEqual((self.open()["copy"], self.texts()), (4, {"0.1": ["kept"], "0.2": ["also kept"]}))
 
     def test_a_big_sheets_copy_has_a_fast_file_that_is_replaced_by_the_next_one(self):
-        self.enterContext(storage_v2())
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
         self.save(typed(A1="small"))
         copy_jobs.make_copy(self.doc_id)
         self.assertFalse(self.open()["fast"])
@@ -139,7 +138,7 @@ class TestCopyJobs(SheetCase):
         self.assertIsNone(fast_copies.load(self.doc_id, 3))
 
     def test_a_fast_file_that_fails_leaves_the_copy_in_use_and_saving_goes_on(self):
-        self.enterContext(storage_v2())
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
         frappe.db.sql("INSERT INTO `tabSheet` (`name`, `node`) VALUES (%s, %s)", (self.node, self.node))
         frappe.db.commit()
         self.addCleanup(lambda: (frappe.db.delete("Sheet", {"node": self.node}), frappe.db.commit()))
