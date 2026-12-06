@@ -3,6 +3,7 @@
 
 import frappe
 from frappe.model.document import Document
+from frappe.rate_limiter import rate_limit
 
 from suite import content, drive
 from suite.writer.content import APP
@@ -23,6 +24,7 @@ class WriterDocument(drive.DriveContent, Document):
     """
 
     @frappe.whitelist(methods=["POST"])
+    @rate_limit(limit=120, seconds=60, ip_based=False, user_based=True)
     def update_settings(self, data: str):
         self.drive_check(drive.EDIT)
         self.db_set("settings", data)

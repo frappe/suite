@@ -12,6 +12,7 @@ from typing import IO
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.storage.blob import SNIFF_BYTES, sniff_mime
 from PIL import Image, ImageOps
 from werkzeug.datastructures import FileStorage
@@ -34,6 +35,7 @@ SPACE = re.compile(rb"\s*")
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=120, seconds=60, ip_based=False, user_based=True)
 def add(docname: str) -> dict:
     """Store one uploaded file below the deck `docname` and answer its node id.
 

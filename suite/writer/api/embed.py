@@ -20,6 +20,7 @@ def is_media(mime: str | None) -> bool:
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=120, seconds=60, ip_based=False, user_based=True)
 def add(file_id: str):
     """Upload one picture or video into the document the editor has open.
 

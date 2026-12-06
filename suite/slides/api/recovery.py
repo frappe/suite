@@ -9,6 +9,7 @@ shown a draft this device kept for no one.
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from suite import drive
 from suite.content.http.routes import can_access
@@ -18,6 +19,7 @@ NAMES_LIMIT = 200
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=60, seconds=60, ip_based=False, user_based=True)
 def recovery_names(presentations: list[str], nodes: list[str]) -> list[dict]:
     """Each named presentation the person can read, with its node, title and whether they can edit."""
     if len(presentations) + len(nodes) > NAMES_LIMIT:

@@ -25,6 +25,8 @@ WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 READS_A_MINUTE = 300
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+SETTINGS_A_MINUTE = 120
+settings_limit = rate_limit(limit=SETTINGS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 class WriterRow(TypedDict):
@@ -98,6 +100,7 @@ def _may_comment(node: str | None) -> bool:
 
 
 @frappe.whitelist(methods=["POST"])
+@settings_limit
 def document_settings(name: str, data: str) -> None:
     """Save a document's editor settings."""
     frappe.get_doc("Writer Document", name).update_settings(data)
@@ -159,6 +162,7 @@ GUIDE_SITE = "https://suite.example.com"
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
     return Response(
@@ -167,6 +171,7 @@ def agent_guide() -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@read_limit
 def unknown() -> None:
     """Answer an address no route names as not found."""
     raise frappe.DoesNotExistError(_("That Writer address does not exist"))

@@ -12,6 +12,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cstr, flt
 
 from suite import drive
@@ -25,6 +26,12 @@ SYSTEM_TEMPLATE_FIRST_LAYOUT = 2
 
 NODE_FIELD = slides_drive.NODE_FIELD
 LOGGED_FIELDS = ("content",)
+READS_A_MINUTE = 300
+WRITES_A_MINUTE = 120
+CREATES_A_MINUTE = 30
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+create_limit = rate_limit(limit=CREATES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 def body_of(deck: Document) -> str:
@@ -107,6 +114,7 @@ class Presentation(drive.DriveContent, Document):
 
 
 @frappe.whitelist()
+@read_limit
 def get_presentations() -> list[dict]:
     """The caller's own decks, newest change first, with their slide counts.
 
@@ -174,6 +182,7 @@ def get_slide_counts(presentation_names: list[str]) -> dict[str, int]:
 
 
 @frappe.whitelist()
+@write_limit
 def update_slide_attachments(parent: str, slide: dict | str):
     """Adopt a pasted slide's pictures under this deck and give its elements fresh ids.
 
@@ -237,6 +246,7 @@ def deck_answer(deck: Presentation) -> dict:
 
 
 @frappe.whitelist()
+@create_limit
 def create_presentation(
     template: str | None = None, duplicate_from: str | None = None, parent: str | None = None
 ):
@@ -318,6 +328,7 @@ def readable_template_node(theme: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
+@write_limit
 def update_theme(name: str, theme: str):
     drive.check(slides_drive.node_of(name), drive.EDIT)
     readable_template_node(theme)
@@ -341,6 +352,7 @@ def first_layout(layouts: list, theme_node: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+@write_limit
 def apply_theme(name: str, theme: str) -> dict:
     """Turn a new deck's blank slide into the theme's first layout; any other deck is refused."""
     deck_node = slides_drive.node_of(name)
@@ -372,6 +384,7 @@ def apply_theme(name: str, theme: str) -> dict:
 
 
 @frappe.whitelist()
+@write_limit
 def get_updated_json(presentation: str, elements: list[dict]):
     """Adopt pasted elements' pictures under this deck (§8.9).
 
@@ -384,11 +397,13 @@ def get_updated_json(presentation: str, elements: list[dict]):
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def is_composite_presentation(name: str):
     return frappe.db.get_value("Presentation", name, "is_composite") == 1
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def get_public_presentation(name: str):
     if not frappe.has_permission("Presentation", "read", name):
         frappe.throw("You cannot access this presentation", frappe.PermissionError)
@@ -407,6 +422,7 @@ def get_public_presentation(name: str):
 
 
 @frappe.whitelist()
+@read_limit
 def get_templates():
     """The template picker: every template the caller may read, with its layouts.
 
@@ -453,6 +469,7 @@ def attach_row_layouts(templates: list[dict]) -> None:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def get_composite_presentation(name: str):
     """Render one composite deck for this caller.
 
@@ -478,6 +495,7 @@ def get_composite_presentation(name: str):
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def get_editor_access(presentation_id: str) -> str:
     """Answer one deck's access level for this caller: "edit", "view", or "none".
 
