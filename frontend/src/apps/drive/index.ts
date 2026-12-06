@@ -50,6 +50,10 @@ export function rememberDriveLink(token: string, node: string): void {
   driveLinks.seed(token, node)
 }
 
+export function holdsDriveLink(node: string): boolean {
+  return driveLinks.linkFor(node) !== null
+}
+
 export { useDriveGuestName } from '@/apps/drive/files/features/side-panel/comments/guestName'
 
 export { GUEST_NAME_LIMIT, type GuestCommentName } from '@/apps/drive/client/guestName'

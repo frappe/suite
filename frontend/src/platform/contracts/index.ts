@@ -91,6 +91,7 @@ export const DOCUMENT_TYPES_KEY: InjectionKey<readonly DocumentTypeDefinition[]>
 
 export interface GuestFrame {
   requireSignIn(): void
+  reportUnavailableLink(): void
 }
 
 export const GUEST_FRAME_KEY: InjectionKey<GuestFrame> = Symbol('suite:guest-frame')

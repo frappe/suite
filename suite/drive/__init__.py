@@ -408,7 +408,8 @@ def resolve_share_link(token: str) -> dict:
 
     No role is checked and no password is asked for. Resolution says which node
     a link addresses; whether the holder may read it is decided on every
-    following request from the token they present.
+    following request from the token they present. A link whose node is in
+    Trash resolves to nothing until the node is restored (§6.10).
     """
     from suite.drive._core.access import resolve_link
 

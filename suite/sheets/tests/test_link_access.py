@@ -5,7 +5,8 @@
 `/d/<node>` opens a sheet with the access the Drive session has, and that
 includes a Guest who holds a share link, whom the live room does not take.
 So `get_sheet` must read the request's `X-Drive-Links` header the way Drive
-does, and a trashed sheet must open read-only rather than not at all.
+does. A trashed sheet opens read-only for its owner, and not at all through a
+share link until it is restored (Drive spec §6.10).
 """
 
 from __future__ import annotations
@@ -166,6 +167,19 @@ class TestSheetBodyThroughDrive(IntegrationTestCase):
         frappe.set_user(OWNER)
         sheet = api.get_sheet(self.name)
         self.assertFalse(sheet["can_write"])
+
+    def test_a_guest_link_stops_while_the_sheet_is_in_trash_and_works_again_after_restore(self):
+        code = self._link(drive.READ)
+        self._trash()
+        frappe.set_user("Guest")
+        with link_header(code), self.assertRaises(REFUSED):
+            api.get_sheet(self.name)
+
+        frappe.set_user(OWNER)
+        self._drive("PATCH", f"nodes/{self.node}", {"state": "Active"})
+        frappe.set_user("Guest")
+        with link_header(code):
+            self.assertEqual(api.get_sheet(self.name)["name"], self.name)
 
     def test_only_a_caller_with_drive_access_joins_the_sheet_room(self):
         """The socket server asks `frappe.realtime.has_permission` before a

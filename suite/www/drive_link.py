@@ -19,7 +19,8 @@ password link's holder needs the node id in order to be told, by the ordinary
 node route, that it is locked (§4.8), and every request the SPA then makes is
 authorized on its own from the token it presents. Only two refusals exist, and
 they are the two §6.4 keeps apart - a token that names no grant (404), and a
-token whose grants are all past their expiry (410).
+token whose grants are all past their expiry (410). A token whose node is in
+Trash answers the first, so the page never names what was trashed (§6.10).
 """
 
 import frappe
