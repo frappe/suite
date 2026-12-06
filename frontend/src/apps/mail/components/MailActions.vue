@@ -8,7 +8,7 @@
         :aria-label="__('More')"
       >
         <template #icon>
-          <Ellipsis class="text-ink-gray-5 icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+          <Ellipsis class="text-ink-gray-5 icon max-sm:!size-4.5" />
         </template>
       </Button>
     </AdaptiveDropdown>
@@ -24,7 +24,7 @@
     @click.stop="action.onClick"
   >
     <template #icon>
-      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!size-4.5" />
     </template>
   </Button>
 
@@ -38,7 +38,7 @@
     @click.stop="action.onClick"
   >
     <template #icon>
-      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+      <component :is="action.icon" class="text-ink-gray-5 icon max-sm:!size-4.5" />
     </template>
   </Button>
 </template>

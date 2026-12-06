@@ -31,7 +31,7 @@
           @remind="(at: string) => emit('remind', at)"
           @clear="emit('clearRemind')"
         />
-        <div class="h-4 w-[2px] shrink-0 border-l" />
+        <div class="h-4 w-0.5 shrink-0 border-l" />
       </template>
       <div class="flex min-w-0 items-center gap-1 overflow-x-auto" :class="{ 'px-3': isMobile }">
         <EditorFixedMenu :items="menu" class="shrink-0" />

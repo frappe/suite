@@ -36,7 +36,7 @@
           </span>
           <span
             v-if="card.tab.unread"
-            class="size-2 shrink-0 rounded-full bg-blue-500"
+            class="size-2 shrink-0 rounded-full bg-surface-blue-6"
             role="img"
             :aria-label="__('Unread')"
           />
