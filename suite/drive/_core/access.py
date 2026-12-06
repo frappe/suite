@@ -227,10 +227,8 @@ def reaching(node: Mapping, principals: Principals) -> Principals:
 
 
 def _state(node: Mapping) -> str | None:
-    """Answer a node's state, reading it only when the mapping does not carry it."""
-    if "state" in node:
-        return node["state"]
-    return frappe.db.get_value("Drive Node", node.get("name"), "state")
+    """Answer a node's state, reading it only when the row or document does not carry it."""
+    return node.get("state") or frappe.db.get_value("Drive Node", node.get("name"), "state")
 
 
 def effective_roles(
@@ -1260,7 +1258,7 @@ def unlock_link(token: str, password: str) -> dict:
     }
 
 
-def _link_capabilities(principal: str) -> list[dict]:
+def _link_capabilities(principal: str) -> list[frappe._dict]:
     """Answer one link principal's rows that give a role, leaving out those on a Trashed node."""
     return frappe.db.sql(LINK_CAPABILITIES_SQL, {"principal": principal}, as_dict=True)
 

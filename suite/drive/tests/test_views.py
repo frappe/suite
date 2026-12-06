@@ -115,7 +115,7 @@ class TestListingContract(UnitTestCase):
     @patch("suite.drive._core.nodes.frappe.db.sql")
     def test_default_limit_and_cursor_offset_are_applied_to_the_raw_window(self, sql, _now):
         sql.side_effect = [
-            [frappe._dict(_drive_parent=0, name="root", kind="root", root=None, path="")],
+            [frappe._dict(_drive_parent=0, name="root", kind="root", root=None, path="", state="Active")],
             [],
             [],
         ]
@@ -128,7 +128,7 @@ class TestListingContract(UnitTestCase):
         self.assertEqual(values["offset"], 7)
 
     def _parent_window(self):
-        return [frappe._dict(_drive_parent=0, name="root", kind="root", root=None, path="")]
+        return [frappe._dict(_drive_parent=0, name="root", kind="root", root=None, path="", state="Active")]
 
     @patch("suite.drive._core.access.now", return_value="2026-09-05 12:00:00")
     @patch("suite.drive._core.nodes.now", return_value="2026-09-05 12:00:00")
