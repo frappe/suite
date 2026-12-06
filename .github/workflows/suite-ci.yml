@@ -695,6 +695,17 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Cache ESLint and Prettier
+        if: steps.frontend-changes.outputs.run == '1'
+        uses: actions/cache@v6
+        with:
+          path: |
+            .cache/.eslintcache
+            .cache/.prettiercache
+          key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-
+
       - name: Install dependencies
         if: steps.frontend-changes.outputs.run == '1'
         run: |
