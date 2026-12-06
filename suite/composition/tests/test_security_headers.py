@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import make_request
@@ -12,6 +14,19 @@ from suite.composition.security_headers import apply_security_headers
 EMBEDDING_SITES = (
     "https://gameplan.frappe.cloud https://frappecloud.com https://frappe.io https://cloud.frappe.io 'self'"
 )
+
+DRIVE_BLOB = "drive0blob"
+OTHER_BLOB = "other0blob"
+
+
+class DriveFiles:
+    """The one read the hook makes: which blobs Drive nodes hold."""
+
+    def __init__(self, *blobs: str):
+        self.blobs = blobs
+
+    def exists(self, doctype: str, filters: dict) -> bool:
+        return doctype == "Drive Node" and filters.get("blob") in self.blobs
 
 
 def setUpModule():
@@ -75,6 +90,33 @@ class TestSecurityHeaders(UnitTestCase):
                 reported = directives(headers["Content-Security-Policy-Report-Only"])
                 self.assertEqual(reported["frame-ancestors"], EMBEDDING_SITES)
                 self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    def file(self, blob: str, mimetype: str, disposition: str) -> Response:
+        body = Response(b"%PDF-1.4", mimetype=mimetype, headers={"Content-Disposition": disposition})
+        with patch.object(frappe.local, "db", DriveFiles(DRIVE_BLOB), create=True):
+            return self.answer(f"/private/files/{blob}/brief.pdf", body, query_string="e=1&s=signature")
+
+    def test_a_drive_pdf_shown_in_place_may_be_framed_by_the_frappe_sites(self):
+        headers = self.file(DRIVE_BLOB, "application/pdf", 'inline; filename="brief.pdf"').headers
+
+        self.assertEqual(headers["Content-Security-Policy"], f"frame-ancestors {EMBEDDING_SITES}")
+        self.assertNotIn("X-Frame-Options", headers)
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    def test_every_other_private_file_may_be_framed_by_the_site_alone(self):
+        cases = (
+            ("a private PDF no Drive file holds", OTHER_BLOB, "application/pdf", "inline"),
+            ("a Drive PDF saved as a download", DRIVE_BLOB, "application/pdf", "attachment"),
+            ("a Drive file of another type", DRIVE_BLOB, "image/svg+xml", "inline"),
+        )
+        for case, blob, mimetype, disposition in cases:
+            with self.subTest(case):
+                self.pending.clear()
+
+                headers = self.file(blob, mimetype, f'{disposition}; filename="brief.pdf"').headers
+
+                self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'self'")
+                self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
 
     def test_a_path_that_only_shares_a_prefix_with_drive_is_not_embeddable(self):
         for path in ("/drivers", "/docs", "/api/suite/drive-legacy"):

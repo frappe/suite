@@ -4,11 +4,11 @@ This hook is the one place the site writes these headers:
 
 - `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: strict-origin-when-cross-origin`.
-- A frame policy. A Drive page, a document under `/d/`, a Drive API answer
-  and a method call may be framed by the Frappe sites in
-  `EMBED_FRAME_ANCESTORS` and by the site itself. Every other response may be
-  framed by the site alone, and also carries `X-Frame-Options: SAMEORIGIN` for
-  browsers that predate `frame-ancestors`.
+- A frame policy. A Drive page, a document under `/d/`, a Drive API answer,
+  a method call, and a Drive file's PDF shown in place may be framed by the
+  Frappe sites in `EMBED_FRAME_ANCESTORS` and by the site itself. Every other
+  response may be framed by the site alone, and also carries
+  `X-Frame-Options: SAMEORIGIN` for browsers that predate `frame-ancestors`.
 - `Content-Security-Policy-Report-Only`: the policy the frontend is meant to
   meet. A browser reports what breaks it and blocks nothing. It allows the
   inline boot scripts and styles of the app pages, WebAssembly (IronCalc,
@@ -28,6 +28,13 @@ An embeddable response never gets `X-Frame-Options`. The bench's nginx adds
 `X-Frame-Options: SAMEORIGIN` to every response by itself; a browser ignores
 that header when the response names its `frame-ancestors`.
 
+A Drive file's PDF ends at `/private/files/<blob>/<name>`, the signed URL Drive's
+content route redirects to when the storage driver has no URL of its own. A
+frame policy applies to every response in a frame, so that PDF needs the same
+ancestors as the Drive page that frames it. Only an inline PDF whose blob a
+Drive node holds is embeddable. Every other private file, a PDF saved as a
+download, and other types shown inline keep the site-only policy.
+
 Desk pages get no report-only policy. The desk evaluates scripts at runtime,
 so every desk page would report.
 
@@ -37,6 +44,7 @@ Paths are matched as the client sent them: by the time this runs,
 """
 
 import frappe
+from frappe.storage.url import PRIVATE_PREFIX, parse_blob_url
 from werkzeug.datastructures import Headers
 from werkzeug.wrappers import Request, Response
 
@@ -50,6 +58,7 @@ EMBED_FRAME_ANCESTORS = (
 )
 EMBEDDABLE_ROOTS = ("/drive", "/d", "/api/method", "/api/suite/drive")
 DESK_ROOTS = ("/app", "/desk")
+EMBEDDABLE_FILE_TYPE = "application/pdf"
 
 SITE_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
@@ -84,7 +93,7 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
         "X-Frame-Options", response, pending
     )
     path = request.environ.get(ORIGINAL_PATH, request.path)
-    embeddable = _within(path, EMBEDDABLE_ROOTS)
+    embeddable = _within(path, EMBEDDABLE_ROOTS) or _is_drive_pdf(path, response)
 
     for name, value in SITE_HEADERS:
         _default(name, value, response, pending)
@@ -98,6 +107,16 @@ def apply_security_headers(request: Request, response: Response | None) -> None:
     if not _within(path, DESK_ROOTS):
         reported = _policy((*_reported_directives(_is_secure(request)), ("frame-ancestors", ancestors)))
         _default("Content-Security-Policy-Report-Only", reported, response, pending)
+
+
+def _is_drive_pdf(path: str, response: Response) -> bool:
+    if response.mimetype != EMBEDDABLE_FILE_TYPE or not path.startswith(PRIVATE_PREFIX):
+        return False
+    disposition = response.headers.get("Content-Disposition", "")
+    if disposition.partition(";")[0].strip().lower() != "inline":
+        return False
+    blob = parse_blob_url(path)
+    return blob is not None and bool(frappe.db.exists("Drive Node", {"blob": blob[1]}))
 
 
 def _reported_directives(secure: bool) -> tuple[Directive, ...]:
