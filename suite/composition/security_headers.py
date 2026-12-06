@@ -1,0 +1,133 @@
+"""Give every response the site's security headers (`after_request`).
+
+This hook is the one place the site writes these headers:
+
+- `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: strict-origin-when-cross-origin`.
+- A frame policy. A Drive page, a document under `/d/`, a Drive API answer
+  and a method call may be framed by the Frappe sites in
+  `EMBED_FRAME_ANCESTORS` and by the site itself. Every other response may be
+  framed by the site alone, and also carries `X-Frame-Options: SAMEORIGIN` for
+  browsers that predate `frame-ancestors`.
+- `Content-Security-Policy-Report-Only`: the policy the frontend is meant to
+  meet. A browser reports what breaks it and blocks nothing. It allows the
+  inline boot scripts and styles of the app pages, WebAssembly (IronCalc,
+  hash-wasm, MediaPipe), MediaPipe's files on jsDelivr, workers from the site
+  and from `blob:` (Sentry Replay), remote images and fonts in mail, and
+  connections to any HTTPS host, because the Sentry DSN, the SFU, the push
+  relay and object storage are each configured per site. A plain HTTP site
+  also allows `http:` and `ws:` for its development servers.
+
+An endpoint keeps a header it set itself, on the response or in
+`frappe.local.response_headers`, which Frappe copies onto the response after
+this hook. An endpoint that set `Content-Security-Policy` or
+`X-Frame-Options` owns its framing, so a sandboxed download (WebDAV bytes, a
+push notification's picture) gets no frame policy and no report-only policy.
+
+An embeddable response never gets `X-Frame-Options`. The bench's nginx adds
+`X-Frame-Options: SAMEORIGIN` to every response by itself; a browser ignores
+that header when the response names its `frame-ancestors`.
+
+Desk pages get no report-only policy. The desk evaluates scripts at runtime,
+so every desk page would report.
+
+Paths are matched as the client sent them: by the time this runs,
+`suite.composition.http` has rewritten an `/api/suite/...` request to
+`/api/v2/method/...`.
+"""
+
+import frappe
+from werkzeug.datastructures import Headers
+from werkzeug.wrappers import Request, Response
+
+from suite.composition.http import ORIGINAL_PATH
+
+EMBED_FRAME_ANCESTORS = (
+    "https://gameplan.frappe.cloud",
+    "https://frappecloud.com",
+    "https://frappe.io",
+    "https://cloud.frappe.io",
+)
+EMBEDDABLE_ROOTS = ("/drive", "/d", "/api/method", "/api/suite/drive")
+DESK_ROOTS = ("/app", "/desk")
+
+SITE_HEADERS = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "strict-origin-when-cross-origin"),
+)
+
+Directive = tuple[str, tuple[str, ...]]
+
+REPORTED_DIRECTIVES: tuple[Directive, ...] = (
+    ("default-src", ("'self'",)),
+    ("script-src", ("'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", "https://cdn.jsdelivr.net")),
+    ("style-src", ("'self'", "'unsafe-inline'")),
+    ("img-src", ("*", "data:", "blob:")),
+    ("font-src", ("*", "data:", "blob:")),
+    ("worker-src", ("'self'", "blob:")),
+    ("manifest-src", ("'self'",)),
+    ("object-src", ("'none'",)),
+    ("base-uri", ("'self'",)),
+)
+SECURE_REMOTE = ("https:",)
+PLAIN_REMOTE = ("http:", "https:")
+SECURE_SOCKETS = ("wss:",)
+PLAIN_SOCKETS = ("ws:", "wss:")
+
+
+def apply_security_headers(request: Request, response: Response | None) -> None:
+    """Add the site's security headers to a response, keeping any the endpoint set."""
+    if response is None:
+        return
+    pending: Headers = frappe.local.response_headers
+    owns_framing = _present("Content-Security-Policy", response, pending) or _present(
+        "X-Frame-Options", response, pending
+    )
+    path = request.environ.get(ORIGINAL_PATH, request.path)
+    embeddable = _within(path, EMBEDDABLE_ROOTS)
+
+    for name, value in SITE_HEADERS:
+        _default(name, value, response, pending)
+    if not embeddable:
+        _default("X-Frame-Options", "SAMEORIGIN", response, pending)
+    if owns_framing:
+        return
+
+    ancestors = (*EMBED_FRAME_ANCESTORS, "'self'") if embeddable else ("'self'",)
+    response.headers["Content-Security-Policy"] = _policy((("frame-ancestors", ancestors),))
+    if not _within(path, DESK_ROOTS):
+        reported = _policy((*_reported_directives(_is_secure(request)), ("frame-ancestors", ancestors)))
+        _default("Content-Security-Policy-Report-Only", reported, response, pending)
+
+
+def _reported_directives(secure: bool) -> tuple[Directive, ...]:
+    remote = SECURE_REMOTE if secure else PLAIN_REMOTE
+    sockets = SECURE_SOCKETS if secure else PLAIN_SOCKETS
+    return (
+        *REPORTED_DIRECTIVES,
+        ("connect-src", ("'self'", *remote, *sockets)),
+        ("media-src", ("'self'", "blob:", "data:", *remote)),
+        ("frame-src", ("'self'", *remote)),
+    )
+
+
+def _policy(directives: tuple[Directive, ...]) -> str:
+    return "; ".join(f"{name} {' '.join(sources)}" for name, sources in directives)
+
+
+def _is_secure(request: Request) -> bool:
+    forwarded = request.headers.get("X-Forwarded-Proto", "")
+    return request.scheme == "https" or forwarded.lower() == "https"
+
+
+def _within(path: str, roots: tuple[str, ...]) -> bool:
+    return any(path == root or path.startswith(f"{root}/") for root in roots)
+
+
+def _present(name: str, response: Response, pending: Headers) -> bool:
+    return name in response.headers or name in pending
+
+
+def _default(name: str, value: str, response: Response, pending: Headers) -> None:
+    if not _present(name, response, pending):
+        response.headers[name] = value

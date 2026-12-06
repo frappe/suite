@@ -291,7 +291,7 @@ after_app_install = "suite.composition.lifecycle.after_app_install"
 after_request = [
     "suite.suite_core.file_redirects.make_file_redirects_private",
     "suite.mail.framework.close_mail_clients",
-    "suite.drive.framework.allow_embedding",
+    "suite.composition.security_headers.apply_security_headers",
     "suite.suite_core.build.after_request",
 ]
 after_job = "suite.mail.framework.close_mail_clients"
