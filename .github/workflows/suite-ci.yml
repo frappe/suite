@@ -723,9 +723,11 @@ jobs:
           path: |
             .cache/.eslintcache
             .cache/.prettiercache
-          key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
+            .cache/.untranslatedcache
+          key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'package.json', 'pnpm-lock.yaml') }}-
+            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-
+            frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install dependencies
         if: steps.frontend-changes.outputs.run == '1'
@@ -759,6 +761,9 @@ jobs:
           node scripts/lint.mjs > "$RUNNER_TEMP/check-eslint.log" 2>&1 &
           p_eslint=$!
 
+          pnpm check:untranslated > "$RUNNER_TEMP/check-untranslated.log" 2>&1 &
+          p_untranslated=$!
+
           (
             pnpm typecheck:sheets
             pnpm format:check
@@ -767,7 +772,6 @@ jobs:
               --test-reporter=spec --test-reporter-destination=stdout \
               --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
               suite/meet/type-policy/check.test.mjs
-            pnpm check:untranslated
             pnpm test:anti-slop
             pnpm check:contract
             pnpm check:import-boundaries
@@ -779,9 +783,10 @@ jobs:
           wait "$p_typecheck" || status=1
           wait "$p_build" || status=1
           wait "$p_eslint" || status=1
+          wait "$p_untranslated" || status=1
           wait "$p_misc" || status=1
 
-          for name in typecheck build eslint misc; do
+          for name in typecheck build eslint untranslated misc; do
             echo "::group::Frontend $name"
             cat "$RUNNER_TEMP/check-$name.log"
             echo "::endgroup::"
