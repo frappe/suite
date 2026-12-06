@@ -90,6 +90,7 @@ class TestStarts(IntegrationTestCase):
 
         self.assertEqual(tab.ask("GET", "/copy/0/1"), (404, {"collab": "not_found"}))
         self.assertEqual(tab.ask("GET", "/copy/9/0"), (404, {"collab": "not_found"}))
+        self.assertEqual((opened["fast"], tab.ask("GET", "/copy/0/fast")[0]), (False, 404))
         self.assertEqual(tab.ask("GET", "/copy/0/head"), (400, {"collab": "malformed"}))
         self.assertEqual(tab.push(tab.body(typed("one")))[1]["answers"], [{"seq": 1, "rev": 1}])
 

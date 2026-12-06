@@ -5,12 +5,13 @@ from unittest.mock import patch
 
 import frappe
 import orjson
+from frappe import storage
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import copies, copy_jobs, node, places, upgrades
+from suite.sheets.sync import copies, copy_jobs, fast_copies, node, places, upgrades
 from suite.sheets.sync.tables import ensure_tables
 from suite.sheets.sync.tests.support import OpenSheet, add_sheet, delete_sheet, typed
 
@@ -108,6 +109,58 @@ class TestCopyJobs(SheetCase):
         self.assertEqual(self.open()["changes"][-1]["change"]["voids"], 2)
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual((self.open()["copy"], self.texts()), (4, {"0.1": ["kept"], "0.2": ["also kept"]}))
+
+    def test_a_big_sheets_copy_has_a_fast_file_that_is_replaced_by_the_next_one(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        self.save(typed(A1="small"))
+        copy_jobs.make_copy(self.doc_id)
+        self.assertFalse(self.open()["fast"])
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}), [])
+
+        self.save_big()
+        copy_jobs.make_copy(self.doc_id)
+        self.assertTrue(self.open()["fast"])
+        self.assertGreater(len(gzip.decompress(fast_copies.load(self.doc_id, 2))), 20_000)
+
+        self.save(typed(A1="new"))
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}, pluck="rev"), [3])
+        with patch.object(fast_copies, "APPLY_VERSION", upgrades.APPLY_VERSION + 1):
+            self.assertFalse(self.open()["fast"], "another engine made it")
+
+        with patch.object(storage, "get_driver", side_effect=RuntimeError("storage is down")):
+            self.assertFalse(self.open()["fast"], "its storage fails")
+            self.assertIsNone(fast_copies.load(self.doc_id, 3))
+
+        blob = fast_copies.stored(self.doc_id, 3)
+        storage.get_driver(blob.driver).delete(blob.key, is_private=True)
+        self.assertFalse(self.open()["fast"], "its bytes are gone")
+        self.assertIsNone(fast_copies.load(self.doc_id, 3))
+
+    def test_a_fast_file_that_fails_leaves_the_copy_in_use_and_saving_goes_on(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        frappe.db.sql("INSERT INTO `tabSheet` (`name`, `node`) VALUES (%s, %s)", (self.node, self.node))
+        frappe.db.commit()
+        self.addCleanup(lambda: (frappe.db.delete("Sheet", {"node": self.node}), frappe.db.commit()))
+        self.save_big()
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(A1="next"))
+        with patch.object(storage, "put_blob", side_effect=OSError("disk full")):
+            copy_jobs.make_copy(self.doc_id)
+
+        opened = self.open()
+        self.assertEqual((opened["copy"], opened["fast"]), (2, False))
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}), [], "the older one")
+        self.assertIn("<td>19999</td>", frappe.db.get_value("Sheet", {"node": self.node}, "html") or "")
+
+        self.save(typed(A1="after"))
+        copy_jobs.make_copy(self.doc_id)
+        opened = self.open()
+        self.assertEqual((opened["copy"], opened["fast"]), (3, True))
+
+    def save_big(self):
+        cells = [[f"0.{row}", "0.1", str(row), None, None] for row in range(1, 20_001)]
+        self.save({"op": "set", "sheet": "0.1", "cells": cells})
 
     def test_a_save_while_the_copy_is_made_does_not_stop_it(self):
         self.save(typed(A1="one"))
