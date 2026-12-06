@@ -8,14 +8,14 @@ from frappe.storage.blob import put_blob
 from frappe.storage.driver import get_driver
 from frappe.storage.gc import blob_reference_columns
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.utils import now_datetime
+from frappe.utils import get_url, now_datetime
 
 from suite.drive._core import archive as archive_core
 from suite.drive._core import downloads
 from suite.drive._core.access import grant, revoke
 from suite.drive._core.activity import notifications
 from suite.drive._core.errors import DriveConflict, DriveNotFound
-from suite.drive._core.nodes import create_file, create_folder, create_link, update
+from suite.drive._core.nodes import create_document, create_file, create_folder, create_link, update
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import NONE, READ
 from suite.drive._core.roots import create_root
@@ -104,6 +104,25 @@ class TestDownloads(IntegrationTestCase):
         self.assertEqual(files["Shared/report.txt"], b"confidential report")
         self.assertEqual(files["notes.txt"], b"loose notes")
         self.assertIn(b"URL=https://example.com", files["Site.url"])
+
+    def test_a_document_whose_app_exports_nothing_goes_in_as_a_shortcut_to_it(self):
+        frappe.set_user("Administrator")
+        nested = create_folder(self.admin, self.folder, "Plans")
+        deck = create_document(self.admin, nested, "Pitch", content_doctype="Presentation")
+        frappe.set_user(READER)
+
+        ready = self.prepare(self.folder)
+
+        self.assertEqual(ready.status, "Ready")
+        self.assertEqual(
+            self.zipped(ready.name),
+            {
+                "Shared/": b"",
+                "Shared/report.txt": b"confidential report",
+                "Shared/Plans/": b"",
+                "Shared/Plans/Pitch.url": f"[InternetShortcut]\nURL={get_url('/d/' + deck)}\n".encode(),
+            },
+        )
 
     def test_one_unreadable_item_fails_the_zip_and_the_inbox_says_so(self):
         grant(self.file, READER, NONE, self.admin)
