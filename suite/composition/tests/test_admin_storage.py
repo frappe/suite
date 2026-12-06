@@ -39,10 +39,15 @@ class TestUnmeasuredSiteStorage(IntegrationTestCase):
         frappe.db.set_value("Suite Storage State", "site", "measurements", "{}")
         frappe.cache.delete_value(MEASURE_KEY)
         self.addCleanup(frappe.cache.delete_value, MEASURE_KEY)
+        self.allowance_gb = self._site_drive() // 1_000_000_000 + 1
+        self.allowance = self.allowance_gb * 1_000_000_000
         cloud = Mock()
-        cloud.call.return_value = {"limits": {"max_disk_gb": 1}}
+        cloud.call.return_value = {"limits": {"max_disk_gb": self.allowance_gb}}
         self.enterContext(patch("suite.mail.suite_cloud.get_client", return_value=cloud))
         self.enterContext(patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=True))
+
+    def _site_drive(self) -> int:
+        return int(frappe.db.sql("SELECT COALESCE(SUM(used_bytes), 0) FROM `tabDrive Root`")[0][0])
 
     def upload(self, size: int = 100) -> str:
         return drive.store_file(self.root, "upload.bin", BytesIO(b"x" * size))
@@ -52,12 +57,13 @@ class TestUnmeasuredSiteStorage(IntegrationTestCase):
             self.upload()
 
         measurements = frappe.parse_json(frappe.db.get_value("Suite Storage State", "site", "measurements"))
-        self.assertEqual((measurements["site_mail"], measurements["allowance"]), (10, 1_000_000_000))
+        self.assertEqual((measurements["site_mail"], measurements["allowance"]), (10, self.allowance))
 
     def test_a_refused_upload_after_measuring_leaves_later_uploads_to_the_measured_headroom(self):
-        site_drive = int(frappe.db.sql("SELECT COALESCE(SUM(used_bytes), 0) FROM `tabDrive Root`")[0][0])
+        site_drive = self._site_drive()
         headroom = 50
-        mailroom = Mailroom(used_bytes=1_100_000_000 - site_drive - headroom)
+        site_limit = self.allowance + self.allowance // 10
+        mailroom = Mailroom(used_bytes=site_limit - site_drive - headroom)
 
         with patch("suite.mail.storage.get_client", return_value=mailroom):
             for _attempt in range(2):
