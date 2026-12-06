@@ -43,7 +43,7 @@
         variant="ghost"
         :icon="collapsed ? 'lucide-chevron-up' : 'lucide-chevron-down'"
         :aria-label="collapsed ? __('Expand uploads') : __('Collapse uploads')"
-        :tooltip="collapsed ? __('Expand') : __('Collapse')"
+        :tooltip="collapsed ? __('Expand uploads') : __('Collapse uploads')"
         :aria-expanded="!collapsed"
         @click="collapsed = !collapsed"
       />
@@ -202,7 +202,7 @@ function summaryHeading(): string {
   if (queue.state.reading) return __('Reading folder…')
   if (queue.state.preparing) return __('Creating folders…')
   if (active.value) {
-    if (active.value === count('held')) return __('Upload paused')
+    if (queue.state.halted || active.value === count('held')) return __('Upload paused')
     if (active.value === count('reconnecting')) return __('Waiting for connection')
     return active.value === 1 ? __('Uploading 1 file') : __('Uploading {0} files', [active.value])
   }
@@ -226,10 +226,12 @@ function summaryLine(): string | null {
   const bytes = queue.indicator.value?.bytes
   if (!active.value || !bytes) return null
   const failed = collapsed.value ? count('failed') : 0
+  const full = collapsed.value && !!queue.state.halted
   const parts = single.value
     ? [timeLeft.value]
     : [__('{0} of {1}', [formatBytes(bytes.sent), formatBytes(bytes.total)]), timeLeft.value]
-  if (failed) parts.push(__('{0} failed', [failed]))
+  if (full) parts.unshift(__('Storage is full'))
+  if (failed) parts.push(failed === 1 ? __('1 upload failed') : __('{0} uploads failed', [failed]))
   return parts.filter(Boolean).join(' · ') || null
 }
 

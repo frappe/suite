@@ -234,13 +234,14 @@ describe('Upload tracker collapse', () => {
     expect(rows(shown.root)).toBe(3)
   })
 
-  it('keeps the progress of a lone upload and new failures in the folded header', async () => {
+  it('keeps the progress bar of a lone upload in the folded header', async () => {
     const lone = mount(fakeQueue([entry('uploading')]))
     toggle(lone.root).click()
     await tick()
     expect(lone.root.querySelectorAll("header [data-slot='progress']")).toHaveLength(1)
-    app!.unmount()
+  })
 
+  it('counts new failures in the folded header', async () => {
     const queue = fakeQueue([entry('uploading'), entry('uploading')])
     const shown = mount(queue)
     toggle(shown.root).click()
@@ -248,7 +249,20 @@ describe('Upload tracker collapse', () => {
     queue.entries.value[0]!.state = 'failed'
     await tick()
     expect(shown.root.querySelector("[data-slot='upload-summary']")?.textContent).toMatch(
-      /· 1 failed$/,
+      /· 1 upload failed$/,
+    )
+  })
+
+  it('says storage is full when folded while the queue waits on quota', async () => {
+    const queue = fakeQueue([entry('held'), entry('queued')], {
+      halted: 'This upload exceeds the Drive root quota',
+    })
+    const shown = mount(queue)
+    toggle(shown.root).click()
+    await tick()
+    expect(shown.root.querySelector('h2')?.textContent?.trim()).toBe('Upload paused')
+    expect(shown.root.querySelector("[data-slot='upload-summary']")?.textContent?.trim()).toBe(
+      'Storage is full · 8 MB of 20 MB',
     )
   })
 
