@@ -236,7 +236,14 @@ jobs:
 
       - name: Run E2E tests
         working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:drive-backed-apps --workers=3
+        run: |
+          if [ "${{ runner.environment }}" = "self-hosted" ]; then
+            cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
+            pw_workers=$((cores <= 6 ? 4 : 5))
+          else
+            pw_workers=3
+          fi
+          yarn test:drive-backed-apps --workers="$pw_workers"
         env:
           BASE_URL: http://drive-writer.test:8000
           CI: true

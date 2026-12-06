@@ -57,7 +57,7 @@ const config = defineConfig({
 	use: {
 		baseURL,
 		trace: "on-first-retry",
-		video: "on-first-retry",
+		video: "off",
 		screenshot: "only-on-failure",
 		viewport: { width: 1440, height: 900 },
 		actionTimeout: 15_000,
