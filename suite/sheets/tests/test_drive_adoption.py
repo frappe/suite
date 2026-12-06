@@ -48,7 +48,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import drive
 from suite import hooks as suite_hooks
-from suite.content import copies, log, tables
+from suite.content import log, tables
 from suite.drive._core.access import grant
 from suite.drive._core.content import clear_registry_cache, governs, spec_for
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
@@ -177,6 +177,12 @@ def worksheet_xml(body: str) -> bytes:
 
 class TestSheetsDeclaration(unittest.TestCase):
     """What §10.7 fixes about Sheets, and the hook entries ticket 29 installed."""
+
+    def test_a_sheet_has_no_default_export_and_no_export_at_all(self):
+        """§10.7: Sheets stays hidden over WebDAV for this release."""
+        self.assertIsNone(sheets.SPEC.default_export)
+        self.assertIsNone(sheets.SPEC.export)
+        self.assertEqual(sheets.SPEC.export_formats, ())
 
     def test_no_remap_media_because_a_body_names_no_media_yet(self):
         """Declaring a no-op would let a copy carry media nothing names (§8.9)."""
@@ -898,20 +904,6 @@ class TestSheetsInDrive(IntegrationTestCase):
     def _docname(self, node: str) -> str:
         return frappe.db.get_value("Drive Node", node, "content_docname")
 
-    def _copy_checked(self, node: str, html: str) -> None:
-        """Give a sheet a checked readable copy of its head, as its copy job does."""
-        doc = log.find(sheets_content.APP, node)
-        copies.locked_projection(sheets_content.APP, doc.id)
-        copies.project(
-            sheets_content.APP,
-            doc.id,
-            self._docname(node),
-            doc.head_rev,
-            {"html": html},
-            {},
-            sheets_content.EDITOR.readable_copy,
-        )
-
     def _body(self, node: str) -> str:
         return decode_sheets_data(frappe.db.get_value(DOCTYPE, self._docname(node), "sheets_data"))
 
@@ -953,14 +945,6 @@ class TestSheetsInDrive(IntegrationTestCase):
     def _as(self, user: str):
         frappe.set_user(user)
         self.addCleanup(frappe.set_user, "Administrator")
-
-    def test_drive_exports_a_sheet_as_its_checked_readable_copy(self):
-        node = self._sheet(title="Budget")
-        self._copy_checked(node, "<table><tr><td>42</td></tr></table>")
-
-        stream, mime = sheets.SPEC.export(self._docname(node), "html")
-
-        self.assertEqual((stream.read(), mime), (b"<table><tr><td>42</td></tr></table>", "text/html"))
 
     def test_a_new_sheet_carries_its_node_and_its_node_carries_it(self):
         node = self._sheet(title="Budget")

@@ -26,8 +26,9 @@ def write_zip(principals: Principals, members: list[frappe._dict]) -> tuple[str,
 
     Members come each ancestor before its descendants. A member whose folder is
     not in the zip sits at its top. A document goes in as its app's default
-    export, or as an Internet shortcut that opens it when its app exports
-    nothing. A zip over `MAX_DOWNLOAD_BYTES` is refused.
+    export. It goes in as an Internet shortcut that opens it when its app has
+    no default export, or when that export is refused as a conflict, such as a
+    readable copy that is not ready. A zip over `MAX_DOWNLOAD_BYTES` is refused.
     """
     declared = sum(int(row.size or 0) for row in members if row.kind == "file")
     if declared > MAX_DOWNLOAD_BYTES:
@@ -47,17 +48,9 @@ def write_zip(principals: Principals, members: list[frappe._dict]) -> tuple[str,
                 elif row.kind == "file":
                     path = _free(folder + segment(row.title), taken)
                     written = _write(archive, path, _file_stream(row, blobs), written)
-                elif row.kind == "document" and content.spec_for(row.content_doctype).export:
-                    stream, _mime, filename = content.export_document(principals, row.name)
-                    written = _write(archive, _free(folder + segment(filename), taken), stream, written)
                 elif row.kind == "document":
-                    address = get_url(node_url(row.name, kind=row.kind))
-                    written = _write(
-                        archive,
-                        _free(f"{folder}{segment(row.title)}.url", taken),
-                        _shortcut(address),
-                        written,
-                    )
+                    stream, filename = _document(principals, row)
+                    written = _write(archive, _free(folder + segment(filename), taken), stream, written)
                 elif row.kind == "link":
                     written = _write(
                         archive,
@@ -69,6 +62,18 @@ def write_zip(principals: Principals, members: list[frappe._dict]) -> tuple[str,
         target.seek(0)
         blob = put_blob(target, is_private=True, filename="download.zip")
     return blob.name, size
+
+
+def _document(principals: Principals, row: frappe._dict) -> tuple[IO[bytes], str]:
+    """A document's default export and file name, or a shortcut to it when there is none."""
+    if content.spec_for(row.content_doctype).default_export is not None:
+        try:
+            stream, _mime, filename = content.export_document(principals, row.name)
+        except DriveConflict:
+            pass
+        else:
+            return stream, filename
+    return _shortcut(get_url(node_url(row.name, kind=row.kind))), f"{row.title}.url"
 
 
 def _shortcut(url: str | None) -> IO[bytes]:

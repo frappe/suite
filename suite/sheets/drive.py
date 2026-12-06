@@ -95,8 +95,6 @@ EMPTY_WORKBOOK = "{}"
 
 VERSION_SCHEMA = "sheet/1"
 VERSION_MIME = "application/json"
-HTML_FORMAT = "html"
-HTML_MIME = "text/html"
 
 PACK_VERSION = 2
 DEFAULT_SUB_SHEET = "Sheet1"
@@ -191,16 +189,6 @@ def import_from_file(file_node: str, node: str) -> str:
     return _insert_sheet(node, workbook)
 
 
-def export(docname: str, format: str) -> tuple[io.BytesIO, str]:
-    """Stream the sheet's readable copy, one HTML table per tab, from its row."""
-    if format != HTML_FORMAT:
-        frappe.throw(_("Sheets does not export {0}").format(format), frappe.ValidationError)
-    row = frappe.db.get_value(DOCTYPE, docname, ("html",), as_dict=True)
-    if not row:
-        frappe.throw(_("That sheet was not found"), frappe.DoesNotExistError)
-    return io.BytesIO((row.html or "").encode("utf-8")), HTML_MIME
-
-
 def version_bytes(docname: str) -> tuple[io.BytesIO, str]:
     """Return the bytes Drive stores as one immutable version.
 
@@ -284,7 +272,7 @@ def used_nodes(docname: str) -> set[str]:
 
 def _never_called(*_args) -> None:
     """Stand in for a callback `with_content` requires and Sheets doesn't have; SPEC drops it again."""
-    raise NotImplementedError("Sheets moves no pictures")
+    raise NotImplementedError("Sheets has no export and moves no pictures")
 
 
 _ROW_SPEC = drive.ContentTypeSpec(
@@ -292,12 +280,12 @@ _ROW_SPEC = drive.ContentTypeSpec(
     mime=MIME,
     node_field=NODE_FIELD,
     listing_type="spreadsheet",
-    default_export=HTML_FORMAT,
-    export_formats=(HTML_FORMAT,),
+    default_export=None,
+    export_formats=(),
     create_empty=create_empty,
     duplicate=duplicate,
     import_from_file=import_from_file,
-    export=export,
+    export=_never_called,
     version_bytes=version_bytes,
     restore_version=restore_version,
     pushes_preview=False,
@@ -357,14 +345,6 @@ def duplicate_started(source_docname: str, node: str) -> str:
     return docname
 
 
-def exported(docname: str, format: str) -> tuple[IO[bytes], str]:
-    """Answer the sheet's readable copy from the sync it is on."""
-    if synced_doc(docname) is None:
-        return _LOGGED_SPEC.export(docname, format)
-
-    return export(docname, format)
-
-
 def versioned_bytes(docname: str) -> tuple[IO[bytes], str]:
     """Answer the sheet as it is now, in the form of the sync it is on, for Drive to keep as a version."""
     doc = synced_doc(docname)
@@ -397,7 +377,7 @@ def threads_changed(node: str) -> None:
 
 SPEC = dataclasses.replace(
     _LOGGED_SPEC,
-    export=exported,
+    export=None,
     remap_media=None,
     create_empty=create_started,
     import_from_file=import_started,

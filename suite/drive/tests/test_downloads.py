@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import zipfile
 from datetime import timedelta
@@ -11,10 +12,10 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils import get_url, now_datetime
 
 from suite.drive._core import archive as archive_core
-from suite.drive._core import downloads
+from suite.drive._core import content, downloads
 from suite.drive._core.access import grant, revoke
 from suite.drive._core.activity import notifications
-from suite.drive._core.errors import DriveConflict, DriveNotFound
+from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
 from suite.drive._core.nodes import create_document, create_file, create_folder, create_link, update
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import NONE, READ
@@ -105,13 +106,38 @@ class TestDownloads(IntegrationTestCase):
         self.assertEqual(files["notes.txt"], b"loose notes")
         self.assertIn(b"URL=https://example.com", files["Site.url"])
 
-    def test_a_document_whose_app_exports_nothing_goes_in_as_a_shortcut_to_it(self):
+    def with_writer_export(self, docname: str, answer: bytes | Exception):
+        """Make Writer's export of `docname` answer `answer`, as an app whose readable copy is ready or refused."""
+        writer = content.spec_for("Writer Document")
+
+        def export(name: str, fmt: str):
+            if name != docname:
+                return writer.export(name, fmt)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(answer), "text/html"
+
+        specs = {**content.registry(), "Writer Document": dataclasses.replace(writer, export=export)}
+        return patch.object(content, "registry", return_value=specs)
+
+    def docname(self, node: str) -> str:
+        return frappe.db.get_value("Drive Node", node, "content_docname")
+
+    def shortcut(self, node: str) -> bytes:
+        return f"[InternetShortcut]\nURL={get_url('/d/' + node)}\n".encode()
+
+    def test_a_mixed_folder_zips_every_document_as_its_export_or_a_shortcut_to_it(self):
         frappe.set_user("Administrator")
-        nested = create_folder(self.admin, self.folder, "Plans")
-        deck = create_document(self.admin, nested, "Pitch", content_doctype="Presentation")
+        plans = create_folder(self.admin, self.folder, "Plans")
+        self.make_file(plans, "brief.txt", b"the brief")
+        deck = create_document(self.admin, self.folder, "Pitch", content_doctype="Presentation")
+        sheet = create_document(self.admin, self.folder, "Budget", content_doctype="Sheet")
+        notes = create_document(self.admin, self.folder, "Notes", content_doctype="Writer Document")
+        unopened = create_document(self.admin, plans, "Draft", content_doctype="Writer Document")
         frappe.set_user(READER)
 
-        ready = self.prepare(self.folder)
+        with self.with_writer_export(self.docname(notes), b"<p>Agenda</p>"):
+            ready = self.prepare(self.folder)
 
         self.assertEqual(ready.status, "Ready")
         self.assertEqual(
@@ -120,9 +146,25 @@ class TestDownloads(IntegrationTestCase):
                 "Shared/": b"",
                 "Shared/report.txt": b"confidential report",
                 "Shared/Plans/": b"",
-                "Shared/Plans/Pitch.url": f"[InternetShortcut]\nURL={get_url('/d/' + deck)}\n".encode(),
+                "Shared/Plans/brief.txt": b"the brief",
+                "Shared/Plans/Draft.url": self.shortcut(unopened),
+                "Shared/Pitch.url": self.shortcut(deck),
+                "Shared/Budget.url": self.shortcut(sheet),
+                "Shared/Notes.html": b"<p>Agenda</p>",
             },
         )
+
+    def test_a_document_its_app_refuses_to_the_reader_fails_the_zip_rather_than_becoming_a_shortcut(self):
+        frappe.set_user("Administrator")
+        notes = create_document(self.admin, self.folder, "Notes", content_doctype="Writer Document")
+        frappe.set_user(READER)
+
+        refused = DriveForbidden("Sign in to read this document")
+        with self.with_writer_export(self.docname(notes), refused):
+            failed = self.prepare(self.folder)
+
+        self.assertEqual(failed.status, "Failed")
+        self.assertIn("Sign in to read this document", failed.error)
 
     def test_one_unreadable_item_fails_the_zip_and_the_inbox_says_so(self):
         grant(self.file, READER, NONE, self.admin)
