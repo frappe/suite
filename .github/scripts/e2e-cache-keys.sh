@@ -15,6 +15,8 @@ fi
 assets_hash="$(git ls-files -s -- \
   frontend \
   frappe-ui \
+  tailwind.config.js \
+  postcss.config.js \
   'vite*.config.ts' \
   'tsconfig*.json' \
   package.json \
@@ -26,6 +28,8 @@ assets_hash="$(git ls-files -s -- \
   scripts/build-all.mjs \
   scripts/copy-noise-suppression-assets.mjs \
   'suite/*/content/converter-version.json' \
+  suite/meet/types \
+  suite/meet/recording/contracts \
   .github/scripts/e2e-cache-keys.sh \
   | sha256sum | cut -c1-12)"
 
