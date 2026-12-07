@@ -6,7 +6,7 @@ import dataclasses
 import frappe
 
 from suite import drive
-from suite.content import Refusal
+from suite.content import Refusal, restore_notice
 from suite.sheets.sync import copies, copy_jobs, places, rows, starts
 from suite.sheets.sync.contents import Contents, from_file, next_copy
 from suite.sheets.sync.tables import SESSION_TABLE
@@ -35,6 +35,19 @@ def loadable_rev(node: str, seq: int) -> int | None:
     copies.store_copy(doc.id, contents.rev, contents.copies[contents.copy_rev])
     frappe.db.commit()
     return contents.rev
+
+
+def prepared(node: str, seq: int) -> dict[str, int | str | None]:
+    """Answer the rev to load version `seq` by, and the label of the version a restore keeps before it.
+
+    Only the rev, as None, while a background calculation makes that version ready.
+    """
+    rev = loadable_rev(node, seq)
+    if rev is None:
+        return {"rev": None}
+
+    label = restore_notice.before_restoring_label(restore_notice.restored_version(node, seq), seq)
+    return {"rev": rev, "label": label}
 
 
 def prepare(version: str) -> None:

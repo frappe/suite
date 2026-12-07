@@ -758,7 +758,7 @@ const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCo
 
 export type SyncVersionPostInput = { node: string; seq: string; chunk: unknown } & { chunk: Blob }
 
-export type SyncVersionPostOutput = { [key: string]: number | null }
+export type SyncVersionPostOutput = { [key: string]: number | string | null }
 
 export type SyncVersionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
 

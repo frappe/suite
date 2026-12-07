@@ -22,10 +22,29 @@ const STATUS: SessionStatus = {
 export async function workbookOf(bytes: Uint8Array<ArrayBuffer>): Promise<SharedWorkbook> {
   const version = await readVersion(bytes)
   if (!version) throw new Error('This is not a version of a spreadsheet on the new sync')
-  const workbook = new SharedWorkbook(version.copy, version.oldCopy)
-  for (const change of version.changes) workbook.apply(change)
-  workbook.evaluate()
-  return workbook
+  const left = new Set<number>()
+  for (;;) {
+    const workbook = new SharedWorkbook(version.copy, version.oldCopy)
+    const failed = version.changes.find(
+      ({ rev, ops }) => !left.has(rev) && fails(() => workbook.apply({ ops })),
+    )
+    if (!failed) {
+      workbook.evaluate()
+      return workbook
+    }
+    workbook.free()
+    left.add(failed.rev)
+  }
+}
+
+function fails(work: () => void): boolean {
+  try {
+    work()
+    return false
+  } catch (error) {
+    if (error instanceof RangeError && !error.message.includes('call stack')) throw error
+    return true
+  }
 }
 
 export async function openVersion(bytes: Uint8Array<ArrayBuffer>): Promise<SheetSession> {

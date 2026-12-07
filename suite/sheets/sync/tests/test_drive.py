@@ -93,6 +93,27 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
 
+    def test_a_version_made_ready_names_the_version_a_restore_keeps_first(self):
+        copy_jobs.make_copy(self.doc_id)
+        held = self.doc.head_rev
+        named = drive.take_version(self.node, kind="milestone", label="Journey version")
+        frappe.db.commit()
+        self.save(typed(A3="after"))
+        unnamed = drive.take_version(self.node, kind="auto")
+        frappe.db.commit()
+        self.assertEqual(versions.prepared(self.node, unnamed), {"rev": None})
+
+        self.run_asked()
+
+        self.assertEqual(
+            versions.prepared(self.node, named),
+            {"rev": held, "label": "Before restoring “Journey version”"},
+        )
+        self.assertRegex(
+            versions.prepared(self.node, unnamed)["label"],
+            r"^Before restoring the version from \d{1,2}:\d{2}\s?[AP]M$",
+        )
+
     def test_a_version_restored_from_the_newest_saved_copy_can_be_made_ready_and_copied(self):
         second = f"{self.session}.1"
         bold = {"op": "format", "sheet": "0.1", "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]]}
