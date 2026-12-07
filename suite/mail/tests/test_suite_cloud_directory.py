@@ -283,7 +283,7 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         with patch.object(self.fake, "groups__create_group", create_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Mailroom cannot create",
+                "^Groups with receiving disabled are not supported yet",
                 admin.add_group,
                 "noreply",
                 DOMAIN,
@@ -295,7 +295,7 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         with patch.object(self.fake, "groups__update_group", update_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Mailroom cannot change",
+                "^Changing whether an address receives mail is not supported yet",
                 admin.set_group_receiving_enabled,
                 sales,
                 False,
@@ -635,7 +635,7 @@ class TestMembers(SuiteCloudTestCase):
         with patch.object(self.fake, "accounts__update_account", update_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Mailroom cannot change",
+                "^Changing whether an address receives mail is not supported yet",
                 admin.set_member_receiving_enabled,
                 self.email,
                 False,

@@ -47,7 +47,7 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         from suite.mail.directory import delete_account_by_email
 
         delete_account_by_email(address)
-        frappe.throw(_("Mailroom cannot create accounts with receiving disabled yet."))
+        frappe.throw(_("Accounts with receiving disabled are not supported yet."))
     client = get_client()
     client.call("mail.accounts.set_account_enabled", email=address, enabled=True)
     try:
