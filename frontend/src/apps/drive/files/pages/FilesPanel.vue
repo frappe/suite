@@ -1,23 +1,24 @@
 <template>
   <div>
-    <SidebarSection :label="__('Locations')" class="!mt-0">
+    <SidebarSection v-if="hasLocations" :label="__('Locations')" class="!mt-0">
       <SidebarItem
+        v-if="roots?.personal !== null"
         :label="__('My files')"
         icon="lucide-folder"
         route="/drive"
         :active="current === 'personal'"
-        v-bind="dropAttrs(discovered.data?.personal.node)"
+        v-bind="dropAttrs(roots?.personal?.node)"
       />
       <SidebarItem
-        v-if="discovered.data?.organization"
+        v-if="roots?.organization"
         :label="locationLabel('organization')"
         icon="lucide-building-2"
         route="/drive/organization"
         :active="current === 'organization'"
-        v-bind="dropAttrs(discovered.data.organization.node)"
+        v-bind="dropAttrs(roots.organization.node)"
       />
     </SidebarSection>
-    <SidebarSection :label="__('Views')" class="!mt-4">
+    <SidebarSection :label="__('Views')" :class="hasLocations ? '!mt-4' : '!mt-0'">
       <SidebarItem
         :label="__('Shared with me')"
         icon="lucide-users"
@@ -46,6 +47,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { api, useQuery } from '@/api'
+import { bootRoots } from '@/apps/drive/client/roots'
 import StorageMeter from '@/apps/drive/files/features/StorageMeter.vue'
 import { TRASH_TARGET, type DragMove } from '@/apps/drive/files/features/useDragMove'
 import {
@@ -61,6 +63,10 @@ const props = defineProps<{
 }>()
 const route = useRoute()
 const discovered = useQuery(api.drive.roots.list, {})
+const booted = bootRoots()
+// The boot roots stand in until the query answers. A Suite Guest may have no My files.
+const roots = computed(() => discovered.data ?? booted)
+const hasLocations = computed(() => roots.value?.personal !== null || !!roots.value.organization)
 const folderId = computed(() =>
   route.name === 'files-folder' ? String(route.params.node ?? '') : '',
 )
@@ -74,7 +80,7 @@ const current = computed<FilesLocation | 'trash' | null>(() => {
   if (route.name === 'files-shared-with-me') return 'shared'
   if (!folderId.value || !folder.data) return null
   if (folder.data.state === 'Trashed') return 'trash'
-  return locationOf(folder.data, discovered.data)
+  return locationOf(folder.data, roots.value)
 })
 
 function dropAttrs(key: string | undefined) {

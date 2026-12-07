@@ -19,6 +19,8 @@ export interface SessionCapabilities {
   systemManager: boolean
   suiteAdmin?: boolean
   frappeAccount?: boolean
+  /** Someone in the company. A Suite Guest, invited from outside it, is not. */
+  member?: boolean
 }
 
 export type PlatformCapability = keyof SessionCapabilities
@@ -43,7 +45,7 @@ type AccountResponse = Record<string, unknown> & {
   avatar?: string | null
   user_image?: string | null
   time_zone?: string | null
-  roles?: string[] | { system_manager?: boolean; suite_admin?: boolean }
+  roles?: string[] | { system_manager?: boolean; suite_admin?: boolean; suite_guest?: boolean }
   is_jmap_configured?: boolean
   frappe_account?: boolean
   capabilities?: Partial<SessionCapabilities>
@@ -106,6 +108,9 @@ export function createSession(client: Transport = defaultTransport): Session {
           timeZone: string(account.time_zone),
         }
         capabilities.value = {
+          member: !(Array.isArray(account.roles)
+            ? account.roles.includes('Suite Guest')
+            : account.roles?.suite_guest),
           suiteAdmin:
             id === 'Administrator' ||
             (Array.isArray(account.roles)

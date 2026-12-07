@@ -17,6 +17,7 @@ const user = (name: string, full_name: string | null) => ({
   email: name,
   full_name,
   user_image: null,
+  is_guest: false,
 })
 
 const page = {
@@ -27,13 +28,15 @@ const page = {
 describe('mention search', () => {
   beforeEach(() => vi.mocked(transport.request).mockReset())
 
-  it('sends the typed text as the query and fetches one page of users only', async () => {
-    vi.mocked(transport.request).mockResolvedValue(page)
+  it('sends the typed text as the query and fetches one page of users only, marking Guests', async () => {
+    const zoe = { ...user('zoe@partner.test', 'Zoe'), is_guest: true }
+    vi.mocked(transport.request).mockResolvedValue({ ...page, rows: [...page.rows, zoe] })
 
     const found = await searchUsers(' as ')
 
-    expect(found.map((u) => [u.name, u.value, u.label])).toEqual([
-      ['asha@x.test', 'asha@x.test', 'Asha'],
+    expect(found.map((u) => [u.name, u.value, u.label, !!u.is_guest])).toEqual([
+      ['asha@x.test', 'asha@x.test', 'Asha', false],
+      ['zoe@partner.test', 'zoe@partner.test', 'Zoe', true],
     ])
     expect(vi.mocked(transport.request).mock.calls.map(([, input]) => input)).toEqual([{ q: 'as' }])
   })

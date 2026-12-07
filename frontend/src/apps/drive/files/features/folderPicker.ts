@@ -19,7 +19,7 @@ export function itemsRoot(
 ): keyof DriveRoots | null {
   const root = items[0]?.root
   if (!root || items.some((item) => item.root !== root)) return null
-  if (roots.personal.node === root) return 'personal'
+  if (roots.personal?.node === root) return 'personal'
   if (roots.organization?.node === root) return 'organization'
   return null
 }

@@ -1,11 +1,11 @@
 import type { DropdownGroupOption } from 'frappe-ui'
 import { h } from 'vue'
 
-import { rolesFor, type PrincipalKind } from '@/apps/drive/client/grants'
+import { rolesFor, type RoleHolder } from '@/apps/drive/client/grants'
 import { translate as __ } from '@/platform/translation'
 
 export function roleMenu(
-  kind: PrincipalKind,
+  holder: RoleHolder,
   nodeKind: string,
   current: number | null,
   choose: (role: number) => unknown,
@@ -13,7 +13,7 @@ export function roleMenu(
   return {
     group: 'Role',
     hideLabel: true,
-    options: rolesFor(kind, nodeKind).map((role) => {
+    options: rolesFor(holder, nodeKind).map((role) => {
       const isCurrent = role.value === current
       return {
         label: __(role.label),

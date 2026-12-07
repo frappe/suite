@@ -103,14 +103,18 @@ function holdsChildren(nodeKind: string): boolean {
   return nodeKind === 'folder' || nodeKind === 'root'
 }
 
-export function rolesFor(kind: PrincipalKind, nodeKind: string): Role[] {
+/** Who a role is for: a principal kind, or a Suite Guest, who can be given Edit at most. */
+export type RoleHolder = PrincipalKind | 'guest'
+
+export function rolesFor(holder: RoleHolder, nodeKind: string): Role[] {
   const ceiling = {
     user: DRIVE_ROLES.manage,
+    guest: DRIVE_ROLES.edit,
     group: DRIVE_ROLES.manage,
     general: DRIVE_ROLES.edit,
     link: DRIVE_ROLES.edit,
     public: DRIVE_ROLES.read,
-  }[kind]
+  }[holder]
   return Object.values(DRIVE_ROLES)
     .filter((role) => role <= ceiling)
     .filter((role) => role !== DRIVE_ROLES.upload || holdsChildren(nodeKind))

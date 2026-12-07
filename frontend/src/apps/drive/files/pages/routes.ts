@@ -1,5 +1,7 @@
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
 
+import { bootRoots } from '@/apps/drive/client/roots'
+
 import { RECOVERY_COPIES_TITLE } from './recoveryCopies'
 
 function meta(title: string, allowGuest = false): RouteMeta {
@@ -13,6 +15,8 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'personal' },
     meta: meta('My files'),
+    // A Suite Guest invited without My files starts in Shared with me.
+    beforeEnter: () => (bootRoots()?.personal === null ? { name: 'files-shared-with-me' } : true),
   },
   {
     path: 'organization',
@@ -20,6 +24,8 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./FilesPage.vue'),
     props: { destination: 'organization' },
     meta: meta('Organization files'),
+    // A Suite Guest has no company files.
+    beforeEnter: () => (bootRoots()?.organization === null ? { name: 'files' } : true),
   },
   {
     path: 'f/:node/:slug?',

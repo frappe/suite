@@ -5,7 +5,7 @@
         <h1 class="min-w-0 truncate md:-ms-1">
           <PageHeaderTitle :title="__('Home')" />
         </h1>
-        <Dropdown :options="newMenuItems" align="end">
+        <Dropdown v-if="createDocumentMutation.canCreate" :options="newMenuItems" align="end">
           <Button
             :loading="createDocumentMutation.isPending"
             :label="__('New')"
@@ -85,7 +85,7 @@
             class="flex items-center justify-between rounded-5 border border-outline-gray-1 px-3 py-4"
           >
             <p class="text-p-sm text-ink-gray-5">{{ __('Nothing yet') }}</p>
-            <Dropdown :options="newMenuItems" align="end">
+            <Dropdown v-if="createDocumentMutation.canCreate" :options="newMenuItems" align="end">
               <Button :label="__('New')" icon-left="lucide-plus" variant="ghost" />
             </Dropdown>
           </div>
@@ -109,7 +109,7 @@
           />
         </section>
 
-        <section aria-labelledby="home-upcoming-heading">
+        <section v-if="isMember" aria-labelledby="home-upcoming-heading">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
             <h2 id="home-upcoming-heading" class="text-lg font-medium text-ink-gray-9">
               {{ __('Upcoming') }}
@@ -221,6 +221,8 @@ import { translate as __ } from '@/platform/translation'
 
 const router = useRouter()
 const session = useSession()
+// A Suite Guest has no calendar and cannot start meetings.
+const isMember = computed(() => session.capabilities.value.member !== false)
 const scrollArea = useTemplateRef<InstanceType<typeof ScrollArea>>('home-scroll')
 useRestoredScroll(() => scrollArea.value?.viewportElement)
 const homeNow = new Date()

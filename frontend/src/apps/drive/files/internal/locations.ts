@@ -19,7 +19,7 @@ export function locationLabel(location: FilesLocation): string {
 }
 
 export function rootPath(node: string, discovered: DriveRoots | null | undefined): string | null {
-  if (node === discovered?.personal.node) return '/drive'
+  if (node === discovered?.personal?.node) return '/drive'
   if (node === discovered?.organization?.node) return '/drive/organization'
   return null
 }
@@ -28,7 +28,7 @@ export function locationTitle(
   node: Pick<DriveBreadcrumb, 'name' | 'title'>,
   discovered: DriveRoots | null | undefined,
 ): string {
-  if (discovered && node.name === discovered.personal.node) return LOCATION_LABELS.personal
+  if (discovered && node.name === discovered.personal?.node) return LOCATION_LABELS.personal
   if (discovered?.organization && node.name === discovered.organization.node)
     return locationLabel('organization')
   return node.title
@@ -38,7 +38,7 @@ export function locationOf(
   folder: Pick<DriveNode, 'root'>,
   discovered: DriveRoots | null | undefined,
 ): FilesLocation {
-  if (discovered && folder.root === discovered.personal.node) return 'personal'
+  if (discovered && folder.root === discovered.personal?.node) return 'personal'
   if (discovered?.organization && folder.root === discovered.organization.node)
     return 'organization'
   return 'shared'

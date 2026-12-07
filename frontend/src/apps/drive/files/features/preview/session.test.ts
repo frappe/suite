@@ -46,7 +46,7 @@ vi.mock('@/platform/transport', async (actual) => ({
         content_doctype: null,
         content_docname: null,
         is_template: 0,
-        owner: { id: 'asha@example.com', full_name: 'Asha', user_image: null, email: null },
+        owner: { id: 'asha@example.com', full_name: 'Asha', user_image: null, email: null, is_guest: false },
         creation: null,
         modified: null,
         content_modified: null,
