@@ -37,6 +37,7 @@ import {
   Replica,
   type Made,
   type PushedChange,
+  type ReplicaOptions,
   type Sender,
   type Told,
   type Unsent,
@@ -94,7 +95,7 @@ function filledCells({ chunks }: SavedCopy): number {
 
 function openedFast({ head }: SavedCopy, fast: Opening['fast']): OpenedCopy | null {
   try {
-    return fast ? openFast(head, fast, APPLY_VERSION) : null
+    return openFast(head, fast ?? null, APPLY_VERSION)
   } catch {
     return null
   }
@@ -210,26 +211,29 @@ export class Session implements SheetSession {
     this.join(opening.rooms)
   }
 
-  private newReplica(copy: SavedCopy, badRev?: number, opened?: OpenedCopy | null): Replica {
-    const options = {
+  private newReplica(
+    copy: SavedCopy,
+    extra: Pick<ReplicaOptions, 'badRev' | 'opened'> = {},
+  ): Replica {
+    return new Replica({
       copy,
-      ...(opened && { opened }),
       copies: this.copies,
       apply: APPLY_VERSION,
       own: this.own,
       tell: (told: Told) => this.tell(told),
       updated: (update: SheetUpdate) => this.updated(update),
-    }
-    return new Replica(badRev === undefined ? options : { ...options, badRev })
+      ...extra,
+    })
   }
 
   private openReplica({ copy, fast, changes }: Opening): Replica {
-    const replica = this.newReplica(copy, undefined, openedFast(copy, fast))
+    const opened = openedFast(copy, fast)
+    const replica = this.newReplica(copy, opened ? { opened } : {})
     replica.receive(changes)
     if (!replica.hasFailed) return replica
     const badRev = replica.rev + 1
     replica.free()
-    const stopped = this.newReplica(copy, badRev)
+    const stopped = this.newReplica(copy, { badRev })
     stopped.receive(changes)
     return stopped
   }

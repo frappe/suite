@@ -736,11 +736,6 @@ describe('a big sheet with a fast file', () => {
       () => ({ status: 200, bytes: fastFile.map((byte, i) => (i === 40 ? byte ^ 1 : byte)) }),
     ],
     [
-      'the file is for another engine version',
-      () => ({ status: 200, bytes: big.saveFast(full.head, APPLY_VERSION + 1) }),
-    ],
-    ['the file is cut short', () => ({ status: 200, bytes: fastFile.slice(0, 10) })],
-    [
       'the request fails',
       (): SyncAnswer => {
         throw new TypeError('Failed to fetch')

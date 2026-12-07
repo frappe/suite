@@ -113,7 +113,7 @@ export async function downloadCopy(host: SessionHost, rev: number): Promise<Save
   return { head: first.head, chunks }
 }
 
-export async function downloadFast(host: SessionHost, rev: number): Promise<Uint8Array | null> {
+async function downloadFast(host: SessionHost, rev: number): Promise<Uint8Array | null> {
   try {
     const { status, bytes } = await host.request({ address: 'copy', rev, file: 'fast' })
     return status === HTTP_OK ? bytes : null
