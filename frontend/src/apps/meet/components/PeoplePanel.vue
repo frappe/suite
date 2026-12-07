@@ -13,9 +13,19 @@
         data-testid="people-panel"
       >
         <div class="flex items-center justify-between gap-3 px-4 py-5 shrink-0">
-          <div class="min-w-0 truncate text-sm-medium text-ink-gray-8 tracking-[0.21px]">
-            {{ __('People') }}
-          </div>
+          <h2
+            class="flex min-w-0 items-center gap-2 text-sm-medium text-ink-gray-8 tracking-[0.21px]"
+          >
+            <span class="truncate">{{ __('People') }}</span>
+            <span
+              class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface-gray-3 px-1.5 text-xs-medium tabular-nums text-ink-gray-6"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <span aria-hidden="true">{{ totalParticipantCount }}</span>
+              <span class="sr-only">{{ __('{0} in call', [totalParticipantCount]) }}</span>
+            </span>
+          </h2>
           <Button variant="ghost" icon="lucide-x" @click="$emit('close')" />
         </div>
 

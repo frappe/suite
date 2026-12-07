@@ -2,12 +2,12 @@
   <div class="sn-bottom">
     <div v-if="!readOnly" class="sn-tab-add-wrap">
       <Button
-        aria-label="Add sheet"
+        :aria-label="__('Add sheet')"
         variant="ghost"
         size="sm"
         icon="lucide-plus"
         class="sn-tab-add"
-        tooltip="Add sheet"
+        :tooltip="__('Add sheet')"
         @click="emit('add-sheet')"
       />
     </div>
@@ -59,12 +59,18 @@
                     <span
                       v-if="peersBySubSheet.get(name)!.length > 3"
                       class="sn-tab-peer-more"
-                      :title="`${peersBySubSheet.get(name)!.length - 3} more`"
+                      :title="__('{0} more', [String(peersBySubSheet.get(name)!.length - 3)])"
                       >+{{ peersBySubSheet.get(name)!.length - 3 }}</span
                     >
                   </span>
                 </template>
               </TabTrigger>
+              <span
+                v-if="tabColor(name)"
+                class="sn-tab-colour"
+                :style="{ backgroundColor: tabColor(name) }"
+                aria-hidden="true"
+              />
               <input
                 v-if="isRenaming(name)"
                 v-model="renamedLabel"
@@ -85,9 +91,13 @@
     </div>
 
     <div v-if="selectionStats" class="sn-stats">
-      <span v-if="selectionStats.count > 0">Count: {{ selectionStats.count }}</span>
-      <span v-if="selectionStats.sum !== null">Sum: {{ formatStat(selectionStats.sum) }}</span>
-      <span v-if="selectionStats.avg !== null">Avg: {{ formatStat(selectionStats.avg) }}</span>
+      <span v-if="selectionStats.count > 0">{{ __('Count:') }} {{ selectionStats.count }}</span>
+      <span v-if="selectionStats.sum !== null"
+        >{{ __('Sum:') }} {{ formatStat(selectionStats.sum) }}</span
+      >
+      <span v-if="selectionStats.avg !== null"
+        >{{ __('Avg:') }} {{ formatStat(selectionStats.avg) }}</span
+      >
     </div>
   </div>
 </template>
@@ -111,6 +121,7 @@ const props = defineProps<{
   tabDragName: string | null
   peersBySubSheet: Map<string, Peer[]>
   selectionStats: SelectionStats | null
+  tabColor: (name: string) => string | undefined
   renameSheet: (from: string, to: string) => boolean
 }>()
 const emit = defineEmits<{
@@ -243,6 +254,13 @@ function formatStat(n: number) {
 }
 .sn-tab-trigger > :deep(*) {
   max-width: 100%;
+}
+.sn-tab-colour {
+  align-self: end;
+  height: 3px;
+  margin: 0 6px;
+  border-radius: 2px;
+  pointer-events: none;
 }
 .sn-tab-trigger--renaming {
   opacity: 0;

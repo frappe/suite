@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CollabSession } from '@/platform/collab'
 
-import { openSheetRoom, type OpenSheetOptions } from '../../collab/room'
+import type { OpenSheetOptions } from '../../collab/open-sync'
 import { roots } from '../../collab/schema'
 import { fakeServer } from '../../collab/test-room'
 import { cmd, makeStores, newClient, openTab } from '../../collab/test-tabs'
+import { openYjsSync, type OpenSyncOptions } from '../../collab/yjs-sync'
 import { useCollabRoom, type SheetConversion } from './useCollabRoom'
 
-const toast = vi.hoisted(() => ({ info: vi.fn() }))
+const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
 vi.mock('@/api', () => ({ api: {}, client: {} }))
 vi.mock('@/platform/session', () => ({
@@ -22,6 +23,7 @@ const session = fromPartial<CollabSession>({ nodeId: 'n1' })
 
 afterEach(() => {
   toast.info.mockClear()
+  toast.warning.mockClear()
 })
 
 async function seeded() {
@@ -41,7 +43,8 @@ function editor(server: ReturnType<typeof fakeServer>, extra = {}) {
     onRemote,
     onReopen,
     readConversion: async () => ({ state: 'converted' as const }),
-    open: (o: OpenSheetOptions) => openSheetRoom({ ...o, open: server.open }),
+    startEngine: newClient,
+    open: (o: OpenSyncOptions) => openYjsSync({ ...o, open: server.open }),
     ...extra,
   })
   return { collab, onRemote, onReopen }
@@ -132,7 +135,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     const server = await seeded()
     const { collab } = editor(server, { commitSoonMs: 10 })
     await collab.open(await newClient())
-    collab.localOnly(() =>
+    collab.showPivot('pivot', [], () =>
       collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 9, col: 1, input: 'pivot' })),
     )
     await new Promise((r) => setTimeout(r, 50))
@@ -235,6 +238,32 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     expect(onReopen).toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    'says a change refused as too large for a full sheet was undone, once, and reopens (kept on device: %s)',
+    async (isKeptOnDevice) => {
+      const server = await seeded()
+      const { collab, onReopen } = editor(server)
+      await collab.open(await newClient())
+      const room = server.rooms[0]!
+      room.setStatus({
+        canWrite: false,
+        saveState: 'failed',
+        stopReason: 'document_full',
+        unsentCount: 1,
+        isKeptOnDevice,
+      })
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+      expect(onReopen).not.toHaveBeenCalled()
+      room.setStatus({ isReopenNeeded: true })
+      room.setStatus({ keptCopyCount: 1 })
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+      expect(toast.warning).toHaveBeenCalledWith(
+        'This change is too large for this sheet. Nothing was changed.',
+      )
+      expect(onReopen).toHaveBeenCalled()
+    },
+  )
+
   it('shows a sheet waiting for its conversion read-only, then reopens once it is converted', async () => {
     let state: SheetConversion['state'] = 'pending'
     const readConversion = vi.fn(async () => ({ state }))
@@ -251,6 +280,33 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     state = 'converted'
     await vi.waitFor(() => expect(onReopen).toHaveBeenCalledTimes(1))
     await collab.close()
+  })
+
+  it('shows an imported sheet as getting ready until it opens', async () => {
+    const { collab } = editor(fakeServer(), {
+      retryMs: 5,
+      open: async ({ keepWaiting }: OpenSheetOptions) => {
+        expect(await keepWaiting()).toBe(true)
+        expect(collab.banner.value?.text).toContain('being upgraded')
+        expect(collab.editingState.value).toBe('closed')
+        return { state: 'failed' as const }
+      },
+    })
+    expect(await collab.open(await newClient())).toBe('failed')
+    expect(collab.banner.value).toBeNull()
+  })
+
+  it('stops waiting for an imported sheet when the editor closes', async () => {
+    const { collab } = editor(fakeServer(), {
+      retryMs: 60_000,
+      open: async ({ keepWaiting }: OpenSheetOptions) => ({
+        state: (await keepWaiting()) ? ('failed' as const) : ('disabled' as const),
+      }),
+    })
+    const opened = collab.open(await newClient())
+    await vi.waitFor(() => expect(collab.banner.value).not.toBeNull())
+    await collab.close()
+    expect(await opened).toBe('disabled')
   })
 
   it('shows a refused conversion with its reason, and stops asking', async () => {

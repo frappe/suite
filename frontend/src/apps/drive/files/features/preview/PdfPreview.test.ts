@@ -2,6 +2,8 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import PdfPreview from './PdfPreview.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -67,6 +69,7 @@ function show() {
         title: 'Report',
       }),
   })
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()

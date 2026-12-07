@@ -40,9 +40,17 @@ READER = "writer-collab-reader@example.com"
 
 
 def call_route(
-    handler, node: str, *, body: bytes = b"", expected_user: str | None = None, links: str | None = None
+    handler,
+    node: str,
+    *,
+    body: bytes = b"",
+    expected_user: str | None = None,
+    links: str | None = None,
+    accept_encoding: str | None = None,
 ):
     headers = {routes.EXPECTED_USER_HEADER: expected_user or frappe.session.user}
+    if accept_encoding:
+        headers["Accept-Encoding"] = accept_encoding
     if links:
         headers["X-Drive-Links"] = links
     method = "GET" if handler.__name__.endswith("_get") else "POST"
@@ -56,6 +64,11 @@ def call_route(
         frappe.local.request = None
         if frappe.db.db_type == "sqlite" and not frappe.db.transaction_writes:
             frappe.db.rollback()
+
+
+def forget_request_counts() -> None:
+    """Forget each user's request count on the collab routes, for a test that asks faster than a tab would."""
+    frappe.cache.delete_keys("rl:suite.content")
 
 
 def answer(response) -> dict:
@@ -246,6 +259,7 @@ class CollabCase(IntegrationTestCase):
         super().setUp()
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
+        forget_request_counts()
         self.saved_mode = log.mode(writer_content.APP)
         self.addCleanup(self.restore_mode)
         frappe.set_user(WRITER)
@@ -403,6 +417,8 @@ class CheckpointCase(IntegrationTestCase):
     def setUpClass(cls):
         super().setUpClass()
         ensure_user(WRITER)
+        ensure_user(OUTSIDER)
+        ensure_user(READER)
         logged.ensure_tables()
         frappe.db.commit()
 
@@ -410,6 +426,7 @@ class CheckpointCase(IntegrationTestCase):
         super().setUp()
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
+        forget_request_counts()
         self.saved_mode = log.mode(writer_content.APP)
         log.set_mode(writer_content.APP, "on")
         frappe.db.commit()
@@ -458,7 +475,7 @@ class CheckpointCase(IntegrationTestCase):
     def delete_log(self, node: str):
         doc = routes.content.find(writer_content.APP, node)
         if doc:
-            for kind in ("update", "session", "stage", "checkpoint", "recovery", "projection", "copy"):
+            for kind in tables.LOG_KINDS:
                 frappe.db.sql(f"DELETE FROM `__writer_content_{kind}` WHERE `doc_id` = %s", doc.id)
 
             frappe.db.sql("DELETE FROM `__writer_content_doc` WHERE `id` = %s", doc.id)
@@ -489,6 +506,7 @@ class CheckpointCase(IntegrationTestCase):
             update = doc.get_update(seen)
             seen = doc.get_state()
             body = body_for(node, frame.header["lineage"], sid, client_id, seq, update)
+            forget_request_counts()
             pushed = call_route(routes.updates_post, node, body=body)
             self.assertEqual(pushed.status_code, 200)
             self.last_answer = answer(pushed)

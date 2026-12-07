@@ -17,6 +17,8 @@ function makeSheet(initial = {}) {
   return {
     read: async (_sn, rect) => ({ inputs: grid(rect), displays: grid(rect) }),
     write: (_sn, map) => Object.assign(store, map),
+    overwrite: async (_sn, map) => Object.assign(store, map),
+    formulas: async () => [],
     getCell: (id) => store[id] ?? '',
     _store: () => store,
   }
@@ -144,14 +146,14 @@ describe('clipboard — destination-aware paste', () => {
   })
 
   it('pasteFromText tiles a single token across a multi-cell destination', async () => {
-    cb.pasteFromText('hello', 'B1', null, { r0: 0, c0: 1, r1: 0, c1: 3 })
+    await cb.pasteFromText('hello', 'B1', null, { r0: 0, c0: 1, r1: 0, c1: 3 })
     expect(sheet.getCell('B1')).toBe('hello')
     expect(sheet.getCell('C1')).toBe('hello')
     expect(sheet.getCell('D1')).toBe('hello')
   })
 
   it('pasteFromText with a single token but single-cell dest writes one cell', async () => {
-    cb.pasteFromText('hi', 'B1', null, { r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.pasteFromText('hi', 'B1', null, { r0: 0, c0: 1, r1: 0, c1: 1 })
     expect(sheet.getCell('B1')).toBe('hi')
     expect(sheet.getCell('C1')).toBe('')
   })
@@ -166,7 +168,7 @@ describe('clipboard — pasteFromHTML (external table)', () => {
 
   it('parses a <table> into rows and columns at the anchor', async () => {
     const html = '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>'
-    expect(cb.pasteFromHTML(html, 'A1', null)).toBe(true)
+    expect(await cb.pasteFromHTML(html, 'A1', null)).toBe(true)
     expect(sheet.getCell('A1')).toBe('a')
     expect(sheet.getCell('B1')).toBe('b')
     expect(sheet.getCell('A2')).toBe('c')
@@ -177,7 +179,7 @@ describe('clipboard — pasteFromHTML (external table)', () => {
     const html =
       '<table><tr><th>Name</th><th>MRR</th></tr>' +
       '<tr><td>webdev@lush\n.co.uk</td><td>9,415</td></tr></table>'
-    cb.pasteFromHTML(html, 'A1', null)
+    await cb.pasteFromHTML(html, 'A1', null)
     expect(sheet.getCell('A1')).toBe('Name')
     expect(sheet.getCell('B1')).toBe('MRR')
     expect(sheet.getCell('A2')).toBe('webdev@lush .co.uk')
@@ -188,7 +190,7 @@ describe('clipboard — pasteFromHTML (external table)', () => {
     const html =
       '<table><tr><td colspan="2">June 2026</td><td>x</td></tr>' +
       '<tr><td>1</td><td>2</td><td>3</td></tr></table>'
-    cb.pasteFromHTML(html, 'A1', null)
+    await cb.pasteFromHTML(html, 'A1', null)
     expect(sheet.getCell('A1')).toBe('June 2026')
     expect(sheet.getCell('B1')).toBe('')
     expect(sheet.getCell('C1')).toBe('x')
@@ -196,7 +198,7 @@ describe('clipboard — pasteFromHTML (external table)', () => {
   })
 
   it('returns false when the HTML has no table', async () => {
-    expect(cb.pasteFromHTML('<p>hello world</p>', 'A1', null)).toBe(false)
+    expect(await cb.pasteFromHTML('<p>hello world</p>', 'A1', null)).toBe(false)
     expect(sheet.getCell('A1')).toBe('')
   })
 
@@ -205,7 +207,7 @@ describe('clipboard — pasteFromHTML (external table)', () => {
       '<table><tr><td>outer</td>' +
       '<td><table><tr><td>inner1</td></tr><tr><td>inner2</td></tr></table></td></tr>' +
       '<tr><td>next</td><td>row</td></tr></table>'
-    cb.pasteFromHTML(html, 'A1', null)
+    await cb.pasteFromHTML(html, 'A1', null)
     expect(sheet.getCell('A1')).toBe('outer')
     expect(sheet.getCell('B1')).toBe('inner1inner2')
     expect(sheet.getCell('A2')).toBe('next')
@@ -277,12 +279,12 @@ describe('clipboard — refs pasted off the sheet become #REF! (ISSUES #151)', (
     expect(sheet.getCell('F7')).toBe('=D5+$B5+E$2+$A$1+Sheet2!D5+SUM(D5:E6)')
   })
 
-  it('cut-paste keeps its current behaviour (no #REF!)', async () => {
+  it('cut-paste near the top edge gives no #REF!', async () => {
     const sheet = makeSheet({ A6: '=SUM(A1:A5)' })
     const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })
     await cb.cut({ r0: 5, c0: 0, r1: 5, c1: 0 })
     await cb.paste('H2', null, 'all', H2)
-    expect(sheet.getCell('H2')).toBe('=SUM(A1:H1)')
+    expect(sheet.getCell('H2')).toBe('=SUM(A1:A5)')
   })
 })
 
@@ -302,7 +304,7 @@ describe('clipboard — measure external paste extent (undo-capture bounds)', ()
   it('measureTextPaste matches the cells the write actually touches', async () => {
     const text = 'a\tb\tc\n1\t2\t3\n4\t5\t6'
     const rect = cb.measureTextPaste(text, 'C3', null)
-    cb.pasteFromText(text, 'C3', null, null)
+    await cb.pasteFromText(text, 'C3', null, null)
     expect(rect).toEqual({ r0: 2, c0: 2, r1: 4, c1: 4 })
     expect(sheet.getCell('C3')).toBe('a')
     expect(sheet.getCell('E5')).toBe('6')
@@ -357,6 +359,7 @@ describe('clipboard — reading the source', () => {
     const cells = {
       read: async () => ({ inputs: [['1']], displays: [['1']] }),
       write: (sn, map) => writes.push([sn, map]),
+      formulas: async () => [],
     }
     let sn = 'Sheet1'
     const cb = createClipboard({ cells, getCurrentSheet: () => sn })
@@ -374,6 +377,7 @@ describe('clipboard — reading the source', () => {
     const cells = {
       read: async () => ({ inputs: [['=1+1']], displays: [['2']] }),
       write: (_sn, map) => Object.assign(written, map),
+      overwrite: async (_sn, map) => Object.assign(written, map),
     }
     const cb = createClipboard({ cells, getCurrentSheet: () => 'Sheet1' })
     await cb.copy({ r0: 0, c0: 0, r1: 0, c1: 0 })

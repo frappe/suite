@@ -227,10 +227,6 @@ describe('AuthManager', () => {
 		}
 	});
 
-	it('atomically rejects replay', () => {
-		expect(auth.authenticate(`Bearer ${token()}`, 'reserve').job).toBe('job');
-	});
-
 	it.each([
 		[{ extra: true }, {}],
 		[{ aud: 'other' }, {}],
@@ -244,11 +240,6 @@ describe('AuthManager', () => {
 		expect(() =>
 			auth.authenticate(`Bearer ${token(claims, header)}`, 'reserve'),
 		).toThrow(AuthError);
-	});
-
-	it('uses constant-time metrics token comparison semantics', () => {
-		expect(auth.authenticateMetrics('Bearer metrics', 'metrics')).toBe(true);
-		expect(auth.authenticateMetrics('Bearer wrong', 'metrics')).toBe(false);
 	});
 });
 
@@ -2087,6 +2078,15 @@ describe('HTTP contract', () => {
 
 	it('protects metrics independently', async () => {
 		expect((await call(app, '/metrics')).status).toBe(401);
+		for (const token of [
+			'wrong',
+			'wrong'.padEnd(config.metricsToken.length, '!'),
+		]) {
+			const denied = await call(app, '/metrics', {
+				headers: { Authorization: `Bearer ${token}` },
+			});
+			expect(denied.status).toBe(401);
+		}
 		const response = await call(app, '/metrics', {
 			headers: { Authorization: `Bearer ${config.metricsToken}` },
 		});

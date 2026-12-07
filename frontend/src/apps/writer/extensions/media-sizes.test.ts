@@ -205,18 +205,6 @@ describe.each([
     expect(sent[1].getMeta('addToHistory')).toBe(false)
   })
 
-  it("undoes the person's edit, not the sizing", async () => {
-    const { editor } = openEditor(stored, isCollaborative)
-    await waitForUpdates()
-    typeAtEnd(editor)
-    await waitForUpdates()
-    editor.commands.undo()
-    await waitForUpdates()
-
-    expect(editor.state.doc.textContent).toBe('x')
-    expect(mediaSizes(editor)).toEqual([[100, 50]])
-  })
-
   it('does not size an image that undo brings back', async () => {
     const { editor } = openEditor(stored, isCollaborative)
     await waitForUpdates()
@@ -230,6 +218,18 @@ describe.each([
 })
 
 describe('media sizes', () => {
+  it("undoes the person's edit, not the sizing", async () => {
+    const { editor } = openEditor(doc(imageParagraph('/files/old.png'), paragraph('x')), false)
+    await waitForUpdates()
+    typeAtEnd(editor)
+    await waitForUpdates()
+    editor.commands.undo()
+    await waitForUpdates()
+
+    expect(editor.state.doc.textContent).toBe('x')
+    expect(mediaSizes(editor)).toEqual([[100, 50]])
+  })
+
   it('leaves media alone when a collaborator changes the document', async () => {
     const { editor } = openEditor(doc(imageParagraph('/files/old.png'), paragraph('x')))
     await waitForUpdates()

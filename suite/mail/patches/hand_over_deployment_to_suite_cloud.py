@@ -20,14 +20,13 @@ DATA_DOCTYPES = ("Mail Cluster", "Mail Server", "DNS Record")
 
 
 def execute() -> None:
-    """Releases the mail server deployment DocTypes to the Suite Cloud app.
+    """Removes the mail server deployment DocTypes, which Suite no longer ships.
 
     With Suite Cloud installed its own sync has already retagged them, so there is nothing to do.
     Otherwise the DocType records go, so nothing resolves to controllers Suite no longer ships.
-    Tables that hold data stay (clusters carry the SSH keys that reach the servers) and are adopted
-    as they are when Suite Cloud is installed later; empty ones are dropped. The retired
-    cluster/server backfills (SSH keypair, recovery admin, recovery port, bootstrap plan) run again
-    in Suite Cloud's installer at adoption, so rows that never saw them are completed there.
+    When there is deployment data, all the tables stay, because clusters carry the SSH keys that
+    reach the servers. Otherwise they are dropped. Suite Cloud and Mailroom cannot manage this data,
+    but have DocTypes with some of the same names, so installing one would reuse those tables.
     """
 
     if "suite_cloud" in frappe.get_installed_apps():
@@ -49,8 +48,9 @@ def execute() -> None:
 
     if keep_tables:
         click.secho(
-            "Mail server deployment data (clusters, servers, DNS records) was kept for the Suite Cloud app. "
-            "Install suite_cloud on this site to keep managing it.",
+            "Mail server deployment data (clusters, servers, DNS records) was kept in the database. "
+            "Suite Cloud and Mailroom cannot manage it. Do not install them on this site, because they "
+            "would reuse some of its tables. Back up the database and the site's encryption_key.",
             fg="yellow",
         )
 

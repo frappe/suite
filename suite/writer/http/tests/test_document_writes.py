@@ -841,19 +841,12 @@ class TestDocumentWrites(DriveCallbackCase):
         self.assertIn("<table>", before)
         self.assertIn('<codeBlock language="python">', before)
 
-    def test_a_read_after_typing_in_a_tab_gives_the_new_text(self):
-        node = self.create("First.")
-        self.push_edit(node, lambda body: body.children[0].children[0].insert(6, " Typed."))
-
-        self.assertEqual(self.markdown_of(node), "First. Typed.")
-
-    def test_a_read_saves_nothing(self):
+    def test_a_read_after_typing_in_a_tab_gives_the_new_text_without_saving(self):
         node = self.create("First.")
         self.push_edit(node, lambda body: body.children[0].children[0].insert(6, " Typed."))
         before = self.saved_of(node)
 
-        self.markdown_of(node)
-
+        self.assertEqual(self.markdown_of(node), "First. Typed.")
         self.assertEqual(self.saved_of(node), before)
 
     def test_a_tab_pushes_while_a_read_is_open(self):

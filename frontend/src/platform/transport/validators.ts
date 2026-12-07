@@ -94,13 +94,13 @@ export const operationAdminHealthGet: Validators<AdminHealthGetInput, AdminHealt
       value,
       {
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
           suspended: { title: 'Suspended', type: 'boolean' },
           stale: { title: 'Stale', type: 'boolean' },
           fetched_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Fetched At' },
           alerts: { items: { type: 'string' }, title: 'Alerts', type: 'array' },
         },
-        required: ['cloud', 'suspended', 'stale', 'fetched_at', 'alerts'],
+        required: ['has_mail_directory', 'suspended', 'stale', 'fetched_at', 'alerts'],
         title: 'ProviderHealth',
         type: 'object',
       },
@@ -242,7 +242,7 @@ export const operationOnboardingGet: Validators<OnboardingGetInput, OnboardingGe
       value,
       {
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
           domains: { items: { type: 'string' }, title: 'Domains', type: 'array' },
           supplied_domain: {
             anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -252,7 +252,14 @@ export const operationOnboardingGet: Validators<OnboardingGetInput, OnboardingGe
           ready: { title: 'Ready', type: 'boolean' },
           backup_email: { title: 'Backup Email', type: 'string' },
         },
-        required: ['cloud', 'domains', 'supplied_domain', 'account', 'ready', 'backup_email'],
+        required: [
+          'has_mail_directory',
+          'domains',
+          'supplied_domain',
+          'account',
+          'ready',
+          'backup_email',
+        ],
         title: 'OnboardingOptions',
         type: 'object',
       },
@@ -585,7 +592,8 @@ export const operationStorageGet: Validators<StorageGetInput, StorageGetOutput> 
           },
         },
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+          has_combined_storage: { title: 'Has Combined Storage', type: 'boolean' },
           drive_bytes: { title: 'Drive Bytes', type: 'integer' },
           personal_drive_bytes: { title: 'Personal Drive Bytes', type: 'integer' },
           shared_drive_bytes: { title: 'Shared Drive Bytes', type: 'integer' },
@@ -618,7 +626,8 @@ export const operationStorageGet: Validators<StorageGetInput, StorageGetOutput> 
           roots: { items: { $ref: '#/$defs/StorageRoot' }, title: 'Roots', type: 'array' },
         },
         required: [
-          'cloud',
+          'has_mail_directory',
+          'has_combined_storage',
           'drive_bytes',
           'personal_drive_bytes',
           'shared_drive_bytes',
@@ -774,7 +783,8 @@ export const operationStorageDefault: Validators<StorageDefaultInput, StorageDef
           },
         },
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+          has_combined_storage: { title: 'Has Combined Storage', type: 'boolean' },
           drive_bytes: { title: 'Drive Bytes', type: 'integer' },
           personal_drive_bytes: { title: 'Personal Drive Bytes', type: 'integer' },
           shared_drive_bytes: { title: 'Shared Drive Bytes', type: 'integer' },
@@ -807,7 +817,8 @@ export const operationStorageDefault: Validators<StorageDefaultInput, StorageDef
           roots: { items: { $ref: '#/$defs/StorageRoot' }, title: 'Roots', type: 'array' },
         },
         required: [
-          'cloud',
+          'has_mail_directory',
+          'has_combined_storage',
           'drive_bytes',
           'personal_drive_bytes',
           'shared_drive_bytes',

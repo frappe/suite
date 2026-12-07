@@ -6,11 +6,22 @@ from decimal import Decimal
 import frappe
 from frappe.utils import get_datetime, now_datetime
 
+from suite.mail import suite_cloud
 from suite.mail.directory import get_account_email
-from suite.mail.suite_cloud import get_client
+from suite.mail.mailroom import get_client
 from suite.suite_core.storage import state
 
 TTL_SECONDS = 6 * 60 * 60
+
+
+def _allowance_gb() -> float | None:
+    """The plan's storage for Drive and Mail, from Suite Cloud. Its outage does not stop Mailroom's
+    measurements."""
+
+    try:
+        return suite_cloud.get_client().call("tenant.ping").get("limits", {}).get("max_disk_gb")
+    except Exception:
+        return None
 
 
 def measurements(previous: dict, *, refresh: bool = False) -> dict:
@@ -35,8 +46,7 @@ def measurements(previous: dict, *, refresh: bool = False) -> dict:
         group_emails = [row.get("email") or row["name"] for row in groups]
         if any(email not in entries for email in group_emails):
             result["site_mail"] = None
-        site = client.call("tenant.ping")
-        cap = site.get("limits", {}).get("max_disk_gb")
+        cap = _allowance_gb()
         if cap is not None:
             value = Decimal(str(cap))
             if not value.is_finite() or value < 0:

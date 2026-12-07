@@ -1,6 +1,6 @@
 import { colLabel } from '../../utils/cells.js'
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from '../constants.js'
-import type { Geometry } from '../geometry.js'
+import { visibleRows, type Geometry } from '../geometry.js'
 import type { SelMode } from '../selection.js'
 import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
@@ -85,23 +85,14 @@ export function createHeaderPainter(
   }
 
   function _drawColHeaderSeparator(x: number, w: number, c: number, line: string): void {
+    ctx.strokeStyle = line
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + w + 0.5, 0)
+    ctx.lineTo(x + w + 0.5, COL_HEADER_H)
+    ctx.stroke()
     const nextHidden = cw(c + 1) === 0 && c + 1 < 9999
-    if (w > 0 && nextHidden) {
-      ctx.strokeStyle = COLORS.freezeLine
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(x + w + 0.5, 0)
-      ctx.lineTo(x + w + 0.5, COL_HEADER_H)
-      ctx.stroke()
-      _drawHiddenChevronsV(x + w, COL_HEADER_H / 2)
-    } else {
-      ctx.strokeStyle = line
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(x + w + 0.5, 0)
-      ctx.lineTo(x + w + 0.5, COL_HEADER_H)
-      ctx.stroke()
-    }
+    if (w > 0 && nextHidden) _drawHiddenChevronsV(x + w, COL_HEADER_H / 2)
   }
 
   function _markHeader(x: number, y: number, w: number, h: number, full: boolean): void {
@@ -136,7 +127,8 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(0, mainY, ROW_HEADER_W, Math.max(0, cssH - mainY))
     ctx.clip()
-    for (let r = Math.max(r0Scroll, fr); r <= r1Scroll; r++) _drawOneRowHeader(r, range, full)
+    for (const r of visibleRows({ rowY, rh }, Math.max(r0Scroll, fr), r1Scroll))
+      _drawOneRowHeader(r, range, full)
     ctx.restore()
 
     for (let r = 0; r < fr; r++) _drawOneRowHeader(r, range, full)
@@ -161,23 +153,14 @@ export function createHeaderPainter(
   }
 
   function _drawRowHeaderSeparator(y: number, h: number, r: number, line: string): void {
+    ctx.strokeStyle = line
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(0, y + h + 0.5)
+    ctx.lineTo(ROW_HEADER_W, y + h + 0.5)
+    ctx.stroke()
     const nextHidden = rh(r + 1) === 0 && r + 1 < 9999
-    if (nextHidden) {
-      ctx.strokeStyle = COLORS.freezeLine
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(0, y + h + 0.5)
-      ctx.lineTo(ROW_HEADER_W, y + h + 0.5)
-      ctx.stroke()
-      _drawHiddenChevronsH(ROW_HEADER_W / 2, y + h)
-    } else {
-      ctx.strokeStyle = line
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(0, y + h + 0.5)
-      ctx.lineTo(ROW_HEADER_W, y + h + 0.5)
-      ctx.stroke()
-    }
+    if (nextHidden) _drawHiddenChevronsH(ROW_HEADER_W / 2, y + h)
   }
 
   function drawCorner(): void {

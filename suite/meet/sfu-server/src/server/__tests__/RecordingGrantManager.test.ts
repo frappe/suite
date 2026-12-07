@@ -66,16 +66,7 @@ describe('RecordingGrantManager', () => {
 		);
 	});
 
-	it('rejects non-exact headers, mandatory claim errors, and private JWKs', () => {
-		expect(() =>
-			manager.verifyGrant(makeToken({}, { kid: 'unexpected' }), NOW),
-		).toThrow('header');
-		expect(() =>
-			manager.verifyGrant(makeToken({ scope: 'full' }), NOW),
-		).toThrow();
-		expect(() =>
-			manager.verifyGrant(makeToken({ iss: 'frappe-site:other' }), NOW),
-		).toThrow('issuer');
+	it('rejects a private JWK in the grant', () => {
 		expect(() =>
 			manager.verifyGrant(
 				makeToken({ cnf: { jwk: privateJwk, jkt: jwkThumbprint(publicJwk) } }),
@@ -95,19 +86,19 @@ describe('RecordingGrantManager', () => {
 
 	it.each([
 		['wrong typ', {}, { typ: 'JWT' }, 'HS256'],
-		['extra header', {}, { kid: 'unexpected' }, 'HS256'],
+		['extra header', {}, { kid: 'unexpected' }, 'HS256', 'header'],
 		['wrong algorithm', {}, {}, 'HS384'],
-	] as const)('rejects %s', (_name, overrides, header, algorithm) => {
+	] as const)('rejects %s', (_name, overrides, header, algorithm, error?: string) => {
 		expect(() =>
 			manager.verifyGrant(makeToken(overrides, header, algorithm), NOW),
-		).toThrow();
+		).toThrow(error);
 	});
 
 	it.each([
 		['aud', 'other'],
 		['aud', ['meet-sfu-recorder']],
-		['scope', 'full'],
-		['iss', 'frappe-site:other'],
+		['scope', 'full', 'audience or scope'],
+		['iss', 'frappe-site:other', 'issuer'],
 		['site', ''],
 		['meeting_id', ''],
 		['recording_id', 7],
@@ -118,10 +109,10 @@ describe('RecordingGrantManager', () => {
 		['exp', NOW + 3_601],
 		['authorization_expires_at', NOW],
 		['authorization_expires_at', NOW + 4 * 60 * 60 + 61],
-	] as const)('rejects invalid %s claims', (claim, value) => {
+	] as const)('rejects invalid %s claims', (claim, value, error?: string) => {
 		expect(() =>
 			manager.verifyGrant(makeToken({ [claim]: value }), NOW),
-		).toThrow();
+		).toThrow(error);
 	});
 
 	it('allows the recording startup minute before the four-hour capture maximum', () => {

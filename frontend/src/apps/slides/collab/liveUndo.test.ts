@@ -314,14 +314,14 @@ describe('undo after a delete', () => {
     expect(mine.steps[0]).toMatchObject({ isBlocked: false, slideId: 's1', elementIds: [] })
   })
 
-  it('brings back whole an element a co-editor changed while it was being deleted', () => {
+  it('restores an element with values a co-editor changed and added', () => {
     const { one, other, sync } = twoTabsApart()
     presentation(one)
     sync()
     const mine = tabOn(one)
 
     change(mine, () => mine.store.slides[0].elements.shift())
-    setElement(other, 'a', { opacity: 25 })
+    setElement(other, 'a', { opacity: 25, rotation: 45 })
     sync()
     mine.deck.undo()
     sync()
@@ -331,26 +331,10 @@ describe('undo after a delete', () => {
       expect(restored.get('type')).toBe('image')
       expect(restored.get('frame')).toEqual({ left: 1, top: 2, width: 30, height: 40 })
       expect(restored.get('opacity')).toBe(25)
+      expect(restored.get('rotation')).toBe(45)
     }
     expect(mine.element('a').left).toBe(1)
     expect(mine.element('a').opacity).toBe(25)
-  })
-
-  it('brings back a value a co-editor set for the first time while it was being deleted', () => {
-    const { one, other, sync } = twoTabsApart()
-    presentation(one)
-    sync()
-    const mine = tabOn(one)
-
-    change(mine, () => mine.store.slides[0].elements.shift())
-    setElement(other, 'a', { rotation: 45 })
-    sync()
-    mine.deck.undo()
-    sync()
-
-    for (const doc of [one, other]) {
-      expect(saved(doc, 'a')!.get('rotation')).toBe(45)
-    }
   })
 
   it('brings back what a co-editor wrote when their tab heard of the delete first', () => {

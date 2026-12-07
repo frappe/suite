@@ -50,7 +50,8 @@ const server = vi.hoisted(() => {
       return new Response(
         JSON.stringify({
           data: {
-            cloud: true,
+            has_mail_directory: true,
+            has_combined_storage: true,
             drive_bytes: 9e9,
             personal_drive_bytes: 9e9,
             shared_drive_bytes: 0,

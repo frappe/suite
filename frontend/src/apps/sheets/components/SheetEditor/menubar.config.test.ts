@@ -40,6 +40,7 @@ function actions(overrides: Record<string, unknown> = {}) {
       'unhideAllRows',
       'unhideAllCols',
       'toggleShowFormulas',
+      'toggleGridlines',
       'toggleNotes',
       'openShortcuts',
       'insertRowAbove',
@@ -79,13 +80,34 @@ function actions(overrides: Record<string, unknown> = {}) {
       'align',
       'wrap',
       'borders',
+      'importCSV',
+      'importXLSX',
+      'downloadCSV',
+      'downloadXLSX',
+      'print',
+      'openAiSettings',
+      'makeCopy',
+      'rename',
+      'star',
+      'openVersions',
+      'trash',
     ].map((name) => [name, vi.fn()]),
   )
   return {
     fns,
     args: {
       ...fns,
+      mayEdit: true,
       readOnly: false,
+      file: {
+        copy: [{ label: 'Make a copy', onClick: fns.makeCopy }],
+        document: [
+          { label: 'Rename', onClick: fns.rename },
+          { label: 'Star', onClick: fns.star },
+          { label: 'Version history', onClick: fns.openVersions },
+        ],
+        remove: [{ label: 'Move to trash', onClick: fns.trash }],
+      },
       canUndo: true,
       canRedo: true,
       canPaste: true,
@@ -118,10 +140,66 @@ const menu = (menus: Menu[], label: string) => menus.find((m) => m.label === lab
 const keys = (menus: Menu[]) => menus.map((m) => m.key)
 
 describe('buildMenuBar', () => {
-  it('builds Edit, View, Insert, Format and Data, in that order, and no File', () => {
+  it('builds File, Edit, View, Insert, Format and Data, in that order', () => {
     const menus: Menu[] = buildMenuBar(actions().args)
-    expect(menus.map((m) => m.label)).toEqual(['Edit', 'View', 'Insert', 'Format', 'Data'])
-    expect(keys(menus)).toEqual(['edit', 'view', 'insert', 'format', 'data'])
+    expect(menus.map((m) => m.label)).toEqual(['File', 'Edit', 'View', 'Insert', 'Format', 'Data'])
+    expect(keys(menus)).toEqual(['file', 'edit', 'view', 'insert', 'format', 'data'])
+  })
+
+  it('lists the file actions in groups, in the order Google Sheets and Excel use', () => {
+    const file = menu(buildMenuBar(actions().args), 'File')
+    const groups = file.options.map((g) =>
+      'group' in g
+        ? g.options.map((o) => [o.label, ...items(o.submenu ?? []).map((s) => s.label)])
+        : [],
+    )
+    expect(groups).toEqual([
+      [['Make a copy']],
+      [
+        ['Import', 'CSV', 'XLSX'],
+        ['Download', 'CSV', 'XLSX'],
+        ['Print', 'This sheet', 'All sheets'],
+      ],
+      [['Rename'], ['Star'], ['Version history']],
+      [['AI settings']],
+      [['Move to trash']],
+    ])
+  })
+
+  it('downloads and prints what the old … menu exported and printed', () => {
+    const { fns, args } = actions()
+    const options = items(menu(buildMenuBar(args), 'File').options)
+    const under = (parent: string, label: string) =>
+      items(options.find((o) => o.label === parent)!.submenu!).find((o) => o.label === label)!
+    under('Download', 'CSV').onClick!()
+    under('Download', 'XLSX').onClick!()
+    under('Print', 'This sheet').onClick!()
+    under('Print', 'All sheets').onClick!()
+    expect(fns.downloadCSV).toHaveBeenCalledOnce()
+    expect(fns.downloadXLSX).toHaveBeenCalledOnce()
+    expect(fns.print.mock.calls).toEqual([['sheet'], ['all']])
+    expect(options.map((o) => o.label).filter((l) => /export/i.test(l))).toEqual([])
+  })
+
+  it('offers both date orders with the one in use chosen, only to people who may edit', () => {
+    const setDayFirst = vi.fn()
+    const { args } = actions({ setDayFirst, isDayFirst: true })
+    const order = items(menu(buildMenuBar(args), 'File').options).find(
+      (o) => o.label === 'Date order',
+    )!
+    expect(order.submenu).toMatchObject([
+      { label: 'Day first (31/12/2026)', selected: true },
+      { label: 'Month first (12/31/2026)', selected: false },
+    ])
+    for (const o of items(order.submenu!)) o.onClick!()
+    expect(setDayFirst.mock.calls).toEqual([[true], [false]])
+    const viewer = buildMenuBar({ ...args, mayEdit: false })
+    expect(labels(menu(viewer, 'File'))).not.toContain('Date order')
+  })
+
+  it('leaves AI settings out for people who may not configure it', () => {
+    const file = menu(buildMenuBar(actions({ openAiSettings: null }).args), 'File')
+    expect(labels(file)).not.toContain('AI settings')
   })
 
   it('reaches every action it is given, each labelled in words', () => {
@@ -227,8 +305,25 @@ describe('buildMenuBar', () => {
   })
 
   it('leaves viewers only what reads the sheet', () => {
-    const menus: Menu[] = buildMenuBar(actions({ readOnly: true }).args)
-    expect(menus.map((m) => m.label)).toEqual(['Edit', 'View'])
+    const menus: Menu[] = buildMenuBar(
+      actions({
+        mayEdit: false,
+        readOnly: true,
+        file: { copy: [{ label: 'Make a copy' }], document: [{ label: 'Star' }], remove: [] },
+      }).args,
+    )
+    expect(menus.map((m) => m.label)).toEqual(['File', 'Edit', 'View'])
+    expect(labels(menu(menus, 'File'))).toEqual([
+      'Make a copy',
+      'Download',
+      'CSV',
+      'XLSX',
+      'Print',
+      'This sheet',
+      'All sheets',
+      'Star',
+      'AI settings',
+    ])
     expect(labels(menu(menus, 'Edit'))).toEqual(['Find and replace'])
     expect(labels(menu(menus, 'View'))).toEqual([
       'Zoom in',
@@ -238,6 +333,19 @@ describe('buildMenuBar', () => {
       'Notes (2)',
       'Keyboard shortcuts',
     ])
+  })
+
+  it('keeps every menu in place while edit access is still being set up', () => {
+    const editor: Menu[] = buildMenuBar(actions().args)
+    const loading: Menu[] = buildMenuBar(actions({ readOnly: true }).args)
+    expect(keys(loading)).toEqual(keys(editor))
+    for (const m of loading) expect(labels(m)).toEqual(labels(menu(editor, m.label)))
+    const all = loading.flatMap((m) => items(m.options))
+    const named = (label: string) => all.find((o) => o.label === label)!
+    for (const label of ['Bold', 'Sort range…', 'Row above', 'Undo', 'Import'])
+      expect(named(label).disabled).toBe(true)
+    for (const label of ['Find and replace', 'Zoom in', 'Download', 'Print', 'Make a copy'])
+      expect(named(label).disabled).toBeFalsy()
   })
 
   it('disables what cannot run yet and drops what is not there', () => {

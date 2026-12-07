@@ -232,9 +232,9 @@ async function canDiscard(text: string) {
   }
 
   return confirm({
-    title: 'Discard comment?',
-    message: "It hasn't been posted, and can't be brought back.",
-    confirmLabel: 'Discard',
+    title: __('Discard comment?'),
+    message: __("It hasn't been posted, and can't be brought back."),
+    confirmLabel: __('Discard'),
     destructive: true,
   })
 }
@@ -298,9 +298,9 @@ async function discardDraft(draft: ShownDraft) {
 
 async function discardSentDraft(draft: ShownDraft) {
   const isConfirmed = await confirm({
-    title: 'Discard this comment?',
-    message: "It hasn't been posted, and can't be brought back.",
-    confirmLabel: 'Discard',
+    title: __('Discard this comment?'),
+    message: __("It hasn't been posted, and can't be brought back."),
+    confirmLabel: __('Discard'),
     destructive: true,
   })
   if (isConfirmed) {
@@ -415,7 +415,7 @@ async function deleteComment(comment: ThreadComment) {
   const isConfirmed = await confirm({
     title: __('Delete this comment?'),
     message: __('“{0}” will be deleted. It can’t be brought back.', [excerpt]),
-    confirmLabel: 'Delete',
+    confirmLabel: __('Delete'),
     destructive: true,
   })
   if (!isConfirmed) {

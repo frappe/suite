@@ -83,7 +83,7 @@
             v-model="accountRequest.backup_email"
             type="email"
             :label="__('Existing contact email address')"
-            placeholder="johndoe@personal.com"
+            :placeholder="__('johndoe@personal.com')"
             :description="__('Password resets and the invitation email are sent to this address.')"
           />
           <MultiSelect v-model="groupIds" :label="__('Groups')" :options="groupOptions" />
@@ -105,13 +105,13 @@
               <FormControl
                 v-model="accountRequest.first_name"
                 :label="__('First name')"
-                placeholder="John"
+                :placeholder="__('John')"
                 required
               />
               <FormControl
                 v-model="accountRequest.last_name"
                 :label="__('Last name')"
-                placeholder="Doe"
+                :placeholder="__('Doe')"
               />
             </div>
             <p class="text-sm text-ink-gray-6">

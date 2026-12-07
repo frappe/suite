@@ -2,16 +2,76 @@ import { translate as __ } from '@/platform/translation'
 
 const item = (label, icon, onClick, extra = {}) => ({ label, icon, onClick, ...extra })
 
-function forViewers(groups, readOnly) {
-  if (!readOnly) return groups
+function forAccess(groups, { mayEdit, readOnly, canArrange }) {
   return groups
-    .map((g) => ({ ...g, options: g.options.filter((o) => !o.write) }))
+    .map((g) => ({
+      ...g,
+      options: g.options
+        .filter((o) => mayEdit || !o.write)
+        .map((o) => {
+          const isBlocked = (o.write && readOnly) || (o.arranges && canArrange === false)
+          return isBlocked ? { ...o, disabled: true } : o
+        }),
+    }))
     .filter((g) => g.options.length > 0)
 }
 
 const submenu = (label, icon, groups, extra = {}) => ({ label, icon, submenu: groups, ...extra })
 
 export function buildMenuBar(a) {
+  const file = [
+    { group: 'Copy', hideLabel: true, options: a.file.copy },
+    {
+      group: 'Transfer',
+      hideLabel: true,
+      options: [
+        submenu(
+          __('Import'),
+          'lucide-upload',
+          [
+            item(__('CSV'), 'lucide-upload', a.importCSV),
+            item(__('XLSX'), 'lucide-upload', a.importXLSX),
+          ],
+          { write: true, arranges: true },
+        ),
+        submenu(__('Download'), 'lucide-download', [
+          item(__('CSV'), 'lucide-download', a.downloadCSV),
+          item(__('XLSX'), 'lucide-download', a.downloadXLSX),
+        ]),
+        submenu(__('Print'), 'lucide-printer', [
+          item(__('This sheet'), 'lucide-printer', () => a.print('sheet')),
+          item(__('All sheets'), 'lucide-printer', () => a.print('all')),
+        ]),
+      ],
+    },
+    { group: 'Document', hideLabel: true, options: a.file.document },
+    {
+      group: 'Settings',
+      hideLabel: true,
+      options: [
+        ...(a.setDayFirst
+          ? [
+              submenu(
+                __('Date order'),
+                'lucide-calendar',
+                [
+                  item(__('Day first (31/12/2026)'), undefined, () => a.setDayFirst(true), {
+                    selected: a.isDayFirst,
+                  }),
+                  item(__('Month first (12/31/2026)'), undefined, () => a.setDayFirst(false), {
+                    selected: !a.isDayFirst,
+                  }),
+                ],
+                { write: true },
+              ),
+            ]
+          : []),
+        ...(a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : []),
+      ],
+    },
+    { group: 'Remove', hideLabel: true, options: a.file.remove },
+  ]
+
   const edit = [
     {
       group: 'History',
@@ -43,10 +103,16 @@ export function buildMenuBar(a) {
       group: 'Rows and columns',
       hideLabel: true,
       options: [
-        item(__('Delete rows'), 'lucide-trash-2', a.deleteRows, { write: true }),
-        item(__('Delete columns'), 'lucide-trash-2', a.deleteCols, { write: true }),
-        item(__('Move column left'), 'lucide-chevron-left', a.moveColLeft, { write: true }),
-        item(__('Move column right'), 'lucide-chevron-right', a.moveColRight, { write: true }),
+        item(__('Delete rows'), 'lucide-trash-2', a.deleteRows, { write: true, arranges: true }),
+        item(__('Delete columns'), 'lucide-trash-2', a.deleteCols, { write: true, arranges: true }),
+        item(__('Move column left'), 'lucide-chevron-left', a.moveColLeft, {
+          write: true,
+          arranges: true,
+        }),
+        item(__('Move column right'), 'lucide-chevron-right', a.moveColRight, {
+          write: true,
+          arranges: true,
+        }),
       ],
     },
   ]
@@ -96,6 +162,12 @@ export function buildMenuBar(a) {
           a.toggleShowFormulas,
         ),
         item(
+          a.gridlinesHidden ? __('Show gridlines') : __('Hide gridlines'),
+          'lucide-grid-3x3',
+          a.toggleGridlines,
+          { write: true },
+        ),
+        item(
           a.notesCount ? __('Notes ({0})', [a.notesCount]) : __('Notes'),
           'lucide-sticky-note',
           a.toggleNotes,
@@ -116,7 +188,7 @@ export function buildMenuBar(a) {
         item(__('Column left'), 'lucide-arrow-left', a.insertColLeft),
         item(__('Column right'), 'lucide-arrow-right', a.insertColRight),
         item(__('Columns…'), 'lucide-plus', a.insertCols),
-      ].map((o) => ({ ...o, write: true })),
+      ].map((o) => ({ ...o, write: true, arranges: true })),
     },
     {
       group: 'Objects',
@@ -194,7 +266,10 @@ export function buildMenuBar(a) {
         item(__('Sort and filter this column'), 'lucide-arrow-down-wide-narrow', a.sortColumn, {
           write: true,
         }),
-        item(__('Sort range…'), 'lucide-arrow-up-down', a.sortRange, { write: true }),
+        item(__('Sort range…'), 'lucide-arrow-up-down', a.sortRange, {
+          write: true,
+          arranges: true,
+        }),
         item(
           a.filterOn ? __('Remove filter') : __('Create a filter'),
           'lucide-funnel',
@@ -235,10 +310,11 @@ export function buildMenuBar(a) {
   ]
 
   return [
-    { key: 'edit', label: __('Edit'), options: forViewers(edit, a.readOnly) },
-    { key: 'view', label: __('View'), options: forViewers(view, a.readOnly) },
-    { key: 'insert', label: __('Insert'), options: forViewers(insert, a.readOnly) },
-    { key: 'format', label: __('Format'), options: forViewers(format, a.readOnly) },
-    { key: 'data', label: __('Data'), options: forViewers(data, a.readOnly) },
+    { key: 'file', label: __('File'), options: forAccess(file, a) },
+    { key: 'edit', label: __('Edit'), options: forAccess(edit, a) },
+    { key: 'view', label: __('View'), options: forAccess(view, a) },
+    { key: 'insert', label: __('Insert'), options: forAccess(insert, a) },
+    { key: 'format', label: __('Format'), options: forAccess(format, a) },
+    { key: 'data', label: __('Data'), options: forAccess(data, a) },
   ].filter((m) => m.options.length > 0)
 }

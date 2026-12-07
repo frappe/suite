@@ -1324,13 +1324,16 @@ class TestLifecyclePolicy(UnitTestCase):
                 "suite.drive._core.nodes.require", side_effect=lambda _node, _need, p: p.open[0]
             ) as require,
         ):
+            before_trash = frappe._dict(node, state="Active")
             guest_a = Principals("Guest", (), (LINK_A,))
             self.assertEqual(_require_restore_actor(node, guest_a), LINK_A)
-            require.assert_called_once_with(node, 40, guest_a)
+            require.assert_called_once_with(before_trash, 40, guest_a)
             require.reset_mock()
             guest_b = Principals("Guest", (), (LINK_B,))
             _require_restore_actor(node, guest_b)
-            self.assertEqual(require.call_args_list, [call(node, 40, guest_b), call(node, 50, guest_b)])
+            self.assertEqual(
+                require.call_args_list, [call(before_trash, 40, guest_b), call(node, 50, guest_b)]
+            )
 
     def test_content_callbacks_are_all_validated_before_purge(self):
         called = []

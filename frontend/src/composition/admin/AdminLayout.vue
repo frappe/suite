@@ -44,7 +44,7 @@ const navigation = [
   { to: '/admin/storage', label: __('Storage'), icon: 'lucide-hard-drive' },
 ]
 const groups = computed(() => [
-  ...(storage.data?.cloud
+  ...(storage.data?.has_mail_directory
     ? [
         {
           label: __('Mail'),

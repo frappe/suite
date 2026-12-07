@@ -229,14 +229,21 @@ describe('a warmed font file', () => {
   }
 
   it('is answered offline after one fetch', async () => {
-    await fetchFont()
+    const font = 'woff2 font data'
+    const network = vi.fn(
+      async () => new Response(font, { headers: { 'Content-Type': 'font/woff2' } }),
+    )
+    vi.stubGlobal('fetch', network)
+    expect(await (await fetchFont()).text()).toBe(font)
+    expect(network).toHaveBeenCalledOnce()
 
     online = false
-    networkFails = true
+    network.mockRejectedValue(new TypeError('Failed to fetch'))
     const response = await fetchFont()
 
-    expect(await response.text()).toBe('network')
-    expect(opened.get('slides-assets')?.has(FONT)).toBe(true)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('font/woff2')
+    expect(await response.text()).toBe(font)
   })
 })
 

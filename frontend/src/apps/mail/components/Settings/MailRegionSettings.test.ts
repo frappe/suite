@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
     accountId: 'personal',
-    userResource: { data: { is_suite_cloud_configured: state.provider } },
+    userResource: { data: { has_mail_directory: state.provider } },
   }),
 }))
 vi.mock('@/apps/mail/utils/composables', () => ({ useScreenSize: () => ({ isMobile: false }) }))

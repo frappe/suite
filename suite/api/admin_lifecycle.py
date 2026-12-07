@@ -36,7 +36,7 @@ class TemporaryCredential(TypedDict):
 
 
 class OnboardingOptions(TypedDict):
-    cloud: bool
+    has_mail_directory: bool
     domains: list[str]
     supplied_domain: str | None
     account: str | None
@@ -50,7 +50,7 @@ class OnboardingInput(TypedDict):
 
 
 class ProviderHealth(TypedDict):
-    cloud: bool
+    has_mail_directory: bool
     suspended: bool
     stale: bool
     fetched_at: str | None

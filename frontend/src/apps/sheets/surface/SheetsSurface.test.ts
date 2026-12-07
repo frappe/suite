@@ -3,6 +3,7 @@ import { computed, createApp, defineComponent, h, nextTick, onUnmounted, ref, wa
 
 import type { DocumentSession } from '@/apps/drive'
 import { railHidden } from '@/platform/rail'
+import { shellShortcutsOpen } from '@/platform/shortcuts'
 
 import { readRecovery } from './recovery'
 import SheetsSurface from './SheetsSurface.vue'
@@ -18,30 +19,58 @@ const toast = vi.hoisted(() => ({
 }))
 vi.mock('frappe-ui', () => ({ toast }))
 const drafted = vi.hoisted((): string[] => [])
-vi.mock('@/apps/drive', () => ({
-  useDocumentComments: () => ({ drafts: { start: (anchor: string) => drafted.push(anchor) } }),
-  DriveDocumentHeader: defineComponent({
-    props: { panels: { type: Array, default: () => [] } },
-    setup:
-      (props, { slots }) =>
-      () =>
-        h('header', [
-          h('output', { 'data-panels': '' }, props.panels.join()),
-          slots.status?.(),
-          slots.menu?.(),
-        ]),
-  }),
-  DriveDocumentMenu: defineComponent({
-    props: { panels: { type: Array, default: () => [] } },
-    emits: ['togglePanel'],
-    setup: (props, { emit }) => {
-      return () =>
-        props.panels.map((name) =>
-          h('button', { 'data-toggle': name, onClick: () => emit('togglePanel', name) }),
-        )
-    },
-  }),
+type FileItem = { label: string; onClick?: () => void }
+type FileActions = Record<'copy' | 'document' | 'remove', FileItem[]>
+const shown = vi.hoisted(() => ({
+  menu: fromPartial<Record<string, unknown>>({}),
+  file: fromPartial<FileActions | null>(null),
+  focusTitle: vi.fn(),
+  copy: vi.fn(),
+  trash: vi.fn(),
+  star: vi.fn(),
 }))
+vi.mock('@/apps/drive', async () => {
+  const { computed } = await import('vue')
+  return {
+    useDocumentComments: () => ({ drafts: { start: (anchor: string) => drafted.push(anchor) } }),
+    useDriveDocumentActions: () =>
+      computed(() => ({
+        file: [{ label: 'Make a copy', onClick: shown.copy }],
+        remove: [{ label: 'Move to trash', onClick: shown.trash }],
+      })),
+    starAction: () => [{ label: 'Star', onClick: shown.star }],
+    DriveDocumentHeader: defineComponent({
+      props: { panels: { type: Array, default: () => [] } },
+      setup: (props, { slots, expose }) => {
+        expose({ focusTitle: shown.focusTitle })
+        return () =>
+          h('header', [
+            h('output', { 'data-panels': '' }, props.panels.join()),
+            slots.status?.(),
+            slots.menu?.(),
+          ])
+      },
+    }),
+    DriveDocumentMenu: defineComponent({
+      props: {
+        panels: { type: Array, default: () => [] },
+        settings: { type: Array<FileItem>, default: () => [] },
+      },
+      emits: ['togglePanel'],
+      setup: (props, { emit, attrs }) => {
+        return () => {
+          shown.menu = attrs
+          return [
+            ...props.panels.map((name) =>
+              h('button', { 'data-toggle': name, onClick: () => emit('togglePanel', name) }),
+            ),
+            ...props.settings.map(({ label, onClick }) => h('button', { onClick }, label)),
+          ]
+        }
+      },
+    }),
+  }
+})
 vi.mock('./SheetSidePanel.vue', () => ({
   default: defineComponent({
     props: { panel: { type: String, default: null } },
@@ -65,8 +94,19 @@ const editor = await vi.hoisted(async () => {
 })
 vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
   default: defineComponent({
-    props: { writable: Boolean, openComments: { type: Function, default: null } },
+    props: {
+      writable: Boolean,
+      openComments: { type: Function, default: null },
+      fileActions: { type: Object, default: null },
+    },
     setup(props, { expose, slots }) {
+      watch(
+        () => props.fileActions,
+        (file) => {
+          shown.file = fromPartial<FileActions | null>(file)
+        },
+        { immediate: true },
+      )
       watch(
         () => props.writable,
         (writable) => {
@@ -112,10 +152,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
 
         return h('button', { 'data-comment-menu': '', onClick: props.openComments })
       }
-      return () => [
-        slots.header?.({ menus, menuItems: { transfer: [], settings: [] } }),
-        slots.aside?.(),
-      ]
+      return () => [slots.header?.({ menus }), slots.aside?.()]
     },
   }),
 }))
@@ -139,6 +176,8 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   drafted.length = 0
+  shown.menu = {}
+  shown.file = null
   state.value = 'Active'
   role.value = 40
   panels.value = ['comments', 'versions']
@@ -164,6 +203,13 @@ const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 }
+
+const toggles = () =>
+  [...document.querySelectorAll('[data-toggle]')].map((el) => el.getAttribute('data-toggle'))
+const fileLabels = (group: keyof FileActions) =>
+  (shown.file?.[group] ?? []).map((item) => item.label)
+const fileItem = (group: keyof FileActions, label: string) =>
+  shown.file![group].find((item) => item.label === label)!
 
 const downloadOffer = () =>
   toast.warning.mock.calls.find(([, options]) => options?.action?.label === 'Download')
@@ -199,21 +245,24 @@ it('keeps the rail on the no-permission page', async () => {
 
 it('offers a signed-out reader of a public spreadsheet no comments or versions', async () => {
   const offered = () => ({
-    toggles: [...document.querySelectorAll('[data-toggle]')].map((el) =>
-      el.getAttribute('data-toggle'),
-    ),
+    toggles: toggles(),
     hasCommentMenu: document.querySelector('[data-comment-menu]') !== null,
+    hasVersionHistory: fileLabels('document').includes('Version history'),
   })
   panels.value = []
   await mountSurface()
-  expect(offered()).toEqual({ toggles: [], hasCommentMenu: false })
+  expect(offered()).toEqual({ toggles: [], hasCommentMenu: false, hasVersionHistory: false })
 
   panels.value = ['comments', 'versions']
   await nextTick()
-  expect(offered()).toEqual({ toggles: ['comments', 'versions'], hasCommentMenu: true })
+  expect(offered()).toEqual({
+    toggles: ['comments'],
+    hasCommentMenu: true,
+    hasVersionHistory: true,
+  })
 })
 
-it('keeps Comments and Versions out of the header row, in the ⋯ menu', async () => {
+it('keeps Comments out of the header row, in the ⋯ menu', async () => {
   await mountSurface()
 
   expect(document.querySelector('[data-panels]')?.textContent).toBe('')
@@ -226,6 +275,55 @@ it('keeps Comments and Versions out of the header row, in the ⋯ menu', async (
   comments.click()
   await nextTick()
   expect(document.querySelector('[data-comments]')).toBeNull()
+})
+
+it('leaves the ⋯ menu only Comments, Copy link and shortcuts, and moves the file actions to File', async () => {
+  await mountSurface()
+
+  expect(shown.menu.file).toEqual([])
+  expect(shown.menu.remove).toEqual([])
+  for (const prop of ['transfer', 'review', 'link', 'discard'])
+    expect(shown.menu[prop]).toBeUndefined()
+  expect(toggles()).toEqual(['comments'])
+
+  expect(fileLabels('copy')).toEqual(['Make a copy'])
+  expect(fileLabels('document')).toEqual(['Rename', 'Star', 'Version history'])
+  expect(fileLabels('remove')).toEqual(['Move to trash'])
+})
+
+it('opens the keyboard shortcuts from the ⋯ menu', async () => {
+  await mountSurface()
+
+  const option = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Keyboard shortcuts',
+  )
+  option?.click()
+
+  expect(shellShortcutsOpen.value).toBe(true)
+  shellShortcutsOpen.value = false
+})
+
+it("runs File's Drive actions as the ⋯ menu ran them", async () => {
+  await mountSurface()
+
+  fileItem('copy', 'Make a copy').onClick!()
+  fileItem('document', 'Star').onClick!()
+  fileItem('remove', 'Move to trash').onClick!()
+  fileItem('document', 'Rename').onClick!()
+  expect(shown.copy).toHaveBeenCalledOnce()
+  expect(shown.star).toHaveBeenCalledOnce()
+  expect(shown.trash).toHaveBeenCalledOnce()
+  expect(shown.focusTitle).toHaveBeenCalledOnce()
+})
+
+it('offers Rename only to people who may edit the spreadsheet', async () => {
+  role.value = 20
+  await mountSurface()
+  expect(fileLabels('document')).toEqual(['Star', 'Version history'])
+
+  role.value = 40
+  await nextTick()
+  expect(fileLabels('document')).toEqual(['Rename', 'Star', 'Version history'])
 })
 
 it('puts the spreadsheet menus in the shared header, not in a row under it', async () => {

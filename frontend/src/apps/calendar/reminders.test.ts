@@ -74,11 +74,12 @@ let stop: (() => void) | undefined
 afterEach(() => {
   stop?.()
   shown.length = 0
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 describe('event reminders', () => {
-  it('reach a reader on Home through the shell connection, and Open goes to the event', async () => {
+  it('show one reminder for repeated alerts on Home, and Open goes to the event', async () => {
     const server = new ServerSocket()
     const connect = vi.fn(() => server)
     const router = await onHomePage()
@@ -88,6 +89,8 @@ describe('event reminders', () => {
       connection: createRealtime({ io: connect, siteName: 'suite.test', window }),
     })
 
+    server.publish('calendar_alert', reminder)
+    server.publish('calendar_alert', reminder)
     server.publish('calendar_alert', reminder)
 
     expect(connect).toHaveBeenCalledOnce()
@@ -99,6 +102,13 @@ describe('event reminders', () => {
     ])
     shown[0]?.options.action?.onClick()
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/calendar/event/ev-1'))
+
+    server.publish('calendar_alert', { ...reminder, path: '/calendar/event/ev-2' })
+    expect(shown).toHaveLength(2)
+
+    vi.setSystemTime(Date.now() + 16_000)
+    server.publish('calendar_alert', reminder)
+    expect(shown).toHaveLength(3)
   })
 
   it("leave the OS notification to Calendar's push where it has it, not Mail's", async () => {
@@ -133,7 +143,7 @@ describe('event reminders', () => {
     expect(notified).not.toHaveBeenCalled()
 
     pushedTo('mail')
-    server.publish('calendar_alert', reminder)
+    server.publish('calendar_alert', { ...reminder, path: '/calendar/event/ev-2' })
     await vi.waitFor(() => expect(notified).toHaveBeenCalledWith('Design review'))
   })
 

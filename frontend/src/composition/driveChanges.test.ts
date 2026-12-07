@@ -21,13 +21,13 @@ function subscribed() {
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-it('refreshes every Drive read once for a burst of changes within 400 ms', () => {
+it('refreshes all Drive reads for a change burst, then only views for a later visit', () => {
   const { send, invalidate } = subscribed()
 
   send('drive:changed')
   vi.advanceTimersByTime(150)
   send('drive:changed')
-  send('drive:changed')
+  send('drive:recent')
   expect(invalidate).not.toHaveBeenCalled()
 
   vi.advanceTimersByTime(250)
@@ -39,15 +39,11 @@ it('refreshes every Drive read once for a burst of changes within 400 ms', () =>
 
   vi.advanceTimersByTime(500)
   expect(invalidate).toHaveBeenCalledTimes(1)
-})
-
-it('refreshes only the views when a visit is announced', () => {
-  const { send, invalidate } = subscribed()
 
   send('drive:recent')
   vi.advanceTimersByTime(400)
-
-  const matches = invalidate.mock.calls[0]![0]
-  expect(matches(reference('drive', 'view_list'))).toBe(true)
-  expect(matches(reference('drive', 'node_children'))).toBe(false)
+  expect(invalidate).toHaveBeenCalledTimes(2)
+  const nextWindow = invalidate.mock.calls[1]![0]
+  expect(nextWindow(reference('drive', 'view_list'))).toBe(true)
+  expect(nextWindow(reference('drive', 'node_children'))).toBe(false)
 })

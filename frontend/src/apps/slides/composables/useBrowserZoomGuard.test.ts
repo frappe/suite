@@ -50,18 +50,12 @@ describe('browser zoom guard', () => {
     expect(wheelCancelled()).toBe(false)
   })
 
-  it('stops cancelling once the page is cached behind Home', async () => {
+  it('stops cancelling while cached and cancels again on reactivation', async () => {
     mountShell()
     onPage.value = false
     await nextTick()
-
     expect(wheelCancelled({ ctrlKey: true })).toBe(false)
-  })
 
-  it('cancels again when the cached page is reactivated', async () => {
-    mountShell()
-    onPage.value = false
-    await nextTick()
     onPage.value = true
     await nextTick()
 

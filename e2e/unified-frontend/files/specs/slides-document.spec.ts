@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { frappeData } from "../../../shared/frappe";
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Page, type Request } from "@playwright/test";
 
 import {
 	adminApi,
@@ -55,8 +55,8 @@ async function pickFromMenu(page: Page, item: "Comments" | "Versions" | "Export 
 	await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
-function isPush(url: string) {
-	return new URL(url).pathname.endsWith("/updates");
+function isPush(request: Request) {
+	return request.method() === "POST" && /\/content\/[^/]+\/updates$/.test(new URL(request.url()).pathname);
 }
 
 async function addRectangle(page: Page) {
@@ -78,6 +78,7 @@ test("renames, exports and comments without a legacy Drive call", async ({ page 
 	});
 	const seen = watchPage(page);
 	const title = await openDeck(page);
+	await expect(page).toHaveURL(new RegExp(`/d/${deck.name}/slides-journey$`));
 
 	await title.fill("Renamed deck");
 	await title.press("Enter");
@@ -108,6 +109,7 @@ test("renames, exports and comments without a legacy Drive call", async ({ page 
 
 test("losing edit access freezes the deck, sends no write and offers the changes", async ({ page }) => {
 	const seen = watchPage(page);
+	await page.clock.install();
 	await openDeck(page);
 	await page.route(/\/content\/[^/]+\/updates/, (route) => {
 		if (route.request().method() === "POST") {
@@ -117,20 +119,21 @@ test("losing edit access freezes the deck, sends no write and offers the changes
 		return route.continue();
 	});
 
-	const pushed = page.waitForRequest((request) => request.method() === "POST" && isPush(request.url()));
+	let pushes = 0;
+	page.on("request", (request) => {
+		if (isPush(request)) pushes++;
+	});
+	const failed = page.waitForEvent("requestfailed", isPush);
 	await addRectangle(page);
-	await pushed;
+	await failed;
 	await patchNode(api, deck.name, { state: "Trashed" });
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 	await expect(page.getByText("Trashed", { exact: true })).toBeVisible();
 	await expect(page.getByText("Can't edit now. Unsaved changes are kept on this device.")).toBeVisible();
-	const frozenAt = seen.requests.length;
-	await page.waitForTimeout(3_000);
-	const writes = seen.requests
-		.slice(frozenAt)
-		.filter((line) => line.startsWith("POST") && line.includes("suite.slides"));
-	expect(writes).toEqual([]);
+	const attemptsAtFreeze = pushes;
+	await page.clock.runFor(30_000);
+	expect(pushes).toBe(attemptsAtFreeze);
 
 	const download = page.waitForEvent("download");
 	await page.getByRole("button", { name: "Download my changes" }).first().click();
@@ -231,7 +234,7 @@ test("a person who holds only an edit link opens and saves the deck", async ({ b
 	await openDeck(page);
 	await expect(page.getByText("View only", { exact: true })).toHaveCount(0);
 
-	const saved = page.waitForResponse((answer) => answer.request().method() === "POST" && isPush(answer.url()));
+	const saved = page.waitForResponse((answer) => isPush(answer.request()));
 	await addRectangle(page);
 	const answer = await saved;
 	expect(answer.status()).toBe(200);

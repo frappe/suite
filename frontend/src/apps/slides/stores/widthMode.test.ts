@@ -56,18 +56,12 @@ beforeEach(() => {
 })
 
 describe('switching a text box to a fixed width', () => {
-  it('freezes it at the width it already renders at', () => {
+  it('freezes the rendered width and undoes back to auto', () => {
     seedText('left')
 
     setFixedWidth()
-
     expect(element().width).toBe(AUTO_WIDTH)
-  })
 
-  it('undoes back to auto', () => {
-    seedText('left')
-
-    setFixedWidth()
     history.undo()
 
     expect(element().width).toBe(null)
@@ -88,28 +82,13 @@ describe('switching a text box to a fixed width', () => {
 })
 
 describe('switching a text box back to auto', () => {
-  it('clears the stored width', async () => {
+  it('clears the stored width and keeps left-aligned text on its left edge', async () => {
     seedText('left', { width: 300 })
 
     await setAutoWidth()
 
     expect(element().width).toBe(null)
-  })
-
-  it('leaves left-aligned text on its left edge', async () => {
-    seedText('left', { width: 300 })
-
-    await setAutoWidth()
-
     expect(element().left).toBe(400)
-  })
-
-  it('keeps centered text on its center', async () => {
-    seedText('center', { width: 300 })
-
-    await setAutoWidth()
-
-    expect(element().left).toBe(500)
   })
 
   it('keeps right-aligned text on its right edge', async () => {
@@ -120,10 +99,13 @@ describe('switching a text box back to auto', () => {
     expect(element().left).toBe(600)
   })
 
-  it('undoes the width and the shift as one step', async () => {
+  it('keeps centered text on its center and undoes the width and shift as one step', async () => {
     seedText('center', { width: 300 })
 
     await setAutoWidth()
+    expect(element().width).toBe(null)
+    expect(element().left).toBe(500)
+
     history.undo()
 
     expect(element().width).toBe(300)

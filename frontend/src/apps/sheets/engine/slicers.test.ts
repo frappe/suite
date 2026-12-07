@@ -73,16 +73,12 @@ describe('SlicerEngine', () => {
       expect(s.list('S2')).toHaveLength(1)
       expect(s.list('S1')).toEqual([])
     })
-    it('duplicate deep-copies', () => {
-      s.add(0, 0, 0, 'S1')
-      s.duplicateSheet('S1', 'S1 copy')
-      s.remove(s.list('S1')[0].id, 'S1')
-      expect(s.list('S1 copy')).toHaveLength(1)
-    })
-    it('duplicate gives the copies new ids', () => {
+    it('duplicate gives the copy a new id and keeps it after removing the original', () => {
       const id = s.add(0, 0, 0, 'S1')
       s.duplicateSheet('S1', 'S1 copy')
       expect(s.list('S1 copy')[0].id).not.toBe(id)
+      s.remove(id, 'S1')
+      expect(s.list('S1 copy')).toHaveLength(1)
     })
     it('deleteSheet drops slicers', () => {
       s.add(0, 0, 0, 'S1')

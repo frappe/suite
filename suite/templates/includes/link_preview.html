@@ -1,0 +1,12 @@
+<title>{{ link_preview.title | e }}</title>
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="{{ link_preview.site_name | e }}" />
+<meta property="og:title" content="{{ link_preview.title | e }}" />
+{%- if link_preview.description %}
+<meta name="description" content="{{ link_preview.description | e }}" />
+<meta property="og:description" content="{{ link_preview.description | e }}" />
+{%- endif %}
+<meta property="og:image" content="{{ link_preview.image | e }}" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="{{ link_preview.title | e }}" />
+<meta name="twitter:image" content="{{ link_preview.image | e }}" />

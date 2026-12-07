@@ -45,25 +45,19 @@ const mountField = async (initial: string, props: Record<string, unknown> = {}) 
 const editorOf = (element: HTMLElement) => (element as HTMLElement & { editor: Editor }).editor
 
 describe('MailRichTextField', () => {
-  it('shows what the server sends after it has mounted', async () => {
+  it('shows the server value after mounting and leaves it unchanged', async () => {
+    const stored = '<div>Regards</div><div><br></div>'
     const { model, editorRoot } = await mountField('')
-    model.value = '<div>Regards</div>'
+    model.value = stored
     await nextTick()
     expect(editorRoot().textContent).toBe('Regards')
+    expect(model.value).toBe(stored)
   })
 
   it('hands back what was typed', async () => {
     const { model, editorRoot } = await mountField('<div>Regards</div>')
     editorOf(editorRoot()).commands.insertContent('<div>Asha</div>')
     expect(model.value).toContain('Asha')
-  })
-
-  it('does not rewrite a value it only loaded', async () => {
-    const stored = '<div>Regards</div><div><br></div>'
-    const { model } = await mountField('')
-    model.value = stored
-    await nextTick()
-    expect(model.value).toBe(stored)
   })
 
   it('offers formatting while editable', async () => {

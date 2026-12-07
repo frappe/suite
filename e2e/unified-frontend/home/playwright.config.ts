@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
 
+import { adminStatePath } from "../helpers/drive";
+
 const baseURL = process.env.BASE_URL ?? "http://slides.localhost:8086";
 const isCI = !!process.env.CI;
 
@@ -26,7 +28,7 @@ export default defineConfig({
 			],
 	use: {
 		baseURL,
-		storageState: resolve(__dirname, "../.state/admin.json"),
+		storageState: adminStatePath,
 		trace: "on-first-retry",
 		video: "on-first-retry",
 		screenshot: "only-on-failure",

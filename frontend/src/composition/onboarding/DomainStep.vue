@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 
 import { api, client, useMutation, useQuery } from '@/api'
 import { toast } from '@/platform/feedback'
+import { translate as __ } from '@/platform/translation'
 
 import { isDomain, type DomainState } from './onboarding'
 
@@ -97,7 +98,7 @@ async function copy(text: string): Promise<void> {
           type="text"
           variant="outline"
           :label="__('Your domain')"
-          :placeholder="'acme.com'"
+          :placeholder="__('acme.com')"
           autocomplete="off"
           :disabled="state === 'verified' || checking"
         />

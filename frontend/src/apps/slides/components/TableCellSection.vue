@@ -1,6 +1,6 @@
 <template>
-  <Section label="Cell">
-    <PropertyRow label="Fill">
+  <Section :label="__('Cell')">
+    <PropertyRow :label="__('Fill')">
       <ColorPicker :modelValue="editorStyles.cellFill" @update:modelValue="setCellFill" />
     </PropertyRow>
   </Section>

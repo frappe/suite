@@ -50,7 +50,7 @@ class UserInfo(TypedDict):
     notify_categories: list[Literal["updates", "forums", "promotions", "social"]]
     notify_unknown_senders: Flag
     email_classification: bool
-    is_suite_cloud_configured: bool
+    has_mail_directory: bool
     accounts: list[UserAccount]
 
 

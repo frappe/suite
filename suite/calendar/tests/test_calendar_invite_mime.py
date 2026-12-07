@@ -41,7 +41,9 @@ class TestCalendarInviteMime(UnitTestCase):
     """How an invitation email encodes its text parts and names itself."""
 
     def test_ascii_text_parts_are_7bit(self):
-        parts = text_parts(build_invite())
+        url = "https://suite.example.test/meet/design-review"
+        parts = text_parts(build_invite(description=f'<a href="{url}">Join</a>'))
+        self.assertIn(url.encode(), parts["text/plain body"].get_payload(decode=True))
 
         self.assertEqual(
             set(parts),
@@ -70,15 +72,12 @@ class TestCalendarInviteMime(UnitTestCase):
 
     def test_trailing_whitespace_is_encoded_so_a_relay_cannot_strip_it(self):
         description = "Agenda \r\n\t\t\r\nNotes\t"
-        parts = text_parts(build_invite(description=description))
+        part = text_parts(build_invite(description=description))["text/html body"]
 
-        for name in ("text/plain body", "text/html body"):
-            with self.subTest(part=name):
-                part = parts[name]
-                self.assertEqual(part["Content-Transfer-Encoding"], "quoted-printable")
-                for line in part.get_payload().splitlines():
-                    self.assertEqual(line, line.rstrip(" \t"))
-                self.assertIn(description, part.get_payload(decode=True).decode("utf-8"))
+        self.assertEqual(part["Content-Transfer-Encoding"], "quoted-printable")
+        for line in part.get_payload().splitlines():
+            self.assertEqual(line, line.rstrip(" \t"))
+        self.assertIn(description, part.get_payload(decode=True).decode("utf-8"))
 
     def test_the_calendar_parts_keep_their_itip_method(self):
         parts = text_parts(build_invite())

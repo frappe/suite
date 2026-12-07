@@ -1,0 +1,159 @@
+"""Places for background calculations: a fixed number run at once on a server, whichever site they are for.
+
+A calculation waits in a list in Redis until a worker takes a place for it, so no worker waits. Its place and its
+sheet are keys that expire, under a token, so a dead worker's place frees itself and a late worker can't free the
+next one's. `queue_waiting` puts a calculation that started but didn't finish back in the list.
+"""
+
+import json
+import secrets
+import time
+
+import frappe
+from frappe.utils import cint
+from frappe.utils.background_jobs import get_redis_conn
+from redis import Redis
+
+from suite.content.admission import RELEASE_SCRIPT
+
+PLACES = 2
+TIMEOUT = 300
+LEASE_SECONDS = TIMEOUT + 90
+MAX_WAITS = 15
+MAX_RUNS = 3
+KEY_PREFIX = "suite:sheets:calculation:"
+
+
+def request_calculation(method: str, sheet: str) -> None:
+    """Run `method(sheet)` in the background once a place is free, as Administrator.
+
+    `method` is a dotted path. Ask after committing what it has to read. Asking again before it starts changes
+    nothing, and asking while it runs runs it once more afterwards. It is stopped after `TIMEOUT` seconds and tried
+    again when it doesn't finish, so it must be safe to repeat.
+    """
+    get_redis_conn().zadd(site_key("waiting"), {json.dumps([method, sheet]): time.time()}, nx=True)
+    queue_worker()
+
+
+def run_oldest() -> None:
+    """Run the calculation that has waited longest, as its queued job, or end at once when every place is taken."""
+    redis = get_redis_conn()
+    token = secrets.token_hex(16)
+    place = take_place(redis, token)
+    if place is None:
+        return
+
+    calculation = None
+    try:
+        calculation = start_oldest(redis, token)
+        if calculation is not None:
+            run(redis, token, calculation)
+    finally:
+        redis.eval(RELEASE_SCRIPT, 1, place, token)
+        if calculation is not None and redis.zcard(site_key("waiting")):
+            queue_worker()
+
+
+def queue_waiting() -> None:
+    """Every few minutes: try again what still waits for a place and what started but didn't finish.
+
+    After `MAX_WAITS` of these or `MAX_RUNS` unfinished runs it gives the calculation up and logs why. A calculation
+    leaves a list only once it is in the next one or its end is logged, so a worker killed here loses none.
+    """
+    redis = get_redis_conn()
+    for calculation in redis.zrange(site_key("waiting"), 0, -1):
+        if redis.hincrby(site_key("waits"), calculation, 1) >= MAX_WAITS:
+            give_up(redis, calculation, "no place became free in time")
+            redis.zrem(site_key("waiting"), calculation)
+
+    for token, calculation in redis.hgetall(site_key("started")).items():
+        if redis.get(sheet_key(calculation)) == token or not redis.hexists(site_key("started"), token):
+            continue
+
+        if redis.hincrby(site_key("runs"), calculation, 1) < MAX_RUNS:
+            redis.zadd(site_key("waiting"), {calculation: time.time()}, nx=True)
+        else:
+            give_up(redis, calculation, "it failed, ran too long or lost its worker each time it ran")
+
+        redis.hdel(site_key("started"), token)
+
+    for _ in range(min(places(), redis.zcard(site_key("waiting")))):
+        queue_worker()
+
+
+def places() -> int:
+    """Read how many calculations may run at once: the site's `sheets_calculation_places`, or `PLACES`."""
+    return max(1, cint(frappe.conf.get("sheets_calculation_places", PLACES)))
+
+
+def take_place(redis: Redis, token: str) -> str | None:
+    """Take a free place under `token` and answer its key, or None when all are taken."""
+    for index in range(places()):
+        place = f"{KEY_PREFIX}place:{index}"
+        if redis.set(place, token, nx=True, ex=LEASE_SECONDS):
+            return place
+
+    return None
+
+
+def start_oldest(redis: Redis, token: str) -> bytes | None:
+    """Take the oldest waiting calculation whose sheet isn't in a place already, or None without one."""
+    for calculation in redis.zrange(site_key("waiting"), 0, -1):
+        if not redis.set(sheet_key(calculation), token, nx=True, ex=LEASE_SECONDS):
+            continue
+
+        redis.hset(site_key("started"), token, calculation)
+        if redis.zrem(site_key("waiting"), calculation):
+            return calculation
+
+        redis.hdel(site_key("started"), token)
+        redis.eval(RELEASE_SCRIPT, 1, sheet_key(calculation), token)
+
+    return None
+
+
+def run(redis: Redis, token: str, calculation: bytes) -> None:
+    """Run and commit a started calculation; one that doesn't finish stays listed as started for `queue_waiting`.
+
+    It reads in a new transaction: the job's own may have begun before an edit whose request joined this one.
+    """
+    method, sheet = json.loads(calculation)
+    frappe.set_user("Administrator")
+    try:
+        frappe.db.rollback()
+        frappe.get_attr(method)(sheet)
+        frappe.db.commit()
+        redis.hdel(site_key("started"), token)
+        forget_tries(redis, calculation)
+    finally:
+        redis.eval(RELEASE_SCRIPT, 1, sheet_key(calculation), token)
+
+
+def give_up(redis: Redis, calculation: bytes, reason: str) -> None:
+    """Log why a calculation won't be tried again until someone asks for it."""
+    method, sheet = json.loads(calculation)
+    frappe.log_error(title="Sheets calculation: gave up", message=f"{method} for sheet {sheet}: {reason}")
+    frappe.db.commit()
+    forget_tries(redis, calculation)
+
+
+def forget_tries(redis: Redis, calculation: bytes) -> None:
+    """Start a calculation's counts again."""
+    redis.hdel(site_key("waits"), calculation)
+    redis.hdel(site_key("runs"), calculation)
+
+
+def queue_worker() -> None:
+    """Queue a job that runs the oldest waiting calculation."""
+    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT)
+
+
+def site_key(name: str) -> str:
+    """Name one of the site's own keys."""
+    return f"{KEY_PREFIX}{frappe.local.site}:{name}"
+
+
+def sheet_key(calculation: bytes) -> str:
+    """Name the key that a sheet's running calculation holds."""
+    _, sheet = json.loads(calculation)
+    return site_key(f"sheet:{sheet}")

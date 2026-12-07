@@ -28,7 +28,7 @@
           :aria-pressed="section.active === swatch.name"
           @click="pick(section.set, swatch.name)"
         >
-          {{ section.letter ? 'A' : '' }}
+          {{ section.letter ? __('A') : '' }}
         </button>
       </div>
     </div>

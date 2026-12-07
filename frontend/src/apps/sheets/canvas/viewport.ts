@@ -1,3 +1,5 @@
+import { SCROLLBAR_THICK } from './constants.js'
+
 export interface Scroll {
   x: number
   y: number
@@ -56,6 +58,8 @@ export interface Viewport {
   scrollModel(): ScrollModel
   readonly cssW: number
   readonly cssH: number
+  readonly sheetRight: number
+  readonly sheetBottom: number
   readonly viewportW: number
   readonly viewportH: number
 }
@@ -70,6 +74,10 @@ export function createViewport(o: ViewportOptions): Viewport {
     cssH = 0
   let contentW = o.rowHeaderW,
     contentH = o.colHeaderH
+  let viewW = 0,
+    viewH = 0
+  let rightBar = 0,
+    bottomBar = 0
 
   function recomputeExtent(): void {
     let w = 0
@@ -80,8 +88,15 @@ export function createViewport(o: ViewportOptions): Viewport {
     contentH = h + o.colHeaderH
   }
 
-  const maxScrollX = () => Math.max(0, contentW - cssW)
-  const maxScrollY = () => Math.max(0, contentH - cssH)
+  function reserveBars(bar: number): void {
+    const overX = contentW > viewW
+    const overY = contentH > viewH
+    rightBar = overY || (overX && contentH + bar > viewH) ? bar : 0
+    bottomBar = overX || (overY && contentW + bar > viewW) ? bar : 0
+  }
+
+  const maxScrollX = () => Math.max(0, contentW + rightBar - viewW)
+  const maxScrollY = () => Math.max(0, contentH + bottomBar - viewH)
 
   function clampScroll(): void {
     o.scroll.x = Math.max(0, Math.min(o.scroll.x, maxScrollX()))
@@ -91,8 +106,11 @@ export function createViewport(o: ViewportOptions): Viewport {
   function layout(): CanvasSize {
     recomputeExtent()
     const zoom = o.getZoom()
-    cssW = Math.min(viewportW / zoom, contentW)
-    cssH = Math.min(viewportH / zoom, contentH)
+    viewW = viewportW / zoom
+    viewH = viewportH / zoom
+    reserveBars(SCROLLBAR_THICK / zoom)
+    cssW = Math.min(viewW, contentW)
+    cssH = Math.min(viewH, contentH)
     const styleW = cssW * zoom
     const styleH = cssH * zoom
     const dpr = pixelRatio()
@@ -114,14 +132,14 @@ export function createViewport(o: ViewportOptions): Viewport {
       const x = o.geo.colX(c),
         w = o.geo.cw(c)
       if (x < minX) o.scroll.x = Math.max(0, o.scroll.x - (minX - x))
-      else if (x + w > cssW) o.scroll.x += x + w - cssW + EDGE_PAD
+      else if (x + w > cssW) o.scroll.x += x + w - cssW + Math.max(EDGE_PAD, rightBar)
     }
     if (r >= (freeze.rows || 0)) {
       const minY = o.colHeaderH + (o.geo.frozenH?.() ?? 0)
       const y = o.geo.rowY(r),
         h = o.geo.rh(r)
       if (y < minY) o.scroll.y = Math.max(0, o.scroll.y - (minY - y))
-      else if (y + h > cssH) o.scroll.y += y + h - cssH + EDGE_PAD
+      else if (y + h > cssH) o.scroll.y += y + h - cssH + Math.max(EDGE_PAD, bottomBar)
     }
     clampScroll()
   }
@@ -152,6 +170,12 @@ export function createViewport(o: ViewportOptions): Viewport {
     },
     get cssH() {
       return cssH
+    },
+    get sheetRight() {
+      return contentW - o.scroll.x
+    },
+    get sheetBottom() {
+      return contentH - o.scroll.y
     },
     get viewportW() {
       return viewportW

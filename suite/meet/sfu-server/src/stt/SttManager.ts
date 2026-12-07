@@ -19,11 +19,11 @@ interface SttManagerOptions {
 	onAudioSent?: (seconds: number) => void;
 }
 
-type EmitSttToSubscribers = (
+type EmitSttEvent = <Event extends 'stt:segment' | 'stt:ingestion-ready'>(
 	roomId: string,
 	socketIds: ReadonlySet<string>,
-	event: 'stt:segment',
-	data: Parameters<ServerToClientEvents['stt:segment']>[0],
+	event: Event,
+	...args: Parameters<ServerToClientEvents[Event]>
 ) => void;
 
 export class SttManager {
@@ -38,7 +38,7 @@ export class SttManager {
 		{ attempt: number; startedAt: number }
 	>();
 	private stoppingRooms = new Map<string, number>();
-	private emitToSubscribers: EmitSttToSubscribers | undefined;
+	private emitToSockets: EmitSttEvent | undefined;
 	private getRouter: ((roomId: string) => Router | undefined) | undefined;
 	private getSpeechContext:
 		| ((roomId: string) => SpeechScope | undefined)
@@ -88,8 +88,8 @@ export class SttManager {
 		}
 	}
 
-	setEmitToSubscribers(fn: EmitSttToSubscribers): void {
-		this.emitToSubscribers = fn;
+	setEmitToSockets(fn: EmitSttEvent): void {
+		this.emitToSockets = fn;
 	}
 
 	setGetRouter(fn: (roomId: string) => Router | undefined): void {
@@ -219,6 +219,16 @@ export class SttManager {
 						error instanceof Error ? error.message : String(error),
 					);
 				});
+			},
+			onReady: () => {
+				if (producer.appData?.type !== 'screen') {
+					this.emitToSockets?.(
+						roomId,
+						new Set([participantId]),
+						'stt:ingestion-ready',
+						true,
+					);
+				}
 			},
 			onTranscript: (text, isFinal, durationMs) => {
 				this.handleTranscript(
@@ -379,8 +389,8 @@ export class SttManager {
 		};
 
 		const subscribers = this.roomSubscribers.get(roomId);
-		if (this.emitToSubscribers && subscribers?.size) {
-			this.emitToSubscribers(roomId, subscribers, 'stt:segment', {
+		if (this.emitToSockets && subscribers?.size) {
+			this.emitToSockets(roomId, subscribers, 'stt:segment', {
 				roomId,
 				segment,
 			});

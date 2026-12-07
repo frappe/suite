@@ -7,8 +7,9 @@ import type { Thread } from '@/apps/mail/types'
 
 const BOXES = vi.hoisted(() => ({ inbox: 'in', archive: 'ar', trash: 'tr', sent: 'se' }))
 
-vi.mock('frappe-ui', async () => {
+vi.mock('frappe-ui', async (importOriginal) => {
   const { defineComponent } = await import('vue')
+  const { Button } = await importOriginal<typeof import('frappe-ui')>()
   const passthrough = () =>
     defineComponent({
       setup:
@@ -16,7 +17,7 @@ vi.mock('frappe-ui', async () => {
         () =>
           slots.default?.(),
     })
-  return { Tooltip: passthrough(), usePortalTarget: () => undefined }
+  return { Button, Tooltip: passthrough(), usePortalTarget: () => undefined }
 })
 vi.mock('@/apps/mail/components/ReminderMenu.vue', async () => {
   const { defineComponent } = await import('vue')

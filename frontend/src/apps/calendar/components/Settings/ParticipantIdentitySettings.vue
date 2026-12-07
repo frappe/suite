@@ -66,7 +66,7 @@
         <FormControl
           v-model="newAddress.email"
           :label="__('Email address')"
-          placeholder="johndoe@example.com"
+          :placeholder="__('johndoe@example.com')"
           type="email"
           variant="outline"
           :required="true"
@@ -75,7 +75,7 @@
         <FormControl
           v-model="newAddress.name"
           :label="__('Display name')"
-          placeholder="John Doe"
+          :placeholder="__('John Doe')"
           variant="outline"
         />
         <div v-if="!isMobile" class="flex items-center justify-end gap-2">

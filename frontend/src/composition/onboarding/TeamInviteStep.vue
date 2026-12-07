@@ -87,7 +87,7 @@ defineExpose({ canSubmit, working: computed(() => invite.isPending), submit })
           class="flex-1"
           variant="outline"
           type="email"
-          :placeholder="'alice@gmail.com'"
+          :placeholder="__('alice@gmail.com')"
           :aria-label="__('Personal email {0}', [index + 1])"
           :disabled="invite.isPending"
         />

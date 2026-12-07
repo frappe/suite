@@ -1,6 +1,10 @@
 import { setFlagsFromString } from 'node:v8'
 import { initSync } from '@ironcalc/wasm'
 
+import { agentRequest, type AgentRequest } from '../sync/agentRequest'
+import { importWorkbook } from '../sync/importWorkbook'
+import { nextCopy, packedFiles, textIn, unpacked, type CopyRequest } from '../sync/nextCopy'
+import { APPLY_VERSION } from '../sync/version'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
 import { readFrames } from './child-input'
 import { convertSheetsData } from './conversion'
@@ -12,11 +16,22 @@ for (const name of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']) {
 interface ConverterInput extends AgentHeader {
   legacy?: { sheets_data: string | null }
   maxState?: number
+  copy?: CopyRequest
+  agent?: AgentRequest
+  workbook?: true
 }
 
 const VALUES_WASM_PAGES = 16_384
+const WASM_PAGE = 65_536
 
 const stdinChunks: Buffer[] = []
+
+function importedCopy([file]: readonly Buffer[]) {
+  if (!file) throw new Error('An import needs its workbook')
+  const workbook = importWorkbook(unpacked(file))
+  const copy = workbook.save(0)
+  return { files: packedFiles(copy), html: textIn(workbook, copy) }
+}
 
 async function convertInput() {
   const [headerFrame, ...parts] = readFrames(Buffer.concat(stdinChunks))
@@ -27,8 +42,11 @@ async function convertInput() {
   const input = JSON.parse(headerFrame!.toString()) as ConverterInput
 
   let result: Awaited<ReturnType<typeof convertSheetsData>> | undefined
-  if (input.values) setFlagsFromString(`--wasm-max-mem-pages=${VALUES_WASM_PAGES}`)
-  if (input.legacy || input.values) initSync({ module: Buffer.from(__IRONCALC_WASM__, 'base64') })
+  const usesSync = input.copy || input.agent || input.workbook
+  if (input.values || usesSync) setFlagsFromString(`--wasm-max-mem-pages=${VALUES_WASM_PAGES}`)
+  let wasm: ReturnType<typeof initSync> | undefined
+  if (input.legacy || input.values || usesSync)
+    wasm = initSync({ module: Buffer.from(__IRONCALC_WASM__, 'base64') })
   if (input.legacy) {
     result = await convertSheetsData(input.legacy.sheets_data, input.maxState ?? 0)
   }
@@ -36,8 +54,19 @@ async function convertInput() {
     result?.kind === 'converted'
       ? { ...result, state: Buffer.from(result.state).toString('base64') }
       : result
-  const agent = input.values ? await valuesAnswer(parts) : agentAnswer(input, parts)
-  process.stdout.write(JSON.stringify({ ...answer, ...agent, version: __CONVERTER_VERSION__ }))
+  const isMemoryLow = () =>
+    (wasm?.memory.buffer.byteLength ?? 0) > (VALUES_WASM_PAGES * WASM_PAGE) / 2
+  const copy = input.copy ? { copy: nextCopy(input.copy, parts, isMemoryLow) } : undefined
+  const imported = input.workbook && importedCopy(parts)
+  const agent = input.agent
+    ? await agentRequest(input.agent, parts)
+    : input.values
+      ? await valuesAnswer(parts)
+      : agentAnswer(input, parts)
+  const sync = usesSync && { ...copy, ...imported, apply: APPLY_VERSION }
+  process.stdout.write(
+    JSON.stringify({ ...answer, ...agent, ...sync, version: __CONVERTER_VERSION__ }),
+  )
 }
 
 process.stdin.on('data', (chunk: Buffer) => stdinChunks.push(chunk))

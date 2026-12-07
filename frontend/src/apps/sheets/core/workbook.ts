@@ -1,8 +1,11 @@
 import { Model, type ExtendedCellStyle } from '@ironcalc/wasm'
 
+import { deleteMap, insertMap, moveBy } from '../engine/ref-remap.js'
+import type { IndexMap } from '../engine/types.js'
+import { displayNumber } from '../utils/format-number.js'
 import { CommandTypes, validateCommand, type Command, type CommandType } from './commands.js'
 import { isDateDifference, isDateFormat } from './date-diff.js'
-import { shrinkRangesForDelete, type DeleteSpan } from './delete-ranges.js'
+import { keepRangesForMove, shrinkRangesForDelete, type LineSpan } from './delete-ranges.js'
 import { MAX_ROWS } from './limits.js'
 import { percentFormatFor } from './percent-format.js'
 import { typedCurrency, withSymbol } from './typed-currency.js'
@@ -52,6 +55,7 @@ export interface CreateWorkbookOptions {
   locale?: string
   timezone?: string
   startVersion?: number
+  dropDefinedNames?: boolean
 }
 
 export interface VersionResult {
@@ -70,9 +74,14 @@ export interface RangeStats {
   sum: number
 }
 
-const NUMBER_CELL = 1
+export interface NumberSpan {
+  min: number
+  max: number
+  count: number
+}
 
-const PLAIN_NUMBER = /^-?(\d+\.?\d*|\.\d+)$/
+const NUMBER_CELL = 1
+const TEXT_CELL = 2
 
 export function numberFromShown(shown: string): number {
   const t = shown.replace(/[,\s$€£¥₹]/g, '')
@@ -93,10 +102,16 @@ export interface Workbook {
   getFrozen(sheet: string): { rows: number; cols: number }
   getColumnWidth(sheet: string, col: number): number
   getRowHeight(sheet: string, row: number): number
-  findInputs(sheet: string, query: string, limit: number): FoundCell[]
+  findInputs(
+    sheet: string,
+    query: string,
+    limit: number,
+    shown?: (input: string) => string,
+  ): FoundCell[]
   formulaCells(sheet: string): FoundCell[]
   usedCells(sheet: string): number[]
   rangeStats(sheet: string, r1: number, c1: number, r2: number, c2: number): RangeStats
+  numberSpan(sheet: string, r1: number, c1: number, r2: number, c2: number): NumberSpan
   toBytes(): Uint8Array
   getVersion(): number
 }
@@ -107,12 +122,15 @@ export function createWorkbook({
   locale = 'en',
   timezone = 'UTC',
   startVersion = 0,
+  dropDefinedNames = false,
 }: CreateWorkbookOptions = {}): Workbook {
   let model: Model
   try {
     model = loadBytes
       ? Model.fromBytes(loadBytes, LANGUAGE)
       : new Model(name, locale, timezone, LANGUAGE)
+    if (dropDefinedNames)
+      for (const { name, scope } of model.getDefinedNameList()) model.deleteDefinedName(name, scope)
   } catch (e) {
     throw asWorkbookError(e, null)
   }
@@ -166,6 +184,25 @@ export function createWorkbook({
           ? shape.DynamicAnchor
           : null)
     return size ? Math.min(MAX_ROWS, row + size[1] - 1) : 0
+  }
+
+  function eachFilledCell(
+    idx: number,
+    r1: number,
+    c1: number,
+    r2: number,
+    c2: number,
+    visit: (row: number, col: number) => void,
+  ): void {
+    const top = Math.max(1, r1)
+    let bottom = Math.min(r2, MAX_ROWS)
+    if (bottom - top + 1 > inputRows()) bottom = Math.min(bottom, lastCellRow(idx))
+    for (let row = top; row <= bottom; row++) {
+      for (const col of model.getColumnsWithData(idx, row)) {
+        if (col < c1 || col > c2 || model.getCellContent(idx, row, col) === '') continue
+        visit(row, col)
+      }
+    }
   }
 
   function lastCellRow(idx: number): number {
@@ -230,15 +267,16 @@ export function createWorkbook({
     const numFmt = (sheet: string | null, r: number, c: number) =>
       model.getCellStyle(sheet == null ? si : sheetIndex(sheet), r, c).style.num_fmt
     const currency = typedCurrency(input)
-    dropTypedFormat(si, row, col, input)
+    if (!/^general$/i.test(numFmt(null, row, col)))
+      model.updateRangeStyle(area, 'num_fmt', 'general')
     model.setUserInput(si, row, col, currency ? currency.input : input)
+    if (!currency && !input.startsWith('=')) return
     const fmt = numFmt(null, row, col)
     if (currency) {
       if (fmt.includes('$'))
         model.updateRangeStyle(area, 'num_fmt', withSymbol(fmt, currency.symbol))
       return
     }
-    if (!input.startsWith('=')) return
     if (/^general$/i.test(fmt)) {
       const percent = percentFormatFor(input, numFmt)
       if (percent) model.updateRangeStyle(area, 'num_fmt', percent)
@@ -247,25 +285,51 @@ export function createWorkbook({
     }
   }
 
-  function dropTypedFormat(si: number, row: number, col: number, input: string): void {
-    if (!PLAIN_NUMBER.test(input) || model.getCellType(si, row, col) !== NUMBER_CELL) return
-    if (model.getCellContent(si, row, col).startsWith('=')) return
-    const fmt = model.getCellStyle(si, row, col).style.num_fmt
-    if (/^general$/i.test(fmt)) return
-    const area = { sheet: si, row, column: col, width: 1, height: 1 }
-    model.updateRangeStyle(area, 'num_fmt', 'general')
-    if (Number(model.getCellContent(si, row, col)) !== Number(input))
-      model.updateRangeStyle(area, 'num_fmt', fmt)
+  type Span = Omit<LineSpan, 'formulaSheet'>
+
+  function insertSpan(span: Span): void {
+    const si = sheetIndex(span.sheet)
+    shiftLines(span, insertMap(span.at, span.count), [], () =>
+      span.axis === 'row'
+        ? model.insertRows(si, span.at, span.count)
+        : model.insertColumns(si, span.at, span.count),
+    )
   }
 
-  function deleteSpan(span: Omit<DeleteSpan, 'formulaSheet'>): void {
+  function deleteSpan(span: Span): void {
     const si = sheetIndex(span.sheet)
-    const del = () =>
+    const last = span.at + span.count - 1
+    const fixes = rangeFixes(
+      (formula, formulaSheet) => shrinkRangesForDelete(formula, { ...span, formulaSheet }),
+      (sheet, row, col) => {
+        const pos = span.axis === 'row' ? row : col
+        return sheet === si && pos >= span.at && pos <= last
+      },
+    )
+    shiftLines(span, deleteMap(span.at, span.count), fixes, () =>
       span.axis === 'row'
         ? model.deleteRows(si, span.at, span.count)
-        : model.deleteColumns(si, span.at, span.count)
-    const fixes = rangeFixes(span)
-    if (fixes.length === 0) return del()
+        : model.deleteColumns(si, span.at, span.count),
+    )
+  }
+
+  function moveSpan(span: Span & { delta: number }): void {
+    const { sheet, axis, at, count, delta } = span
+    const si = sheetIndex(sheet)
+    const fixes = rangeFixes((formula, formulaSheet) =>
+      keepRangesForMove(formula, { ...span, formulaSheet }),
+    )
+    shiftLines(span, moveBy(at, count, delta), fixes, () =>
+      axis === 'row'
+        ? model.moveRows(si, at, count, delta)
+        : model.moveColumns(si, at, count, delta),
+    )
+  }
+
+  function shiftLines(span: Span, map: IndexMap, fixes: RangeFix[], shift: () => void): void {
+    const si = sheetIndex(span.sheet)
+    const texts = shiftedTexts(si, span.axis, map)
+    if (!fixes.length && !texts.length) return shift()
     const pause = !inBatch
     if (pause) model.pauseEvaluation()
     let done = 0
@@ -274,7 +338,9 @@ export function createWorkbook({
         setFormula(f, f.after)
         done++
       }
-      del()
+      shift()
+      done = 0
+      for (const t of texts) model.setUserInput(si, t.row, t.col, t.input)
     } catch (e) {
       for (const f of fixes.slice(0, done)) setFormula(f, f.before)
       throw e
@@ -286,6 +352,25 @@ export function createWorkbook({
     }
   }
 
+  function shiftedTexts(si: number, axis: Span['axis'], map: IndexMap): FoundCell[] {
+    const texts: FoundCell[] = []
+    scanCells(si, (row, col, input) => {
+      if (!input.startsWith("'") || !isTypedText(si, row, col)) return
+      const from = axis === 'row' ? row : col
+      const to = map(from)
+      if (to == null || to === from) return
+      texts.push(axis === 'row' ? { row: to, col, input } : { row, col: to, input })
+    })
+    return texts
+  }
+
+  function isTypedText(si: number, row: number, col: number): boolean {
+    return (
+      model.getCellType(si, row, col) === TEXT_CELL &&
+      model.getCellArrayStructure(si, row, col) === 'SingleCell'
+    )
+  }
+
   interface RangeFix {
     sheet: number
     row: number
@@ -294,10 +379,11 @@ export function createWorkbook({
     after: string
   }
 
-  function rangeFixes(span: Omit<DeleteSpan, 'formulaSheet'>): RangeFix[] {
+  function rangeFixes(
+    rewrite: (formula: string, formulaSheet: string) => string,
+    skip: (sheet: number, row: number, col: number) => boolean = () => false,
+  ): RangeFix[] {
     const fixes: RangeFix[] = []
-    const target = sheetIndex(span.sheet)
-    const last = span.at + span.count - 1
     const lastRow = formulaRowBound ?? inputRows()
     let lastFormulaRow = 0
     model.getWorksheetsProperties().forEach(({ name }, sheet) => {
@@ -307,10 +393,8 @@ export function createWorkbook({
           const before = model.getCellContent(sheet, row, col)
           if (!before.startsWith('=')) continue
           lastFormulaRow = row
-          const pos = span.axis === 'row' ? row : col
-          if (sheet === target && pos >= span.at && pos <= last) continue
-          if (!before.includes(':')) continue
-          const after = shrinkRangesForDelete(before, { ...span, formulaSheet: name })
+          if (!before.includes(':') || skip(sheet, row, col)) continue
+          const after = rewrite(before, name)
           if (after !== before) fixes.push({ sheet, row, col, before, after })
         }
       }
@@ -393,7 +477,7 @@ export function createWorkbook({
         const p = cmd.payload
         if (formulaRowBound !== null) formulaRowBound += p.count
         inputRowBound = Math.min(MAX_ROWS, inputRows() + p.count)
-        model.insertRows(sheetIndex(p.sheet), p.row, p.count)
+        insertSpan({ sheet: p.sheet, axis: 'row', at: p.row, count: p.count })
         return
       }
       case CommandTypes.deleteRows: {
@@ -403,7 +487,7 @@ export function createWorkbook({
       }
       case CommandTypes.insertColumns: {
         const p = cmd.payload
-        model.insertColumns(sheetIndex(p.sheet), p.col, p.count)
+        insertSpan({ sheet: p.sheet, axis: 'col', at: p.col, count: p.count })
         return
       }
       case CommandTypes.deleteColumns: {
@@ -414,14 +498,14 @@ export function createWorkbook({
       case CommandTypes.moveRows: {
         const p = cmd.payload
         const lowest = p.row + p.count - 1 + Math.max(0, p.delta)
+        moveSpan({ sheet: p.sheet, axis: 'row', at: p.row, count: p.count, delta: p.delta })
         raiseFormulaRowBound(lowest)
         raiseInputRowBound(lowest)
-        model.moveRows(sheetIndex(p.sheet), p.row, p.count, p.delta)
         return
       }
       case CommandTypes.moveColumns: {
         const p = cmd.payload
-        model.moveColumns(sheetIndex(p.sheet), p.col, p.count, p.delta)
+        moveSpan({ sheet: p.sheet, axis: 'col', at: p.col, count: p.count, delta: p.delta })
         return
       }
       case CommandTypes.setFrozen: {
@@ -533,12 +617,13 @@ export function createWorkbook({
       }),
     getColumnWidth: (sheet, col) => read(() => model.getColumnWidth(sheetIndex(sheet), col)),
     getRowHeight: (sheet, row) => read(() => model.getRowHeight(sheetIndex(sheet), row)),
-    findInputs: (sheet, query, limit) =>
+    findInputs: (sheet, query, limit, shown = (input) => input) =>
       read(() => {
         const found: FoundCell[] = []
         const q = query.toLowerCase()
         if (!q) return found
-        scanCells(sheetIndex(sheet), (row, col, input) => {
+        scanCells(sheetIndex(sheet), (row, col, saved) => {
+          const input = shown(saved)
           if (input.toLowerCase().includes(q)) found.push({ row, col, input })
           return found.length >= limit
         })
@@ -564,25 +649,32 @@ export function createWorkbook({
       read(() => {
         const idx = sheetIndex(sheet)
         const stats: RangeStats = { count: 0, numCount: 0, sum: 0 }
-        const top = Math.max(1, r1)
-        let bottom = Math.min(r2, MAX_ROWS)
-        if (bottom - top + 1 > inputRows()) bottom = Math.min(bottom, lastCellRow(idx))
-        for (let row = top; row <= bottom; row++) {
-          for (const col of model.getColumnsWithData(idx, row)) {
-            if (col < c1 || col > c2 || model.getCellContent(idx, row, col) === '') continue
-            stats.count++
-            if (model.getCellType(idx, row, col) !== NUMBER_CELL) continue
-            const shown = model.getFormattedCellValue(idx, row, col)
-            const dateLike = /\d[-/]\d|[A-Za-z]{3}/.test(shown)
-            if (dateLike && isDateFormat(model.getCellStyle(idx, row, col).style.num_fmt)) continue
-            const n = numberFromShown(shown)
-            if (Number.isFinite(n)) {
-              stats.numCount++
-              stats.sum += n
-            }
+        eachFilledCell(idx, r1, c1, r2, c2, (row, col) => {
+          stats.count++
+          if (model.getCellType(idx, row, col) !== NUMBER_CELL) return
+          const shown = model.getFormattedCellValue(idx, row, col)
+          const dateLike = /\d[-/]\d|[A-Za-z]{3}/.test(shown)
+          if (dateLike && isDateFormat(model.getCellStyle(idx, row, col).style.num_fmt)) return
+          const n = numberFromShown(shown)
+          if (Number.isFinite(n)) {
+            stats.numCount++
+            stats.sum += n
           }
-        }
+        })
         return stats
+      }),
+    numberSpan: (sheet, r1, c1, r2, c2) =>
+      read(() => {
+        const idx = sheetIndex(sheet)
+        const span: NumberSpan = { min: 0, max: 0, count: 0 }
+        eachFilledCell(idx, r1, c1, r2, c2, (row, col) => {
+          const n = displayNumber(model.getFormattedCellValue(idx, row, col))
+          if (isNaN(n)) return
+          if (span.count === 0 || n < span.min) span.min = n
+          if (span.count === 0 || n > span.max) span.max = n
+          span.count++
+        })
+        return span
       }),
     toBytes: () => read(() => model.toBytes()),
     getVersion: () => version,

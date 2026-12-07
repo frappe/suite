@@ -394,15 +394,6 @@ it('keeps Save off until the address is changed', async () => {
   await type('Display name', 'Maya')
   expect(findButton('Save')?.disabled).toBe(false)
 })
-it('keeps the address open, with what was typed, when the save is refused', async () => {
-  state.run.mockRejectedValue(new Error('Not your address'))
-  mount([me])
-  await openAddress('me@example.com')
-  await type('Display name', 'Maya')
-  await press('Save')
-  expect(field('Display name')?.value).toBe('Maya')
-  expect(state.toast).not.toHaveBeenCalled()
-})
 it('keeps another address open when a slow save of the first one ends', async () => {
   const answer = Promise.withResolvers<void>()
   state.run.mockReturnValue(answer.promise)
@@ -706,7 +697,9 @@ it('says why a save was refused on the open address, in place of a toast', async
   await openAddress('me@example.com')
   await type('Display name', 'Maya')
   await press('Save')
+  expect(field('Display name')?.value).toBe('Maya')
   expect(alertText()).toBe('Not your address')
+  expect(state.toast).not.toHaveBeenCalled()
   expect(state.failureToast).not.toHaveBeenCalled()
 
   await press('Back to addresses')

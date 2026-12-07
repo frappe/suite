@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/apps/calendar/client/api'
-import { formEventFields, gridEventFields, type EventForm } from '@/apps/calendar/utils/eventWrite'
+import {
+  endFollowingStart,
+  formEventFields,
+  gridEventFields,
+  startBeforeEnd,
+  type EventForm,
+} from '@/apps/calendar/utils/eventWrite'
 import { api as meet } from '@/apps/meet/client/api'
 
 vi.mock('@/platform/session', () => ({
@@ -158,5 +164,45 @@ describe('calendar event writes', () => {
     await expect(
       send(api.events.create, { account: 'm', ...fields, user: maya.email }),
     ).rejects.toThrow('add_calendar_event input.user is not allowed')
+  })
+})
+
+describe('moving the start', () => {
+  it('takes the end along, keeping the length', () => {
+    const days = { isAllDay: true, startDate: '2026-12-10', endDate: '2026-12-06' }
+    expect(endFollowingStart(days, { date: '2026-12-04' })).toMatchObject({
+      endDate: '2026-12-12',
+    })
+    const hours = {
+      isAllDay: false,
+      startDate: '2026-12-04',
+      startTime: '23:00',
+      endDate: '2026-12-04',
+      endTime: '11:30',
+    }
+    expect(endFollowingStart(hours, { date: '2026-12-04', time: '10:00' })).toEqual({
+      endDate: '2026-12-05',
+      endTime: '00:30',
+    })
+  })
+})
+
+describe('moving the end', () => {
+  it('pulls the start back when the end goes before it', () => {
+    expect(
+      startBeforeEnd({ isAllDay: true, startDate: '2026-12-05', endDate: '2026-12-04' }),
+    ).toEqual({ startDate: '2026-12-04' })
+    expect(
+      startBeforeEnd({ isAllDay: true, startDate: '2026-12-04', endDate: '2026-12-06' }),
+    ).toBeNull()
+    expect(
+      startBeforeEnd({
+        isAllDay: false,
+        startDate: '2026-12-04',
+        startTime: '10:00',
+        endDate: '2026-12-04',
+        endTime: '09:00',
+      }),
+    ).toEqual({ startDate: '2026-12-04', startTime: '08:00' })
   })
 })

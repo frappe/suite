@@ -1,14 +1,27 @@
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
-import type { RouteMeta, RouteRecordRaw } from 'vue-router'
+import { useRoute, type RouteMeta, type RouteRecordRaw } from 'vue-router'
 
+import { loadBookingManagePage, loadBookingPage } from '@/apps/calendar'
 import { RECOVERY_COPIES_TITLE } from '@/apps/drive'
-import { areaDefinitions } from '@/composition/appRegistry'
+import { areaDefinitions, findArea } from '@/composition/appRegistry'
 import type { PhoneChromeOwner, ShellFrame } from '@/platform/contracts'
 import AppLoadErrorView from '@/shell/AppLoadErrorView.vue'
+import AreaFrameSkeleton from '@/shell/AreaFrameSkeleton.vue'
 
 const RouteLoading = defineComponent({
   name: 'RouteLoading',
   setup: () => () => h('div', { class: 'h-full min-h-0 w-full min-w-0' }),
+})
+
+const AreaLoading = defineComponent({
+  name: 'AreaLoading',
+  setup() {
+    const route = useRoute()
+    return () => {
+      const area = findArea(String(route.meta.area ?? ''))
+      return area ? h(AreaFrameSkeleton, { area }) : h(RouteLoading)
+    }
+  },
 })
 
 function areaMeta(
@@ -40,13 +53,8 @@ function phoneHomeAt(target: unknown) {
   return area?.to
 }
 
-function placeholder(
-  path: string,
-  name: string,
-  meta: RouteMeta,
-  component: Component = RouteLoading,
-): RouteRecordRaw {
-  return { path, name, component, meta }
+function placeholder(path: string, name: string, meta: RouteMeta): RouteRecordRaw {
+  return { path, name, component: AreaLoading, meta }
 }
 
 export const canonicalRoutes: RouteRecordRaw[] = [
@@ -137,6 +145,24 @@ export const routes: RouteRecordRaw[] = [
       title: 'Join Frappe Suite',
       onboarding: true,
     },
+  },
+  {
+    path: '/book/:slug',
+    name: 'calendar-booking-page',
+    component: loadBookingPage,
+    props: true,
+    meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Book a time' },
+  },
+  {
+    path: '/book/:slug/:token',
+    name: 'calendar-booking-manage',
+    component: loadBookingManagePage,
+    props: (route) => ({
+      slug: route.params.slug,
+      token: route.params.token,
+      action: typeof route.query.do === 'string' ? route.query.do : undefined,
+    }),
+    meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Your booking' },
   },
   {
     path: '/suite/welcome',

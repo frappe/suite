@@ -70,21 +70,15 @@ afterEach(() => {
 })
 
 describe('a style written to every selected box', () => {
-  it('lands on both and shows in the panel', async () => {
+  it('formats both boxes, updates the panel and undoes a scrub in one step', async () => {
     select({ id: 'a', content: sized(20, 'one') }, { id: 'b', content: sized(30, 'two') })
 
     formatSelectedText('fontSize', 40)
     await nextTick()
-
     expect(element('a').content).toContain('font-size: 40px')
     expect(element('b').content).toContain('font-size: 40px')
     expect(editorStyles.fontSize).toBe(40)
-  })
 
-  it('folds a scrub into one history entry', () => {
-    select({ id: 'a', content: sized(20, 'one') }, { id: 'b', content: sized(30, 'two') })
-
-    formatSelectedText('fontSize', 40)
     nextFrame()
     formatSelectedText('fontSize', 50)
     history.undo()
@@ -102,18 +96,6 @@ describe('a style written to every selected box', () => {
     expect(history.canUndo.value).toBe(false)
   })
 
-  it('leaves a locked box alone', () => {
-    select(
-      { id: 'a', content: sized(20, 'one') },
-      { id: 'b', content: sized(30, 'two'), locked: true },
-    )
-
-    formatSelectedText('fontSize', 40)
-
-    expect(element('a').content).toContain('font-size: 40px')
-    expect(element('b').content).toBe(sized(30, 'two'))
-  })
-
   it('keeps a locked box selected, so a scrub past it is still one entry', async () => {
     history = useCommandHistory(slides, historyMeta)
     setCommandHistory(history)
@@ -124,6 +106,9 @@ describe('a style written to every selected box', () => {
 
     formatSelectedText('fontSize', 40)
     await nextTick()
+    expect(element('a').content).toContain('font-size: 40px')
+    expect(element('b').content).toBe(sized(30, 'two'))
+
     nextFrame()
     formatSelectedText('fontSize', 50)
     history.undo()
@@ -305,19 +290,13 @@ describe('the anchor of an auto-width box', () => {
 describe('a box that still carries a legacy line height', () => {
   const legacy = { id: 'a', content: '<p>one</p>', editorMetadata: { lineHeight: 2 } }
 
-  it('writes the legacy value and drops the marker in one step', () => {
+  it('moves the legacy line height into the text and restores its marker on undo', () => {
     select(legacy, { id: 'b', content: '<p>two</p>' })
 
     formatSelectedText('fontSize', 40)
-
     expect(element('a').content).toContain('line-height: 2')
     expect(element('a').editorMetadata).toBeUndefined()
-  })
 
-  it('folds a second step and undoes back to the marker', () => {
-    select(legacy, { id: 'b', content: '<p>two</p>' })
-
-    formatSelectedText('fontSize', 40)
     nextFrame()
     formatSelectedText('fontSize', 50)
     history.undo()

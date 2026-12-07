@@ -102,6 +102,8 @@ describe('Writer surface failing to open', () => {
     await vi.waitFor(() => expect(root.textContent).toContain(SERVER_FAILURE))
     expect(railHidden.value).toBe(false)
     expect(rooms.opens).toBe(1)
+    expect(root.querySelector('[data-open-comments], [data-open-versions]')).toBeNull()
+    expect(root.querySelector('[data-download]')).toBeNull()
 
     isFailing = false
     buttonLabelled(root, 'Try again')!.click()
@@ -110,22 +112,6 @@ describe('Writer surface failing to open', () => {
     expect(railHidden.value).toBe(true)
     expect(rowReads).toBe(2)
     expect(rooms.opens).toBe(1)
-  })
-
-  it('offers the document menu only once the document has opened', async () => {
-    liveRoom()
-    let isFailing = true
-    readsRow(() => isFailing)
-    const root = await mountedSurface()
-
-    await vi.waitFor(() => expect(root.textContent).toContain(SERVER_FAILURE))
-    expect(root.querySelector('[data-open-comments], [data-open-versions]')).toBeNull()
-    expect(root.querySelector('[data-download]')).toBeNull()
-
-    isFailing = false
-    buttonLabelled(root, 'Try again')!.click()
-
-    await vi.waitFor(() => expect(root.querySelector('[data-editor]')).not.toBeNull())
     expect(root.querySelector('[data-open-comments]')).not.toBeNull()
     expect(root.querySelector('[data-open-versions]')).not.toBeNull()
     expect(root.querySelector('[data-download]')).not.toBeNull()

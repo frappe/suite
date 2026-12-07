@@ -126,10 +126,12 @@ export function fakeServer(state = 'live', lineage = 'L') {
   const shas = new Map<string, string>()
   interface ReadableCopyFixture {
     wanted: boolean
+    copied: number
     renders: { rev: number; q_epoch: number; sid: string; lineage: string; html: string }[]
   }
   const copy: ReadableCopyFixture = {
     wanted: false,
+    copied: 0,
     renders: [],
   }
   const renderHeaders = new Map<
@@ -232,6 +234,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
           rooms: roomKeys(),
           restoring_ms: restoringMs(),
           restore_rev: restore.rev,
+          copied: copy.copied,
         }
         return frame(header, tail, checkpoint.bytes)
       },
@@ -261,6 +264,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
             restoring_ms: restoringMs(),
             restore_rev: restore.rev,
             restored: restore.notice,
+            copied: copy.copied,
           },
           rows.filter((row) => row.rev > since),
         )
@@ -359,6 +363,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
               acked: session.acked,
               head: rows.length,
               copy: copy.wanted,
+              copied: copy.copied,
             })
           }
         }
@@ -434,7 +439,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
         }
 
         const answer = { rev: rows.length, head: rows.length, acked: header.to, pace_ms: pace.ms }
-        return reply(200, { ...answer, copy: copy.wanted })
+        return reply(200, { ...answer, copy: copy.wanted, copied: copy.copied })
       },
       async render(stage) {
         recordCall('render')
@@ -557,6 +562,11 @@ export function fakeServer(state = 'live', lineage = 'L') {
     publish('suite_collab_ctl', { kind: 'threads' })
   }
 
+  function installCopy(rev: number) {
+    copy.copied = rev
+    publish('suite_collab_ctl', { kind: 'copied', rev, q_epoch: epoch.now })
+  }
+
   function hold(why?: string) {
     judge.held = why
     publish('suite_collab_ctl', { kind: why ? 'held' : 'released' })
@@ -585,6 +595,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
     fence,
     landRestore,
     threadsChanged,
+    installCopy,
     realtime,
     socket,
     roomKeys,

@@ -70,7 +70,7 @@ class MarkOnboarded(AccountTestBase):
         with (
             mock.patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=True),
             mock.patch(
-                "suite.composition.admin_onboarding.require_readiness", side_effect=RuntimeError("not ready")
+                "suite.composition.admin_onboarding.prepare_completion", side_effect=RuntimeError("not ready")
             ),
         ):
             with self.assertRaises(RuntimeError):

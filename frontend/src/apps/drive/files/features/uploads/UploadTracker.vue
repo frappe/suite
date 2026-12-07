@@ -1,14 +1,13 @@
 <template>
   <section
-    v-if="
-      queue.state.trackerOpen && (entries.length || queue.state.preparing || queue.state.reading)
-    "
+    v-if="visible"
     data-slot="upload-tracker"
     :aria-label="__('Uploads')"
     class="fixed inset-x-2 bottom-20 z-20 flex max-h-96 flex-col overflow-hidden rounded-6 border border-outline-gray-1 bg-surface-elevation-2 shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-96"
   >
     <header
-      class="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 border-b border-outline-gray-1 px-4 py-2"
+      class="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 px-4 py-2"
+      :class="{ 'border-b border-outline-gray-1': !collapsed }"
     >
       <div class="min-w-0 flex-1">
         <h2 class="truncate text-base-semibold text-ink-gray-8">{{ heading }}</h2>
@@ -20,23 +19,33 @@
           {{ subline }}
         </p>
       </div>
+      <template v-if="!collapsed">
+        <Button
+          v-if="retryable > 1 && !queue.state.halted"
+          variant="ghost"
+          :label="__('Retry all')"
+          @click="queue.retryAll()"
+        />
+        <Button
+          v-if="stopped > 1"
+          variant="ghost"
+          :label="__('Resume all')"
+          @click="queue.resumeAll(() => pickFiles({ multiple: true }))"
+        />
+        <Button
+          v-if="active > 1"
+          variant="ghost"
+          :label="__('Cancel all')"
+          @click="queue.cancelAll()"
+        />
+      </template>
       <Button
-        v-if="retryable > 1 && !queue.state.halted"
         variant="ghost"
-        :label="__('Retry all')"
-        @click="queue.retryAll()"
-      />
-      <Button
-        v-if="stopped > 1"
-        variant="ghost"
-        :label="__('Resume all')"
-        @click="queue.resumeAll(() => pickFiles({ multiple: true }))"
-      />
-      <Button
-        v-if="active > 1"
-        variant="ghost"
-        :label="__('Cancel all')"
-        @click="queue.cancelAll()"
+        :icon="collapsed ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+        :aria-label="collapsed ? __('Expand uploads') : __('Collapse uploads')"
+        :tooltip="collapsed ? __('Expand uploads') : __('Collapse uploads')"
+        :aria-expanded="!collapsed"
+        @click="collapsed = !collapsed"
       />
       <Button
         v-if="!busy"
@@ -46,7 +55,7 @@
         @click="queue.closeTracker()"
       />
       <Progress
-        v-if="active && !single"
+        v-if="active && (!single || collapsed)"
         :value="overallPercent"
         size="sm"
         class="mt-2 basis-full"
@@ -54,7 +63,7 @@
       />
     </header>
     <Alert
-      v-if="queue.state.halted"
+      v-if="queue.state.halted && !collapsed"
       class="m-2 shrink-0"
       theme="amber"
       :title="__('Storage is full')"
@@ -65,7 +74,7 @@
         onClick: () => openSettings('account.storage'),
       }"
     />
-    <ul class="min-h-0 flex-1 divide-y divide-outline-gray-1 overflow-y-auto">
+    <ul v-if="!collapsed" class="min-h-0 flex-1 divide-y divide-outline-gray-1 overflow-y-auto">
       <li
         v-for="entry in entries"
         :key="entry.id"
@@ -178,13 +187,22 @@ const retryable = computed(() => entries.value.filter(isInRetryAll).length)
 const single = computed(() => entries.value.length === 1)
 const heading = computed(summaryHeading)
 const subline = computed(summaryLine)
+const visible = computed(
+  () =>
+    queue.state.trackerOpen &&
+    (entries.value.length > 0 || !!queue.state.preparing || !!queue.state.reading),
+)
+const collapsed = ref(false)
+watch(visible, (shown) => {
+  if (!shown) collapsed.value = false
+})
 const overallPercent = computed(() => Math.round((queue.indicator.value?.fraction ?? 0) * 100))
 
 function summaryHeading(): string {
   if (queue.state.reading) return __('Reading folder…')
   if (queue.state.preparing) return __('Creating folders…')
   if (active.value) {
-    if (active.value === count('held')) return __('Upload paused')
+    if (queue.state.halted || active.value === count('held')) return __('Upload paused')
     if (active.value === count('reconnecting')) return __('Waiting for connection')
     return active.value === 1 ? __('Uploading 1 file') : __('Uploading {0} files', [active.value])
   }
@@ -207,9 +225,14 @@ function summaryLine(): string | null {
   if (preparing) return __('{0} of {1}', [folders.created, folders.total])
   const bytes = queue.indicator.value?.bytes
   if (!active.value || !bytes) return null
-  if (single.value) return timeLeft.value
-  const sent = __('{0} of {1}', [formatBytes(bytes.sent), formatBytes(bytes.total)])
-  return timeLeft.value ? `${sent} · ${timeLeft.value}` : sent
+  const failed = collapsed.value ? count('failed') : 0
+  const full = collapsed.value && !!queue.state.halted
+  const parts = single.value
+    ? [timeLeft.value]
+    : [__('{0} of {1}', [formatBytes(bytes.sent), formatBytes(bytes.total)]), timeLeft.value]
+  if (full) parts.unshift(__('Storage is full'))
+  if (failed) parts.push(failed === 1 ? __('1 upload failed') : __('{0} uploads failed', [failed]))
+  return parts.filter(Boolean).join(' · ') || null
 }
 
 const timeLeft = ref<string | null>(null)

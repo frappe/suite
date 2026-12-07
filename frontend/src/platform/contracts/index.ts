@@ -26,6 +26,15 @@ export interface AreaBadge {
   parts?: readonly { label: string; count: number }[]
 }
 
+export type AreaPane = 'list' | 'calendar' | 'page'
+
+export interface AreaSkeleton {
+  sidebarTitle?: () => string
+  pane: AreaPane
+  phoneHeader?: boolean
+  shellPhoneChrome?: (path: string) => boolean
+}
+
 interface AreaBase {
   id: string
   label: () => string
@@ -36,6 +45,8 @@ interface AreaBase {
   badgeNoun?: () => string
   installable?: boolean
   phoneNav?: Component
+  skeleton: AreaSkeleton
+  paletteSearch?: PaletteSearchSource
 }
 
 export type AreaDefinition = AreaBase &
@@ -80,6 +91,7 @@ export const DOCUMENT_TYPES_KEY: InjectionKey<readonly DocumentTypeDefinition[]>
 
 export interface GuestFrame {
   requireSignIn(): void
+  reportUnavailableLink(): void
 }
 
 export const GUEST_FRAME_KEY: InjectionKey<GuestFrame> = Symbol('suite:guest-frame')
@@ -103,4 +115,10 @@ export interface PaletteSearchSource {
   use(term: () => string | false): PaletteSearch
 }
 
-export const PALETTE_SEARCH_KEY: InjectionKey<PaletteSearchSource> = Symbol('suite:palette-search')
+export interface RegisteredPaletteSearch {
+  area: string
+  source: PaletteSearchSource
+}
+
+export const PALETTE_SEARCH_KEY: InjectionKey<readonly RegisteredPaletteSearch[]> =
+  Symbol('suite:palette-search')

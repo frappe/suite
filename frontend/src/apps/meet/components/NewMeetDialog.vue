@@ -9,6 +9,8 @@ import { translate as __ } from '@/platform/translation'
 import { useConnectionState } from '../composables/useConnectionState'
 
 const open = defineModel<boolean>('open', { required: true })
+const { join = true, initialTitle = '' } = defineProps<{ join?: boolean; initialTitle?: string }>()
+const emit = defineEmits<{ created: [room: { code: string; url: string }] }>()
 const router = useRouter()
 const connection = useConnectionState()
 const create = useMutation(api.meet.rooms.create)
@@ -19,7 +21,7 @@ const editedLink = ref<string>()
 const saving = ref(false)
 const status = ref<'available' | 'invalid' | 'reserved' | 'taken' | 'error'>()
 const statusId = useId()
-const linkPrefix = `${window.location.host}/meet/`
+const linkPrefix = '/meet/'
 const slug = computed({
   get: () =>
     editedLink.value ??
@@ -38,7 +40,7 @@ watch(
   open,
   (shown) => {
     if (!shown) return
-    title.value = ''
+    title.value = initialTitle
     restricted.value = false
     custom.value = false
     editedLink.value = undefined
@@ -114,6 +116,8 @@ const submit = async () => {
     }
 
     open.value = false
+    emit('created', meet)
+    if (!join) return
     connection.justCreated = true
     await router.push({
       name: 'meet-meeting',
@@ -165,9 +169,7 @@ const submit = async () => {
         <div
           class="flex h-8 min-w-0 items-center rounded-4 border border-outline-gray-3 bg-surface-base px-2.5 text-base shadow-sm focus-within:border-outline-gray-5"
         >
-          <span class="max-w-[65%] shrink-0 truncate text-ink-gray-5" dir="ltr">{{
-            linkPrefix
-          }}</span>
+          <span class="shrink-0 text-ink-gray-5" dir="ltr">{{ linkPrefix }}</span>
           <input
             v-model="slug"
             :aria-label="__('Custom link')"
@@ -183,7 +185,7 @@ const submit = async () => {
         <div
           :id="statusId"
           role="status"
-          class="mt-1.5 flex items-center gap-1 px-0.5 text-sm"
+          class="mt-1.5 flex min-h-9 items-start gap-1 px-0.5 text-sm sm:min-h-0"
           :class="{
             'text-ink-green-6': status === 'available',
             'text-ink-red-4': status && status !== 'available',
@@ -199,7 +201,12 @@ const submit = async () => {
     </form>
     <template #actions>
       <div class="flex justify-end">
-        <Button variant="solid" :label="__('Start')" :disabled="disabled" @click="submit" />
+        <Button
+          variant="solid"
+          :label="join ? __('Start') : __('Create')"
+          :disabled="disabled"
+          @click="submit"
+        />
       </div>
     </template>
   </Dialog>

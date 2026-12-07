@@ -139,7 +139,14 @@ class InviteEventResolution(unittest.TestCase):
 
     def test_a_refusal_that_is_no_duplicate_fails_with_the_servers_reason(self):
         self.searchable([])
-        self.created()
+        reason = "You cannot add events to this calendar."
+
+        def refuse_creation(args: dict, _server: FakeJMAPServer) -> dict:
+            ((creation_id, event),) = args["create"].items()
+            self.assertEqual(event["uid"], "uid-invite")
+            return {"notCreated": {creation_id: {"type": "forbidden", "description": reason}}}
+
+        self.server.handle("CalendarEvent/set", refuse_creation)
 
         with (
             mock.patch.object(invites, "SETTLE_TIMEOUT", 0),
@@ -147,7 +154,7 @@ class InviteEventResolution(unittest.TestCase):
         ):
             self.ensure(INVITE)
 
-        self.assertIn(DUPLICATE["description"], str(raised.exception))
+        self.assertIn(reason, str(raised.exception))
 
     def test_an_invite_the_file_carries_twice_resolves_to_the_copy_that_was_created(self):
         self.searchable([])

@@ -15,8 +15,8 @@
       "body": null,
       "output": {
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
             "type": "boolean"
           },
           "suspended": {
@@ -47,7 +47,7 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
           "suspended",
           "stale",
           "fetched_at",
@@ -330,8 +330,8 @@
       "body": null,
       "output": {
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
             "type": "boolean"
           },
           "domains": {
@@ -373,7 +373,7 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
           "domains",
           "supplied_domain",
           "account",
@@ -1105,8 +1105,12 @@
           }
         },
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
+            "type": "boolean"
+          },
+          "has_combined_storage": {
+            "title": "Has Combined Storage",
             "type": "boolean"
           },
           "drive_bytes": {
@@ -1226,7 +1230,8 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
+          "has_combined_storage",
           "drive_bytes",
           "personal_drive_bytes",
           "shared_drive_bytes",
@@ -1543,8 +1548,12 @@
           }
         },
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
+            "type": "boolean"
+          },
+          "has_combined_storage": {
+            "title": "Has Combined Storage",
             "type": "boolean"
           },
           "drive_bytes": {
@@ -1664,7 +1673,8 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
+          "has_combined_storage",
           "drive_bytes",
           "personal_drive_bytes",
           "shared_drive_bytes",

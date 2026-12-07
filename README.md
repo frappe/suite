@@ -38,40 +38,69 @@ Frappe Suite brings seven collaboration products into one Frappe app. Keep files
 | [Mail](https://github.com/frappe/mail) | Manage email in a modern client |
 | [Calendar](https://github.com/frappe/calendar_app) | Plan events and manage schedules |
 
-## Mail Servers and Suite Cloud
+## Mail Servers, Mailroom and Suite Cloud
 
-Suite does not run or administer a mail server itself. The servers are Stalwart clusters managed
-by the separate [Suite Cloud](https://github.com/frappe/suite_cloud) app, and a Suite site is one
-tenant of a cluster:
+Suite does not run or administer a mail server itself. The servers are Stalwart clusters managed by
+[Mailroom](https://github.com/frappe/mailroom). [Suite Cloud](https://github.com/frappe/suite_cloud)
+manages the site as a customer. A Suite site is one tenant of each, and calls each directly:
 
 - **End users** read and send mail straight against the cluster over JMAP, with an app password
   minted for each account. Suite only needs the cluster's URL for that.
-- **Every admin change** (domains, accounts, passwords, groups, mailing lists) goes through Suite
-  Cloud's site API. Suite Cloud checks that the site owns what it is touching and pushes the change
-  to the cluster. The site never holds cluster admin credentials.
+- **Every admin change** (domains, accounts, passwords, groups, mailing lists) goes to Mailroom.
+  Mailroom checks that the site owns what it is touching and pushes the change to the cluster. The
+  site never holds cluster admin credentials.
+- **The site's plan, status and emails** are Suite Cloud's. Only Suite Cloud can suspend the whole
+  site. A suspension in Mailroom stops only the mail administration.
 
-A site therefore carries five connection values, which Frappe Cloud writes into `site_config.json`
-when it registers the site (the settings override them on a self-managed site):
+You give a site three values: `suite_cloud_url`, `suite_cloud_tenant` and `suite_cloud_secret`. Set
+them as top-level keys in `site_config.json`, the only place they are read from.
+`get_suite_cloud_config` in `suite/suite_core/utils.py` reads them.
 
-- Mail Settings, or the `mail` key of the site config: `server_url` (the JMAP URL users connect to)
-  and `verify_ssl`.
-- Suite Settings, or top-level keys of the same name in the site config: `suite_cloud_url`,
-  `suite_cloud_tenant` and `suite_cloud_secret`. They are read through `get_suite_cloud_config` in
-  `suite/suite_core/utils.py`, and **Validate Suite Cloud Credentials** on Suite Settings confirms
-  them.
+Suite Cloud supplies the rest: Mailroom's URL, the site's tenant id and secret at Mailroom, and the
+JMAP URL. The site saves them in Mail Settings, with the secret encrypted and the JMAP URL as
+`server_url`. `verify_ssl` is also in Mail Settings. On such a site nobody edits the Mailroom
+connection or the JMAP URL: the form shows them read-only and a save keeps what Suite Cloud gave.
+
+- **Validate Suite Cloud Credentials** in Suite Settings checks the credentials and reads the mail
+  settings again. Suite Cloud calls it after it sets up a site or changes one of its secrets.
+- **When the site has no mail settings, or Mailroom refuses its secret**, the site asks Suite Cloud
+  and uses the answer at once. A background job then saves it. The job replaces the JMAP URL only
+  when none is set. If the answer does not help, the site asks again after a minute.
+- **When the site config names another tenant**, the saved mail settings are no longer used,
+  because they belong to the old one. The site asks Suite Cloud again.
+
+A site with no Suite Cloud value in its site config takes its Mailroom connection from an admin,
+who enters the Mailroom URL, Mail Tenant and Mail Tenant Secret in Mail Settings. The site checks
+them with Mailroom when they are saved: refused credentials are not saved, and Mailroom's JMAP URL
+becomes the site's, read-only from then on. Without a Mailroom connection the JMAP URL is the
+admin's to set, in Mail Settings only: the site config does not name the mail server. Once the site
+config has Suite Cloud, its connection replaces the entered one. A connection that Suite Cloud gave
+is cleared when Suite Cloud is removed.
+
+Update Suite Cloud to a release that has `tenant.get_mail_settings` before you update Suite. With an
+older one, users can still read and send mail, but the mail admin features do not work.
 
 The two halves stand apart. Mail and Calendar need only the JMAP server: a site with `server_url`
-and no Suite Cloud is fully usable by anyone who has an account. The Admin Dashboard, account
-creation and signup need Suite Cloud: without it the dashboard is hidden from admins, its routes
-lead back to the mailbox, and every endpoint in `suite/mail/api/admin.py` refuses.
+and no mail directory is fully usable by anyone who has an account. The Admin Dashboard, account
+creation and signup need the mail directory, which is Mailroom: through Suite Cloud, or through a
+connection entered in Mail Settings. `suite.mail.is_directory_configured` tells which a site is.
+Without a directory the dashboard is hidden from admins, its routes lead back to the mailbox, and
+every endpoint in `suite/mail/api/admin.py` refuses.
+
+A site with an entered connection and no Suite Cloud manages its accounts as one with Suite Cloud
+does, and every user needs a business mailbox. Three things stay Suite Cloud's alone. Such a site has
+no plan, so Drive keeps its own quotas and does not count Mail usage. Nobody can suspend it. And it
+sends its own emails through its Email Account.
 
 Suite's own emails, such as invites, password resets and share notices, go through `suite/suite_core/suite_email.py`. On a site connected to Suite Cloud, Suite names the email and its parameters, and Suite Cloud sends it from its own template. A site without Suite Cloud renders it from the templates in `suite/templates/emails/` and sends it through its own Email Account. Any other mail of the site, such as Frappe's own notifications, always goes through an Email Account the site owner sets up.
 
-The client lives in `suite/mail/suite_cloud/`, the facade the rest of Mail uses in
-`suite/mail/directory.py`, and the Admin Dashboard's endpoints in `suite/mail/api/admin.py`.
+The two clients are in `suite/mail/suite_cloud/` and `suite/mail/mailroom/`, and share
+`suite/mail/tenant_client.py`. The rest of Mail uses the mail directory in `suite/mail/directory.py`.
+The Admin Dashboard's endpoints are in `suite/mail/api/admin.py`.
 
-Sites that deployed servers through Suite before this split keep their data: update Suite, run
-`bench --site yoursite migrate`, then `bench --site yoursite install-app suite_cloud`.
+Sites that deployed servers through Suite itself, before Suite Cloud did that, keep those tables.
+Suite Cloud and Mailroom cannot manage that data. Do not install them on such a site, because they
+would reuse some of its tables.
 
 ## Under the Hood
 
@@ -88,6 +117,8 @@ Frappe Suite ships the same modules and DocTypes as the standalone apps, so it c
 2. **Uninstall all the standalone apps** (Drive, Writer, Sheets, Slides, Meet, Mail, Calendar). Uninstalling deletes each app's data on the site, which is why the backup comes first.
 3. **Install Frappe Suite.**
 4. **Restore the backup.** Suite uses the same tables, so the restored data is picked up as-is.
+
+**Drive is the exception.** Suite does not migrate data from standalone Drive. Drive starts empty in Suite, and the files, folders, and shares from standalone Drive are not carried over. Download the files you need from standalone Drive before uninstalling it, then upload them to Suite.
 
 The same steps apply to sites hosted on [Frappe Cloud](https://frappecloud.com): download a backup from the site dashboard (**Backups**), remove the standalone apps from the **Apps** tab, install Frappe Suite, and then restore the backup from **Backups → Restore**.
 
@@ -180,6 +211,14 @@ excludes test code from the report. CI uploads both reports and the trusted
 unavailable; deltas use the latest successful scheduled run on the base branch.
 Exclusion changes also change the denominator, so old baseline percentages may
 not be comparable until a new baseline is collected.
+
+### Releasing
+
+The version lives in `suite/__init__.py`. To release, open a pull request that only
+raises `__version__`. When it merges into `develop`, the `release.yml` workflow tags
+that commit `v<version>` and publishes a GitHub release. After the first release, the
+notes list the pull requests since the previous one. Before `1.0.0` the last number is a
+plain counter: `0.1.0`, `0.1.1`, `0.1.2`.
 
 ## Contributing
 

@@ -162,6 +162,7 @@ class TestGeneralDenyAcrossSurfaces(UnitTestCase):
         "kind": "document",
         "root": "root",
         "path": "/far/near/",
+        "state": "Active",
     }
     principals = Principals(USER, (USER, "$GROUP:a", "$GENERAL"), ("$PUBLIC", LINK))
 

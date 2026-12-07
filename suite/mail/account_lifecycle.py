@@ -12,9 +12,10 @@ from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
 from suite.mail.directory import get_active_domain_names, provision_account, set_account_enabled
+from suite.mail.doctype.push_subscription.push_subscription import queue_push_subscription_healing
 from suite.mail.jmap import clear_jmap_session, provisioning
+from suite.mail.mailroom import get_client
 from suite.mail.storage import queue_refresh
-from suite.mail.suite_cloud import get_client
 from suite.mail.utils import log_mail_error
 from suite.suite_core.account_state import read, write
 from suite.suite_core.administration import require_admin
@@ -46,7 +47,7 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         from suite.mail.directory import delete_account_by_email
 
         delete_account_by_email(address)
-        frappe.throw(_("Suite Cloud cannot create accounts with receiving disabled yet."))
+        frappe.throw(_("Accounts with receiving disabled are not supported yet."))
     client = get_client()
     client.call("mail.accounts.set_account_enabled", email=address, enabled=True)
     try:
@@ -156,7 +157,10 @@ def invalidate_measurements(user: str, address: str) -> None:
 
 
 def complete_password_change(user: str, password: str, *, allow_expired: bool = False) -> None:
-    """Provider remains locked through password rotation; unlock is the last effect."""
+    """Provider remains locked through password rotation; unlock is the last effect.
+
+    Login could not heal the push subscription of a locked account, so the unlock queues it.
+    """
     from suite.mail.directory import update_password
 
     current = read(user)
@@ -167,6 +171,7 @@ def complete_password_change(user: str, password: str, *, allow_expired: bool = 
     update_password(user, new_password=password)
     if frappe.db.get_value("User", user, "enabled"):
         set_account_enabled(user, True)
+        queue_push_subscription_healing(user)
     write(user, must_change_password=0, temporary_expires_at=None, status="Active")
     clear_jmap_session(user)
 
@@ -269,6 +274,7 @@ def forget_local_account(user: str) -> None:
 
 
 def onboarding_options() -> dict:
+    from suite.mail import mailroom, suite_cloud
     from suite.mail.api.account import get_backup_email
     from suite.mail.directory import get_domains
     from suite.suite_core.utils import is_suite_cloud_configured
@@ -276,23 +282,24 @@ def onboarding_options() -> dict:
     require_admin()
     user = frappe.session.user
     backup_email = get_backup_email(user)
-    if not is_suite_cloud_configured():
+    if not mailroom.is_configured():
         return {
-            "cloud": False,
+            "has_mail_directory": False,
             "domains": [],
             "supplied_domain": None,
             "account": None,
             "ready": True,
             "backup_email": backup_email,
         }
-    get_client().call("tenant.ping")
+    if is_suite_cloud_configured():
+        suite_cloud.get_client().call("tenant.ping")
     active = [domain for domain in get_domains() if domain.get("enabled") and domain.get("is_verified")]
     domains = [
         domain["domain"] for domain in sorted(active, key=lambda domain: domain.get("created_at") or "")
     ]
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     return {
-        "cloud": True,
+        "has_mail_directory": True,
         "domains": domains,
         "supplied_domain": domains[0] if domains else None,
         "account": account,
@@ -308,15 +315,17 @@ def onboarding_options() -> dict:
 def provision_first_admin(address: str, password: str) -> dict:
     from frappe.core.doctype.user.user import test_password_strength
 
-    from suite.suite_core.utils import is_suite_cloud_configured
+    from suite.mail import mailroom
 
     user = require_admin()
     if user == "Administrator":
         frappe.throw(_("Create a business Admin first. Administrator is reserved for recovery."))
-    if not is_suite_cloud_configured() or frappe.db.get_single_value("Suite Settings", "is_onboarded"):
+    if not mailroom.is_configured():
         frappe.throw(_("Business Mail onboarding is not available on this site"))
     test_password_strength(password, user_data=[user])
     state(lock=True)
+    if frappe.db.get_single_value("Suite Settings", "is_onboarded", for_update=True):
+        frappe.throw(_("Business Mail onboarding is not available on this site"))
     current = read(user)
     options = onboarding_options()
     address = address.strip().lower()

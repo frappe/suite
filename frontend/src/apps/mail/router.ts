@@ -71,14 +71,14 @@ export const mailGuard = async (to: RouteLocationNormalized) => {
     if (!session.capabilities.value.suiteAdmin) return '/home'
     const { userResource, loadUser } = userStore()
     await loadUser()
-    return userResource.data?.is_suite_cloud_configured ? undefined : '/admin'
+    return userResource.data?.has_mail_directory ? undefined : '/admin'
   }
 
   const { userResource, mailboxes, resolveAccount, loadUser } = userStore()
   if (!userResource.data) await loadUser()
   const user = userResource.data
 
-  const canAdminister = !!user?.is_suite_admin && !!user?.is_suite_cloud_configured
+  const canAdminister = !!user?.is_suite_admin && !!user?.has_mail_directory
 
   if (!user?.is_jmap_configured) {
     if (to.name === 'mail-mime-message') return

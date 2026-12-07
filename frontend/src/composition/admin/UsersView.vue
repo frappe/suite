@@ -1,62 +1,55 @@
 <template>
-  <MailUsers v-if="storage.data?.cloud">
+  <LoadFailed
+    v-if="storage.status === 'error' && !storage.data"
+    :title="__('Could not load users')"
+    :retry="() => storage.refetch()"
+  />
+  <MailAdminUsers v-else :has-mail-directory="storage.data?.has_mail_directory ?? null">
+    <template #local-actions>
+      <Button
+        v-if="storage.data"
+        variant="subtle"
+        :label="__('Invite users')"
+        @click="users?.invite()"
+      />
+    </template>
     <template #tabs><UsersTabs /></template>
     <template #users>
       <LocalUsers
+        ref="users"
         embedded
         :status="route.query.status"
         :initial-transfer-user="
-          route.query.action === 'transfer' && typeof route.query.user === 'string'
+          storage.data?.has_mail_directory &&
+          route.query.action === 'transfer' &&
+          typeof route.query.user === 'string'
             ? route.query.user
             : undefined
         "
       >
-        <template #lead><UsersTabs /></template>
+        <template #lead><UsersTabs v-if="storage.data?.has_mail_directory" /></template>
       </LocalUsers>
     </template>
-  </MailUsers>
-  <LocalUsers v-else-if="storage.data" />
-  <LoadFailed
-    v-else-if="storage.status === 'error'"
-    :title="__('Could not load users')"
-    :retry="() => storage.refetch()"
-  />
-  <UsersLoading v-else />
+  </MailAdminUsers>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h } from 'vue'
+import { Button } from 'frappe-ui'
+import { useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { api, useQuery } from '@/api'
-import { loadMailAdminUsers } from '@/apps/mail'
-import { DashboardLayout, DashboardListSkeleton } from '@/platform/dashboard'
+import type { loadMailAdminUsers } from '@/apps/mail'
 import { LoadFailed } from '@/platform/load-failed'
-import { translate as __ } from '@/platform/translation'
 
 import LocalUsers from './LocalUsersView.vue'
 import UsersTabs from './UsersTabs.vue'
 
+const { MailAdminUsers } = defineProps<{
+  MailAdminUsers: Awaited<ReturnType<typeof loadMailAdminUsers>>['default']
+}>()
+
 const storage = useQuery(api.suite.storage.get)
 const route = useRoute()
-const onInvitations = computed(() => route.path.endsWith('/invitations'))
-useQuery(api.suite.users.list, () => (onInvitations.value ? false : {}))
-const UsersLoading = {
-  render: () =>
-    h(
-      DashboardLayout,
-      { area: 'admin', breadcrumbs: [{ label: __('Users') }] },
-      {
-        default: () =>
-          onInvitations.value
-            ? [h(UsersTabs), h(DashboardListSkeleton, { columns: 3 })]
-            : h(DashboardListSkeleton, { columns: 4 }),
-      },
-    ),
-}
-const MailUsers = defineAsyncComponent({
-  loader: loadMailAdminUsers,
-  delay: 0,
-  loadingComponent: UsersLoading,
-})
+const users = useTemplateRef('users')
 </script>

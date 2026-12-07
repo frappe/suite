@@ -3,29 +3,78 @@ import { describe, expect, it, vi } from 'vitest'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { useToolbar } from './useToolbar.js'
 
-describe('clearFormatting', () => {
-  function setup(engineFmts: Record<string, string>, scope?: unknown) {
-    const formats = createFormatsEngine()
-    const history = { pushOp: vi.fn() }
-    const clearEngineFormats = vi.fn(async () => {})
-    const toolbar = useToolbar({
-      currentSheet: { value: 'Sheet1' },
-      formats,
-      getGrid: () => ({
-        getSelection: () => ({ r0: 0, c0: 0, r1: 1, c1: 1 }),
-        getActiveCell: () => 'A1',
-        render: vi.fn(),
-      }),
-      history,
-      selectionIds: () => ['A1', 'B1', 'A2', 'B2'],
-      syncFlags: vi.fn(),
-      getScope: scope ? () => scope : undefined,
-      readEngineFormats: async () => engineFmts,
-      clearEngineFormats,
-    })
-    return { toolbar, formats, history, clearEngineFormats }
-  }
+function setup(engineFmts: Record<string, string>, scope?: unknown) {
+  const formats = createFormatsEngine()
+  const history = { pushOp: vi.fn() }
+  const clearEngineFormats = vi.fn(async () => {})
+  const toolbar = useToolbar({
+    currentSheet: { value: 'Sheet1' },
+    formats,
+    getGrid: () => ({
+      getSelection: () => ({ r0: 0, c0: 0, r1: 1, c1: 1 }),
+      getActiveCell: () => 'A1',
+      render: vi.fn(),
+    }),
+    history,
+    selectionIds: () => ['A1', 'B1', 'A2', 'B2'],
+    syncFlags: vi.fn(),
+    getScope: scope ? () => scope : undefined,
+    readEngineFormats: async () => engineFmts,
+    clearEngineFormats,
+  })
+  return { toolbar, formats, history, clearEngineFormats }
+}
 
+describe('formatting a whole column or row', () => {
+  const COLUMN_B = { rect: { r0: 0, c0: 1, r1: 99, c1: 1 }, totalRows: 100, totalCols: 26 }
+  const ROW_2 = { rect: { r0: 1, c0: 0, r1: 1, c1: 25 }, totalRows: 100, totalCols: 26 }
+
+  it.each([
+    ['column', COLUMN_B],
+    ['row', ROW_2],
+  ])('reaches the cells of the %s that had their own', (_, scope) => {
+    const t = setup({}, scope)
+    const own = { color: 'red', align: 'left', fontFamily: 'serif', bold: false }
+    t.formats.set('B2', { ...own, italic: true }, 'Sheet1')
+    t.formats.setRow(1, own, 'Sheet1')
+    t.toolbar.setColor('color', 'blue')
+    t.toolbar.setAlign('center')
+    t.toolbar.setFontFamily('mono')
+    t.toolbar.toggleFmt('bold')
+    const changed = { color: 'blue', align: 'center', fontFamily: 'mono', bold: true }
+    expect(t.formats.get('B2', 'Sheet1')).toEqual({ ...changed, italic: true })
+    expect(t.formats.get(scope === ROW_2 ? 'H2' : 'B50', 'Sheet1')).toEqual(changed)
+    expect(t.history.pushOp).toHaveBeenCalledTimes(4)
+  })
+
+  it('reaches a cell that was painted plain', () => {
+    const t = setup({}, COLUMN_B)
+    t.formats.set('B2', { color: null }, 'Sheet1')
+    t.toolbar.setColor('color', 'blue')
+    expect(t.formats.get('B2', 'Sheet1').color).toBe('blue')
+  })
+})
+
+describe('a typed format', () => {
+  it('is cleared by the General number format, in the same step', async () => {
+    const t = setup({ A1: '#,##0%' })
+    await t.toolbar.setNumberFormat('')
+    expect(t.clearEngineFormats).toHaveBeenCalledWith(['A1'], 'Sheet1')
+    expect(t.formats.get('A1', 'Sheet1').numberFormat).toBe('')
+    expect(t.history.pushOp).toHaveBeenCalledOnce()
+  })
+
+  it('is cleared by painting a plain cell over it, and kept under a painted number format', async () => {
+    const t = setup({ A1: '$#,##0' })
+    await t.toolbar.paintFormat({ numberFormat: 'percentage' })
+    expect(t.clearEngineFormats).not.toHaveBeenCalled()
+    await t.toolbar.paintFormat({ bold: true })
+    expect(t.clearEngineFormats).toHaveBeenCalledWith(['A1'], 'Sheet1')
+    expect(t.formats.get('A1', 'Sheet1')).toEqual({ bold: true, numberFormat: null })
+  })
+})
+
+describe('clearFormatting', () => {
   it("clears IronCalc's format and the side store, and copies no format into it", async () => {
     const t = setup({ A1: '#,##0%', B1: 'yyyy-mm-dd' })
     t.formats.set('A2', { bold: true }, 'Sheet1')
@@ -33,6 +82,21 @@ describe('clearFormatting', () => {
     expect(t.clearEngineFormats).toHaveBeenCalledWith(['A1', 'B1'], 'Sheet1')
     for (const id of ['A1', 'B1', 'A2', 'B2'])
       expect(t.formats.getCellFormat(id, 'Sheet1') ?? {}).toEqual({})
+  })
+
+  it.each([
+    ['column', { r0: 0, c0: 1, r1: 99, c1: 1 }, ['B1', 'B2', 'B3'], 'C3'],
+    ['row', { r0: 2, c0: 0, r1: 2, c1: 25 }, ['A3', 'B3', 'C3'], 'B2'],
+  ])('clears every cell of a whole %s, and no other', async (_, rect, cleared, kept) => {
+    const t = setup({}, { rect, totalRows: 100, totalCols: 26 })
+    t.formats.setCol(1, { italic: true })
+    t.formats.setRow(2, { bold: true })
+    for (const id of [...cleared, kept]) t.formats.set(id, { color: 'red' })
+    const before = t.formats.get(kept)
+    await t.toolbar.clearFormatting()
+    for (const id of cleared)
+      expect(Object.values(t.formats.get(id)).filter((v) => v != null)).toEqual([])
+    expect(t.formats.get(kept)).toEqual(before)
   })
 
   it('leaves no typed format on a cell of a cleared column', async () => {

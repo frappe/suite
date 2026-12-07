@@ -1,8 +1,8 @@
 <template>
-  <Section label="Table">
+  <Section :label="__('Table')">
     <NumberControl
       :modelValue="table.size.rows"
-      label="Rows"
+      :label="__('Rows')"
       :min="table.minSize.rows"
       :max="20"
       :max-digits="2"
@@ -11,14 +11,14 @@
     />
     <NumberControl
       :modelValue="table.size.columns"
-      label="Columns"
+      :label="__('Columns')"
       :min="table.minSize.columns"
       :max="20"
       :max-digits="2"
       :step="1"
       @update:modelValue="(value) => setColumnCount(value, table.size.columns)"
     />
-    <PropertyRow label="Headers">
+    <PropertyRow :label="__('Headers')">
       <Select
         :modelValue="headerMode"
         variant="ghost"
@@ -33,13 +33,13 @@
       </Select>
     </PropertyRow>
     <PropertyRow
-      label="Banded rows"
+      :label="__('Banded rows')"
       class="cursor-pointer"
       @click="toggleFromRow($event, () => setBandedRows(!activeElement.bandedRows))"
     >
       <Switch :modelValue="activeElement.bandedRows || false" @update:modelValue="setBandedRows" />
     </PropertyRow>
-    <PropertyRow v-if="activeElement.bandedRows" label="Band color">
+    <PropertyRow v-if="activeElement.bandedRows" :label="__('Band color')">
       <ColorPicker
         :modelValue="activeElement.bandColor || getDefaultBandColor(activeElement.color)"
         @update:modelValue="bandColor.set"

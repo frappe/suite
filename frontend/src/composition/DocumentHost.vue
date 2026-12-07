@@ -29,12 +29,13 @@ import {
   DriveUnlockScreen,
   openingLocation as historyOpeningLocation,
   opensFile as historyOpensFile,
+  holdsDriveLink,
   isDriveLocked,
   isDriveNodeLocked,
   openDocumentSession,
 } from '@/apps/drive'
 import { documentTypes, findDocumentType } from '@/composition/documentRegistry'
-import { GUEST_FRAME_KEY } from '@/platform/contracts'
+import { GUEST_FRAME_KEY, type GuestFrame } from '@/platform/contracts'
 import { describeFailure } from '@/platform/open-failure'
 import {
   mentionedBy as historyMentionedBy,
@@ -59,6 +60,7 @@ const locked = shallowRef(false)
 const guestFrame = inject(GUEST_FRAME_KEY, null)
 
 const reopen = shallowRef(0)
+let openedThroughLink = false
 
 const FORBIDDEN = 403
 const NOT_FOUND = 404
@@ -103,6 +105,7 @@ watch(
   [nodeId, reopen],
   async ([node]) => {
     const request = ++opening
+    openedThroughLink = !!node && holdsDriveLink(node)
     error.value = ''
     locked.value = false
     const keep = !!node && !!surface.value && session.value?.contentDoctype === FILE_CONTENT_DOCTYPE
@@ -144,7 +147,7 @@ watch(
         reason instanceof TransportError &&
         [401, 403, 404, 410].includes(reason.status)
       ) {
-        guestFrame.requireSignIn()
+        refuseGuest(guestFrame)
         return
       }
 
@@ -171,7 +174,7 @@ watch(
     if (request !== opening) return
     if (!lockedAgain) {
       forgetNode(lapsed.nodeId)
-      guestFrame?.requireSignIn()
+      if (guestFrame) refuseGuest(guestFrame)
       return
     }
     opening += 1
@@ -192,6 +195,11 @@ function present(next: DocumentSession | null, nextSurface: Component | null) {
   session.value = next
   surface.value = nextSurface
   if (previous !== next) previous?.dispose()
+}
+
+function refuseGuest(frame: GuestFrame) {
+  if (openedThroughLink) frame.reportUnavailableLink()
+  else frame.requireSignIn()
 }
 
 function forgetNode(node: string) {
@@ -245,7 +253,7 @@ onBeforeUnmount(() => {
 
     <div v-else-if="error" class="m-auto max-w-md px-6 text-center">
       <span class="lucide-circle-alert mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
-      <h1 class="mt-3 text-lg-semibold">Could not open this document</h1>
+      <h1 class="mt-3 text-lg-semibold">{{ __('Could not open this document') }}</h1>
       <p class="mt-1 text-p-sm text-ink-gray-6">{{ error }}</p>
       <Button v-if="nodeId" class="mt-4" :label="__('Try again')" @click="handleRetry" />
     </div>
@@ -268,9 +276,16 @@ onBeforeUnmount(() => {
 
     <div v-else class="m-auto max-w-md px-6 text-center">
       <span class="lucide-file-question mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
-      <h1 class="mt-3 text-lg-semibold">No preview</h1>
-      <p class="mt-1 text-p-sm text-ink-gray-6">This file type cannot be previewed here.</p>
-      <Button class="mt-4" label="Download" icon-left="lucide-download" :href="downloadUrl" />
+      <h1 class="mt-3 text-lg-semibold">{{ __('No preview') }}</h1>
+      <p class="mt-1 text-p-sm text-ink-gray-6">
+        {{ __('This file type cannot be previewed here.') }}
+      </p>
+      <Button
+        class="mt-4"
+        :label="__('Download')"
+        icon-left="lucide-download"
+        :href="downloadUrl"
+      />
     </div>
   </div>
 </template>

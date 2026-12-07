@@ -400,7 +400,7 @@ def _decoded_body(content: str | None) -> bytes | None:
     A column that holds something base64 will not decode is still a body; it
     is one this module cannot read, which is a different answer. Folding the
     two together made an undecodable body say "I use no pictures", so the
-    sweep trashed its media, and made a copy of it keep the source's ids.
+    sweep removed its media, and made a copy of it keep the source's ids.
     """
     if not content:
         return None

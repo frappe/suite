@@ -7,6 +7,7 @@ user, on the accounts that user holds."""
 import json
 from contextlib import contextmanager
 from unittest import mock
+from urllib.parse import quote
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -79,16 +80,18 @@ class TestPushEndpoint(IntegrationTestCase):
         self.synced.assert_not_called()
 
     def test_a_push_syncs_only_the_accounts_the_user_holds(self):
-        result = self._push(
-            USER,
-            {
-                "@type": "StateChange",
-                "changed": {HELD: {"Email": "s2"}, NOT_HELD: {"Email": "s9"}},
-            },
-        )
+        payload = {
+            "@type": "StateChange",
+            "changed": {HELD: {"Email": "s2"}, NOT_HELD: {"Email": "s9"}},
+        }
+        for username in (USER, quote(USER)):
+            with self.subTest(username=username):
+                self.synced.reset_mock()
 
-        self.assertEqual(result["status"], "processed")
-        self.assertEqual(self._synced_accounts(), [HELD])
+                result = self._push(username, payload)
+
+                self.assertEqual(result["status"], "processed")
+                self.assertEqual(self._synced_accounts(), [HELD])
 
     def test_a_calendar_alert_for_an_account_the_user_does_not_hold_alerts_nothing(self):
         alert = {

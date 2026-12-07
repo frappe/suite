@@ -238,7 +238,7 @@ describe('order', () => {
     zIndex: at + 1,
   }))
 
-  it('gives every item a distinct value from the alphabet with no trailing zero', () => {
+  it('gives a converted list valid, distinct orders with room to move and add at both ends', () => {
     const { doc } = converted(many)
     const orders = [...doc.getMap<Y.Map<string>>(ROOT.elements).values()].map((element) =>
       element.get('order')!,
@@ -247,10 +247,7 @@ describe('order', () => {
     for (const order of orders) {
       expect(order).toMatch(ALPHABET)
     }
-  })
 
-  it('leaves room to move and add on both ends of a converted list', () => {
-    const { doc } = converted(many)
     const ids = elementIds(doc, 'slide0')
     const [first, last] = [ids[0], ids[MANY - 1]]
     moveElement(doc, last, null)

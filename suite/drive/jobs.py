@@ -85,7 +85,7 @@ def thin_versions() -> dict:
 
 
 def sweep_unused_document_media() -> dict:
-    """Trash media no content document has named for seven days."""
+    """Quietly remove media no content document, or any of its versions, has named for seven days."""
     return sweep_unused_media()
 
 

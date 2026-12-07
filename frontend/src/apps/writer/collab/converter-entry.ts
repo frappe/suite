@@ -51,6 +51,7 @@ function logMarkdown(parts: Buffer[]) {
 
 function convertInput() {
   const [headerFrame, ...parts] = readFrames(Buffer.concat(stdinChunks))
+  stdinChunks.length = 0
   /* SAFETY: suite/content/convert.py writes {legacy, maxState} from the Writer read_old
    * result, or {} for version probes. suite/writer/content/converter.py writes {markdown}
    * with the update log parts. The conversion owner checks unsupported nested legacy content. */

@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 
 import { userStore } from '@/apps/calendar/stores/user'
 import type { CalendarRow } from '@/apps/calendar/utils/calendars'
@@ -111,8 +111,23 @@ describe('which calendars are drawn', () => {
     expect(drawn()).toEqual({ 'acc|mine': 1, 'acc|team': 0, 'external|h1': 1 })
   })
 
-  it('keeps drawn the shared calendars an earlier build was drawing', () => {
-    localStorage.setItem('calendar-hidden-shared', JSON.stringify([]))
-    expect(drawn()).toEqual({ 'acc|mine': 1, 'acc|team': 1, 'external|h1': 0 })
+  it('carries forward legacy shared calendar visibility and preserves choices already saved', async () => {
+    server.calendars.push(row('archive'), row('birthdays'))
+    localStorage.setItem('calendar-hidden-shared', JSON.stringify(['acc|archive']))
+    localStorage.setItem('calendar-shared-visibility', JSON.stringify({ 'acc|birthdays': 0 }))
+
+    expect(drawn()).toEqual({
+      'acc|mine': 1,
+      'acc|team': 1,
+      'external|h1': 0,
+      'acc|archive': 0,
+      'acc|birthdays': 0,
+    })
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem('calendar-shared-visibility') ?? 'null')).toEqual({
+      'acc|team': 1,
+      'acc|archive': 0,
+      'acc|birthdays': 0,
+    })
   })
 })

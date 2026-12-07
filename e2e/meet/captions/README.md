@@ -40,8 +40,12 @@ yarn --cwd e2e test:meet-captions
 
 `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` default to `Administrator`/`admin` locally.
 `SFU_URL` is the health-check address; app connection metadata selects the SFU.
-Each clip uses separate browser contexts, three seconds of startup settling and
-a full 15-second collection tail after playback.
+Each clip uses separate browser contexts. After the observer enables captions,
+the fixture microphone publishes silence until the speaker's SFU ingester has
+processed decoded audio with an open STT stream. The harness waits up to 20 seconds
+for that signal over the SFU WebSocket. Timeout reports include only the deadline
+and microphone and ingestion readiness flags. Playback has a full 15-second
+collection tail.
 
 Default gates require zero failed clips/false-caption controls, speech WER ≤0.30
 and correct attribution. Override with a JSON object, for example:

@@ -103,7 +103,7 @@ describe('copyFromVersion', () => {
     const copy = vi.fn(async () => copied)
     const write = vi.fn(
       async (
-        _target: Parameters<NonNullable<Parameters<typeof copyFromVersion>[4]>>[0],
+        _target: Parameters<NonNullable<Parameters<typeof copyFromVersion>[5]>>[0],
         _state: Uint8Array,
       ) => true,
     )
@@ -113,6 +113,7 @@ describe('copyFromVersion', () => {
       'folder-1',
       storedBytes(doc),
       copied.title,
+      3,
       write,
     )
 
@@ -137,13 +138,13 @@ describe('copyFromVersion', () => {
     const { doc } = sheetDoc({ '0,0': 'then' })
     const write = vi.fn(
       async (
-        _target: Parameters<NonNullable<Parameters<typeof copyFromVersion>[4]>>[0],
+        _target: Parameters<NonNullable<Parameters<typeof copyFromVersion>[5]>>[0],
         _state: Uint8Array,
       ) => false,
     )
 
     await expect(
-      copyFromVersion(session(), 'folder-1', storedBytes(doc), 'Copy', write),
+      copyFromVersion(session(), 'folder-1', storedBytes(doc), 'Copy', 3, write),
     ).rejects.toThrow('The copy could not be made')
     expect(api.mutation).toHaveBeenCalledWith(
       'drive.nodes.trash',
@@ -154,7 +155,7 @@ describe('copyFromVersion', () => {
 
   it('makes no copy of a version from before editing together', async () => {
     const copy = vi.fn(async () => copied)
-    await expect(copyFromVersion(session(copy), 'folder-1', oldBytes, 'Copy')).rejects.toThrow(
+    await expect(copyFromVersion(session(copy), 'folder-1', oldBytes, 'Copy', 3)).rejects.toThrow(
       'before editing together',
     )
     expect(copy).not.toHaveBeenCalled()

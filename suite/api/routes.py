@@ -435,11 +435,11 @@ def account_get() -> Account | None:
     if row is None:
         frappe.local.response["data"] = None
         return None
+    from suite import mail
     from suite.suite_core.account_state import read
-    from suite.suite_core.utils import is_suite_cloud_configured
 
     lifecycle = read(row["name"])
-    configured = is_suite_cloud_configured() and row["name"] != "Administrator"
+    configured = mail.is_directory_configured() and row["name"] != "Administrator"
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
@@ -489,6 +489,7 @@ def workspace_get() -> Workspace:
 
 
 @frappe.whitelist(methods=["PATCH"])
+@refusals_as_bad_request
 def site_patch(
     is_onboarded: Given = None,
     timezone: Given = None,

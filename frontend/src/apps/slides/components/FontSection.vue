@@ -1,6 +1,6 @@
 <template>
-  <Section label="Font">
-    <PropertyRow label="Family">
+  <Section :label="__('Font')">
+    <PropertyRow :label="__('Family')">
       <Combobox
         trigger="button"
         variant="ghost"
@@ -14,7 +14,7 @@
     </PropertyRow>
     <NumberControl
       :model-value="editorStyles.fontSize"
-      label="Size"
+      :label="__('Size')"
       suffix="px"
       :min="5"
       :max="800"
@@ -22,19 +22,19 @@
       :step="1"
       @update:model-value="(value) => updateProperty('fontSize', value)"
     />
-    <PropertyRow label="Color">
+    <PropertyRow :label="__('Color')">
       <ColorPicker
         :model-value="editorStyles.color"
         @update:model-value="(value) => updateProperty('color', value)"
       />
     </PropertyRow>
     <ToggleGroup
-      label="Style"
+      :label="__('Style')"
       :model-value="decorValues"
       :options="decorOptions"
       @update:model-value="onDecorToggle"
     />
-    <PropertyRow label="Case">
+    <PropertyRow :label="__('Case')">
       <TabButtons
         :model-value="editorStyles.textTransform"
         :options="caseOptions"

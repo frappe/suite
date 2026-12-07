@@ -20,14 +20,14 @@ from frappe.utils import (
     validate_email_address,
 )
 
+from suite.mail import mailroom
 from suite.mail.account_setup import InvitationClosed, setup_stage
 from suite.mail.directory import account_exists, create_account, delete_account_by_email, get_domains
-from suite.mail.suite_cloud import SuiteCloudUnavailableError
+from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.utils import is_jmap_server_configured, log_mail_error
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.validation import is_subaddressed_email
 from suite.suite_core import suite_email
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils import execute_with_logging, generate_otp
 from suite.utils.user import is_suite_admin, is_system_manager
 
@@ -117,7 +117,7 @@ class MailAccountRequest(Document):
         return 0
 
     def before_insert(self) -> None:
-        is_suite_cloud_configured(raise_exception=True)
+        mailroom.is_configured(raise_exception=True)
         if not self.flags.self_signup:
             from suite.suite_core.administration import require_admin
 
@@ -475,7 +475,7 @@ class MailAccountRequest(Document):
 
         self.validate_expired()
 
-        is_suite_cloud_configured(raise_exception=True)
+        mailroom.is_configured(raise_exception=True)
         is_jmap_server_configured(raise_exception=True)
         from suite.mail.account_lifecycle import invalidate_measurements, provision
         from suite.mail.directory import set_account_enabled
@@ -484,10 +484,10 @@ class MailAccountRequest(Document):
         self.validate_account()
         identity = self.suite_user or self.account
         if not self.suite_user and frappe.db.exists("User", identity):
-            identity = f"suite-{self.name}@identity.invalid"
+            identity = f"suite-{self.name}@identity.test"
         existing = read(identity)
         with setup_stage("drive"):
-            if not frappe.db.exists("User", identity):
+            if not self.suite_user or not frappe.db.exists("User", identity):
                 user = create_user(
                     identity,
                     first_name,
@@ -561,13 +561,13 @@ class MailAccountRequest(Document):
                     time_zone=time_zone,
                     disable_receiving=bool(self.disable_receiving),
                 )
-            except SuiteCloudUnavailableError:
+            except MailroomUnavailableError:
                 self._discard_cluster_account()
                 raise
 
             if self.disable_receiving and not account.get("disable_receiving"):
                 self._discard_cluster_account()
-                frappe.throw(_("Suite Cloud cannot create accounts with receiving disabled yet."))
+                frappe.throw(_("Accounts with receiving disabled are not supported yet."))
             return account
 
         return execute_with_logging(

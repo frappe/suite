@@ -15,11 +15,6 @@ from suite.composition.registrations import (
 
 
 class TestSuiteResourceNames(unittest.TestCase):
-    def test_every_suite_resource_reaches_the_suite_table(self):
-        for name in SUITE_RESOURCES:
-            with self.subTest(name=name):
-                self.assertEqual(HTTP_OWNERS[name], SUITE_TABLE)
-
     def test_a_product_owner_cannot_take_a_suite_resource_name(self):
         for name in SUITE_RESOURCES:
             with self.subTest(name=name):

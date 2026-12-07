@@ -21,6 +21,7 @@ it.skipIf(process.env.RUN_STT_FFMPEG_TESTS !== '1')(
 		let senderStderr = '';
 		let senderFailure: Error | undefined;
 		const onFailure = vi.fn();
+		const onReady = vi.fn();
 		const stream: ISttStream = {
 			sendAudio: (pcm) => {
 				receivedBytes += pcm.length;
@@ -60,6 +61,7 @@ it.skipIf(process.env.RUN_STT_FFMPEG_TESTS !== '1')(
 				detect: async () => ({ speech: true }),
 			},
 			onUnexpectedStreamClose: onFailure,
+			onReady,
 			onTranscript: () => {},
 		});
 		const assertSameCapture = () => {
@@ -71,6 +73,7 @@ it.skipIf(process.env.RUN_STT_FFMPEG_TESTS !== '1')(
 			await ingester.start();
 			await delay(22_000);
 			expect(receivedBytes).toBe(0);
+			expect(onReady).not.toHaveBeenCalled();
 			assertSameCapture();
 			await new Promise<void>((resolve, reject) => {
 				relay.once('error', reject);
@@ -116,6 +119,7 @@ it.skipIf(process.env.RUN_STT_FFMPEG_TESTS !== '1')(
 				},
 				{ timeout: 8000, interval: 100 },
 			);
+			expect(onReady).toHaveBeenCalledOnce();
 			assertSameCapture();
 			forward = false;
 			await delay(13_000);
@@ -146,6 +150,7 @@ it.skipIf(process.env.RUN_STT_FFMPEG_TESTS !== '1')(
 			await ingester.stop();
 		}
 		expect(stream.close).toHaveBeenCalledOnce();
+		expect(onReady).toHaveBeenCalledOnce();
 	},
 	70_000,
 );

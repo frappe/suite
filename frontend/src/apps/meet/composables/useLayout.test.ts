@@ -393,7 +393,7 @@ it('keeps multiple pins in pin order and resets personal slots on explicit layou
   expect(ids()).toEqual(['d', 'c', 'b'])
 })
 
-it('keeps a small pinned call one column with bounded growth', () => {
+it('widens a small pinned strip once when joins overflow it and keeps it through departures', () => {
   viewport.sidebarColumns = 2
   try {
     const { participants, deps } = setupLayout()
@@ -403,15 +403,24 @@ it('keeps a small pinned call one column with bounded growth', () => {
     const pins = ref<PinnedTile[]>([{ type: 'participant', id: 'e' }])
     const layout = useLayout(participants, pins, deps, ref(0))
     expect(layout.gridColumns.value).toBe(1)
-    for (const id of ['b', 'c', 'd', 'f', 'g'])
-      participants.value[id] = { ...participants.value.a, user_id: id }
+    participants.value.b = { ...participants.value.a, user_id: 'b' }
+    participants.value.c = { ...participants.value.a, user_id: 'c' }
     expect(layout.gridColumns.value).toBe(1)
-    expect(layout.displayParticipants.value.list.map((p) => p.user_id)).toEqual(['a', 'b', 'e'])
-    expect(layout.displayParticipants.value.extra).toBe(4)
-    expect(layout.overflowSlotIndex.value).toBe(2)
-    pins.value = [{ type: 'participant', id: 'a' }]
+    for (const id of ['d', 'f', 'g'])
+      participants.value[id] = { ...participants.value.a, user_id: id }
     expect(layout.gridColumns.value).toBe(2)
+    expect(layout.displayParticipants.value.list.map((p) => p.user_id)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'f',
+      'g',
+      'e',
+    ])
     expect(layout.displayParticipants.value.extra).toBe(0)
+    for (const id of ['b', 'c', 'd', 'f']) delete participants.value[id]
+    expect(layout.gridColumns.value).toBe(2)
   } finally {
     viewport.sidebarColumns = 1
   }

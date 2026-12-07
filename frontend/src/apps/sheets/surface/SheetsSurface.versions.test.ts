@@ -23,10 +23,18 @@ const seen = vi.hoisted(() => ({
   panel: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
   bar: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
   editors: fromPartial<
-    { props: Record<string, unknown>; showChanges: unknown[]; goTo: string[]; exports: number }[]
+    {
+      props: Record<string, unknown>
+      showChanges: unknown[]
+      goTo: string[]
+      exports: number
+      openVersionHistory: () => void
+    }[]
   >([]),
   panelMounts: 0,
   loadGate: fromPartial<Promise<void> | null>(null),
+  liveConnects: true,
+  restored: fromPartial<string[]>([]),
 }))
 vi.mock('@/apps/drive', async () => {
   const { defineComponent } = await import('vue')
@@ -40,6 +48,8 @@ vi.mock('@/apps/drive', async () => {
     }),
     DriveDocumentMenu: capture('menu').default,
     useDocumentComments: () => ({ drafts: { start: () => {} } }),
+    useDriveDocumentActions: () => ({ value: { file: [], remove: [] } }),
+    starAction: () => [],
   }
 })
 function capture(key: 'menu' | 'panel' | 'bar') {
@@ -90,6 +100,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
       writable: Boolean,
       version: { type: Uint8Array, default: null },
       collabSession: { type: Object, default: null },
+      fileActions: { type: Object, default: null },
     },
     setup(props, { expose, slots }) {
       const record = {
@@ -97,6 +108,10 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
         showChanges: fromPartial<unknown[]>([]),
         goTo: fromPartial<string[]>([]),
         exports: 0,
+        openVersionHistory: () =>
+          props.fileActions?.document
+            .find((item: { label: string }) => item.label === 'Version history')
+            ?.onClick(),
       }
       seen.editors.push(record)
       const gate = seen.loadGate
@@ -104,7 +119,11 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
         activeCell: 'A1',
         currentSheet: 'Sheet1',
         saveState: 'clean',
-        isCollab: !props.version,
+        isCollab: !props.version && seen.liveConnects,
+        restoreVersion: async (seq: string) => {
+          seen.restored.push(seq)
+          return ''
+        },
         flushSave: async () => {},
         whenLoaded: async () => {
           await gate
@@ -129,7 +148,6 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
             status: null,
             menus: null,
             actions: null,
-            menuItems: { transfer: [], settings: [] },
           }),
           slots.banner?.(),
           slots.aside?.(),
@@ -187,6 +205,9 @@ const session = fromPartial<DocumentSession>({
   credentials: { context: {}, fetch: fetchVersion },
   versions: {
     contentUrl: (seq: string) => `/versions/${seq}/content`,
+    restore: vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    }),
   },
 })
 
@@ -197,6 +218,8 @@ beforeEach(() => {
   seen.panel = seen.bar = null
   seen.panelMounts = 0
   seen.loadGate = null
+  seen.liveConnects = true
+  seen.restored = []
   const live = new Y.Doc()
   Y.applyUpdate(live, Y.encodeStateAsUpdate(versionDoc))
   const sheetId = roots(live).sheets.get(0)
@@ -210,7 +233,10 @@ beforeEach(() => {
   })
   docs.live = Y.encodeStateAsUpdate(live)
 })
-afterEach(() => unmount?.())
+afterEach(() => {
+  unmount?.()
+  vi.restoreAllMocks()
+})
 
 const settle = async () => {
   for (let i = 0; i < 4; i++) {
@@ -229,7 +255,7 @@ async function openVersions() {
     root.remove()
   }
   await settle()
-  seen.menu!.emit('togglePanel', 'versions')
+  lastEditor().openVersionHistory()
   await settle()
 }
 const lastEditor = () => seen.editors.at(-1)!
@@ -330,7 +356,7 @@ describe('SheetsSurface version preview', () => {
     expect(seen.editors).toHaveLength(editors)
   })
 
-  it('still shows a newer pick when a rename of the version it left lands before it loads', async () => {
+  it('selects the newer version while its body is still loading', async () => {
     await openVersions()
     await show(version)
     let send = (_: Response) => {}
@@ -339,9 +365,9 @@ describe('SheetsSurface version preview', () => {
     await show(newer)
     expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 4 })
     send(new Response(stored))
-    await settle()
-
-    expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 4, label: 'After import' } })
+    await vi.waitFor(() =>
+      expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 4, label: 'After import' } }),
+    )
   })
 
   it('keeps the version shown when it is picked again before another one has loaded', async () => {
@@ -440,5 +466,43 @@ describe('SheetsSurface version preview', () => {
 
     expect(lastEditor().props.version).toBeNull()
     expect(seen.editors.map((editor) => editor.exports)).not.toContain(1)
+  })
+
+  it('restores a shown version through the live sheet', async () => {
+    await openVersions()
+    await show(version)
+
+    seen.bar!.emit('restore')
+    await ui.dialog.confirm.mock.calls[0]![0].onConfirm()
+
+    expect(seen.restored).toEqual(['3'])
+    expect(session.versions.restore).not.toHaveBeenCalled()
+  })
+
+  it('restores nothing and says so when the live sheet has not connected again after the version', async () => {
+    await openVersions()
+    await show(version)
+    seen.liveConnects = false
+
+    seen.bar!.emit('restore')
+    await expect(ui.dialog.confirm.mock.calls[0]![0].onConfirm()).rejects.toThrow(
+      'The spreadsheet is not connected',
+    )
+
+    expect(seen.restored).toEqual([])
+    expect(session.versions.restore).not.toHaveBeenCalled()
+  })
+
+  it('keeps the version shown and restores nothing while the browser is offline', async () => {
+    await openVersions()
+    await show(version)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    seen.bar!.emit('restore')
+    await expect(ui.dialog.confirm.mock.calls[0]![0].onConfirm()).rejects.toThrow("You're offline")
+
+    expect(lastEditor().props.version).toBeInstanceOf(Uint8Array)
+    expect(seen.restored).toEqual([])
+    expect(session.versions.restore).not.toHaveBeenCalled()
   })
 })

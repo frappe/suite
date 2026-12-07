@@ -61,7 +61,7 @@ right status.
 |---|---|
 | `DriveNotFound` | the root, root pair, reservation key, or node does not exist |
 | `DriveOverQuota` | the admission UPDATE would push `used_bytes` past the effective quota |
-| `DriveStorageUnmeasured` | a combined Mail and Drive check can't run yet: Mail usage or the site allowance isn't measured; a `DriveOverQuota` |
+| `DriveStorageUnmeasured` | a combined Mail and Drive check can't run yet: Mail usage or the site allowance isn't measured, and measuring it now failed, or failed in the last minute; a `DriveOverQuota` |
 | `DriveForbidden` | the caller's role at the node is below the one the workflow needs |
 | `DriveConflict` | a reservation exists with different values, names another root, or a resize runs in the wrong direction; a content type is unregistered, invalid, or already linked to another node |
 | `DriveLinkExpired` | the share link a caller presents has expired or been revoked |
@@ -172,6 +172,11 @@ which is what an offboarded user looks like.
 | `ensure_folder` | one indexed read of the parent's children; on a miss, one folder create under the parent-chain lock |
 | `record_visit` | one READ check and one upsert of the caller's `Drive Recent` row |
 | `store_file` | one pass over the bytes to hash and store them, then one file create under the parent-chain lock |
+
+On a Suite Cloud site, the first addition that finds Mail usage or the site
+allowance unmeasured first measures it: one Mail provider round trip, made
+before Drive locks the site's storage row and every `Drive Root`. It still runs
+inside the caller's transaction, after any node or root lock the workflow took.
 
 No workflow scans `Drive Node`. Every one is bounded work per call, so a
 migration or a per-request caller can run them in a loop. They hold row locks
@@ -403,7 +408,8 @@ def resolve_share_link(token: str) -> dict:
 
     No role is checked and no password is asked for. Resolution says which node
     a link addresses; whether the holder may read it is decided on every
-    following request from the token they present.
+    following request from the token they present. A link whose node is in
+    Trash resolves to nothing until the node is restored (§6.10).
     """
     from suite.drive._core.access import resolve_link
 

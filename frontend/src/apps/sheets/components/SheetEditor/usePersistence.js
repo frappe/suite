@@ -24,6 +24,7 @@ export function usePersistence({
   applyViewState,
   currentTitle,
   requestContext,
+  isDayFirst,
 }) {
   const loadError = ref(null)
   const legacyCurrent = ref(null)
@@ -149,6 +150,7 @@ export function usePersistence({
       namedRanges: namedRanges?.snapshot?.() ?? null,
       view: getViewState?.() ?? null,
     }
+    if (isDayFirst?.()) snapshot.day_first = true
     if (draft) snapshot.draft = draft
     return JSON.stringify(snapshot)
   }

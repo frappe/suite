@@ -37,7 +37,7 @@ def delete_log(node: str) -> None:
     frappe.set_user("Administrator")
     doc = log.find(sheets_content.APP, node)
     if doc:
-        for kind in ("update", "session", "stage", "checkpoint", "copy", "recovery", "projection"):
+        for kind in tables.LOG_KINDS:
             table = tables.table("sheets", kind)
             frappe.db.sql(f"DELETE FROM `{table}` WHERE `doc_id` = %s", doc.id)
 
@@ -160,7 +160,7 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         (error,) = response.json["errors"]
         return error
 
-    def test_a_new_spreadsheet_holds_the_sheets_in_order(self):
+    def test_a_new_spreadsheet_holds_the_sheets_in_order(self) -> None:
         title = f"Agent {uuid.uuid4().hex[:8]}"
         rows = [["Item", "Amount"], ["Rent", 1200], ["Paid", True], [None, "=SUM(B2:B2)"]]
         answer = sheets_routes.spreadsheet_create(
@@ -171,8 +171,14 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.assertEqual(
             (answer["title"], answer["parent_node"], answer["content_doctype"]), (title, self.folder, "Sheet")
         )
+        _header, state = opened(answer["name"])
+        doc = pycrdt.Doc()
+        doc.apply_update(state)
+        order = doc.get("sheets", type=pycrdt.Array).to_py()
+        meta = doc.get("sheetMeta", type=pycrdt.Map).to_py()
+        self.assertEqual([meta[sheet]["name"] for sheet in order], ["Budget", "Notes"])
         self.assertEqual(
-            self.cells(answer["name"]),
+            cells_of(state),
             {
                 "Budget": {
                     "A1": "Item",

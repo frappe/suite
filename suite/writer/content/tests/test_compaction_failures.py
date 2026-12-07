@@ -1,5 +1,8 @@
+import ctypes
 import os
+import resource
 import signal
+import sys
 from datetime import timedelta
 from typing import NoReturn
 from unittest.mock import patch
@@ -14,7 +17,23 @@ from suite.writer import content as writer_content
 from suite.writer.content.tests.compaction_case import CompactionCase
 
 
+def _disable_core_dumps() -> None:
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if sys.platform == "linux":
+        try:
+            ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+        except OSError:
+            pass
+
+
 def compact_in_horse(site: str, doc_id: str, compact_stub) -> NoReturn:
+    """Compact in a forked child; the stub crashes it on purpose, so core dumps are off.
+
+    Writing the core dump took minutes on CI; RLIMIT_CORE alone is ignored by Linux
+    pipe core_pattern handlers such as apport/systemd-coredump, so PR_SET_DUMPABLE
+    is also cleared.
+    """
+    _disable_core_dumps()
     try:
         frappe.init(site)
         frappe.connect()

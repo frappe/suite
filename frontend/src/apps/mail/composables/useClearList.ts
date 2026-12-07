@@ -1,6 +1,6 @@
 import { api, client } from '@/api'
 import { tabName, type InboxCategory } from '@/apps/mail/composables/useInboxTabs'
-import { afterUndoing, raiseOptimisticToast, raiseToast } from '@/apps/mail/utils'
+import { afterUndos, raiseOptimisticToast, raiseToast } from '@/apps/mail/utils'
 import { useUndo } from '@/apps/mail/utils/composables'
 import { translate as __ } from '@/platform/translation'
 
@@ -64,8 +64,10 @@ export const useClearList = (target: () => ClearTarget) => {
             cleared.map(({ account, ids, mails }) =>
               action === 'read'
                 ? client.mutation(api.mail.messages.seen, { account, ids, seen: false })
-                : afterUndoing(() =>
-                    client.mutation(api.mail.messages.setFolders, { account, mails: mails ?? [] }),
+                : client.mutation(
+                    api.mail.messages.setFolders,
+                    { account, mails: mails ?? [] },
+                    afterUndos,
                   ),
             ),
           ),

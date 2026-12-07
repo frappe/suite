@@ -59,7 +59,7 @@
           <div
             v-if="recentQuery.status === 'pending' && !recentRows.length"
             class="grid grid-cols-2 gap-3 lg:grid-cols-4"
-            aria-label="Loading recent documents"
+            :aria-label="__('Loading recent documents')"
           >
             <div
               v-for="index in 4"

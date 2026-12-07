@@ -1,7 +1,5 @@
 """What other Suite modules may ask of Writer."""
 
-__version__ = "0.0.1"
-
 
 def create_document(parent: str, title: str, html: str) -> str:
     """Create a Writer document in the Drive folder `parent`, start it from `html`, and return its node.

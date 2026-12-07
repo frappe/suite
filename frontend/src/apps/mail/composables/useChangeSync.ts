@@ -34,7 +34,11 @@ export function useChangeSync(socket: Socket, serverUnavailable: () => boolean) 
     const timeout = new AbortController()
     const giveUp = setTimeout(() => timeout.abort(), SYNC_TIMEOUT)
     inFlight = client
-      .mutation(api.mail.changes.sync, undefined, { silent: true, signal: timeout.signal })
+      .mutation(api.mail.changes.sync, undefined, {
+        queued: false,
+        silent: true,
+        signal: timeout.signal,
+      })
       .then((found) => {
         failures = found.failed ? failures + 1 : 0
         if (heardLive && socket.connected) return

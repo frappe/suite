@@ -198,6 +198,7 @@ describe('closing the editor on blur', () => {
       },
       autocomplete: { update: () => {}, hide: () => {}, handleKey: () => false },
       activeCell: () => ({ r: 0, c: 0 }),
+      selectMaster: vi.fn(),
       cellRect: () => ({ x: 0, y: 0, w: 100, h: 21 }),
       formatAt: () => ({}),
       getZoom: () => 1,

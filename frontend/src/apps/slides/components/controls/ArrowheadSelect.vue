@@ -7,12 +7,14 @@
     @update:modelValue="(value) => emit('update:modelValue', value)"
   >
     <template #trigger="{ selectedOption }">
-      <span v-if="selectedOption?.value === 'none'" :class="noneLabelClasses">None</span>
+      <span v-if="selectedOption?.value === 'none'" :class="noneLabelClasses">{{
+        __('None')
+      }}</span>
       <ArrowheadPreview v-else :head="selectedOption?.value" :mirrored="mirrored" />
       <span :class="chevronClasses" />
     </template>
     <template #item-label="{ item }">
-      <span v-if="item.value === 'none'" :class="noneLabelClasses">None</span>
+      <span v-if="item.value === 'none'" :class="noneLabelClasses">{{ __('None') }}</span>
       <ArrowheadPreview v-else :head="item.value" :mirrored="mirrored" />
     </template>
   </Select>

@@ -5,3 +5,27 @@ body.calendar-app .icon {
 :where(body.calendar-app svg.lucide) {
   stroke-width: 1.5;
 }
+
+body.calendar-app .event.event-draft {
+  outline-style: solid;
+  outline-color: color-mix(in oklab, var(--border) 30%, var(--surface-base));
+}
+
+body.calendar-app .event.event-draft .event-border {
+  visibility: visible;
+}
+
+body.calendar-app .event.event-draft :is(.event-title, .calendar-row-title) {
+  color: var(--ink-gray-7);
+}
+
+body.calendar-app .event.event-draft p.event-subtitle::after,
+body.calendar-app .event.event-draft .calendar-row-time::after {
+  content: ' · ' var(--calendar-draft-label);
+}
+
+@media (hover: hover) {
+  body.calendar-app .event.event-draft:not(.active):hover {
+    background-color: var(--bg);
+  }
+}

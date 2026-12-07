@@ -29,7 +29,7 @@ const domainOptions = computed(() => domains.map((name) => ({ label: name, value
       <FormControl
         v-model="username"
         class="min-w-0 flex-1"
-        :placeholder="usernamePlaceholder ?? 'team'"
+        :placeholder="usernamePlaceholder ?? __('team')"
         autocomplete="off"
         :aria-label="__('{0} username', [rowLabel])"
       />

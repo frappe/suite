@@ -1,4 +1,3 @@
-import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 
@@ -62,20 +61,16 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-const COVERS = { version: 'Viewing a version', copy: 'Viewing a recovery copy' }
-
-type Cover = keyof typeof COVERS
-
-function coverSlots(kind: Cover | null) {
-  if (!kind) {
+function coverSlots(showCover: boolean) {
+  if (!showCover) {
     return {}
   }
 
-  return { cover: () => h('div', COVERS[kind]) }
+  return { cover: () => h('div', 'Viewing a version') }
 }
 
 function mountWithCover() {
-  const cover = ref<Cover | null>(null)
+  const cover = ref(false)
   const host = defineComponent({
     setup: () => () =>
       h(
@@ -108,33 +103,30 @@ function shown(root: Element) {
 }
 
 describe('CoreEditor cover', () => {
-  it.each(fromPartial<Cover[]>(Object.keys(COVERS)))(
-    'hides the editor while a %s preview covers it, and shows it again after',
-    async (kind) => {
-      const { root, cover } = mountWithCover()
-      await nextTick()
-      expect(shown(root)).toEqual({
-        isEditorShown: true,
-        hasTabs: true,
-        hasMobileToc: true,
-      })
+  it('hides the editor while a preview covers it, and shows it again after', async () => {
+    const { root, cover } = mountWithCover()
+    await nextTick()
+    expect(shown(root)).toEqual({
+      isEditorShown: true,
+      hasTabs: true,
+      hasMobileToc: true,
+    })
 
-      cover.value = kind
-      await nextTick()
-      expect(root.textContent).toContain(COVERS[kind])
-      expect(shown(root)).toEqual({
-        isEditorShown: false,
-        hasTabs: false,
-        hasMobileToc: false,
-      })
+    cover.value = true
+    await nextTick()
+    expect(root.textContent).toContain('Viewing a version')
+    expect(shown(root)).toEqual({
+      isEditorShown: false,
+      hasTabs: false,
+      hasMobileToc: false,
+    })
 
-      cover.value = null
-      await nextTick()
-      expect(shown(root)).toEqual({
-        isEditorShown: true,
-        hasTabs: true,
-        hasMobileToc: true,
-      })
-    },
-  )
+    cover.value = false
+    await nextTick()
+    expect(shown(root)).toEqual({
+      isEditorShown: true,
+      hasTabs: true,
+      hasMobileToc: true,
+    })
+  })
 })

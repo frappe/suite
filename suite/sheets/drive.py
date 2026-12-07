@@ -4,8 +4,9 @@ Drive owns a sheet's title, place, grants, lifecycle, versions, comments, and
 byte charge. Sheets owns the body. A sheet's live body is its collaborative
 document on the content layer (`suite.sheets.content`, wrapped round `SPEC` by
 `with_content`); `sheets_data` is the old body, which the content layer converts
-and these callbacks still write for a sheet it hasn't converted. Everything Drive
-needs is the `SPEC` below, registered through the `drive_content_types` hook.
+and these callbacks still write for a sheet it hasn't converted. A sheet on Sheets'
+own sync (`suite.sheets.sync`) has its body there instead. Everything Drive needs
+is the `SPEC` below, registered through the `drive_content_types` hook.
 
 Every callable here takes and returns names, never documents, and reaches Drive
 only through `from suite import drive` (ARCHITECTURE.md, rule 2.2).
@@ -36,14 +37,14 @@ purge still deletes a sheet's rows from all four.
 A sheet body names no media node today: there is no image cell, no chart image,
 and no attachment. `used_nodes` still answers, and it answers wide. It walks
 every string in the decoded workbook at every depth and reports every whole
-token that could be a node id, because §10.6 trashes what the app does not
+token that could be a node id, because §10.6 removes what the app does not
 report. Over-reporting only keeps media alive; under-reporting loses a picture.
 
 `remap_media` is deliberately **not** declared. `nodes._copy_document_media`
 copies a document's media only for an app that can rewrite its own references,
 and a Sheets body has no reference to rewrite. Declaring a no-op would let a
 copy carry media nodes that nothing names, charge the destination root for them,
-and have §10.6 trash them seven days later. When Sheets grows an image cell,
+and have §10.6 remove them seven days later. When Sheets grows an image cell,
 that ticket declares `remap_media` and narrows `used_nodes` with it.
 
 ## Transactions
@@ -64,17 +65,22 @@ import json
 import math
 import re
 import zipfile
+from typing import IO
 
 import frappe
 from frappe import _
 
 from suite import drive
-from suite.content import with_content
+from suite.content import logged, with_content
+from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import (
     MAX_SHEETS_DATA_BYTES,
     decode_sheets_data,
     encode_sheets_data,
 )
+from suite.sheets.sync import contents, copies, imports, reads, rows, starts
+from suite.sheets.sync.systems import new_sync_setting
+from suite.sheets.time_zone import user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -293,7 +299,94 @@ _ROW_SPEC = drive.ContentTypeSpec(
     legacy_fields=(),
 )
 
-SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None, remap_media=None)
+
+def access_changed(node: str) -> None:
+    """Move the sheet's open tabs to new rooms, on both syncs, so one that lost access hears no more changes."""
+    logged.access_changed(APP, node)
+    reads.close_rooms(node)
+
+
+_LOGGED_SPEC = with_content(_ROW_SPEC)
+
+
+def create_started(node: str) -> str:
+    """Insert one empty sheet bound to `node`, on the new sync when the site puts new sheets there."""
+    docname = _LOGGED_SPEC.create_empty(node)
+    if new_sync_setting() == "new":
+        starts.start(node, contents.beginning(copies.empty_copy()))
+
+    return docname
+
+
+def import_started(file_node: str, node: str) -> str:
+    """Import one file into a sheet bound to `node`, which starts on the new sync when the site puts new sheets there."""
+    docname = _LOGGED_SPEC.import_from_file(file_node, node)
+    if new_sync_setting() == "new":
+        imports.wait(node)
+
+    return docname
+
+
+def duplicate_started(source_docname: str, node: str) -> str:
+    """Copy one sheet under a new node, onto the sync that the source is on. One that waits for its cells waits in both."""
+    if imports.is_waiting(node_of(source_docname) or ""):
+        docname = duplicate(source_docname, node)
+        imports.wait(node)
+        return docname
+
+    source = synced_doc(source_docname)
+    if source is None:
+        return _LOGGED_SPEC.duplicate(source_docname, node)
+
+    docname = _LOGGED_SPEC.create_empty(node)
+    starts.start(node, contents.read(source.id))
+    text = frappe.db.get_value(DOCTYPE, source_docname, "html")
+    frappe.db.set_value(DOCTYPE, docname, "html", text, update_modified=False)
+    return docname
+
+
+def versioned_bytes(docname: str) -> tuple[IO[bytes], str]:
+    """Answer the sheet as it is now, in the form of the sync it is on, for Drive to keep as a version."""
+    doc = synced_doc(docname)
+    if doc is None:
+        return _LOGGED_SPEC.version_bytes(docname)
+
+    return io.BytesIO(contents.to_file(contents.read(doc.id))), VERSION_MIME
+
+
+def synced_doc(docname: str) -> frappe._dict | None:
+    """Load the control row of a sheet on the new sync, or None; refused while it waits for its first cells."""
+    node = node_of(docname) or ""
+    if imports.is_waiting(node):
+        raise drive.DriveConflict(_("This sheet is still being imported. Try again in a moment."))
+
+    return rows.find_doc(node)
+
+
+def purge_sheet(docname: str) -> None:
+    """Delete the sheet and everything both syncs have of it."""
+    starts.purge(node_of(docname) or "")
+    _LOGGED_SPEC.on_purge(docname)
+
+
+def threads_changed(node: str) -> None:
+    """Tell the sheet's open tabs, on either sync, to read its comment threads again."""
+    logged.threads_changed(APP, node)
+    reads.announce_threads(node)
+
+
+SPEC = dataclasses.replace(
+    _LOGGED_SPEC,
+    export=None,
+    remap_media=None,
+    create_empty=create_started,
+    import_from_file=import_started,
+    duplicate=duplicate_started,
+    version_bytes=versioned_bytes,
+    on_purge=purge_sheet,
+    threads_changed=threads_changed,
+    access_changed=access_changed,
+)
 
 
 def node_of(docname: str) -> str | None:
@@ -561,6 +654,7 @@ def _workbook_json(
         "merge": merged or None,
         "view": views or {},
         "imported_from": source_title,
+        "time_zone": user_time_zone(),
     }
     plain = json.dumps(workbook)
     if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:
@@ -769,21 +863,29 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
 
 
 def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tuple], dict[str, dict]]:
-    """Read every worksheet's merge ranges and row and column sizes out of the xlsx package.
+    """Read every worksheet's merge ranges and layout out of the xlsx package.
 
-    openpyxl's read-only worksheet carries neither, and loading the workbook in
-    write mode to get them would materialise the whole thing. The package stores
-    them inside each worksheet part as `<mergeCell ref="A1:B2"/>`,
-    `<row r="2" ht="30">` and `<col min="2" max="2" width="20">`, so they are
-    read from there in one streamed pass per part — from the part
-    `_worksheet_parts` named, never from a guess at the order.
+    openpyxl's read-only worksheet carries none of it, and loading the workbook
+    in write mode to get it would materialise the whole thing. The package
+    stores it inside each worksheet part as `<mergeCell ref="A1:B2"/>`,
+    `<row r="2" ht="30" hidden="1">`, `<col min="2" max="2" width="20">`,
+    `<pane xSplit="1" ySplit="2" state="frozen"/>` and
+    `<sheetFormatPr defaultRowHeight="30" defaultColWidth="20">`, so it is read
+    from there in one streamed pass per part — from the part `_worksheet_parts`
+    named, never from a guess at the order.
 
-    Sizes become the per-sheet view the browser importer writes
+    The layout becomes the per-sheet view the browser importer writes
     (`_ingestWorksheet` in `useExportImport.js`): `rowH` and `colW` in grid
-    pixels, and `manualRows` for the rows whose height Excel marks as set by
-    hand. Sizes are decoration, so a workbook that sizes more than
+    pixels, `manualRows` for the rows whose height Excel marks as set by hand,
+    `hiddenRows`, `hiddenCols`, the freeze, and the sheet's own default sizes.
+    Sizes are decoration, so a workbook that sizes more than
     `MAX_IMPORT_SIZED_ROWS` rows keeps the first ones and imports the rest at
     the default height instead of being refused.
+
+    The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
+    `<sheetData>`, so the default sizes are known before the first row or
+    column is measured against them. A `<pane>` after `<sheetData>` belongs to
+    a custom view, which ExcelJS does not read either.
     """
     from xml.etree import ElementTree
 
@@ -798,22 +900,40 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                     continue
                 ranges = []
                 heights: dict[int, tuple[int, bool]] = {}
+                hidden_rows: set[int] = set()
                 columns = []
+                layout = _SheetLayout()
                 row = 0
                 with package.open(part) as handle:
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
                         tag = element.tag.rpartition("}")[2]
                         if tag == "row":
                             row = _row_number(element.get("r"), row)
-                            height = _row_height(element)
+                            layout.in_data = True
+                            height = _row_height(element, layout.row_px)
                             if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
                                 if row - 1 not in heights:
                                     sized += 1
                                 heights[row - 1] = height
+                            if row <= MAX_IMPORT_ROWS:
+                                if _flag(element.get("hidden")):
+                                    hidden_rows.add(row - 1)
+                                else:
+                                    hidden_rows.discard(row - 1)
                         elif tag == "col" and len(columns) < MAX_IMPORT_COLUMNS:
-                            column = _column_size(element)
+                            column = _column_size(element, layout.col_px)
                             if column:
                                 columns.append(column)
+                        elif tag == "sheetData":
+                            layout.in_data = True
+                        elif tag == "pane" and not layout.in_data and layout.freeze is None:
+                            if element.get("state") in ("frozen", "frozenSplit"):
+                                layout.freeze = (
+                                    _leading_int(element.get("ySplit")),
+                                    _leading_int(element.get("xSplit")),
+                                )
+                        elif tag == "sheetFormatPr":
+                            layout.read_defaults(element)
                         elif tag == "mergeCell":
                             parsed = _parse_merge_ref(element.get("ref"))
                             if parsed:
@@ -829,7 +949,7 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                         element.clear()
                 if ranges:
                     merges[name] = tuple(ranges)
-                view = _sheet_view(heights, columns)
+                view = _sheet_view(heights, columns, hidden_rows, layout)
                 if view:
                     views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
@@ -845,7 +965,42 @@ def _row_number(ref: str | None, previous: int) -> int:
         return previous + 1
 
 
-def _row_height(element) -> tuple[int, bool] | None:
+@dataclasses.dataclass
+class _SheetLayout:
+    """What one worksheet part says about its layout besides its rows and columns.
+
+    `row_px` and `col_px` are the size a row or column without its own takes:
+    the grid's, or the sheet's own default once `<sheetFormatPr>` sets one.
+    `default_row` and `default_col` are that default, only when the sheet sets it.
+    """
+
+    row_px: int = DEFAULT_ROW_PX
+    col_px: int = DEFAULT_COL_PX
+    default_row: int | None = None
+    default_col: int | None = None
+    freeze: tuple[int, int] | None = None
+    in_data: bool = False
+
+    def read_defaults(self, element) -> None:
+        """Mirrors `_sheetDefaults` in `useExportImport.js`.
+
+        Every Excel file carries `defaultRowHeight`, the natural height of its
+        font, so it counts only with `customHeight`, Excel's mark that the
+        default was changed. `defaultColWidth` is written only when a default
+        is set, so it counts whenever it is present.
+        """
+        if _flag(element.get("customHeight")):
+            pixels = _round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
+            if pixels and pixels != DEFAULT_ROW_PX:
+                self.default_row = self.row_px = max(MIN_ROW_PX, pixels)
+        chars = _finite(element.get("defaultColWidth"))
+        if chars:
+            pixels = _round_half_up(chars * 7 + 5)
+            if pixels and pixels != DEFAULT_COL_PX:
+                self.default_col = self.col_px = max(MIN_COL_PX, pixels)
+
+
+def _row_height(element, default: int = DEFAULT_ROW_PX) -> tuple[int, bool] | None:
     """One `<row>`'s height in grid pixels and whether it was set by hand, or None for the default.
 
     Mirrors `_ingestWorksheet`: ExcelJS takes `ht` in points whenever it is set,
@@ -855,13 +1010,13 @@ def _row_height(element) -> tuple[int, bool] | None:
     if not points:
         return None
     pixels = _round_half_up(points * 4 / 3)
-    if not pixels or pixels == DEFAULT_ROW_PX or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
+    if not pixels or pixels == default or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
         return None
     return max(MIN_ROW_PX, pixels), _flag(element.get("customHeight"))
 
 
-def _column_size(element) -> tuple[int, int, int | None] | None:
-    """One `<col>` as `(min, max, pixels)`, with pixels None when it sets no width; None if unreadable.
+def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int | None, bool] | None:
+    """One `<col>` as `(min, max, pixels, hidden)`, pixels None when it sets no width; None if unreadable.
 
     A `<col>` with no width still claims its columns: ExcelJS lays the ranges
     out in order of `min` and the first range to reach a column owns it.
@@ -871,39 +1026,68 @@ def _column_size(element) -> tuple[int, int, int | None] | None:
         high = int(element.get("max") or "0")
     except ValueError:
         return None
+    hidden = _flag(element.get("hidden"))
     width = element.get("width")
     pixels = None
     if width is not None:
         chars = _finite(width or "0")
         if chars is not None and chars != XLSX_DEFAULT_COL_CHARS:
             pixels = _round_half_up(chars * 7 + 5)
-            hidden = _flag(element.get("hidden"))
-            if not pixels or pixels == DEFAULT_COL_PX or (hidden and pixels < MIN_COL_PX):
+            if not pixels or pixels == default or (hidden and pixels < MIN_COL_PX):
                 pixels = None
             else:
                 pixels = max(MIN_COL_PX, pixels)
-    return low, high, pixels
+    return low, high, pixels, hidden
 
 
-def _sheet_view(heights: dict[int, tuple[int, bool]], columns: list[tuple]) -> dict:
-    """The `rowH`, `colW` and `manualRows` of one sheet's view, or `{}` when it sizes nothing."""
+def _sheet_view(
+    heights: dict[int, tuple[int, bool]],
+    columns: list[tuple],
+    hidden_rows: set[int],
+    layout: _SheetLayout,
+) -> dict:
+    """One sheet's view in the shape `_ingestWorksheet` writes, or `{}` when the sheet sets no layout.
+
+    Only what the sheet sets is written, so a sheet with no hidden rows, no
+    freeze and no default sizes keeps the view it had before those were read.
+    """
     widths: dict[str, int] = {}
+    hidden_cols: list[int] = []
     count = 1
-    for low, high, pixels in sorted(columns, key=lambda column: column[0]):
+    for low, high, pixels, hidden in sorted(columns, key=lambda column: column[0]):
         count = max(count, low)
         last = min(high, MAX_IMPORT_COLUMNS)
         if pixels is not None:
             for column in range(count, last + 1):
                 widths[str(column - 1)] = pixels
+        if hidden:
+            hidden_cols.extend(range(count - 1, last))
         count = max(count, last + 1)
     rows = sorted(heights.items())
-    if not rows and not widths:
-        return {}
-    return {
-        "colW": widths,
-        "rowH": {str(row): pixels for row, (pixels, _manual) in rows},
-        "manualRows": [row for row, (_pixels, manual) in rows if manual],
-    }
+    view: dict = {}
+    if rows or widths:
+        view = {
+            "colW": widths,
+            "rowH": {str(row): pixels for row, (pixels, _manual) in rows},
+            "manualRows": [row for row, (_pixels, manual) in rows if manual],
+        }
+    if hidden_rows:
+        view["hiddenRows"] = sorted(hidden_rows)
+    if hidden_cols:
+        view["hiddenCols"] = hidden_cols
+    if layout.freeze and any(layout.freeze):
+        view["freezeRows"], view["freezeCols"] = layout.freeze
+    if layout.default_row:
+        view["defaultRowH"] = layout.default_row
+    if layout.default_col:
+        view["defaultColW"] = layout.default_col
+    return view
+
+
+def _leading_int(text: str | None) -> int:
+    """`parseInt(text, 10) || 0`, as ExcelJS reads a pane's split, never below zero."""
+    found = re.match(r"\s*([+-]?\d+)", text or "")
+    return max(0, int(found.group(1))) if found else 0
 
 
 def _finite(text: str | None) -> float | None:

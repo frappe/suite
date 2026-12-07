@@ -59,9 +59,9 @@ function download() {
 
 async function discard() {
   const isConfirmed = await confirm({
-    title: 'Discard recovery copy?',
-    message: "This deletes the copy from this device. It can't be brought back.",
-    confirmLabel: 'Discard',
+    title: __('Discard recovery copy?'),
+    message: __("This deletes the copy from this device. It can't be brought back."),
+    confirmLabel: __('Discard'),
     destructive: true,
   })
   if (!isConfirmed) {
@@ -78,7 +78,7 @@ async function discard() {
     <Button
       icon="lucide-ellipsis"
       variant="ghost"
-      :aria-label="`Actions for the copy from ${savedAtLabel(copy)}`"
+      :aria-label="__('Actions for the copy from {0}', [String(savedAtLabel(copy))])"
       @click.stop
     />
   </Dropdown>

@@ -114,14 +114,14 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   <Spinner v-else-if="content === null && slow" size="lg" theme="gray" class="m-auto" />
   <PreviewFallback
     v-else-if="content?.status === 'too-large'"
-    title="Too large to preview"
-    :message="`This file is over ${LIMIT_MB} MB. Download it to open it.`"
+    :title="__('Too large to preview')"
+    :message="__('This file is over {0} MB. Download it to open it.', [LIMIT_MB])"
     :download="download"
   />
   <PreviewFallback
     v-else-if="content?.status === 'unreadable'"
-    title="No preview"
-    message="This file is not plain text. Download it to open it."
+    :title="__('No preview')"
+    :message="__('This file is not plain text. Download it to open it.')"
     :download="download"
   />
   <PreviewFailed v-else-if="content?.status === 'failed'" :download="download" />
