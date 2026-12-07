@@ -327,8 +327,15 @@ class Count(TypedDict):
     count: int
 
 
+class AccountUpcoming(TypedDict):
+    name: str
+    upcoming: int
+    personal: bool
+
+
 class UpcomingSummary(TypedDict):
     upcoming: int
+    accounts: list[AccountUpcoming]
 
 
 class CalendarWindow(TypedDict):
@@ -916,9 +923,12 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
 
     from_value = _required_text(kwargs.get("from"), "from")
     to_value = _required_text(to, "to")
-    upcoming = 0
-    for account in get_user_jmap_accounts():
+    accounts: list[AccountUpcoming] = []
+    user_accounts = get_user_jmap_accounts()
+    details = _account_details(user_accounts)
+    for account in user_accounts:
         own_emails = _own_emails(account)
+        upcoming = 0
         for event in get_calendar_events(account, from_value, to_value, get_system_timezone()):
             if (event.get("status") or "").lower() == "cancelled":
                 continue
@@ -927,7 +937,20 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
             if TIME_OFF in event.get("keywords", ()):
                 continue
             upcoming += 1
-    return {"upcoming": upcoming}
+        name, personal = details.get(account, (account, False))
+        accounts.append({"name": name, "upcoming": upcoming, "personal": personal})
+    return {"upcoming": sum(account["upcoming"] for account in accounts), "accounts": accounts}
+
+
+def _account_details(accounts: list[str]) -> dict[str, tuple[str, bool]]:
+    """Each account's address and whether it is the user's own, for the rail's tooltip."""
+
+    if not accounts:
+        return {}
+    rows = frappe.db.get_all(
+        "JMAP Account", filters={"name": ["in", accounts]}, fields=["name", "_name", "is_personal"]
+    )
+    return {row.name: (row._name or row.name, bool(row.is_personal)) for row in rows}
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])

@@ -583,14 +583,47 @@
       },
       "body": null,
       "output": {
+        "$defs": {
+          "AccountUpcoming": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "upcoming": {
+                "title": "Upcoming",
+                "type": "integer"
+              },
+              "personal": {
+                "title": "Personal",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "upcoming",
+              "personal"
+            ],
+            "title": "AccountUpcoming",
+            "type": "object"
+          }
+        },
         "properties": {
           "upcoming": {
             "title": "Upcoming",
             "type": "integer"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/$defs/AccountUpcoming"
+            },
+            "title": "Accounts",
+            "type": "array"
           }
         },
         "required": [
-          "upcoming"
+          "upcoming",
+          "accounts"
         ],
         "title": "UpcomingSummary",
         "type": "object"

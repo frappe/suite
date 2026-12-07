@@ -96,9 +96,18 @@ const operationEventsGet: QueryRef<EventsGetInput, EventsGetOutput, EventsGetErr
   loadValidators: async () => (await import('./validators')).operationEventsGet,
 }
 
+export type UpcomingSummaryOutputAccountUpcoming = {
+  name: string
+  upcoming: number
+  personal: boolean
+}
+
 export type UpcomingSummaryInput = { from: string; to: string }
 
-export type UpcomingSummaryOutput = { upcoming: number }
+export type UpcomingSummaryOutput = {
+  upcoming: number
+  accounts: Array<UpcomingSummaryOutputAccountUpcoming>
+}
 
 export type UpcomingSummaryError = 'BadRequest'
 

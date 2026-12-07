@@ -74,7 +74,7 @@ interface AreaBadges {
 
 export function deriveAreaBadges(
   inbox: InboxSummary | undefined,
-  upcoming?: { upcoming: number },
+  upcoming?: UpcomingSummary,
 ): AreaBadges {
   const unread = Math.max(0, inbox?.unread ?? 0)
   const accounts = inbox?.accounts ?? []
@@ -88,8 +88,23 @@ export function deriveAreaBadges(
           ? waiting.map((account) => ({ label: account.name, count: account.unread }))
           : undefined,
     },
-    calendar: { count: Math.max(0, upcoming?.upcoming ?? 0), quiet: false },
+    calendar: {
+      count: Math.max(0, upcoming?.upcoming ?? 0),
+      quiet: false,
+      parts: upcomingParts(upcoming?.accounts ?? []),
+    },
   }
+}
+
+interface UpcomingSummary {
+  upcoming: number
+  accounts?: readonly { name: string; upcoming: number; personal: boolean }[]
+}
+
+function upcomingParts(accounts: NonNullable<UpcomingSummary['accounts']>) {
+  const busy = accounts.filter((account) => account.upcoming > 0)
+  if (busy.length === 0 || (busy.length === 1 && busy[0].personal)) return undefined
+  return busy.map((account) => ({ label: account.name, count: account.upcoming }))
 }
 
 export function areaIsAvailable(area: AreaDefinition, session: Session = useSession()): boolean {
