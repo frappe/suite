@@ -776,11 +776,7 @@ import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
-import {
-  closeImportNotes,
-  isImportNotesClosed,
-  readImportNotes,
-} from '../../sync/editor/importNotes'
+import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
@@ -2612,8 +2608,6 @@ watch(currentSheet, (sn) => {
 })
 
 async function _readImportNotes() {
-  const node = props.collabSession.nodeId
-  if (isImportNotesClosed(node)) return
   importNotes.value = await readImportNotes(props.collabSession)
 }
 
