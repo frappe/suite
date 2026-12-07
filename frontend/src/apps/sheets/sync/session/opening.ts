@@ -20,6 +20,7 @@ export interface Opening {
   canWrite: boolean
   rooms: RoomKeys | null
   copy: SavedCopy
+  fast?: Uint8Array | null
   changes: SavedChange[]
 }
 
@@ -112,6 +113,15 @@ export async function downloadCopy(host: SessionHost, rev: number): Promise<Save
   return { head: first.head, chunks }
 }
 
+async function downloadFast(host: SessionHost, rev: number): Promise<Uint8Array | null> {
+  try {
+    const { status, bytes } = await host.request({ address: 'copy', rev, file: 'fast' })
+    return status === HTTP_OK ? bytes : null
+  } catch {
+    return null
+  }
+}
+
 export async function pullAfter(host: SessionHost, after: number): Promise<Pulled | 'rebuild'> {
   const reply = await ask(host, { address: 'pull', after })
   if (reply.status !== HTTP_OK) throw refusalOf(reply)
@@ -145,16 +155,19 @@ export async function readOpening(host: SessionHost): Promise<Opening | NotOpene
     const { state } = reply.body
     if (isNotOpened(state)) return state
     const pulled = readPulled(reply)
-    const { copy: copyRev, can_write: canWrite } = reply.body
+    const { copy: copyRev, can_write: canWrite, fast: hasFast } = reply.body
     if (!pulled || typeof copyRev !== 'number') throw new SyncRefusal(HTTP_OK, 'malformed')
     try {
       const from = pulled.changes.at(-1)?.rev ?? copyRev
-      const [copy, rest] = await Promise.all([
+      const [copy, rest, fast] = await Promise.all([
         downloadCopy(host, copyRev),
         changesAfter(host, from, pulled.head),
+        hasFast === true ? downloadFast(host, copyRev) : null,
       ])
-      if (rest)
-        return { ...pulled, canWrite: !!canWrite, copy, changes: [...pulled.changes, ...rest] }
+      if (rest) {
+        const changes = [...pulled.changes, ...rest]
+        return { ...pulled, canWrite: !!canWrite, copy, fast, changes }
+      }
       if (tries === OPEN_TRIES) throw new SyncRefusal(HTTP_OK, 'rebuild')
     } catch (error) {
       if (!(error instanceof SyncRefusal) || error.reason !== 'not_found' || tries === OPEN_TRIES)
