@@ -323,7 +323,7 @@
           :thread-i-d="pane.id"
           :threads="threadIDs"
           :threads-loading="listState === 'loading'"
-          :messages="pane.row?.messages"
+          :listed="pane.row"
           :land-on="mailbox === 'search' ? pane.row?.match_id : undefined"
           :can-go-next="canGoNext"
           :returned="!!pane.row?.returned"
@@ -407,7 +407,17 @@
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
 import { FolderInput, Folders, LoaderCircle } from 'lucide-vue-next'
-import { computed, h, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  h,
+  onMounted,
+  onScopeDispose,
+  onUnmounted,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, useInfiniteQuery, useMutation, type InputOf } from '@/api'
@@ -437,11 +447,12 @@ import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
+import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
-import { PAGE_LENGTH, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
+import { listPageLength, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import { usePullToRefresh } from '@/apps/mail/composables/usePullToRefresh'
 import { useRestoredRows } from '@/apps/mail/composables/useRestoredRows'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -479,12 +490,12 @@ import {
   useGPrefix,
 } from '@/apps/mail/utils/listNavigation'
 import { commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
-import { archivable, holdsReceivedMail, unarchivable } from '@/apps/mail/utils/receivedMail'
+import { isLeavingList, isLocked, lockedHereFor, onRunSettled } from '@/apps/mail/utils/runningActs'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
 import { timeMenuOptions } from '@/apps/mail/utils/timeMenuOptions'
-import { mailboxParam } from '@/apps/mail/utils/unifiedFolders'
+import { mailboxParam, namesList } from '@/apps/mail/utils/unifiedFolders'
 import { useThreadActions } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
@@ -534,6 +545,7 @@ const {
   framed: () => mailbox === 'search' || !!inboxTab.value || !!filter.value || filterChanged.value,
   busy: () => emptyMailbox.isPending || refillPending.value,
   asked: () => mailbox !== 'search' || hasSearchQuery.value,
+  refreshesFirst: () => mailbox !== 'search',
 })
 hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
@@ -607,6 +619,7 @@ const {
 } = useListSelection({
   keys: () => threadIDs.value,
   groupKeys: (dateKey) => getGroupThreads(dateKey),
+  selectable: (key) => !lockedKeys.value.has(key),
 })
 
 const pull = reactive(
@@ -679,7 +692,10 @@ const handleEscape = (e: KeyboardEvent) => {
   } else focusedRowKey.value = undefined
 }
 const handleThreadActions = (e: KeyboardEvent, key: string) => {
-  const thread_ids = selections.value.length ? selections.value : [threadID!]
+  const thread_ids = (selections.value.length ? selections.value : [threadID!]).filter(
+    (id) => !lockedKeys.value.has(id) && !lockedHereFor(store.accountId, id),
+  )
+  if (!thread_ids.length) return
 
   if (key === (isMac ? 'backspace' : 'delete')) {
     e.preventDefault()
@@ -700,23 +716,16 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   }
 
   const acted = threadRows.value.filter((t) => thread_ids.includes(t.thread_id))
-  const boxes = {
-    sent: store.mailboxIds.sent,
-    archive: store.mailboxIds.archive,
-    inbox: store.mailboxIds.inbox,
-  }
-  const messagesOf = (t: Thread) => (t.messages?.length ? t.messages : [t])
   if (key === 'e') {
     e.preventDefault()
-    if (acted.some((t) => archivable(messagesOf(t), boxes))) return handleArchiveThreads(thread_ids)
-    if (acted.some((t) => unarchivable(messagesOf(t), boxes)))
-      return handleUnarchiveThreads(thread_ids)
+    if (acted.some((t) => t.can_archive)) return handleArchiveThreads(thread_ids)
+    if (acted.some((t) => t.can_unarchive)) return handleUnarchiveThreads(thread_ids)
     return
   }
 
   if (key === '!') {
     e.preventDefault()
-    if (!acted.some((t) => holdsReceivedMail(messagesOf(t), store.mailboxIds.sent))) return
+    if (!acted.some((t) => t.holds_received)) return
     return junkOrDeleteThreads(thread_ids, true)
   }
 }
@@ -871,12 +880,13 @@ const searchFilter = () => {
   return filter
 }
 
+const pageLength = listPageLength()
 const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
   mailbox === 'search' && hasSearchQuery.value
     ? {
         account: store.accountId,
         filter: searchFilter(),
-        limit: PAGE_LENGTH,
+        limit: pageLength,
         start: 0,
         all_accounts: isAllAccountsSearch.value,
       }
@@ -913,6 +923,7 @@ const {
   tabs: inboxTabs,
   active: inboxTab,
   category: inboxCategory,
+  known: inboxTabsKnown,
   routeFor: routeForTab,
 } = useInboxTabs(
   () => mailbox === store.mailboxIds.inbox && 'account',
@@ -936,12 +947,11 @@ const clearScope = computed(() =>
 )
 
 const threads = useInfiniteQuery(api.mail.threads.list, () =>
-  mailbox !== 'search'
+  mailbox !== 'search' && inboxTabsKnown.value && namesList(mailbox, mailboxes.data)
     ? {
         account: store.accountId,
         mailbox,
-        limit: PAGE_LENGTH,
-        start: 0,
+        limit: pageLength,
         filter_by: filter.value,
         category: inboxCategory.value,
       }
@@ -959,17 +969,41 @@ const restoredRows = useRestoredRows({
   scope: () => [mailbox, accountId, filter.value, inboxTab.value],
   reread: () => refreshList(),
 })
+const builtRows = new WeakMap<object, Thread>()
+const builtRow = (row: Parameters<typeof threadRow>[0]): Thread => {
+  const built = builtRows.get(row) ?? threadRow(row, store.accountId)
+  builtRows.set(row, built)
+  return built
+}
 const threadRows = computed(() =>
   restoredRows.withRestored(
     keptRead.withKept(
       activeThreads.value.rows
         .filter((row) => !('reaction_only' in row && row.reaction_only))
-        .map((row) => threadRow(row, store.accountId))
+        .map(builtRow)
+        .filter((row) => !isLeavingList(store.accountId, mailbox, row.thread_id))
         .filter((row) => !isDiscarding(row, { inDrafts: mailbox === store.mailboxIds.drafts }))
         .map(withoutHeldDrafts),
     ),
   ),
 )
+const lockedKeys = computed(
+  () => new Set((threadRows.value ?? []).filter(isLocked).map((t: Thread) => t.thread_id)),
+)
+useConversationPrefetch({
+  rows: () => threadRows.value,
+  openThread: () => threadID || undefined,
+  focusedThreads: () => (focusedRow.value ? rowThreadIDs(focusedRow.value) : []),
+  inputFor: (row) => {
+    const input: InputOf<typeof api.mail.threads.open> = {
+      account: row.account || store.accountId,
+      thread_id: row.thread_id,
+      view: mailbox || null,
+    }
+    if (mailbox === 'search' && row.match_id) input.match = row.match_id
+    return input
+  },
+})
 watch(threadRows, keptRead.keep)
 
 const showDeleteBanner = computed(
@@ -1017,6 +1051,7 @@ const refreshThreads = (reloadMailboxes = true) =>
   Promise.all([refreshList(), reloadMailboxes && store.refreshCounts()])
 
 const retryList = () => void refetchThreads()
+onScopeDispose(onRunSettled(() => refreshThreads()))
 
 const syncAfterAction = () => {
   resetSelections()
@@ -1134,10 +1169,10 @@ const {
   step: goToThreadByOffset,
 })
 
-const goToNextThreadOrMailbox = (excludedThreads: string[] = []) => {
+const goToNextThreadOrMailbox = (excludedThreads: string[] = [], listed = threadIDs.value) => {
   const next = neighbourAfterRemoval(
-    threadIDs.value,
-    threadIDs.value.indexOf(threadID),
+    listed,
+    listed.indexOf(threadID),
     (id) => !excludedThreads.includes(id),
   )
   if (next) goToThread(next)

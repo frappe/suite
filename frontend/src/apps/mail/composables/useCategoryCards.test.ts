@@ -2,10 +2,17 @@ import { expect, it, vi } from 'vitest'
 
 import type { InboxTab, InboxTabId } from './useInboxTabs'
 
-vi.mock('@/api', () => ({ api: {}, useQuery: () => ({}) }))
-vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => ({}) }))
+type Newest = { received_at: string; from_name: string | null; from_email: string }
+type Counts = { status: string; data?: { category: string; newest: Newest[] }[] }
 
-const { byLatestMail, cardFor } = await import('./useCategoryCards')
+const store = await vi.hoisted(async () => {
+  const { reactive } = await import('vue')
+  const pending = (): Counts => ({ status: 'pending' })
+  return reactive({ tabCounts: pending(), unifiedTabCounts: pending() })
+})
+vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => store }))
+
+const { byLatestMail, cardFor, useCategoryCards } = await import('./useCategoryCards')
 
 const tab = (id: InboxTabId): InboxTab => ({ id, label: id, icon: '', unread: 0 })
 
@@ -35,4 +42,39 @@ it('dates a card by its newest mail, not the pinned mail the Inbox lists first',
 
   expect(card.latest).toBe('2026-11-21T09:00:00Z')
   expect(card.senders).toEqual(['Dana', 'lee', 'Old Pin'])
+})
+
+it("draws the cards from each tab's count, the category with the newest mail first", () => {
+  const mail = (at: string, name: string): Newest => ({
+    received_at: at,
+    from_name: name,
+    from_email: `${name.toLowerCase()}@example.com`,
+  })
+  const ids: InboxTabId[] = ['primary', 'updates', 'forums', 'social']
+  const tabs = ids.map(tab)
+  const { cards, ready } = useCategoryCards(
+    () => 'account',
+    () => tabs,
+  )
+  expect(ready.value).toBe(false)
+
+  store.tabCounts = {
+    status: 'success',
+    data: [
+      { category: 'primary', newest: [] },
+      { category: 'updates', newest: [mail('2026-11-20T09:00:00Z', 'Dana')] },
+      {
+        category: 'forums',
+        newest: [mail('2026-11-22T09:00:00Z', 'Lee'), mail('2026-11-21T09:00:00Z', 'Ash')],
+      },
+      { category: 'social', newest: [] },
+    ],
+  }
+
+  expect(ready.value).toBe(true)
+  expect(cards.value.map((card) => [card.tab.id, card.senders])).toEqual([
+    ['forums', ['Lee', 'Ash']],
+    ['updates', ['Dana']],
+    ['social', []],
+  ])
 })

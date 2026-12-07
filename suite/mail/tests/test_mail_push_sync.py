@@ -104,7 +104,7 @@ class FetchChanges(unittest.TestCase):
         update_sync_state, log_mail_error = self._run(server)
 
         log_mail_error.assert_not_called()
-        update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s2")
+        update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s2", since="s1")
 
     def test_a_direct_caller_hears_the_failure_and_the_state_holds(self):
         server = _server()
@@ -173,7 +173,9 @@ class FetchChangesRealtime(unittest.TestCase):
             {"id": "old", "isSubscribed": False, "role": None},
         ]
         with (
-            mock.patch.object(mail_message, "get_messages", return_value=list(messages)),
+            mock.patch.object(
+                mail_message, "cache_fetched", return_value={m["id"]: m for m in list(messages)}
+            ),
             mock.patch.object(mail_message, "get_cached_mailboxes", return_value=mailboxes),
             mock.patch.object(mail_message.frappe.db, "get_all", return_value=[]),
             mock.patch.object(mail_message, "PushNotification") as push,
@@ -256,7 +258,7 @@ class FetchChangesFound(unittest.TestCase):
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
             mock.patch.object(mail_message, "_remove_cached_messages"),
             mock.patch.object(mail_message, "_without_classification_echoes", return_value=["e2"]),
-            mock.patch.object(mail_message, "get_messages", return_value=[received]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [received]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
@@ -287,7 +289,7 @@ class FetchChangesFound(unittest.TestCase):
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
             mock.patch.object(mail_message, "_remove_cached_messages"),
-            mock.patch.object(mail_message, "get_messages", return_value=[reaction]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [reaction]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
@@ -325,10 +327,10 @@ class SyncAccountChanges(unittest.TestCase):
             found = mail_message.sync_account_changes(USER, ACCOUNT)
 
         self.assertEqual(found, {"new_mail_in": ["inbox"], "changed": False})
-        acquire.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", acquire_timeout=0)
+        acquire.assert_called_once_with(f"fetch_changes:{ACCOUNT}", acquire_timeout=0)
         fetch_changes.assert_called_once()
         self.assertEqual(fetch_changes.call_args.args, (USER, ACCOUNT))
-        release.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", "lock-1")
+        release.assert_called_once_with(f"fetch_changes:{ACCOUNT}", "lock-1")
 
     def test_leaves_it_to_a_fetch_already_under_way(self):
         with (
@@ -349,7 +351,7 @@ class SyncAccountChanges(unittest.TestCase):
         ):
             mail_message.sync_account_changes(USER, ACCOUNT)
 
-        release.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", "lock-1")
+        release.assert_called_once_with(f"fetch_changes:{ACCOUNT}", "lock-1")
 
 
 class SyncChanges(unittest.TestCase):
@@ -437,7 +439,7 @@ class FetchChangesReactions(unittest.TestCase):
             mock.patch.object(mail_message, "get_sync_state", return_value="s1"),
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
-            mock.patch.object(mail_message, "get_messages", return_value=[message]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [message]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
@@ -584,9 +586,7 @@ class FetchChangesNotifyChoice(unittest.TestCase):
             mock.patch.object(mail_message, "get_sync_state", return_value="s1"),
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
-            mock.patch.object(
-                mail_message, "get_messages", side_effect=lambda _account, ids: [held[id] for id in ids]
-            ),
+            mock.patch.object(mail_message, "cache_fetched", return_value=held),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",

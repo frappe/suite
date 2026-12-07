@@ -3,7 +3,6 @@ import { computed, type Component } from 'vue'
 
 import { userStore } from '@/apps/mail/stores/user'
 import type { Thread } from '@/apps/mail/types'
-import { archivable, unarchivable } from '@/apps/mail/utils/receivedMail'
 import { translate as __ } from '@/platform/translation'
 
 export type RowActionKey = 'unread' | 'read' | 'archive' | 'unarchive' | 'trash' | 'delete'
@@ -34,12 +33,6 @@ export function useRowActions(
       threads.some((t) => t.mailboxes.some((m) => m.mailbox_id === mailboxId))
     const everyIn = (mailboxId: string) =>
       threads.every((t) => t.mailboxes.some((m) => m.mailbox_id === mailboxId))
-    const folders = (t: Thread) => ({
-      sent: t.sent ?? user.mailboxIds.sent,
-      archive: archiveId,
-      inbox: t.inbox ?? user.mailboxIds.inbox,
-    })
-    const messagesOf = (t: Thread) => (t.messages?.length ? t.messages : [t])
     const someUnread = threads.some((t) => !t.seen)
 
     const actions: (RowAction & { offered: boolean })[] = [
@@ -60,17 +53,13 @@ export function useRowActions(
         label: many ? __('Archive {0} conversations', [count]) : __('Archive'),
         icon: Archive,
         offered:
-          !drafts &&
-          (unarchive
-            ? threads.some((t) => archivable(messagesOf(t), folders(t)))
-            : !everyIn(archiveId)),
+          !drafts && (unarchive ? threads.some((t) => !!t.can_archive) : !everyIn(archiveId)),
       },
       {
         key: 'unarchive',
         label: many ? __('Unarchive {0} conversations', [count]) : __('Unarchive'),
         icon: ArchiveRestore,
-        offered:
-          unarchive && !drafts && threads.some((t) => unarchivable(messagesOf(t), folders(t))),
+        offered: unarchive && !drafts && threads.some((t) => !!t.can_unarchive),
       },
       {
         key: 'trash',

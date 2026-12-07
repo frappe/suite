@@ -24,6 +24,7 @@ import {
   normalizeToLightScheme,
   remapEmailForDarkMode,
 } from '@/apps/mail/utils/darkMail'
+import { listenToFrame } from '@/apps/mail/utils/frameMessages'
 import { highlightBody } from '@/apps/mail/utils/highlightBody'
 import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { mailDocumentPolicy, scriptNonce } from '@/apps/mail/utils/mailDocumentPolicy'
@@ -130,8 +131,9 @@ const scrollerOf = (from: Element) => {
   return null
 }
 
-onMounted(() => window.addEventListener('message', handleMessage))
-onUnmounted(() => window.removeEventListener('message', handleMessage))
+let stopListening = () => {}
+onMounted(() => (stopListening = listenToFrame(() => frame.value?.contentWindow, handleMessage)))
+onUnmounted(() => stopListening())
 
 const collapseQuotes = (doc: Document) => {
   findQuoteRoots(doc).forEach((quote) => {

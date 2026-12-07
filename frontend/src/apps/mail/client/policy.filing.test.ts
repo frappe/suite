@@ -12,7 +12,7 @@ const updateOf = (id = 'file_mails', publicName = 'messages.file') => {
   return policy.effects.optimisticReads.update
 }
 
-const list = { rows: [{ id: 'q', messages: [{ id: 'q' }, { id: 'r' }] }, { id: 'other' }] }
+const list = { rows: [{ id: 'q' }, { id: 'other' }] }
 const archived = { account: 'a', ids: ['q', 'r'], action: 'archive', leaves: 'inbox' }
 
 it('takes an archived conversation off the Inbox at once', () => {
@@ -35,10 +35,7 @@ it('shows a conversation that stays on the list in the folders it is filed into'
   const archive = { mailbox: 'Archive', mailbox_id: 'archive', mailbox_name: 'Archive' }
   const kept = { account: 'a', ids: ['q', 'r'], action: 'archive', shows: { q: [archive] } }
   expect(update(kept, { account: 'a', mailbox: 'sent' }, list)).toEqual({
-    rows: [
-      { id: 'q', mailboxes: [archive], messages: [{ id: 'q', mailboxes: [archive] }, { id: 'r' }] },
-      { id: 'other' },
-    ],
+    rows: [{ id: 'q', mailboxes: [archive] }, { id: 'other' }],
   })
 })
 
@@ -59,4 +56,17 @@ it('keeps the row when only the time changes, in Snoozed', () => {
   const again = { account: 'a', ids: ['q'], until: '2026-11-06T09:00:00Z', leaves: null }
 
   expect(update(again, { account: 'a', mailbox: 'snoozed' }, list)).toBeUndefined()
+})
+
+it('takes a conversation an action names off the list it leaves, and no other', () => {
+  const update = updateOf('act_on_conversations', 'conversations.act')
+  const rows = { rows: [{ thread_id: 't1' }, { thread_id: 't2' }] }
+  const archive = { account: 'a', thread_ids: ['t1'], action: 'archive', leaves: 'inbox' }
+  expect(update(archive, { account: 'a', mailbox: 'inbox' }, rows)).toEqual({
+    rows: [{ thread_id: 't2' }],
+  })
+  expect(update(archive, { account: 'a', mailbox: 'projects' }, rows)).toEqual(rows)
+  expect(update({ ...archive, leaves: null }, { account: 'a', mailbox: 'inbox' }, rows)).toEqual(
+    rows,
+  )
 })

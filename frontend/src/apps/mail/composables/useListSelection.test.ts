@@ -9,12 +9,16 @@ const GROUPS = { today: ['a:1', 'b:1'], earlier: ['a:2', 'b:2', 'a:3'] } satisfi
   string[]
 >
 
-const mountSelection = () => {
+const mountSelection = (selectable?: (key: string) => boolean) => {
   let selection!: ReturnType<typeof useListSelection>
   const app = createApp(
     defineComponent({
       setup() {
-        selection = useListSelection({ keys: () => KEYS, groupKeys: (key) => GROUPS[key] })
+        selection = useListSelection({
+          keys: () => KEYS,
+          groupKeys: (key) => GROUPS[key],
+          selectable,
+        })
         return () => h('div')
       },
     }),
@@ -121,6 +125,22 @@ describe('useListSelection', () => {
     const { selection, wrapper } = mountSelection()
     selection.moveCursor(['b:1'], GROUPS.earlier, true)
     expect(selection.selections.value.sort()).toEqual(['a:2', 'a:3', 'b:1', 'b:2'])
+    wrapper.unmount()
+  })
+
+  it('leaves out a locked conversation from a day, a run and select all', () => {
+    const { selection, wrapper } = mountSelection((key) => key !== 'b:2')
+    selection.toggleSelect(GROUPS.earlier, true)
+    expect(selection.selections.value.sort()).toEqual(['a:2', 'a:3'])
+    expect(selection.isGroupSelected('earlier')).toBe(true)
+
+    selection.resetSelections()
+    selection.moveCursor(['a:2'], ['a:3'], true)
+    expect(selection.selections.value.sort()).toEqual(['a:2', 'a:3'])
+
+    selection.toggleSelectAll(true)
+    expect(selection.selections.value.sort()).toEqual(['a:1', 'a:2', 'a:3', 'b:1'])
+    expect(selection.isAllSelected.value).toBe(true)
     wrapper.unmount()
   })
 })

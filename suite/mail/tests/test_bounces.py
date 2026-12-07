@@ -26,7 +26,7 @@ class TestBounces(StalwartIntegrationTestCase):
         """The Inbox row of the bounce about mail to `recipient`, once it has arrived."""
 
         for row in self.get_inbox_threads(self.sender):
-            for message in row["messages"]:
+            for message in self.conversation_messages(self.sender, row):
                 if message["dsn_blob_id"] and recipient in (message["text_body"] or ""):
                     return row
         return None
@@ -48,7 +48,9 @@ class TestBounces(StalwartIntegrationTestCase):
                 lambda: self._bounce_row(recipient), timeout=90, message="No bounce reached the sender."
             )
             primary, updates = self._tab_subjects("primary"), self._tab_subjects("updates")
-        [bounce] = [message for message in row["messages"] if message["dsn_blob_id"]]
+        [bounce] = [
+            message for message in self.conversation_messages(self.sender, row) if message["dsn_blob_id"]
+        ]
 
         self.assertEqual(row["unscreened"], 0)
         self.assertIn(row["subject"], primary)

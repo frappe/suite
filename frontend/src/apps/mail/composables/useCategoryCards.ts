@@ -1,10 +1,8 @@
 import { computed } from 'vue'
 
-import { api, useQuery } from '@/api'
 import type { InboxCategory, InboxTab } from '@/apps/mail/composables/useInboxTabs'
 import { userStore } from '@/apps/mail/stores/user'
 
-const READ = 20
 const OTHERS: InboxCategory[] = ['updates', 'forums', 'promotions', 'social']
 
 export interface CategoryCard {
@@ -32,45 +30,20 @@ export const useCategoryCards = (
   tabs: () => InboxTab[],
 ) => {
   const store = userStore()
-  const shown = (category: InboxCategory) => !!where() && tabs().some((tab) => tab.id === category)
+  const counts = computed(() => {
+    const scope = where()
+    if (!scope) return undefined
+    return scope === 'unified' ? store.unifiedTabCounts : store.tabCounts
+  })
 
-  const queries = OTHERS.map((category) => ({
-    category,
-    account: useQuery(api.mail.threads.list, () =>
-      shown(category) && where() === 'account'
-        ? {
-            account: store.accountId,
-            mailbox: store.mailboxIds.inbox,
-            limit: READ,
-            start: 0,
-            category,
-          }
-        : false,
-    ),
-    unified: useQuery(api.mail.unified.threads, () =>
-      shown(category) && where() === 'unified'
-        ? { folder: 'inbox', limit: READ, start: 0, category }
-        : false,
-    ),
-  }))
-
-  const ready = computed(
-    () =>
-      !!where() &&
-      queries.every(({ category, account, unified }) =>
-        shown(category) ? (where() === 'unified' ? unified : account).status !== 'pending' : true,
-      ),
-  )
+  const ready = computed(() => !!counts.value && counts.value.status !== 'pending')
 
   const cards = computed<CategoryCard[]>(() =>
-    queries
-      .flatMap(({ category, account, unified }) => {
-        const tab = tabs().find((t) => t.id === category)
-        if (!tab || !where()) return []
-        return [
-          cardFor(tab, (where() === 'unified' ? unified.data?.rows : account.data?.rows) ?? []),
-        ]
-      })
+    tabs()
+      .filter((tab) => OTHERS.some((category) => category === tab.id))
+      .map((tab) =>
+        cardFor(tab, counts.value?.data?.find((count) => count.category === tab.id)?.newest ?? []),
+      )
       .sort((a, b) => newest(b) - newest(a)),
   )
 

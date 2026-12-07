@@ -126,11 +126,8 @@ it('stars reading-pane messages in the current account and permits retry after r
   expect(feedback).toHaveBeenCalledOnce()
 })
 
-it('undoing an unsnooze waits again for the time each conversation had, not just the folder', async () => {
-  const snoozed = {
-    thread_id: 't1',
-    messages: [{ id: 'm1', name: 'm1', draft: 0, junk: 0, mailboxes: [{ mailbox_id: 'snoozed' }] }],
-  }
+it('undoes an unsnooze by its token, which has the conversation wait again for its time', async () => {
+  const snoozed = { thread_id: 't1', draft_ids: [] }
   const restoreThreadsToList = vi.fn()
   store.mailboxIds.snoozed = 'snoozed'
   const actions = scope.run(() =>
@@ -149,35 +146,26 @@ it('undoing an unsnooze waits again for the time each conversation had, not just
       goToNextThreadOrMailbox: vi.fn(),
     }),
   )!
-  const waited = [{ until: '2026-11-20T03:30:00Z', ids: ['m1'] }]
-  fetcher.mockResolvedValueOnce(
-    new Response(JSON.stringify({ message: { updated: ['m1'], left_inbox: false, waited } })),
-  )
+  mocks.mutation.mockResolvedValueOnce({ ids: ['m1'], undo: 'token', left_inbox: false })
+  mocks.mutation.mockResolvedValue(['m1'])
 
   await actions.unsnoozeThreads(['t1'])
-  mocks.mutation.mockResolvedValue({ updated: ['m1'], left_inbox: true })
+  expect(mocks.mutation.mock.calls[0][1]).toMatchObject({
+    account: 'account-a',
+    view: 'snoozed',
+    thread_ids: ['t1'],
+    action: 'unsnooze',
+  })
   const undo = mocks.setUndoAction.mock.calls.findLast(([action]) => action)![0]
   undo()
   await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalledTimes(2))
 
-  expect(mocks.mutation.mock.calls[1][1]).toEqual({
-    account: 'account-a',
-    ids: ['m1'],
-    until: '2026-11-20T03:30:00Z',
-    leaves: null,
-  })
+  expect(mocks.mutation.mock.calls[1][1]).toEqual({ token: 'token' })
   expect(restoreThreadsToList).toHaveBeenCalledOnce()
-  expect(fetcher).toHaveBeenCalledOnce()
 })
 
 it('discarding a reply draft from the list holds only the draft, not the mail it answers', () => {
-  const conversation = {
-    thread_id: 't1',
-    messages: [
-      { id: 'original', name: 'original', draft: 0, mailboxes: [{ mailbox_id: 'inbox' }] },
-      { id: 'reply', name: 'reply', draft: 1, mailboxes: [{ mailbox_id: 'drafts' }] },
-    ],
-  }
+  const conversation = { thread_id: 't1', draft_ids: ['reply'], message_count: 2 }
   const actions = scope.run(() =>
     useThreadActions({
       rows: computed(() =>
@@ -203,8 +191,12 @@ it('discarding a reply draft from the list holds only the draft, not the mail it
 })
 
 const archiveFrom = (mailbox: string, restoreThreadsToList = vi.fn()) => {
-  const message = { id: 'm1', name: 'm1', draft: 0, junk: 0, mailboxes: [{ mailbox_id: mailbox }] }
-  const conversation = { ...message, thread_id: 't1', messages: [message] }
+  const conversation = {
+    id: 'm1',
+    thread_id: 't1',
+    draft_ids: [],
+    mailboxes: [{ mailbox_id: mailbox }],
+  }
   return scope.run(() =>
     useThreadActions({
       rows: computed(() => [fromPartial<Thread>(conversation)]),
@@ -223,11 +215,10 @@ const archiveFrom = (mailbox: string, restoreThreadsToList = vi.fn()) => {
   )!
 }
 
-const answer = (filed: { updated: string[]; left_inbox: boolean }) =>
-  new Response(JSON.stringify({ message: filed }))
+const acted = (left_inbox: boolean) => ({ ids: ['m1'], undo: 'token', left_inbox })
 
 it('says an archive out of the Inbox on the click, before the server answers', () => {
-  fetcher.mockReturnValue(new Promise(() => {}))
+  mocks.mutation.mockReturnValue(new Promise(() => {}))
   archiveFrom('inbox').handleArchiveThreads(['t1'])
 
   expect(mocks.toast.success).toHaveBeenCalledWith('Conversation archived', {
@@ -236,8 +227,8 @@ it('says an archive out of the Inbox on the click, before the server answers', (
 })
 
 it('waits for the answer to say an archive from a list the row stays on', async () => {
-  let land: ((response: Response) => void) | undefined
-  fetcher.mockReturnValue(
+  let land: ((answer: unknown) => void) | undefined
+  mocks.mutation.mockReturnValue(
     new Promise((resolve) => {
       land = resolve
     }),
@@ -246,13 +237,15 @@ it('waits for the answer to say an archive from a list the row stays on', async 
   expect(mocks.toast.success).not.toHaveBeenCalled()
 
   await vi.waitFor(() => expect(land).toBeDefined())
-  land?.(answer({ updated: ['m1'], left_inbox: false }))
+  land?.(acted(false))
   await vi.waitFor(() =>
     expect(mocks.toast.success).toHaveBeenCalledWith('Added to Archive', expect.anything()),
   )
 })
 
 it('puts an archived row back on Undo at once, takes the archive back once it lands, and sends the next action after, even once the mailbox closes', async () => {
+  const answer = (message: unknown) => new Response(JSON.stringify({ message }))
+  const archived = { ...acted(true), running: false }
   let land: ((response: Response) => void) | undefined
   fetcher.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -260,9 +253,7 @@ it('puts an archived row back on Undo at once, takes the archive back once it la
     }),
   )
   fetcher.mockImplementation(async (url) =>
-    String(url).includes('set_mails_mailboxes')
-      ? new Response(JSON.stringify({ message: null }))
-      : answer({ updated: ['m1'], left_inbox: true }),
+    answer(String(url).includes('undo_conversation_action') ? ['m1'] : archived),
   )
   const restoreThreadsToList = vi.fn()
   const actions = archiveFrom('inbox', restoreThreadsToList)
@@ -278,23 +269,25 @@ it('puts an archived row back on Undo at once, takes the archive back once it la
   await new Promise((resolve) => setTimeout(resolve))
   expect(fetcher).toHaveBeenCalledOnce()
 
-  land?.(answer({ updated: ['m1'], left_inbox: true }))
+  land?.(answer(archived))
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
-  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({
-    mails: [{ id: 'm1', mailbox_ids: ['inbox'], junk: 0 }],
-  })
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ token: 'token' })
   expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toMatchObject({
-    ids: ['m1'],
+    thread_ids: ['t1'],
     action: 'archive',
   })
   expect(restoreThreadsToList).toHaveBeenCalledOnce()
 })
 
-it('moves the mail of a row that has already left the list', async () => {
-  const message = { id: 'm1', name: 'm1', draft: 0, junk: 0, mailboxes: [{ mailbox_id: 'inbox' }] }
-  const conversation = fromPartial<Thread>({ ...message, thread_id: 't1', messages: [message] })
+it('moves a conversation whose row has already left the list', async () => {
+  const conversation = fromPartial<Thread>({
+    id: 'm1',
+    thread_id: 't1',
+    draft_ids: [],
+    mailboxes: [],
+  })
   const rows = ref([conversation])
-  fetcher.mockResolvedValue(answer({ updated: ['m1'], left_inbox: true }))
+  mocks.mutation.mockResolvedValue(acted(true))
   const actions = scope.run(() =>
     useThreadActions({
       rows: computed(() => rows.value),
@@ -316,9 +309,10 @@ it('moves the mail of a row that has already left the list', async () => {
   )!
 
   actions.handleMoveThreads({ trash: ['t1'] })
-  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled())
-  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
-    ids: ['m1'],
+  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalled())
+  expect(mocks.mutation.mock.calls[0][1]).toMatchObject({
+    thread_ids: ['t1'],
+    action: 'move',
     mailbox: 'trash',
   })
 })
@@ -340,5 +334,46 @@ describe('the confirmation for deleting conversations forever', () => {
 
   it('speaks of one conversation as one', () => {
     expect(deleteForeverOptions(1, () => {}).title).toBe('Delete this conversation forever?')
+  })
+})
+
+it('acts on the message a search found, not on the newer mail of its conversation', async () => {
+  const row = fromPartial<Thread>({
+    id: 'newer',
+    seen: 0,
+    thread_id: 't1',
+    match_id: 'match',
+    draft_ids: [],
+    match_copies: [{ id: 'match' }, { id: 'match-sent' }],
+  })
+  mocks.mutation.mockResolvedValue({
+    ids: ['match', 'match-sent'],
+    undo: 'token',
+    left_inbox: false,
+  })
+  const actions = scope.run(() =>
+    useThreadActions({
+      rows: computed(() => [row]),
+      mailbox: computed(() => 'search'),
+      threadID: computed(() => undefined),
+      selections: ref([]),
+      mailThreadRef: ref(null),
+      resetThreads: vi.fn(),
+      syncAfterAction: vi.fn(),
+      removeThreadsFromList: () => [row],
+      restoreThreadsToList: vi.fn(),
+      refillIfEmpty: vi.fn(),
+      goToMailbox: vi.fn(),
+      goToNextThreadOrMailbox: vi.fn(),
+    }),
+  )!
+
+  actions.handleSetSeen({ 1: ['t1'] }, true)
+  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalled())
+
+  expect(mocks.mutation.mock.calls[0][1]).toMatchObject({
+    view: 'search',
+    action: 'read',
+    ids: ['match', 'match-sent'],
   })
 })

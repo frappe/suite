@@ -98,7 +98,7 @@ const emit = defineEmits<{
 const latest = computed(() => threads[0])
 
 const ownEmails = useOwnEmails()
-const participants = computed(() => threadParticipants(latest.value.messages, ownEmails.value))
+const participants = computed(() => threadParticipants(latest.value, ownEmails.value))
 
 const sender = computed(() => threadDisplayName(participants.value, latest.value))
 

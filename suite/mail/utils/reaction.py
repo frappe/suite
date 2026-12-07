@@ -114,6 +114,9 @@ def read_reactions(message: dict) -> list[str]:
     plain reply that happens to be a lone emoji, which carries no marker at all and stays a message.
     """
 
+    if "reacts_with" in message:
+        return list(message["reacts_with"])
+
     if not message.get("in_reply_to"):
         return []
 

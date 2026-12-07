@@ -233,27 +233,21 @@ export const useDiscardingDrafts = () => ({
   holdDraft: (id: string) => (discardingDrafts.value = new Set([...discardingDrafts.value, id])),
   releaseDraft: (id: string) =>
     (discardingDrafts.value = new Set([...discardingDrafts.value].filter((held) => held !== id))),
-  isDiscarding: (
-    row: { messages?: { id: string; draft?: number | boolean }[] },
-    { inDrafts = false } = {},
-  ) => {
-    const counted = inDrafts ? row.messages?.filter((m) => m.draft) : row.messages
-    return !!counted?.length && counted.every((m) => discardingDrafts.value.has(m.id))
-  },
+  isDiscarding: (row: Pick<Thread, 'draft_ids' | 'message_count'>, { inDrafts = false } = {}) =>
+    !!row.draft_ids.length &&
+    row.draft_ids.every((id) => discardingDrafts.value.has(id)) &&
+    (inDrafts || row.draft_ids.length === row.message_count),
   withoutHeldDrafts: <T extends Thread>(row: T): T => {
-    const kept = row.messages.filter((m) => !discardingDrafts.value.has(m.id))
-    if (kept.length === row.messages.length || !kept.length) return row
-    const latest = kept.at(-1)!
-    if (!discardingDrafts.value.has(row.messages.at(-1)!.id)) return { ...row, messages: kept }
-    return {
+    const held = row.draft_ids.filter((id) => discardingDrafts.value.has(id))
+    if (!held.length || held.length === row.message_count) return row
+    const kept = {
       ...row,
-      messages: kept,
-      draft: latest.draft,
-      preview: latest.preview,
-      from_name: latest.from_name,
-      from_email: latest.from_email,
-      recipients: latest.recipients,
+      draft_ids: row.draft_ids.filter((id) => !held.includes(id)),
+      message_count: row.message_count - held.length,
     }
+    const led = !!row.draft && held.includes(row.draft_ids.at(-1) ?? '')
+    if (!led || !row.before_draft) return kept
+    return { ...kept, ...row.before_draft, draft: 0 }
   },
   isHeld: (id: string) => discardingDrafts.value.has(id),
 })
