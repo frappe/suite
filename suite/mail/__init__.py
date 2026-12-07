@@ -180,3 +180,24 @@ def resolve_business_user(address: str) -> str | None:
     if not is_directory_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")
+
+
+def ask_suite_cloud(method: str) -> tuple[Any, str]:
+    """Call one ``tenant.*`` method of Suite Cloud for another product, such as Meet's settings.
+
+    Returns the answer, or None when Suite Cloud says the tenant does not have that product yet,
+    and the Suite Cloud tenant the answer belongs to. Raises Suite Cloud's other errors.
+    """
+    import frappe
+
+    from suite.mail import suite_cloud
+    from suite.mail.tenant_client import MeetNotConfiguredError
+
+    client = suite_cloud.get_client()
+    source = f"{client.tenant or ''} at {(client.base_url or '').strip().rstrip('/')}"
+    messages = list(frappe.local.message_log)
+    try:
+        return client.call(method), source
+    except MeetNotConfiguredError:
+        frappe.local.message_log = messages
+        return None, source

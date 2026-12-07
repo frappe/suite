@@ -3,7 +3,6 @@ from frappe import _
 from frappe.model.document import Document
 
 from suite.mail import mailroom, suite_cloud
-from suite.meet import flock
 from suite.suite_core.utils import is_suite_cloud_configured, uses_suite_cloud_fake
 
 
@@ -62,7 +61,6 @@ class SuiteSettings(Document):
         is_suite_cloud_configured(raise_exception=True)
         site = suite_cloud.get_client().call("tenant.ping")
         connection = None if uses_suite_cloud_fake() else mailroom.refresh()
-        meet = None if uses_suite_cloud_fake() else flock.refresh_quietly()
 
         message = _("Connected to Suite Cloud as tenant {0}.").format(frappe.bold(site.get("title")))
         indicator = "green"
@@ -71,9 +69,8 @@ class SuiteSettings(Document):
         else:
             message += "<br>" + _("This tenant has no mail.")
             indicator = "orange"
-        if meet:
-            message += "<br>" + _("Meet uses {0}.").format(frappe.bold(meet["flock_url"]))
-        else:
-            message += "<br>" + _("This tenant has no Meet calls yet.")
+        if not uses_suite_cloud_fake():
+            for path in frappe.get_hooks("suite_cloud_credentials_validated", app_name="suite"):
+                message += "<br>" + frappe.get_attr(path)()
         frappe.msgprint(message, title=_("Suite Cloud"), indicator=indicator)
         return site

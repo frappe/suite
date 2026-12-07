@@ -7,7 +7,6 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
-from suite.mail import suite_cloud
 from suite.meet import flock
 from suite.meet.flock import FlockRefusedError, FlockUnavailableError
 from suite.suite_core.utils import SUITE_CLOUD_CONFIG_KEYS
@@ -28,7 +27,7 @@ class Network:
         self.requests: list[str] = []
 
     def request(self, session, verb=None, url=None, method=None, **kwargs) -> requests.Response:
-        verb = verb or method  # requests.post passes them by name
+        verb = verb or method
         if url.startswith(FLOCK):
             return self.flock(url.removeprefix(FLOCK), kwargs["headers"]["Authorization"])
         base, method = url.split("/api/v2/method/")
@@ -38,6 +37,8 @@ class Network:
         tenant, secret = session.headers["Authorization"].removeprefix("Tenant ").split(":")
         if self.tenants.get(tenant) != secret:
             return self.answer(401, {"errors": [{"type": "TenantAuthError", "message": "no"}]})
+        if method == "suite_cloud.api.tenant.get_mail_settings":
+            return self.answer(422, {"errors": [{"type": "MailNotConfiguredError", "message": "no"}]})
         if method == "suite_cloud.api.tenant.get_meet_settings":
             if tenant not in self.projects:
                 return self.answer(422, {"errors": [{"type": "MeetNotConfiguredError", "message": "no"}]})
@@ -77,7 +78,7 @@ class FlockTestCase(IntegrationTestCase):
         frappe.db.savepoint("flock_test")
         self.addCleanup(self.start_request)
         self.addCleanup(frappe.db.rollback, save_point="flock_test")
-        for key in (flock.RETRY_KEY, suite_cloud.SUSPENDED_KEY):
+        for key in (flock.RETRY_KEY, "suite:provider_suspended"):
             frappe.cache.delete_value(key)
             self.addCleanup(frappe.cache.delete_value, key)
         self.enterContext(patch.dict(frappe.local.conf, {"suite_cloud_fake": 0}))
@@ -145,8 +146,11 @@ class TestTheConnection(FlockTestCase):
         self.network.down.add(CLOUD)
         self.assertRaises(Exception, frappe.get_doc("Suite Settings").validate_suite_cloud_credentials)
         self.network.down.clear()
+        frappe.clear_messages()
         with patch.object(flock, "refresh", side_effect=RuntimeError("Suite Cloud has no get_meet_settings")):
             frappe.get_doc("Suite Settings").validate_suite_cloud_credentials()
+        self.assertEqual(len(frappe.get_message_log()), 1)
+        self.assertIn("Meet could not read its connection now.", frappe.get_message_log()[0]["message"])
 
 
 class TestRotation(FlockTestCase):
@@ -177,7 +181,6 @@ class TestRotation(FlockTestCase):
             [
                 "flock/v1/grants",
                 "suite_cloud.api.tenant.get_meet_settings",
-                "flock/v1/grants",
                 "flock/v1/grants",
             ],
         )

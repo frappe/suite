@@ -17,8 +17,7 @@ import requests
 from frappe import _
 from frappe.utils.password import remove_encrypted_password, set_encrypted_password
 
-from suite.mail import suite_cloud
-from suite.mail.suite_cloud import SuiteCloudClient
+from suite import mail
 from suite.suite_core.utils import (
     get_suite_cloud_config,
     has_suite_cloud_config,
@@ -83,7 +82,7 @@ class FlockClient:
                 json=payload,
                 headers={"Authorization": f"Bearer {self.connection[SECRET]}"},
                 timeout=TIMEOUT,
-                allow_redirects=False,  # the secret goes to Flock only
+                allow_redirects=False,
             )
         except requests.RequestException:
             raise FlockUnavailableError(_("The meeting media service is unavailable. Try again shortly."))
@@ -101,17 +100,12 @@ def get_client() -> FlockClient:
     return FlockClient(_get_stored() or _get_missing())
 
 
-def fetch(cloud: SuiteCloudClient) -> Connection | None:
+def fetch() -> Connection | None:
     """The connection as Suite Cloud gives it, or ``None`` when the tenant has no Meet. Saves nothing
     and raises Suite Cloud's errors."""
 
-    from suite.mail.tenant_client import MeetNotConfiguredError
-
-    messages = list(frappe.local.message_log)
-    try:
-        answer = cloud.call("tenant.get_meet_settings")
-    except MeetNotConfiguredError:
-        frappe.local.message_log = messages
+    answer, source = mail.ask_suite_cloud("tenant.get_meet_settings")
+    if answer is None:
         return None
     values = answer if isinstance(answer, dict) else {}
     url, project, secret = (values.get(key) for key in ("flock_url", "flock_project", SECRET))
@@ -121,7 +115,7 @@ def fetch(cloud: SuiteCloudClient) -> Connection | None:
         "flock_url": url.strip().rstrip("/"),
         "flock_project": project,
         "flock_secret": secret,
-        "flock_connection_source": _get_source(cloud.base_url, cloud.tenant),
+        "flock_connection_source": source,
     }
 
 
@@ -129,35 +123,37 @@ def refresh() -> Connection | None:
     """Asks Suite Cloud for the connection and saves it. Without Meet, the saved connection goes.
     Raises Suite Cloud's errors and then leaves what is saved."""
 
-    connection = fetch(suite_cloud.get_client())
+    connection = fetch()
     _save(connection)
     frappe.cache.delete_value(RETRY_KEY)
     return connection
 
 
-def refresh_quietly() -> Connection | None:
-    """For credential checks, which must not fail on Meet: a failure is logged, and the site asks
-    again when it next needs the connection."""
+def on_credentials_validated() -> str:
+    """``suite_cloud_credentials_validated`` hook: reads the connection again. A failure must not
+    fail the check, so it is logged, and the site asks again when it next needs the connection."""
 
-    from suite.mail.utils import log_mail_error
-
+    messages = list(frappe.local.message_log)
     try:
-        return refresh()
+        with muted_messages():
+            connection = refresh()
     except Exception:
-        log_mail_error("The Meet connection could not be refreshed", frappe.get_traceback())
-        return None
+        frappe.local.message_log = messages
+        _log("The Meet connection could not be refreshed")
+        return _("Meet could not read its connection now.")
+    if connection:
+        return _("Meet uses {0}.").format(frappe.bold(connection["flock_url"]))
+    return _("This tenant has no Meet calls yet.")
 
 
 def refresh_job() -> None:
-    from suite.mail.utils import log_mail_error
-
     if not is_suite_cloud_configured():
         return
     try:
         refresh()
     except Exception:
         frappe.db.rollback()
-        log_mail_error("The Meet connection could not be refreshed", frappe.get_traceback())
+        _log("The Meet connection could not be refreshed")
 
 
 def keep_connection(settings) -> None:
@@ -213,15 +209,13 @@ def _ask() -> Connection | None:
     """After an attempt that did not help, the site waits a minute, so that pages do not each wait
     for Suite Cloud."""
 
-    from suite.mail.utils import log_mail_error
-
     if frappe.cache.get_value(RETRY_KEY, expires=True):
         return None
     try:
         with muted_messages():
-            connection = fetch(suite_cloud.get_client())
+            connection = fetch()
     except Exception:
-        log_mail_error("The Meet connection could not be read", frappe.get_traceback())
+        _log("The Meet connection could not be read")
         connection = None
     if connection is None:
         _wait()
@@ -254,3 +248,7 @@ def _save(connection: Connection | None) -> None:
 
 def _get_source(url: str | None, tenant: str | None) -> str:
     return f"{tenant or ''} at {(url or '').strip().rstrip('/')}"
+
+
+def _log(title: str) -> None:
+    frappe.log_error(title=title, message=frappe.get_traceback())
