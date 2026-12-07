@@ -21,5 +21,6 @@ export interface Opening {
   paceMs?: number
   restoringMs?: number
   restoreRev?: number
+  copied?: number
   offline?: boolean
 }

@@ -12,6 +12,8 @@ from suite import drive
 from suite.api import routes
 from suite.composition.welcome import finish_site_setup, give_starter_files
 from suite.draw import get_drawing
+from suite.slides.http import routes as slides_routes
+from suite.writer.content.tests.drive_callback_case import exported
 
 
 def new_person() -> str:
@@ -88,6 +90,12 @@ class TestWelcome(IntegrationTestCase):
         self.assertEqual(starter_kinds(person), ["Drawing", "Presentation", "Sheet", "Writer Document"])
 
         frappe.set_user(person)
+        writer = exported(starter(person, "Writer Document"), "markdown")
+        self.assertIn("## Find anything", writer)
+
+        deck = slides_routes.presentation_read(starter(person, "Presentation"))
+        self.assertIn("Company kickoff", deck["slides"][0]["elements"][0]["content"])
+
         budget = frappe.db.get_value("Sheet", {"node": starter(person, "Sheet")}, "html")
         for text in ("Category", "Marketing", "Total"):
             self.assertIn(text, budget)

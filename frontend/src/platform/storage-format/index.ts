@@ -13,6 +13,9 @@ export function storageUsed(user: UserStorage): number {
   return user.drive_bytes + (user.mail_bytes ?? 0)
 }
 
-export function storageLimit(user: UserStorage): string {
-  return user.cap_bytes === null ? __('No limit') : formatStorage(user.cap_bytes)
-}
+export const storageTone = {
+  drive: 'bg-surface-teal-5',
+  sharedDrive: 'bg-surface-teal-3 dark:bg-surface-teal-7',
+  mail: 'bg-surface-blue-5',
+  pending: 'bg-surface-gray-4',
+} as const

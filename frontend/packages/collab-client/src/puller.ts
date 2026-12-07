@@ -2,6 +2,7 @@ import * as yjs from 'yjs'
 
 import { classifyRefusal, isDisabled, type AccessRoom } from './access'
 import { HTTP_OK, readReply } from './answers'
+import type { Copier } from './copier'
 import type { Device } from './device'
 import type { RestoreFence } from './fence'
 import { decodeFrame, parseHeld, type Limits, type PullHeader, type Row } from './frames'
@@ -31,6 +32,7 @@ export interface PullerRoom extends AccessRoom {
   followRestore(rev: unknown): boolean
   noticeHeard(notice: Record<string, unknown> | undefined): void
   updateLimits(limits: Limits): void
+  readonly copier: Pick<Copier, 'serverCopied'>
   markNeedsRebuild(): void
   stopForGood(reason: string): Promise<void>
   onServerHeard(): void
@@ -169,6 +171,7 @@ export class Puller {
       return room.markNeedsRebuild()
     }
 
+    room.copier.serverCopied(header.copied)
     room.noticeHeard(header.restored)
     room.setHeld(parseHeld(header.held))
     room.fence.follow(header.restoring_ms)

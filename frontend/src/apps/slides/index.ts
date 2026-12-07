@@ -1,5 +1,3 @@
-import { defineComponent, h } from 'vue'
-
 import { router } from '@/apps/slides/router'
 import { trackLoadedAssets } from '@/apps/slides/utils/loadedAssets'
 import { claimSlidesCachesFor, clearVisitedCopies } from '@/apps/slides/utils/serviceWorker'
@@ -19,20 +17,11 @@ router.beforeEach(async () => {
 
 trackLoadedAssets()
 
-const SlidesIcon = defineComponent({
-  name: 'SlidesDocumentIcon',
-  setup: () => () =>
-    h('span', {
-      class: 'lucide-presentation size-4',
-      'aria-hidden': 'true',
-    }),
-})
-
 export const slidesDocument: DocumentTypeDefinition = {
   key: 'slides',
   contentDoctype: 'Presentation',
   newLabel: () => __('Presentation'),
-  icon: SlidesIcon,
+  icon: 'slides',
   hasTemplates: true,
   loadSurface: async () => (await import('@/apps/slides/surface/SlidesSurface.vue')).default,
   loadUnsavedWork: async () => (await import('@/apps/slides/recovery/UnsavedWork.vue')).default,

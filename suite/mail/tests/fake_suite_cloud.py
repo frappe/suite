@@ -5,7 +5,7 @@ exactly as the clients send them, so the code under test runs unchanged. The two
 but answer only their own methods, so a call sent to the wrong one fails.
 """
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -488,7 +488,7 @@ class FakeSuiteCloud:
             self._require(self.groups, group)["members"].append(email)
         for mailing_list in mailing_lists or []:
             self._require(self.lists, mailing_list)["recipients"][email] = True
-        return {**self._account(email), "app_password": f"apppassword-{email}"}
+        return self._account(email)
 
     def accounts__update_account(self, email, **changes) -> dict:
         self._require(self.accounts, email).update({k: v for k, v in changes.items() if v is not None})
@@ -504,7 +504,7 @@ class FakeSuiteCloud:
 
     def accounts__rotate_app_password(self, email) -> dict:
         self._require(self.accounts, email)
-        return {"app_password": f"apppassword-rotated-{email}"}
+        return {"app_password": f"apppassword-{email}"}
 
     def accounts__set_aliases(self, email, aliases=None) -> dict:
         self._require(self.accounts, email)["aliases"] = self._alias_rows(aliases)
@@ -764,26 +764,18 @@ class FakeSuiteCloud:
 def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
     """Routes every Suite Cloud and Mailroom call made by the mail app to ``fake``; yields it."""
 
+    from suite.mail import account_lifecycle, directory, health, mailroom, storage, suite_cloud
+    from suite.mail.api import admin
+    from suite.mail.doctype.user_settings.user_settings import UserSettings
+
     fake = fake or FakeSuiteCloud()
-    cloud, mailroom = FakeService(fake, "suite_cloud"), FakeService(fake, "mailroom")
-    targets = {
-        "suite.mail.suite_cloud.get_client": cloud,
-        "suite.mail.suite_cloud.build_client": cloud,
-        "suite.mail.health.get_client": cloud,
-        "suite.mail.mailroom.get_client": mailroom,
-        "suite.mail.directory.get_client": mailroom,
-        "suite.mail.api.admin.get_client": mailroom,
-        "suite.mail.account_lifecycle.get_client": mailroom,
-        "suite.mail.storage.get_client": mailroom,
-    }
-    patches = [patch(target, return_value=client) for target, client in targets.items()]
-    patches.append(
-        patch("suite.mail.doctype.user_settings.user_settings.UserSettings.validate_jmap_settings")
-    )
-    for p in patches:
-        p.start()
-    try:
+    cloud_client = FakeService(fake, "suite_cloud")
+    mailroom_client = FakeService(fake, "mailroom")
+    with ExitStack() as stack:
+        for module in (suite_cloud, health):
+            stack.enter_context(patch.object(module, "get_client", return_value=cloud_client))
+        stack.enter_context(patch.object(suite_cloud, "build_client", return_value=cloud_client))
+        for module in (mailroom, directory, admin, account_lifecycle, storage):
+            stack.enter_context(patch.object(module, "get_client", return_value=mailroom_client))
+        stack.enter_context(patch.object(UserSettings, "validate_jmap_settings"))
         yield fake
-    finally:
-        for p in patches:
-            p.stop()

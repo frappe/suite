@@ -325,13 +325,15 @@ Cloud lists their mailbox.
 
 Two daily Drive jobs change data that people see: `thin_versions`
 deletes old `auto` versions by the ladder of spec §9.1, and
-`sweep_unused_document_media` moves unused document pictures to their
-owners' Trash (spec §10.6). Right after a migration their first runs
-make large changes. The runbook says to stop them until the team decides
-("Two nightly Drive jobs"). If they run, people see:
+`sweep_unused_document_media` quietly deletes document pictures that
+neither the document nor any of its versions names (spec §10.6). Right
+after a migration their first runs make large changes. The runbook says
+to stop them until the team decides ("Two nightly Drive jobs"). If they
+run, people see:
 
 - documents with much less history, or none
-- pictures in their Trash that they never deleted
+- more free space in Drive, from pictures the old apps kept that no
+  document or version shows. Nothing appears in Trash.
 
 ### Mail Screener
 

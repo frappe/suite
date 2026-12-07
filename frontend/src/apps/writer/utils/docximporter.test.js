@@ -216,20 +216,6 @@ describe('importDocx', () => {
     driveRequests.length = 0
   })
 
-  it('inserts directly into an empty document', async () => {
-    convertToHtmlMock.mockResolvedValue({ value: '<p>Imported text</p>', messages: [] })
-    const editor = makeEditor('')
-
-    await importDocx(fakeFile('sample.docx'), {
-      editor: { value: editor },
-      currentFileId: 'file-1',
-    })
-
-    expect(editor.getText()).toContain('Imported text')
-    expect(tabsIn(editor.state.doc)).toHaveLength(0)
-    expect(toastMock.success).toHaveBeenCalled()
-  })
-
   it('writes into the collaborative body, so the import is there to save', async () => {
     convertToHtmlMock.mockResolvedValue({ value: '<p>Imported text</p>', messages: [] })
     const body = new Y.Doc()
@@ -314,6 +300,8 @@ describe('importDocx', () => {
       p.textContent ? [p.textContent] : [],
     )
     expect(texts).toEqual(['First imported paragraph', 'Second imported paragraph'])
+    expect(tabsIn(editor.state.doc)).toHaveLength(0)
+    expect(toastMock.success).toHaveBeenCalledWith('Document imported successfully.')
   })
 
   it('shows an error and makes no changes for a malformed or invalid docx file', async () => {

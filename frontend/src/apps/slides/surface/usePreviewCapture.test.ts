@@ -70,16 +70,6 @@ describe('the deck preview', () => {
     vi.useRealTimers()
   })
 
-  it('sends one picture of the first slide once the saves pause', async () => {
-    await editAndSave()
-    await editAndSave()
-    await waitOutThePause()
-
-    await vi.waitFor(() => expect(pushedPreviews).toHaveLength(1))
-    expect(drawings.count).toBe(1)
-    expect(pushedPreviews[0]).toEqual({ node: 'deck-node', image: 'UklGRg==', mime: 'image/webp' })
-  })
-
   it('waits 5 seconds from the last save, so a later save starts the wait again', async () => {
     await editAndSave()
     await vi.advanceTimersByTimeAsync(3_000)
@@ -90,7 +80,11 @@ describe('the deck preview', () => {
     expect(pushedPreviews).toHaveLength(0)
 
     await vi.advanceTimersByTimeAsync(100)
-    await vi.waitFor(() => expect(pushedPreviews).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(pushedPreviews).toEqual([
+        { node: 'deck-node', image: 'UklGRg==', mime: 'image/webp' },
+      ]),
+    )
     expect(drawings.count).toBe(1)
   })
 

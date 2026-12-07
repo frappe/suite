@@ -18,6 +18,7 @@ from suite.writer.content.tests.support import (
     call_route,
     piece_body,
     pieces_of,
+    read_open,
 )
 
 
@@ -178,6 +179,33 @@ class TestReadableCopies(CheckpointCase):
         self.assertFalse(
             copies.wanted_on(writer_content.APP, steps.due_after_push(writer_content.APP, self.doc.id))
         )
+
+    def test_live_tabs_hear_the_rev_of_each_copy_installed(self):
+        with patch("frappe.publish_realtime") as publish:
+            self.install(1, "<p>one</p>")
+            self.install(1, "<p>one</p>")
+            self.install(2, "<p>one</p>")
+
+        heard = [call.args[1] for call in publish.call_args_list if call.args[0] == "suite_collab_ctl"]
+        q_epoch = int(self.doc.q_epoch)
+        self.assertEqual(
+            heard, [{"lineage": self.doc.lineage, "kind": "copied", "rev": 1, "q_epoch": q_epoch}]
+        )
+
+    def test_opening_pulling_and_pushing_answer_the_rev_of_the_copy(self):
+        def opened() -> int:
+            return read_open(call_route(routes.document_get, self.node).get_data()).header["copied"]
+
+        def pulled() -> int:
+            pull = call_route(lambda node: routes.updates_get(node, since_rev="0", q_epoch=None), self.node)
+            return read_open(pull.get_data()).header["copied"]
+
+        self.assertEqual([opened(), pulled(), self.last_answer["copied"]], [0, 0, 0])
+
+        self.install(2, "<p>one two</p>")
+        self.type_into(self.node, [" three"])
+
+        self.assertEqual([opened(), pulled(), self.last_answer["copied"]], [2, 2, 2])
 
 
 class TestStagedRenders(CheckpointCase):

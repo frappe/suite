@@ -9,6 +9,27 @@ import { useSession, type Session } from '@/platform/session'
 dayjs.extend(utc)
 dayjs.extend(timezone)
 
+const RENAMED_ZONES = new Map<string, string>(
+  Object.entries({
+    'Asia/Calcutta': 'Asia/Kolkata',
+    'Asia/Katmandu': 'Asia/Kathmandu',
+    'Asia/Rangoon': 'Asia/Yangon',
+    'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+    'America/Godthab': 'America/Nuuk',
+    'Atlantic/Faeroe': 'Atlantic/Faroe',
+    'Europe/Kiev': 'Europe/Kyiv',
+  }),
+)
+
+export function normalizeTimezone(zone: string): string {
+  return RENAMED_ZONES.get(zone) ?? zone
+}
+
+export function detectTimezone(): string {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return normalizeTimezone(zone)
+}
+
 export function userTimeZone(session: Session = useSession()): string {
   return session.user.value?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 }

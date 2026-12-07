@@ -36,7 +36,7 @@ export interface SenderRoom extends AccessRoom {
   readonly outboxes: readonly Outbox[]
   readonly realtime: Pick<Live, 'live' | 'pushed' | 'pullHoleLater'> | null
   readonly suspect: Pick<SuspectReport, 'isJudging'>
-  readonly copier: Pick<Copier, 'committed'>
+  readonly copier: Pick<Copier, 'committed' | 'serverCopied'>
   pull(): Promise<void>
   acknowledge(box: Outbox, through: number): void
   setPaused(reason: string | null): void
@@ -427,6 +427,7 @@ export class Sender {
       committedRev = reply.rev
     }
 
+    room.copier.serverCopied(reply.copied)
     room.copier.committed(committedRev, reply.copy)
     const rowsAhead = head > room.appliedThrough
     if (rowsAhead && room.realtime?.live) {

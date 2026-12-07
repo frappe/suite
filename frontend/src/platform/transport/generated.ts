@@ -4,7 +4,7 @@ import type { MutationRef, PageRef, QueryRef } from '@/platform/transport'
 export type AdminHealthGetInput = Record<string, never>
 
 export type AdminHealthGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
   suspended: boolean
   stale: boolean
   fetched_at: string | null
@@ -30,6 +30,27 @@ const operationAdminHealthGet: QueryRef<
   entity: null,
   errors: ['PermissionError'],
   loadValidators: async () => (await import('./validators')).operationAdminHealthGet,
+}
+
+export type UsersPostInput = { email: string; first_name: string; last_name?: string }
+
+export type UsersPostOutput = { user: string; temporary_password: string; expires_at: string }
+
+export type UsersPostError = 'BadRequest' | 'PermissionError'
+
+const operationUsersPost: MutationRef<UsersPostInput, UsersPostOutput, UsersPostError> = {
+  id: 'users_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'users.create',
+  method: 'POST',
+  path: 'users',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationUsersPost,
 }
 
 export type TemporaryPasswordPostInput = { user: string }
@@ -128,7 +149,7 @@ const operationMailAccountDelete: MutationRef<
 export type OnboardingGetInput = Record<string, never>
 
 export type OnboardingGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
   domains: Array<string>
   supplied_domain: string | null
   account: string | null
@@ -348,7 +369,8 @@ export type StorageGetOutputStorageUser = {
 export type StorageGetInput = Record<string, never>
 
 export type StorageGetOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
+  has_combined_storage: boolean
   drive_bytes: number
   personal_drive_bytes: number
   shared_drive_bytes: number
@@ -444,7 +466,8 @@ export type StorageDefaultOutputStorageUser = {
 export type StorageDefaultInput = { cap_bytes: number | null }
 
 export type StorageDefaultOutput = {
-  cloud: boolean
+  has_mail_directory: boolean
+  has_combined_storage: boolean
   drive_bytes: number
   personal_drive_bytes: number
   shared_drive_bytes: number
@@ -923,6 +946,28 @@ const operationInvitationsPost: MutationRef<
   loadValidators: async () => (await import('./validators')).operationInvitationsPost,
 }
 
+export type SignupPostInput = { email: string }
+
+export type SignupPostOutput = null
+
+export type SignupPostError = 'BadRequest'
+
+const operationSignupPost: MutationRef<SignupPostInput, SignupPostOutput, SignupPostError> = {
+  id: 'signup_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'signup.request',
+  empty: true,
+  method: 'POST',
+  path: 'signup',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationSignupPost,
+}
+
 export type PeopleGetOutputPersonGroup = { kind: 'group'; name: string; member_count: number }
 
 export type PeopleGetOutputPersonUser = {
@@ -1255,6 +1300,7 @@ export const api = {
     },
   },
   users: {
+    create: operationUsersPost,
     replaceTemporaryPassword: operationTemporaryPasswordPost,
     recreateMail: operationMailAccountPost,
     deleteMail: operationMailAccountDelete,
@@ -1298,6 +1344,9 @@ export const api = {
   invitations: {
     list: operationInvitationsGet,
     create: operationInvitationsPost,
+  },
+  signup: {
+    request: operationSignupPost,
   },
   people: {
     list: operationPeopleGet,

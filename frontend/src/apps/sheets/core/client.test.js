@@ -35,15 +35,11 @@ beforeEach(() => {
 })
 
 describe('client — init and reads', () => {
-  it('initialises the worker and exposes the sheet list', async () => {
+  it('keeps the sheet list current and reports changes to it', async () => {
     const wb = await createWorkbookClient({ port })
     expect(wb.sheets).toEqual(['Sheet1'])
     expect(wb.getVersion()).toBe(0)
     expect(port.sent[0]).toMatchObject({ reqId: 1, type: 'init', payload: { snapshotBytes: null } })
-  })
-
-  it('keeps the sheet list current and reports changes to it', async () => {
-    const wb = await createWorkbookClient({ port })
     const seen = []
     wb.onSheets((s) => seen.push(s))
     wb.dispatch(cmd(CommandTypes.addSheet, { name: 'Data' }))
@@ -131,22 +127,18 @@ describe('client — dispatch', () => {
   it('notifies version listeners after apply', async () => {
     const wb = await createWorkbookClient({ port })
     const seen = []
-    wb.onVersion((v) => seen.push(v))
+    const off = wb.onVersion((v) => seen.push(v))
     wb.dispatch(setInput('Sheet1', 1, 1, '1'))
     wb.dispatch(setInput('Sheet1', 2, 1, '2'))
     await wb.idle()
     expect(seen).toEqual([2])
     expect(wb.getVersion()).toBe(2)
-  })
 
-  it('unsubscribes a version listener', async () => {
-    const wb = await createWorkbookClient({ port })
-    const seen = []
-    const off = wb.onVersion((v) => seen.push(v))
     off()
     wb.dispatch(setInput('Sheet1', 1, 1, '1'))
     await wb.idle()
-    expect(seen).toEqual([])
+    expect(wb.getVersion()).toBe(3)
+    expect(seen).toEqual([2])
   })
 })
 

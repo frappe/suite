@@ -23,6 +23,13 @@ def is_configured() -> bool:
     return is_suite_cloud_configured()
 
 
+def is_directory_configured() -> bool:
+    """Return whether this site has a mail directory, so admins manage accounts and domains here."""
+    from suite.mail import mailroom
+
+    return mailroom.is_configured()
+
+
 def is_server_configured() -> bool:
     """Return whether this site knows its mail server, so people can have Mail accounts at all."""
     from suite.mail.utils import is_jmap_server_configured
@@ -38,6 +45,20 @@ def personal_account(user: str) -> str | None:
     from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 
     return get_user_personal_jmap_account(user)
+
+
+def account_owner(account: str) -> str | None:
+    """The enabled user who owns a personal mail account, or None when there is none to act as.
+
+    A team account has no owner, and someone the account is only shared with is not it.
+    """
+    import frappe
+
+    from suite.mail.doctype.user_account.user_account import get_enabled_account_user
+
+    if not frappe.db.get_value("JMAP Account", account, "is_personal"):
+        return None
+    return get_enabled_account_user(account)
 
 
 def send_email(email_type: str, recipient: str, params: Mapping[str, Any], request_key: str) -> None:
@@ -85,14 +106,21 @@ def require_account_ready(user: str, *, onboarding: bool = False) -> None:
     from suite.mail.directory import get_account_email
     from suite.mail.mailroom import get_client
     from suite.mail.utils.user import is_jmap_configured
+    from suite.suite_core.account_state import read
 
     email = get_account_email(user)
     if not email or not is_jmap_configured(user):
         frappe.throw(_("Set up this user's Mail account before reactivation"))
+    if onboarding:
+        lifecycle = read(user, for_update=True)
+        if lifecycle and (lifecycle.get("status") != "Active" or lifecycle.get("must_change_password")):
+            frappe.throw(_("Finish setting up your business Mail account before completing onboarding"))
     account = get_client().call("mail.accounts.get_account", email=email)
     if account.get("email") != email:
         frappe.throw(_("The provider has not confirmed this user's Mail account"))
     if onboarding:
+        if not account.get("enabled"):
+            frappe.throw(_("An enabled business Mail account is required to complete onboarding"))
         domain = get_client().call("mail.domains.get_domain", domain=email.rsplit("@", 1)[1])
         if not domain.get("enabled") or not domain.get("is_verified"):
             frappe.throw(_("A ready, verified business Mail domain is required to complete onboarding"))
@@ -163,8 +191,46 @@ def resolve_business_user(address: str) -> str | None:
     """Resolve an authenticated transport's submitted business address to its current holder."""
     import frappe
 
-    from suite.suite_core.utils import is_suite_cloud_configured
-
-    if not is_suite_cloud_configured():
+    if not is_directory_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")
+
+
+def account_client(account: str):
+    """A JMAP client for the session user's view of `account`."""
+    from suite.mail.jmap import get_account_client
+
+    return get_account_client(account)
+
+
+def default_identity(account: str) -> str | None:
+    """The address the session user sends from in `account`, or None without one."""
+    from suite.mail.jmap import get_default_participant_identity
+
+    return get_default_participant_identity(account)
+
+
+def set_error_message(error) -> str:
+    """A readable reason for a JMAP set error."""
+    from suite.mail.jmap import format_set_error
+
+    return format_set_error(error)
+
+
+def queue_raw_message(
+    *, user: str, account: str, from_name: str | None, from_email: str, to: str, raw_message: str
+) -> None:
+    """Queue a ready-made RFC 5322 message from `account` to one address, sent in the background."""
+    from suite.mail.doctype.mail_queue.mail_queue import MailQueue
+
+    MailQueue._create(
+        user=user,
+        account=account,
+        from_name=from_name,
+        from_email=from_email,
+        recipients=[{"display_name": None, "email": to, "type": "To"}],
+        raw_message=raw_message,
+        via_api=True,
+        delivery_mode="Enqueue",
+        destroy_after_submit=True,
+    )

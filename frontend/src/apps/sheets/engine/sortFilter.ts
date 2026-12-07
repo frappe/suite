@@ -1,9 +1,11 @@
+import { swapDayMonth } from '../core/date-order.js'
 import { cellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { dateSerialFromShown, displayNumber } from '../utils/format-number.js'
 import { adjustFormula } from './formula-adjust.js'
 import { remapIndexKeys, remapRect } from './ref-remap.js'
-import type { CellPort, IndexMap, Rect } from './types.js'
+import { withTypedFormat } from './typed-formats.js'
+import type { CellPort, IndexMap, Rect, SortRequest } from './types.js'
 
 export type FilterOperator = 'contains' | 'equals' | 'gt' | 'lt' | 'empty' | 'notempty' | 'inSet'
 
@@ -25,7 +27,11 @@ export type SortFilter = ReturnType<typeof createSortFilter>
 const TOTALS_FORMULA =
   /^=\s*(?:SUM|SUBTOTAL|AVERAGE|COUNT|COUNTA|MIN|MAX|PRODUCT)\(\s*(?:\d+\s*,\s*)?\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*\)\s*$/i
 
-export function createSortFilter(cells: CellPort) {
+interface SortPort extends CellPort {
+  sort?(request: SortRequest): boolean
+}
+
+export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
   const _byShet: SortFilterSnapshot = {}
   const _shown: Record<string, { rect: Rect; rows: string[][]; codes?: string[][] | undefined }> =
     {}
@@ -72,7 +78,12 @@ export function createSortFilter(cells: CellPort) {
   function _asNumber(v: string, code: string) {
     const n = displayNumber(v)
     if (!isNaN(n)) return n
-    return dateSerialFromShown(v, /^\d{4}[-/.]/.test(v.trim()) ? 'yyyy-mm-dd' : code || 'm/d/yyyy')
+    return dateSerialFromShown(
+      v,
+      /^\d{4}[-/.]/.test(v.trim())
+        ? 'yyyy-mm-dd'
+        : code || (isDayFirst() ? 'd/m/yyyy' : 'm/d/yyyy'),
+    )
   }
   function _compare(sheetName: string, r: number, c: number, spec: string) {
     const shown = _shownAt(sheetName, r, c)
@@ -109,11 +120,15 @@ export function createSortFilter(cells: CellPort) {
     const read = await cells.read(sheetName, rect, { numFmts: true })
     const skip = header ? 1 : 0
     const end = read.inputs.length - (totals ? 1 : 0)
-    const inputs = read.inputs.slice(skip, end)
     const displays = read.displays.slice(skip, end)
+    const inputs = read.inputs
+      .slice(skip, end)
+      .map((row, i) => row.map((input, c) => withTypedFormat(input, displays[i]?.[c] ?? '')))
     const numFmts = read.numFmts?.slice(skip, end)
     const r0 = rect.r0 + skip
     if (inputs.length < 2) return null
+    const sorted = { ...rect, r0, r1: r0 + inputs.length - 1 }
+    if (cells.sort?.({ sheet: sheetName, rect: sorted, col: colIndex, dir })) return null
     const key = colIndex - rect.c0
     const shown = (i: number) => {
       const s = displays[i]?.[key] ?? ''
@@ -134,7 +149,7 @@ export function createSortFilter(cells: CellPort) {
       }
     })
     cells.write(sheetName, after)
-    return { before, after, order, rect: { ...rect, r0, r1: r0 + inputs.length - 1 } }
+    return { before, after, order, rect: sorted }
   }
 
   function _looksLikeHeader(first: string[] | undefined, below: string[][]) {
@@ -203,7 +218,15 @@ export function createSortFilter(cells: CellPort) {
   function setFilter(colId: number, spec: FilterSpec, sheetName: string) {
     const e = _entry(sheetName)
     if (!e.range || !_inCols(colId, e.range)) return
-    e.byCol[colId] = spec
+    e.byCol[colId] = _inDateOrder(spec)
+  }
+
+  function _inDateOrder(spec: FilterSpec): FilterSpec {
+    if (!isDayFirst()) return spec
+    const out = { ...spec }
+    if (typeof spec.value === 'string') out.value = swapDayMonth(spec.value)
+    if (spec.values) out.values = spec.values.map(swapDayMonth)
+    return out
   }
 
   function clearFilter(colId: number, sheetName: string) {
@@ -214,8 +237,9 @@ export function createSortFilter(cells: CellPort) {
     if (_byShet[sheetName]) _byShet[sheetName].byCol = {}
   }
 
-  function getFilterConfig(sheetName: string) {
-    return _byShet[sheetName]?.byCol || {}
+  function getFilterConfig(sheetName: string): Record<string, FilterSpec> {
+    const byCol = Object.entries(_byShet[sheetName]?.byCol ?? {})
+    return Object.fromEntries(byCol.map(([col, spec]) => [col, _inDateOrder(spec)]))
   }
 
   function _rowFails(sheetName: string, r: number, entries: [string, FilterSpec][]) {
@@ -258,7 +282,7 @@ export function createSortFilter(cells: CellPort) {
     const hidden = new Set<number>()
     const e = _byShet[sheetName]
     if (!e?.range) return hidden
-    const entries = Object.entries(e.byCol)
+    const entries = Object.entries(getFilterConfig(sheetName))
     if (!entries.length) return hidden
     for (let ri = e.range.r0 + 1; ri <= e.range.r1; ri++) {
       if (_rowFails(sheetName, ri, entries)) hidden.add(ri)

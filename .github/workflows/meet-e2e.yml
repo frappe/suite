@@ -117,7 +117,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -147,40 +147,83 @@ jobs:
       - name: Add to Hosts
         run: echo "127.0.0.1 meet.test" | sudo tee -a /etc/hosts
 
-      - name: Set up Pilot
-        run: bash .github/scripts/setup-pilot-e2e.sh
+      - name: Set up Pilot, SFU, and E2E dependencies
+        run: |
+          (
+            cd "$GITHUB_WORKSPACE/suite/meet/sfu-server"
+            yarn install --frozen-lockfile
+            yarn build
+          ) > "$RUNNER_TEMP/sfu-build.log" 2>&1 &
+          sfu_pid=$!
+          (
+            cd "$GITHUB_WORKSPACE/e2e"
+            yarn install --frozen-lockfile --non-interactive
+            google-chrome --version
+          ) > "$RUNNER_TEMP/e2e-install.log" 2>&1 &
+          e2e_pid=$!
+
+          status=0
+          SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh || status=$?
+          wait "$sfu_pid" || status=1
+          wait "$e2e_pid" || status=1
+          cat "$RUNNER_TEMP/sfu-build.log" "$RUNNER_TEMP/e2e-install.log"
+          exit "$status"
+
+      - name: Compute E2E cache keys
+        id: e2e-cache-keys
+        run: bash .github/scripts/e2e-cache-keys.sh meet.test
+
+      - name: Restore built frontend assets cache
+        id: e2e-assets-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/frontend
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/noise-suppression
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/suite.html
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/service-worker.js
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+
+      - name: Restore E2E site snapshot cache
+        id: e2e-site-cache
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.site_key }}
+          path: /home/runner/.cache/e2e-sites/meet.test
 
       - name: Configure Site for E2E
-        working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          pilot new-site meet.test --admin-password admin --apps frappe suite --skip-assets
-          pilot frappe --site meet.test set-config sfu_secret "e2e-test-secret-key-12345"
-          pilot frappe --site meet.test set-config sfu_server_url "http://localhost"
-          pilot frappe --site meet.test set-config sfu_server_port "3000"
-          pilot frappe --site meet.test set-config ignore_csrf 1
-          pilot frappe --site meet.test set-config allow_tests true
-          pilot frappe --site meet.test set-config host_name "http://meet.test:8000"
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            pilot frappe set-config -g scheduler_tick_interval 5
-            pilot frappe --site meet.test enable-scheduler
-            pilot frappe --site meet.test execute suite.tests.ci_smoke.enable_scheduler_smoke_logging
-          else
-            pilot frappe --site meet.test disable-scheduler
-          fi
-          pilot frappe --site meet.test clear-cache
+        env:
+          E2E_SITE: meet.test
+          ASSETS_HIT: ${{ steps.e2e-assets-cache.outputs.cache-hit }}
+          SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
+          SITE_EXTRA_JSON: '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.test:8000"}'
+          POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
+          ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: bash .github/scripts/e2e-configure-site.sh
 
-      - name: Build SFU Server
-        working-directory: ${{ github.workspace }}/suite/meet/sfu-server
-        run: |
-          yarn install --frozen-lockfile
-          yarn build
+      - name: Save built frontend assets cache
+        if: steps.e2e-assets-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/frontend
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/public/noise-suppression
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/suite.html
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/www/service-worker.js
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
 
-      - name: Install E2E Dependencies
-        working-directory: ${{ github.workspace }}/e2e
-        timeout-minutes: 20
-        run: |
-          yarn install --frozen-lockfile --non-interactive
-          google-chrome --version
+      - name: Save E2E site snapshot cache
+        if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule'
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.e2e-cache-keys.outputs.site_key }}
+          path: /home/runner/.cache/e2e-sites/meet.test
 
       - name: Install Playwright system dependencies
         if: runner.environment == 'github-hosted'
@@ -190,7 +233,7 @@ jobs:
       - name: Wait for the test site
         id: start-frappe
         run: |
-          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
             http://meet.test:8000/api/method/ping
 
       - name: Start SFU Server
@@ -207,7 +250,7 @@ jobs:
           JWT_SECRET: e2e-test-secret-key-12345
           WEBRTC_LISTEN_IP: 0.0.0.0
           WEBRTC_ANNOUNCED_IP: ""
-          MEDIASOUP_NUM_WORKERS: 1
+          MEDIASOUP_NUM_WORKERS: 2
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
 

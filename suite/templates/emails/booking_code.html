@@ -1,0 +1,10 @@
+{% extends "templates/emails/_event_base.html" %}
+{% block card %}
+{% import "templates/emails/_event_macros.html" as m with context %}
+						{{ m.eyebrow('Your code to book') }}
+						{{ m.heading(title) }}
+						{% call m.panel(margin='22px 0 0', padding='18px') %}
+							<div style="font-size: 28px; font-weight: 700; letter-spacing: 0.2em; color: #171717; text-align: center;">{{ code }}</div>
+						{% endcall %}
+						<p style="margin: 16px 0 0; font-size: 14px; line-height: 1.5; color: #7c7c7c;">It works for 10 minutes. If you did not ask for it, you can ignore this email.</p>
+{% endblock %}

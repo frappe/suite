@@ -50,7 +50,7 @@ from suite.mail.doctype.mail_message.mail_message import (
     read_reactions,
 )
 from suite.mail.doctype.mail_reminder.mail_reminder import reminder_name
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_enabled_account_user, get_user_for_jmap_account
 from suite.mail.filing import Filed, account_roles, file_messages
 from suite.mail.jmap import chunked_get, get_account_client, get_cached_mailboxes
 from suite.mail.pins import NO_REPLY_KEYWORD, RETURNED_KEYWORD
@@ -87,9 +87,10 @@ class Unsnoozed(Filed):
     waited: list[Waited]
 
 
-def snooze(account: str, ids: list[str], until: str) -> Filed:
+def snooze(account: str, ids: list[str], until: str, part: bool = False) -> Filed:
     """Hides the conversations these messages are until `until`, a UTC `...Z` time. Snoozing what is
-    already snoozed changes when it comes back."""
+    already snoozed changes when it comes back. A `part` of a conversation's messages may hold none
+    that can be snoozed: they are its Sent mail, say."""
 
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     due_at = from_utc_z(until)
@@ -102,7 +103,11 @@ def snooze(account: str, ids: list[str], until: str) -> Filed:
 
     filed = file_messages(account, ids, "snooze")
     snoozed = account_roles(account).get("snoozed")
-    if not filed["updated"] and not any(snoozed in email.get("mailboxIds", {}) for email in emails):
+    if (
+        not part
+        and not filed["updated"]
+        and not any(snoozed in email.get("mailboxIds", {}) for email in emails)
+    ):
         frappe.throw(_("Only mail in the Inbox or Archive can be snoozed."))
     return filed
 
@@ -335,12 +340,15 @@ def _due_rows(failed: set[str]) -> list[str]:
 
 
 def return_unheld() -> None:
-    """Returns what is in Snoozed with no row saying when, from a lost write or another mail client."""
+    """Returns what is in Snoozed with no row saying when, from a lost write or another mail client.
+
+    An account none of whose users can sign in is left for a later run: the mail server lets nobody
+    in as a disabled user."""
 
     _forget_old_returned()
     frappe.db.commit()
     for account in frappe.db.get_all("User Account", pluck="account", distinct=True):
-        user = get_user_for_jmap_account(account, ignore_permissions=True)
+        user = get_enabled_account_user(account)
         if not user:
             continue
         try:

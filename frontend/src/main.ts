@@ -18,7 +18,7 @@ import { useSession } from '@/platform/session'
 import { initializeTheme } from '@/platform/theme'
 import { installUserTimeZone } from '@/platform/time-zone'
 import { translationPlugin, ready as translationsReady } from '@/platform/translation'
-import router, { preloadPage } from '@/router'
+import router, { preloadAvailableAreas, preloadPage } from '@/router'
 
 initializeCursor()
 installUserTimeZone()
@@ -53,6 +53,7 @@ Promise.all([
   installLegacySprite(app).catch((error: unknown) => console.error(error)),
 ]).then(() => {
   app.mount('#app')
+  preloadAvailableAreas()
 })
 
 async function installLegacySprite(target: VueApp) {

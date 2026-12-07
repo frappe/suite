@@ -1,6 +1,9 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 
+import { createViewModel } from '../core/view-model.js'
+import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
+import { createGeometry } from './geometry.js'
 import { createViewport, watchPixelRatio, type ViewportOptions } from './viewport.js'
 
 function setup(over: Partial<ViewportOptions> = {}) {
@@ -8,16 +11,17 @@ function setup(over: Partial<ViewportOptions> = {}) {
   const freeze = { rows: 0, cols: 0 }
   let zoom = 1
   let ratio = 1
+  const geo: ViewportOptions['geo'] = {
+    colX: (c) => 50 + c * 100 - scroll.x,
+    rowY: (r) => 24 + r * 20 - scroll.y,
+    cw: () => 100,
+    rh: () => 20,
+    frozenW: () => freeze.cols * 100,
+    frozenH: () => freeze.rows * 20,
+  }
   const vp = createViewport({
     scroll,
-    geo: {
-      colX: (c) => 50 + c * 100 - scroll.x,
-      rowY: (r) => 24 + r * 20 - scroll.y,
-      cw: () => 100,
-      rh: () => 20,
-      frozenW: () => freeze.cols * 100,
-      frozenH: () => freeze.rows * 20,
-    },
+    geo,
     totalCols: () => 100,
     totalRows: () => 1000,
     getZoom: () => zoom,
@@ -29,6 +33,7 @@ function setup(over: Partial<ViewportOptions> = {}) {
   })
   return {
     vp,
+    geo,
     scroll,
     freeze,
     setZoom: (z: number) => {
@@ -83,7 +88,7 @@ describe('viewport — scrolling', () => {
     vp.setViewportSize(800, 600)
     vp.layout()
     vp.scrollTo(-10, 1e9)
-    expect(scroll).toEqual({ x: 0, y: 20024 - 600 })
+    expect(scroll).toEqual({ x: 0, y: 20024 + 12 - 600 })
   })
 
   it('reports the scroll model the scrollbars draw from', () => {
@@ -92,8 +97,8 @@ describe('viewport — scrolling', () => {
     vp.layout()
     vp.scrollTo(100, 200)
     expect(vp.scrollModel()).toEqual({
-      x: { pos: 100, max: 10050 - 800, view: 800, content: 10050 },
-      y: { pos: 200, max: 20024 - 600, view: 600, content: 20024 },
+      x: { pos: 100, max: 10050 + 12 - 800, view: 800, content: 10050 },
+      y: { pos: 200, max: 20024 + 12 - 600, view: 600, content: 20024 },
       viewportW: 800,
       viewportH: 600,
     })
@@ -104,7 +109,7 @@ describe('viewport — scrolling', () => {
     vp.setViewportSize(800, 600)
     vp.layout()
     vp.ensureVisible(40, 0)
-    expect(scroll.y).toBe(844 - 600 + 8)
+    expect(scroll.y).toBe(844 - 600 + 12)
     expect(scroll.x).toBe(0)
   })
 
@@ -125,6 +130,73 @@ describe('viewport — scrolling', () => {
     vp.ensureVisible(40, 0)
     expect(scroll.y).toBeGreaterThan(0)
     expect(scroll.x).toBe(0)
+  })
+})
+
+describe('viewport — room for the scrollbars', () => {
+  const BAR = 12
+  const last = (n: number) => n - 1
+
+  it.each([
+    { zoom: 1, rows: 0, cols: 0 },
+    { zoom: 1.25, rows: 0, cols: 0 },
+    { zoom: 1, rows: 2, cols: 1 },
+    { zoom: 1.25, rows: 2, cols: 1 },
+  ])('scrolls the last row and column clear of the bars: %o', ({ zoom, rows, cols }) => {
+    const vm = createViewModel()
+    vm.setFreeze(rows, cols)
+    vm.setZoom(zoom)
+    const geo = createGeometry(vm)
+    const { vp } = setup({
+      scroll: vm.scroll,
+      geo,
+      totalCols: geo.totalCols,
+      totalRows: geo.totalRows,
+      getZoom: () => vm.zoom,
+      getFreeze: () => vm.freeze,
+      rowHeaderW: ROW_HEADER_W,
+      colHeaderH: COL_HEADER_H,
+    })
+    vp.setViewportSize(800, 600)
+    vp.layout()
+    vp.scrollTo(1e9, 1e9)
+    const c = last(geo.totalCols())
+    const r = last(geo.totalRows())
+    expect((geo.colX(c) + geo.cw(c)) * zoom).toBeCloseTo(800 - BAR)
+    expect((geo.rowY(r) + geo.rh(r)) * zoom).toBeCloseTo(600 - BAR)
+  })
+
+  it('moves the selection clear of the bars at every zoom', () => {
+    const { vp, geo, setZoom } = setup()
+    for (const zoom of [0.5, 1, 1.25]) {
+      setZoom(zoom)
+      vp.setViewportSize(800, 600)
+      vp.layout()
+      vp.scrollTo(0, 0)
+      vp.ensureVisible(500, 50)
+      expect((geo.colX(50) + 100) * zoom).toBeLessThanOrEqual(800 - BAR)
+      expect((geo.rowY(500) + 20) * zoom).toBeLessThanOrEqual(600 - BAR)
+      vp.ensureVisible(last(1000), last(100))
+      expect((geo.colX(last(100)) + 100) * zoom).toBeCloseTo(800 - BAR)
+      expect((geo.rowY(last(1000)) + 20) * zoom).toBeCloseTo(600 - BAR)
+    }
+  })
+
+  it('lets a column that only the vertical bar covers scroll out from under it', () => {
+    const { vp } = setup({ totalCols: () => 7 })
+    vp.setViewportSize(755, 600)
+    vp.layout()
+    const m = vp.scrollModel()
+    expect(m.x.max).toBe(750 + BAR - 755)
+    expect(m.y.max).toBe(20024 + BAR - 600)
+  })
+
+  it('adds no scrolling to a sheet that fits', () => {
+    const { vp } = setup({ totalCols: () => 7, totalRows: () => 10 })
+    vp.setViewportSize(755, 230)
+    vp.layout()
+    const m = vp.scrollModel()
+    expect([m.x.max, m.y.max]).toEqual([0, 0])
   })
 })
 

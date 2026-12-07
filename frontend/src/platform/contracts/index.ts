@@ -1,6 +1,8 @@
 import type { Component, InjectionKey } from 'vue'
 import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 
+import type { AppIconName } from '@/platform/app-icons'
+
 export type PlatformCapability = 'jmap' | 'systemManager' | 'suiteAdmin'
 
 export type ShellFrame = 'shell' | 'none'
@@ -26,6 +28,15 @@ export interface AreaBadge {
   parts?: readonly { label: string; count: number }[]
 }
 
+export type AreaPane = 'list' | 'calendar' | 'page'
+
+export interface AreaSkeleton {
+  sidebarTitle?: () => string
+  pane: AreaPane
+  phoneHeader?: boolean
+  shellPhoneChrome?: (path: string) => boolean
+}
+
 interface AreaBase {
   id: string
   label: () => string
@@ -36,6 +47,8 @@ interface AreaBase {
   badgeNoun?: () => string
   installable?: boolean
   phoneNav?: Component
+  skeleton: AreaSkeleton
+  paletteSearch?: PaletteSearchSource
 }
 
 export type AreaDefinition = AreaBase &
@@ -62,7 +75,7 @@ export interface DocumentTypeDefinition {
   key: string
   contentDoctype: string
   newLabel: () => string
-  icon: Component
+  icon: AppIconName
   hasTemplates?: boolean
   loadSurface: () => Promise<Component>
   loadOpeningEditor?: () => Promise<Component>
@@ -80,6 +93,7 @@ export const DOCUMENT_TYPES_KEY: InjectionKey<readonly DocumentTypeDefinition[]>
 
 export interface GuestFrame {
   requireSignIn(): void
+  reportUnavailableLink(): void
 }
 
 export const GUEST_FRAME_KEY: InjectionKey<GuestFrame> = Symbol('suite:guest-frame')
@@ -103,4 +117,10 @@ export interface PaletteSearchSource {
   use(term: () => string | false): PaletteSearch
 }
 
-export const PALETTE_SEARCH_KEY: InjectionKey<PaletteSearchSource> = Symbol('suite:palette-search')
+export interface RegisteredPaletteSearch {
+  area: string
+  source: PaletteSearchSource
+}
+
+export const PALETTE_SEARCH_KEY: InjectionKey<readonly RegisteredPaletteSearch[]> =
+  Symbol('suite:palette-search')

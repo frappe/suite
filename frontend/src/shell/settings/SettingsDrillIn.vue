@@ -9,9 +9,17 @@
         @focus-outside.prevent
       >
         <div :class="BAR">
-          <button type="button" :class="BACK" :aria-label="__('Close settings')" @click="back">
-            <ChevronLeft class="size-5" />
-          </button>
+          <Button
+            variant="ghost"
+            size="lg"
+            class="touch-target !rounded-full"
+            :aria-label="__('Close settings')"
+            @click="back"
+          >
+            <template #icon>
+              <ChevronLeft class="text-ink-gray-6 size-5" />
+            </template>
+          </Button>
           <DialogTitle :class="TITLE">{{ __('Settings') }}</DialogTitle>
         </div>
 
@@ -37,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import { Button } from 'frappe-ui'
 import { ChevronLeft } from 'lucide-vue-next'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
@@ -64,8 +73,6 @@ const open = defineModel<boolean>('open', { default: false })
 provide(SETTINGS_PHONE_PAGE, true)
 
 const BAR = 'flex h-14 shrink-0 items-center gap-1 px-1'
-const BACK =
-  'touch-target text-ink-gray-6 active:bg-surface-gray-2 flex size-10 shrink-0 items-center justify-center rounded-full'
 const TITLE = 'text-ink-gray-8 min-w-0 flex-1 truncate text-3xl !font-semibold tracking-[-0.01em]'
 
 type Level = 'list' | 'tab'

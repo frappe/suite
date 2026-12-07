@@ -25,11 +25,27 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 
 DEFAULT_HOURS = tuple((day, "09:00:00", "17:00:00") for day in WEEKDAYS[:5])
 
+MIN_LENGTH = 5
 MAX_LENGTH = 24 * 60
 MAX_DAYS_AHEAD = 365
 
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_SLUG = 80
+
+MAX_QUESTIONS = 10
+MAX_QUESTION = 140
+
+
+class BookingPageRefused(frappe.ValidationError):
+    http_status_code = 400
+
+
+class BookingSlugRefused(BookingPageRefused):
+    """The slug is malformed or another page is at it."""
+
+
+class BookingHoursRefused(BookingPageRefused):
+    """A range of weekly hours ends before it starts, or two ranges on one day overlap."""
 
 
 class BookingPage(Document):
@@ -43,6 +59,7 @@ class BookingPage(Document):
 
         from suite.calendar.doctype.booking_page_host.booking_page_host import BookingPageHost
         from suite.calendar.doctype.booking_page_hours.booking_page_hours import BookingPageHours
+        from suite.calendar.doctype.booking_page_question.booking_page_question import BookingPageQuestion
 
         buffer: DF.Int
         days_ahead: DF.Int
@@ -50,11 +67,15 @@ class BookingPage(Document):
         enabled: DF.Check
         hosts: DF.Table[BookingPageHost]
         length: DF.Int
+        meet: DF.Literal["New room", "One room", "No room"]
+        meet_room: DF.Link | None
         minimum_notice: DF.Int
+        questions: DF.Table[BookingPageQuestion]
         slot_interval: DF.Literal["Length", "15", "30"]
         slug: DF.Data | None
         time_zone: DF.Autocomplete | None
         title: DF.Data
+        verify_email: DF.Check
         weekly_hours: DF.Table[BookingPageHours]
     # end: auto-generated types
 
@@ -72,6 +93,8 @@ class BookingPage(Document):
         self._validate_times()
         self._validate_time_zone()
         self._validate_weekly_hours()
+        self._validate_questions()
+        self._validate_meet()
 
     def _validate_editor(self) -> None:
         """Only a page's hosts change it (§The page). On a change it is the saved page's hosts
@@ -83,6 +106,8 @@ class BookingPage(Document):
             frappe.throw(_("Only the page's hosts can change it."), frappe.PermissionError)
 
     def _validate_hosts(self) -> None:
+        before = self.get_doc_before_save()
+        saved = {host.user: host.calendar for host in before.hosts} if before else {}
         for host in self.hosts:
             account = mail.personal_account(host.user)
             if not account:
@@ -93,7 +118,12 @@ class BookingPage(Document):
                 )
             if not host.calendar:
                 host.calendar = _default_calendar(account)
-            if host.calendar.partition("|")[0] != account:
+                continue
+            if host.calendar == saved.get(host.user):
+                continue
+            if host.calendar.partition("|")[0] != account or host.calendar not in _writable_calendars(
+                account
+            ):
                 frappe.throw(
                     _("Bookings for {0} must go to one of their own calendars.").format(
                         frappe.bold(get_user_display_id(host.user))
@@ -105,13 +135,16 @@ class BookingPage(Document):
 
         self.slug = (self.slug or "").strip().lower() or slugify(self.title)
         if not SLUG.match(self.slug) or len(self.slug) > MAX_SLUG:
-            frappe.throw(_("A slug is lowercase letters and digits, with single hyphens between them."))
+            frappe.throw(
+                _("A slug is lowercase letters and digits, with single hyphens between them."),
+                BookingSlugRefused,
+            )
         if frappe.db.exists("Booking Page", {"slug": self.slug, "name": ("!=", self.name)}):
-            frappe.throw(_("Another booking page is at {0}.").format(frappe.bold(self.slug)))
+            frappe.throw(_("Another booking page is at {0}.").format(self.slug), BookingSlugRefused)
 
     def _validate_times(self) -> None:
-        if not 0 < self.length <= MAX_LENGTH:
-            frappe.throw(_("The length is between 1 minute and 24 hours."))
+        if not MIN_LENGTH <= self.length <= MAX_LENGTH:
+            frappe.throw(_("The length is between {0} minutes and 24 hours.").format(MIN_LENGTH))
         if self.buffer < 0 or self.minimum_notice < 0:
             frappe.throw(_("The buffer and the minimum notice cannot be negative."))
         if not 1 <= self.days_ahead <= MAX_DAYS_AHEAD:
@@ -131,14 +164,43 @@ class BookingPage(Document):
         for row in self.weekly_hours:
             start, end = hours_span(row)
             if end <= start:
-                frappe.throw(_("Row {0}: the hours must end after they start.").format(row.idx))
+                frappe.throw(
+                    _("The hours on {0} must end after they start.").format(_(row.weekday)),
+                    BookingHoursRefused,
+                )
             by_day.setdefault(row.weekday, []).append((start, end))
 
         for weekday, spans in by_day.items():
             spans.sort()
             for (_start, end), (next_start, _end) in pairwise(spans):
                 if next_start < end:
-                    frappe.throw(_("The hours on {0} overlap.").format(_(weekday)))
+                    frappe.throw(_("The hours on {0} overlap.").format(_(weekday)), BookingHoursRefused)
+
+    def _validate_questions(self) -> None:
+        if len(self.questions) > MAX_QUESTIONS:
+            frappe.throw(_("A booking page asks at most {0} questions of its own.").format(MAX_QUESTIONS))
+        for question in self.questions:
+            question.label = (question.label or "").strip()
+            if not question.label:
+                frappe.throw(_("Every question needs its words."))
+            if len(question.label) > MAX_QUESTION:
+                frappe.throw(_("A question is at most {0} characters.").format(MAX_QUESTION))
+
+    def _validate_meet(self) -> None:
+        """One room is a room the host runs, so they cannot hand out someone else's (§Where)."""
+
+        if self.meet != "One room":
+            self.meet_room = None
+            return
+        if not self.meet_room:
+            frappe.throw(_("Pick the meet that bookings use."))
+        room = (
+            frappe.get_doc("Meet Room", self.meet_room)
+            if frappe.db.exists("Meet Room", self.meet_room)
+            else None
+        )
+        if room is None or not any(room.is_host_or_cohost(user) for user in host_users(self)):
+            frappe.throw(_("Pick a meet you own or co-host."))
 
 
 def host_users(page: Document) -> set[str]:
@@ -163,15 +225,21 @@ def slugify(title: str) -> str:
 
 
 def _default_calendar(account: str) -> str:
-    from suite.calendar.api import MAX_CALENDARS
-    from suite.calendar.doctype.calendar.calendar import fetch_calendars
-
-    calendar = next(
-        (c["name"] for c in fetch_calendars(account, limit=MAX_CALENDARS) if c.get("default")), None
-    )
+    calendar = next((c["name"] for c in _own_calendars(account) if c.get("default")), None)
     if not calendar:
         frappe.throw(_("Pick the calendar bookings go to."))
     return calendar
+
+
+def _writable_calendars(account: str) -> set[str]:
+    return {c["name"] for c in _own_calendars(account) if c.get("may_write_all")}
+
+
+def _own_calendars(account: str) -> list[dict]:
+    from suite.calendar.api import MAX_CALENDARS
+    from suite.calendar.doctype.calendar.calendar import fetch_calendars
+
+    return fetch_calendars(account, limit=MAX_CALENDARS)
 
 
 def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:

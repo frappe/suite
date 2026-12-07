@@ -26,6 +26,8 @@ def before_install():
                 "2. Uninstall the standalone app(s) listed above. This deletes their data on the site, which is why the backup comes first.\n"
                 "3. Install Frappe Suite.\n"
                 "4. Restore the backup, then follow the post-restore steps in the migration guide.\n\n"
+                "Drive is the exception: its data is not migrated, and Drive starts empty in Frappe Suite. "
+                "Download the files you need from standalone Drive before uninstalling it.\n\n"
                 "The same steps apply to sites hosted on Frappe Cloud. See {1} for the full commands."
             ).format(
                 ", ".join(frappe.bold(app) for app in conflicting),

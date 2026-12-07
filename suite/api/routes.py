@@ -22,6 +22,7 @@ from suite.api.admin_lifecycle import (
     onboarding_get,
     onboarding_post,
     temporary_password_post,
+    users_post,
 )
 from suite.api.admin_storage import ROUTES as STORAGE_ROUTES
 from suite.api.admin_storage import (
@@ -126,6 +127,10 @@ class Invitation(TypedDict):
 
 class InviteUsers(TypedDict):
     emails: str
+
+
+class SignupRequest(TypedDict):
+    email: str
 
 
 class InvitationResult(TypedDict):
@@ -406,6 +411,17 @@ ROUTES = (
         public_name="invitations.create",
     ),
     Route(
+        "POST",
+        "signup",
+        "signup_post",
+        body=SignupRequest,
+        errors=(BadRequest,),
+        output=type(None),
+        allow_guest=True,
+        kind="mutation",
+        public_name="signup.request",
+    ),
+    Route(
         "GET",
         "people",
         "people_get",
@@ -435,11 +451,11 @@ def account_get() -> Account | None:
     if row is None:
         frappe.local.response["data"] = None
         return None
+    from suite import mail
     from suite.suite_core.account_state import read
-    from suite.suite_core.utils import is_suite_cloud_configured
 
     lifecycle = read(row["name"])
-    configured = is_suite_cloud_configured() and row["name"] != "Administrator"
+    configured = mail.is_directory_configured() and row["name"] != "Administrator"
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
@@ -489,6 +505,7 @@ def workspace_get() -> Workspace:
 
 
 @frappe.whitelist(methods=["PATCH"])
+@refusals_as_bad_request
 def site_patch(
     is_onboarded: Given = None,
     timezone: Given = None,
@@ -543,6 +560,12 @@ def invitations_get() -> list[Invitation]:
 @frappe.whitelist(methods=["POST"])
 def invitations_post(emails: Given = None) -> InvitationResult:
     return account.invite_users(_required_text(emails, "emails"))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@refusals_as_bad_request
+def signup_post(email: Given = None) -> None:
+    account.request_signup(_required_text(email, "email"))
 
 
 @frappe.whitelist(methods=["GET"])

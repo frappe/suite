@@ -10,7 +10,6 @@ from frappe.utils import cint
 class RateLimit(Document):
     def validate(self) -> None:
         self.validate_method_path()
-        self.validate_key_or_ip_based()
         self.validate_value()
         self.validate_methods()
         self.validate_allowed_and_blocked_ips()
@@ -34,12 +33,6 @@ class RateLimit(Document):
                     decorator="<code>@dynamic_rate_limit</code>", method=f"<code>{self.method_path}</code>"
                 )
             )
-
-    def validate_key_or_ip_based(self) -> None:
-        """Validate key_ or IP based"""
-
-        if not self.key_ and not self.ip_based:
-            frappe.throw(_("Either key or IP flag is required."))
 
     def validate_value(self) -> None:
         """Validate that a value-scoped limit also defines a key to read it from"""

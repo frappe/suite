@@ -12,6 +12,7 @@ export interface PrintableSheet {
   cols: number[]
   shown(id: string): string
   numbers: Set<string>
+  isDayFirst?: boolean
   format(id: string, value: string): PrintFormat
   mergeAt(id: string): { rowSpan: number; colSpan: number } | null
   isCovered(id: string): boolean
@@ -47,7 +48,9 @@ function cellHtml(sheet: PrintableSheet, r: number, c: number) {
   const shown = sheet.shown(id)
   const format = sheet.format(id, shown)
   const isNumber = sheet.numbers.has(id)
-  const text = format.numberFormat ? applyNumberFmt(shown, format.numberFormat) : shown
+  const text = format.numberFormat
+    ? applyNumberFmt(shown, format.numberFormat, sheet.isDayFirst)
+    : shown
   const merge = sheet.mergeAt(id)
   const span = merge ? ` rowspan="${merge.rowSpan}" colspan="${merge.colSpan}"` : ''
   return `<td${span} style="${escape(cellStyle(format, isNumber))}">${escape(text)}</td>`

@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { ESLint } from 'eslint'
@@ -10,7 +11,18 @@ const files = process.argv
   .filter((arg) => !arg.startsWith('--'))
   .map((arg) => relativeToApp(path.resolve(arg)))
 
-const eslint = new ESLint({ cwd: appRoot, fix })
+const useCache = !fix && files.length === 0
+const cacheLocation = path.join(appRoot, '.cache', '.eslintcache')
+if (useCache) fs.mkdirSync(path.dirname(cacheLocation), { recursive: true })
+
+const eslint = new ESLint({
+  cwd: appRoot,
+  fix,
+  concurrency: 'auto',
+  cache: useCache,
+  cacheLocation,
+  cacheStrategy: 'content',
+})
 const results = await eslint.lintFiles(
   files.length ? files : ['frontend', 'scripts', '*.js', '*.ts'],
 )

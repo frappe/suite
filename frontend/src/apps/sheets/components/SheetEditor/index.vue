@@ -100,6 +100,7 @@
         <div class="sn-main">
           <SheetToolbar
             v-model:show-sort-filter="showSortFilter"
+            v-model:border-color="borderColor"
             :read-only="readOnly"
             :active-format="activeFormat"
             :number-format-dropdown-options="numberFormatDropdownOptions"
@@ -219,7 +220,7 @@
             @mousemove="remoteCursorNames.trackPointer"
             @mouseleave="remoteCursorNames.clearPointer"
           >
-            <canvas ref="canvasRef" />
+            <canvas ref="canvasRef" @mousedown="_startPainting" />
 
             <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -373,6 +374,7 @@
             :tab-drag-name="tabDragName"
             :peers-by-sub-sheet="peersBySubSheet"
             :selection-stats="selectionStats"
+            :tab-color="tabColors.get"
             :rename-sheet="renameSheetInPlace"
             @add-sheet="addSheet"
             @drag-start="onTabDragStart"
@@ -393,9 +395,12 @@
         :menu="tabMenu"
         :locked="tabMenuSheetLocked()"
         :can-delete="sheetNames.length > 1"
+        :color="tabColors.get(tabMenu.name) ?? ''"
         @rename="startTabRename(tabMenu.name)"
         @duplicate="doDuplicateSheet(tabMenu.name)"
         @toggle-protect="toggleSheetProtection(tabMenu.name)"
+        @set-color="setTabColor(tabMenu.name, $event)"
+        @close="tabMenu.open = false"
         @delete="doDeleteSheet(tabMenu.name)"
       />
 
@@ -408,6 +413,9 @@
         :has-hidden-cols="manualHiddenCols.size > 0"
         :can-paste="clipboardHas"
         :range-protected="selectionHasProtectedRange()"
+        :can-arrange="collab.canArrange.value"
+        :row-count="_targetRows().count"
+        :col-count="_targetCols().count"
         @insert-row="doInsertRow"
         @insert-col="doInsertCol"
         @insert-many="(kind) => openInsertMany(kind, false)"
@@ -578,8 +586,6 @@
         </template>
       </Dialog>
 
-      <ShortcutsDialog v-model:open="showShortcutsHelp" />
-
       <SlicerPanel
         v-for="sl in activeSlicers"
         :key="sl.id"
@@ -722,6 +728,8 @@
         @changed="_onCfChanged"
       />
     </template>
+
+    <ShortcutsDialog v-model:open="showShortcutsHelp" />
   </div>
 </template>
 
@@ -744,12 +752,14 @@ import { createGrid } from '../../canvas/index'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
+import { isDocDayFirst } from '../../collab/schema'
+import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
 import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { fontSizeOps } from '../../engine/font-size.js'
-import { formatScope } from '../../engine/format-scope.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
 import { createMergeEngine } from '../../engine/merge.js'
@@ -757,12 +767,15 @@ import { createNamedRanges } from '../../engine/named-ranges.js'
 import { createPivotEngine } from '../../engine/pivot.js'
 import { createProtectionEngine } from '../../engine/protection.js'
 import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
+import { selectedLines } from '../../engine/selected-lines.js'
+import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats, resetFormatCommands } from '../../engine/typed-formats.js'
+import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
@@ -802,6 +815,7 @@ import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useLinkCard } from './useLinkCard.js'
+import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
 import { usePersistence } from './usePersistence.js'
 import { usePivotIntegration } from './usePivotIntegration.js'
@@ -856,6 +870,7 @@ const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
 const currentSheet = ref('Sheet1')
+const isDayFirst = ref(false)
 const {
   startEngine: _startEngine,
   stopEngine: _stopEngine,
@@ -865,13 +880,23 @@ const {
   dispatch: _dispatch,
   setRoute: _setRoute,
   writeInputs: _writeInputs,
+  typeInputs: _typeInputs,
+  overwriteInputs: _overwriteInputs,
   syncDefinedNames: _syncDefinedNames,
+  resyncDefinedNames: _resyncDefinedNames,
   inputAt: _inputAt,
   paintedInput: _paintedInput,
+  readCells: _readCells,
+  findCells: _findInputs,
+  refreshShown: _refreshShown,
   readRect: _readRect,
   readInputs: _readInputs,
+  readTyped: _readTyped,
+  readEngineFormats: _readEngineFormats,
+  readUsedFormats: _readUsedFormats,
   readIds: _readIds,
   readInput: _readInput,
+  readFormulas: _readFormulas,
   displayValue: _displayValue,
   isNumberAt: _isNumberAt,
   refreshUsedCells: _refreshUsedCells,
@@ -894,28 +919,46 @@ const {
     if (grid) _expandGridTo(max.maxCol, max.maxRow)
   },
   onCrash: (reason) => _onEngineCrash(reason),
+  numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
+  isDayFirst: () => isDayFirst.value,
 })
 const formats = createFormatsEngine()
 const merge = createMergeEngine()
-const sortFilter = createSortFilter({
-  read: (sn, rect, opts) => _readRect(sn, rect, opts),
-  write: (sn, map) => _writeInputs(sn, map),
-})
+const sortFilter = createSortFilter(
+  {
+    read: (sn, rect, opts) => _readRect(sn, rect, opts),
+    write: (sn, map) => _writeInputs(sn, map),
+    sort: (request) => collab.server()?.sort(request) ?? false,
+  },
+  () => isDayFirst.value,
+)
 const slicers = createSlicerEngine()
 const comments = createCommentsEngine()
 const validation = createValidationEngine()
 const protection = createProtectionEngine()
-const condFormat = createCondFormatEngine()
+const hiddenGridlines = createSheetValues(reactive({}))
+const tabColors = createSheetValues(reactive({}))
+const condFormat = createCondFormatEngine({
+  readStats: (sn, { r0, c0, r1, c1 }) =>
+    _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
+  onStats: () => grid?.render(),
+})
 const clipboard = createClipboard({
   cells: {
     read: (sn, rect, opts) => _readRect(sn, rect, opts),
     write: (sn, map) => _writeInputs(sn, map),
+    overwrite: (sn, map) => _overwriteInputs(sn, map),
+    formulas: () => _readFormulas(),
+    copy: (area) => collab.server()?.copy(area),
+    copied: async () => (await collab.server()?.copied()) ?? null,
+    move: (from, to) => collab.server()?.moveCells(from, to) ?? false,
   },
   getCurrentSheet: () => currentSheet.value,
   formats,
   condFormat,
   validation,
   protection,
+  isDayFirst: () => isDayFirst.value,
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
@@ -977,6 +1020,7 @@ const collab = useCollabRoom({
   },
   onRemote: (change) => _onRemoteChange(change),
   onReopen: () => emit('reopen'),
+  startEngine: _startEngineOn,
   readConversion: () =>
     client.query(
       api.sheets.documents.conversion,
@@ -984,6 +1028,10 @@ const collab = useCollabRoom({
       { context: props.requestContext },
     ),
 })
+async function _startEngineOn(port) {
+  await _startEngine(null, port)
+  return _client()
+}
 function _glueStores() {
   return {
     formats,
@@ -996,6 +1044,8 @@ function _glueStores() {
       snapshot: () => _sheetTabs.viewSnapshot(),
       restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
     },
+    hiddenGridlines,
+    tabColors,
     condFormat,
     slicers,
     charts,
@@ -1080,6 +1130,17 @@ async function _collabStep(which) {
 }
 watch([collab.canUndo, collab.canRedo], () => syncFlags())
 
+function _followDateOrder() {
+  const next = collab.isDayFirst.value
+  if (!collab.isLive.value || next === isDayFirst.value) return
+  if (grid?.isEditing?.() || _typedCell || splitText.open || filterPanel.open) return
+  clipboard.reorderDates(isDayFirst.value ? fromDayFirst : toDayFirst)
+  isDayFirst.value = next
+  _refreshShown()
+  _onEngineVersion()
+}
+watch(collab.isDayFirst, _followDateOrder)
+
 const canvasRef = ref(null)
 const gridWrapRef = ref(null)
 const formulaInputRef = ref(null)
@@ -1098,6 +1159,18 @@ const activeNumberFormat = ref('')
 const editingHomeSheet = ref(null)
 const editingHomeCell = ref(null)
 let _typedCell = null
+let _isTyping = false
+function _setTypedCell(cell) {
+  _typedCell = cell
+  const isTyping = !!cell || !!grid?.isEditing?.()
+  if (isTyping === _isTyping) return
+  _isTyping = isTyping
+  collab.server()?.startTyping(cell && _sheetCell(cell))
+}
+function _sheetCell({ sheet, cell }) {
+  const at = parseCellId(merge.resolveId(cell, sheet))
+  return at && { sheet, ...at }
+}
 const activeNumberFormatType = computed(() => parseNumberFmt(activeNumberFormat.value).type)
 const showFindReplace = ref(false)
 const findReplaceRef = ref(null)
@@ -1363,20 +1436,18 @@ function _refitRowsFor(sn, writes) {
   return grid?.refitRowsFor?.(writes) ?? null
 }
 
-async function _readEngineFormats(rect, sn) {
-  const { numFmts } = await _readRect(sn, rect, { numFmts: true })
-  const out = {}
-  numFmts.forEach((row, i) =>
-    row.forEach((fmt, j) => {
-      if (fmt && !/^general$/i.test(fmt)) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
-    }),
-  )
+async function _typedFormats(axis, line, sn) {
+  const rect =
+    axis === 'row'
+      ? { r0: line, c0: 0, r1: line, c1: Infinity }
+      : { r0: 0, c0: line, r1: Infinity, c1: line }
+  const out = new Map()
+  for (const [id, code] of Object.entries(await _readUsedFormats(rect, sn))) {
+    const numberFormat = numFmtFromEngine(code, { dates: true })
+    if (numberFormat && !formats.get(id, sn).numberFormat)
+      out.set(parseCellId(id)[axis === 'row' ? 'col' : 'row'], numberFormat)
+  }
   return out
-}
-
-function _resetEngineFormats(ids, sn) {
-  const commands = resetFormatCommands(ids, sn, _command)
-  if (commands.length) _dispatch(_command('batch', { commands }))
 }
 
 function _clearEngineFormats(ids, sn) {
@@ -1413,6 +1484,8 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getCondFormat: () => condFormat,
   getCharts: () => charts,
   getSheetStores: () => [comments, validation, protection, slicers],
+  getHiddenGridlines: () => hiddenGridlines,
+  getTabColors: () => tabColors,
   getViews: () => _sheetTabs?.viewSnapshot(),
   setViews: (views) => _sheetTabs?.viewRestore(views),
   repopulateGrid: _repopulateGrid,
@@ -1422,6 +1495,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   syncFlags,
   recordUndoStep: () => history.push(),
   isDirty,
+  isDayFirst: () => isDayFirst.value,
 })
 
 let grid = null
@@ -1516,13 +1590,17 @@ async function adjustDecimals(delta) {
 }
 
 const {
+  formatOp,
   activeFormat,
   refreshActiveFormat,
   toggleFmt,
   setAlign,
   setValign,
   setColor,
+  setFontFamily: setFontStack,
   clearFormatting,
+  setNumberFormat,
+  paintFormat,
   getLastAction,
   recordAction,
 } = useToolbar({
@@ -1536,7 +1614,7 @@ const {
   markDirty: () => {
     isDirty.value = true
   },
-  readEngineFormats: _readEngineFormats,
+  readEngineFormats: _readUsedFormats,
   clearEngineFormats: _clearEngineFormats,
 })
 
@@ -1556,9 +1634,13 @@ const alignDropdownOptions = buildAlignOptions({
   setAlign,
   setValign,
 })
-const borderDropdownOptions = buildBorderOptions({
-  applyBorder,
-})
+const borderDropdownOptions = computed(() =>
+  buildBorderOptions({
+    applyBorder,
+    borderStyle: borderStyle.value,
+    setBorderStyle: (style) => (borderStyle.value = style),
+  }),
+)
 
 const activeFontFamilyKey = computed(() => {
   const f = activeFormat.value?.fontFamily
@@ -1665,6 +1747,8 @@ function repeatLast() {
     adjustFontSize,
     setFontSize,
     setFontFamily,
+    setNumberFormat: onNumberFormatChange,
+    paintFormat,
     toggleWrap,
   }
   handlers[last.kind]?.(...last.args)
@@ -1719,9 +1803,10 @@ const textWrapDropdownOptions = computed(() => [
 
 const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
 
-function _atActiveCell(action) {
+function _atActiveCell(action, skipMode = null) {
   return () => {
-    const p = parseCellId(activeCell.value)
+    if (skipMode && grid?.getSelection()?.mode === skipMode) return
+    const p = parseCellId(grid?.getActiveCell() ?? '')
     if (!p) return
     contextMenu.targetRow = p.row
     contextMenu.targetCol = p.col
@@ -1738,12 +1823,15 @@ const menuBar = computed(() =>
   buildMenuBar({
     mayEdit: props.writable,
     readOnly: readOnly.value,
+    canArrange: collab.canArrange.value,
     file: props.fileActions,
     importCSV: () => csvInputRef.value?.click(),
     importXLSX: () => xlsxInputRef.value?.click(),
     downloadCSV: () => exportCSV(),
     downloadXLSX: () => exportXLSX(),
     print: (kind) => print(kind),
+    isDayFirst: collab.isDayFirst.value,
+    setDayFirst: collab.isLive.value ? collab.setDayFirst : null,
     openAiSettings: window.frappe?.boot?.ai_assist_can_configure
       ? () => {
           aiSettingsOpen.value = true
@@ -1757,10 +1845,10 @@ const menuBar = computed(() =>
     pasteSpecial: doPasteSpecial,
     canPaste: clipboardHas.value,
     clearContents: _clearContents,
-    deleteRows: _atActiveCell(doDeleteRow),
-    deleteCols: _atActiveCell(doDeleteCol),
-    moveColLeft: _atActiveCell(doMoveColLeft),
-    moveColRight: _atActiveCell(doMoveColRight),
+    deleteRows: _atActiveCell(doDeleteRow, 'col'),
+    deleteCols: _atActiveCell(doDeleteCol, 'row'),
+    moveColLeft: _atActiveCell(doMoveColLeft, 'row'),
+    moveColRight: _atActiveCell(doMoveColRight, 'row'),
     zoomIn: () => zoomBy(+0.1),
     zoomOut: () => zoomBy(-0.1),
     resetZoom,
@@ -1771,13 +1859,15 @@ const menuBar = computed(() =>
     frozenRows: freezeRows.value,
     frozenCols: freezeCols.value,
     hideRows: doHideRows,
-    hideCols: doHideCols,
+    hideCols: _atActiveCell(doHideCols),
     hasHiddenRows: manualHiddenRows.size > 0,
     hasHiddenCols: manualHiddenCols.size > 0,
     unhideAllRows: doUnhideAllRows,
     unhideAllCols: doUnhideAllCols,
     showFormulas: showFormulas.value,
     toggleShowFormulas,
+    gridlinesHidden: !!hiddenGridlines.get(currentSheet.value),
+    toggleGridlines,
     notesCount: allNotes.value.length,
     toggleNotes: toggleNotesPanel,
     openShortcuts: () => {
@@ -1805,7 +1895,7 @@ const menuBar = computed(() =>
     alignOptions: alignDropdownOptions,
     wrapOptions: textWrapDropdownOptions.value,
     toggleMerge,
-    borderOptions: borderDropdownOptions,
+    borderOptions: borderDropdownOptions.value,
     autoFitRows: _atActiveCell(doAutoFitRow),
     autoFitCols: _atActiveCell(doAutoFitCol),
     openConditionalFormat: () => openCfDialog(null),
@@ -1855,6 +1945,7 @@ const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersi
   },
   currentTitle,
   requestContext: props.requestContext,
+  isDayFirst: () => isDayFirst.value,
 })
 
 const readOnly = computed(
@@ -1875,7 +1966,19 @@ _sheetTabs = useSheetTabs({
   run: (type, payload) => _dispatch(_command(type, payload)),
   currentSheet,
   formats,
-  extras: [merge, comments, validation, protection, condFormat, sortFilter, slicers, charts, pivot],
+  extras: [
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    slicers,
+    charts,
+    pivot,
+    hiddenGridlines,
+    tabColors,
+  ],
   getGrid: () => grid,
   activeCell,
   showInput: (id) => _showInputInFormulaBar(id),
@@ -1946,7 +2049,7 @@ const {
   createPastedPivot,
 } = usePivotIntegration({
   pivot,
-  localOnly: (fn) => collab.localOnly(fn),
+  showPivot: collab.showPivot,
   cells: {
     readRange: _readSourceRange,
     readSheet: _readWholeSheet,
@@ -2023,7 +2126,7 @@ const {
   revertSplitPreview: _revertSplitPreview,
   closeSplit: _closeSplit,
 } = useSplitText({
-  readInputs: (rect, sn) => _readInputs(rect, sn),
+  readTyped: _readTyped,
   writeInputs: (sn, map) => _writeInputs(sn, map),
   getGrid: () => grid,
   getGridWrap: () => gridWrapRef.value,
@@ -2165,8 +2268,6 @@ const {
   },
   formats,
   captureFormatsRange: _captureFormatsRange,
-  readEngineFormats: _readEngineFormats,
-  resetEngineFormats: _resetEngineFormats,
 })
 
 const peersBySubSheet = computed(() => {
@@ -2233,6 +2334,7 @@ function _setupGridInstance() {
       getDisplay: _cellDisplay,
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
       getCellIds: () => _usedCellIds(),
+      readDisplays: _readDisplays,
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       getMergeInfo: (id) => merge.getMasterInfo(id, currentSheet.value),
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
@@ -2250,18 +2352,19 @@ function _setupGridInstance() {
         return p.row === range.r0 && p.col >= range.c0 && p.col <= range.c1 ? 19 : 0
       },
       isCellEditable: (r, c) => !protection.isProtected(r, c, currentSheet.value),
+      hidesGridlines: () => !!hiddenGridlines.get(currentSheet.value),
     },
     host: {
       onSelect(id) {
         activeCell.value = id
         const range = grid?.getSelection?.()
         nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
-        _typedCell = null
+        _setTypedCell(null)
         _showInputInFormulaBar(id)
         refreshActiveFormat()
         _syncNumberFormat(id)
         computeSelectionStats()
-        if (isPaintingFormat.value) _applyPaintedFormat()
+        _paintTargetPicked = true
         const p = parseCellId(id)
         if (p) {
           const sel = grid?.getSelection?.()
@@ -2276,7 +2379,7 @@ function _setupGridInstance() {
           broadcastCursor(p.row, p.col, currentSheet.value, range)
         }
       },
-      onCommit(id, value) {
+      onCommit(id, value, isTypedOver) {
         const homeSheet = editingHomeSheet.value
         const writeSheet =
           homeSheet && homeSheet !== currentSheet.value ? homeSheet : currentSheet.value
@@ -2285,7 +2388,7 @@ function _setupGridInstance() {
           grid?.render?.()
           editingHomeSheet.value = null
           editingHomeCell.value = null
-          _typedCell = null
+          _setTypedCell(null)
           syncFlags()
           return
         }
@@ -2302,7 +2405,7 @@ function _setupGridInstance() {
             grid?.render?.()
             editingHomeSheet.value = null
             editingHomeCell.value = null
-            _typedCell = null
+            _setTypedCell(null)
             syncFlags()
             return
           }
@@ -2315,14 +2418,14 @@ function _setupGridInstance() {
           }
         }
         const before = _inputAt(id, writeSheet) ?? ''
-        _writeInputs(writeSheet, { [id]: value })
+        _typeInputs(writeSheet, { [id]: value }, isTypedOver)
         if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
         if (writeSheet !== currentSheet.value) {
           switchSheet(writeSheet, {
             preserveEdit: true,
           })
         }
-        if (before !== value) {
+        if (before !== value || isTypedOver) {
           const op = {
             opType: 'edit',
             subSheet: writeSheet,
@@ -2353,17 +2456,17 @@ function _setupGridInstance() {
         )
         editingHomeSheet.value = null
         editingHomeCell.value = null
-        _typedCell = null
+        _setTypedCell(null)
         syncFlags()
         isDirty.value = true
         recomputePivotsForSheet(writeSheet)
       },
       onInput(id, value) {
         formulaValue.value = value
-        _typedCell = {
+        _setTypedCell({
           sheet: currentSheet.value,
           cell: id,
-        }
+        })
       },
       onCancel(id) {
         const homeSheet = editingHomeSheet.value
@@ -2372,7 +2475,7 @@ function _setupGridInstance() {
         }
         editingHomeSheet.value = null
         editingHomeCell.value = null
-        _typedCell = null
+        _setTypedCell(null)
         _showInputInFormulaBar(id)
       },
       onHyperlinkClick(url) {
@@ -2454,6 +2557,7 @@ function _setupGridInstance() {
     lazyValues: true,
   })
   grid.onRender(() => {
+    _followDateOrder()
     renderVersion.value++
   })
 }
@@ -2514,9 +2618,18 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
+  if (state === 'failed') {
+    loadError.value = {
+      kind: 'collab',
+      message: __('Something went wrong while getting it ready. Reload to try again.'),
+    }
+    return true
+  }
   if (state !== 'live') return false
-  _syncDefinedNames()
-  _setRoute((cmd) => collab.dispatch(cmd))
+  isDayFirst.value = collab.isDayFirst.value
+  _refreshShown()
+  _resyncDefinedNames()
+  _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
   void _recomputeAllPivots()
@@ -2548,6 +2661,13 @@ function _afterWorkbookLoaded() {
 
 async function _openVersion() {
   try {
+    if (isOnNewSync(props.version)) {
+      const { showVersion } = await import('../../sync/editor/versions')
+      const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
+      isDayFirst.value = shown.isDayFirst
+      _afterWorkbookLoaded()
+      return
+    }
     const stored = await readStoredVersion(props.version)
     if (!stored) throw new Error('unreadable version')
     if ('body' in stored) await loadBody(stored.body, { inDrive: true })
@@ -2565,6 +2685,7 @@ async function _buildFromState(state) {
   const doc = new Y.Doc()
   try {
     Y.applyUpdate(doc, state)
+    isDayFirst.value = isDocDayFirst(doc)
     await buildWorkbookFromDoc(doc, _client(), _glueStores())
   } finally {
     doc.destroy()
@@ -2677,42 +2798,6 @@ function _recordFormatOp(ids, sn, mutate) {
   })
 }
 
-function _recordScopedFormatOp(ops) {
-  const sn = currentSheet.value
-  const info = _selectionScope()
-  const scope = info
-    ? formatScope(info.rect, info.totalRows, info.totalCols)
-    : {
-        kind: 'cells',
-      }
-  const op = {
-    opType: 'format',
-    subSheet: sn,
-  }
-  if (scope.kind === 'cols') {
-    op.beforeCols = _captureAxis('col', scope.cols, sn)
-    ops.cols(scope.cols, sn)
-    op.afterCols = _captureAxis('col', scope.cols, sn)
-  } else if (scope.kind === 'rows') {
-    op.beforeRows = _captureAxis('row', scope.rows, sn)
-    ops.rows(scope.rows, sn)
-    op.afterRows = _captureAxis('row', scope.rows, sn)
-  } else {
-    const ids = selectionIds()
-    op.beforeFormats = {}
-    for (const id of ids) op.beforeFormats[id] = formats.getCellFormat(id, sn) || null
-    ops.cells(ids, sn)
-    op.afterFormats = {}
-    for (const id of ids) op.afterFormats[id] = formats.getCellFormat(id, sn) || null
-  }
-  history.pushOp(op)
-}
-function _captureAxis(axis, keys, sn) {
-  const get = axis === 'col' ? formats.getCol : formats.getRow
-  const out = {}
-  for (const k of keys) out[k] = get(k, sn) || null
-  return out
-}
 function _captureValidationRange(rect, sheetName) {
   const out = {}
   if (!rect) return out
@@ -2786,10 +2871,10 @@ function onSave() {
 
 function onFormulaInput(e) {
   formulaValue.value = e.target.value
-  _typedCell = {
+  _setTypedCell({
     sheet: currentSheet.value,
     cell: activeCell.value,
-  }
+  })
   updateAc(e.target.value, e.target.selectionStart)
 }
 function onFormulaKey(e) {
@@ -2838,11 +2923,12 @@ function _commitFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
   const targetSheet = homeSheet || currentSheet.value
-  const targetId = homeCell || activeCell.value
+  const typedId = homeCell || activeCell.value
+  const targetId = _typedCell ? merge.resolveId(typedId, targetSheet) : typedId
   if (_cellBlocked(targetId, targetSheet)) {
     editingHomeSheet.value = null
     editingHomeCell.value = null
-    _typedCell = null
+    _setTypedCell(null)
     _showInputInFormulaBar(targetId, targetSheet)
     return
   }
@@ -2853,10 +2939,10 @@ function _commitFormulaBar() {
       preserveEdit: true,
     })
   }
-  _writeInputs(targetSheet, { [targetId]: value })
+  _typeInputs(targetSheet, { [targetId]: value })
   editingHomeSheet.value = null
   editingHomeCell.value = null
-  _typedCell = null
+  _setTypedCell(null)
   if (before !== value) {
     const op = {
       opType: 'edit',
@@ -2898,7 +2984,7 @@ function _cancelFormulaBar() {
   }
   editingHomeSheet.value = null
   editingHomeCell.value = null
-  _typedCell = null
+  _setTypedCell(null)
 }
 
 const {
@@ -2982,6 +3068,11 @@ const { onGlobalKey } = useShortcuts({
   deleteRowsCols: _deleteRowsColsFromSelection,
   applyNumberFormat: onNumberFormatChange,
   pasteValues: () => doPasteSpecial('values'),
+  clearFormatting,
+  hideRows: doHideRows,
+  hideCols: _atActiveCell(doHideCols),
+  enterText: (text) => grid?.enterText(text),
+  shortcutsOpen: showShortcutsHelp,
   readOnly: () => readOnly.value,
 })
 
@@ -3064,56 +3155,38 @@ function toggleNumberFmt(type) {
 }
 
 let _copiedFormat = null
+let _paintTargetPicked = false
 function toggleFormatPainter() {
   if (isPaintingFormat.value) {
     isPaintingFormat.value = false
     _copiedFormat = null
     return
   }
-  const srcId = activeCell.value
-  _copiedFormat = {
-    ...formats.get(srcId, currentSheet.value),
-  }
+  _copiedFormat = { ...formats.get(grid?.getActiveCell() ?? 'A1', currentSheet.value) }
+  if (activeNumberFormat.value) _copiedFormat.numberFormat = activeNumberFormat.value
   isPaintingFormat.value = true
 }
-function _applyPaintedFormat() {
-  if (!isPaintingFormat.value || !_copiedFormat) return
-  _recordScopedFormatOp(_patchFmtOps(_copiedFormat))
-  syncFlags()
-  isDirty.value = true
+function _startPainting(e) {
+  if (!isPaintingFormat.value || e.button !== 0) return
+  _paintTargetPicked = false
+  window.addEventListener('mouseup', () => _paintTargetPicked && _applyPaintedFormat(), {
+    once: true,
+  })
+}
+async function _applyPaintedFormat() {
+  const source = _copiedFormat
+  if (!isPaintingFormat.value || !source) return
   isPaintingFormat.value = false
   _copiedFormat = null
-  refreshActiveFormat()
+  const { r0, r1 } = grid.getSelection()
+  await paintFormat(source)
+  if (source.textWrap) grid.refitRows(r0, r1)
+  grid.render()
+  _syncNumberFormat(grid.getActiveCell())
 }
 async function onNumberFormatChange(value) {
-  const sn = currentSheet.value
-  const ids = selectionIds()
-  let engineIds = []
-  if (!value) {
-    const sel = grid?.getSelection()
-    const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
-    const engineFmts = small ? await _readEngineFormats(sel, sn) : {}
-    engineIds = Object.keys(engineFmts)
-    for (const id of engineIds) {
-      const ours = numFmtFromEngine(engineFmts[id], { dates: true })
-      if (ours && !formats.get(id, sn).numberFormat)
-        formats.applyToRange([id], { numberFormat: ours }, sn)
-    }
-  }
-  _recordFormatOp(ids, sn, () =>
-    formats.applyToRange(
-      ids,
-      {
-        numberFormat: value,
-      },
-      sn,
-    ),
-  )
-  if (engineIds.length) _resetEngineFormats(engineIds, sn)
-  grid?.render?.()
+  await setNumberFormat(value)
   _syncNumberFormat(activeCell.value)
-  syncFlags()
-  isDirty.value = true
 }
 
 function openCommentPanel() {
@@ -3223,10 +3296,7 @@ function goToCell(sheetName, id) {
   const p = parseCellId(id)
   if (!p) return false
   if (sheetName !== currentSheet.value) switchSheet(sheetName)
-  nextTick(() => {
-    grid.moveTo(p.row, p.col)
-    activeCell.value = id
-  })
+  nextTick(() => grid.moveTo(p.row, p.col))
   return true
 }
 
@@ -3357,7 +3427,7 @@ async function pickDropdownOption(opt) {
   if (_cellBlocked(id, sn)) return
   const before = { [id]: await _readInput(id, sn) }
   const after = { [id]: String(opt) }
-  _writeInputs(sn, after)
+  _typeInputs(sn, after)
   _pushEditOp(sn, before, after, 'Edit cell')
   recomputePivotsForSheet(sn)
 }
@@ -3383,13 +3453,12 @@ function _onCfChanged() {
 }
 
 async function _findCells(query, sheet) {
-  if (!_client()) return []
-  const { cells } = await _client().findCells({ sheet, query })
+  const cells = await _findInputs(sheet, query)
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
-function _replaceCells(before, after, sn) {
+async function _replaceCells(before, after, sn) {
   if (sn !== currentSheet.value) return
-  _writeInputs(sn, after)
+  await _overwriteInputs(sn, after)
   _pushEditOp(sn, before, after, 'Replace')
 }
 function closeFindReplace() {
@@ -3468,6 +3537,10 @@ function doDuplicateSheet(name) {
   history.push()
   isDirty.value = true
 }
+function setTabColor(name, color) {
+  tabColors.set(name, color || null)
+  markEdited()
+}
 function doDeleteSheet(name) {
   tabMenu.open = false
   if (_deleteSheet(name)) {
@@ -3479,7 +3552,7 @@ function doDeleteSheet(name) {
 }
 function _onDocMouseDown(e) {
   const menus = document.querySelectorAll(
-    '.sn-ctx-menu, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
+    '.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
   )
   let inside = false
   for (const el of menus)
@@ -3498,8 +3571,15 @@ function _onDocMouseDown(e) {
   }
 }
 
-function _structural(axis, map, forward) {
+async function _structural(axis, map, forward, { copyFormats, ...change } = {}) {
   const sn = currentSheet.value
+  const server = collab.server()
+  if (server) {
+    const { type, payload } = forward
+    const at = (axis === 'row' ? payload.row : payload.col) - 1
+    const { count, delta } = payload
+    return server.arrange({ type, sheet: sn, at, count, delta, ...change })
+  }
   _dispatch(_command(forward.type, { sheet: sn, ...forward.payload }))
   const engines = [
     formats,
@@ -3520,10 +3600,12 @@ function _structural(axis, map, forward) {
     for (const e of [...engines, slicers]) e.remapCols(map, sn)
     grid.remapColsMeta(map)
   }
+  copyFormats?.(sn)
   _syncDefinedNames()
   history.push()
   syncFlags()
   _afterStructural(sn)
+  return true
 }
 
 function _afterStructural(sn) {
@@ -3533,13 +3615,34 @@ function _afterStructural(sn) {
   recomputePivotsForSheet(sn)
 }
 
-function doInsertRow(below = false, count = 1) {
+function _targetRows() {
+  return selectedLines('row', grid?.getSelection(), contextMenu.targetRow)
+}
+function _targetCols() {
+  return selectedLines('col', grid?.getSelection(), contextMenu.targetCol)
+}
+
+async function _insertLines(axis, at, source, count) {
+  const sheet = currentSheet.value
+  const typed = await _typedFormats(axis, source, sheet)
+  if (sheet !== currentSheet.value) return
+  const from = source < at ? source : source + count
+  const payload = axis === 'row' ? { row: at + 1, count } : { col: at + 1, count }
+  const type = axis === 'row' ? 'insertRows' : 'insertColumns'
+  const copyFormats = (sn) => {
+    if (axis === 'row') formats.copyRow(from, at, count, sn)
+    else formats.copyCol(from, at, count, sn)
+    formats.setNumberFormats(axis, at, count, typed, sn)
+  }
+  const change = { copyFormats, like: source, numberFormats: typed }
+  _structural(axis, insertMap(at, count), { type, payload }, change)
+}
+
+function doInsertRow(below = false, count = _targetRows().count) {
   contextMenu.open = false
-  const atRow = contextMenu.targetRow + (below ? 1 : 0)
-  _structural('row', insertMap(atRow, count), {
-    type: 'insertRows',
-    payload: { row: atRow + 1, count },
-  })
+  const rows = _targetRows()
+  const at = below ? rows.start + rows.count : rows.start
+  return _insertLines('row', at, below ? at - 1 : at, count)
 }
 
 const zoomLevel = ref(1)
@@ -3554,44 +3657,21 @@ function resetZoom() {
 }
 
 function setFontFamily(keyOrStack) {
-  const stack = FONT_FAMILY_STACK[keyOrStack] || keyOrStack
-  _recordScopedFormatOp(
-    _patchFmtOps({
-      fontFamily: stack,
-    }),
-  )
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('setFontFamily', [stack])
-  isDirty.value = true
-}
-
-function _patchFmtOps(patch) {
-  return {
-    cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),
-    rows: (rows, sn) => formats.applyToRows(rows, patch, sn),
-    cells: (ids, sn) => formats.applyToRange(ids, patch, sn),
-  }
+  setFontStack(FONT_FAMILY_STACK[keyOrStack] || keyOrStack)
 }
 const _clampFont = (v) => Math.max(8, Math.min(72, v))
 function adjustFontSize(delta) {
-  _recordScopedFormatOp(fontSizeOps(formats, (size) => _clampFont(size + delta)))
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('adjustFontSize', [delta])
-  isDirty.value = true
+  const next = (size) => _clampFont(size + delta)
+  formatOp('adjustFontSize', [delta], fontSizeOps(formats, next))
 }
 
 function setFontSize(px) {
   const n = _clampFont(parseInt(px, 10) || 13)
-  _recordScopedFormatOp(fontSizeOps(formats, () => n))
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('setFontSize', [n])
-  isDirty.value = true
+  formatOp(
+    'setFontSize',
+    [n],
+    fontSizeOps(formats, () => n),
+  )
 }
 
 function _autoLinkChange(id, value, before, sn) {
@@ -3729,7 +3809,8 @@ function openInsertMany(kind, below = false) {
   contextMenu.open = false
   insertMany.kind = kind
   insertMany.below = below
-  insertMany.count = 5
+  const selected = (kind === 'row' ? _targetRows() : _targetCols()).count
+  insertMany.count = selected > 1 ? selected : 5
   showInsertManyDialog.value = true
 }
 function confirmInsertMany() {
@@ -3740,47 +3821,35 @@ function confirmInsertMany() {
 }
 function doDeleteRow() {
   contextMenu.open = false
-  const sel = grid.getSelection()
-  const rowSpan = sel && (sel.mode === 'row' || sel.mode === 'cell')
-  const within = rowSpan && contextMenu.targetRow >= sel.r0 && contextMenu.targetRow <= sel.r1
-  const start = within ? sel.r0 : contextMenu.targetRow
-  const count = within ? sel.r1 - sel.r0 + 1 : 1
+  const { start, count } = _targetRows()
   _structural('row', deleteMap(start, count), {
     type: 'deleteRows',
     payload: { row: start + 1, count },
   })
 }
 
-function doInsertCol(right = false, count = 1) {
+function doInsertCol(right = false, count = _targetCols().count) {
   contextMenu.open = false
-  const atCol = contextMenu.targetCol + (right ? 1 : 0)
-  _structural('col', insertMap(atCol, count), {
-    type: 'insertColumns',
-    payload: { col: atCol + 1, count },
-  })
+  const cols = _targetCols()
+  const at = right ? cols.start + cols.count : cols.start
+  return _insertLines('col', at, right ? at - 1 : at, count)
 }
 function doDeleteCol() {
   contextMenu.open = false
-  const sel = grid.getSelection()
-  const colSpan = sel && (sel.mode === 'col' || sel.mode === 'cell')
-  const within = colSpan && contextMenu.targetCol >= sel.c0 && contextMenu.targetCol <= sel.c1
-  const start = within ? sel.c0 : contextMenu.targetCol
-  const count = within ? sel.c1 - sel.c0 + 1 : 1
+  const { start, count } = _targetCols()
   _structural('col', deleteMap(start, count), {
     type: 'deleteColumns',
     payload: { col: start + 1, count },
   })
 }
 
-function doMoveCol(fromCol, toCol, count = 1) {
+async function doMoveCol(fromCol, toCol, count = 1) {
   contextMenu.open = false
   if (toCol >= fromCol && toCol <= fromCol + count) return
   const dest = toCol <= fromCol ? toCol : toCol - count
   const delta = dest - fromCol
-  _structural('col', moveMap(fromCol, toCol, count), {
-    type: 'moveColumns',
-    payload: { col: fromCol + 1, count, delta },
-  })
+  const forward = { type: 'moveColumns', payload: { col: fromCol + 1, count, delta } }
+  if (!(await _structural('col', moveMap(fromCol, toCol, count), forward))) return
   grid.setSelection({
     r0: 0,
     c0: dest,
@@ -3798,110 +3867,38 @@ function doMoveColRight() {
   const c = contextMenu.targetCol
   doMoveCol(c, c + 2, 1)
 }
-function doAutoFitCol() {
+async function doAutoFitCol() {
   contextMenu.open = false
-  grid?.autoFitCol(contextMenu.targetCol)
+  const { start, count } = _targetCols()
+  await grid?.autoFitCol(start, start + count - 1)
   history.push()
   isDirty.value = true
 }
-function doAutoFitRow() {
+async function doAutoFitRow() {
   contextMenu.open = false
-  grid?.autoFitRow(contextMenu.targetRow)
+  const { start, count } = _targetRows()
+  await grid?.autoFitRow(start, start + count - 1)
   history.push()
   isDirty.value = true
 }
 
 function applyBorder(preset) {
   if (!grid) return
-  const { r0, c0, r1, c1 } = grid.getSelection()
-  const sheetName = currentSheet.value
-  const b = {
-    style: borderStyle.value,
-    color: borderColor.value,
-  }
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      const id = colLabel(c) + (r + 1)
-      const isTop = r === r0,
-        isBottom = r === r1
-      const isLeft = c === c0,
-        isRight = c === c1
-      let upd = {}
-      if (preset === 'none') {
-        upd = {
-          borderTop: null,
-          borderBottom: null,
-          borderLeft: null,
-          borderRight: null,
-        }
-      } else if (preset === 'all') {
-        upd = {
-          borderTop: b,
-          borderBottom: b,
-          borderLeft: b,
-          borderRight: b,
-        }
-      } else if (preset === 'outside') {
-        if (isTop) upd.borderTop = b
-        if (isBottom) upd.borderBottom = b
-        if (isLeft) upd.borderLeft = b
-        if (isRight) upd.borderRight = b
-      } else if (preset === 'inner') {
-        if (!isTop) upd.borderTop = b
-        if (!isBottom) upd.borderBottom = b
-        if (!isLeft) upd.borderLeft = b
-        if (!isRight) upd.borderRight = b
-      } else if (preset === 'top') {
-        upd.borderTop = b
-      } else if (preset === 'bottom') {
-        upd.borderBottom = b
-      } else if (preset === 'left') {
-        upd.borderLeft = b
-      } else if (preset === 'right') {
-        upd.borderRight = b
-      }
-      if (Object.keys(upd).length) formats.applyToRange([id], upd, sheetName)
-    }
-  }
+  const border = { style: borderStyle.value, color: borderColor.value }
+  drawBorders(formats, merge, currentSheet.value, grid.getSelection(), preset, border)
   markEdited()
   grid.render()
 }
-
-function toggleMerge() {
-  if (!grid) return
-  const sn = currentSheet.value
-  const { r0, c0, r1, c1 } = grid.getSelection()
-  const anchor = colLabel(c0) + (r0 + 1)
-  const masterId = merge.resolveId(anchor, sn)
-  const wasMaster = merge.isMaster(masterId, sn)
-  const beforeMerge = merge.snapshot()
-  if (wasMaster) {
-    const info = merge.getMasterInfo(masterId, sn)
-    merge.unmerge(info.r, info.c, info.r + info.rowSpan - 1, info.c + info.colSpan - 1, sn)
-  } else {
-    if (r0 === r1 && c0 === c1) return
-    merge.merge(r0, c0, r1, c1, sn)
-  }
-  const afterMerge = merge.snapshot()
-  if (JSON.stringify(beforeMerge) === JSON.stringify(afterMerge)) {
-    grid.render()
-    return
-  }
-  const op = {
-    opType: wasMaster ? 'unmerge' : 'merge',
-    subSheet: sn,
-    cellRefs: [],
-    before: {},
-    after: {},
-    beforeMerge,
-    afterMerge,
-    summary: wasMaster ? 'Unmerged cells' : 'Merged cells',
-  }
-  history.pushOp(op)
-  syncFlags()
-  isDirty.value = true
-  grid.render()
-}
+const { toggleMerge } = useMerge({
+  getGrid: () => grid,
+  currentSheet,
+  merge,
+  history,
+  syncFlags,
+  markDirty: () => {
+    isDirty.value = true
+  },
+})
 
 function doFreezeRow() {
   contextMenu.open = false
@@ -3916,6 +3913,12 @@ function doFreezeCol() {
   grid?.setFreeze(freezeRows.value, freezeCols.value)
   history.push()
   isDirty.value = true
+}
+function toggleGridlines() {
+  const sheet = currentSheet.value
+  hiddenGridlines.set(sheet, hiddenGridlines.get(sheet) ? null : true)
+  markEdited()
+  grid?.render()
 }
 function doUnfreezeRows() {
   contextMenu.open = false
@@ -3965,8 +3968,8 @@ function doHideRows() {
 function doHideCols() {
   contextMenu.open = false
   if (!grid) return
-  const { c0, c1 } = grid.getSelection()
-  for (let c = c0; c <= c1; c++) manualHiddenCols.add(c)
+  const { start, count } = _targetCols()
+  for (let c = start; c < start + count; c++) manualHiddenCols.add(c)
   _applyHiddenCols()
   history.push()
   isDirty.value = true
@@ -4020,10 +4023,26 @@ const { pushEditOp: _pushEditOp } = useEditOps({
 function _cellDisplay(id) {
   if (showFormulas.value) return _inputAt(id) ?? _paintedInput(id) ?? ''
   if (parseSparkline(_paintedInput(id))) return ''
-  const sn = currentSheet.value
-  const fmt = formats.get(id, sn)
-  const dv = _displayValue(id, sn)
-  return fmt.numberFormat ? applyNumberFmt(dv, fmt.numberFormat) : dv
+  return _withNumberFormat(id, _displayValue(id, currentSheet.value))
+}
+
+function _withNumberFormat(id, text) {
+  const { numberFormat } = formats.get(id, currentSheet.value)
+  return numberFormat ? applyNumberFmt(text, numberFormat, isDayFirst.value) : text
+}
+
+async function _readDisplays(ids) {
+  const sheet = currentSheet.value
+  const cells = ids.map(parseCellId).map(({ row, col }) => ({ row: row + 1, col: col + 1 }))
+  const read = await _readCells({ sheet, cells, what: ['display', 'input'] })
+  if (currentSheet.value !== sheet) return null
+  return new Map(
+    read.cells.map(({ row, col, display, input }) => {
+      const id = cellId(row - 1, col - 1)
+      if (showFormulas.value) return [id, input]
+      return [id, parseSparkline(input) ? '' : _withNumberFormat(id, display)]
+    }),
+  )
 }
 
 function _onEngineVersion() {
@@ -4049,8 +4068,7 @@ function _showInputInFormulaBar(id, sn = currentSheet.value) {
   formulaValue.value = ''
   const p = parseCellId(id)
   if (!p || !_client()) return
-  _client()
-    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+  _readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
     .then(({ cells }) => {
       if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
         formulaValue.value = cells[0]?.input ?? ''
@@ -4066,8 +4084,7 @@ function _refreshFormulaBar() {
   const sn = currentSheet.value
   const p = parseCellId(id)
   if (!p || !_client() || _typedCell) return
-  _client()
-    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+  _readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
     .then(({ cells }) => {
       if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
         formulaValue.value = cells[0]?.input ?? ''

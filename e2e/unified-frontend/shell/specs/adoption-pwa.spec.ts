@@ -81,13 +81,14 @@ test.describe("one Suite PWA", () => {
 	});
 });
 
-test("a signed-out visitor registers no push worker", async ({ browser, baseURL }) => {
+test("Mail sign-in stays outside the shell and registers no push worker", async ({ browser, baseURL }) => {
 	const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
 	try {
 		const page = await context.newPage();
 		await recordWorkerRegistrations(page);
 		await page.goto("/mail/login");
 		await expect(page.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+		await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
 		await expect(manifestLinks(page)).toHaveCount(1);
 		expect(await workerRegistrations(page)).toEqual([]);
 	} finally {
@@ -111,9 +112,13 @@ test.describe("phone bottom nav in the shell", () => {
 		await expect(bottomNavItems(page)).toHaveCount(0);
 
 		await page.goto("/calendar");
-		await expect(page).toHaveURL(/\/calendar\/account\//);
+		await expect(page).toHaveURL(/\/calendar\/account\/[^/]+\//);
 		await expect(tabBar(page)).toBeVisible();
 		await expect(bottomNavItems(page)).toHaveCount(0);
+		await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
+		await expect(page.locator("[data-slot='sidebar-header'] button", { hasText: "Calendar" })).toHaveCount(0);
+		await tabBar(page).getByRole("button", { name: "Profile" }).click();
+		await expect(page).toHaveURL(/\/calendar\/account\/[^/]+\/profile$/);
 
 		await page.goto("/meet");
 		await expect(bottomNavItems(page).filter({ hasText: "Meet" })).toBeVisible();
@@ -169,11 +174,9 @@ test.describe("phone bottom nav in the shell", () => {
 
 		await page.goto("/calendar");
 		await expect(tabBar(page)).toBeVisible();
-		const calendarRoot = await tabBar(page).evaluate((bar) => {
+		await tabBar(page).evaluate((bar) => {
 			bar.parentElement!.dataset.probe = "calendar-root";
-			return true;
 		});
-		expect(calendarRoot).toBe(true);
 		expect(await contentTop(page, "[data-probe='calendar-root']")).toEqual({ shellInset: 0, pageInset: INSET });
 	});
 

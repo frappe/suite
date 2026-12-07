@@ -2,13 +2,16 @@ import { translate as __ } from '@/platform/translation'
 
 const item = (label, icon, onClick, extra = {}) => ({ label, icon, onClick, ...extra })
 
-function forAccess(groups, { mayEdit, readOnly }) {
+function forAccess(groups, { mayEdit, readOnly, canArrange }) {
   return groups
     .map((g) => ({
       ...g,
       options: g.options
         .filter((o) => mayEdit || !o.write)
-        .map((o) => (o.write && readOnly ? { ...o, disabled: true } : o)),
+        .map((o) => {
+          const isBlocked = (o.write && readOnly) || (o.arranges && canArrange === false)
+          return isBlocked ? { ...o, disabled: true } : o
+        }),
     }))
     .filter((g) => g.options.length > 0)
 }
@@ -29,7 +32,7 @@ export function buildMenuBar(a) {
             item(__('CSV'), 'lucide-upload', a.importCSV),
             item(__('XLSX'), 'lucide-upload', a.importXLSX),
           ],
-          { write: true },
+          { write: true, arranges: true },
         ),
         submenu(__('Download'), 'lucide-download', [
           item(__('CSV'), 'lucide-download', a.downloadCSV),
@@ -45,7 +48,26 @@ export function buildMenuBar(a) {
     {
       group: 'Settings',
       hideLabel: true,
-      options: a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : [],
+      options: [
+        ...(a.setDayFirst
+          ? [
+              submenu(
+                __('Date order'),
+                'lucide-calendar',
+                [
+                  item(__('Day first (31/12/2026)'), undefined, () => a.setDayFirst(true), {
+                    selected: a.isDayFirst,
+                  }),
+                  item(__('Month first (12/31/2026)'), undefined, () => a.setDayFirst(false), {
+                    selected: !a.isDayFirst,
+                  }),
+                ],
+                { write: true },
+              ),
+            ]
+          : []),
+        ...(a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : []),
+      ],
     },
     { group: 'Remove', hideLabel: true, options: a.file.remove },
   ]
@@ -81,10 +103,16 @@ export function buildMenuBar(a) {
       group: 'Rows and columns',
       hideLabel: true,
       options: [
-        item(__('Delete rows'), 'lucide-trash-2', a.deleteRows, { write: true }),
-        item(__('Delete columns'), 'lucide-trash-2', a.deleteCols, { write: true }),
-        item(__('Move column left'), 'lucide-chevron-left', a.moveColLeft, { write: true }),
-        item(__('Move column right'), 'lucide-chevron-right', a.moveColRight, { write: true }),
+        item(__('Delete rows'), 'lucide-trash-2', a.deleteRows, { write: true, arranges: true }),
+        item(__('Delete columns'), 'lucide-trash-2', a.deleteCols, { write: true, arranges: true }),
+        item(__('Move column left'), 'lucide-chevron-left', a.moveColLeft, {
+          write: true,
+          arranges: true,
+        }),
+        item(__('Move column right'), 'lucide-chevron-right', a.moveColRight, {
+          write: true,
+          arranges: true,
+        }),
       ],
     },
   ]
@@ -134,6 +162,12 @@ export function buildMenuBar(a) {
           a.toggleShowFormulas,
         ),
         item(
+          a.gridlinesHidden ? __('Show gridlines') : __('Hide gridlines'),
+          'lucide-grid-3x3',
+          a.toggleGridlines,
+          { write: true },
+        ),
+        item(
           a.notesCount ? __('Notes ({0})', [a.notesCount]) : __('Notes'),
           'lucide-sticky-note',
           a.toggleNotes,
@@ -154,7 +188,7 @@ export function buildMenuBar(a) {
         item(__('Column left'), 'lucide-arrow-left', a.insertColLeft),
         item(__('Column right'), 'lucide-arrow-right', a.insertColRight),
         item(__('Columns…'), 'lucide-plus', a.insertCols),
-      ].map((o) => ({ ...o, write: true })),
+      ].map((o) => ({ ...o, write: true, arranges: true })),
     },
     {
       group: 'Objects',
@@ -232,7 +266,10 @@ export function buildMenuBar(a) {
         item(__('Sort and filter this column'), 'lucide-arrow-down-wide-narrow', a.sortColumn, {
           write: true,
         }),
-        item(__('Sort range…'), 'lucide-arrow-up-down', a.sortRange, { write: true }),
+        item(__('Sort range…'), 'lucide-arrow-up-down', a.sortRange, {
+          write: true,
+          arranges: true,
+        }),
         item(
           a.filterOn ? __('Remove filter') : __('Create a filter'),
           'lucide-funnel',

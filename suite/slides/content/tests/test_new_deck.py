@@ -33,18 +33,17 @@ def picture_of(state: bytes) -> str:
 
 
 class TestNewDeck(LoggedDeckCase):
-    def test_new_deck_opens_on_one_slide_at_the_first_rev(self):
+    def test_new_decks_open_on_distinct_slides_at_the_first_rev(self):
         node = self.new_deck()
+        other = self.new_deck()
 
         self.assertEqual(content.find(APP, node).head_rev, 1)
-        _, state = opened(node)
-        self.assertEqual(len(slide_ids(state)), 1)
-
-    def test_two_decks_get_different_slide_ids(self):
-        _, first = opened(self.new_deck())
-        _, second = opened(self.new_deck())
-
-        self.assertNotEqual(slide_ids(first), slide_ids(second))
+        self.assertEqual(content.find(APP, other).head_rev, 1)
+        _, first = opened(node)
+        _, second = opened(other)
+        [first_slide] = slide_ids(first)
+        [second_slide] = slide_ids(second)
+        self.assertNotEqual(first_slide, second_slide)
 
     def test_the_blank_passes_the_push_check(self):
         state = blank_state()
@@ -65,17 +64,7 @@ class TestNewDeck(LoggedDeckCase):
         _, state = opened(node)
         self.assertEqual(len(slide_ids(state)), 1)
 
-    def test_copy_keeps_the_source_slide_and_adds_no_blank(self):
-        source = self.new_deck()
-        _, source_state = opened(source)
-
-        copied = drive.copy(source, owner_folder(), title=f"{self._testMethodName} copy")
-        self.addCleanup(delete_log, copied)
-
-        _, copy_state = opened(copied)
-        self.assertEqual(slide_ids(copy_state), slide_ids(source_state))
-
-    def test_a_copy_names_its_own_picture_and_the_source_keeps_its_own(self):
+    def test_a_copy_keeps_the_source_slides_and_repoints_its_picture(self):
         source = self.new_deck()
         with patch.object(frappe, "enqueue"):
             picture = drive.store_file(source, "picture.png", io.BytesIO(b"picture"))
@@ -100,5 +89,6 @@ class TestNewDeck(LoggedDeckCase):
         self.assertNotEqual(copied_picture, picture)
         _, copy_state = opened(copied)
         _, source_state = opened(source)
+        self.assertEqual(slide_ids(copy_state), slide_ids(source_state))
         self.assertEqual(picture_of(copy_state), copied_picture)
         self.assertEqual(picture_of(source_state), picture)

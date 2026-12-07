@@ -12,6 +12,8 @@ from suite.writer.drive import DOCTYPE
 
 MEDIA_TYPES = ("image/", "video/")
 SCRIPTABLE_TYPES = ("image/svg+xml",)
+UPLOADS_A_MINUTE = 300
+upload_limit = rate_limit(limit=UPLOADS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 def is_media(mime: str | None) -> bool:
@@ -20,6 +22,7 @@ def is_media(mime: str | None) -> bool:
 
 
 @frappe.whitelist(methods=["POST"])
+@upload_limit
 def add(file_id: str):
     """Upload one picture or video into the document the editor has open.
 

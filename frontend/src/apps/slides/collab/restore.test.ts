@@ -46,16 +46,24 @@ function opened(state: Uint8Array) {
 }
 
 describe('restoreEdit', () => {
-  it('makes the presentation read exactly as the version', () => {
+  it('restores the version and preserves shared slide, element and text identities', () => {
     const doc = presentation()
     const version = Y.encodeStateAsUpdate(doc)
+    const title = doc.getMap('elements').get('title')
+    const titleText = elementText(doc, 'title')
+    const first = doc.getMap('slides').get('one')
     writeHTML(doc, 'title', '<p>Yearly <strong>plan</strong></p>')
+    setElement(doc, 'title', { opacity: 40 })
     setElement(doc, 'photo', { opacity: 40, frame: { ...FRAME, left: 300 } })
     deleteElement(doc, 'note')
     const added = addSlide(doc, { background: '#000000' })
     addElement(doc, added, { type: 'text', frame: FRAME })
 
     restoreEdit(doc, version)
+
+    expect(doc.getMap('elements').get('title')).toBe(title)
+    expect(elementText(doc, 'title')).toBe(titleText)
+    expect(doc.getMap('slides').get('one')).toBe(first)
 
     const restored = drawnSlides(doc)
     expect(restored).toEqual(drawnSlides(opened(version)))
@@ -64,35 +72,6 @@ describe('restoreEdit', () => {
       [drawnParagraph('Ask Amira')],
     ])
     expect(doc.getMap('elements').toJSON()).toEqual(opened(version).getMap('elements').toJSON())
-  })
-
-  it('keeps each slide, element and text both hold as the same item, so carets and selections stay on it', () => {
-    const doc = presentation()
-    const version = Y.encodeStateAsUpdate(doc)
-    const title = doc.getMap('elements').get('title')
-    const titleText = elementText(doc, 'title')
-    const first = doc.getMap('slides').get('one')
-    writeHTML(doc, 'title', '<p>Yearly plan</p>')
-    setElement(doc, 'title', { opacity: 40 })
-
-    restoreEdit(doc, version)
-
-    expect([
-      doc.getMap('elements').get('title') === title,
-      elementText(doc, 'title') === titleText,
-      doc.getMap('slides').get('one') === first,
-    ]).toEqual([true, true, true])
-  })
-
-  it('brings back a deleted element with its text', () => {
-    const doc = presentation()
-    const version = Y.encodeStateAsUpdate(doc)
-    deleteElement(doc, 'note')
-
-    restoreEdit(doc, version)
-
-    const [, second] = drawnSlides(doc)
-    expect(second.elements.map((element) => element.content)).toEqual([drawnParagraph('Ask Amira')])
   })
 
   it('changes nothing when the presentation already is the version', () => {

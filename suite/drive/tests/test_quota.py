@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from threading import Barrier
-from unittest.mock import call, patch
+from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
@@ -322,7 +322,7 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
 
         self.assertEqual(frappe.db.get_value("Drive Root", self.root, "used_bytes"), 0)
 
-    def test_storage_not_measured_yet_is_its_own_over_quota_and_an_overage_is_not(self):
+    def test_storage_measured_without_a_users_mail_is_its_own_over_quota_and_an_overage_is_not(self):
         from suite.suite_core.storage import state
 
         doc, _policy, _measurements = state()
@@ -335,7 +335,6 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
         frappe.db.set_value("Drive Root", self.root, "used_bytes", 0, update_modified=False)
         measured = {"site_mail": 10, "allowance": 0, "personal": {self.user: 10}}
         for measurements, refusal in (
-            ({}, DriveStorageUnmeasured),
             ({"site_mail": 10, "allowance": 0}, DriveStorageUnmeasured),
             (measured, DriveOverQuota),
         ):
@@ -349,6 +348,7 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
             )
             with (
                 patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=True),
+                patch("suite.suite_core.storage.measure", return_value=False),
                 self.assertRaises(DriveOverQuota) as caught,
             ):
                 admit(self.root, 1)

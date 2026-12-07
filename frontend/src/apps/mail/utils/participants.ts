@@ -1,42 +1,15 @@
-import type { Mail, Recipient, ThreadParticipant } from '@/apps/mail/types'
+import type { Recipient, Thread, ThreadParticipant } from '@/apps/mail/types'
 
 const MAX_PARTICIPANTS_SHOWN = 3
 
 export const threadParticipants = (
-  messages: Mail[] | undefined,
+  row: Pick<Thread, 'participants'>,
   ownEmails: Set<string>,
-): ThreadParticipant[] => {
-  const participants: ThreadParticipant[] = []
-  const seen = new Set<string>()
-  const addresses = new Set<string>()
-
-  for (const message of messages ?? []) {
-    const email = (message.from_email ?? '').trim()
-    if (!email) continue
-
-    const address = email.toLowerCase()
-    const name = (message.from_name ?? '').trim()
-    const key = `${address}|${name.toLowerCase()}`
-    if (seen.has(key)) continue
-
-    if (!name) {
-      if (addresses.has(address)) continue
-    } else {
-      const unnamed = participants.find((p) => !p.name && p.email.toLowerCase() === address)
-      if (unnamed) {
-        unnamed.name = name
-        seen.add(key)
-        continue
-      }
-    }
-
-    seen.add(key)
-    addresses.add(address)
-    participants.push({ name, email, is_self: ownEmails.has(address) })
-  }
-
-  return participants
-}
+): ThreadParticipant[] =>
+  row.participants.map((participant) => ({
+    ...participant,
+    is_self: ownEmails.has(participant.email.toLowerCase()),
+  }))
 
 const getFirstAlphabet = (str?: string) => str?.match(/\p{L}/u)?.[0]
 

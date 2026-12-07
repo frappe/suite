@@ -208,22 +208,12 @@
         </CommandPaletteItem>
       </CommandPaletteGroup>
 
-      <CommandPaletteGroup v-if="meetResults.length" :label="__('Meet')">
-        <CommandPaletteItem v-for="meeting in meetResults" :key="meeting.name" :value="meeting">
-          <template #prefix>
-            <span class="mr-3 flex size-4 shrink-0 items-center justify-center text-ink-gray-7">
-              <span class="lucide-video size-4" aria-hidden="true" />
-            </span>
-          </template>
-          <HighlightedText :text="meeting.title || meeting.name" :term="searchWords" />
-          <template v-if="meeting.modified" #suffix>
-            <span class="text-p-xs text-ink-gray-5">{{ formatModified(meeting.modified) }}</span>
-          </template>
-        </CommandPaletteItem>
-      </CommandPaletteGroup>
-
-      <CommandPaletteGroup v-if="contentResults.length" :label="resultsLabel(contentLabel)">
-        <CommandPaletteItem v-for="result in contentResults" :key="result.id" :value="result">
+      <CommandPaletteGroup
+        v-for="group in contentGroups"
+        :key="group.area"
+        :label="resultsLabel(group.label)"
+      >
+        <CommandPaletteItem v-for="result in group.results" :key="result.key" :value="result">
           <template #prefix>
             <span class="mr-3 size-4 shrink-0" :class="result.icon" aria-hidden="true" />
           </template>
@@ -282,8 +272,15 @@
 
     <CommandPaletteEmpty
       v-if="!showFilters && (normalizedQuery || mailAppliedFilters.length || calendarFilterAsked)"
+      :class="{ '!py-0': mailSearchSettled }"
     >
-      {{ emptyMessage }}
+      <SearchResultsState
+        v-if="mailSearchSettled"
+        v-bind="mailSearchEmpty"
+        :failed="mailSearchFailed"
+        :retry="retryMailSearch"
+      />
+      <template v-else>{{ emptyMessage }}</template>
     </CommandPaletteEmpty>
 
     <CommandPaletteFooter v-slot="{ active }" class="!justify-between !px-2.5 !text-xs">
@@ -363,13 +360,20 @@ import {
   type MailFilterOption,
 } from '@/apps/mail/composables/useMailCommandPaletteSearch'
 import { userStore } from '@/apps/mail/stores/user'
-import { hasMailSearchQuery, mailSearchRoute, useScreenSize } from '@/apps/mail/utils/composables'
+import {
+  hasMailSearchQuery,
+  mailSearchEmptyState,
+  mailSearchRoute,
+  searchedOnlyAccount,
+  useScreenSize,
+} from '@/apps/mail/utils/composables'
 import HighlightedText from '@/components/HighlightedText.vue'
 import {
   PALETTE_SEARCH_KEY,
   type AreaDefinition,
   type PaletteSearchResult,
 } from '@/platform/contracts'
+import { SearchResultsState } from '@/platform/search-results'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { cycleThemeAndAnnounce, nextThemeMode, useTheme, type ThemeMode } from '@/platform/theme'
 import { userTimeZone } from '@/platform/time-zone'
@@ -377,36 +381,15 @@ import { translate as __ } from '@/platform/translation'
 import { openSettings } from '@/shell/settings/useSettingsDialog'
 import { useRootStore, type PaletteCommand } from '@/stores/root'
 
-function formatModified(value: string | undefined): string {
-  if (!value) return ''
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(date.getTime())) return value
-  const now = new Date()
-  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000)
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000)
-  if (days === 0 && minutes >= 0) {
-    if (minutes < 1) return __('Just now')
-    if (minutes < 60) return __('{0} min ago', [minutes])
-    return __('{0} hr ago', [Math.floor(minutes / 60)])
-  }
-  if (days === 1) return __('Yesterday')
-  const sameYear = date.getFullYear() === now.getFullYear()
-  return new Intl.DateTimeFormat(
-    undefined,
-    sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'medium' },
-  ).format(date)
-}
-
-interface MeetResult {
-  resultType: 'meeting'
-  name: string
-  title?: string
-  modified?: string
-}
-
 interface ContentResult extends PaletteSearchResult {
   resultType: 'content'
+  key: string
+}
+
+interface ContentGroup {
+  area: string
+  label: string
+  results: ContentResult[]
 }
 
 interface MailSearchPageItem {
@@ -415,7 +398,6 @@ interface MailSearchPageItem {
 
 type PaletteItem =
   | MailSearchPageItem
-  | MeetResult
   | ContentResult
   | CalendarSearchResultItem
   | MailResult
@@ -474,6 +456,8 @@ const {
   filterValues: mailFilterValues,
   hasMultipleAccounts: hasMultipleMailAccounts,
   pending: mailSearchPending,
+  failed: mailSearchFailed,
+  retry: retryMailSearch,
   searchesAllAccounts: mailSearchesAllAccounts,
   operatorContext: mailOperatorContext,
   results: mailResults,
@@ -648,27 +632,23 @@ useKeyboardShortcut({
   handler: () => void cycleThemeAndAnnounce(),
 })
 
-const contentSource = inject(PALETTE_SEARCH_KEY, null)
+const availableAreas = computed(() => new Set(props.areas.map((area) => area.id)))
 const contentSearchActive = computed(
-  () =>
-    contentSource !== null &&
-    !mailSearchActive.value &&
-    !calendarSearchActive.value &&
-    activeApp.value !== 'meet',
+  () => availableAreas.value.size > 0 && !mailSearchActive.value && !calendarSearchActive.value,
 )
-const contentLabel = computed(() => contentSource?.label() ?? '')
 const contentInput = ref<string | false>(false)
 const debouncedContentInput = refDebounced(contentInput, 180)
-const contentSearch = contentSource?.use(() =>
-  contentInput.value === false ? false : debouncedContentInput.value,
-)
-const meetInput = ref<InputOf<typeof api.meet.rooms.search> | false>(false)
+const contentSearches = inject(PALETTE_SEARCH_KEY, []).map(({ area, source }) => ({
+  area,
+  source,
+  search: source.use(() =>
+    contentInput.value !== false && availableAreas.value.has(area)
+      ? debouncedContentInput.value
+      : false,
+  ),
+}))
 const calendarInput = ref<InputOf<typeof api.calendar.events.search> | false>(false)
-const debouncedMeetInput = refDebounced(meetInput, 180)
 const debouncedCalendarInput = refDebounced(calendarInput, 180)
-const meetSearch = useQuery(api.meet.rooms.search, () =>
-  meetInput.value === false ? false : debouncedMeetInput.value,
-)
 const calendarSearch = useQuery(api.calendar.events.search, () =>
   calendarInput.value === false ? false : debouncedCalendarInput.value,
 )
@@ -676,17 +656,21 @@ const normalizedQuery = computed(() => query.value.trim().toLowerCase())
 const searchWords = computed(() => query.value.trim())
 const mailSearchWords = computed(() => parseMailSearchQuery(query.value.trim()).text ?? '')
 const appQuery = computed(() => normalizedQuery.value.replace(/^>\s*/, '').trim())
-const meetResults = computed<MeetResult[]>(() => {
-  if (activeApp.value !== 'meet' || !Array.isArray(meetSearch.data)) return []
-  return meetSearch.data.slice(0, 20).map((meeting) => ({
-    ...meeting,
-    title: meeting.title || meeting.name,
-    resultType: 'meeting' as const,
-  }))
-})
-const contentResults = computed<ContentResult[]>(() => {
-  if (!contentSearchActive.value || contentInput.value === false || !contentSearch) return []
-  return contentSearch.results.map((result) => ({ ...result, resultType: 'content' as const }))
+const contentGroups = computed<ContentGroup[]>(() => {
+  if (!contentSearchActive.value || contentInput.value === false) return []
+  return contentSearches
+    .filter(({ area }) => availableAreas.value.has(area))
+    .map(({ area, source, search }) => ({
+      area,
+      label: source.label(),
+      results: search.results.map((result) => ({
+        ...result,
+        resultType: 'content' as const,
+        key: `${area}:${result.id}`,
+      })),
+    }))
+    .filter((group) => group.results.length > 0)
+    .sort((a, b) => Number(b.area === activeApp.value) - Number(a.area === activeApp.value))
 })
 const calendarResults = computed<CalendarSearchResultItem[]>(() => {
   if (activeApp.value !== 'calendar' || !Array.isArray(calendarSearch.data)) return []
@@ -700,7 +684,10 @@ const minimumQuery = computed(() =>
 )
 
 const hasOtherSections = computed(
-  () => filteredCommands.value.length > 0 || mailSuggestions.value.length > 0,
+  () =>
+    filteredCommands.value.length > 0 ||
+    mailSuggestions.value.length > 0 ||
+    contentGroups.value.length > 1,
 )
 
 const resultsLabel = (label: string) => (hasOtherSections.value ? label : undefined)
@@ -708,15 +695,15 @@ const resultsLabel = (label: string) => (hasOtherSections.value ? label : undefi
 const contextSearchLabel = computed(
   () =>
     ({
-      meet: 'Meet',
-      mail: 'Mail',
-      calendar: 'Calendar',
-    })[activeApp.value] ?? (contentSearchActive.value ? contentLabel.value : undefined),
+      mail: __('Mail'),
+      calendar: __('Calendar'),
+    })[activeApp.value] ?? (contentSearchActive.value ? __('Suite') : undefined),
 )
 const palettePlaceholder = computed(() => {
-  if (navigationMode.value) return 'Switch apps'
-  if (contextSearchLabel.value) return `Search in ${contextSearchLabel.value}`
-  return 'Type a command'
+  if (navigationMode.value) return __('Switch apps')
+  if (contentSearchActive.value) return __('Search Suite')
+  if (contextSearchLabel.value) return __('Search in {0}', [contextSearchLabel.value])
+  return __('Type a command')
 })
 const apps = computed<AreaSwitchItem[]>(() =>
   props.areas.map((area) => ({ area, label: area.label() })),
@@ -783,7 +770,6 @@ function enterHint(value: unknown) {
     if (item.resultType === 'mail-search-page') return 'to see all results'
     if (item.resultType === 'mail-contact') return 'to choose contact'
     if (item.resultType === 'mail-filter-suggestion') return 'to apply filter'
-    if (item.resultType === 'meeting') return 'to open meeting'
     if (item.resultType === 'calendar-event') return 'to view event'
   }
   if ('run' in item) {
@@ -813,7 +799,7 @@ async function applyMailQuickFilter(option: MailFilterOption) {
 }
 
 watch(
-  [meetResults, contentResults, calendarResults, mailResults, mailSuggestions],
+  [contentGroups, calendarResults, mailResults, mailSuggestions],
   async (groups) => {
     if (!root.paletteOpen || mailSearchOnly.value || !groups.some((items) => items.length)) return
     await nextTick()
@@ -852,9 +838,7 @@ watch(
       return
     }
 
-    if (activeApp.value === 'meet') {
-      meetInput.value = { q: text }
-    } else if (calendarSearchActive.value) {
+    if (calendarSearchActive.value) {
       calendarInput.value = {
         account: String(route.params.accountId || ''),
         text,
@@ -896,14 +880,34 @@ watch(
 const isSearching = computed(() => {
   if (mailSearchActive.value) return mailSearchPending.value
   return (
-    meetSearch.isFetching ||
     calendarSearch.isFetching ||
-    Boolean(contentSearch?.isFetching) ||
+    contentSearches.some(({ search }) => search.isFetching) ||
     contentInput.value !== debouncedContentInput.value ||
-    JSON.stringify(meetInput.value) !== JSON.stringify(debouncedMeetInput.value) ||
     JSON.stringify(calendarInput.value) !== JSON.stringify(debouncedCalendarInput.value)
   )
 })
+
+const mailSearchSettled = computed(
+  () =>
+    mailSearchActive.value &&
+    !navigationMode.value &&
+    !mailOperatorContext.value &&
+    !mailSearchPending.value &&
+    !!(query.value.trim() || mailAppliedFilters.value.length),
+)
+const mailSearchEmpty = computed(() =>
+  mailSearchEmptyState({
+    text: query.value.trim(),
+    filtered: !!mailAppliedFilters.value.length,
+    account: searchedOnlyAccount(mailSearchesAllAccounts.value),
+    removeFilters: () => {
+      mailAppliedFilters.value = []
+    },
+    searchAllAccounts: () => {
+      mailAllAccounts.value = true
+    },
+  }),
+)
 
 const emptyMessage = computed(() => {
   const text = query.value.trim()
@@ -915,10 +919,9 @@ const emptyMessage = computed(() => {
     text.length < minimumQuery.value &&
     contextSearchLabel.value
   )
-    return `Type more to search ${contextSearchLabel.value}`
+    return __('Type more to search {0}', [contextSearchLabel.value])
   if (!contextSearchLabel.value) return `No commands match "${text}"`
   if (isSearching.value) return 'Searching…'
-  if (mailAppliedFilters.value.length) return 'No mail matches these filters'
   if (calendarFilterAsked.value && !text) return 'No events match these filters'
   return `No results for "${text}"`
 })
@@ -929,12 +932,10 @@ function resetSearches() {
 }
 
 function cancelSearches() {
-  meetInput.value = false
   calendarInput.value = false
   contentInput.value = false
-  meetSearch.cancel()
   calendarSearch.cancel()
-  contentSearch?.cancel()
+  for (const { search } of contentSearches) search.cancel()
   cancelMailSearch()
 }
 
@@ -1071,10 +1072,8 @@ async function selectItem(value: CommandPaletteValue, event: CommandPaletteSelec
         account: item.account || undefined,
       },
     }
-  } else if (item.resultType === 'content') {
-    location = item.to
   } else {
-    location = { name: 'meet-meeting', params: { meetingId: item.name } }
+    location = item.to
   }
   const href = router.resolve(location).href
   if (openInNewTab) {

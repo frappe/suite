@@ -21,7 +21,14 @@ vi.mock('@/platform/session', () => ({
 
 const icon = defineComponent({ setup: () => () => h('span') })
 const areas: AreaDefinition[] = [
-  { id: 'home', label: () => 'Home', icon, to: '/home', loadRoutes: vi.fn() },
+  {
+    id: 'home',
+    label: () => 'Home',
+    icon,
+    to: '/home',
+    skeleton: { pane: 'page' },
+    loadRoutes: vi.fn(),
+  },
   {
     id: 'mail',
     label: () => 'Mail',
@@ -29,6 +36,7 @@ const areas: AreaDefinition[] = [
     to: '/mail',
     phonePlacement: 'account',
     menuIcon: 'lucide-mail',
+    skeleton: { pane: 'list' },
     loadRoutes: vi.fn(),
   },
   {
@@ -38,6 +46,7 @@ const areas: AreaDefinition[] = [
     to: '/people',
     placement: 'account',
     menuIcon: 'lucide-users',
+    skeleton: { pane: 'list' },
     loadRoutes: vi.fn(),
   },
   {
@@ -46,6 +55,7 @@ const areas: AreaDefinition[] = [
     icon,
     to: '/admin',
     placement: 'workspace',
+    skeleton: { pane: 'list' },
     loadRoutes: vi.fn(),
   },
 ]

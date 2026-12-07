@@ -64,7 +64,7 @@
    "label": "Server URL",
    "length": 255,
    "no_copy": 1,
-   "placeholder": "https://mail.c1.frappemail.com/",
+   "placeholder": "https://mail.bom.frappemail.com/",
    "read_only": 1
   },
   {

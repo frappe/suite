@@ -7,6 +7,7 @@ import { GUEST_FRAME_KEY } from '@/platform/contracts'
 import { installPageMeta, mentionedByState, openingTitleState } from '@/platform/page-meta'
 import { translationPlugin } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
+import GuestSurface from '@/shell/GuestSurface.vue'
 
 import DocumentHost, { selectDocumentSurface } from './DocumentHost.vue'
 
@@ -16,6 +17,7 @@ const testState = vi.hoisted(() => ({
   open: vi.fn(),
   dispose: vi.fn(),
   nodeLocked: vi.fn(),
+  holdsLink: vi.fn(() => false),
   forget: vi.fn(),
   hideRail: vi.fn(),
   surface: { name: 'WriterTestSurface', render: (): VNode | null => null },
@@ -40,6 +42,7 @@ vi.mock('@/apps/drive', async () => {
     }),
     isDriveLocked: (error: { type?: string }) => error?.type === 'DriveLocked',
     isDriveNodeLocked: testState.nodeLocked,
+    holdsDriveLink: testState.holdsLink,
     filePreviewSurface: testState.preview,
     openDocumentSession: testState.open,
     driveNodeRoute,
@@ -53,26 +56,44 @@ vi.mock('@/apps/drive', async () => {
   }
 })
 
+vi.mock('frappe-ui', async (original) => {
+  const { defineComponent: define, h: render } = await import('vue')
+  return {
+    ...(await original<typeof import('frappe-ui')>()),
+    DesktopShell: define({
+      setup:
+        (_props, { slots }) =>
+        () =>
+          render('main', slots.default?.()),
+    }),
+  }
+})
+
 vi.mock('@/platform/rail', () => ({ useHideRail: testState.hideRail }))
 const asksToHideRail = () => toValue(testState.hideRail.mock.lastCall?.[0])
 
-vi.mock('@/composition/documentRegistry', () => ({
-  documentTypes: [
+vi.mock('@/composition/documentRegistry', () => {
+  const documentTypes = [
     {
       contentDoctype: 'Writer Document',
       newLabel: () => 'New document',
-      icon: {},
+      icon: 'writer',
       loadSurface: async () => testState.surface,
     },
     {
       contentDoctype: 'Presentation',
       newLabel: () => 'New presentation',
-      icon: {},
+      icon: 'slides',
       loadSurface: async () => testState.surface,
       forgetNode: testState.forget,
     },
-  ],
-}))
+  ]
+  return {
+    documentTypes,
+    findDocumentType: (contentDoctype: string) =>
+      documentTypes.find((type) => type.contentDoctype === contentDoctype),
+  }
+})
 
 testState.surface.render = () => h('div', { 'data-surface': '' })
 testState.preview.render = function (this: { session: { title: { value: string } } }) {
@@ -82,6 +103,7 @@ testState.preview.render = function (this: { session: { title: { value: string }
 async function mountHost(
   provide?: (app: ReturnType<typeof createApp>) => void,
   state?: HistoryState,
+  { inGuestFrame = false } = {},
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -91,7 +113,12 @@ async function mountHost(
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp(defineComponent({ setup: () => () => h(DocumentHost) }))
+  const app = createApp(
+    defineComponent({
+      setup: () => () =>
+        inGuestFrame ? h(GuestSurface, null, { default: () => h(DocumentHost) }) : h(DocumentHost),
+    }),
+  )
   provide?.(app)
   app.use(router).use(translationPlugin)
   app.mount(root)
@@ -120,6 +147,8 @@ afterEach(() => {
   testState.open.mockReset()
   testState.dispose.mockReset()
   testState.nodeLocked.mockReset()
+  testState.holdsLink.mockReset()
+  testState.holdsLink.mockReturnValue(false)
   testState.forget.mockReset()
   testState.hideRail.mockReset()
   document.cookie = 'user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
@@ -132,7 +161,7 @@ describe('DocumentHost', () => {
       {
         contentDoctype: 'Writer Document',
         newLabel: () => 'New document',
-        icon: {},
+        icon: 'writer',
         loadSurface: async () => testState.surface,
       },
     ]
@@ -394,12 +423,14 @@ describe('DocumentHost', () => {
     const { root, app } = await mountHost()
     await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
 
+    expect(testState.forget).not.toHaveBeenCalled()
     open.state.value = 'Refused'
     await vi.waitFor(() =>
       expect(root.textContent).toContain('You don’t have access to this document.'),
     )
     await new Promise((resolve) => setTimeout(resolve, 20))
 
+    expect(testState.forget).toHaveBeenCalledExactlyOnceWith('node-1')
     expect(testState.nodeLocked).toHaveBeenCalledOnce()
     expect(testState.open).toHaveBeenCalledOnce()
     expect(root.querySelector('[data-unlock]')).toBeNull()
@@ -412,7 +443,7 @@ describe('DocumentHost', () => {
     testState.nodeLocked.mockResolvedValue(false)
     const requireSignIn = vi.fn()
     const { root, app } = await mountHost((host) =>
-      host.provide(GUEST_FRAME_KEY, { requireSignIn }),
+      host.provide(GUEST_FRAME_KEY, { requireSignIn, reportUnavailableLink: vi.fn() }),
     )
     await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
 
@@ -428,11 +459,40 @@ describe('DocumentHost', () => {
     testState.open.mockRejectedValue(refusal(404, 'DriveNotFound'))
     const requireSignIn = vi.fn()
     const { root, app } = await mountHost((host) =>
-      host.provide(GUEST_FRAME_KEY, { requireSignIn }),
+      host.provide(GUEST_FRAME_KEY, { requireSignIn, reportUnavailableLink: vi.fn() }),
     )
 
     await vi.waitFor(() => expect(requireSignIn).toHaveBeenCalledOnce())
     expect(root.textContent).not.toMatch(/not found|could not open/i)
+    app.unmount()
+  })
+
+  it('tells a guest who opened it through a share link that the link no longer works once it goes to Trash', async () => {
+    testState.holdsLink.mockReturnValue(true)
+    const open = session()
+    testState.open.mockResolvedValue(open)
+    testState.nodeLocked.mockResolvedValue(false)
+    const { root, app } = await mountHost(undefined, undefined, { inGuestFrame: true })
+    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
+
+    open.state.value = 'Refused'
+
+    await vi.waitFor(() => expect(root.textContent).toContain('Link unavailable'))
+    expect(root.textContent).toContain(
+      'This link no longer works. Ask the person who shared it for a new one.',
+    )
+    expect(root.textContent).not.toContain('Sign in to open this')
+    expect(root.textContent).not.toContain('Quarterly plan')
+    app.unmount()
+  })
+
+  it('tells a guest whose share link is refused on opening that the link no longer works', async () => {
+    testState.holdsLink.mockReturnValue(true)
+    testState.open.mockRejectedValue(refusal(404, 'DriveNotFound'))
+    const { root, app } = await mountHost(undefined, undefined, { inGuestFrame: true })
+
+    await vi.waitFor(() => expect(root.textContent).toContain('Link unavailable'))
+    expect(root.textContent).not.toContain('Sign in to open this')
     app.unmount()
   })
 
@@ -460,7 +520,7 @@ describe('DocumentHost', () => {
       ),
     )
     root.querySelector<HTMLButtonElement>("button[label='Try again']")!.click()
-    await vi.waitFor(() => expect(root.textContent).not.toContain('Could not open this document'))
+    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
     expect(testState.open).toHaveBeenCalledTimes(2)
     expect(root.querySelector("[aria-label='Opening document']")).toBeNull()
     app.unmount()
@@ -526,20 +586,6 @@ describe('DocumentHost', () => {
     router.back()
     await vi.waitFor(() => expect(root.textContent).not.toContain('to share it.'))
     expect(root.textContent).toContain('You don’t have access')
-    app.unmount()
-  })
-
-  it('forgets the node when an open document is refused', async () => {
-    const open = session()
-    testState.open.mockResolvedValue(open)
-    testState.nodeLocked.mockResolvedValue(false)
-    const { root, app } = await mountHost()
-    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
-    expect(testState.forget).not.toHaveBeenCalled()
-
-    open.state.value = 'Refused'
-
-    await vi.waitFor(() => expect(testState.forget).toHaveBeenCalledExactlyOnceWith('node-1'))
     app.unmount()
   })
 

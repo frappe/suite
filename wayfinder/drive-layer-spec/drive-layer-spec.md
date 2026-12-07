@@ -919,12 +919,15 @@ WHERE node IN %(chain)s
 
 Index: `grant_node_principal`. At most 42 chain ids, and the principal
 list is the caller's own principals plus `$PUBLIC` plus at most 20
-links.
+links. When the node asked for is Trashed, the links are dropped from that
+list before the query runs (§6.10), so no link row is a candidate.
 
 ```python
 def effective_role(node: dict, p: Principals) -> int:
 	if p.is_admin:
 		return MANAGE                        # resolved before grants
+	if node["state"] == "Trashed":
+		p = p.without_links()                # §6.10
 	chain = chain_ids(node)
 	depth = {node_id: i for i, node_id in enumerate(chain)}
 	rows = frappe.db.sql(POINT_SQL, {
@@ -1131,7 +1134,9 @@ state; root nodes are not surfaced by general node listings [001].
 Only the trash roots are listed. A node trashed as part of a subtree
 carries the same `trash_root` and is reached by opening it.
 
-A trashed folder opens read-only. Its children page lists the children
+A trashed folder opens read-only to a caller whose own grants reach it.
+A share link does not reach it (§6.10), and Trash lists nothing to a caller
+who holds only a link. Its children page lists the children
 that share its `state` and `trash_root`, which are the nodes trashed with
 it; child counts follow the same rule. A child trashed earlier on its own
 has its own `trash_root`, so it is listed only here, at the top of Trash,
@@ -1652,6 +1657,46 @@ WebDAV clients present user credentials and have no place for a token, so a
 DAV session's principals are the signed-in user's: email, groups, `$GENERAL`,
 `$PUBLIC`. Rejected: the link token as a Basic password, which is an anonymous
 bearer with a lockable, PUT-able endpoint [008 §9, 009 §11].
+
+### 6.10 A link stops at Trash
+
+Decided on 2026-12-06 in issue #1270. A share link never reaches a Trashed
+node. That holds whether the link sits on the node itself or on an Active
+folder above it. The rule follows the node asked for: when it is Trashed,
+every `$LINK:*` principal is dropped from the caller's principals before any
+grant is read, so neither a link's grant nor a link's deny counts there.
+Trashing stamps the whole subtree (§8.8), so a link on a trashed folder stops
+for everything below it too.
+
+- The grant rows stay. Restore flips the state back, and the same URL, the
+  same password, and every unlock ticket already issued work again at once.
+- Every check that resolves a role or explains one applies it: the point
+  check (§5.2), the folder page, the list views including Trash, the share
+  dialog's explanation, and the expired-link and locked-link probes. A link
+  holder gets `DriveNotFound`, never `DriveLocked` or `DriveLinkExpired`, so
+  nothing tells them the node exists.
+- A link with a deny on a child stays denied there. Trashing the child drops
+  the folder link's grant and the child's deny together, so trashing a node
+  can never open it to a link that could not read it before.
+- `/l/<token>` and `POST /links/unlock` treat a token whose own node is
+  Trashed as unknown and answer 404. The page shows the same dead-link
+  message as a revoked link, and the unlock never checks the password. A
+  visitor who already opened the item sees "Link unavailable" in place of it.
+- One exception: whoever trashed a node through a link may restore it with
+  that same link, which is checked as if the node were still Active. This
+  keeps a visitor's Undo working. It never lets a link read, list, download,
+  or purge a Trashed node. Anyone else restores from Trash with their own
+  grants, as owners and members always have.
+- A person's own grants, a group's, `$GENERAL`, and `$PUBLIC` are unaffected.
+  A published node in Trash stays readable at its own address until it is
+  restored or purged.
+
+Rejected: deleting link grants on trash (restore would not bring the link
+back); refusing only on `/l/<token>` (a holder who already opened the item
+keeps reading it through `X-Drive-Links`); stopping only the link that sits
+on the Trashed node (a folder link keeps reaching a child trashed on its own,
+and trashing a child would drop its link deny while the folder's link grant
+stays, which opens the child to that link).
 
 ---
 
@@ -2231,11 +2276,16 @@ link, change a password, extend the expiry, or send a share email.
 Restore rules.
 
 - EDIT restores what the actor trashed. Restoring anyone else's trashing
-  needs MANAGE [002].
+  needs MANAGE [002]. An actor who trashed through a link restores with the
+  same link, checked as if the node were Active; no other link reaches a
+  Trashed node (§6.10).
 - The restored node's title is deduplicated against Active siblings before
   the state flips [011 §8].
 - A document node opens read-only while it is Trashed. Edits and comments
   are refused [005].
+- Trash and restore leave every grant row in place. While a node is Trashed,
+  no share link reaches it, from the node or from a folder above it, and
+  restore makes the same link work again (§6.10).
 
 Accepted on 2026-09-05 in [accepted decisions](#accepted-decisions): when the
 original parent chain is not Active, the user chooses the restore destination.
@@ -2941,13 +2991,33 @@ answers one question [012 §5].
 1. Select document nodes whose `content_modified` is newer than the last
    run.
 2. For each, call `spec.used_nodes(docname)`.
-3. Trash every Active child node of that document that is absent from the
-   answer and whose `creation` is older than 7 days.
-4. Trashed, never purged. The node lands in the owner's bin and follows the
-   30-day clock. Nothing deletes a person's content without showing it to
-   them first.
+3. Keep every Active child media node that is in the answer or whose
+   `creation` is newer than 7 days.
+4. Read the bytes of every `Drive Node Version` of the document and keep
+   every remaining node whose id appears in them. Each stored format names a
+   picture by node id in plain text: the `writer-document/1` envelope in its
+   `html` mirror, legacy Writer HTML (Build rewrote its ids), the
+   `presentation/1` and `sheet/1` JSON, and the content layer's
+   `{app}-document/2` record in its `media` list. A node id is an opaque
+   hash, so a match anywhere is a reference. Restoring an old version
+   therefore never brings back a picture that is gone.
+5. Purge what is left, quietly. It does not go to the owner's Trash:
+   document media is internal to the document, its owner never put it in
+   Drive as a file, and a picture restored on its own has nowhere in the
+   body to go back to. The purge is the §8.8 cascade, so the node's
+   comments, previews, versions, grants and activity go with it and its
+   bytes are released from the root's charge.
 
-An app with no `used_nodes` is skipped, and its media is never swept.
+An app with no `used_nodes` is skipped, and its media is never swept. A
+document whose `used_nodes` raises, or one of whose versions cannot be read,
+is logged and skipped with all its media kept.
+
+Slides answers its legacy slide thumbnails as used. A deck from before Drive
+keeps `Slide.thumbnail` as an old file address (`/private/files/…` or a blob
+URL). Build left that value as it was and turned the `File` behind it into a
+media node below the deck, and the address still serves the picture. Slides
+resolves each thumbnail URL to its blob, through the `File` row or the blob
+URL itself, and reports the media node below the deck that holds that blob.
 
 ### 10.7 Worked declarations
 
@@ -4621,7 +4691,8 @@ dropped too: the first reads through `is_drive_admin`, the second through
 `$PUBLIC`. Surrounding whitespace in a stored address is stripped before
 the row is classified. Duplicate `(entity, user)` rows collapse as
 `dedupe_drive_permissions.py` does: deny wins, else the most permissive.
-Every grant gets `expires_on = NULL`. Grants on Trashed nodes are kept.
+Every grant gets `expires_on = NULL`. Grants on Trashed nodes are kept. No
+link reaches a Trashed node until it is restored (§6.10).
 
 Anchors: the owner row on `Users/<email>` becomes MANAGE for that user on
 the Personal root node; `$GENERAL` read on `Drive` becomes `$GENERAL` READ

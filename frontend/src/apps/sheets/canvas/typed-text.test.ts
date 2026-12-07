@@ -63,8 +63,22 @@ describe('text typed without a keydown', () => {
     h = mount({ onCommit })
     insertText(h.focused(), '£9.99')
     h.focused().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(onCommit).toHaveBeenCalledWith('A1', '£9.99')
+    expect(onCommit).toHaveBeenCalledWith('A1', '£9.99', true)
     expect(h.grid.getActiveCell()).toBe('A2')
+  })
+
+  it('enterText fills the active cell in one step and stays on it', () => {
+    const onCommit = vi.fn()
+    document.body.innerHTML = ''
+    h = mount({ onCommit })
+    const sink = h.focused()
+
+    h.grid.enterText('2026-01-05')
+
+    expect(onCommit.mock.calls).toEqual([['A1', '2026-01-05', true]])
+    expect(h.grid.isEditing()).toBe(false)
+    expect(h.grid.getActiveCell()).toBe('A1')
+    expect(h.focused()).toBe(sink)
   })
 
   it('does nothing for a viewer', () => {

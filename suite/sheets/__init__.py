@@ -15,11 +15,16 @@ def fill_new_sheet(node: str, rows: list[list[str | None]], number_formats: dict
     from suite.content import scheduling
     from suite.drive import DriveNotFound
     from suite.sheets.drive import docname_for_node, require_sheet, typed_workbook
+    from suite.sheets.sync import imports, systems
 
     docname = docname_for_node(node)
     if not docname:
         raise DriveNotFound(_("That sheet was not found"))
     require_sheet(docname, write=True)
+    if systems.system_of(node) == "new":
+        imports.wait(node, typed_workbook(rows, number_formats))
+        return
+
     scheduling.enqueue(
         "suite.sheets.content.conversion.seed",
         f"suite-sheets-seed-{node}",

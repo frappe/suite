@@ -18,6 +18,7 @@ from suite.writer.content.tests.support import (
     CollabCase,
     answer,
     call_route,
+    forget_request_counts,
     push_body,
     typed_updates,
 )
@@ -180,6 +181,7 @@ class TestWriterCollab(CollabCase):
                 if response.status_code == HTTPStatus.OK:
                     seq += 1
                 elif response.status_code == HTTPStatus.LOCKED:
+                    forget_request_counts()
                     time.sleep(0.005)
                 else:
                     failures.append(answer(response))

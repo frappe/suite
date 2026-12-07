@@ -7,5 +7,6 @@ export const homeArea: AreaDefinition = {
   label: () => __('Home'),
   icon: HomeIcon,
   to: '/home',
+  skeleton: { pane: 'page' },
   loadRoutes: () => import('@/composition/home/routes'),
 }

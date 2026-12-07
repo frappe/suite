@@ -7,12 +7,19 @@
   >
     <template v-if="!embedded" #actions>
       <Button
-        v-if="storage.data?.cloud"
+        v-if="storage.data?.has_mail_directory"
         variant="subtle"
         :label="__('Manage invitations')"
         route="/admin/users/invitations"
       />
-      <Button v-else variant="subtle" :label="__('Invite users')" @click="inviting = true" />
+      <template v-else>
+        <Button variant="subtle" :label="__('Invite users')" @click="inviting = true" />
+        <Button :label="__('Add user')" @click="adding = true">
+          <template #prefix>
+            <span class="lucide-user-plus size-4" aria-hidden="true" />
+          </template>
+        </Button>
+      </template>
     </template>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -82,18 +89,19 @@
     </div>
 
     <LoadFailed
-      v-if="users.status === 'error'"
+      v-if="!loading && users.status === 'error'"
       :title="__('Could not load users')"
       :retry="() => users.refetch()"
     />
 
     <List
-      v-if="users.status !== 'error'"
+      v-if="loading || users.status !== 'error'"
       v-model:selection="selectedUsers"
+      :aria-busy="loading"
       selectable
       class="-mx-3 list-row-px-3 [--_list-row-height:3.5rem] sm:[--_list-row-height:2.75rem]"
       :columns="
-        storage.data?.cloud
+        storage.data?.has_combined_storage
           ? {
               base: ['minmax(0,1fr)', '4.5rem', '2rem'],
               sm: ['minmax(0,1fr)', 'minmax(0,1.2fr)', '10rem', '10rem', '3rem'],
@@ -108,7 +116,7 @@
         <ListHeaderCell>{{ __('User') }}</ListHeaderCell>
         <ListHeaderCell class="max-sm:hidden">{{ __('Email') }}</ListHeaderCell>
         <ListHeaderCell>{{ __('Status') }}</ListHeaderCell>
-        <ListHeaderCell v-if="storage.data?.cloud" class="max-sm:hidden">{{
+        <ListHeaderCell v-if="storage.data?.has_combined_storage" class="max-sm:hidden">{{
           __('Storage')
         }}</ListHeaderCell>
         <ListHeaderCell
@@ -120,20 +128,20 @@
           <ListCell>
             <Skeleton class="size-6 shrink-0 rounded-full" />
             <div class="ml-3 min-w-0 flex-1">
-              <DashboardSkeletonText class="text-base" width="40%" />
-              <DashboardSkeletonText class="text-p-sm sm:hidden" width="55%" />
+              <DashboardSkeletonText class="text-base" :width="item.nameWidth" />
+              <DashboardSkeletonText class="text-p-sm sm:hidden" :width="item.emailWidth" />
             </div>
           </ListCell>
           <ListCell class="max-sm:hidden">
-            <DashboardSkeletonText class="flex-1 text-base" width="60%" />
+            <DashboardSkeletonText class="text-base" :width="item.emailWidth" />
           </ListCell>
-          <ListCell><Skeleton class="h-5 w-14 rounded-4" /></ListCell>
-          <ListCell v-if="storage.data?.cloud" class="max-sm:hidden">
-            <div class="flex-1">
-              <DashboardSkeletonText class="text-p-sm" width="70%" />
-            </div>
+          <ListCell><Skeleton class="h-5 w-12 rounded-full" /></ListCell>
+          <ListCell v-if="storage.data?.has_combined_storage" class="max-sm:hidden">
+            <DashboardSkeletonText class="text-p-sm" width="4rem" />
           </ListCell>
-          <ListCell />
+          <ListCell class="justify-end">
+            <Skeleton class="size-7 rounded-4" />
+          </ListCell>
         </ListRow>
       </ListRows>
       <ListRows v-else v-slot="{ item: user }" :items="filtered" row-key="name">
@@ -194,7 +202,7 @@
             </div>
           </ListCell>
           <ListCell
-            v-if="storage.data?.cloud"
+            v-if="storage.data?.has_combined_storage"
             class="max-sm:hidden"
             :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
             @click="openDetails(user, $event)"
@@ -322,6 +330,36 @@
       </template>
     </Dialog>
 
+    <Dialog v-model:open="adding" :title="__('Add user')" :dismissible="!createUser.isPending">
+      <template #default>
+        <form class="space-y-4" @submit.prevent="addUser">
+          <FormControl
+            v-model="newUser.email"
+            type="email"
+            :label="__('Email')"
+            :description="__('They sign in with this email and a temporary password.')"
+            autocomplete="off"
+          />
+          <FormControl v-model="newUser.firstName" :label="__('First name')" />
+          <FormControl v-model="newUser.lastName" :label="__('Last name (optional)')" />
+          <ErrorMessage :message="createUser.error?.message" />
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
+        </form>
+      </template>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <Button :label="__('Cancel')" :disabled="createUser.isPending" @click="adding = false" />
+          <Button
+            variant="solid"
+            :label="__('Add user')"
+            :loading="createUser.isPending"
+            :disabled="!canAddUser"
+            @click="addUser"
+          />
+        </div>
+      </template>
+    </Dialog>
+
     <Dialog
       v-model:open="profileOpen"
       :title="__('Edit user profile')"
@@ -353,9 +391,13 @@
         <div class="space-y-4">
           <p class="text-p-base text-ink-gray-7">
             {{
-              __(
-                'Share this password privately. It is shown once, expires after seven days, and cannot be used by Mail clients. The user must change it before normal access.',
-              )
+              storage.data?.has_mail_directory
+                ? __(
+                    'Share this password privately. It is shown once, expires after seven days, and cannot be used by Mail clients. The user must change it before normal access.',
+                  )
+                : __(
+                    'Share this password privately. It is shown once and expires after seven days. The user must change it before normal access.',
+                  )
             }}
           </p>
           <FormControl v-model="credential" readonly :label="__('Temporary password')" />
@@ -599,7 +641,7 @@ import {
   Tooltip,
 } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
-import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type OutputOf } from '@/api'
@@ -617,7 +659,11 @@ import StorageUsage from './StorageUsage.vue'
 type User = OutputOf<typeof api.suite.users.list>[number]
 
 const props = withDefaults(
-  defineProps<{ embedded?: boolean; status?: unknown; initialTransferUser?: string }>(),
+  defineProps<{
+    embedded?: boolean
+    status?: unknown
+    initialTransferUser?: string
+  }>(),
   {
     embedded: false,
   },
@@ -627,12 +673,16 @@ const StorageLimitDialog = defineAsyncComponent(loadStorageLimitDialog)
 const storageEditing = ref(false)
 const storageUsers = ref<string[]>([])
 const users = useQuery(api.suite.users.list)
+const storage = useQuery(api.suite.storage.get)
 const loading = computed(
   () =>
     (!users.data && users.status === 'pending') || (!storage.data && storage.status === 'pending'),
 )
-const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({ name: `skeleton-${index}` }))
-const storage = useQuery(api.suite.storage.get)
+const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({
+  name: `skeleton-${index}`,
+  nameWidth: `${32 + ((index * 13) % 24)}%`,
+  emailWidth: `${48 + ((index * 17) % 28)}%`,
+}))
 const change = useMutation(api.suite.users.update, { silent: true })
 defineSlots<{ lead?: () => unknown }>()
 const search = ref('')
@@ -715,7 +765,7 @@ watch(filtered, (users) => {
 
 const router = useRouter()
 function detailsRoute(user: User) {
-  if (!storage.data?.cloud || !user.account) return undefined
+  if (!storage.data?.has_mail_directory || !user.account) return undefined
   return { name: 'mail-account', params: { accountId: user.name } }
 }
 function openDetails(user: User, event: MouseEvent) {
@@ -739,7 +789,9 @@ function setupNoteIcon(status: string): string {
   }
 }
 function setupNote(user: User): { label: string; icon: string } | undefined {
-  if (!storage.data?.cloud || user.setup_status === 'Active') return undefined
+  const owed = user.setup_status === 'Password change required'
+  if (user.setup_status === 'Active' || !(storage.data?.has_mail_directory || owed))
+    return undefined
   return {
     label: user.setup_status,
     icon: setupNoteIcon(user.setup_status),
@@ -747,6 +799,8 @@ function setupNote(user: User): { label: string; icon: string } | undefined {
 }
 
 const inviting = ref(false)
+const adding = ref(false)
+defineExpose({ invite: () => (inviting.value = true), add: () => (adding.value = true) })
 const inviteStep = useTemplateRef<InstanceType<typeof InviteStep>>('inviteStep')
 function onInvitesSent(summary: string) {
   inviting.value = false
@@ -780,6 +834,25 @@ const credentialOpen = computed({
 })
 async function replaceCredential(user: string) {
   const result = await replacePassword.run({ user })
+  credential.value = result.temporary_password
+}
+
+const newUser = reactive({ email: '', firstName: '', lastName: '' })
+const createUser = useMutation(api.suite.users.create, { silent: true })
+const canAddUser = computed(() => !!newUser.email.trim() && !!newUser.firstName.trim())
+watch(adding, (open) => {
+  if (open) return
+  Object.assign(newUser, { email: '', firstName: '', lastName: '' })
+  createUser.reset()
+})
+async function addUser() {
+  if (!canAddUser.value || createUser.isPending) return
+  const result = await createUser.run({
+    email: newUser.email.trim(),
+    first_name: newUser.firstName.trim(),
+    last_name: newUser.lastName.trim(),
+  })
+  adding.value = false
   credential.value = result.temporary_password
 }
 
@@ -1008,7 +1081,7 @@ function userActions(user: User) {
     {
       label: __('Edit storage limit'),
       icon: 'lucide-hard-drive',
-      condition: () => !!storage.data?.cloud,
+      condition: () => !!storage.data?.has_combined_storage,
       onClick: () => {
         storageUsers.value = [user.name]
         storageEditing.value = true
@@ -1037,15 +1110,19 @@ function userActions(user: User) {
       label: __('Replace temporary password'),
       icon: 'lucide-key-round',
       condition: () =>
-        !!storage.data?.cloud &&
-        !!user.account &&
-        !['Setup failed', 'Deletion failed'].includes(user.setup_status),
+        storage.data?.has_mail_directory
+          ? !!user.account && !['Setup failed', 'Deletion failed'].includes(user.setup_status)
+          : !!storage.data && user.name !== me.value,
       onClick: () =>
         dialog.confirm({
           title: __('Replace temporary password?'),
-          message: __(
-            'Existing credentials will be revoked. Mail stays locked until the user changes the new password.',
-          ),
+          message: storage.data?.has_mail_directory
+            ? __(
+                'Existing credentials will be revoked. Mail stays locked until the user changes the new password.',
+              )
+            : __(
+                'Existing credentials will be revoked. The user must change the new password before normal access.',
+              ),
           confirmLabel: __('Replace password'),
           onConfirm: () => replaceCredential(user.name),
         }),
@@ -1055,7 +1132,7 @@ function userActions(user: User) {
         user.setup_status === 'Setup failed' ? __('Retry Mail setup') : __('Recreate Mail account'),
       icon: 'lucide-refresh-cw',
       condition: () =>
-        !!storage.data?.cloud &&
+        !!storage.data?.has_mail_directory &&
         !user.enabled &&
         user.setup_status !== 'Deletion failed' &&
         (!user.account || user.setup_status === 'Setup failed'),
@@ -1074,7 +1151,7 @@ function userActions(user: User) {
           : __('Delete Mail account'),
       icon: 'lucide-trash-2',
       condition: () =>
-        !!storage.data?.cloud &&
+        !!storage.data?.has_mail_directory &&
         !user.enabled &&
         (!!user.account || user.setup_status === 'Deletion failed'),
       onClick: () => {

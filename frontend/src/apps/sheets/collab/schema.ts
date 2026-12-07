@@ -1,6 +1,9 @@
 import * as Y from 'yjs'
 
+import type { DateOrder } from '../core/date-order'
+
 export const SCHEMA_VERSION = 1
+const DATE_ORDER = 'dateOrder'
 
 export const ROOT = {
   meta: 'meta',
@@ -79,6 +82,14 @@ export function roots(doc: Y.Doc): Roots {
 export function initDoc(doc: Y.Doc): void {
   const { meta } = roots(doc)
   if (!meta.has('schemaVersion')) meta.set('schemaVersion', SCHEMA_VERSION)
+}
+
+export function isDocDayFirst(doc: Y.Doc): boolean {
+  return roots(doc).meta.get(DATE_ORDER) === 'dmy'
+}
+
+export function setDateOrder(doc: Y.Doc, order: DateOrder, origin?: unknown): void {
+  doc.transact(() => roots(doc).meta.set(DATE_ORDER, order), origin)
 }
 
 export function cellKey(sheetId: string, rowId: string, colId: string): string {

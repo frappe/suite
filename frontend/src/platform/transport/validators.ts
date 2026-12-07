@@ -47,6 +47,8 @@ import type {
   PeopleLookupOutput,
   SharedDrivesListInput,
   SharedDrivesListOutput,
+  SignupPostInput,
+  SignupPostOutput,
   SiteGetInput,
   SiteGetOutput,
   SitePatchCompleteOnboardingInput,
@@ -73,6 +75,8 @@ import type {
   UsersGetOutput,
   UsersPatchInput,
   UsersPatchOutput,
+  UsersPostInput,
+  UsersPostOutput,
   UserTransferInput,
   UserTransferOutput,
   UserTransferPreviewInput,
@@ -94,17 +98,53 @@ export const operationAdminHealthGet: Validators<AdminHealthGetInput, AdminHealt
       value,
       {
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
           suspended: { title: 'Suspended', type: 'boolean' },
           stale: { title: 'Stale', type: 'boolean' },
           fetched_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Fetched At' },
           alerts: { items: { type: 'string' }, title: 'Alerts', type: 'array' },
         },
-        required: ['cloud', 'suspended', 'stale', 'fetched_at', 'alerts'],
+        required: ['has_mail_directory', 'suspended', 'stale', 'fetched_at', 'alerts'],
         title: 'ProviderHealth',
         type: 'object',
       },
       'admin_health_get output',
+    )
+  },
+}
+
+export const operationUsersPost: Validators<UsersPostInput, UsersPostOutput> = {
+  validateInput(value: unknown): asserts value is UsersPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          email: { title: 'Email', type: 'string' },
+          first_name: { title: 'First Name', type: 'string' },
+          last_name: { title: 'Last Name', type: 'string' },
+        },
+        required: ['email', 'first_name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'users_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UsersPostOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          user: { title: 'User', type: 'string' },
+          temporary_password: { title: 'Temporary Password', type: 'string' },
+          expires_at: { title: 'Expires At', type: 'string' },
+        },
+        required: ['user', 'temporary_password', 'expires_at'],
+        title: 'TemporaryCredential',
+        type: 'object',
+      },
+      'users_post output',
     )
   },
 }
@@ -242,7 +282,7 @@ export const operationOnboardingGet: Validators<OnboardingGetInput, OnboardingGe
       value,
       {
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
           domains: { items: { type: 'string' }, title: 'Domains', type: 'array' },
           supplied_domain: {
             anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -252,7 +292,14 @@ export const operationOnboardingGet: Validators<OnboardingGetInput, OnboardingGe
           ready: { title: 'Ready', type: 'boolean' },
           backup_email: { title: 'Backup Email', type: 'string' },
         },
-        required: ['cloud', 'domains', 'supplied_domain', 'account', 'ready', 'backup_email'],
+        required: [
+          'has_mail_directory',
+          'domains',
+          'supplied_domain',
+          'account',
+          'ready',
+          'backup_email',
+        ],
         title: 'OnboardingOptions',
         type: 'object',
       },
@@ -585,7 +632,8 @@ export const operationStorageGet: Validators<StorageGetInput, StorageGetOutput> 
           },
         },
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+          has_combined_storage: { title: 'Has Combined Storage', type: 'boolean' },
           drive_bytes: { title: 'Drive Bytes', type: 'integer' },
           personal_drive_bytes: { title: 'Personal Drive Bytes', type: 'integer' },
           shared_drive_bytes: { title: 'Shared Drive Bytes', type: 'integer' },
@@ -618,7 +666,8 @@ export const operationStorageGet: Validators<StorageGetInput, StorageGetOutput> 
           roots: { items: { $ref: '#/$defs/StorageRoot' }, title: 'Roots', type: 'array' },
         },
         required: [
-          'cloud',
+          'has_mail_directory',
+          'has_combined_storage',
           'drive_bytes',
           'personal_drive_bytes',
           'shared_drive_bytes',
@@ -774,7 +823,8 @@ export const operationStorageDefault: Validators<StorageDefaultInput, StorageDef
           },
         },
         properties: {
-          cloud: { title: 'Cloud', type: 'boolean' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+          has_combined_storage: { title: 'Has Combined Storage', type: 'boolean' },
           drive_bytes: { title: 'Drive Bytes', type: 'integer' },
           personal_drive_bytes: { title: 'Personal Drive Bytes', type: 'integer' },
           shared_drive_bytes: { title: 'Shared Drive Bytes', type: 'integer' },
@@ -807,7 +857,8 @@ export const operationStorageDefault: Validators<StorageDefaultInput, StorageDef
           roots: { items: { $ref: '#/$defs/StorageRoot' }, title: 'Roots', type: 'array' },
         },
         required: [
-          'cloud',
+          'has_mail_directory',
+          'has_combined_storage',
           'drive_bytes',
           'personal_drive_bytes',
           'shared_drive_bytes',
@@ -1433,6 +1484,25 @@ export const operationInvitationsPost: Validators<InvitationsPostInput, Invitati
       },
       'invitations_post output',
     )
+  },
+}
+
+export const operationSignupPost: Validators<SignupPostInput, SignupPostOutput> = {
+  validateInput(value: unknown): asserts value is SignupPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { email: { title: 'Email', type: 'string' } },
+        required: ['email'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'signup_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SignupPostOutput {
+    assertSchema(value, { type: 'null' }, 'signup_post output')
   },
 }
 

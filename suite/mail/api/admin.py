@@ -18,7 +18,7 @@ from frappe.query_builder.functions import Count, IfNull, Max
 from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 from pypika import Case, Order
 
-from suite.mail import suite_cloud
+from suite.mail import mailroom, suite_cloud
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import GB, get_account_metadata, get_active_domain_names
 from suite.mail.directory import get_domains as get_site_domains
@@ -29,7 +29,6 @@ from suite.mail.utils.dt import from_utc_z, to_utc_z
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.user import get_account_email
 from suite.mail.utils.validation import is_subaddressed_email
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_admin, is_system_manager, is_user_enabled
 
@@ -64,7 +63,7 @@ def check_admin_permission(action: str, target: Any = None) -> str:
             ),
             frappe.PermissionError,
         )
-    is_suite_cloud_configured(raise_exception=True)
+    mailroom.is_configured(raise_exception=True)
     if not action.startswith("view "):
         log_admin_action(action, target)
     return user
@@ -121,6 +120,7 @@ def _domain_row(domain: dict) -> dict:
         "sub_addressing": bool(domain.get("sub_addressing")),
         "allow_relaying": bool(domain.get("allow_relaying")),
         "is_verified": bool(domain.get("is_verified")),
+        "is_hosted": bool(domain.get("is_hosted")),
         "last_verified_at": to_utc_z(domain.get("last_verified_at")),
         "created_at": to_utc_z(domain.get("created_at")),
     }
@@ -1200,7 +1200,7 @@ def _set_receiving_enabled(kind: str, email_id: str, enabled: bool) -> None:
         f"mail.{kind}.{_RECEIVING_CALLS[kind]}", email=email_id, disable_receiving=not enabled
     )
     if bool(updated.get("disable_receiving")) == enabled:
-        frappe.throw(_("Mailroom cannot change whether an address receives mail yet."))
+        frappe.throw(_("Changing whether an address receives mail is not supported yet."))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1400,7 +1400,7 @@ def add_group(
     )
     if disable_receiving and not group.get("disable_receiving"):
         get_client().call("mail.groups.delete_group", email=group["email"])
-        frappe.throw(_("Mailroom cannot create groups with receiving disabled yet."))
+        frappe.throw(_("Groups with receiving disabled are not supported yet."))
     return group["email"]
 
 

@@ -3,6 +3,7 @@ import { BottomSheet, Button, Dialog, FormControl, TabButtons } from 'frappe-ui'
 import { Repeat } from 'lucide-vue-next'
 import { computed, inject, reactive, watch } from 'vue'
 
+import WeekdayPills from '@/apps/calendar/components/WeekdayPills.vue'
 import { getRepeatMessage, type RecurrenceRule } from '@/apps/calendar/utils/format'
 import { useScreenSize } from '@/composables/useScreenSize'
 
@@ -126,13 +127,13 @@ const recurrenceRule = computed(() => {
 })
 
 const WEEKDAYS = [
-  { label: __('Su'), value: 'su' },
-  { label: __('Mo'), value: 'mo' },
-  { label: __('Tu'), value: 'tu' },
-  { label: __('We'), value: 'we' },
-  { label: __('Th'), value: 'th' },
-  { label: __('Fr'), value: 'fr' },
-  { label: __('Sa'), value: 'sa' },
+  { label: __('Sunday'), value: 'su' },
+  { label: __('Monday'), value: 'mo' },
+  { label: __('Tuesday'), value: 'tu' },
+  { label: __('Wednesday'), value: 'we' },
+  { label: __('Thursday'), value: 'th' },
+  { label: __('Friday'), value: 'fr' },
+  { label: __('Saturday'), value: 'sa' },
 ]
 
 const FREQUENCIES = [
@@ -189,22 +190,11 @@ const removeRepeat = () => {
 
         <div v-if="repeat.frequency === 'weekly'">
           <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('On') }}</label>
-          <div class="flex gap-1.5">
-            <button
-              v-for="d in WEEKDAYS"
-              :key="d.value"
-              type="button"
-              class="size-7 rounded-full text-xs focus:outline-none"
-              :class="
-                repeat.byDay.some((x) => x.day === d.value)
-                  ? 'bg-surface-gray-10 text-ink-base'
-                  : 'bg-surface-gray-2 text-ink-gray-8'
-              "
-              @click="toggleDay(d.value)"
-            >
-              {{ d.label }}
-            </button>
-          </div>
+          <WeekdayPills
+            :days="WEEKDAYS"
+            :selected="repeat.byDay.map((entry) => entry.day)"
+            @toggle="toggleDay"
+          />
         </div>
 
         <div v-else-if="repeat.frequency === 'monthly'">

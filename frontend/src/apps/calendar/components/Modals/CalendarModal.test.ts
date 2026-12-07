@@ -157,19 +157,14 @@ async function saveAs(name: string) {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-it('says under the name why a calendar was refused, in place of a toast', async () => {
+it('keeps a refused calendar open with an inline error and clears it on reopening', async () => {
   state.save.mockRejectedValue(new Error('You already have a calendar named Team'))
   await saveAs('Team')
   expect(underName()).toBe('You already have a calendar named Team')
   expect(state.failureToast).not.toHaveBeenCalled()
   expect(show.value).toBe(true)
-})
-it('opens again without what the last visit was refused', async () => {
-  state.save.mockRejectedValue(new Error('You already have a calendar named Team'))
-  await saveAs('Team')
-  show.value = false
-  await nextTick()
-  await open()
+
+  await reopen()
   expect(underName()).toBeUndefined()
 })
 it('makes a calendar the default once that is ticked and saved', async () => {

@@ -376,6 +376,7 @@ def add_calendar_event(
     participants: list[dict] | None = None,
     alerts: list[dict] | None = None,
     use_default_alerts: bool = False,
+    keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> str:
     """Adds a calendar event for the given account and returns the event ID."""
@@ -403,6 +404,7 @@ def add_calendar_event(
             "participants": expand_mailing_list_participants(participants),
             "alerts": alerts,
             "use_default_alerts": use_default_alerts,
+            "keywords": keywords,
         },
     )
     event = {"creation_id": creation_id, "uid": uid, **fields.for_service()}
@@ -492,6 +494,7 @@ def update_calendar_event(
     participants: list[dict] | None = None,
     alerts: list[dict] | None = None,
     use_default_alerts: bool = False,
+    keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> None:
     """Updates a calendar event for the given account and event ID."""
@@ -517,6 +520,7 @@ def update_calendar_event(
             "participants": expand_mailing_list_participants(participants),
             "alerts": alerts,
             "use_default_alerts": use_default_alerts,
+            "keywords": keywords,
         },
     )
     event = {"id": id, "uid": uid, **fields.for_service()}
@@ -810,6 +814,7 @@ def format_calendar_event(account: str, calendar_map: dict, event: dict) -> dict
         "creation": created_utc,
         "modified": updated_utc,
         "sequence": cint(event.get("sequence") or False),
+        "keywords": sorted(event.get("keywords") or {}),
     }
 
 
@@ -830,6 +835,9 @@ def _enqueue_event_notification(account: str, action: str, **kwargs) -> None:
     )
 
 
+REPEATED_ALERT_WINDOW = 600
+
+
 def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = None) -> None:
     """Sends a device push notification for a JMAP CalendarAlert triggered by the server.
 
@@ -848,20 +856,32 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         logger.warning("calendar-alert-missing-ids")
         return
 
+    alert_key = "|".join(
+        str(alert.get(field) or "") for field in ("accountId", "calendarEventId", "recurrenceId", "alertId")
+    )
+    sent_key = frappe.cache.make_key(f"calendar_alert_sent|{user}|{alert_key}")
+    if not frappe.cache.set(sent_key, 1, ex=REPEATED_ALERT_WINDOW, nx=True):
+        logger.info("calendar-alert-repeat-ignored")
+        return
+
     try:
         client = account_view(get_jmap_client(user), account)
 
         events = jmap_events.get_events(client, [event_id])
         if not events:
+            frappe.cache.delete(sent_key)
             logger.warning("calendar-alert-event-not-found")
             return
 
         event = events[0]
-        all_day = bool(event.get("showWithoutTime"))
+        start = event.get("start")
+        if recurrence_id:
+            occurrence = (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {}
+            event = {**event, **occurrence}
+            start = occurrence.get("start") or recurrence_id
 
-        start_dt = None
-        if start := recurrence_id or event.get("start"):
-            start_dt = datetime.fromisoformat(start)
+        all_day = bool(event.get("showWithoutTime"))
+        start_dt = datetime.fromisoformat(start) if start else None
 
         if start_dt and not all_day:
             try:
@@ -895,12 +915,21 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
             user=user,
         )
 
-        if not notify(user, "calendar", title, body, link, f"{url}/assets/suite/calendar/images/logo.png"):
+        if not notify(
+            user,
+            "calendar",
+            title,
+            body,
+            link,
+            f"{url}/assets/suite/calendar/images/logo.png",
+            tag=f"calendar-alert|{alert_key}",
+        ):
             logger.debug("push-notifications-disabled")
 
         logger.info("calendar-alert-notification-sent")
 
     except Exception:
+        frappe.cache.delete(sent_key)
         logger.error("calendar-alert-notification-failed")
         log_mail_error(
             _("Failed to send calendar alert notification"),

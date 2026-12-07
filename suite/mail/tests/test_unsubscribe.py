@@ -125,6 +125,13 @@ class TestWhichMailOffersIt(UnitTestCase):
         with Stubs([message(keywords={"$unsubscribed": True})]):
             self.assertTrue(unsubscribe.options("account", ["m"])["m"]["unsubscribed"])
 
+    def test_asks_the_mail_server_about_no_more_messages_than_a_read_takes(self):
+        with Stubs([message()]):
+            self.assertIn("m", unsubscribe.options("account", ["m"] * 60))
+            with self.assertRaises(frappe.ValidationError):
+                unsubscribe.options("account", [f"m{i}" for i in range(51)])
+            unsubscribe.chunked_get.assert_called_once()
+
 
 class TestUnsubscribing(UnitTestCase):
     def test_one_click_is_posted_from_the_server_and_the_mail_marked(self):

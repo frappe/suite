@@ -64,7 +64,6 @@ class JMAPAccount(Document):
         is_personal: DF.Check
         is_readonly: DF.Check
         keep_forwarded_email_in_thread: DF.Check
-        last_active_sieve_script_id: DF.Data | None
         message_cache_quota_mb: DF.Int
     # end: auto-generated types
 
@@ -158,6 +157,11 @@ class JMAPAccount(Document):
 
         if self.has_value_changed("enable_screening"):
             maybe_build_automation_sieve(self.name, activate=self.enable_screening)
+
+    def on_trash(self) -> None:
+        """Delete the account's auto-reply, which links to the account, so the account can go."""
+
+        frappe.db.delete("Vacation Response", {"account": self.name})
 
     def after_delete(self) -> None:
         """Clear all caches related to the account when the settings are deleted."""

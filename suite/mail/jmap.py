@@ -37,6 +37,7 @@ from jmap.models.responses import SetResponse
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils import get_config, log_mail_error
+from suite.mail.utils.logger import count_jmap_response
 from suite.mail.utils.reaction import GMAIL_REACTION_TYPE, reaction_payload
 from suite.utils.user import is_system_manager
 
@@ -377,10 +378,12 @@ class SuiteHTTPClient(httpx.Client):
     def send(self, request: httpx.Request, **kwargs) -> httpx.Response:
         self.last_error = None
         try:
-            return super().send(request, **kwargs)
+            response = super().send(request, **kwargs)
         except Exception as e:
             self.last_error = e
             raise
+        count_jmap_response(response)
+        return response
 
 
 @contextmanager

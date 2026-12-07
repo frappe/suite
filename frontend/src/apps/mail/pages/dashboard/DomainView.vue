@@ -37,7 +37,7 @@
           </template>
         </template>
         <template #actions>
-          <Button :label="__('Edit')" @click="showEdit = true" />
+          <Button v-if="!domain.data.is_hosted" :label="__('Edit')" @click="showEdit = true" />
           <Button
             :label="__('Verify DNS')"
             icon-left="lucide-circle-check"
@@ -50,6 +50,7 @@
             align="end"
           />
           <Dropdown
+            v-if="!domain.data.is_hosted"
             :options="dropdownOptions"
             :button="{ icon: 'lucide-more-horizontal' }"
             :aria-label="__('More')"
@@ -121,6 +122,7 @@ type DomainData = {
   description: string
   status: DomainStatus
   is_enabled: boolean
+  is_hosted: boolean
   catch_all_address?: string
   sub_addressing: boolean
   allow_relaying: boolean
@@ -265,6 +267,11 @@ const metaEntries = computed(() => {
     text: string
     tooltip?: string
   }[] = []
+  if (data?.is_hosted)
+    entries.push({
+      text: __('Set up for you'),
+      tooltip: __('This domain is set up for you and cannot be changed or deleted.'),
+    })
   if (data?.description)
     entries.push({
       text: data.description,

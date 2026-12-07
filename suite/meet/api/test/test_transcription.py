@@ -49,11 +49,16 @@ class IntegrationTestTranscription(IntegrationTestCase):
 
     def tearDown(self):
         frappe.set_user("Administrator")
+        for key in frappe.get_all(
+            "Drive Storage Reservation", filters={"root": self.owner_root}, pluck="name"
+        ):
+            drive.release_storage_reservation(self.owner_root, key)
         for name in self.jobs:
             frappe.db.delete("Meet Transcription Job", {"name": name})
         frappe.db.delete("Meet Recording", {"meet_room": self.room.name})
         frappe.db.delete("Meet Transcription Job", {"meet_room": self.room.name})
         frappe.delete_doc("Meet Room", self.room.name, ignore_permissions=True, force=True)
+        frappe.db.commit()
         frappe.set_user(self.previous_user)
 
     def job(self, status="Queued"):

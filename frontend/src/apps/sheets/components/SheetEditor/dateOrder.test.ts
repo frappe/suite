@@ -1,0 +1,266 @@
+import { fromPartial } from '@total-typescript/shoehorn'
+import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import * as Y from 'yjs'
+
+import { agentAnswer, valuesAnswer } from '../../collab/agent'
+import { createGlue } from '../../collab/glue'
+import { docToHtml } from '../../collab/html'
+import { isDocDayFirst, setDateOrder } from '../../collab/schema'
+import { displays, docInputs, makeStores, openTab, sync, type Tab } from '../../collab/test-tabs'
+import { typedInputs } from '../../collab/typed-inputs'
+import { createUndo } from '../../collab/undo'
+import type { ClientOptions } from '../../core/client'
+import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { createClipboard } from '../../engine/clipboard'
+import { createSortFilter } from '../../engine/sortFilter'
+import { applyNumberFmt } from '../../utils/format-number'
+import { useWorkbook } from './useWorkbook.js'
+
+vi.mock('../../core/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../core/client')>()
+  const { createWorkerHost } = await import('../../core/worker')
+  const workerPort = () => {
+    const host = createWorkerHost()
+    const port: NonNullable<ClientOptions['port']> = {
+      onmessage: null,
+      postMessage(message) {
+        const sent = structuredClone(message)
+        setTimeout(() => port.onmessage?.(fromPartial({ data: host.handle(sent) })), 0)
+      },
+    }
+    return port
+  }
+  return {
+    ...actual,
+    createWorkbookClient: (o: ClientOptions = {}) =>
+      actual.createWorkbookClient({ ...o, port: o.port ?? workerPort() }),
+  }
+})
+
+const SHEET = 'Sheet1'
+
+async function editor(order: 'dmy' | 'mdy', from?: Y.Doc) {
+  const doc = new Y.Doc()
+  if (from) Y.applyUpdate(doc, Y.encodeStateAsUpdate(from))
+  else setDateOrder(doc, order)
+  const stores = makeStores()
+  const isDayFirst = () => isDocDayFirst(doc)
+  const book = useWorkbook({
+    currentSheet: ref(SHEET),
+    namedRanges: () => stores.namedRanges,
+    getGrid: () => null,
+    sheetNames: () => [SHEET],
+    syncNames: () => {},
+    onVersion: () => {},
+    onUsedExtent: () => {},
+    onCrash: () => {},
+    numberFormatOf: (id: string, sheet: string) => stores.formats.get(id, sheet).numberFormat,
+    isDayFirst,
+  })
+  await book.startEngine()
+  const client = book.engineClient()!
+  const glue = createGlue({ doc, client, stores })
+  await glue.load()
+  book.setRoute(
+    (c: unknown) => glue.dispatch(c),
+    (sheet: string) => typedInputs(doc, sheet),
+  )
+  const tab: Tab = { name: 'editor', doc, client, stores, glue, outbox: [] }
+  doc.on('update', (update: Uint8Array, origin: unknown) => {
+    if (origin !== glue.remoteOrigin) tab.outbox.push(update)
+  })
+  const type = async (cells: Record<string, string>) => {
+    book.typeInputs(SHEET, cells, true)
+    await glue.commit()
+  }
+  const column = async (count: number) => {
+    const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: count - 1, c1: 0 })
+    return { inputs: read.inputs.flat(), shown: read.displays.flat() }
+  }
+  return { book, tab, type, column, isDayFirst }
+}
+
+const A1 = { r0: 0, c0: 0, r1: 0, c1: 0 }
+
+describe('a day-first sheet', () => {
+  it('reads typed dates day first, and shows and edits them that way, here and after a reload', async () => {
+    const { book, tab, type, column } = await editor('dmy')
+    await type({ A1: '25/12/2026', A2: '25-12-2026', A3: '25 Dec 2026', A4: '3/4/2026' })
+    await type({ A5: '2026-12-25', A6: '12/25/2026', A7: '=A4+1', A8: '=MONTH(A4)' })
+    const shown = ['25/12/2026', '25-12-2026', '25/12/2026', '3/4/2026']
+    const others = ['2026-12-25', '12/25/2026', '4/4/2026', '4']
+    expect((await column(8)).shown).toEqual([...shown, ...others])
+    expect((await column(6)).inputs).toEqual([...shown, '2026-12-25', '12/25/2026'])
+    const { numbers } = await book.readRect(SHEET, { ...A1, r1: 7 }, { numbers: true })
+    expect([...numbers!]).toEqual(['A1', 'A2', 'A3', 'A4', 'A5', 'A7', 'A8'])
+    const reload = await editor('dmy', tab.doc)
+    expect(await reload.column(8)).toEqual(await column(8))
+  })
+
+  it('shows a typed date day first before the engine answers', async () => {
+    const { book } = await editor('dmy')
+    book.writeInputs(SHEET, { A1: '25/12/2026' })
+    expect(book.displayValue('A1')).toBe('25/12/2026')
+  })
+
+  it('finds and formats dates as they are shown', async () => {
+    const { book, type } = await editor('dmy')
+    await type({ A1: '25/12/2026' })
+    expect(await book.findCells(SHEET, '25/12')).toEqual([{ row: 1, col: 1, input: '25/12/2026' }])
+    expect(applyNumberFmt('3/4/2026', 'date:long', true)).toBe('3 Apr 2026')
+    expect(applyNumberFmt('3/4/2026', 'date', true)).toBe('03/04/2026')
+    const { numFmts } = await book.readRect(SHEET, A1, { numFmts: true })
+    expect(numFmts).toEqual([['dd/mm/yyyy']])
+  })
+
+  it('sorts by date', async () => {
+    const { book, tab, type, column } = await editor('dmy')
+    await type({ A1: '5/1/2027', A2: '25/12/2026', A3: '3/4/2026' })
+    const sorter = createSortFilter({ read: book.readRect, write: book.writeInputs }, () => true)
+    await sorter.sortRows({ ...A1, r1: 2 }, 0, 'asc', SHEET)
+    await tab.glue.commit()
+    expect((await column(3)).shown).toEqual(['3/4/2026', '25/12/2026', '5/1/2027'])
+  })
+
+  it('reads and writes the same way through the API', async () => {
+    const doc = new Y.Doc()
+    const write = {
+      kind: 'sheets',
+      timeZone: 'Asia/Kolkata',
+      sheets: [{ name: SHEET, rows: [['25/12/2026', '3/4/2026', '=B1+1']] }],
+    }
+    const made = agentAnswer({ write, client: 7 }, [])
+    Y.applyUpdate(doc, Buffer.from(fromPartial<{ update: string }>(made).update, 'base64'))
+    const parts = [Y.encodeStateAsUpdate(doc)]
+    expect(agentAnswer({ read: true }, parts)).toEqual({ sheets: write.sheets })
+    expect(await valuesAnswer(parts)).toEqual({
+      sheets: [{ name: SHEET, rows: [['25/12/2026', '3/4/2026', '4/4/2026']] }],
+    })
+    expect(docToHtml(doc)).toContain('<td>25/12/2026</td><td>3/4/2026</td>')
+  })
+})
+
+describe('changing the date order', () => {
+  const typed = { A1: '3/4/2026', A2: '12/25/2026', A3: '25/12/2026', A4: "'3/4/2026" }
+
+  async function changed() {
+    const sheet = await editor('mdy')
+    await sheet.type(typed)
+    await sheet.type({ B1: '=MONTH(A1)' })
+    const before = docInputs(sheet.tab)
+    setDateOrder(sheet.tab.doc, 'dmy', sheet.tab.glue.localOrigin)
+    sheet.book.refreshShown()
+    return { ...sheet, before }
+  }
+
+  it('keeps every date, and shows it in the new order, here and in another tab', async () => {
+    const { tab, column, before } = await changed()
+    const other = await openTab('other', tab.doc)
+    expect((await column(4)).shown).toEqual(['4/3/2026', '25/12/2026', '25/12/2026', '3/4/2026'])
+    await sync(tab, other)
+    expect(docInputs(other)).toEqual(before)
+    expect((await displays(other))[`${SHEET}!B1`]).toBe('3')
+    expect(isDocDayFirst(other.doc)).toBe(true)
+  })
+
+  it('keeps every date when the cells are written back as they read', async () => {
+    const { book, tab, column, before } = await changed()
+    const { inputs } = await column(4)
+    book.writeInputs(SHEET, Object.fromEntries(inputs.map((v, i) => [`A${i + 1}`, v])))
+    await tab.glue.commit()
+    expect(docInputs(tab)).toEqual(before)
+  })
+
+  it('keeps a date copied before the change and pasted after it', async () => {
+    const { book, tab, type, isDayFirst } = await editor('mdy')
+    await type({ A1: '3/4/2026' })
+    const clipboard = createClipboard({
+      cells: {
+        read: book.readRect,
+        write: book.writeInputs,
+        overwrite: book.overwriteInputs,
+        formulas: async () => [],
+      },
+      getCurrentSheet: () => SHEET,
+    })
+    await clipboard.copy(A1)
+    setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
+    clipboard.reorderDates(isDayFirst() ? toDayFirst : fromDayFirst)
+    await clipboard.paste('C1')
+    await tab.glue.commit()
+    expect(docInputs(tab)[`${SHEET}!C1`]).toBe('3/4/2026')
+  })
+
+  it.each([
+    ['mdy', 'dmy', '3/4/2026'],
+    ['dmy', 'mdy', '4/3/2026'],
+  ] as const)(
+    'keeps a date copied from a %s spreadsheet into a %s one',
+    async (from, to, saved) => {
+      const texts: string[] = []
+      vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => texts.push(t) } })
+      const clipboardOf = ({ book, isDayFirst }: Awaited<ReturnType<typeof editor>>) =>
+        createClipboard({
+          cells: {
+            read: book.readRect,
+            write: book.writeInputs,
+            overwrite: book.overwriteInputs,
+            formulas: async () => [],
+          },
+          getCurrentSheet: () => SHEET,
+          isDayFirst,
+        })
+      const source = await editor(from)
+      await source.type({ A1: '3/4/2026', B1: '=TEXT(A1,"dd/mm/yyyy")' })
+      const read = await source.book.readRect(SHEET, { ...A1, c1: 1 })
+      const text = read.displays[0]![1]!
+      await clipboardOf(source).copy({ ...A1, c1: 1 })
+      const target = await editor(to)
+      await clipboardOf(target).pasteFromText(texts[0], 'A1')
+      await target.tab.glue.commit()
+      vi.unstubAllGlobals()
+      expect(docInputs(source.tab)[`${SHEET}!A1`]).toBe(saved)
+      expect(docInputs(target.tab)).toEqual({
+        [`${SHEET}!A1`]: saved,
+        [`${SHEET}!B1`]: to === 'dmy' ? fromDayFirst(text) : text,
+      })
+    },
+  )
+
+  it('keeps a date that undo brings back', async () => {
+    const { book, tab, type } = await editor('mdy')
+    await type({ A1: '3/4/2026' })
+    const undo = createUndo({ doc: tab.doc, glue: tab.glue })
+    await type({ A1: 'gone' })
+    setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
+    book.refreshShown()
+    await undo.undo()
+    expect(docInputs(tab)).toEqual({ [`${SHEET}!A1`]: '3/4/2026' })
+    expect(isDocDayFirst(tab.doc)).toBe(true)
+  })
+
+  it('keeps a filter on text that only starts like a date', async () => {
+    const { book, tab, type, isDayFirst } = await editor('mdy')
+    await type({ A1: 'Address', A2: '10.0.0.1', A3: '10.0.0.2' })
+    const filter = createSortFilter({ read: book.readRect, write: book.writeInputs }, isDayFirst)
+    filter.setRange({ ...A1, r1: 2 }, SHEET)
+    filter.setFilter(0, { operator: 'inSet', values: ['10.0.0.1'] }, SHEET)
+    setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
+    await filter.refresh(SHEET)
+    expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
+  })
+
+  it('keeps a filter on the dates it was set to', async () => {
+    const { book, tab, type, isDayFirst } = await editor('mdy')
+    await type({ A1: 'Date', A2: '3/4/2026', A3: '4/3/2026' })
+    const filter = createSortFilter({ read: book.readRect, write: book.writeInputs }, isDayFirst)
+    filter.setRange({ ...A1, r1: 2 }, SHEET)
+    filter.setFilter(0, { operator: 'inSet', values: ['3/4/2026'] }, SHEET)
+    await filter.refresh(SHEET)
+    expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
+    setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
+    await filter.refresh(SHEET)
+    expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
+  })
+})

@@ -5,6 +5,7 @@ import { api, client, type InputOf } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
 import { afterUndos, raiseToast } from '@/apps/mail/utils'
 import { useUndo } from '@/apps/mail/utils/composables'
+import { undoActed, type Acted } from '@/apps/mail/utils/conversationActs'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -214,7 +215,11 @@ const createShared = () => {
 
   const deny = async (
     emails: string[],
-    { account = store.accountId, mails = [] }: { account?: string; mails?: SavedMail[] } = {},
+    {
+      account = store.accountId,
+      mails = [],
+      junking,
+    }: { account?: string; mails?: SavedMail[]; junking?: () => Promise<Acted> } = {},
   ) => {
     decide(account, emails)
     let putBack = (): Promise<unknown> => Promise.resolve()
@@ -223,13 +228,17 @@ const createShared = () => {
         await client.mutation(api.mail.screener.reject, { account, from_emails: emails }),
       ).flat()
       const rest = mails.filter((mail) => !junked.includes(mail.id))
+      let acted: Acted | undefined
       putBack = () =>
         Promise.all([
-          reverseVerdict(account, emails, junked),
+          (acted ? undoActed(acted) : Promise.resolve()).then(() =>
+            reverseVerdict(account, emails, junked),
+          ),
           rest.length &&
             client.mutation(api.mail.messages.setFolders, { account, mails: rest }, afterUndos),
         ]).then(settled)
       try {
+        acted = await junking?.()
         const blocked = await client.mutation(api.mail.screening.block, {
           account,
           from_emails: emails,

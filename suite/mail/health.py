@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
+from suite.mail import mailroom
 from suite.mail.directory import get_domains
 from suite.mail.suite_cloud import get_client
 from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
@@ -21,10 +22,17 @@ def ping(cached: dict) -> None:
 
 
 def status(*, refresh: bool = False, domains: bool = False) -> dict:
-    if not is_suite_cloud_configured():
-        return {"cloud": False, "suspended": False, "stale": False, "fetched_at": None, "alerts": []}
+    if not mailroom.is_configured():
+        return {
+            "has_mail_directory": False,
+            "suspended": False,
+            "stale": False,
+            "fetched_at": None,
+            "alerts": [],
+        }
     cached = frappe.cache.get_value("suite:provider_health") or {}
-    if refresh or not frappe.cache.get_value("suite:provider_health_attempt"):
+    due = refresh or not frappe.cache.get_value("suite:provider_health_attempt")
+    if due and is_suite_cloud_configured():
         frappe.cache.set_value("suite:provider_health_attempt", True, expires_in_sec=60)
         ping(cached)
         frappe.cache.set_value("suite:provider_health", cached)
@@ -32,7 +40,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
     if cached.get("stale"):
         alerts.append(
             _(
-                "Suite Cloud could not be reached. Existing access and last successful measurements are preserved."
+                "The latest site status could not be loaded. Existing access and last successful measurements are preserved."
             )
         )
     if domains:
@@ -47,7 +55,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
         except Exception:
             alerts.append(_("Mail domain health is unavailable. Retry from Admin → Mail → Domains."))
     return {
-        "cloud": True,
+        "has_mail_directory": True,
         "suspended": bool(frappe.cache.get_value("suite:provider_suspended")),
         "stale": bool(cached.get("stale")),
         "fetched_at": cached.get("fetched_at"),

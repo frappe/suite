@@ -11,10 +11,6 @@ frappe.ui.form.on('Suite Settings', {
 	},
 
 	validate_suite_cloud_credentials(frm) {
-		if (frm.is_dirty()) {
-			frappe.msgprint(__('Save Suite Settings first; the saved credentials are the ones checked.'))
-			return
-		}
 		frappe.call({
 			doc: frm.doc,
 			method: 'validate_suite_cloud_credentials',

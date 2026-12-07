@@ -18,6 +18,7 @@ import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
+import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { createSheetAccess } from './access'
@@ -50,11 +51,11 @@ interface SheetEditorHandle {
   closeNotes(): void
   readonly hasLoadError: boolean
   readonly isCollab: boolean
-  restoreVersion(seq: string, bytes: Uint8Array): Promise<string>
+  restoreVersion(seq: string, bytes: () => Promise<Uint8Array>): Promise<string>
   loseAccess(lost: 'lost_edit' | 'lost_read'): Promise<void>
   regainAccess(mayEdit: () => boolean): Promise<void>
   whenLoaded(): Promise<void>
-  docState(): Uint8Array | null
+  docState(): Promise<Uint8Array | null>
   showChanges(cells: readonly ChangedCell[] | null): void
   exportXLSX(): Promise<void>
 }
@@ -97,6 +98,7 @@ const preview = shallowRef<VersionPreview | null>(null)
 const previewStep = ref<number | null>(null)
 const picked = shallowRef<DocumentVersion | null>(null)
 let liveState: Uint8Array | null = null
+let liveIsCollab = false
 let previewPick = 0
 let pickLoad: Promise<void> = Promise.resolve()
 const sidePanel = useTemplateRef('sidePanel')
@@ -175,6 +177,9 @@ const fileActions = computed(() => ({
   ],
   remove: documentActions.value.remove,
 }))
+const menuSettings = [
+  { label: __('Keyboard shortcuts'), icon: 'lucide-keyboard', onClick: () => openAreaShortcuts() },
+]
 const menuPanels = computed(() => props.session.panels.value.filter((name) => name === 'comments'))
 
 const openComments = computed(() =>
@@ -224,7 +229,8 @@ async function loadPick(version: DocumentVersion, pick: number) {
   try {
     if (!preview.value) {
       await flushEdits()
-      liveState = editor.value?.docState() ?? null
+      liveIsCollab = editor.value?.isCollab === true
+      liveState = (await editor.value?.docState()) ?? null
     }
     const bytes = await fetchVersion(props.session, version.seq)
     const read = await readPreview(version, bytes, liveState)
@@ -298,7 +304,7 @@ function makeCopy(version: DocumentVersion) {
       const shown = preview.value?.version.seq === version.seq ? preview.value.bytes : null
       const bytes = shown ?? (await fetchVersion(props.session, version.seq))
       const title = String(values.title ?? '').trim()
-      const copy = await copyFromVersion(props.session, folder.name, bytes, title)
+      const copy = await copyFromVersion(props.session, folder.name, bytes, title, version.seq)
       toast.success(__('Copy made'), {
         action: {
           label: __('Open'),
@@ -321,14 +327,28 @@ async function flushEdits() {
   }
 }
 async function restoreVersion(seq: string) {
+  const isLive = preview.value ? liveIsCollab : editor.value?.isCollab === true
+  if (isLive && globalThis.navigator?.onLine === false)
+    throw new Error(
+      __("You're offline, so the version was not restored. Try again when you're back online."),
+    )
   await leavePreview()
   await flushEdits()
+  if (isLive && !editor.value?.isCollab)
+    throw new Error(
+      __(
+        'The spreadsheet is not connected yet, so the version was not restored. Try again in a moment.',
+      ),
+    )
   restoring.value = true
   try {
     if (editor.value?.isCollab) {
-      const response = await props.session.credentials.fetch(props.session.versions.contentUrl(seq))
-      if (!response.ok) throw new Error(__('The version could not be read.'))
-      await editor.value.restoreVersion(seq, new Uint8Array(await response.arrayBuffer()))
+      await editor.value.restoreVersion(seq, async () => {
+        const url = props.session.versions.contentUrl(seq)
+        const response = await props.session.credentials.fetch(url)
+        if (!response.ok) throw new Error(__('The version could not be read.'))
+        return new Uint8Array(await response.arrayBuffer())
+      })
       return
     }
     await props.session.versions.restore(seq)
@@ -437,6 +457,7 @@ useDocumentLeaveGuard({
                 :session="session"
                 :panels="menuPanels"
                 :panel="panel"
+                :settings="menuSettings"
                 :file="[]"
                 :remove="[]"
                 @toggle-panel="togglePanel"

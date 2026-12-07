@@ -13,6 +13,7 @@ const { temporaryPassword } = defineProps<{ temporaryPassword: string }>()
 const emit = defineEmits<{ saved: [] }>()
 
 const session = useSession()
+const hasMail = computed(() => session.capabilities.value.jmap)
 const passwordForm = reactive({ temporary: '', password: '', backupEmail: '' })
 const needsTemporary = computed(() => !temporaryPassword)
 const canSubmit = computed(
@@ -70,6 +71,7 @@ defineExpose({
       :description="__('At least 8 characters. Your temporary password stops working.')"
     />
     <FormControl
+      v-if="hasMail"
       v-model="passwordForm.backupEmail"
       type="email"
       variant="outline"

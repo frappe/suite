@@ -9,7 +9,12 @@ from suite.mail.api.account import (
     create_mail_export,
     create_mail_import,
 )
-from suite.mail.api.contacts import get_contacts
+from suite.mail.api.contacts import get_address_books, get_contacts
+from suite.mail.api.mail import empty_user_mailbox, get_mailboxes, move_mails
+from suite.mail.doctype.address_book.address_book import add_address_book
+from suite.mail.doctype.contact_card.contact_card import add_contact_card, delete_contact_cards
+from suite.mail.doctype.mail_message.mail_message import fetch_messages
+from suite.mail.doctype.mailbox.mailbox import add_mailbox
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
 
 
@@ -24,14 +29,8 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
         cls.disable_screening(cls.member)
         cls.account = cls.personal_account(cls.member)
 
-        from suite.mail.api.mail import get_mailboxes
-
         with cls.set_user(cls.member.email):
             cls.inbox = {(m["role"] or "").lower(): m["id"] for m in get_mailboxes(cls.account)}["inbox"]
-
-        cls.subjects = [f"Format seed {unique_name('subject')}" for _ in range(2)]
-        for subject in cls.subjects:
-            cls.deliver_mail(cls.peer, cls.member, subject=subject)
 
     def _exported_file_url(self, doctype: str, name: str) -> str:
         url = frappe.db.get_value(
@@ -41,24 +40,43 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
         return url
 
     def _run_mail_round_trip(self, format: str, archive_type: str) -> None:
+        subjects = {f"Format seed {unique_name('subject')}" for _ in range(2)}
+        messages = [self.deliver_mail(self.peer, self.member, subject=subject) for subject in subjects]
+
         with self.set_user(self.member.email):
-            create_mail_export(self.account, format, archive_type, "Received At (DESC)")
+            folder = add_mailbox(self.account, unique_name(format))
+            move_mails(self.account, [message["id"] for message in messages], folder)
+
+            def folder_subjects() -> set[str]:
+                rows, _total = fetch_messages(self.account, {"inMailbox": folder})
+                return {row["subject"] for row in rows}
+
+            self.wait_until(lambda: folder_subjects() == subjects, message="Export seeds did not arrive.")
+            create_mail_export(
+                self.account, format, archive_type, "Received At (DESC)", filter={"inMailbox": folder}
+            )
             export = frappe.get_last_doc("Mail Exchange", {"account": self.account, "operation": "Export"})
             export._export()
             export.reload()
             self.assertEqual(export.status, "Completed", f"{format} export failed")
 
-            mailbox = self.inbox if format in ("eml", "mbox", "maildir") else None
+            empty_user_mailbox(self.account, folder)
+            self.assertEqual(folder_subjects(), set())
+
             create_mail_import(
                 self.account,
                 format,
                 self._exported_file_url("Mail Exchange", export.name),
-                mailbox=mailbox,
+                mailbox=folder if format in ("mbox", "maildir") else None,
             )
             imported = frappe.get_last_doc("Mail Exchange", {"account": self.account, "operation": "Import"})
             imported._import()
             imported.reload()
             self.assertEqual(imported.status, "Completed", f"{format} import failed")
+            self.wait_until(
+                lambda: folder_subjects() == subjects,
+                message=f"{format} import did not restore both messages to the destination.",
+            )
 
     def test_mail_format_round_trips(self):
         for format, archive_type in (
@@ -71,23 +89,23 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                 self._run_mail_round_trip(format, archive_type)
 
     def test_contacts_format_round_trips(self):
-        from suite.mail.api.contacts import get_address_books
-        from suite.mail.doctype.contact_card.contact_card import add_contact_card
-
-        contact_email = f"{unique_name('contact')}@elsewhere.example.org"
         with self.set_user(self.member.email):
             books = get_address_books(self.account)
             default_book = next((b["id"] for b in books if b["default"]), books[0]["id"])
-            add_contact_card(
-                self.account,
-                [default_book],
-                full_name="Round Trip",
-                emails=[{"address": contact_email, "type": "Personal"}],
-            )
 
             for format, archive_type in (("vcf", ".zip"), ("jmap", ".tgz")):
                 with self.subTest(format=format):
-                    create_contacts_export(self.account, format, archive_type)
+                    contact_email = f"{unique_name('contact')}@elsewhere.example.org"
+                    contact_name = "Round Trip"
+                    seed = add_contact_card(
+                        self.account,
+                        [default_book],
+                        full_name=contact_name,
+                        emails=[{"address": contact_email, "type": "Personal"}],
+                    )
+                    create_contacts_export(
+                        self.account, format, archive_type, filter={"inAddressBook": default_book}
+                    )
                     export = frappe.get_last_doc(
                         "Contacts Exchange", {"account": self.account, "operation": "Export"}
                     )
@@ -95,11 +113,16 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     export.reload()
                     self.assertEqual(export.status, "Completed", f"{format} export failed")
 
+                    delete_contact_cards(self.account, [seed])
+                    destination = add_address_book(self.account, unique_name(format))
+                    destination_filter = {"inAddressBook": destination}
+                    self.assertEqual(get_contacts(self.account, destination_filter), [])
+
                     create_contacts_import(
                         self.account,
                         format,
                         self._exported_file_url("Contacts Exchange", export.name),
-                        address_book=default_book,
+                        address_book=destination,
                     )
                     imported = frappe.get_last_doc(
                         "Contacts Exchange", {"account": self.account, "operation": "Import"}
@@ -108,11 +131,16 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     imported.reload()
                     self.assertEqual(imported.status, "Completed", f"{format} import failed")
 
-            self.wait_until(
-                lambda: contact_email
-                in [c["email"] for c in get_contacts(self.account, {"email": contact_email})],
-                message="Contact vanished across export/import round-trips.",
-            )
+                    self.wait_until(
+                        lambda: (
+                            (contact_name, contact_email)
+                            in [
+                                (contact["full_name"], contact["email"])
+                                for contact in get_contacts(self.account, destination_filter)
+                            ]
+                        ),
+                        message=f"{format} import did not restore the contact to the destination.",
+                    )
 
     def test_failed_import_can_be_retried(self):
         missing = frappe.get_doc(

@@ -28,7 +28,7 @@ function typeKeeping(key: string) {
     key,
     contentDoctype: key,
     newLabel: () => key,
-    icon: quiet(),
+    icon: 'writer',
     loadSurface: async () => quiet(),
     loadUnsavedWork: async () => section,
   }

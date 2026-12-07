@@ -45,7 +45,7 @@ template:
             cpu: 250m
             memory: 512Mi
           limits:
-            cpu: "2"
+            cpu: "4"
             memory: 2Gi
         volumeMounts:
           - name: work
@@ -69,13 +69,15 @@ template:
             cpu: "3"
             memory: 6Gi
           limits:
-            cpu: "6"
+            cpu: "10"
             memory: 13Gi
         volumeMounts:
           - name: work
             mountPath: /home/runner/_work
           - name: dind-sock
             mountPath: /var/run
+          - name: dshm
+            mountPath: /dev/shm
     volumes:
       - name: work
         emptyDir:
@@ -85,3 +87,7 @@ template:
       - name: dind-externals
         emptyDir:
           sizeLimit: 1Gi
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Gi

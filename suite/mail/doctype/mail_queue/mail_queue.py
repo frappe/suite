@@ -62,6 +62,7 @@ from suite.utils.validation import JSONList, parse
 
 _UNCONFIRMED = "unconfirmed"
 _UNPROCESSED = "unprocessed"
+MIN_HOLD_SECONDS = 2
 
 
 class MailQueue(OwnerFromUser, Document):
@@ -234,14 +235,23 @@ class MailQueue(OwnerFromUser, Document):
 
     @property
     def _hold_until(self) -> int | None:
-        """Returns the scheduled delivery time as epoch seconds (the RFC 4865 HOLDUNTIL value), or None if not scheduled."""
+        """The RFC 4865 HOLDUNTIL value (epoch seconds), or None when not scheduled or when Send At
+        is no longer at least `MIN_HOLD_SECONDS` ahead.
+
+        The server refuses a HOLDUNTIL in the past, so a retry or slow attempt that reaches it after
+        Send At is sent straight away instead of failing on every attempt.
+        """
 
         if not self.send_at:
             return None
 
+        send_at = get_datetime(self.send_at)
+        if send_at <= add_to_date(now_datetime(), seconds=MIN_HOLD_SECONDS):
+            return None
+
         from suite.utils.dt import convert_to_utc
 
-        return int(convert_to_utc(get_datetime(self.send_at)).timestamp())
+        return int(convert_to_utc(send_at).timestamp())
 
     @property
     def identity(self) -> dict:

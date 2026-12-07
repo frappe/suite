@@ -8,7 +8,7 @@ import { meetArea } from '@/apps/meet'
 import { peopleArea } from '@/apps/people'
 import { adminArea } from '@/composition/admin'
 import { homeArea } from '@/composition/home'
-import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
+import type { AreaBadge, AreaDefinition, RegisteredPaletteSearch } from '@/platform/contracts'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
@@ -21,6 +21,10 @@ export const areaDefinitions: readonly AreaDefinition[] = [
   peopleArea,
   adminArea,
 ]
+
+export const paletteSearchSources: readonly RegisteredPaletteSearch[] = areaDefinitions.flatMap(
+  (area) => (area.paletteSearch ? [{ area: area.id, source: area.paletteSearch }] : []),
+)
 
 export function findArea(id: string): AreaDefinition | undefined {
   return areaDefinitions.find((area) => area.id === id)
@@ -70,7 +74,7 @@ interface AreaBadges {
 
 export function deriveAreaBadges(
   inbox: InboxSummary | undefined,
-  upcoming?: { upcoming: number },
+  upcoming?: UpcomingSummary,
 ): AreaBadges {
   const unread = Math.max(0, inbox?.unread ?? 0)
   const accounts = inbox?.accounts ?? []
@@ -84,8 +88,23 @@ export function deriveAreaBadges(
           ? waiting.map((account) => ({ label: account.name, count: account.unread }))
           : undefined,
     },
-    calendar: { count: Math.max(0, upcoming?.upcoming ?? 0), quiet: false },
+    calendar: {
+      count: Math.max(0, upcoming?.upcoming ?? 0),
+      quiet: false,
+      parts: upcomingParts(upcoming?.accounts ?? []),
+    },
   }
+}
+
+interface UpcomingSummary {
+  upcoming: number
+  accounts?: readonly { name: string; upcoming: number; personal: boolean }[]
+}
+
+function upcomingParts(accounts: NonNullable<UpcomingSummary['accounts']>) {
+  const busy = accounts.filter((account) => account.upcoming > 0)
+  if (busy.length === 0 || (busy.length === 1 && busy[0].personal)) return undefined
+  return busy.map((account) => ({ label: account.name, count: account.upcoming }))
 }
 
 export function areaIsAvailable(area: AreaDefinition, session: Session = useSession()): boolean {

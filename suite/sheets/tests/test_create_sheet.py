@@ -39,22 +39,16 @@ class _CreateSheetBase(unittest.TestCase):
 
 
 class CreateSheetWithAGivenParent(_CreateSheetBase):
-    def test_creates_through_drive_and_resolves_the_docname(self):
+    def test_creates_in_the_given_folder_and_resolves_the_docname(self) -> None:
         from suite.sheets import api
 
         result = api.create_sheet(title="Budget", parent="folder-1")
 
+        self.drive.personal_root_for.assert_not_called()
+        self.drive.ensure_personal_root.assert_not_called()
         self.drive.create_document.assert_called_once_with("folder-1", "Budget", content_doctype="Sheet")
         self.docname_for_node.assert_called_once_with("node-1")
         self.assertEqual(result, "SH-1")
-
-    def test_does_not_look_up_a_home_folder(self):
-        from suite.sheets import api
-
-        api.create_sheet(title="Budget", parent="folder-1")
-
-        self.drive.personal_root_for.assert_not_called()
-        self.drive.ensure_personal_root.assert_not_called()
 
     def test_blank_title_becomes_untitled(self):
         from suite.sheets import api

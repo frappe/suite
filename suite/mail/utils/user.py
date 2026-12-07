@@ -146,15 +146,27 @@ def get_sync_state(account: str, type: Literal["email"]) -> str | None:
     return value
 
 
-def update_sync_state(account: str, type: Literal["email"], state: str) -> None:
+def update_sync_state(
+    account: str, type: Literal["email"], state: str, since: str | None = None
+) -> bool | None:
     """Updates the Sync State for the given account and type.
 
     The state (and its last-update timestamp, used to throttle scheduled syncs) lives in
     the per-account data store, shared across every user of the account.
+
+    With `since`, only while the state is still `since`, read and written in one transaction: a
+    fetch that read its changes from an older state does not take the state back (B17). Answers
+    whether it did, then.
     """
 
     store = get_data_store(account)
     current_state = store.get(Entity.STATE, f"{type}_current_state")
+    if since is not None:
+        moved = store.update_many(
+            Entity.STATE, [f"{type}_current_state"], lambda held: state if held == since else None
+        )
+        if not moved:
+            return False
     store.set_many(
         Entity.STATE,
         {
@@ -163,6 +175,7 @@ def update_sync_state(account: str, type: Literal["email"], state: str) -> None:
             f"{type}_state_last_update": utcnow(),
         },
     )
+    return True if since is not None else None
 
 
 @reconnect_on_failure()

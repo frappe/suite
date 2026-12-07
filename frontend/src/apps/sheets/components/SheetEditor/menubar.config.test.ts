@@ -40,6 +40,7 @@ function actions(overrides: Record<string, unknown> = {}) {
       'unhideAllRows',
       'unhideAllCols',
       'toggleShowFormulas',
+      'toggleGridlines',
       'toggleNotes',
       'openShortcuts',
       'insertRowAbove',
@@ -178,6 +179,22 @@ describe('buildMenuBar', () => {
     expect(fns.downloadXLSX).toHaveBeenCalledOnce()
     expect(fns.print.mock.calls).toEqual([['sheet'], ['all']])
     expect(options.map((o) => o.label).filter((l) => /export/i.test(l))).toEqual([])
+  })
+
+  it('offers both date orders with the one in use chosen, only to people who may edit', () => {
+    const setDayFirst = vi.fn()
+    const { args } = actions({ setDayFirst, isDayFirst: true })
+    const order = items(menu(buildMenuBar(args), 'File').options).find(
+      (o) => o.label === 'Date order',
+    )!
+    expect(order.submenu).toMatchObject([
+      { label: 'Day first (31/12/2026)', selected: true },
+      { label: 'Month first (12/31/2026)', selected: false },
+    ])
+    for (const o of items(order.submenu!)) o.onClick!()
+    expect(setDayFirst.mock.calls).toEqual([[true], [false]])
+    const viewer = buildMenuBar({ ...args, mayEdit: false })
+    expect(labels(menu(viewer, 'File'))).not.toContain('Date order')
   })
 
   it('leaves AI settings out for people who may not configure it', () => {

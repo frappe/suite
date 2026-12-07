@@ -1,0 +1,20 @@
+{% extends "templates/emails/_event_base.html" %}
+{% block card %}
+{% import "templates/emails/_event_macros.html" as m with context %}
+						{{ m.eyebrow(eyebrow) }}
+						{{ m.heading(title, cancelled=cancelled) }}
+						{% call m.panel(padding='12px 18px', pad_class='evt-detail-pad') %}
+							<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family: {{ font }};">
+								{% for label, value in rows %}
+								<tr>
+									<td class="evt-label" style="padding: 5px 0; font-size: 14px; color: #7c7c7c; width: 80px; vertical-align: top; line-height: 1.5;">{{ label }}</td>
+									<td class="evt-value" style="padding: 5px 0; font-size: 14px; color: #383838; line-height: 1.5; word-break: break-word; white-space: pre-line;">{{ value }}</td>
+								</tr>
+								{% endfor %}
+							</table>
+						{% endcall %}
+						{% for question, answer in answers %}
+						<p style="margin: {{ '0' if loop.first else '16px' }} 0 2px; font-size: 13px; line-height: 1.5; color: #7c7c7c; word-break: break-word;">{{ question }}</p>
+						<p style="margin: 0; font-size: 15px; line-height: 1.6; color: #383838; word-break: break-word; white-space: pre-line;">{{ answer }}</p>
+						{% endfor %}
+{% endblock %}

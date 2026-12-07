@@ -99,6 +99,15 @@ export default defineConfig(({ mode }) => ({
       transformIndexHtml: (html) =>
         html.replace('</head>', `<meta name="suite-build" content="${suiteBuild}">\n</head>`),
     },
+    {
+      name: 'suite-link-preview',
+      apply: 'build',
+      transformIndexHtml: (html) => {
+        const title = '<title>Frappe Suite</title>'
+        if (!html.includes(title)) throw new Error(`frontend/index.html must contain ${title}`)
+        return html.replace(title, '{% include "suite/templates/includes/link_preview.html" %}')
+      },
+    },
     emitSlidesServiceWorker(),
     VitePWA({
       strategies: 'injectManifest',

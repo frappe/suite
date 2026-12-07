@@ -1,7 +1,7 @@
 import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
 import { CommandTypes, validateCommand, type Command } from './commands.js'
-import type { FoundCell, RangeStats } from './workbook.js'
+import type { FoundCell, NumberSpan, RangeStats } from './workbook.js'
 import type { ApplyResult, CellRead, ReadWhat, WorkerResponse } from './worker.js'
 
 function isWorkerResponse(value: unknown): value is WorkerResponse {
@@ -56,6 +56,7 @@ export interface ViewportArgs {
   includeStyles?: boolean
   includeInputs?: boolean
   includeNumbers?: boolean
+  dayFirst?: boolean
 }
 
 export interface ViewportResult {
@@ -69,6 +70,7 @@ export interface ReadCellsArgs {
   sheet: string
   cells: { row: number; col: number }[]
   what: ReadWhat[]
+  dayFirst?: boolean
 }
 
 export interface CommandFailure {
@@ -99,7 +101,11 @@ export interface WorkbookClient {
   getVersion(): number
   readViewport(args: ViewportArgs): Promise<ViewportResult>
   readCells(args: ReadCellsArgs): Promise<{ cells: CellRead[] }>
-  findCells(args: { sheet: string; query: string }): Promise<{ cells: FoundCell[] }>
+  findCells(args: {
+    sheet: string
+    query: string
+    dayFirst?: boolean
+  }): Promise<{ cells: FoundCell[] }>
   formulaCells(args: { sheet: string }): Promise<{ cells: FoundCell[] }>
   usedCells(args: { sheet: string }): Promise<{ cells: number[] }>
   rangeStats(args: {
@@ -109,16 +115,24 @@ export interface WorkbookClient {
     r2: number
     c2: number
   }): Promise<RangeStats>
+  numberSpan(args: {
+    sheet: string
+    r1: number
+    c1: number
+    r2: number
+    c2: number
+  }): Promise<NumberSpan>
   toBytes(): Promise<Uint8Array>
   snapshot(): Promise<Uint8Array>
   restore(bytes: Uint8Array | Promise<Uint8Array>, options?: RestoreOptions): Promise<void>
   idle(): Promise<void>
+  refresh(): Promise<void>
   onCrash(cb: (reason: string) => void): () => void
   terminate(): void
 }
 
 function spawnWorker(): WorkerPort {
-  return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  return new Worker(new URL('./worker-entry.ts', import.meta.url), { type: 'module' })
 }
 
 export async function createWorkbookClient(options: ClientOptions = {}): Promise<WorkbookClient> {
@@ -364,6 +378,10 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
       await idle()
       return request<RangeStats>('rangeStats', args)
     },
+    async numberSpan(args) {
+      await idle()
+      return request<NumberSpan>('numberSpan', args)
+    },
     async findCells(args) {
       await idle()
       return request<{ cells: FoundCell[] }>('findCells', args)
@@ -397,6 +415,12 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
       return (await request<{ bytes: Uint8Array }>('toBytes')).bytes
     },
     idle,
+    async refresh() {
+      const res = await request<{ version: number; sheets?: string[] }>('apply', { commands: [] })
+      sheets = res.sheets ?? sheets
+      for (const cb of sheetListeners) cb(sheets)
+      setVersion(res.version)
+    },
     onCrash(cb) {
       crashListeners.add(cb)
       return () => crashListeners.delete(cb)

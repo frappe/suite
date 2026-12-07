@@ -127,14 +127,6 @@ const buttons = (scope: HTMLElement | null) =>
   Array.from(scope?.querySelectorAll('button') ?? []).map((button) => button.textContent)
 
 describe('Invitations', () => {
-  it('offers Retry and Remove on a failed setup, and only there', async () => {
-    const element = await mount()
-    await vi.waitFor(() => expect(row(element, 'request-nisha')).not.toBeNull())
-    expect(row(element, 'request-nisha')?.textContent).toContain('Setup failed')
-    expect(buttons(row(element, 'request-nisha'))).toEqual(['Retry', 'Remove'])
-    expect(buttons(row(element, 'request-sofia'))).toEqual(['Edit invite for sofia@frappe.io'])
-  })
-
   it('lists only failed setups under the Failed filter', async () => {
     const element = await mount()
     await vi.waitFor(() => expect(row(element, 'request-sofia')).not.toBeNull())
@@ -149,6 +141,10 @@ describe('Invitations', () => {
   it('takes a failed setup off the list once its retry succeeds', async () => {
     const element = await mount()
     await vi.waitFor(() => expect(row(element, 'request-nisha')).not.toBeNull())
+    expect(row(element, 'request-nisha')?.textContent).toContain('Setup failed')
+    expect(buttons(row(element, 'request-nisha'))).toEqual(['Retry', 'Remove'])
+    expect(buttons(row(element, 'request-sofia'))).toEqual(['Edit invite for sofia@frappe.io'])
+
     Array.from(row(element, 'request-nisha')!.querySelectorAll('button'))
       .find((button) => button.textContent === 'Retry')!
       .click()

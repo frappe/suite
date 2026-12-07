@@ -151,7 +151,13 @@ def convert_html_to_text(html: str) -> str:
     if not html:
         return ""
 
-    soup = BeautifulSoup(html, "html.parser")
+    return text_of(BeautifulSoup(html, "html.parser"))
+
+
+def text_of(soup: BeautifulSoup) -> str:
+    """`convert_html_to_text` of HTML already parsed, for a caller that has the parse in hand.
+    Changes the soup: its links are unwrapped and its buttons dropped."""
+
     body = soup.body or soup
 
     for tag in body.find_all(["a", "button", "input"]):

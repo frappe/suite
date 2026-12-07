@@ -9,9 +9,7 @@ const saved = vi.hoisted<{ value: Record<string, unknown> | null }>(() => ({ val
 const run = vi.hoisted(() => vi.fn())
 const reported = vi.hoisted(() => vi.fn())
 const failureToast = vi.hoisted(() => vi.fn())
-const scripts = vi.hoisted<{ value: { _name: string; active: number }[] }>(() => ({ value: [] }))
 
-type Answer = { label: string; onClick: () => void }
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const passthrough = defineComponent({
@@ -29,20 +27,6 @@ vi.mock('frappe-ui', async () => {
         return () => props.message && h('p', { role: 'alert' }, props.message)
       },
     }),
-    Dialog: defineComponent(
-      (props: { open?: boolean; title?: string; message?: string; actions?: Answer[] }) => () => {
-        if (!props.open) {
-          return null
-        }
-
-        return h('div', { role: 'dialog' }, [
-          h('h2', props.title),
-          h('p', props.message),
-          props.actions?.map((action) => h('button', { onClick: action.onClick }, action.label)),
-        ])
-      },
-      { props: ['open', 'title', 'message', 'actions'] },
-    ),
     SettingsBody: passthrough,
     SettingsHeader: passthrough,
     SettingsRow: passthrough,
@@ -85,7 +69,7 @@ vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'Asia/Kolkata' } } }),
 }))
 vi.mock('@/apps/mail/stores/user', () => ({
-  userStore: () => ({ accountId: 'account', sieveScripts: { data: scripts.value } }),
+  userStore: () => ({ accountId: 'account', sieveScripts: { refetch: vi.fn() } }),
 }))
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn() }))
 vi.mock('@/apps/mail/utils/composables', () => ({
@@ -141,7 +125,6 @@ beforeEach(() => {
   run.mockReset()
   reported.mockReset()
   failureToast.mockReset()
-  scripts.value = []
 })
 
 it('starts from no dates once an absence is off and over, keeping its words', async () => {
@@ -152,19 +135,12 @@ it('starts from no dates once an absence is off and over, keeping its words', as
   expect(field('Subject')!.value).toBe('Away on a trip')
 })
 
-it('keeps the dates of an absence still to come, though the responder is off', async () => {
-  const { field, turnOn } = await mount(0, AHEAD)
-  await turnOn()
-  expect(field('Starts')!.value).toContain('2099-06')
-  expect(field('Ends')!.value).toContain('2099-06')
-})
-
 it('keeps the dates while the responder is on, over or not', async () => {
   const { field } = await mount(1, LONG_AGO)
   expect(field('Ends')!.value).toContain('2020-06')
 })
 
-it('keeps the dates, subject and message in place, disabled, while the responder is off', async () => {
+it('disables the reply fields while off and saves the same dates when turned back on', async () => {
   const { root, field, turnOn } = await mount(0, AHEAD)
   function message() {
     return requireTestElement(root.querySelector('[data-message]'), HTMLElement)
@@ -177,8 +153,14 @@ it('keeps the dates, subject and message in place, disabled, while the responder
 
   await turnOn()
   expect(field('Starts')!.disabled).toBe(false)
+  expect(field('Ends')!.disabled).toBe(false)
   expect(field('Subject')!.disabled).toBe(false)
   expect(message().dataset.disabled).toBe('false')
+
+  root.querySelector<HTMLElement>('[label="Save"]')!.click()
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ enabled: true, from_date: AHEAD.from, to_date: AHEAD.to }),
+  )
 })
 it('hands a refused save to the app, where failed saves are reported', async () => {
   const refusal = new Error('The dates are the wrong way round')
@@ -214,48 +196,6 @@ it('saves a picked time as UTC, and a date left alone as it was read', async () 
 it('reads a saved time to the minute, as the picker hands times back', async () => {
   const { field } = await mount(1, { from: '2099-06-01T09:00:45Z', to: AHEAD.to })
   expect(field('Starts')!.value).toBe('2099-06-01 14:30:00')
-})
-it('asks before turning on, naming screening and blocking, when that stops the sorting', async () => {
-  scripts.value = [{ _name: 'frappe_mail_automation', active: 1 }]
-  const { root, turnOn } = await mount(0, AHEAD)
-  await turnOn()
-  root.querySelector<HTMLElement>('[label="Save"]')!.click()
-  await nextTick()
-  const question = requireTestElement(root.querySelector('[role="dialog"]'), HTMLElement)
-  expect(question.querySelector('h2')?.textContent).toBe('Turn on auto-reply?')
-  const message = question.querySelector('p')?.textContent
-  expect(message).toContain('screening')
-  expect(message).toContain('blocked senders')
-  expect(run).not.toHaveBeenCalled()
-
-  const [cancel, confirm] = Array.from(question.querySelectorAll('button'))
-  expect(cancel.textContent).toBe('Cancel')
-  expect(confirm.textContent).toBe('Turn on auto-reply')
-  confirm.click()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(run).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }))
-  expect(root.querySelector('[role="dialog"]')).toBeNull()
-})
-it('names the rule of the user’s own that turning on would stop', async () => {
-  scripts.value = [{ _name: 'Newsletters', active: 1 }]
-  const { root, turnOn } = await mount(0, AHEAD)
-  await turnOn()
-  root.querySelector<HTMLElement>('[label="Save"]')!.click()
-  await nextTick()
-  const warning = root.querySelector('[role="dialog"] p')?.textContent
-  expect(warning).toContain('Your rule “Newsletters” stops running')
-  expect(warning).not.toContain('Folder automation')
-})
-it('saves nothing when the question is cancelled', async () => {
-  scripts.value = [{ _name: 'frappe_mail_automation', active: 1 }]
-  const { root, turnOn } = await mount(0, AHEAD)
-  await turnOn()
-  root.querySelector<HTMLElement>('[label="Save"]')!.click()
-  await nextTick()
-  root.querySelector<HTMLElement>('[role="dialog"] button')!.click()
-  await nextTick()
-  expect(root.querySelector('[role="dialog"]')).toBeNull()
-  expect(run).not.toHaveBeenCalled()
 })
 it('keeps Save off while a reply turned on has nothing to say', async () => {
   const { root, turnOn } = await mount(0, AHEAD, { html_body: '<p> </p>' })

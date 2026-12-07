@@ -9,6 +9,12 @@
   "server_url",
   "column_break_xvlo",
   "verify_ssl",
+  "mailroom_section",
+  "mailroom_url",
+  "column_break_mailroom",
+  "mail_tenant",
+  "mail_tenant_secret",
+  "mail_connection_source",
   "mail_client_config_section",
   "show_mail_client_config",
   "column_break_mccs",
@@ -27,10 +33,6 @@
   "defaults_section",
   "enable_gravatar",
   "default_gravatar",
-  "signup_section",
-  "allow_signup",
-  "column_break_daqm",
-  "signup_domains",
   "event_invites_tab",
   "event_invites_section",
   "custom_event_invites",
@@ -82,12 +84,13 @@
    "label": "Mail Server"
   },
   {
-   "description": "Mail cluster users connect to, e.g. https://mail.c1.frappemail.com. Frappe Cloud writes it into the site config; set it here to override.",
+   "description": "URL of the mail cluster. Mailroom supplies it once connected.",
    "fieldname": "server_url",
    "fieldtype": "Data",
    "label": "JMAP URL",
    "options": "URL",
-   "placeholder": "https://mail.c1.frappemail.com"
+   "placeholder": "https://mail.bom.frappemail.com",
+   "read_only_depends_on": "eval: doc.mail_tenant"
   },
   {
    "fieldname": "column_break_xvlo",
@@ -99,6 +102,51 @@
    "fieldname": "verify_ssl",
    "fieldtype": "Check",
    "label": "Verify SSL"
+  },
+  {
+   "description": "Manages this site's mail domains, accounts, groups and lists. Suite Cloud supplies the connection on a site it runs; otherwise enter it here.",
+   "fieldname": "mailroom_section",
+   "fieldtype": "Section Break",
+   "label": "Mailroom"
+  },
+  {
+   "fieldname": "mailroom_url",
+   "fieldtype": "Data",
+   "label": "Mailroom URL",
+   "mandatory_depends_on": "eval: doc.mail_tenant || doc.mail_tenant_secret",
+   "no_copy": 1,
+   "options": "URL",
+   "read_only_depends_on": "eval: doc.__onload?.has_suite_cloud_config"
+  },
+  {
+   "fieldname": "column_break_mailroom",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "This site's tenant id at Mailroom: the name of its Mail Tenant record.",
+   "fieldname": "mail_tenant",
+   "fieldtype": "Data",
+   "label": "Mail Tenant",
+   "mandatory_depends_on": "eval: doc.mailroom_url || doc.mail_tenant_secret",
+   "no_copy": 1,
+   "read_only_depends_on": "eval: doc.__onload?.has_suite_cloud_config"
+  },
+  {
+   "description": "This site's secret at Mailroom.",
+   "fieldname": "mail_tenant_secret",
+   "fieldtype": "Password",
+   "label": "Mail Tenant Secret",
+   "mandatory_depends_on": "eval: doc.mailroom_url || doc.mail_tenant",
+   "no_copy": 1,
+   "read_only_depends_on": "eval: doc.__onload?.has_suite_cloud_config"
+  },
+  {
+   "fieldname": "mail_connection_source",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Mail Connection Source",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "mail_client_config_section",
@@ -209,30 +257,6 @@
    "label": "Default Gravatar",
    "options": "404\nmp\nidenticon\nmonsterid\nwavatar\nretro\nrobohash\nblank",
    "reqd": 1
-  },
-  {
-   "fieldname": "signup_section",
-   "fieldtype": "Section Break",
-   "label": "Signup"
-  },
-  {
-   "default": "0",
-   "description": "Let visitors create their own mail account with a username of their choice on one of the signup domains.",
-   "fieldname": "allow_signup",
-   "fieldtype": "Check",
-   "label": "Allow Signup"
-  },
-  {
-   "fieldname": "column_break_daqm",
-   "fieldtype": "Column Break"
-  },
-  {
-   "depends_on": "eval: doc.allow_signup",
-   "description": "One domain per line. Each must be one of this site's mail domains.",
-   "fieldname": "signup_domains",
-   "fieldtype": "Small Text",
-   "label": "Signup Domains",
-   "mandatory_depends_on": "eval: doc.allow_signup"
   },
   {
    "fieldname": "event_invites_tab",
@@ -484,7 +508,7 @@
   },
   {
    "default": "1",
-   "description": "Sort incoming mail into categories (Primary, Promotions, Social, Updates and Forums) the first time it is fetched from the mail server. The category is saved on the message as a keyword, so each message is classified only once. Fetching mail that has no category yet takes slightly longer.",
+   "description": "Sort incoming mail into Primary, Promotions, Social, Updates and Forums so users can split their Inbox into tabs.",
    "fieldname": "enable_email_classification",
    "fieldtype": "Check",
    "label": "Enable Email Classification"
@@ -493,7 +517,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-06 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Mail Settings",

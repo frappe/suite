@@ -30,16 +30,19 @@ from frappe.utils import get_test_client
 
 from suite.drive._core import activity as activity_core
 from suite.drive._core import upload as upload_core
-from suite.drive._core.access import grant, unlock_link
+from suite.drive._core.access import grant, resolve_link, unlock_link
+from suite.drive._core.errors import DriveNotFound
 from suite.drive._core.nodes import create_file, create_folder
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import create_root
 from suite.drive.tests.fixtures import drop_personal_root
 from suite.tests.utils import ensure_user, session_for
+from suite.www import drive_link
 
 OWNER = "drive-http-owner@example.com"
 STRANGER = "drive-http-stranger@example.com"
+MEMBER = "drive-http-member@example.com"
 PREFIX = "/api/suite/drive"
 V2 = "/api/v2/method/suite.drive.http.routes"
 
@@ -172,6 +175,25 @@ def storage_v2_on():
     config stays dormant. Activating it is ticket 29's work, not this one's.
     """
     with patch("frappe.storage.enabled", return_value=True):
+        yield
+
+
+@contextmanager
+def site_config(**values):
+    """Add keys to the site config the requests inside this block read.
+
+    Every request rebuilds `frappe.conf` from the site's config files, so a
+    test cannot reach it by writing `frappe.conf`. Wrap the reader instead,
+    for the length of the block, and leave the files alone.
+    """
+    read = frappe.config.get_site_config
+
+    def configured(*args, **kwargs):
+        config = read(*args, **kwargs)
+        config.update(values)
+        return config
+
+    with patch("frappe.config.get_site_config", configured):
         yield
 
 
@@ -1316,20 +1338,40 @@ class TestByteEgress(DriveHTTPCase):
         self.assertIn("s=", location)
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
 
-    def test_a_file_opens_in_place_unless_the_caller_asks_to_save_it(self):
-        def served(query):
-            response = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content", query=query)
-            self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
-            location = urlsplit(response.headers["Location"])
-            return self.drive("GET", location.path, query=dict(parse_qsl(location.query)))
+    def served(self, node, query):
+        response = self.as_owner("GET", f"{PREFIX}/nodes/{node}/content", query=query)
+        self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
+        location = urlsplit(response.headers["Location"])
+        return self.drive("GET", location.path, query=dict(parse_qsl(location.query)))
 
-        shown = served({})
-        saved = served({"download": "1"})
+    def test_a_file_opens_in_place_unless_the_caller_asks_to_save_it(self):
+        shown = self.served(self.file, {})
+        saved = self.served(self.file, {"download": "1"})
         self.assertEqual(shown.status_code, 200, shown.get_data(as_text=True))
         self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
         self.assertTrue(shown.headers["Content-Disposition"].startswith("inline;"), shown.headers)
         self.assertTrue(saved.headers["Content-Disposition"].startswith("attachment;"), saved.headers)
         self.assertEqual(saved.get_data(), b"drive bytes")
+
+    def test_a_pdf_shown_in_place_may_be_framed_by_the_sites_that_frame_drive(self):
+        pdf = self.make_file(self.root.name, "brief.pdf", b"%PDF-1.4\n%%EOF\n")
+        frappe.db.commit()
+        portal = "https://portal.example.test"
+
+        with site_config(embed_frame_ancestors=[portal]):
+            shown = self.served(pdf, {})
+            saved = self.served(pdf, {"download": "1"})
+            other = self.served(self.file, {})
+        unconfigured = self.served(pdf, {})
+
+        self.assertEqual(shown.status_code, 200, shown.get_data(as_text=True))
+        self.assertEqual(shown.mimetype, "application/pdf")
+        self.assertEqual(shown.headers["Content-Security-Policy"], f"frame-ancestors {portal} 'self'")
+        self.assertNotIn("X-Frame-Options", shown.headers)
+        for response in (saved, other, unconfigured):
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
+            self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
 
     def test_the_signed_url_expires_within_the_declared_window(self):
         response = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content")
@@ -1421,7 +1463,7 @@ class TestByteEgress(DriveHTTPCase):
         response = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content-url", links=token)
         self.refusal(response, 410, "DriveLinkExpired")
 
-    def test_a_trashed_file_is_signed_for_a_link_holder_as_content_redirects_its_owner(self):
+    def test_a_trashed_file_still_redirects_its_owner_but_is_not_found_by_a_folder_link(self):
         token = self.read_link()
         self.data(self.as_owner("PATCH", f"{PREFIX}/nodes/{self.file}", body={"state": "Trashed"}))
         self.addCleanup(
@@ -1430,7 +1472,7 @@ class TestByteEgress(DriveHTTPCase):
         owner = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content")
         holder = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content-url", links=token)
         self.assertEqual(owner.status_code, 302)
-        self.assertEqual(urlsplit(self.data(holder)["url"]).path, urlsplit(owner.headers["Location"]).path)
+        self.refusal(holder, 404, "DriveNotFound")
 
     def test_a_folder_or_a_document_has_no_signed_url(self):
         token = self.read_link()
@@ -2347,6 +2389,169 @@ class TestShareLinkRoutes(DriveHTTPCase):
 
     def test_unlock_is_reachable_without_a_session(self):
         self.refusal(self.unlock("a" * 22, "x"), 404, "DriveNotFound")
+
+
+class TestShareLinkInTrash(DriveHTTPCase):
+    """§6.10: a link stops while its node is in Trash, and the same link works again on restore."""
+
+    def setUp(self):
+        super().setUp()
+        self.shared = create_folder(self.owner, self.root.name, "Shared plans")
+        self.inside = self.make_file(self.shared, "inside.bin", b"inside bytes")
+        frappe.db.commit()
+        self.addCleanup(self.drop_tree)
+
+    def drop_tree(self):
+        frappe.db.rollback()
+        drop_node_rows([self.inside, self.shared])
+        frappe.db.commit()
+
+    def link(self, node: str, role: int = READ, **kwargs) -> str:
+        created = grant(node, "$LINK", role, self.owner, **kwargs)
+        frappe.db.commit()
+        token = created["principal"].removeprefix("$LINK:")
+        self.addCleanup(frappe.cache.delete_value, f"drive:link_unlock:{token}")
+        return token
+
+    def set_state(self, node: str, state: str):
+        self.assertEqual(
+            self.data(self.as_owner("PATCH", f"{PREFIX}/nodes/{node}", body={"state": state}))["state"], state
+        )
+        self.reread()
+
+    def reads(self, links: str, sid: str | None = None) -> dict[str, int]:
+        """Answer the status of each read a link holder makes on the shared folder and the file in it."""
+        paths = {
+            "folder": f"{PREFIX}/nodes/{self.shared}",
+            "children": f"{PREFIX}/nodes/{self.shared}/children",
+            "file": f"{PREFIX}/nodes/{self.inside}",
+            "signed url": f"{PREFIX}/nodes/{self.inside}/content-url",
+        }
+        return {
+            name: self.drive("GET", path, links=links, sid=sid).status_code for name, path in paths.items()
+        }
+
+    def unlock(self, token: str, password: str):
+        return self.drive("POST", f"{PREFIX}/links/unlock", body={"token": token, "password": password})
+
+    def share_link_page(self, token: str) -> frappe._dict:
+        frappe.local.form_dict = frappe._dict({"token": token})
+        return drive_link.get_context(frappe._dict())
+
+    def test_a_link_to_a_trashed_folder_is_dead_for_everything_in_it_until_the_folder_is_restored(self):
+        token = self.link(self.shared)
+        stranger = self.session_for(STRANGER)
+        opened = {"folder": 200, "children": 200, "file": 200, "signed url": 200}
+        self.assertEqual(self.reads(token), opened)
+
+        self.set_state(self.shared, "Trashed")
+        for caller, sid in (("guest", None), ("signed in with only the link", stranger)):
+            with self.subTest(caller=caller):
+                self.assertEqual(self.reads(token, sid), dict.fromkeys(opened, 404))
+        self.refusal(self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=token), 404, "DriveNotFound")
+        with self.assertRaises(DriveNotFound):
+            resolve_link(token)
+
+        self.set_state(self.shared, "Active")
+        self.assertEqual(self.reads(token), opened)
+        self.assertEqual(resolve_link(token)["node"], self.shared)
+
+    def test_a_password_link_in_trash_neither_unlocks_nor_honours_an_earlier_ticket(self):
+        token = self.link(self.shared, password="correct horse")
+        unlocked = f"{token}.{self.data(self.unlock(token, 'correct horse'))['ticket']}"
+        self.data(self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=unlocked))
+
+        self.set_state(self.shared, "Trashed")
+        for proof in (unlocked, token):
+            for node in (self.shared, self.inside):
+                with self.subTest(proof=proof, node=node):
+                    response = self.drive("GET", f"{PREFIX}/nodes/{node}", links=proof)
+                    self.refusal(response, 404, "DriveNotFound")
+        for password in ("correct horse", "wrong"):
+            with self.subTest(password=password):
+                self.refusal(self.unlock(token, password), 404, "DriveNotFound")
+
+        self.set_state(self.shared, "Active")
+        self.data(self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=unlocked))
+        self.data(self.unlock(token, "correct horse"))
+
+    def test_a_link_to_a_trashed_file_shows_the_dead_link_page_without_its_name_until_restore(self):
+        token = self.link(self.inside)
+        self.set_state(self.inside, "Trashed")
+
+        page = self.share_link_page(token)
+        self.assertEqual(page.http_status_code, 404)
+        self.assertNotIn("inside.bin", f"{page.title} {page.message}")
+        response = self.drive("GET", f"{PREFIX}/nodes/{self.inside}/content-url", links=token)
+        self.refusal(response, 404, "DriveNotFound")
+
+        self.set_state(self.inside, "Active")
+        signed = self.data(self.drive("GET", f"{PREFIX}/nodes/{self.inside}/content-url", links=token))
+        self.assertTrue(signed["url"])
+
+    def test_a_folder_link_does_not_reach_a_file_trashed_inside_it_until_the_file_is_restored(self):
+        token = self.link(self.shared)
+        stranger = self.session_for(STRANGER)
+        file_reads = {
+            "file": f"{PREFIX}/nodes/{self.inside}",
+            "signed url": f"{PREFIX}/nodes/{self.inside}/content-url",
+        }
+        self.set_state(self.inside, "Trashed")
+
+        for name, path in file_reads.items():
+            with self.subTest(read=name):
+                self.refusal(self.drive("GET", path, links=token), 404, "DriveNotFound")
+        self.assertEqual(self.drive("GET", f"{PREFIX}/nodes/{self.shared}", links=token).status_code, 200)
+        self.assertEqual(self.trash_listed_for(token, stranger), [])
+        self.assertEqual(self.trash_listed_for(None, self.owner_sid), [self.inside])
+
+        self.set_state(self.inside, "Active")
+        for name, path in file_reads.items():
+            with self.subTest(read=name, restored=True):
+                self.data(self.drive("GET", path, links=token))
+
+    def test_a_link_denied_on_a_file_stays_denied_through_trash_and_restore(self):
+        token = self.link(self.shared)
+        grant(self.inside, f"$LINK:{token}", NONE, self.owner)
+        frappe.db.commit()
+
+        for step in ("before trash", "in trash", "after restore"):
+            if step == "in trash":
+                self.set_state(self.inside, "Trashed")
+            elif step == "after restore":
+                self.set_state(self.inside, "Active")
+            with self.subTest(step=step):
+                response = self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=token)
+                self.refusal(response, 404, "DriveNotFound")
+
+    def test_a_guest_who_trashed_a_file_through_an_edit_link_can_undo_it_with_that_link(self):
+        token = self.link(self.shared, role=EDIT)
+        trashed = self.drive("PATCH", f"{PREFIX}/nodes/{self.inside}", body={"state": "Trashed"}, links=token)
+        self.assertEqual(self.data(trashed)["state"], "Trashed")
+        self.reread()
+        self.refusal(self.drive("GET", f"{PREFIX}/nodes/{self.inside}", links=token), 404, "DriveNotFound")
+
+        restored = self.drive("PATCH", f"{PREFIX}/nodes/{self.inside}", body={"state": "Active"}, links=token)
+        self.assertEqual(self.data(restored)["state"], "Active")
+
+    def trash_listed_for(self, links: str | None, sid: str) -> list[str]:
+        query = {"root": self.root.name}
+        response = self.drive("GET", f"{PREFIX}/views/trash", query=query, links=links, sid=sid)
+        return [row["name"] for row in self.data(response)["rows"]]
+
+    def test_its_owner_and_a_member_with_a_grant_still_open_it_in_trash(self):
+        ensure_user(MEMBER)
+        self.link(self.shared)
+        grant(self.shared, MEMBER, READ, self.owner)
+        frappe.db.commit()
+        self.set_state(self.shared, "Trashed")
+
+        for caller, sid in (("owner", self.owner_sid), ("member", self.session_for(MEMBER))):
+            with self.subTest(caller=caller):
+                folder = self.data(self.drive("GET", f"{PREFIX}/nodes/{self.shared}", sid=sid))
+                listed = self.data(self.drive("GET", f"{PREFIX}/nodes/{self.shared}/children", sid=sid))
+                self.assertEqual(folder["state"], "Trashed")
+                self.assertEqual([row["name"] for row in listed["rows"]], [self.inside])
 
 
 class TestViewRoutes(DriveHTTPCase):

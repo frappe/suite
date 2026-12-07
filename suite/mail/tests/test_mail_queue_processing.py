@@ -25,6 +25,7 @@ from suite.mail.doctype.mail_queue import mail_queue
 from suite.mail.jmap import SuiteHTTPClient, SuiteJMAPClient
 from suite.mail.store import Entity
 from suite.store.data_store import DataStore
+from suite.utils.dt import convert_to_utc
 
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
@@ -158,6 +159,43 @@ class RefusedMail(_Processing):
 
         self.assertEqual((doc.status, doc.submission_id, doc.id), ("Submitted", "s1", "e1"))
         self.assertFalse(doc.retries)
+
+
+class HeldMail(_Processing):
+    """A Send At (scheduled or Undo send) goes out as HOLDUNTIL only while it is still ahead."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.server.respond("Email/set", DRAFTED)
+        self.server.respond("EmailSubmission/set", SUBMITTED)
+
+    def mail_from_parameters(self) -> dict:
+        (arguments,) = [
+            arguments
+            for request in self.server.requests
+            for name, arguments, _call_id in request["methodCalls"]
+            if name == "EmailSubmission/set"
+        ]
+        return arguments["create"][f"submit-{QUEUE}"]["envelope"]["mailFrom"]["parameters"]
+
+    def test_a_mail_scheduled_ahead_is_held_until_then(self):
+        send_at = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=10)
+
+        self.process(send_at=send_at)
+
+        expected = convert_to_utc(send_at).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual(self.mail_from_parameters().get("HOLDUNTIL"), expected)
+
+    def test_a_retry_after_send_at_has_passed_is_sent_straight_away(self):
+        doc = self.process(send_at=frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-15))
+
+        self.assertEqual(doc.status, "Submitted")
+        self.assertNotIn("HOLDUNTIL", self.mail_from_parameters())
+
+    def test_a_hold_that_lapses_before_the_server_reads_it_is_dropped(self):
+        self.process(send_at=frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=1))
+
+        self.assertNotIn("HOLDUNTIL", self.mail_from_parameters())
 
 
 class ReplacedDraft(_Processing):

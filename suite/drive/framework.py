@@ -98,29 +98,6 @@ def begin_drive_write() -> None:
         frappe.db.begin()
 
 
-EMBED_FRAME_ANCESTORS = (
-    "https://gameplan.frappe.cloud",
-    "https://frappecloud.com",
-    "https://frappe.io",
-    "https://cloud.frappe.io",
-)
-EMBEDDABLE_PREFIXES = ("/drive/", "/api/method/")
-
-
-def allow_embedding(request) -> None:
-    """Let the listed sites frame Drive pages and API answers (`after_request`).
-
-    Frappe sends `X-Frame-Options: SAMEORIGIN` on every response. For a Drive
-    page or a method call this replaces it with a `frame-ancestors` policy that
-    names the embedding sites and the site itself.
-    """
-    if not request.path.startswith(EMBEDDABLE_PREFIXES):
-        return
-    headers = frappe.local.response_headers
-    headers["Content-Security-Policy"] = f"frame-ancestors {' '.join(EMBED_FRAME_ANCESTORS)} 'self'"
-    headers.pop("X-Frame-Options", None)
-
-
 def is_drive_admin(user: str | None = None) -> bool:
     user = user or frappe.session.user
     return user == "Administrator" or "Suite Admin" in frappe.get_roles(user)

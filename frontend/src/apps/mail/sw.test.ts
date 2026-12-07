@@ -58,6 +58,15 @@ describe('a push reaching Mail’s worker', () => {
     expect(event.stopped).toBe(true)
   })
 
+  it('gives a second push for the same reminder its tag, so it replaces the first', async () => {
+    const reminder = (fcmMessageId: string) =>
+      push({ data: { title: 'Standup', body: 'Today at 3:00 PM', tag: 'alert-1' }, fcmMessageId })
+
+    await Promise.all([...reminder('m-1').waitedFor, ...reminder('m-2').waitedFor])
+
+    expect(worker.shown.map(([, options]) => options.tag)).toEqual(['alert-1', 'alert-1'])
+  })
+
   it('leaves a push that is not a Suite push to Firebase', () => {
     const event = push({ notification: { title: 'From the console' } })
 

@@ -18,10 +18,7 @@ it('translates curved lines and preserves both absolute and relative curves', ()
     end: { x: 18, y: 29 },
     curve: { x: 24, y: 25 },
   })
-  expect(linePointAt(movedCurve, 0.4)).toEqual({
-    x: linePointAt(curved, 0.4).x + 10,
-    y: linePointAt(curved, 0.4).y + 20,
-  })
+  expect(linePointAt(movedCurve, 0.5)).toEqual({ x: 19.5, y: 25.5 })
   expect(curved).toEqual({
     id: 'absolute-curve',
     kind: 'line',
@@ -30,11 +27,8 @@ it('translates curved lines and preserves both absolute and relative curves', ()
     curve: { x: 14, y: 5 },
   })
 
-  const relative = { ...curved, curve: 7 }
+  const relative = { ...curved, end: { x: 8, y: 3 }, curve: 7 }
   const movedRelative = moveLine(relative, { x: 10, y: 20 })
   expect(movedRelative.curve).toBe(7)
-  expect(lineControlPoint(movedRelative)).toEqual({
-    x: lineControlPoint(relative).x + 10,
-    y: lineControlPoint(relative).y + 20,
-  })
+  expect(lineControlPoint(movedRelative)).toEqual({ x: 15, y: 30 })
 })

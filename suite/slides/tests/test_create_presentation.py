@@ -62,14 +62,9 @@ class CreatePresentationFromADuplicate(_CreatePresentationBase):
         )
         self.slides_drive.docname_for_node.assert_called_once_with("node-1")
         self.frappe.get_doc.assert_called_once_with("Presentation", "PRES-1")
-        self.assertEqual(result["name"], "PRES-1")
-
-    def test_the_response_title_is_read_from_the_node(self):
-        from suite.slides.doctype.presentation import presentation
-
-        result = presentation.create_presentation(duplicate_from="PRES-source", parent="folder-1")
-
-        self.assertEqual(result["title"], "Server Title")
+        self.assertEqual((result["name"], result["title"]), ("PRES-1", "Server Title"))
+        self.drive.personal_root_for.assert_not_called()
+        self.drive.ensure_personal_root.assert_not_called()
 
     def test_requires_read_permission_on_the_source(self):
         from suite.slides.doctype.presentation import presentation
@@ -82,14 +77,6 @@ class CreatePresentationFromADuplicate(_CreatePresentationBase):
 
         self.frappe.has_permission.assert_called_once_with("Presentation", "read", "PRES-source")
         self.drive.create_document.assert_not_called()
-
-    def test_does_not_look_up_a_home_folder_with_an_explicit_parent(self):
-        from suite.slides.doctype.presentation import presentation
-
-        presentation.create_presentation(duplicate_from="PRES-source", parent="folder-1")
-
-        self.drive.personal_root_for.assert_not_called()
-        self.drive.ensure_personal_root.assert_not_called()
 
 
 class CreatePresentationFromATemplate(_CreatePresentationBase):

@@ -18,6 +18,13 @@
   "time_zone",
   "hours_section",
   "weekly_hours",
+  "questions_section",
+  "questions",
+  "where_section",
+  "meet",
+  "meet_room",
+  "rules_section",
+  "verify_email",
   "hosts_section",
   "hosts"
  ],
@@ -118,6 +125,49 @@
    "options": "Booking Page Hours"
   },
   {
+   "fieldname": "questions_section",
+   "fieldtype": "Section Break",
+   "label": "Questions"
+  },
+  {
+   "fieldname": "questions",
+   "fieldtype": "Table",
+   "label": "Questions",
+   "options": "Booking Page Question"
+  },
+  {
+   "fieldname": "where_section",
+   "fieldtype": "Section Break",
+   "label": "Where"
+  },
+  {
+   "default": "New room",
+   "fieldname": "meet",
+   "fieldtype": "Select",
+   "label": "Meet",
+   "options": "New room\nOne room\nNo room"
+  },
+  {
+   "depends_on": "eval:doc.meet=='One room'",
+   "description": "Everyone who books keeps a link to this room, and it works for later calls too.",
+   "fieldname": "meet_room",
+   "fieldtype": "Link",
+   "label": "Meet room",
+   "options": "Meet Room"
+  },
+  {
+   "fieldname": "rules_section",
+   "fieldtype": "Section Break",
+   "label": "Rules"
+  },
+  {
+   "default": "0",
+   "description": "The booker types a 6-digit code mailed to them before the booking is made.",
+   "fieldname": "verify_email",
+   "fieldtype": "Check",
+   "label": "Verify the booker's email"
+  },
+  {
    "fieldname": "hosts_section",
    "fieldtype": "Section Break",
    "label": "Hosts"
@@ -132,7 +182,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-20 12:00:00.000000",
+ "modified": "2026-12-03 22:45:00.000000",
  "modified_by": "Administrator",
  "module": "Calendar",
  "name": "Booking Page",

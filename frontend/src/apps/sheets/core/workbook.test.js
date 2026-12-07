@@ -125,14 +125,6 @@ describe('workbook — a percent times plain numbers stays a percent', () => {
     expect(shown('=A1*2', '0.5')).toBe('1')
   })
 
-  it('keeps a format the cell already has', () => {
-    const wb = createWorkbook()
-    setInput(wb, 'Sheet1', 1, 1, '50%')
-    setInput(wb, 'Sheet1', 2, 1, '$5')
-    setInput(wb, 'Sheet1', 2, 1, '=A1*2')
-    expect(wb.getDisplayValue('Sheet1', 2, 1)).toBe('$1')
-  })
-
   it('reads a percent cell on another sheet', () => {
     const wb = createWorkbook()
     wb.apply(cmd(CommandTypes.addSheet, { name: 'Rates' }))
@@ -199,7 +191,7 @@ describe('workbook — ₹ and £ amounts are numbers', () => {
   })
 })
 
-describe('workbook — the plain value typed over a typed format drops it', () => {
+describe('workbook — a cell shows what its input alone would show', () => {
   it('shows a typed percent, amount or date plain', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 1, '15%')
@@ -213,11 +205,16 @@ describe('workbook — the plain value typed over a typed format drops it', () =
     expect(wb.getDisplayValue('Sheet1', 3, 1)).toBe('45306')
   })
 
-  it('keeps the format for a different number', () => {
+  it('whatever format the cell had before', () => {
     const wb = createWorkbook()
-    setInput(wb, 'Sheet1', 1, 1, '15%')
-    setInput(wb, 'Sheet1', 1, 1, '7')
-    expect(wb.getDisplayValue('Sheet1', 1, 1)).toBe('700%')
+    const shown = (...typed) => {
+      for (const input of typed) setInput(wb, 'Sheet1', 5, 1, input)
+      return wb.getDisplayValue('Sheet1', 5, 1)
+    }
+    setInput(wb, 'Sheet1', 1, 1, '50%')
+    expect(shown('15%', '7')).toBe('7')
+    expect(shown('2026-01-15', '0.15')).toBe('0.15')
+    expect(shown('$5', '=A1*2')).toBe('100%')
   })
 })
 
@@ -691,6 +688,17 @@ describe('workbook — the cell scans stop at the last used row', () => {
     const stats = () => wb.rangeStats('Sheet1', 90000, 1, 90010, 1)
     const sum = 11 * 90005
     expect(rowReads(() => expect(stats()).toEqual({ count: 11, numCount: 11, sum }))).toBe(12)
+  })
+
+  it('the number span of formula results, skipping text and blanks', () => {
+    const wb = createWorkbook()
+    setInput(wb, 'Sheet1', 1, 1, '3')
+    setInput(wb, 'Sheet1', 1, 2, '4')
+    for (let r = 1; r <= 3; r++) setInput(wb, 'Sheet1', r, 6, `=SUM(A${r}:B${r})`)
+    setInput(wb, 'Sheet1', 2, 1, '-10')
+    setInput(wb, 'Sheet1', 4, 6, 'total')
+    expect(wb.numberSpan('Sheet1', 1, 6, 6, 6)).toEqual({ min: -10, max: 7, count: 3 })
+    expect(wb.numberSpan('Sheet1', 1, 3, 6, 3)).toEqual({ min: 0, max: 0, count: 0 })
   })
 
   it('the range stats of a few rows read only those rows', () => {

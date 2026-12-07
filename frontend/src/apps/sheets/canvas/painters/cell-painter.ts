@@ -2,7 +2,7 @@ import { checkRule } from '../../engine/validation.js'
 import { cellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
-import type { Geometry } from '../geometry.js'
+import { visibleRows, type Geometry } from '../geometry.js'
 import type { Cell } from '../selection.js'
 import type {
   BorderSpec,
@@ -43,6 +43,13 @@ interface CellGeom {
   h: number
 }
 
+type Point = [x: number, y: number]
+
+const BORDER_DASH = new Map([
+  ['dashed', [4, 2]],
+  ['dotted', [1, 2]],
+])
+
 type PaintGeometry = Pick<Geometry, 'cw' | 'rh' | 'colX' | 'rowY' | 'totalCols'>
 
 export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeometry): CellPainter {
@@ -61,12 +68,12 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     hideText: Cell | null = null,
   ): void {
     ctx.textBaseline = 'middle'
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
-      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor)
+    const isGridHidden = !!cells.hidesGridlines?.()
+    const rows = visibleRows(geo, r0, r1)
+    for (const r of rows) {
+      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
+    for (const r of rows) {
       for (let c = c0; c <= c1; c++) {
         if (hideText && hideText.r === r && hideText.c === c) continue
         _paintTextAt(r, c, getVal, cells)
@@ -82,8 +89,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     if (!cells.getStyle) return
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
+    for (const r of visibleRows(geo, r0, r1)) {
       for (let c = c0; c <= c1; c++) _drawCellBorders(r, c, cells)
     }
   }
@@ -110,11 +116,12 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getVal: (id: string) => CellValue,
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
+    isGridHidden: boolean,
   ): void {
     const g = _cellGeom(r, c, getVal, cells)
     if (!g) return
     const { id, val, fmt, condFmt, merge, x, y, w, h } = g
-    _drawCellBackground(x, y, w, h, merge, fmt, condFmt)
+    _drawCellBackground(x, y, w, h, merge, fmt, condFmt, isGridHidden)
     if (condFmt?.dataBar) deco.drawDataBar(x, y, w, h, condFmt.dataBar)
     if (getDiffFor?.(id)) deco.drawDiffOverlay(x, y, w, h)
     if (cells.getComment?.(id)) deco.drawCommentTriangle(x, y, w)
@@ -175,7 +182,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
         drawX -= ext.left
         drawW += ext.left + ext.right
         if (ext.left || ext.right) {
-          _drawSpillingText(drawX, y, drawW, h, s, efmt, rightInset, x, x + w)
+          _drawSpillingText(r, c, x, drawX, y, drawW, h, s, efmt, rightInset, getVal, cells)
           return
         }
       }
@@ -184,6 +191,9 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   }
 
   function _drawSpillingText(
+    r: number,
+    c: number,
+    cellX: number,
     drawX: number,
     y: number,
     drawW: number,
@@ -191,25 +201,49 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     s: string,
     fmt: CellFormat,
     rightInset: number,
-    cellX0: number,
-    cellX1: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
   ): void {
-    const unfilled: CellFormat = { ...fmt }
-    delete unfilled.backgroundColor
-    const ownInk = inkFor(fmt)
-    const spillInk = inkFor(unfilled)
-    if (ownInk === spillInk) {
+    const end = drawX + drawW
+    let nc = c
+    let x = cellX
+    while (nc > 0 && x > drawX) x -= cw(--nc)
+    const bands: { x0: number; x1: number; fmt: CellFormat; ink: string }[] = []
+    for (; x < end && nc < totalCols(); x += cw(nc++)) {
+      if (cw(nc) === 0) continue
+      const over = nc === c ? fmt : _onFillOf(r, nc, fmt, getVal, cells)
+      const ink = inkFor(over)
+      const last = bands.at(-1)
+      if (last?.ink === ink) last.x1 = x + cw(nc)
+      else bands.push({ x0: x, x1: x + cw(nc), fmt: over, ink })
+    }
+    if (bands.length < 2) {
       _drawCellText(drawX, y, drawW, h, s, fmt, rightInset)
       return
     }
-    ctx.fillStyle = ownInk
-    _drawCellText(drawX, y, drawW, h, s, fmt, rightInset, [cellX0, cellX1])
-    ctx.fillStyle = spillInk
-    if (drawX < cellX0) _drawCellText(drawX, y, drawW, h, s, unfilled, rightInset, [drawX, cellX0])
-    const drawX1 = drawX + drawW
-    if (drawX1 > cellX1)
-      _drawCellText(drawX, y, drawW, h, s, unfilled, rightInset, [cellX1, drawX1])
+    for (const band of bands) {
+      ctx.fillStyle = band.ink
+      _drawCellText(drawX, y, drawW, h, s, band.fmt, rightInset, [band.x0, band.x1])
+    }
   }
+
+  function _onFillOf(
+    r: number,
+    c: number,
+    fmt: CellFormat,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): CellFormat {
+    const id = cellId(r, c)
+    const fill =
+      cells.getCondFormat?.(id, getVal(id) ?? '')?.backgroundColor ||
+      cells.getStyle?.(id)?.backgroundColor
+    const over: CellFormat = { ...fmt }
+    delete over.backgroundColor
+    if (fill) over.backgroundColor = fill
+    return over
+  }
+
   interface OverflowExtensionResult {
     left: number
     right: number
@@ -255,9 +289,9 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const id = cellId(r, c)
     if (cells.isSlave?.(id)) return true
     if (cells.getMergeInfo?.(id)) return true
+    if (cells.getSparkline?.(id) || cells.getValidation?.(id)?.type === 'checkbox') return true
     const v = getVal(id)
-    if (v != null && v !== '') return true
-    return !!cells.getStyle?.(id)?.backgroundColor
+    return v != null && v !== ''
   }
 
   function _drawCellBackground(
@@ -268,6 +302,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     merge: MergeInfo | null | undefined,
     fmt: CellFormat,
     condFmt: CondFormat | null | undefined,
+    isGridHidden: boolean,
   ): void {
     if (merge) {
       ctx.fillStyle = COLORS.white
@@ -276,7 +311,8 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const bg = condFmt?.backgroundColor || fmt.backgroundColor
     if (bg) {
       ctx.fillStyle = bg
-      ctx.fillRect(x + 1, y + 1, w - 1, h - 1)
+      if (isGridHidden) ctx.fillRect(x, y, w + 1, h + 1)
+      else ctx.fillRect(x + 1, y + 1, w - 1, h - 1)
     }
   }
 
@@ -406,36 +442,46 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const fmt = cells.getStyle?.(id)
     if (!fmt) return
 
+    const { borderTop, borderBottom, borderLeft, borderRight } = fmt
+    if (!borderTop && !borderBottom && !borderLeft && !borderRight) return
+
     const merge = cells.getMergeInfo?.(id)
     const spanC = merge ? merge.colSpan : 1
     const spanR = merge ? merge.rowSpan : 1
-    let w = 0,
-      h = 0
-    for (let i = 0; i < spanC; i++) w += cw(c + i)
-    for (let i = 0; i < spanR; i++) h += rh(r + i)
-    const x = colX(c),
-      y = rowY(r)
+    const xs = [colX(c)]
+    const ys = [rowY(r)]
+    for (let i = 0; i < spanC; i++) xs.push(xs[i]! + cw(c + i))
+    for (let i = 0; i < spanR; i++) ys.push(ys[i]! + rh(r + i))
+    const right = xs[spanC]!
+    const bottom = ys[spanR]!
 
-    if (fmt.borderTop) _drawBorderLine(x, y, x + w, y, fmt.borderTop)
-    if (fmt.borderBottom) _drawBorderLine(x, y + h, x + w, y + h, fmt.borderBottom)
-    if (fmt.borderLeft) _drawBorderLine(x, y, x, y + h, fmt.borderLeft)
-    if (fmt.borderRight) _drawBorderLine(x + w, y, x + w, y + h, fmt.borderRight)
+    if (borderTop) _drawBorderLine(_row(xs, ys[0]!), borderTop)
+    if (borderBottom) _drawBorderLine(_row(xs, bottom), borderBottom)
+    if (borderLeft) _drawBorderLine(_column(xs[0]!, ys), borderLeft)
+    if (borderRight) _drawBorderLine(_column(right, ys), borderRight)
   }
 
-  function _drawBorderLine(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    border: BorderSpec,
-  ): void {
+  function _row(xs: number[], y: number): Point[] {
+    return xs.map((x) => [x + 0.5, y + 0.5])
+  }
+  function _column(x: number, ys: number[]): Point[] {
+    return ys.map((y) => [x + 0.5, y + 0.5])
+  }
+
+  function _drawBorderLine(points: Point[], border: BorderSpec): void {
     const { style = 'thin', color = '#000000' } = border
+    const dash = BORDER_DASH.get(style)
+    const stops = dash ? points : [points[0]!, points[points.length - 1]!]
     ctx.strokeStyle = color
     ctx.lineWidth = style === 'thick' ? 3 : style === 'medium' ? 2 : 1
+    if (dash) ctx.setLineDash(dash)
     ctx.beginPath()
-    ctx.moveTo(x1 + 0.5, y1 + 0.5)
-    ctx.lineTo(x2 + 0.5, y2 + 0.5)
+    for (let i = 1; i < stops.length; i++) {
+      ctx.moveTo(...stops[i - 1]!)
+      ctx.lineTo(...stops[i]!)
+    }
     ctx.stroke()
+    if (dash) ctx.setLineDash([])
   }
 
   return { drawRegionCells, drawRegionBorders }

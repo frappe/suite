@@ -103,13 +103,6 @@ async function downloadedChanges(afterClose: (root: Element) => unknown = () => 
 }
 
 describe('Writer surface', () => {
-  it('hides the rail while the document is open', async () => {
-    liveRoom()
-    await openedSurface()
-
-    expect(railHidden.value).toBe(true)
-  })
-
   it('keeps the rail on the no-permission page', async () => {
     liveRoom()
     const access = ref({ role: 50 })

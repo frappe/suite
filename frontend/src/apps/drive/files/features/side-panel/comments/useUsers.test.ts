@@ -103,21 +103,6 @@ describe('people for mentions and names', () => {
     ])
   })
 
-  it('a failed search answers its query with no one, so the menu stops waiting', async () => {
-    vi.useFakeTimers()
-    const server = heldServer()
-    const people = createUsers(server.search)
-    people.start()
-    server.asked[0].answer([person('ann')])
-    people.searchMentions('z')
-    await vi.advanceTimersByTimeAsync(250)
-
-    server.asked[1].fail()
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect([people.answeredQuery.value, people.users.value]).toEqual(['z', []])
-  })
-
   it('a query whose search failed is asked again the next time it is typed', async () => {
     vi.useFakeTimers()
     const server = heldServer()
@@ -128,10 +113,15 @@ describe('people for mentions and names', () => {
     people.searchMentions('')
     await vi.advanceTimersByTimeAsync(250)
     server.asked[1].answer([person('ann')])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(people.users.value.map((user) => user.name)).toEqual(['ann'])
+
     people.searchMentions('z')
     await vi.advanceTimersByTimeAsync(250)
     server.asked[2].fail()
     await vi.advanceTimersByTimeAsync(0)
+    expect([people.answeredQuery.value, people.users.value]).toEqual(['z', []])
+
     people.searchMentions('z')
     await vi.advanceTimersByTimeAsync(250)
 

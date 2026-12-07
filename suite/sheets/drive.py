@@ -4,8 +4,9 @@ Drive owns a sheet's title, place, grants, lifecycle, versions, comments, and
 byte charge. Sheets owns the body. A sheet's live body is its collaborative
 document on the content layer (`suite.sheets.content`, wrapped round `SPEC` by
 `with_content`); `sheets_data` is the old body, which the content layer converts
-and these callbacks still write for a sheet it hasn't converted. Everything Drive
-needs is the `SPEC` below, registered through the `drive_content_types` hook.
+and these callbacks still write for a sheet it hasn't converted. A sheet on Sheets'
+own sync (`suite.sheets.sync`) has its body there instead. Everything Drive needs
+is the `SPEC` below, registered through the `drive_content_types` hook.
 
 Every callable here takes and returns names, never documents, and reaches Drive
 only through `from suite import drive` (ARCHITECTURE.md, rule 2.2).
@@ -36,14 +37,14 @@ purge still deletes a sheet's rows from all four.
 A sheet body names no media node today: there is no image cell, no chart image,
 and no attachment. `used_nodes` still answers, and it answers wide. It walks
 every string in the decoded workbook at every depth and reports every whole
-token that could be a node id, because §10.6 trashes what the app does not
+token that could be a node id, because §10.6 removes what the app does not
 report. Over-reporting only keeps media alive; under-reporting loses a picture.
 
 `remap_media` is deliberately **not** declared. `nodes._copy_document_media`
 copies a document's media only for an app that can rewrite its own references,
 and a Sheets body has no reference to rewrite. Declaring a no-op would let a
 copy carry media nodes that nothing names, charge the destination root for them,
-and have §10.6 trash them seven days later. When Sheets grows an image cell,
+and have §10.6 remove them seven days later. When Sheets grows an image cell,
 that ticket declares `remap_media` and narrows `used_nodes` with it.
 
 ## Transactions
@@ -64,17 +65,22 @@ import json
 import math
 import re
 import zipfile
+from typing import IO
 
 import frappe
 from frappe import _
 
 from suite import drive
-from suite.content import with_content
+from suite.content import logged, with_content
+from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import (
     MAX_SHEETS_DATA_BYTES,
     decode_sheets_data,
     encode_sheets_data,
 )
+from suite.sheets.sync import contents, copies, imports, reads, rows, starts
+from suite.sheets.sync.systems import new_sync_setting
+from suite.sheets.time_zone import user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -293,7 +299,94 @@ _ROW_SPEC = drive.ContentTypeSpec(
     legacy_fields=(),
 )
 
-SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None, remap_media=None)
+
+def access_changed(node: str) -> None:
+    """Move the sheet's open tabs to new rooms, on both syncs, so one that lost access hears no more changes."""
+    logged.access_changed(APP, node)
+    reads.close_rooms(node)
+
+
+_LOGGED_SPEC = with_content(_ROW_SPEC)
+
+
+def create_started(node: str) -> str:
+    """Insert one empty sheet bound to `node`, on the new sync when the site puts new sheets there."""
+    docname = _LOGGED_SPEC.create_empty(node)
+    if new_sync_setting() == "new":
+        starts.start(node, contents.beginning(copies.empty_copy()))
+
+    return docname
+
+
+def import_started(file_node: str, node: str) -> str:
+    """Import one file into a sheet bound to `node`, which starts on the new sync when the site puts new sheets there."""
+    docname = _LOGGED_SPEC.import_from_file(file_node, node)
+    if new_sync_setting() == "new":
+        imports.wait(node)
+
+    return docname
+
+
+def duplicate_started(source_docname: str, node: str) -> str:
+    """Copy one sheet under a new node, onto the sync that the source is on. One that waits for its cells waits in both."""
+    if imports.is_waiting(node_of(source_docname) or ""):
+        docname = duplicate(source_docname, node)
+        imports.wait(node)
+        return docname
+
+    source = synced_doc(source_docname)
+    if source is None:
+        return _LOGGED_SPEC.duplicate(source_docname, node)
+
+    docname = _LOGGED_SPEC.create_empty(node)
+    starts.start(node, contents.read(source.id))
+    text = frappe.db.get_value(DOCTYPE, source_docname, "html")
+    frappe.db.set_value(DOCTYPE, docname, "html", text, update_modified=False)
+    return docname
+
+
+def versioned_bytes(docname: str) -> tuple[IO[bytes], str]:
+    """Answer the sheet as it is now, in the form of the sync it is on, for Drive to keep as a version."""
+    doc = synced_doc(docname)
+    if doc is None:
+        return _LOGGED_SPEC.version_bytes(docname)
+
+    return io.BytesIO(contents.to_file(contents.read(doc.id))), VERSION_MIME
+
+
+def synced_doc(docname: str) -> frappe._dict | None:
+    """Load the control row of a sheet on the new sync, or None; refused while it waits for its first cells."""
+    node = node_of(docname) or ""
+    if imports.is_waiting(node):
+        raise drive.DriveConflict(_("This sheet is still being imported. Try again in a moment."))
+
+    return rows.find_doc(node)
+
+
+def purge_sheet(docname: str) -> None:
+    """Delete the sheet and everything both syncs have of it."""
+    starts.purge(node_of(docname) or "")
+    _LOGGED_SPEC.on_purge(docname)
+
+
+def threads_changed(node: str) -> None:
+    """Tell the sheet's open tabs, on either sync, to read its comment threads again."""
+    logged.threads_changed(APP, node)
+    reads.announce_threads(node)
+
+
+SPEC = dataclasses.replace(
+    _LOGGED_SPEC,
+    export=None,
+    remap_media=None,
+    create_empty=create_started,
+    import_from_file=import_started,
+    duplicate=duplicate_started,
+    version_bytes=versioned_bytes,
+    on_purge=purge_sheet,
+    threads_changed=threads_changed,
+    access_changed=access_changed,
+)
 
 
 def node_of(docname: str) -> str | None:
@@ -561,6 +654,7 @@ def _workbook_json(
         "merge": merged or None,
         "view": views or {},
         "imported_from": source_title,
+        "time_zone": user_time_zone(),
     }
     plain = json.dumps(workbook)
     if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:

@@ -127,14 +127,3 @@ test("a link row confirms its origin before opening a tab", async ({ page }) => 
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(page).toHaveURL(new RegExp(`/drive/f/${home.name}`));
 });
-
-test("a Sheets document carries one share control, the Drive one", async ({ page }) => {
-	const sheet = await createDocument(api, home.name, "header-sheet", "Sheet");
-	await page.goto(`/d/${sheet.name}`);
-	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByRole("button", { name: /Share/ })).toHaveCount(1);
-	await page.getByRole("button", { name: /Share/ }).click();
-	const dialog = page.getByRole("dialog", { name: "Share", exact: true });
-	await expect(dialog.getByText(sheet.title, { exact: true })).toBeVisible();
-	await expect(dialog.getByRole("region", { name: "Who has access" })).toBeVisible();
-});

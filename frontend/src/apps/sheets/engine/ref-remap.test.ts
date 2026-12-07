@@ -43,22 +43,8 @@ describe('index-map builders', () => {
 describe('remapRefs — relative refs follow a column move', () => {
   const m = moveMap(3, 1, 1)
 
-  it('rewrites a single cell ref that moved', () => {
-    expect(R('=D1', m)).toBe('=B1')
-  })
-
-  it('rewrites cells that shifted to make room', () => {
-    expect(R('=B1', m)).toBe('=C1')
-    expect(R('=C1', m)).toBe('=D1')
-  })
-
-  it('leaves unaffected columns alone', () => {
-    expect(R('=A1', m)).toBe('=A1')
-    expect(R('=E1', m)).toBe('=E1')
-  })
-
-  it('rewrites every ref in an expression', () => {
-    expect(R('=B1+C1+D1', m)).toBe('=C1+D1+B1')
+  it('rewrites moved and displaced references while preserving stationary references', () => {
+    expect(R('=A1+B1+C1+D1+E1', m)).toBe('=A1+C1+D1+B1+E1')
   })
 
   it('preserves row numbers', () => {

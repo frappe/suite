@@ -1,13 +1,17 @@
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
+from frappe.utils import validate_email_address
 from frappe.utils.caching import redis_cache
 
 from suite import mail
 from suite.mail.utils.user import can_use_mail
 from suite.suite_core.administration import require_admin
 from suite.suite_core.setup import build_setup_args, uses_suite_setup_wizard
+from suite.utils import user_context
 
 ALLOWED_LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
+SIGNUP_ROLES = ["Suite User"]
 
 
 @frappe.whitelist()
@@ -22,12 +26,13 @@ def get_onboarding_state() -> dict[str, bool]:
 @frappe.whitelist(methods=["POST"])
 def mark_onboarded(timezone: str | None = None) -> None:
     require_admin()
-    from suite.suite_core.utils import is_suite_cloud_configured
+    from suite import mail
 
-    if is_suite_cloud_configured():
-        from suite.composition.admin_onboarding import require_readiness
+    if mail.is_directory_configured():
+        from suite.composition.admin_onboarding import prepare_completion
 
-        require_readiness()
+        if not prepare_completion():
+            return
 
     if not frappe.is_setup_complete() and uses_suite_setup_wizard():
         from frappe.desk.page.setup_wizard.setup_wizard import complete_app_setup
@@ -130,6 +135,32 @@ def invite_users(emails: str) -> dict[str, list[str]]:
         redirect_to_path="/suite",
         app_name="suite",
     )
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=5, seconds=60 * 60)
+def request_signup(email: str) -> None:
+    """Self-signup on a site without a mail directory: an invitation to the visitor's own email.
+
+    Its link proves the address is theirs, and they choose a password on accepting. Someone who has
+    an account or a pending invitation gets the same answer and no email, so the answer does not
+    tell whose address is known here.
+    """
+    if mail.is_directory_configured() or not frappe.db.get_single_value("Suite Settings", "allow_signup"):
+        frappe.throw(_("Signup is disabled."))
+    email = email.strip().lower()
+    validate_email_address(email, throw=True)
+    domains = (frappe.db.get_single_value("Suite Settings", "signup_domains") or "").split("\n")
+    if email.rsplit("@", 1)[-1] not in domains:
+        frappe.throw(_("Signup is not open to this email address."))
+    invited = {"email": email, "status": "Pending", "app_name": "suite"}
+    if frappe.db.exists("User", {"email": email}) or frappe.db.exists("User Invitation", invited):
+        return
+
+    from frappe.core.api.user_invitation import invite_by_email
+
+    with user_context("Administrator"):
+        invite_by_email(emails=email, roles=SIGNUP_ROLES, redirect_to_path="/suite", app_name="suite")
 
 
 def get_invite_roles() -> list[str]:

@@ -11,7 +11,8 @@ The picture is the one Mail shows for the sender: a site user's own image, when 
 picture stored on this site, else the Gravatar image while Gravatar is on, else the sender's
 initial in a grey circle, drawn as frappe-ui's Avatar draws it in Mail's list: the first letter of
 the sender's name, or of the address when the name has none Inter can draw. Only a push with no
-sender address at all keeps Mail's icon. Only Chrome shows the picture; Safari and iOS always show the app's icon.
+sender address at all keeps Mail's icon. A device draws the icon in a square whatever its shape, so
+every picture is sent as a circle: a photo is cropped to its middle square, not squeezed into one. Only Chrome shows the picture; Safari and iOS always show the app's icon.
 
 LINK_LIFETIME is a week. A push service keeps a message for a device that is off or out of reach
 for up to four weeks, and the device fetches the icon only when the message arrives, so the link
@@ -33,7 +34,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from frappe import _
 from frappe.core.doctype.file.file import File
 from frappe.utils.password import get_encryption_key
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 from suite.mail.utils import get_config
 
@@ -80,12 +81,13 @@ def read_picture(token: str) -> Picture:
             content = file.get_content()
         except OSError:
             content = None
-        if isinstance(content, bytes):
-            return Picture(content, _mimetype(file.file_url))
+        if isinstance(content, bytes) and (circle := _circle(content)):
+            return Picture(circle, "image/png")
     if address and get_config("enable_gravatar"):
         from suite.mail.api.mail import render_avatar
 
-        return Picture(render_avatar(address, PICTURE_SIZE), "image/png")
+        if circle := _circle(render_avatar(address, PICTURE_SIZE)):
+            return Picture(circle, "image/png")
     if (
         address
         and (font := _font(_LETTER_SIZE * _SMOOTHING))
@@ -126,6 +128,23 @@ def _initial_avatar(letter: str, font: ImageFont.FreeTypeFont) -> bytes:
     draw.text(((side - right - left) / 2, (side - bottom - top) / 2), letter, font=font, fill=_AVATAR_INK)
     picture = io.BytesIO()
     avatar.resize((PICTURE_SIZE, PICTURE_SIZE), Image.Resampling.LANCZOS).save(picture, "PNG")
+    return picture.getvalue()
+
+
+def _circle(content: bytes) -> bytes | None:
+    """The middle square of the image in `content`, as a round PNG. None when it is not an image."""
+    try:
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGBA")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    square = ImageOps.fit(image, (PICTURE_SIZE, PICTURE_SIZE), Image.Resampling.LANCZOS)
+    side = PICTURE_SIZE * _SMOOTHING
+    mask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, side - 1, side - 1), fill=255)
+    mask = mask.resize((PICTURE_SIZE, PICTURE_SIZE), Image.Resampling.LANCZOS)
+    square.putalpha(ImageChops.multiply(square.getchannel("A"), mask))
+    picture = io.BytesIO()
+    square.save(picture, "PNG")
     return picture.getvalue()
 
 

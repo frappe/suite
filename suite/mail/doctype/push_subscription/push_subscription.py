@@ -29,6 +29,7 @@ from suite.mail.jmap import (
 from suite.mail.utils import generate_uuid_style_hash, log_mail_error
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.user import get_jmap_configured_users, is_jmap_configured
+from suite.suite_core.account_state import is_mail_locked
 from suite.utils import enqueue_job, parse_filters
 from suite.utils.dt import get_utc_now, parse_iso_datetime
 from suite.utils.user import is_system_manager
@@ -217,11 +218,14 @@ def ensure_push_subscription(user: str) -> None:
     a plain lookup. A per-user lock serializes overlapping runs (login healing vs. the daily
     renewal job) so they cannot both observe the subscription as missing and create it twice;
     a run that cannot get the lock skips, since the holder is doing the same work.
+
+    Skipped while the provider holds the Mail account locked: the mail server refuses a locked
+    account's session, and the password change that lifts the lock queues this again.
     """
 
     if not frappe.utils.get_url().startswith("https://"):
         return
-    if is_push_subscription_disabled(user):
+    if is_push_subscription_disabled(user) or is_mail_locked(user):
         return
 
     try:
@@ -284,15 +288,21 @@ def _subscription_longevity(subscription: dict) -> datetime:
 
 
 def on_login(login_manager) -> None:
-    """Login hook: heal the user's push subscription in the background.
-
-    Enqueued so the JMAP round trips never sit in the login path, and deduplicated
-    per user so a burst of logins queues one job.
-    """
+    """Login hook: heal the user's push subscription in the background."""
 
     user = login_manager.user
     if user in ("Guest", "Administrator") or not is_jmap_configured(user):
         return
+
+    queue_push_subscription_healing(user)
+
+
+def queue_push_subscription_healing(user: str) -> None:
+    """Heal the user's push subscription in the background.
+
+    Enqueued so the JMAP round trips never sit in the caller's path, and deduplicated
+    per user so a burst of calls queues one job.
+    """
 
     enqueue_job(
         ensure_push_subscription,
@@ -506,7 +516,8 @@ def renew_expiring_push_subscriptions() -> None:
     expiring later are left untouched, and already-expired ones are skipped (renewal
     cannot revive them, and the server purges them). Users who disabled push
     subscriptions in their User
-    Settings are skipped. Users missing this site's subscription on the mail server get
+    Settings are skipped, and so are users whose Mail account the provider holds locked.
+    Users missing this site's subscription on the mail server get
     one created (self-healing — see ensure_push_subscription); healing and the expiry
     scan share a single fetch, and subscriptions healing deleted are not renewed.
     """
@@ -518,7 +529,7 @@ def renew_expiring_push_subscriptions() -> None:
     cutoff = now + timedelta(days=RENEW_THRESHOLD_DAYS)
 
     for user in get_jmap_configured_users():
-        if is_push_subscription_disabled(user):
+        if is_push_subscription_disabled(user) or is_mail_locked(user):
             continue
 
         try:

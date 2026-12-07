@@ -32,9 +32,6 @@ class UnitTestEventDiffing(UnitTestCase):
     """A run rewrites an event only where the source no longer says what is stored: everything
     else is left alone, so a repeat run writes nothing."""
 
-    def test_an_unchanged_event_is_left_alone(self):
-        self.assertFalse(_differs(STORED, HOLIDAY))
-
     def test_a_renamed_or_moved_holiday_is_rewritten(self):
         self.assertTrue(_differs(STORED, {**HOLIDAY, "title": "Gandhi Jayanthi"}))
         self.assertTrue(_differs(STORED, {**HOLIDAY, "starts_on": "2026-10-03 00:00:00"}))

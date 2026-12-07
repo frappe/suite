@@ -15,8 +15,8 @@
       "body": null,
       "output": {
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
             "type": "boolean"
           },
           "suspended": {
@@ -47,7 +47,7 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
           "suspended",
           "stale",
           "fetched_at",
@@ -57,6 +57,70 @@
         "type": "object"
       },
       "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "users_post",
+      "kind": "mutation",
+      "publicName": "users.create",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "users",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "last_name": {
+            "title": "Last Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "first_name"
+        ],
+        "title": "NewUser",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "temporary_password": {
+            "title": "Temporary Password",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "temporary_password",
+          "expires_at"
+        ],
+        "title": "TemporaryCredential",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
         "PermissionError"
       ],
       "entity": null,
@@ -330,8 +394,8 @@
       "body": null,
       "output": {
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
             "type": "boolean"
           },
           "domains": {
@@ -373,7 +437,7 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
           "domains",
           "supplied_domain",
           "account",
@@ -1105,8 +1169,12 @@
           }
         },
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
+            "type": "boolean"
+          },
+          "has_combined_storage": {
+            "title": "Has Combined Storage",
             "type": "boolean"
           },
           "drive_bytes": {
@@ -1226,7 +1294,8 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
+          "has_combined_storage",
           "drive_bytes",
           "personal_drive_bytes",
           "shared_drive_bytes",
@@ -1543,8 +1612,12 @@
           }
         },
         "properties": {
-          "cloud": {
-            "title": "Cloud",
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
+            "type": "boolean"
+          },
+          "has_combined_storage": {
+            "title": "Has Combined Storage",
             "type": "boolean"
           },
           "drive_bytes": {
@@ -1664,7 +1737,8 @@
           }
         },
         "required": [
-          "cloud",
+          "has_mail_directory",
+          "has_combined_storage",
           "drive_bytes",
           "personal_drive_bytes",
           "shared_drive_bytes",
@@ -2852,6 +2926,40 @@
       "errors": [
         "BadRequest",
         "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "signup_post",
+      "kind": "mutation",
+      "publicName": "signup.request",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "signup",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "SignupRequest",
+        "type": "object"
+      },
+      "output": {
+        "type": "null"
+      },
+      "errors": [
+        "BadRequest"
       ],
       "entity": null,
       "nodeParams": [],

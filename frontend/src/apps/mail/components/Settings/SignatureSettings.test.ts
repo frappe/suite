@@ -180,20 +180,14 @@ it('keeps Save off until the signature has both a name and a body', async () => 
   await type(root.querySelector('textarea'), '<p>Bye</p>')
   expect(button('Save').disabled).toBe(false)
 })
-it('keeps the form, with what was typed, when the save is refused', async () => {
-  state.run.mockRejectedValue(new Error('Name already used'))
-  await openSaved()
-  await type(nameField(), 'Home')
-  await press('Save')
-  expect(nameField()?.value).toBe('Home')
-  expect(state.toast).not.toHaveBeenCalled()
-})
 it('says why a save was refused on the signature, in place of a toast', async () => {
   state.run.mockRejectedValue(new Error('Name already used'))
   await openSaved()
   await type(nameField(), 'Home')
   await press('Save')
+  expect(nameField()?.value).toBe('Home')
   expect(root.querySelector('[role="alert"]')?.textContent).toBe('Name already used')
+  expect(state.toast).not.toHaveBeenCalled()
   expect(state.failureToast).not.toHaveBeenCalled()
 
   await press('Back to signatures')

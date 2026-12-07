@@ -19,8 +19,9 @@ import `nodes` inside the function, the same one-way break `roots` uses.
 ## Transactions
 
 `touch` is one UPDATE and joins the caller's transaction. `sweep_unused_media`
-commits one document at a time and rolls a failing document back on its own,
-so a bad `used_nodes` answer never stops the pass. Its own commit and rollback
+runs each document in its own READ COMMITTED transaction
+(`framework.begin_drive_write`), commits it, and rolls a failing document back
+on its own, so a bad `used_nodes` answer never stops the pass. Its own commit and rollback
 sit outside `_sweep_document`, so the guard around `used_nodes` never disarms
 them.
 
@@ -853,24 +854,42 @@ def media_rows(node: str, *, for_update: bool = False) -> list[frappe._dict]:
 
 
 def sweep_unused_media() -> dict:
-    """Trash media a content document has not named for seven days (§10.6).
+    """Remove media no content document has named for seven days (§10.6).
 
     Drive owns the whole mechanism and the app answers one question. A content
     type that declares no `used_nodes` is skipped and its media is never
-    swept. What is found is trashed, never purged: it lands in the owner's bin
-    and follows the ordinary 30-day clock, so nothing removes a person's
-    content without showing it to them first.
+    swept.
 
-    One document per transaction. A failing `used_nodes` answer is logged and
-    skipped, never the whole pass. One pass reads batches until it reaches the
-    newest changed document, so a busy site never falls behind the cursor.
+    A media node is kept while any of these still names it:
+
+    - the live body, through the app's `used_nodes`;
+    - any stored `Drive Node Version` of the document, read by Drive itself
+      (`versions.media_named_by_versions`), so restoring an old version never
+      brings back a picture that is gone;
+    - a node created in the last seven days, which an editor may not have
+      saved into the body yet.
+
+    What is left is purged quietly, never trashed. Document media is internal
+    to the document: its owner never put it in Drive as a file, so finding it
+    in their Trash reads as data loss, and a picture restored on its own
+    cannot go back into the body. The purge is the ordinary §8.8 cascade, so
+    the root's charge is released with it.
+
+    One READ COMMITTED transaction per document, read first and locked only
+    to re-check and purge (`_sweep_document`). A failing `used_nodes` answer
+    or an unreadable version is logged and the document is skipped with every
+    picture kept, never the whole pass. One pass reads batches until it
+    reaches the newest changed document, so a busy site never falls behind the
+    cursor.
     """
+    from suite.drive.framework import begin_drive_write
+
     declared = tuple(sorted(doctype for doctype, spec in registry().items() if spec.used_nodes))
     if not declared:
-        return {"documents": 0, "trashed": 0, "skipped": 0, "failed": 0, "cursor": None}
+        return {"documents": 0, "removed": 0, "skipped": 0, "failed": 0, "cursor": None}
 
     after_modified, after_name = _sweep_cursor()
-    documents = trashed = skipped = failed = 0
+    documents = removed = skipped = failed = 0
     cursor = None
     for _batch in range(MEDIA_SWEEP_BATCHES):
         rows = _swept_documents(declared, after_modified, after_name)
@@ -882,6 +901,7 @@ def sweep_unused_media() -> dict:
                 skipped += 1
                 continue
             try:
+                begin_drive_write()
                 count = _sweep_document(spec, row)
                 frappe.db.commit()
             except Exception:
@@ -890,7 +910,7 @@ def sweep_unused_media() -> dict:
                 frappe.log_error("Drive: could not sweep one document's media", frappe.get_traceback())
                 continue
             documents += 1
-            trashed += count
+            removed += count
 
         last = rows[-1]
         after_modified, after_name = str(last.content_modified), last.name
@@ -903,7 +923,7 @@ def sweep_unused_media() -> dict:
             break
     return {
         "documents": documents,
-        "trashed": trashed,
+        "removed": removed,
         "skipped": skipped,
         "failed": failed,
         "cursor": cursor,
@@ -1089,19 +1109,70 @@ def copyable_media_bytes(document_nodes: Iterable[str]) -> int:
 
 
 def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
-    from suite.drive._core.nodes import _trash
+    """Remove one document's unnamed media in two phases, reading storage before any lock.
 
-    answer = call_app(spec.used_nodes, row.content_docname)
-    used = _validated_used_nodes(answer)
+    The first phase takes no lock. It notes which versions are stored, asks
+    the app what the live body names, and reads every stored version for the
+    pictures that are left. Version bytes live in object storage, so that read
+    must never hold the document's lock.
+
+    The second phase locks the tree and then the document node, the order
+    `take_version` and `restore_version` use, and reads only the database. A
+    version added or removed since the first phase means the versions read are
+    not the versions stored, so the document keeps every picture until the
+    next pass. A label or pin edit changes no version's name or blob, so it
+    does not skip. Otherwise the live body is asked again, and only what it
+    still does not name is purged. The caller runs each document at READ
+    COMMITTED, so these reads see every edit committed before the lock was
+    granted.
+
+    A content-log push takes no Drive lock, and none would help: what a push
+    names comes from the client, so a lock would only move the same push past
+    the purge. That is the limit the seven-day grace already covers.
+    """
+    from suite.drive._core.nodes import _lock_node, discard_unused_media
+    from suite.drive._core.versions import media_named_by_versions, version_identities
+
+    identities = version_identities(row.name)
+    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
     cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
-    system = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
-    trashed = 0
-    for media in media_rows(row.name):
-        if media.name in used or media.creation >= cutoff:
-            continue
-        _trash(system, media.name)
-        trashed += 1
-    return trashed
+    candidates = [
+        media for media in media_rows(row.name) if media.name not in used and media.creation < cutoff
+    ]
+    if not candidates:
+        return 0
+    kept = media_named_by_versions(row.name, _media_tokens(candidates))
+    unnamed = [media.name for media in candidates if media.name not in kept]
+    if not unnamed:
+        return 0
+
+    document = _lock_node(row.name)
+    if document.state != "Active" or version_identities(row.name) != identities:
+        return 0
+    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
+    return sum(discard_unused_media(row.name, media) for media in unnamed if media not in used)
+
+
+def _media_tokens(media: list[frappe._dict]) -> dict[str, set[bytes]]:
+    """Answer the byte strings a stored version may name each media node by.
+
+    A version names a picture by its node id, by its blob, or, for a deck from
+    before Drive, by the old `File` address of the same bytes, which Build left
+    in `Slide.thumbnail` as it was.
+    """
+    addresses: dict[str, set[str]] = {}
+    for file in frappe.get_all(
+        "File",
+        filters={"blob": ["in", sorted({item.blob for item in media})]},
+        fields=["blob", "file_url"],
+        order_by=None,
+    ):
+        if file.file_url:
+            addresses.setdefault(file.blob, set()).add(file.file_url)
+    return {
+        item.name: {token.encode("utf-8") for token in {item.name, item.blob, *addresses.get(item.blob, ())}}
+        for item in media
+    }
 
 
 def _validated_used_nodes(answer) -> set[str]:

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 import { ESLint } from 'eslint'
@@ -24,9 +26,15 @@ const ATTRIBUTES = {
   ],
 }
 
+const cacheLocation = path.join(appRoot, '.cache', '.untranslatedcache')
+fs.mkdirSync(path.dirname(cacheLocation), { recursive: true })
+
 const eslint = new ESLint({
   cwd: appRoot,
   overrideConfigFile: true,
+  cache: true,
+  cacheLocation,
+  cacheStrategy: 'content',
   overrideConfig: defineConfigWithVueTs(
     { ignores: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**'] },
     pluginVue.configs['flat/base'],

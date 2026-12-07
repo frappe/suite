@@ -47,6 +47,8 @@ website_route_rules = [
     {"from_route": "/notifications", "to_route": "suite"},
     {"from_route": "/join", "to_route": "suite"},
     {"from_route": "/join/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/book/<slug>", "to_route": "suite"},
+    {"from_route": "/book/<slug>/<token>", "to_route": "suite"},
 ]
 
 home_page = "suite"
@@ -129,6 +131,7 @@ permission_query_conditions = {
     "Mail Sync History": "suite.mail.doctype.mail_sync_history.mail_sync_history.get_permission_query_condition",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.get_permission_query_condition",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
+    "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.get_permission_query_condition",
     "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
 }
 
@@ -207,6 +210,9 @@ doc_events = {
         ],
         "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
     },
+    "Suite Settings": {
+        "validate": ["suite.mail.signup.validate_settings"],
+    },
     "JMAP Account": {
         "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],
         "on_trash": ["suite.mail.email_suggestions.clear_directory_addresses"],
@@ -221,6 +227,7 @@ user_invitation = {
 }
 
 suite_email_provider = "suite.mail"
+suite_storage_measure = "suite.mail.refresh_storage"
 
 setup_wizard_url = "/suite/setup"
 
@@ -249,6 +256,7 @@ scheduler_events = {
     ],
     "daily_long": [
         "suite.mail.reminders.return_unheld",
+        "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
     "hourly": [
         "suite.content.jobs.trim_logs",
@@ -262,6 +270,7 @@ scheduler_events = {
     "all": [
         "suite.content.jobs.sweep",
         "suite.content.jobs.queue_conversion",
+        "suite.sheets.sync.places.queue_waiting",
     ],
     "cron": {
         "* * * * *": [
@@ -269,6 +278,8 @@ scheduler_events = {
             "suite.meet.api.recording.reconcile_pending_recordings",
             "suite.meet.recording.ingest.reconcile_due_finalizations",
             "suite.meet.api.transcription.maintenance",
+            "suite.sheets.sync.copy_jobs.request_due_copies",
+            "suite.sheets.sync.followups.take_owed_versions",
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
@@ -286,7 +297,7 @@ after_app_install = "suite.composition.lifecycle.after_app_install"
 after_request = [
     "suite.suite_core.file_redirects.make_file_redirects_private",
     "suite.mail.framework.close_mail_clients",
-    "suite.drive.framework.allow_embedding",
+    "suite.composition.security_headers.apply_security_headers",
     "suite.suite_core.build.after_request",
 ]
 after_job = "suite.mail.framework.close_mail_clients"
