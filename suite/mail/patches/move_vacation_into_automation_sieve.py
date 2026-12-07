@@ -62,8 +62,11 @@ def move_vacation_response(account: str) -> None:
 
         if not frappe.db.exists("Vacation Response", account):
             _insert_vacation_response(account, vr)
+            frappe.db.commit()
 
         if vr.get("isEnabled"):
+            if frappe.db.get_value("Vacation Response", account, "enabled"):
+                build_automation_sieve(account, activate=True, raise_exception=True)
             with client.batch() as b:
                 h = b.vacation.vacation_response.set(update={"singleton": {"isEnabled": False}})
             if "singleton" not in h.result.updated:
@@ -89,11 +92,8 @@ def _insert_vacation_response(account: str, vr: dict) -> None:
             "html_body": vr.get("htmlBody"),
         }
     )
-    if enabled:
+    with pause_automation_sieve_build():
         doc.insert(ignore_permissions=True)
-    else:
-        with pause_automation_sieve_build():
-            doc.insert(ignore_permissions=True)
 
 
 def _is_vacation_script_active(account: str) -> bool:

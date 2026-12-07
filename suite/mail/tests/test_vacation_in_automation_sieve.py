@@ -41,7 +41,7 @@ class AutoReplyInTheAutomationScript(unittest.TestCase):
         self.assertIsNotNone(delivery.reply)
 
     def test_mail_a_folder_rule_files_gets_the_reply(self):
-        delivery = _deliver("team@example.org", {"Subject": "invoice", "Auto-Submitted": "auto-generated"})
+        delivery = _deliver("team@example.org", {"Subject": "invoice"})
         self.assertEqual(delivery.mailbox, 'Clients/"VIP" \\ Gold')
         self.assertIsNotNone(delivery.reply)
 

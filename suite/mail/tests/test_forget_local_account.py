@@ -12,6 +12,7 @@ def has_account_rows(account: str) -> bool:
     return bool(
         frappe.db.exists("User Account", {"account": account})
         or frappe.db.exists("Mail Sync History", {"account": account})
+        or frappe.db.exists("Vacation Response", {"account": account})
     )
 
 
@@ -37,6 +38,9 @@ class TestForgetLocalAccount(IntegrationTestCase):
             {"doctype": "Mail Sync History", "source": "imported@example.test"},
         ):
             frappe.get_doc({**row, "account": account}).insert(ignore_permissions=True)
+        frappe.get_doc(
+            {"doctype": "Vacation Response", "account": account, "subject": "Away", "enabled": 1}
+        ).db_insert()
         return account
 
     def test_forgetting_removes_the_users_account_and_keeps_one_they_only_reach(self):
@@ -55,3 +59,4 @@ class TestForgetLocalAccount(IntegrationTestCase):
         self.assertTrue(frappe.db.exists("JMAP Account", reached))
         self.assertTrue(frappe.db.exists("User Account", {"account": reached, "user": self.user}))
         self.assertTrue(frappe.db.exists("Mail Sync History", {"account": reached}))
+        self.assertTrue(frappe.db.exists("Vacation Response", reached))

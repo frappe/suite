@@ -58,6 +58,14 @@ class VacationResponse(Document):
 
         build_automation_sieve(self.account, activate=bool(self.enabled), raise_exception=True)
 
+    def after_delete(self) -> None:
+        if frappe.flags.in_migrate or frappe.flags.get("skip_automation_sieve_build"):
+            return
+
+        from suite.mail.doctype.sieve_script.sieve_script import build_automation_sieve
+
+        build_automation_sieve(self.account)
+
 
 @frappe.whitelist()
 def get_vacation_response(account: str) -> dict:

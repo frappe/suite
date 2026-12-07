@@ -69,7 +69,7 @@ vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'Asia/Kolkata' } } }),
 }))
 vi.mock('@/apps/mail/stores/user', () => ({
-  userStore: () => ({ accountId: 'account' }),
+  userStore: () => ({ accountId: 'account', sieveScripts: { refetch: vi.fn() } }),
 }))
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn() }))
 vi.mock('@/apps/mail/utils/composables', () => ({
