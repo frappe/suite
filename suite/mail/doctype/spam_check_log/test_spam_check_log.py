@@ -1,8 +1,8 @@
 # Copyright (c) 2024, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 
-class TestSpamCheckLog(FrappeTestCase):
+class TestSpamCheckLog(IntegrationTestCase):
     pass
