@@ -260,13 +260,8 @@ describe('yjsCopy', () => {
 
       const answer = yjsCopy([old.state])
       const opened = openedStores(answer.files)
-      const rules = (stores: Pick<OldStores, 'condFormat'>) =>
-        Object.entries(stores.condFormat.snapshot()).map(([tab, held]) => [
-          tab,
-          held.map(({ id: _id, ...rule }) => rule),
-        ])
 
-      expect(rules(opened)).toEqual(rules(old.stores))
+      expect(opened.condFormat.snapshot()).toEqual(old.stores.condFormat.snapshot())
       expect(answer.dropped).toEqual([])
     },
     TIMEOUT,

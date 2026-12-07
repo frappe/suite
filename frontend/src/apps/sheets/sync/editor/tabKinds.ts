@@ -15,7 +15,7 @@ import { orderOf, type ObjectKind, type Placed, type TabObjects, type TabState }
 import { idsOf, pointOf } from './places'
 import { isRecord, plain, stored } from './values'
 
-export const comments: ObjectKind = {
+const comments: ObjectKind = {
   read({ comments: store }, into) {
     into.eachTab(store?.snapshot(), (tab, threads) => {
       for (const [id, held] of Object.entries(threads)) {
@@ -31,7 +31,7 @@ export const comments: ObjectKind = {
   },
 }
 
-export const validation: ObjectKind = {
+const validation: ObjectKind = {
   read({ validation: store }, into) {
     into.eachTab(store?.snapshot(), (tab, rules) => {
       for (const [id, rule] of Object.entries(rules)) {
@@ -157,7 +157,7 @@ const tabColors: ObjectKind = {
   },
 }
 
-export const condFormat: ObjectKind = {
+const condFormat: ObjectKind = {
   read({ condFormat: store }, into) {
     into.eachTab(store?.snapshot(), (tab, rules) =>
       rules.forEach((rule, order) => {

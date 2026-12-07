@@ -10,13 +10,12 @@ import { createValidationEngine } from '../engine/validation'
 import { cellId } from '../utils/cells'
 import type { SavedCopy } from './copy'
 import { ObjectIds } from './editor/objectIds'
-import { ObjectsRead } from './editor/objectKind'
-import { comments, condFormat, validation } from './editor/tabKinds'
+import { readObjects } from './editor/storeObjects'
 import { NEW_TAB } from './ids'
 import { rowOf, workbookOf, type ImportedView, type TabContent } from './importWorkbook'
-import type { Lists, Tab } from './lists'
+import type { Lists } from './lists'
 import { nextCopy, toFiles } from './nextCopy'
-import type { ObjectType, Step, Style } from './steps'
+import type { Step, Style } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export interface YjsCopy {
@@ -28,13 +27,7 @@ export interface YjsCopy {
 
 type YjsTab = Required<TabContent>
 
-const CELL_OBJECTS: ReadonlySet<string> = new Set(['comments', 'validations'])
-
-class TabIds extends ObjectIds {
-  override at(type: ObjectType, { id }: Tab, key: string): string {
-    return `${id}/${type}/${key}`
-  }
-}
+const CARRIED: ReadonlySet<string> = new Set(['comments', 'validations', 'condFormats'])
 
 function objectSteps(entries: Entry[], lists: Lists): Step[] {
   const stores = {
@@ -43,9 +36,8 @@ function objectSteps(entries: Entry[], lists: Lists): Step[] {
     condFormat: createCondFormatEngine(),
   }
   restoreStores(stores, entries)
-  const into = new ObjectsRead(lists, new TabIds())
-  for (const kind of [comments, validation, condFormat]) kind.read(stores, into)
-  return Array.from(into.objects, ([id, { sheet, type, value }]): Step => ({
+  const objects = readObjects(stores, lists, new ObjectIds())
+  return Array.from(objects, ([id, { sheet, type, value }]): Step => ({
     op: 'put',
     sheet,
     type,
@@ -63,7 +55,7 @@ function docOf(parts: readonly Uint8Array[]): Y.Doc {
 
 function workbookFromYjs(
   parts: readonly Uint8Array[],
-): { workbook: SharedWorkbook; dropped: string[] } | null {
+): { workbook: SharedWorkbook; entries: Entry[]; dropped: string[] } | null {
   const doc = docOf(parts)
   const sheets = docSheets(doc)
   if (!sheets.length) return null
@@ -105,10 +97,8 @@ function workbookFromYjs(
     const style = entry.value as Style
     if (!tab) {
       dropped.add(kind)
-    } else if (CELL_OBJECTS.has(kind)) {
+    } else if (CARRIED.has(kind)) {
       reach(tab, entry.row, entry.col)
-    } else if (kind === 'condFormats') {
-      continue
     } else if (kind === 'formats') {
       tab.formats[cellId(entry.row, entry.col)] = style
       reach(tab, entry.row, entry.col)
@@ -133,14 +123,7 @@ function workbookFromYjs(
 
   const dayFirst = isDocDayFirst(doc)
   doc.destroy()
-  const workbook = workbookOf(tabs, dayFirst)
-  try {
-    workbook.apply({ ops: objectSteps(entries, workbook.lists) })
-  } catch (error) {
-    workbook.free()
-    throw error
-  }
-  return { workbook, dropped: [...dropped].toSorted() }
+  return { workbook: workbookOf(tabs, dayFirst), entries, dropped: [...dropped].toSorted() }
 }
 
 export function yjsCopy(
@@ -149,9 +132,10 @@ export function yjsCopy(
 ): YjsCopy {
   const converted = workbookFromYjs(parts)
   if (!converted) return { files: [], html: '', fast: null, dropped: [] }
-  const { workbook, dropped } = converted
+  const { workbook, entries, dropped } = converted
   let copy: SavedCopy
   try {
+    workbook.apply({ ops: objectSteps(entries, workbook.lists) })
     copy = workbook.save(0)
   } finally {
     workbook.free()
