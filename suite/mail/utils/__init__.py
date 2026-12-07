@@ -43,6 +43,7 @@ CONFIG_KEYS = [
 def get_config(key: str | tuple[str, ...] | None = None) -> dict[str, Any] | tuple | Any:
     """Fetches configuration values, prioritizing Mail Settings over global config.
 
+    The JMAP URL is Mail Settings' alone: the site config does not name the mail server.
     Cached per request: the returned dict is shared, so callers must treat it as read-only.
     """
 
@@ -52,6 +53,7 @@ def get_config(key: str | tuple[str, ...] | None = None) -> dict[str, Any] | tup
     config = {}
     for field in CONFIG_KEYS:
         config[field] = settings.get(field) or mail_conf.get(field)
+    config["server_url"] = settings.server_url
 
     if key:
         if isinstance(key, str):
@@ -67,7 +69,7 @@ def get_config(key: str | tuple[str, ...] | None = None) -> dict[str, Any] | tup
 
 
 def is_jmap_server_configured(raise_exception: bool = False) -> bool:
-    """Whether the site knows its JMAP server, in Mail Settings or the site config.
+    """Whether Mail Settings names the site's JMAP server.
 
     That is all Mail and Calendar need: users read, send and schedule straight against the
     server. Suite Cloud is only behind the Admin Dashboard and the creation of accounts.

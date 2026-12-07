@@ -60,6 +60,7 @@ from suite.drive.framework import satellite_has_permission, satellite_query_cond
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
+from suite.sheets.sync import imports
 from suite.sheets.time_zone import user_time_zone
 from suite.tests.utils import delete_error_logs, ensure_user
 
@@ -1020,6 +1021,13 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertEqual(rows["0"], ["Name", "Amount"])
         self.assertEqual(self._ops(node), [])
         self.assertEqual(frappe.db.get_value("Drive Node", source, source_fields, as_dict=True), before)
+
+    def test_an_import_waits_for_the_new_sync_where_new_sheets_start_on_it(self):
+        source = self._xlsx_node(simple_workbook())
+        with mock.patch.dict(frappe.local.conf, sheets_new_sync="new"):
+            node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
+
+        self.assertTrue(imports.is_waiting(node))
 
     def test_a_caller_who_cannot_read_the_file_cannot_import_it(self):
         source = self._xlsx_node(simple_workbook())

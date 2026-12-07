@@ -28,14 +28,15 @@ Breaking changes are acceptable. Compatibility redirects are not required. Non�
 
 ### 2.1 Instance classification
 
-Use existing server-side `is_suite_cloud_configured()`:
+Use server-side `suite.mail.is_directory_configured()` for onboarding, access and Mail administration: the site has a mail directory, through Suite Cloud or through a Mailroom connection entered in Mail Settings. Use `is_suite_cloud_configured()` for combined accounting and Drive enforcement. The API reports the two as `has_mail_directory` and `has_combined_storage`.
 
 | Category | Behavior |
 | --- | --- |
 | Suite Cloud configured | Provider-backed onboarding, Mail administration, combined accounting, and Drive enforcement described here. A self-hosted instance configured with Suite Cloud opts into the same rules. |
+| Mailroom entered in Mail Settings, no Suite Cloud | Provider-backed onboarding and Mail administration, with Mailroom as the only provider. Storage is as on a Non–Suite Cloud instance: local Drive quotas, no combined accounting and no allowance. Nothing suspends the site, and its own emails go through its Email Account. |
 | Non–Suite Cloud | Preserve local onboarding/login, mailbox-less users, existing Mail access where independently configured, and local Drive quotas. Hide unavailable provider-dependent controls. Do not claim combined enforcement or invent a provider allowance. |
 
-Configuration means URL/key/secret are present, not that credentials are valid or resources ready. Provider failure does not reclassify a configured instance as standalone. Development uses these same categories and real onboarding against a configured local/test provider. `developer_mode` does not bypass readiness, activation, or security requirements.
+Configuration means URL/key/secret are present, in the site config for Suite Cloud or in Mail Settings for Mailroom, not that credentials are valid or resources ready. Provider failure does not reclassify a configured instance as standalone. Development uses these same categories and real onboarding against a configured local/test provider. `developer_mode` does not bypass readiness, activation, or security requirements.
 
 ### 2.2 Admin boundary
 
@@ -280,7 +281,7 @@ Test public outcomes against independent expectations, including Normal Users—
 11. Uncapped user still faces site admission. Shared additions ignore personal caps. Concurrent additions across separate roots cannot both spend the same site headroom. Valid admitted uploads survive later limit reductions without new excess growth.
 12. Bulk caps are individual, results preserve partial success, every cap carries its automatic 10% headroom, and pending invitations retain their creation-time default.
 13. Account batches cover more than 500 entries; group usage contributes to site totals. Refresh bypasses cache. Failed/null entries preserve previous values or unknown state—not zero. New address holders do not inherit stale deleted-account measurements.
-14. With no first successful required measurement, new Drive additions pause while reads/cleanup remain. After six-hour expiry during outage, last known values remain usable and stale metadata is retained internally without dashboard refresh prompts or timestamps. A partial unmeasured site inventory blocks site additions; Mail remains unrestricted.
+14. An addition that finds no successful required measurement measures first, at most once a minute per site; while one still fails, new Drive additions pause while reads/cleanup remain. After six-hour expiry during outage, last known values remain usable and stale metadata is retained internally without dashboard refresh prompts or timestamps. A partial unmeasured site inventory blocks site additions; Mail remains unrestricted.
 15. Non–Suite Cloud keeps local onboarding/access and Drive quotas, with accurate Drive-only labels and no provider readiness lockout. Configuring Suite Cloud opts into configured-instance rules; dev mode does not bypass them.
 16. Old dashboard/admin settings routes are gone without redirects; the unified dashboard retains all available administration capabilities and personal settings remain reachable.
 

@@ -59,14 +59,33 @@ export function readPresence(
   me: string,
   person: (user: string) => Person,
 ): ReadPresenceResult {
+  const states: Map<number, { cursor?: unknown }> = presence.awareness.getStates()
+  return peopleHere(presence, me, person, ({ pid }) => {
+    const saved = readSavedSelection(states.get(pid)?.cursor)
+    const selection = selectionFromIds(doc, saved)
+    return selection && { selection, moveKey: JSON.stringify(saved) }
+  })
+}
+
+interface PeerPlace {
+  selection: Selection
+  moveKey: string
+}
+
+export function peopleHere<Here extends Peer>(
+  presence: { readonly peers: readonly Here[]; ownPid: number; ownArrival: number | null },
+  me: string,
+  person: (user: string) => Person,
+  placeOf: (peer: Here) => PeerPlace | null,
+): ReadPresenceResult {
   const own: Peer = {
     pid: presence.ownPid,
     user: me,
     arrival: presence.ownArrival,
     idleSince: null,
   }
-  const colours = roomColours(presence.peers, own)
-  const states: Map<number, { cursor?: unknown }> = presence.awareness.getStates()
+  const peers = [...presence.peers]
+  const colours = roomColours(peers, own)
   const users: PresentUser[] = []
   const cursors = new Map<string, RemoteCursor>()
   const cells = new Map<
@@ -74,14 +93,14 @@ export function readPresence(
     { labelled: RemoteCursor; names: Map<string, string>; peers: string[] }
   >()
   const seen = new Set<string>()
-  for (const peer of presence.peers) {
+  for (const peer of peers) {
     if (peer.user === me && me !== GUEST_USER) continue
     const { fullName } = nameOf(peer.user, peer.pid, person)
     const first = fullName.trim().split(/\s+/)[0] || fullName
     const colour = colours.get(peer.pid)!
     const key = personKey(peer.user, peer.pid)
-    const saved = readSavedSelection(states.get(peer.pid)?.cursor)
-    const sel = selectionFromIds(doc, saved)
+    const place = placeOf(peer)
+    const sel = place?.selection
     if (sel) {
       const pid = String(peer.pid)
       const cursor: RemoteCursor = {
@@ -92,7 +111,7 @@ export function readPresence(
         colour,
         label: null,
         labelPeers: [],
-        moveKey: JSON.stringify(saved),
+        moveKey: place.moveKey,
       }
       cursors.set(pid, cursor)
       const name = peer.user === GUEST_USER ? fullName : first
@@ -112,7 +131,7 @@ export function readPresence(
       full_name: fullName,
       first_name: first,
       colour,
-      idleSince: personIdleSince(presence.peers, peer.pid),
+      idleSince: personIdleSince(peers, peer.pid),
       sub_sheet: sel?.sheet ?? null,
     })
   }

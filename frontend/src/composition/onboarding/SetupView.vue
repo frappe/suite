@@ -41,11 +41,13 @@ const { workspaceName, setWorkspace } = useWorkspace()
 const mailOnboarding = useQuery(api.suite.site.mailOnboarding, () =>
   session.status.value === 'authenticated' ? {} : false,
 )
-const cloud = computed(() => !!invitation || mailOnboarding.data?.cloud === true)
+const hasMailDirectory = computed(
+  () => !!invitation || mailOnboarding.data?.has_mail_directory === true,
+)
 const order = computed<Step[]>(() => {
   if (invitation)
     return ['welcome', 'account', 'workspace', 'domain', 'invite', 'shortcut', 'ready']
-  return cloud.value
+  return hasMailDirectory.value
     ? ['welcome', 'workspace', 'mail', 'domain', 'invite', 'shortcut', 'ready']
     : ['welcome', 'workspace', 'invite', 'shortcut', 'ready']
 })
@@ -276,7 +278,7 @@ onUnmounted(() => {
     <InvitePeople
       v-else-if="step === 'invite'"
       ref="invitePeople"
-      :cloud="cloud"
+      :has-mail-directory="hasMailDirectory"
       :domains="mailOnboarding.data?.domains ?? []"
       @sent="onInvitesSent"
     />
@@ -288,7 +290,7 @@ onUnmounted(() => {
         <dt class="text-base text-ink-gray-5">{{ __('Workspace') }}</dt>
         <dd class="truncate text-base text-ink-gray-8">{{ workspaceName }}</dd>
       </div>
-      <template v-if="cloud">
+      <template v-if="hasMailDirectory">
         <div class="flex justify-between gap-4 py-3">
           <dt class="text-base text-ink-gray-5">{{ __('Mailbox') }}</dt>
           <dd class="truncate text-base text-ink-gray-8">{{ mailOnboarding.data?.account }}</dd>

@@ -12,6 +12,7 @@ from typing import IO
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.storage.blob import SNIFF_BYTES, sniff_mime
 from PIL import Image, ImageOps
 from werkzeug.datastructures import FileStorage
@@ -31,9 +32,12 @@ DOCTYPE = b"<!doctype"
 SVG_PROLOGUE = {b"<?xml": b"?>", b"<!--": b"-->", DOCTYPE: b">"}
 SVG_ROOT = re.compile(rb"<svg[\s/>]", re.I)
 SPACE = re.compile(rb"\s*")
+UPLOADS_A_MINUTE = 300
+upload_limit = rate_limit(limit=UPLOADS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 @frappe.whitelist(methods=["POST"])
+@upload_limit
 def add(docname: str) -> dict:
     """Store one uploaded file below the deck `docname` and answer its node id.
 

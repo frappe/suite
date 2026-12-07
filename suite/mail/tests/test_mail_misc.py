@@ -15,7 +15,7 @@ class TestMailMisc(StalwartIntegrationTestCase):
             self.assertIn("allow_signup", get_signup_settings())
             self.assertIsInstance(get_signup_domains(), list)
 
-        with self.mail_settings(allow_signup=1, signup_domains=self.domain):
+        with self.change_settings("Suite Settings", allow_signup=1, signup_domains=self.domain):
             with self.set_user("Guest"):
                 self.assertTrue(get_signup_settings()["allow_signup"])
                 self.assertIn(self.domain, get_signup_domains())

@@ -11,13 +11,13 @@ import { translate as __ } from '@/platform/translation'
 
 import type { RemoteChange } from '../../collab/glue'
 import { notUpgradedBanner, upgradingBanner } from '../../collab/messages'
+import { openSheetSync } from '../../collab/open-sync'
 import type { RestoreNotice } from '../../collab/restore'
 import type { Selection } from '../../collab/selection'
-import type { SheetSync, SyncStatus } from '../../collab/sheet-sync'
+import type { OpenedSync, SheetSync, SyncStatus } from '../../collab/sheet-sync'
 import type { GlueStores } from '../../collab/stores'
 import type { TypedInputs } from '../../collab/typed-inputs'
-import { openYjsSync } from '../../collab/yjs-sync'
-import type { WorkbookClient } from '../../core/client'
+import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
 
 export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
@@ -29,7 +29,8 @@ export interface CollabRoomOptions {
   onRemote: (change: RemoteChange) => void
   onReopen: () => void
   readConversion: () => Promise<SheetConversion>
-  open?: typeof openYjsSync
+  startEngine: (port: WorkerPort) => Promise<WorkbookClient>
+  open?: typeof openSheetSync
   retryMs?: number
   commitSoonMs?: number
 }
@@ -44,7 +45,8 @@ export function useCollabRoom({
   onRemote,
   onReopen,
   readConversion,
-  open = openYjsSync,
+  startEngine,
+  open = openSheetSync,
   retryMs = CONVERSION_RETRY_MS,
   commitSoonMs = COMMIT_SOON_MS,
 }: CollabRoomOptions) {
@@ -59,21 +61,31 @@ export function useCollabRoom({
   const me = suiteSession.user.value?.id ?? GUEST_USER
   let stopListening: (() => void) | null = null
   let closed = false
+  let stopWaiting = () => {}
   let retry: ReturnType<typeof setTimeout> | undefined
   let commitSoon: ReturnType<typeof setTimeout> | null = null
   let commitThisTask: Promise<void> | null = null
   let localDepth = 0
   let opening: Promise<unknown> | null = null
 
-  function openRoom(client: WorkbookClient): Promise<'live' | 'disabled' | 'unconverted'> {
+  function openRoom(client: WorkbookClient): Promise<OpenedSync['state']> {
     const run = openNow(client)
     opening = run.catch(() => {})
     return run
   }
 
-  async function openNow(client: WorkbookClient): Promise<'live' | 'disabled' | 'unconverted'> {
+  async function openNow(client: WorkbookClient): Promise<OpenedSync['state']> {
     const newSheetOrder = dateOrderIn(userTimeZone(suiteSession))
-    const opened = await open({ session, client, stores: getStores(), getSelection, newSheetOrder })
+    const opened = await open({
+      session,
+      client,
+      stores: getStores(),
+      getSelection,
+      newSheetOrder,
+      startEngine,
+      keepWaiting,
+    })
+    if (conversion.value) conversion.value = null
     if (opened.state !== 'live') {
       if (opened.state === 'unconverted') {
         conversion.value = { state: 'pending' }
@@ -87,6 +99,15 @@ export function useCollabRoom({
     }
     attach(opened.sync)
     return 'live'
+  }
+
+  async function keepWaiting(): Promise<boolean> {
+    conversion.value = { state: 'pending' }
+    await new Promise<void>((resolve) => {
+      stopWaiting = resolve
+      retry = setTimeout(resolve, retryMs)
+    })
+    return !closed
   }
 
   async function waitForConversion() {
@@ -138,6 +159,8 @@ export function useCollabRoom({
     commitSoon ??= setTimeout(() => void commit(), commitSoonMs)
   }
 
+  const server = () => sync.value?.server ?? null
+
   function cancelCommitSoon() {
     if (commitSoon) clearTimeout(commitSoon)
     commitSoon = null
@@ -154,12 +177,12 @@ export function useCollabRoom({
     return commitThisTask
   }
 
-  function localOnly<T>(fn: () => T): T {
+  function showPivot(id: string, table: readonly unknown[][], write: () => void) {
     const s = sync.value
-    if (!s) return fn()
+    if (!s) return write()
     localDepth++
     try {
-      return s.localOnly(fn)
+      s.showPivot(id, table, write)
     } finally {
       localDepth--
     }
@@ -175,6 +198,7 @@ export function useCollabRoom({
   }
 
   const saveState = computed(() => status.value?.saveState ?? null)
+  const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
     if (conversion.value) return 'closed'
@@ -207,7 +231,7 @@ export function useCollabRoom({
     return same ? null : now
   }
 
-  async function restore(seq: number, bytes: Uint8Array): Promise<RestoreNotice> {
+  async function restore(seq: number, bytes: () => Promise<Uint8Array>): Promise<RestoreNotice> {
     const s = sync.value
     if (!s) return { isRestored: false, message: __('The version was not restored') }
     await commit()
@@ -222,8 +246,8 @@ export function useCollabRoom({
     return sync.value?.typedInputs(name) ?? null
   }
 
-  function docState(): Uint8Array | null {
-    return sync.value?.docState() ?? null
+  async function docState(): Promise<Uint8Array | null> {
+    return (await sync.value?.docState()) ?? null
   }
 
   async function flush() {
@@ -244,6 +268,7 @@ export function useCollabRoom({
   async function close() {
     closed = true
     clearTimeout(retry)
+    stopWaiting()
     if (sync.value) await commit()
     cancelCommitSoon()
     await opening
@@ -261,8 +286,9 @@ export function useCollabRoom({
     setDayFirst,
     conversion,
     dispatch,
+    server,
     commit,
-    localOnly,
+    showPivot,
     undo: () => step('undo'),
     redo: () => step('redo'),
     canUndo,
@@ -271,6 +297,7 @@ export function useCollabRoom({
     saveState,
     hasUnsent,
     editingState,
+    canArrange,
     banner,
     users,
     cursors,

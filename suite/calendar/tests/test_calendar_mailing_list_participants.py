@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
 
+from suite import mail
 from suite.calendar.doctype.calendar_event.calendar_event import add_calendar_event
 from suite.calendar.doctype.calendar_event.calendar_event import (
     get_calendar_events as get_events_by_ids,
@@ -404,7 +405,7 @@ class TestMailingListExpansionConfig(IntegrationTestCase):
     """The toggle and the cap resolve through ``get_config``, so site config can supply either."""
 
     def test_the_toggle_is_coerced_to_a_bool(self):
-        with patch(f"{MODULE}.is_suite_cloud_configured", return_value=True):
+        with patch.object(mail, "is_directory_configured", return_value=True):
             with patch(f"{MODULE}.get_config", return_value=1):
                 self.assertTrue(_expansion_enabled())
 
@@ -413,7 +414,7 @@ class TestMailingListExpansionConfig(IntegrationTestCase):
 
     def test_the_toggle_means_nothing_without_a_directory_to_expand_from(self):
         with (
-            patch(f"{MODULE}.is_suite_cloud_configured", return_value=False),
+            patch.object(mail, "is_directory_configured", return_value=False),
             patch(f"{MODULE}.get_config", return_value=1),
         ):
             self.assertFalse(_expansion_enabled())

@@ -40,6 +40,9 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 16_000, 30_000]
 const CLOCK_SKEW_MS = 60_000
 const READING_DELAY_MS = 300
 
+const folderRefusedText = () => __('Its folder could not be created.')
+const folderWaitingText = () => __('Its folder could not be created yet. Retry to try again.')
+
 export type UploadState =
   | 'queued'
   | 'checking'
@@ -56,7 +59,7 @@ export interface UploadEntry {
   readonly id: string
   title: string
   readonly size: number
-  readonly parent: string
+  parent: string
   replaces: string | null
   state: UploadState
   sent: number
@@ -135,7 +138,25 @@ interface Job {
   finishLost: boolean
   checksum: string | null
   canRead: boolean
+  folder: PendingFolder | null
 }
+
+interface PendingFolder {
+  readonly title: string
+  readonly above: PendingFolder | string
+  outcome: FolderOutcome | null
+  creating: FolderCreation | null
+  unsure: string | null
+}
+
+interface FolderCreation {
+  readonly controller: AbortController
+  readonly done: Promise<FolderOutcome>
+  waiters: number
+}
+
+type FolderOutcome =
+  { kind: 'created'; node: string } | { kind: 'skipped' } | { kind: 'refused'; message: string }
 
 export interface UploadQueueOptions {
   records?: UploadRecords
@@ -409,62 +430,170 @@ export function createUploadQueue(options: UploadQueueOptions = {}) {
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
-    const top = await createTopFolder(parent, folder.title, signal)
-    signal.throwIfAborted()
-    state.folders.created += 1
-    if (!top) return
-    const ids = new Map<string, string | null>([['', top]])
+    const top: PendingFolder = pendingFolder(folder.title, parent)
+    const pending = new Map<string, PendingFolder>([['', top]])
     for (const path of folder.folders) {
       const at = path.lastIndexOf('/')
-      const above = ids.get(at < 0 ? '' : path.slice(0, at)) ?? null
-      const created = above ? await createFolder(above, path.slice(at + 1), signal) : null
-      signal.throwIfAborted()
+      const above = folderAt(pending, at < 0 ? '' : path.slice(0, at))
+      pending.set(path, pendingFolder(path.slice(at + 1), above))
+    }
+    for (const each of pending.values()) {
+      if (!(await settleFolderEarly(each, signal))) break
       state.folders.created += 1
-      ids.set(path, created && !('error' in created) ? created.name : null)
+    }
+    if (top.outcome?.kind === 'skipped') return
+    if (top.outcome?.kind === 'refused') {
+      failedRow(folder.title, parent, top.outcome.message)
+      return
     }
     for (const item of folder.files) {
-      const into = ids.get(item.folder) ?? null
-      const job = addJob({ file: item.file }, into ?? parent, batch)
-      if (!into) fail(job, 'Its folder could not be created.', false)
+      const into = folderAt(pending, item.folder)
+      const job = addJob({ file: item.file }, parent, batch)
+      if (into.outcome) {
+        applyFolderOutcome(job, into.outcome)
+      } else {
+        job.folder = into
+        fail(job, folderWaitingText())
+      }
     }
     pump()
   }
 
+  async function settleFolderEarly(folder: PendingFolder, signal: AbortSignal): Promise<boolean> {
+    try {
+      await ensureFolder(folder, signal)
+      return true
+    } catch (cause) {
+      signal.throwIfAborted()
+      if (isTransient(cause)) return false
+      throw cause
+    }
+  }
+
+  function pendingFolder(title: string, above: PendingFolder | string): PendingFolder {
+    return { title, above, outcome: null, creating: null, unsure: null }
+  }
+
+  function ensureFolder(folder: PendingFolder, signal: AbortSignal): Promise<FolderOutcome> {
+    if (folder.outcome) return Promise.resolve(folder.outcome)
+    if (signal.aborted) return Promise.reject(signal.reason)
+    if (!folder.creating || folder.creating.controller.signal.aborted)
+      folder.creating = startCreation(folder)
+    const creation = folder.creating
+    creation.waiters += 1
+    return new Promise((resolve, reject) => {
+      const leave = () => {
+        creation.waiters -= 1
+        if (!creation.waiters) creation.controller.abort()
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', leave, { once: true })
+      const settle = () => signal.removeEventListener('abort', leave)
+      void creation.done.then(resolve, reject).finally(settle)
+    })
+  }
+
+  function startCreation(folder: PendingFolder): FolderCreation {
+    const { controller, signal } = control()
+    const done = createIn(folder, signal).then((outcome) => (folder.outcome = outcome))
+    const creation: FolderCreation = { controller, done, waiters: 0 }
+    const release = () => {
+      if (folder.creating === creation) folder.creating = null
+    }
+    void done.then(release, release)
+    return creation
+  }
+
+  async function createIn(folder: PendingFolder, signal: AbortSignal): Promise<FolderOutcome> {
+    if (typeof folder.above === 'string') return createTopFolder(folder, folder.above, signal)
+    const above = await ensureFolder(folder.above, signal)
+    return above.kind === 'created' ? createSubfolder(folder, above.node, signal) : above
+  }
+
+  function applyFolderOutcome(job: Job, outcome: FolderOutcome): boolean {
+    job.folder = null
+    if (outcome.kind === 'created') {
+      job.entry.parent = outcome.node
+      return true
+    }
+    if (outcome.kind === 'skipped') job.entry.state = 'skipped'
+    else fail(job, folderRefusedText(), false)
+    return false
+  }
+
   async function createTopFolder(
+    folder: PendingFolder,
     parent: string,
-    title: string,
     signal: AbortSignal,
-  ): Promise<string | null> {
-    let next = title
+  ): Promise<FolderOutcome> {
+    let next = folder.unsure ?? folder.title
     while (true) {
       signal.throwIfAborted()
-      const created = await createFolder(parent, next, signal)
+      const created = await createFolder(folder, parent, next, signal)
       signal.throwIfAborted()
-      if (!('error' in created)) return created.name
-      const freeTitle = created.error.free_title
-      if (created.error.type !== 'DriveConflict' || typeof freeTitle !== 'string') {
-        failedRow(title, parent, created.error.message)
-        return null
+      if (!('error' in created)) return { kind: 'created', node: created.name }
+      if (created.error.type === 'DriveConflict' && folder.unsure === next) {
+        const existing = await adoptExisting(parent, next, signal)
+        if (existing) return existing
       }
+      const freeTitle = created.error.free_title
+      if (created.error.type !== 'DriveConflict' || typeof freeTitle !== 'string')
+        return { kind: 'refused', message: created.error.message }
       const choice = await ask((p) => p.folderCollision({ title: next, freeTitle }))
-      if (choice === 'skip') return null
+      if (choice === 'skip') return { kind: 'skipped' }
       next = freeTitle
     }
   }
 
+  async function createSubfolder(
+    folder: PendingFolder,
+    parent: string,
+    signal: AbortSignal,
+  ): Promise<FolderOutcome> {
+    const created = await createFolder(folder, parent, folder.title, signal)
+    signal.throwIfAborted()
+    if (!('error' in created)) return { kind: 'created', node: created.name }
+    if (created.error.type === 'DriveConflict') {
+      const existing = await adoptExisting(parent, folder.title, signal)
+      if (existing) return existing
+    }
+    return { kind: 'refused', message: created.error.message }
+  }
+
+  async function adoptExisting(
+    parent: string,
+    title: string,
+    signal: AbortSignal,
+  ): Promise<FolderOutcome | null> {
+    const existing = await findChild(parent, title, signal).catch((cause: unknown) => {
+      if (signal.aborted || isTransient(cause)) throw cause
+      return null
+    })
+    signal.throwIfAborted()
+    return existing?.kind === 'folder' ? { kind: 'created', node: existing.name } : null
+  }
+
   async function createFolder(
+    folder: PendingFolder,
     parent: string,
     title: string,
     signal: AbortSignal,
   ): Promise<DriveNode | { error: PlatformError }> {
-    try {
-      return await client.mutation(
-        api.drive.nodes.createFolder,
-        { parent_node: parent, title, kind: 'folder' },
-        { signal, silent: true },
-      )
-    } catch (cause) {
-      return { error: platformError(cause) }
+    const retries = { since: now(), count: 0 }
+    while (true) {
+      try {
+        return await client.mutation(
+          api.drive.nodes.createFolder,
+          { parent_node: parent, title, kind: 'folder' },
+          { signal, silent: true },
+        )
+      } catch (cause) {
+        if (signal.aborted || mayHaveCreated(cause)) folder.unsure = title
+        if (signal.aborted) throw cause
+        if (!isTransient(cause)) return { error: platformError(cause) }
+        if (now() - retries.since >= RETRY_FOR_MS) throw cause
+        await pause(cause.retryAfterMs ?? backoff(retries.count++), signal, { wake: true })
+      }
     }
   }
 
@@ -523,6 +652,7 @@ export function createUploadQueue(options: UploadQueueOptions = {}) {
   async function execute(job: Job) {
     try {
       await clearing
+      if (job.folder && !(await placeInFolder(job, job.folder))) return
       while (true) {
         try {
           job.signal.throwIfAborted()
@@ -536,6 +666,18 @@ export function createUploadQueue(options: UploadQueueOptions = {}) {
       }
     } catch (cause) {
       fail(job, failureText(cause))
+    }
+  }
+
+  async function placeInFolder(job: Job, folder: PendingFolder): Promise<boolean> {
+    try {
+      const outcome = await ensureFolder(folder, job.signal)
+      job.signal.throwIfAborted()
+      return applyFolderOutcome(job, outcome)
+    } catch (cause) {
+      if (job.signal.aborted || !isTransient(cause)) throw cause
+      fail(job, folderWaitingText())
+      return false
     }
   }
 
@@ -1114,13 +1256,27 @@ function jitteredBackoff(count: number): number {
   return base * (0.8 + Math.random() * 0.4)
 }
 
-function freshJob(): Pick<Job, 'saving' | 'retries' | 'finishLost' | 'checksum' | 'canRead'> {
+function folderAt(pending: ReadonlyMap<string, PendingFolder>, path: string): PendingFolder {
+  const found = pending.get(path)
+  if (!found) throw new Error(`Folder upload refers to “${path}” before listing it`)
+  return found
+}
+
+function mayHaveCreated(cause: unknown): boolean {
+  return isTransient(cause) && (cause.status === 0 || cause.status >= 500)
+}
+
+function freshJob(): Pick<
+  Job,
+  'saving' | 'retries' | 'finishLost' | 'checksum' | 'canRead' | 'folder'
+> {
   return {
     saving: Promise.resolve(),
     retries: null,
     finishLost: false,
     checksum: null,
     canRead: false,
+    folder: null,
   }
 }
 

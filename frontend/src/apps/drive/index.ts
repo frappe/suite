@@ -50,6 +50,10 @@ export function rememberDriveLink(token: string, node: string): void {
   driveLinks.seed(token, node)
 }
 
+export function holdsDriveLink(node: string): boolean {
+  return driveLinks.linkFor(node) !== null
+}
+
 export { useDriveGuestName } from '@/apps/drive/files/features/side-panel/comments/guestName'
 
 export { GUEST_NAME_LIMIT, type GuestCommentName } from '@/apps/drive/client/guestName'
@@ -132,12 +136,19 @@ export type DriveNodeSummary = Pick<
 
 export { RECOVERY_COPIES_TITLE } from '@/apps/drive/files/pages/recoveryCopies'
 
+const drivePaletteSearch: PaletteSearchSource = {
+  label: () => __('Drive'),
+  use: (term) => usePaletteSearch(term, driveNodeRoute),
+}
+
 export const filesArea: AreaDefinition = {
   id: 'files',
   label: () => __('Drive'),
   icon: FilesIcon,
   to: '/drive',
+  skeleton: { sidebarTitle: () => __('Drive'), pane: 'list' },
   loadRoutes: () => import('@/apps/drive/files/pages/routes'),
+  paletteSearch: drivePaletteSearch,
 }
 
 export const DriveStorageUsage = defineAsyncComponent(
@@ -243,11 +254,6 @@ export function driveNodeRoute(
   const state = openingTitleState(label)
   if (nodeKind === 'file') Object.assign(state, openingFileState())
   return { path: `${base}${slug ? `/${slug}` : ''}`, state }
-}
-
-export const drivePaletteSearch: PaletteSearchSource = {
-  label: () => __('Drive'),
-  use: (term) => usePaletteSearch(term, driveNodeRoute),
 }
 
 export function newDocumentRoute(node: DriveNodeSummary): RouteLocationPathRaw {

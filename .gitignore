@@ -17,6 +17,7 @@ htmlcov/
 /test-results/
 
 # Frontend tooling output
+/.cache/
 /frontend/auto-imports.d.ts
 /frontend/components.d.ts
 /frontend/test-results/

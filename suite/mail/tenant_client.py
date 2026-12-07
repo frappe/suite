@@ -55,6 +55,7 @@ _REFUSALS: dict[str, type[Exception]] = {
     "MailNotConfiguredError": MailNotConfiguredError,
     "ClusterRejectedError": frappe.ValidationError,
     "TenantSuspendedError": frappe.PermissionError,
+    "HostedObjectError": frappe.PermissionError,
     "PermissionError": frappe.PermissionError,
 }
 
@@ -75,6 +76,7 @@ _CREDENTIAL_REFUSALS = ("TenantAuthError", "AuthenticationError")
 
 class TenantClient:
     service: ClassVar[str]
+    set_in: ClassVar[str]
     api_prefix: ClassVar[str]
     unavailable: ClassVar[type[ServiceUnavailableError]]
     bad_credentials: ClassVar[type[ServiceCredentialsError]]
@@ -119,7 +121,7 @@ class TenantClient:
             return self.session.request(verb, url, timeout=self.timeout, allow_redirects=False, **payload)
         except requests.RequestException as e:
             log_mail_error(f"{self.service} unreachable ({method})", str(e))
-            frappe.throw(_("{0} is unreachable; try again shortly.").format(self.service), self.unavailable)
+            frappe.throw(_("The service is unreachable; try again shortly."), self.unavailable)
 
     def on_suspended(self) -> None:
         """The service answered that the tenant is suspended."""
@@ -139,7 +141,7 @@ class TenantClient:
         if is_credentials_refusal(response):
             log_mail_error(f"{self.service} rejected the site credentials ({method})", response.text[:2000])
             frappe.throw(
-                _("{0} rejected this site's credentials; check Suite Settings.").format(self.service),
+                _("{0} rejected this site's credentials; check {1}.").format(self.service, self.set_in),
                 self.bad_credentials,
             )
 
@@ -149,12 +151,10 @@ class TenantClient:
             if refusal is None and 400 <= response.status_code < 500:
                 refusal = frappe.ValidationError
         if refusal is not None:
-            frappe.throw(message or _("{0} refused the request.").format(self.service), refusal)
+            frappe.throw(message or _("The service refused the request."), refusal)
 
         log_mail_error(f"{self.service} error {response.status_code} ({method})", response.text[:4000])
-        frappe.throw(
-            _("{0} is temporarily unavailable; try again shortly.").format(self.service), self.unavailable
-        )
+        frappe.throw(_("The service is temporarily unavailable; try again shortly."), self.unavailable)
 
 
 def is_credentials_refusal(response: requests.Response) -> bool:

@@ -113,6 +113,27 @@ class TestDeckThroughAShareLink(IntegrationTestCase):
         self.assertEqual([row["readable"] for row in opened["references"]], [True])
         self.assertEqual({slide.parent for slide in opened["slides"]}, {source})
 
+    def test_a_guest_with_view_links_reads_a_composite_deck_by_get_and_not_by_post(self):
+        source = self.deck()
+        composite = self.deck(is_composite=1, reference_presentations=[{"presentation": source}])
+        headers = {"X-Drive-Links": f"{self.view_link(composite)},{self.view_link(source)}"}
+        reads = (
+            ("doctype.presentation.presentation.get_public_presentation", "name"),
+            ("doctype.presentation.presentation.is_composite_presentation", "name"),
+            ("doctype.presentation.presentation.get_composite_presentation", "name"),
+            ("doctype.presentation.presentation.get_editor_access", "presentation_id"),
+            ("api.composite.composite_manifest", "name"),
+        )
+
+        def ask(method: str, endpoint: str, field: str) -> int:
+            path = f"/api/method/suite.slides.{endpoint}?{field}={composite}"
+            kwargs = {"method": method, "headers": headers}
+            return make_request(target=self.CLIENT.open, args=(path,), kwargs=kwargs).status_code
+
+        for endpoint, field in reads:
+            with self.subTest(endpoint):
+                self.assertEqual((ask("GET", endpoint, field), ask("POST", endpoint, field)), (200, 403))
+
     def test_a_guest_without_the_link_is_refused_the_deck_and_its_pictures(self):
         deck, picture = self.deck_with_a_picture()
         self.view_link(deck)

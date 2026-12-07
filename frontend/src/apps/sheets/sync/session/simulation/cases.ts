@@ -358,6 +358,26 @@ const CASES = {
     ],
     check: (result) => isTold(result, 1, 'deleted'),
   },
+  'text a reloaded browser had saved, hidden by a merge made offline': {
+    people: [
+      person(
+        [
+          edit(1000, (_, tab) => ({
+            op: 'put',
+            sheet: tab.id,
+            type: 'merge',
+            id: '9.1',
+            value: { range: ['0.3', '0.6', '0.4', '0.7'] },
+          })),
+        ],
+        { offline: [[900, 4000]] },
+      ),
+      person([did(1200, 'sort', { ...all, right: 6 }), type(1500, 3, 6, 'mine')], {
+        reloads: [2500],
+      }),
+    ],
+    check: (result) => isTold(result, 1, 'covered'),
+  },
   'a sort while someone types in its range': {
     people: [
       person([did(1000, 'sort', all)], { delay: 60 }),

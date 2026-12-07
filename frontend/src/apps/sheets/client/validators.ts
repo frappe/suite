@@ -35,12 +35,16 @@ import type {
   SyncChangesGetOutput,
   SyncChangesPostInput,
   SyncChangesPostOutput,
+  SyncCopiedVersionPostInput,
+  SyncCopiedVersionPostOutput,
   SyncCopyGetInput,
   SyncCopyGetOutput,
   SyncGetInput,
   SyncGetOutput,
   SyncSessionPostInput,
   SyncSessionPostOutput,
+  SyncVersionPostInput,
+  SyncVersionPostOutput,
 } from './generated'
 
 export const operationSpreadsheetCreate: Validators<
@@ -1091,6 +1095,60 @@ export const operationSyncCopyGet: Validators<SyncCopyGetInput, SyncCopyGetOutpu
   },
   validateOutput(value: unknown): asserts value is SyncCopyGetOutput {
     if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
+export const operationSyncVersionPost: Validators<SyncVersionPostInput, SyncVersionPostOutput> = {
+  validateInput(value: unknown): asserts value is SyncVersionPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' }, seq: { type: 'string' }, chunk: {} },
+        required: ['node', 'seq', 'chunk'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_version_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncVersionPostOutput {
+    assertSchema(
+      value,
+      { additionalProperties: { anyOf: [{ type: 'integer' }, { type: 'null' }] }, type: 'object' },
+      'sync_version_post output',
+    )
+  },
+}
+
+export const operationSyncCopiedVersionPost: Validators<
+  SyncCopiedVersionPostInput,
+  SyncCopiedVersionPostOutput
+> = {
+  validateInput(value: unknown): asserts value is SyncCopiedVersionPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          node: { type: 'string' },
+          source: { type: 'string' },
+          seq: { type: 'string' },
+          chunk: {},
+        },
+        required: ['node', 'source', 'seq', 'chunk'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_copied_version_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncCopiedVersionPostOutput {
+    assertSchema(
+      value,
+      { additionalProperties: { type: 'boolean' }, type: 'object' },
+      'sync_copied_version_post output',
+    )
   },
 }
 

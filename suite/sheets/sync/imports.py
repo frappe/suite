@@ -1,0 +1,73 @@
+"""A new sheet that starts with cells in it: an imported file's, or a program's.
+
+Its row holds the workbook until a background calculation has typed it in with the browser's own code, so a date or a
+number becomes what it would in a tab. Until then the sheet opens as `preparing`.
+"""
+
+import base64
+import gzip
+from functools import partial
+
+import frappe
+
+from suite.content import log
+from suite.sheets.content import APP
+from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
+from suite.sheets.sync import node as node_child
+from suite.sheets.sync import places, rows, starts
+from suite.sheets.sync.contents import beginning
+
+START = "suite.sheets.sync.imports.start_imported"
+EMPTY_WORKBOOK = "{}"
+FAILED_KEY = "sheets_import_failed:{}"
+RETRY_S = 600
+
+
+def wait(node: str, workbook: str | None = None) -> None:
+    """Let a new sheet wait for the cells of `workbook`, or of the one in its row, in the caller's transaction."""
+    doc = rows.find_doc(node)
+    if doc:
+        starts.delete_rows(doc.id)
+
+    starts.leave_old_log(node)
+    if workbook is not None:
+        frappe.db.set_value("Sheet", {"node": node}, "sheets_data", encode_sheets_data(workbook))
+
+    frappe.db.after_commit.add(partial(places.request_calculation, START, node))
+
+
+def is_waiting(node: str, *, lock: bool = False) -> bool:
+    """Whether the sheet has left today's system and isn't on the new sync yet; `lock` keeps it from being purged."""
+    old = log.find(APP, node, for_update=lock)
+    return old is not None and old.mode == "moved" and rows.find_doc(node) is None
+
+
+def waiting_state(node: str) -> str:
+    """Answer `preparing` for a sheet that waits, asking for it again, or `failed` for a while after it failed."""
+    if frappe.cache.get_value(FAILED_KEY.format(node)):
+        return "failed"
+
+    places.request_calculation(START, node)
+    return "preparing"
+
+
+def start_imported(node: str) -> None:
+    """Start a waiting sheet with its cells, as a background calculation. Safe to repeat."""
+    if not is_waiting(node):
+        return
+
+    workbook = decode_sheets_data(frappe.db.get_value("Sheet", {"node": node}, "sheets_data"))
+    frappe.db.rollback()
+    try:
+        answer = node_child.ask({"workbook": True}, [gzip.compress(workbook.encode(), compresslevel=1)])
+    except node_child.NodeFailed as failed:
+        frappe.cache.set_value(FAILED_KEY.format(node), 1, expires_in_sec=RETRY_S)
+        frappe.log_error(title="Sheets: a sheet could not start with its cells", message=f"{node}: {failed}")
+        return
+
+    if not is_waiting(node, lock=True):
+        return
+
+    starts.start(node, beginning([base64.b64decode(file) for file in answer["files"]]))
+    written = {"sheets_data": encode_sheets_data(EMPTY_WORKBOOK), "html": answer["html"]}
+    frappe.db.set_value("Sheet", {"node": node}, written, update_modified=False)

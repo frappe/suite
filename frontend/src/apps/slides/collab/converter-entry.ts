@@ -45,6 +45,7 @@ function logDeck(input: ConverterInput, parts: Buffer[]) {
 
 function convertInput() {
   const [headerFrame, ...parts] = readFrames(Buffer.concat(stdinChunks))
+  stdinChunks.length = 0
   // SAFETY: suite/content/convert.py constructs {legacy, maxState} from the app read_old result, or {} for version probes.
   const input = JSON.parse(headerFrame!.toString()) as ConverterInput
   const result = 'legacy' in input ? convertLegacy(input.legacy, input.maxState) : undefined

@@ -9,6 +9,7 @@ const boot = vi.hoisted(() => {
     translations,
     release: () => release(),
     installEventReminders: vi.fn(),
+    preloadAvailableAreas: vi.fn(),
     preloadPage: vi.fn(),
     rendered: vi.fn(),
   }
@@ -42,6 +43,7 @@ vi.mock('@/platform/translation', async () => ({
 }))
 vi.mock('@/router', () => ({
   default: { install: vi.fn(), isReady: () => Promise.resolve(), push: vi.fn() },
+  preloadAvailableAreas: boot.preloadAvailableAreas,
   preloadPage: boot.preloadPage,
 }))
 vi.mock('@/shell/ShellLayout.vue', () => ({ default: {} }))
@@ -71,5 +73,6 @@ it(
 
     expect(seen).toEqual(['function'])
     await vi.waitFor(() => expect(boot.rendered).toHaveBeenCalled(), { timeout: 25_000 })
+    expect(boot.preloadAvailableAreas).toHaveBeenCalledTimes(1)
   },
 )

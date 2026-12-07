@@ -184,6 +184,7 @@ def version_job(node: str, seq: int) -> str:
 
 
 @frappe.whitelist()
+@rate_limit(limit=300, seconds=60, ip_based=False, user_based=True)
 def get_extension(entity_name: str):
     """The file extension of one readable media node, for an export's file names."""
     drive.check(entity_name, drive.READ)
@@ -195,6 +196,7 @@ def get_extension(entity_name: str):
 
 
 @frappe.whitelist()
+@rate_limit(limit=30, seconds=60, ip_based=False, user_based=True)
 def create_blog(entity_name: str, html: str, attachments: str | None = None):
     """Publish one readable document's rendered body as a Blog Post, if the blog app is installed."""
     drive.check(entity_name, drive.READ)

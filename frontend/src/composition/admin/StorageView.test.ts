@@ -39,7 +39,8 @@ vi.hoisted(() => {
       return new Response(
         JSON.stringify({
           data: {
-            cloud: true,
+            has_mail_directory: true,
+            has_combined_storage: true,
             drive_bytes: 101e9,
             personal_drive_bytes: 18e9,
             shared_drive_bytes: 83e9,

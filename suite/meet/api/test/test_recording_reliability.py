@@ -99,6 +99,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         for room in frappe.get_all("Meet Room", filters={"owner": self.owner}, pluck="name"):
             frappe.delete_doc("Meet Room", room, force=True, ignore_permissions=True)
         frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
+        frappe.db.commit()
         frappe.clear_cache(doctype="Meet Settings")
         frappe.conf.pop("recording_fixture_mode", None)
 

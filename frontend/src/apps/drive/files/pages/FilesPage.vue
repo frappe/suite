@@ -291,6 +291,7 @@ import {
   type InfiniteQueryState,
 } from '@/api'
 import { driveNodeRoute, newDocumentRoute, useDriveDialogs } from '@/apps/drive'
+import { driveLinks } from '@/apps/drive/client/links'
 import {
   createDocument,
   folderOf,
@@ -468,6 +469,14 @@ const parentId = computed(() =>
   props.destination === 'folder'
     ? String(route.params.node ?? '')
     : (rootLocation.value?.node ?? ''),
+)
+let openedThroughLink = false
+watch(
+  parentId,
+  (node) => {
+    openedThroughLink = !!node && driveLinks.linkFor(node) !== null
+  },
+  { immediate: true },
 )
 const detail = useQuery(api.drive.nodes.get, () =>
   parentId.value && concreteDestination.value
@@ -863,7 +872,9 @@ watch(
         !isDriveLocked(error) &&
         [401, 403, 404, 410].includes(error.status),
     )
-    if (guestFrame && refused) guestFrame.requireSignIn()
+    if (!guestFrame || !refused) return
+    if (openedThroughLink) guestFrame.reportUnavailableLink()
+    else guestFrame.requireSignIn()
   },
 )
 

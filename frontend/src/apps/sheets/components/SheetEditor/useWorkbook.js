@@ -29,7 +29,7 @@ export function useWorkbook({
 }) {
   let engine = null
 
-  async function startEngine(snapshotBytes = null) {
+  async function startEngine(snapshotBytes = null, port = undefined) {
     stopEngine()
     const cache = createDisplayCache()
     const echo = {
@@ -37,7 +37,7 @@ export function useWorkbook({
         cache.setProvisional(sheet, row, col, isDayFirst() ? toDayFirst(input) : input),
       settleProvisional: cache.settleProvisional,
     }
-    const client = await createWorkbookClient({ echo, snapshotBytes })
+    const client = await createWorkbookClient({ echo, snapshotBytes, ...(port && { port }) })
     client.onCommandError((f) =>
       console.error('[sheets] IronCalc rejected', f.command.type, f.error),
     )

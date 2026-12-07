@@ -36,6 +36,7 @@ const server = vi.hoisted(() => {
     bulk: boolean
     bulkEnabled: boolean
     cloud: boolean
+    mailroomOnly: boolean
     failLeah: boolean
     transferMovesAll: boolean
     previews: Record<string, string>[]
@@ -49,6 +50,7 @@ const server = vi.hoisted(() => {
     bulk: false,
     bulkEnabled: false,
     cloud: true,
+    mailroomOnly: false,
     failLeah: true,
     transferMovesAll: false,
     previews: [],
@@ -195,7 +197,8 @@ const server = vi.hoisted(() => {
       ])
     if (path === '/api/suite/storage')
       return json({
-        cloud: state.cloud,
+        has_mail_directory: state.cloud || state.mailroomOnly,
+        has_combined_storage: state.cloud,
         users: [],
         roots: [],
         drive_bytes: 0,
@@ -226,6 +229,7 @@ beforeEach(() => {
   server.bulk = false
   server.bulkEnabled = false
   server.cloud = true
+  server.mailroomOnly = false
   server.failLeah = true
   server.transferMovesAll = false
   server.previews = []
@@ -327,6 +331,19 @@ it('offers mailbox recreation and retained Drive transfer when no Mail account e
   await mount()
   expect(document.body.textContent).toContain('Recreate Mail account')
   expect(document.body.textContent).toContain('Transfer Drive')
+})
+
+it('keeps Mail account actions and drops the storage limit on a site with Mailroom alone', async () => {
+  server.cloud = false
+  server.mailroomOnly = true
+  await mount()
+  expect(document.body.textContent).toContain('Retry Mail setup')
+  expect(document.body.textContent).not.toContain('Edit storage limit')
+  expect(
+    Array.from(document.querySelectorAll('[role="columnheader"]')).map((cell) =>
+      cell.textContent?.trim(),
+    ),
+  ).not.toContain('Storage')
 })
 
 it('requires the retained address before retrying failed deletion', async () => {

@@ -1,15 +1,27 @@
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
-import type { RouteMeta, RouteRecordRaw } from 'vue-router'
+import { useRoute, type RouteMeta, type RouteRecordRaw } from 'vue-router'
 
 import { loadBookingManagePage, loadBookingPage } from '@/apps/calendar'
 import { RECOVERY_COPIES_TITLE } from '@/apps/drive'
-import { areaDefinitions } from '@/composition/appRegistry'
+import { areaDefinitions, findArea } from '@/composition/appRegistry'
 import type { PhoneChromeOwner, ShellFrame } from '@/platform/contracts'
 import AppLoadErrorView from '@/shell/AppLoadErrorView.vue'
+import AreaFrameSkeleton from '@/shell/AreaFrameSkeleton.vue'
 
 const RouteLoading = defineComponent({
   name: 'RouteLoading',
   setup: () => () => h('div', { class: 'h-full min-h-0 w-full min-w-0' }),
+})
+
+const AreaLoading = defineComponent({
+  name: 'AreaLoading',
+  setup() {
+    const route = useRoute()
+    return () => {
+      const area = findArea(String(route.meta.area ?? ''))
+      return area ? h(AreaFrameSkeleton, { area }) : h(RouteLoading)
+    }
+  },
 })
 
 function areaMeta(
@@ -41,13 +53,8 @@ function phoneHomeAt(target: unknown) {
   return area?.to
 }
 
-function placeholder(
-  path: string,
-  name: string,
-  meta: RouteMeta,
-  component: Component = RouteLoading,
-): RouteRecordRaw {
-  return { path, name, component, meta }
+function placeholder(path: string, name: string, meta: RouteMeta): RouteRecordRaw {
+  return { path, name, component: AreaLoading, meta }
 }
 
 export const canonicalRoutes: RouteRecordRaw[] = [

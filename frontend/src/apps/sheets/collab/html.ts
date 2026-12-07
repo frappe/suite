@@ -65,9 +65,14 @@ export function docToHtml(doc: Y.Doc): string {
     cols.set(col, isDayFirst ? copiedDayFirst(String(input)) : String(input))
   })
 
+  return tablesToHtml(sheets.map((s) => ({ name: s.name, grid: grids.get(s.id)! })))
+}
+
+export type TypedGrid = Map<number, Map<number, string>>
+
+export function tablesToHtml(sheets: { name: string; grid: TypedGrid }[]): string {
   return sheets
-    .map((s) => {
-      const grid = grids.get(s.id)!
+    .map(({ name, grid }) => {
       const rows = [...grid.keys()].sort((a, b) => a - b)
       const cols = [...new Set(rows.flatMap((r) => [...grid.get(r)!.keys()]))].sort((a, b) => a - b)
       const body = rows.length
@@ -76,7 +81,7 @@ export function docToHtml(doc: Y.Doc): string {
             ...rows.map((r) => `<tr><th>${r + 1}</th>${rowCells(grid.get(r)!, cols)}</tr>`),
           ].join('')
         : ''
-      return `<table><caption>${escape(s.name)}</caption><tbody>${body}</tbody></table>`
+      return `<table><caption>${escape(name)}</caption><tbody>${body}</tbody></table>`
     })
     .join('')
 }

@@ -71,6 +71,7 @@ import re
 
 import frappe
 from frappe import _
+from frappe.storage.url import parse_blob_url
 
 from suite import content, drive
 from suite.content import checkpoints, with_content
@@ -235,12 +236,49 @@ def on_purge(docname: str) -> None:
 
 
 def used_nodes(docname: str) -> set[str]:
-    """Answer the media node ids this deck still names (§10.6)."""
+    """Answer the media node ids this deck still names (§10.6), its legacy thumbnails included."""
     found: set[str] = set()
+    thumbnails: set[str] = set()
     for row in _slide_rows(docname):
         found |= _value_ids(row.get("background"))
         found |= _slide_element_ids(row)
-    return found
+        if row.get("thumbnail"):
+            thumbnails.add(row["thumbnail"])
+    return found | _thumbnail_media(docname, thumbnails)
+
+
+def _thumbnail_media(docname: str, thumbnails: set[str]) -> set[str]:
+    """Answer the media nodes below the deck that hold the bytes of these legacy thumbnail URLs.
+
+    A deck from before Drive keeps `Slide.thumbnail` as an old file address,
+    `/private/files/thumbnail-….webp` or a blob URL, and Build left that value as
+    it was while it turned the File behind it into a media node below the deck.
+    The address still serves the picture through its `File` row or the blob it
+    names, so the node holding the same blob stays named. A URL whose `File` row
+    is gone resolves to nothing and keeps nothing.
+    """
+    node = frappe.db.get_value(DOCTYPE, docname, NODE_FIELD)
+    if not thumbnails or not node:
+        return set()
+    blobs = {parsed[1] for url in thumbnails if (parsed := parse_blob_url(url))}
+    blobs |= set(
+        frappe.get_all(
+            "File",
+            filters={"file_url": ("in", list(thumbnails)), "blob": ("is", "set")},
+            pluck="blob",
+            order_by=None,
+        )
+    )
+    if not blobs:
+        return set()
+    return set(
+        frappe.get_all(
+            "Drive Node",
+            filters={"parent_node": node, "kind": "file", "blob": ("in", list(blobs))},
+            pluck="name",
+            order_by=None,
+        )
+    )
 
 
 def remap_media(docname: str, mapping: dict[str, str]) -> None:
@@ -573,7 +611,7 @@ def _slide_element_ids(row: dict) -> set[str]:
     """Read the ids one slide's elements name, or over-report rather than lose one.
 
     The sweep walks the whole parsed body, not only `src` and `poster`. Losing a
-    picture here is what trashes it (§10.6), and no shape of a body Slides did
+    picture here is what removes it (§10.6), and no shape of a body Slides did
     not expect may cause that: a poster nested three levels down, a list of
     elements inside a list, a key a later release adds. Over-reporting costs the
     sweep a node it leaves alone, which the module's own rule already accepts.
@@ -628,7 +666,7 @@ def _value_ids(value) -> set[str]:
     §14.7 says a legacy `poster` may be a dict rather than a string, and it
     fixes no depth for that dict. A walk that stops one level down answers "this
     slide names nothing" for a picture the slide still shows, and the §10.6
-    sweep then trashes it. Under-reporting is the one direction this must never
+    sweep then removes it. Under-reporting is the one direction this must never
     take, so the walk follows every nested dict and list to the end.
     """
     if isinstance(value, str):

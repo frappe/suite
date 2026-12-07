@@ -413,6 +413,7 @@
         :has-hidden-cols="manualHiddenCols.size > 0"
         :can-paste="clipboardHas"
         :range-protected="selectionHasProtectedRange()"
+        :can-arrange="collab.canArrange.value"
         :row-count="_targetRows().count"
         :col-count="_targetCols().count"
         @insert-row="doInsertRow"
@@ -774,6 +775,7 @@ import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
@@ -926,6 +928,7 @@ const sortFilter = createSortFilter(
   {
     read: (sn, rect, opts) => _readRect(sn, rect, opts),
     write: (sn, map) => _writeInputs(sn, map),
+    sort: (request) => collab.server()?.sort(request) ?? false,
   },
   () => isDayFirst.value,
 )
@@ -946,6 +949,9 @@ const clipboard = createClipboard({
     write: (sn, map) => _writeInputs(sn, map),
     overwrite: (sn, map) => _overwriteInputs(sn, map),
     formulas: () => _readFormulas(),
+    copy: (area) => collab.server()?.copy(area),
+    copied: async () => (await collab.server()?.copied()) ?? null,
+    move: (from, to) => collab.server()?.moveCells(from, to) ?? false,
   },
   getCurrentSheet: () => currentSheet.value,
   formats,
@@ -1014,6 +1020,7 @@ const collab = useCollabRoom({
   },
   onRemote: (change) => _onRemoteChange(change),
   onReopen: () => emit('reopen'),
+  startEngine: _startEngineOn,
   readConversion: () =>
     client.query(
       api.sheets.documents.conversion,
@@ -1021,6 +1028,10 @@ const collab = useCollabRoom({
       { context: props.requestContext },
     ),
 })
+async function _startEngineOn(port) {
+  await _startEngine(null, port)
+  return _client()
+}
 function _glueStores() {
   return {
     formats,
@@ -1148,6 +1159,18 @@ const activeNumberFormat = ref('')
 const editingHomeSheet = ref(null)
 const editingHomeCell = ref(null)
 let _typedCell = null
+let _isTyping = false
+function _setTypedCell(cell) {
+  _typedCell = cell
+  const isTyping = !!cell || !!grid?.isEditing?.()
+  if (isTyping === _isTyping) return
+  _isTyping = isTyping
+  collab.server()?.startTyping(cell && _sheetCell(cell))
+}
+function _sheetCell({ sheet, cell }) {
+  const at = parseCellId(merge.resolveId(cell, sheet))
+  return at && { sheet, ...at }
+}
 const activeNumberFormatType = computed(() => parseNumberFmt(activeNumberFormat.value).type)
 const showFindReplace = ref(false)
 const findReplaceRef = ref(null)
@@ -1800,6 +1823,7 @@ const menuBar = computed(() =>
   buildMenuBar({
     mayEdit: props.writable,
     readOnly: readOnly.value,
+    canArrange: collab.canArrange.value,
     file: props.fileActions,
     importCSV: () => csvInputRef.value?.click(),
     importXLSX: () => xlsxInputRef.value?.click(),
@@ -2025,7 +2049,7 @@ const {
   createPastedPivot,
 } = usePivotIntegration({
   pivot,
-  localOnly: (fn) => collab.localOnly(fn),
+  showPivot: collab.showPivot,
   cells: {
     readRange: _readSourceRange,
     readSheet: _readWholeSheet,
@@ -2335,7 +2359,7 @@ function _setupGridInstance() {
         activeCell.value = id
         const range = grid?.getSelection?.()
         nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
-        _typedCell = null
+        _setTypedCell(null)
         _showInputInFormulaBar(id)
         refreshActiveFormat()
         _syncNumberFormat(id)
@@ -2364,7 +2388,7 @@ function _setupGridInstance() {
           grid?.render?.()
           editingHomeSheet.value = null
           editingHomeCell.value = null
-          _typedCell = null
+          _setTypedCell(null)
           syncFlags()
           return
         }
@@ -2381,7 +2405,7 @@ function _setupGridInstance() {
             grid?.render?.()
             editingHomeSheet.value = null
             editingHomeCell.value = null
-            _typedCell = null
+            _setTypedCell(null)
             syncFlags()
             return
           }
@@ -2432,17 +2456,17 @@ function _setupGridInstance() {
         )
         editingHomeSheet.value = null
         editingHomeCell.value = null
-        _typedCell = null
+        _setTypedCell(null)
         syncFlags()
         isDirty.value = true
         recomputePivotsForSheet(writeSheet)
       },
       onInput(id, value) {
         formulaValue.value = value
-        _typedCell = {
+        _setTypedCell({
           sheet: currentSheet.value,
           cell: id,
-        }
+        })
       },
       onCancel(id) {
         const homeSheet = editingHomeSheet.value
@@ -2451,7 +2475,7 @@ function _setupGridInstance() {
         }
         editingHomeSheet.value = null
         editingHomeCell.value = null
-        _typedCell = null
+        _setTypedCell(null)
         _showInputInFormulaBar(id)
       },
       onHyperlinkClick(url) {
@@ -2594,6 +2618,13 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
+  if (state === 'failed') {
+    loadError.value = {
+      kind: 'collab',
+      message: __('Something went wrong while getting it ready. Reload to try again.'),
+    }
+    return true
+  }
   if (state !== 'live') return false
   isDayFirst.value = collab.isDayFirst.value
   _refreshShown()
@@ -2630,6 +2661,13 @@ function _afterWorkbookLoaded() {
 
 async function _openVersion() {
   try {
+    if (isOnNewSync(props.version)) {
+      const { showVersion } = await import('../../sync/editor/versions')
+      const shown = await showVersion(props.version, _glueStores(), _startEngineOn)
+      isDayFirst.value = shown.isDayFirst
+      _afterWorkbookLoaded()
+      return
+    }
     const stored = await readStoredVersion(props.version)
     if (!stored) throw new Error('unreadable version')
     if ('body' in stored) await loadBody(stored.body, { inDrive: true })
@@ -2833,10 +2871,10 @@ function onSave() {
 
 function onFormulaInput(e) {
   formulaValue.value = e.target.value
-  _typedCell = {
+  _setTypedCell({
     sheet: currentSheet.value,
     cell: activeCell.value,
-  }
+  })
   updateAc(e.target.value, e.target.selectionStart)
 }
 function onFormulaKey(e) {
@@ -2890,7 +2928,7 @@ function _commitFormulaBar() {
   if (_cellBlocked(targetId, targetSheet)) {
     editingHomeSheet.value = null
     editingHomeCell.value = null
-    _typedCell = null
+    _setTypedCell(null)
     _showInputInFormulaBar(targetId, targetSheet)
     return
   }
@@ -2904,7 +2942,7 @@ function _commitFormulaBar() {
   _typeInputs(targetSheet, { [targetId]: value })
   editingHomeSheet.value = null
   editingHomeCell.value = null
-  _typedCell = null
+  _setTypedCell(null)
   if (before !== value) {
     const op = {
       opType: 'edit',
@@ -2946,7 +2984,7 @@ function _cancelFormulaBar() {
   }
   editingHomeSheet.value = null
   editingHomeCell.value = null
-  _typedCell = null
+  _setTypedCell(null)
 }
 
 const {
@@ -3533,8 +3571,15 @@ function _onDocMouseDown(e) {
   }
 }
 
-function _structural(axis, map, forward, copyFormats) {
+async function _structural(axis, map, forward, { copyFormats, ...change } = {}) {
   const sn = currentSheet.value
+  const server = collab.server()
+  if (server) {
+    const { type, payload } = forward
+    const at = (axis === 'row' ? payload.row : payload.col) - 1
+    const { count, delta } = payload
+    return server.arrange({ type, sheet: sn, at, count, delta, ...change })
+  }
   _dispatch(_command(forward.type, { sheet: sn, ...forward.payload }))
   const engines = [
     formats,
@@ -3560,6 +3605,7 @@ function _structural(axis, map, forward, copyFormats) {
   history.push()
   syncFlags()
   _afterStructural(sn)
+  return true
 }
 
 function _afterStructural(sn) {
@@ -3583,11 +3629,13 @@ async function _insertLines(axis, at, source, count) {
   const from = source < at ? source : source + count
   const payload = axis === 'row' ? { row: at + 1, count } : { col: at + 1, count }
   const type = axis === 'row' ? 'insertRows' : 'insertColumns'
-  _structural(axis, insertMap(at, count), { type, payload }, (sn) => {
+  const copyFormats = (sn) => {
     if (axis === 'row') formats.copyRow(from, at, count, sn)
     else formats.copyCol(from, at, count, sn)
     formats.setNumberFormats(axis, at, count, typed, sn)
-  })
+  }
+  const change = { copyFormats, like: source, numberFormats: typed }
+  _structural(axis, insertMap(at, count), { type, payload }, change)
 }
 
 function doInsertRow(below = false, count = _targetRows().count) {
@@ -3795,15 +3843,13 @@ function doDeleteCol() {
   })
 }
 
-function doMoveCol(fromCol, toCol, count = 1) {
+async function doMoveCol(fromCol, toCol, count = 1) {
   contextMenu.open = false
   if (toCol >= fromCol && toCol <= fromCol + count) return
   const dest = toCol <= fromCol ? toCol : toCol - count
   const delta = dest - fromCol
-  _structural('col', moveMap(fromCol, toCol, count), {
-    type: 'moveColumns',
-    payload: { col: fromCol + 1, count, delta },
-  })
+  const forward = { type: 'moveColumns', payload: { col: fromCol + 1, count, delta } }
+  if (!(await _structural('col', moveMap(fromCol, toCol, count), forward))) return
   grid.setSelection({
     r0: 0,
     c0: dest,

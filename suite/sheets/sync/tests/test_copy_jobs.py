@@ -5,26 +5,20 @@ from unittest.mock import patch
 
 import frappe
 import orjson
+from frappe import storage
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import copies, copy_jobs, node, places, reads, rows, saves, upgrades
+from suite.sheets.sync import copies, copy_jobs, fast_copies, node, places, upgrades
 from suite.sheets.sync.tables import ensure_tables
-from suite.sheets.sync.tests.support import add_sheet, delete_sheet
+from suite.sheets.sync.tests.support import OpenSheet, add_sheet, delete_sheet, typed
 
 HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
-USER = "Administrator"
 
 
-def typed(**cells: str) -> dict:
-    """A step that types in cells of the first tab, named like `A1`."""
-    edits = [[f"0.{name[1:]}", f"0.{ord(name[0]) - 64}", text, None, None] for name, text in cells.items()]
-    return {"op": "set", "sheet": "0.1", "cells": edits}
-
-
-class SheetCase(IntegrationTestCase):
+class SheetCase(OpenSheet, IntegrationTestCase):
     """A sheet on the new sync that one browser changes, with its jobs run by hand."""
 
     def setUp(self):
@@ -33,46 +27,11 @@ class SheetCase(IntegrationTestCase):
         self.node = frappe.generate_hash(length=20)
         self.doc_id = add_sheet(self.node)
         self.addCleanup(delete_sheet, self.doc_id)
-        self.session = saves.start_session(self.doc_id, frappe.generate_hash(length=32), USER)
-        self.seq = 0
+        self.start_session()
         asked = patch.object(places, "request_calculation")
         self.asked = asked.start()
         self.addCleanup(asked.stop)
         self.addCleanup(frappe.cache.delete_value, copy_jobs.TRIED_KEY.format(self.doc_id))
-
-    @property
-    def doc(self) -> frappe._dict:
-        frappe.db.rollback()
-        return rows.load_doc(self.doc_id)
-
-    def save(self, *ops: dict, apply: int | None = None) -> dict:
-        """Push one change and answer what the server said to it."""
-        self.seq += 1
-        doc = self.doc
-        change = {"v": 1, "frame": int(doc.head_rev), "ops": list(ops)}
-        push = {
-            "lineage": doc.lineage,
-            "epoch": int(doc.epoch),
-            "apply": apply or int(doc.apply_version),
-            "session": self.session,
-            "changes": [{"seq": self.seq, "change": change}],
-        }
-        [answer] = saves.push_changes(self.doc_id, saves.read_push(orjson.dumps(push)), USER)["answers"]
-        return answer
-
-    def open(self) -> dict:
-        """Open the sheet as a tab does, with the files of its saved copy put together."""
-        opened = orjson.loads(reads.opened(self.doc, can_write=True))
-        if "copy" in opened:
-            files = [orjson.loads(gzip.decompress(f)) for f in copies.load_files(self.doc_id, opened["copy"])]
-            chunks = {name: chunk for file in files for name, chunk in file["chunks"].items()}
-            opened["sheet"] = {"head": files[0]["head"], "chunks": chunks}
-
-        return opened
-
-    def texts(self) -> dict[str, list]:
-        """Answer the rows of the saved copy that a tab opens."""
-        return {row[0]: row[1] for chunk in self.open()["sheet"]["chunks"].values() for row in chunk["rows"]}
 
 
 class TestCopyJobs(SheetCase):
@@ -151,6 +110,58 @@ class TestCopyJobs(SheetCase):
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual((self.open()["copy"], self.texts()), (4, {"0.1": ["kept"], "0.2": ["also kept"]}))
 
+    def test_a_big_sheets_copy_has_a_fast_file_that_is_replaced_by_the_next_one(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        self.save(typed(A1="small"))
+        copy_jobs.make_copy(self.doc_id)
+        self.assertFalse(self.open()["fast"])
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}), [])
+
+        self.save_big()
+        copy_jobs.make_copy(self.doc_id)
+        self.assertTrue(self.open()["fast"])
+        self.assertGreater(len(gzip.decompress(fast_copies.load(self.doc_id, 2))), 20_000)
+
+        self.save(typed(A1="new"))
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}, pluck="rev"), [3])
+        with patch.object(fast_copies, "APPLY_VERSION", upgrades.APPLY_VERSION + 1):
+            self.assertFalse(self.open()["fast"], "another engine made it")
+
+        with patch.object(storage, "get_driver", side_effect=RuntimeError("storage is down")):
+            self.assertFalse(self.open()["fast"], "its storage fails")
+            self.assertIsNone(fast_copies.load(self.doc_id, 3))
+
+        blob = fast_copies.stored(self.doc_id, 3)
+        storage.get_driver(blob.driver).delete(blob.key, is_private=True)
+        self.assertFalse(self.open()["fast"], "its bytes are gone")
+        self.assertIsNone(fast_copies.load(self.doc_id, 3))
+
+    def test_a_fast_file_that_fails_leaves_the_copy_in_use_and_saving_goes_on(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        frappe.db.sql("INSERT INTO `tabSheet` (`name`, `node`) VALUES (%s, %s)", (self.node, self.node))
+        frappe.db.commit()
+        self.addCleanup(lambda: (frappe.db.delete("Sheet", {"node": self.node}), frappe.db.commit()))
+        self.save_big()
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(A1="next"))
+        with patch.object(storage, "put_blob", side_effect=OSError("disk full")):
+            copy_jobs.make_copy(self.doc_id)
+
+        opened = self.open()
+        self.assertEqual((opened["copy"], opened["fast"]), (2, False))
+        self.assertEqual(frappe.get_all("Sheet Fast Copy", {"doc_id": self.doc_id}), [], "the older one")
+        self.assertIn("<td>19999</td>", frappe.db.get_value("Sheet", {"node": self.node}, "html") or "")
+
+        self.save(typed(A1="after"))
+        copy_jobs.make_copy(self.doc_id)
+        opened = self.open()
+        self.assertEqual((opened["copy"], opened["fast"]), (3, True))
+
+    def save_big(self):
+        cells = [[f"0.{row}", "0.1", str(row), None, None] for row in range(1, 20_001)]
+        self.save({"op": "set", "sheet": "0.1", "cells": cells})
+
     def test_a_save_while_the_copy_is_made_does_not_stop_it(self):
         self.save(typed(A1="one"))
         answer = node.ask
@@ -191,7 +202,7 @@ class TestCopyJobs(SheetCase):
         self.save(typed(A1="one"))
         before = self.open()
         newer = upgrades.APPLY_VERSION + 1
-        with patch.object(upgrades, "APPLY_VERSION", newer), patch.object(copy_jobs, "APPLY_VERSION", newer):
+        with patch.object(upgrades, "APPLY_VERSION", newer):
             opened = self.open()
             self.assertEqual((opened["apply"], opened["epoch"]), (newer, before["epoch"] + 1))
             self.assertEqual((opened["copy"], opened["changes"]), (before["copy"], before["changes"]))
@@ -209,12 +220,7 @@ class TestCopySchedule(SheetCase):
             self.save(typed(A1=str(rev)))
 
         def ask(header: dict, _parts: list[bytes]) -> dict:
-            return {
-                "copy": {
-                    "apply": upgrades.APPLY_VERSION,
-                    **({"failed": None} if 5 in header["copy"]["revs"] else {"files": []}),
-                }
-            }
+            return {"copy": {"failed": None} if 5 in header["copy"]["revs"] else {"files": []}}
 
         with patch.object(node, "ask", ask), patch.object(copy_jobs.upkeep, "void") as void:
             copy_jobs.make_copy(self.doc_id)
@@ -223,8 +229,8 @@ class TestCopySchedule(SheetCase):
 
     def test_a_calculation_that_fails_only_once_takes_nothing_back(self):
         self.save(typed(A1="one"))
-        works = {"copy": {"apply": upgrades.APPLY_VERSION, "files": []}}
-        fails = {"copy": {"apply": upgrades.APPLY_VERSION, "failed": None}}
+        works = {"copy": {"files": []}}
+        fails = {"copy": {"failed": None}}
         with (
             patch.object(node, "ask", side_effect=[fails, works]),
             patch.object(copy_jobs.upkeep, "void") as void,

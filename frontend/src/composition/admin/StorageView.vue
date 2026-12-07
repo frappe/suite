@@ -60,7 +60,7 @@
     <div v-if="report.data" class="w-full space-y-6 pb-10">
       <SiteStorageSummary :report="report.data" />
 
-      <template v-if="report.data.cloud">
+      <template v-if="report.data.has_combined_storage">
         <section v-if="attentionUsers.length" class="space-y-3" :aria-label="__('Storage alerts')">
           <h2 class="text-lg-medium text-ink-gray-9">{{ __('Needs attention') }}</h2>
           <div class="grid gap-3 lg:grid-cols-2">

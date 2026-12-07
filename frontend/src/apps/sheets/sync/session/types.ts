@@ -177,8 +177,10 @@ export interface SheetSession {
 }
 
 export interface SyncRequest {
-  address: 'open' | 'pull' | 'push' | 'session' | 'copy'
+  address: 'open' | 'pull' | 'push' | 'session' | 'copy' | 'version' | 'copyVersion'
   after?: number
+  seq?: number
+  source?: string
   rev?: number
   file?: number
   body?: Uint8Array<ArrayBuffer>

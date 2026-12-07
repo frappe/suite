@@ -14,10 +14,20 @@ const NUMBER_CELL = 1
 const TEXT_CELL = 2
 const PLAIN_WORDS = /^(?!true$|false$)[a-z]+(?: [a-z]+)*$/i
 const PLAIN_NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/
+const KEPT_DIGITS = 15
+const TEXT_OR_LONG_NUMBER =
+  /"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\p{N}_.])[\d.]{16,}(?:e[+-]?\d+)?/giu
 
 export function isPlain(text: string): boolean {
   if (text.length > 16 || !PLAIN_NUMBER.test(text)) return PLAIN_WORDS.test(text)
   return text === '0' || (Math.abs(Number(text)) >= 0.001 && String(Number(text)) === text)
+}
+
+function withKeptDigits(formula: string): string {
+  return formula.replace(TEXT_OR_LONG_NUMBER, (part) => {
+    const number = Number(Number(part).toPrecision(KEPT_DIGITS))
+    return Number.isFinite(number) ? String(number) : part
+  })
 }
 
 export function changesWhenShifted(text: string): boolean {
@@ -154,8 +164,13 @@ export class Engine {
     return { numFmt, kept, fillsCells: isFormula(kept) && this.filledBy(cell) !== null }
   }
 
-  private enter({ sheet, row, col }: Cell, text: string): void {
-    this.model.setUserInput(sheet, row + 1, col + 1, text)
+  private enter(cell: Cell, text: string): void {
+    const { sheet, row, col } = cell
+    const mayBeFormula = /^[=+-]/.test(text) && Number.isNaN(Number(text))
+    const input = mayBeFormula ? withKeptDigits(text) : text
+    this.model.setUserInput(sheet, row + 1, col + 1, input)
+    if (input !== text && !isFormula(this.content(cell)))
+      this.model.setUserInput(sheet, row + 1, col + 1, text)
     this.written++
   }
 

@@ -1,13 +1,21 @@
+import { DesktopShell } from 'frappe-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 import { DOCUMENT_VIEW_SEGMENTS, driveNodeRoute } from '@/apps/drive'
 import { canonicalRoutes, routes } from '@/composition/routes'
+import { AreaSidebarTarget } from '@/platform/area-sidebar'
 import { installLoadFailureRecovery } from '@/platform/load-failure'
+import { shellPhoneChromeRequested } from '@/platform/phone-chrome'
+import { useScreenSize } from '@/platform/phone-width'
 
 const phone = vi.hoisted(() => ({ isMobile: { value: false } }))
 vi.mock('@/shell/useIsMobile', () => phone)
+
+vi.mock('frappe-ui', async (importOriginal) =>
+  (await import('@/platform/testing/frappe-ui-shell')).withShellComponents(importOriginal),
+)
 
 describe('canonical route metadata', () => {
   it('declares a frame and scroll owner on every canonical route', () => {
@@ -24,6 +32,106 @@ describe('canonical route metadata', () => {
 
   it.each(['mail', 'calendar', 'people', 'meet'])('renders %s in the shell', (area) => {
     expect(canonicalRoutes.find((route) => route.meta?.area === area)?.meta?.frame).toBe('shell')
+  })
+})
+
+describe('an area whose code is still loading', () => {
+  let cleanup: (() => void) | undefined
+  afterEach(() => cleanup?.())
+
+  async function land(path: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes: canonicalRoutes })
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () =>
+        h(
+          DesktopShell,
+          { scroll: false },
+          { sidebar: () => h(AreaSidebarTarget), default: () => h(RouterView) },
+        ),
+    })
+    app.use(router)
+    app.mount(root)
+    cleanup = () => {
+      cleanup = undefined
+      app.unmount()
+      root.remove()
+    }
+    await router.push(path)
+    await nextTick()
+    return root
+  }
+
+  it.each([
+    ['/mail', 'mail', 'Mail', 'list'],
+    ['/calendar', 'calendar', 'Calendar', 'calendar'],
+    ['/people', 'people', 'People', 'list'],
+    ['/drive', 'files', 'Drive', 'list'],
+    ['/admin', 'admin', 'Suite Admin', 'list'],
+  ])('frames %s with its sidebar and pane skeletons', async (path, area, title, pane) => {
+    const root = await land(path)
+
+    const sidebar = root.querySelector(`#suite-area-sidebar [data-area-sidebar="${area}"]`)
+    expect(sidebar?.getAttribute('aria-label')).toBe(title)
+    expect(sidebar?.querySelector('[data-area-sidebar-skeleton]')).not.toBeNull()
+    const frame = root.querySelector(`[data-area-frame-skeleton="${area}"]`)
+    expect(frame?.getAttribute('role')).toBe('status')
+    expect(frame?.getAttribute('data-pane')).toBe(pane)
+  })
+
+  it('draws the phone title header and unpadded calendar on phones, and keeps desktop headers from sm up', async () => {
+    const mail = await land('/mail')
+    expect(mail.querySelector('[data-phone-header]')?.classList).toContain('sm:hidden')
+    expect(mail.querySelector('header')?.classList).toContain('hidden')
+    cleanup?.()
+
+    const calendar = await land('/calendar')
+    expect(calendar.querySelector('[data-phone-header]')?.classList).toContain('h-14')
+    const surface = calendar.querySelector('[data-calendar-surface]')
+    expect(surface?.classList).toContain('sm:p-4')
+    expect(surface?.classList).not.toContain('p-4')
+    cleanup?.()
+
+    const people = await land('/people')
+    expect(people.querySelector('[data-phone-header]')).toBeNull()
+  })
+
+  it('keeps the shell phone navigation on a loading Mail list but not on a loading message', async () => {
+    const { isMobile } = useScreenSize()
+    isMobile.value = true
+    try {
+      for (const path of [
+        '/mail/account/me/mailbox/inbox',
+        '/mail/account/me/outbox',
+        '/mail/account/me/outbox/submission-1',
+        '/mail/account/me/profile',
+        '/mail/not-ready',
+      ]) {
+        await land(path)
+        expect(shellPhoneChromeRequested.value, path).toBe(true)
+        cleanup?.()
+        expect(shellPhoneChromeRequested.value).toBe(false)
+      }
+
+      await land('/mail/account/me/mailbox/inbox/thread-1')
+      expect(shellPhoneChromeRequested.value).toBe(false)
+    } finally {
+      isMobile.value = false
+    }
+  })
+
+  it.each([
+    ['/meet', 'meet', 'Meet'],
+    ['/home', 'home', 'Home'],
+  ])('frames %s as a titled page without a sidebar', async (path, area, title) => {
+    const root = await land(path)
+
+    expect(root.querySelector('[data-area-sidebar]')).toBeNull()
+    expect(
+      root.querySelector(`[data-area-frame-skeleton="${area}"]`)?.getAttribute('data-pane'),
+    ).toBe('page')
+    expect(root.querySelector('[data-slot="desktop-shell-content"]')?.textContent).toContain(title)
   })
 })
 

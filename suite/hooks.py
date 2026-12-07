@@ -209,6 +209,9 @@ doc_events = {
         ],
         "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
     },
+    "Suite Settings": {
+        "validate": ["suite.mail.signup.validate_settings"],
+    },
     "JMAP Account": {
         "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],
         "on_trash": ["suite.mail.email_suggestions.clear_directory_addresses"],
@@ -223,6 +226,7 @@ user_invitation = {
 }
 
 suite_email_provider = "suite.mail"
+suite_storage_measure = "suite.mail.refresh_storage"
 
 setup_wizard_url = "/suite/setup"
 
@@ -251,6 +255,7 @@ scheduler_events = {
     ],
     "daily_long": [
         "suite.mail.reminders.return_unheld",
+        "suite.sheets.sync.copy_jobs.trim_old_changes",
     ],
     "hourly": [
         "suite.content.jobs.trim_logs",
@@ -264,6 +269,7 @@ scheduler_events = {
     "all": [
         "suite.content.jobs.sweep",
         "suite.content.jobs.queue_conversion",
+        "suite.sheets.sync.places.queue_waiting",
     ],
     "cron": {
         "* * * * *": [
@@ -271,6 +277,8 @@ scheduler_events = {
             "suite.meet.api.recording.reconcile_pending_recordings",
             "suite.meet.recording.ingest.reconcile_due_finalizations",
             "suite.meet.api.transcription.maintenance",
+            "suite.sheets.sync.copy_jobs.request_due_copies",
+            "suite.sheets.sync.followups.take_owed_versions",
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
@@ -288,7 +296,7 @@ after_app_install = "suite.composition.lifecycle.after_app_install"
 after_request = [
     "suite.suite_core.file_redirects.make_file_redirects_private",
     "suite.mail.framework.close_mail_clients",
-    "suite.drive.framework.allow_embedding",
+    "suite.composition.security_headers.apply_security_headers",
     "suite.suite_core.build.after_request",
 ]
 after_job = "suite.mail.framework.close_mail_clients"

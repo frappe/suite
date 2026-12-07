@@ -77,7 +77,7 @@ vi.mock('@/api', async () => {
   }
 })
 vi.mock('@/apps/mail/stores/user', () => ({
-  userStore: () => ({ userResource: { data: { is_suite_cloud_configured: true } } }),
+  userStore: () => ({ userResource: { data: { has_mail_directory: true } } }),
 }))
 
 let page: ReturnType<typeof effectScope>

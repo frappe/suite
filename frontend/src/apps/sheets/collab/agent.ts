@@ -27,15 +27,15 @@ import {
 import { docSheets } from './stores'
 
 const CELLS_MAX = 10_000
-const INPUT_MAX = 32_767
-const SHEETS_MAX = 200
+export const INPUT_MAX = 32_767
+export const SHEETS_MAX = 200
 const HEIGHTS_MAX = 10_000
 const ROW_H_MAX = 400
 const READ_MAX = 1_000_000
 const VALUES_MAX = 50_000
 const READ_CHUNK = 10_000
 
-type Value = string | number | boolean | null
+export type Value = string | number | boolean | null
 
 export interface AgentHeader {
   read?: true
@@ -71,13 +71,13 @@ interface Refused {
   cell?: string
 }
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(readonly refused: Refused) {
     super(refused.reason)
   }
 }
 
-function refuse(reason: Reason, sheet?: string, cell?: string): never {
+export function refuse(reason: Reason, sheet?: string, cell?: string): never {
   const refused: Refused = { reason }
   if (sheet !== undefined) refused.sheet = sheet
   if (cell) refused.cell = cell
@@ -97,17 +97,25 @@ export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {
   }
 }
 
+export function checkValues(typed: readonly TypedSheet[]) {
+  let count = 0
+  for (const sheet of typed)
+    for (const row of sheet.rows) for (const input of row) if (input) count++
+  if (count > VALUES_MAX) refuse('too_many_values')
+}
+
 export async function valuesAnswer(parts: Uint8Array[]) {
   const doc = docOf(parts)
   try {
     const typed = readSheets(doc)
-    let count = 0
-    for (const sheet of typed)
-      for (const row of sheet.rows) for (const input of row) if (input) count++
-    if (count > VALUES_MAX) refuse('too_many_values')
+    checkValues(typed)
     const client = await inProcessClient(null)
     try {
-      return { sheets: await shownSheets(doc, client, typed) }
+      const formats = createFormatsEngine()
+      await buildWorkbookFromDoc(doc, client, { formats })
+      const formatAt = (sheet: string, row: number, col: number) =>
+        formats.get(cellId(row, col), sheet).numberFormat
+      return { sheets: await shownSheets(client, typed, formatAt, isDocDayFirst(doc)) }
     } finally {
       client.terminate()
     }
@@ -117,18 +125,21 @@ export async function valuesAnswer(parts: Uint8Array[]) {
   }
 }
 
-async function shownSheets(
-  doc: Y.Doc,
+export interface TypedSheet {
+  name: string
+  rows: string[][]
+}
+
+export async function shownSheets(
   client: WorkbookClient,
-  typed: ReturnType<typeof readSheets>,
+  typed: readonly TypedSheet[],
+  formatAt: (sheet: string, row: number, col: number) => string | undefined,
+  dayFirst: boolean,
 ) {
-  const formats = createFormatsEngine()
-  await buildWorkbookFromDoc(doc, client, { formats })
   const used: number[][] = []
   for (const sheet of typed) used.push((await client.usedCells({ sheet: sheet.name })).cells)
   if (used.reduce((n, flat) => n + flat.length / 2, 0) > VALUES_MAX) refuse('too_many_values')
   const place = placer()
-  const dayFirst = isDocDayFirst(doc)
   const sheets = []
   for (const [i, sheet] of typed.entries()) {
     const flat = used[i]!
@@ -147,7 +158,7 @@ async function shownSheets(
         const row = cell.row - 1
         const col = cell.col - 1
         const display = cell.display ?? ''
-        const format = formats.get(cellId(row, col), sheet.name).numberFormat
+        const format = formatAt(sheet.name, row, col)
         if (parseSparkline(sheet.rows[row]?.[col])) place(rows, row, col, '')
         else place(rows, row, col, format ? applyNumberFmt(display, format, dayFirst) : display)
       }
@@ -185,7 +196,7 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
   return sheets.map((s) => ({ name: s.name, rows: grids.get(s.id)! }))
 }
 
-function placer() {
+export function placer() {
   let entries = 0
   return (grid: string[][], row: number, col: number, value: string) => {
     entries += Math.max(0, row + 1 - grid.length)
@@ -222,13 +233,13 @@ function writeUpdate(doc: Y.Doc, op: unknown): string | null {
   return update && Buffer.from(update).toString('base64')
 }
 
-type Write =
+export type Write =
   | { kind: 'sheets'; sheets: { name: string; rows: Value[][] }[]; timeZone: string }
   | { kind: 'cells'; sheet: string; start: string; rows: Value[][] }
   | { kind: 'rows'; sheet: string; rows: Value[][] }
   | { kind: 'heights'; sheet: string; start: number; heights: (number | null)[] }
 
-function checked(op: unknown): Write {
+export function checked(op: unknown): Write {
   const o: Record<string, unknown> = isRecord(op) ? op : {}
   if (o.kind === 'sheets') {
     if (!Array.isArray(o.sheets) || !o.sheets.length) refuse('no_sheets')
@@ -288,7 +299,7 @@ function sheetNamed(doc: Y.Doc, name: string) {
   return sheet ?? refuse('no_sheet', name)
 }
 
-function startCell(start: string, sheet: string) {
+export function startCell(start: string, sheet: string) {
   const at = parseCellId(start.toUpperCase())
   if (!at || at.row < 0 || at.row >= MAX_ROW || at.col >= MAX_COL) refuse('start', sheet)
   return at

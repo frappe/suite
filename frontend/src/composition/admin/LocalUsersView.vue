@@ -7,7 +7,7 @@
   >
     <template v-if="!embedded" #actions>
       <Button
-        v-if="storage.data?.cloud"
+        v-if="storage.data?.has_mail_directory"
         variant="subtle"
         :label="__('Manage invitations')"
         route="/admin/users/invitations"
@@ -94,7 +94,7 @@
       selectable
       class="-mx-3 list-row-px-3 [--_list-row-height:3.5rem] sm:[--_list-row-height:2.75rem]"
       :columns="
-        storage.data?.cloud
+        storage.data?.has_combined_storage
           ? {
               base: ['minmax(0,1fr)', '4.5rem', '2rem'],
               sm: ['minmax(0,1fr)', 'minmax(0,1.2fr)', '10rem', '10rem', '3rem'],
@@ -109,7 +109,7 @@
         <ListHeaderCell>{{ __('User') }}</ListHeaderCell>
         <ListHeaderCell class="max-sm:hidden">{{ __('Email') }}</ListHeaderCell>
         <ListHeaderCell>{{ __('Status') }}</ListHeaderCell>
-        <ListHeaderCell v-if="storage.data?.cloud" class="max-sm:hidden">{{
+        <ListHeaderCell v-if="storage.data?.has_combined_storage" class="max-sm:hidden">{{
           __('Storage')
         }}</ListHeaderCell>
         <ListHeaderCell
@@ -129,7 +129,7 @@
             <DashboardSkeletonText class="text-base" :width="item.emailWidth" />
           </ListCell>
           <ListCell><Skeleton class="h-5 w-12 rounded-full" /></ListCell>
-          <ListCell v-if="storage.data?.cloud" class="max-sm:hidden">
+          <ListCell v-if="storage.data?.has_combined_storage" class="max-sm:hidden">
             <DashboardSkeletonText class="text-p-sm" width="4rem" />
           </ListCell>
           <ListCell class="justify-end">
@@ -195,7 +195,7 @@
             </div>
           </ListCell>
           <ListCell
-            v-if="storage.data?.cloud"
+            v-if="storage.data?.has_combined_storage"
             class="max-sm:hidden"
             :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
             @click="openDetails(user, $event)"
@@ -724,7 +724,7 @@ watch(filtered, (users) => {
 
 const router = useRouter()
 function detailsRoute(user: User) {
-  if (!storage.data?.cloud || !user.account) return undefined
+  if (!storage.data?.has_mail_directory || !user.account) return undefined
   return { name: 'mail-account', params: { accountId: user.name } }
 }
 function openDetails(user: User, event: MouseEvent) {
@@ -748,7 +748,7 @@ function setupNoteIcon(status: string): string {
   }
 }
 function setupNote(user: User): { label: string; icon: string } | undefined {
-  if (!storage.data?.cloud || user.setup_status === 'Active') return undefined
+  if (!storage.data?.has_mail_directory || user.setup_status === 'Active') return undefined
   return {
     label: user.setup_status,
     icon: setupNoteIcon(user.setup_status),
@@ -1014,7 +1014,7 @@ function userActions(user: User) {
     {
       label: __('Edit storage limit'),
       icon: 'lucide-hard-drive',
-      condition: () => !!storage.data?.cloud,
+      condition: () => !!storage.data?.has_combined_storage,
       onClick: () => {
         storageUsers.value = [user.name]
         storageEditing.value = true
@@ -1043,7 +1043,7 @@ function userActions(user: User) {
       label: __('Replace temporary password'),
       icon: 'lucide-key-round',
       condition: () =>
-        !!storage.data?.cloud &&
+        !!storage.data?.has_mail_directory &&
         !!user.account &&
         !['Setup failed', 'Deletion failed'].includes(user.setup_status),
       onClick: () =>
@@ -1061,7 +1061,7 @@ function userActions(user: User) {
         user.setup_status === 'Setup failed' ? __('Retry Mail setup') : __('Recreate Mail account'),
       icon: 'lucide-refresh-cw',
       condition: () =>
-        !!storage.data?.cloud &&
+        !!storage.data?.has_mail_directory &&
         !user.enabled &&
         user.setup_status !== 'Deletion failed' &&
         (!user.account || user.setup_status === 'Setup failed'),
@@ -1080,7 +1080,7 @@ function userActions(user: User) {
           : __('Delete Mail account'),
       icon: 'lucide-trash-2',
       condition: () =>
-        !!storage.data?.cloud &&
+        !!storage.data?.has_mail_directory &&
         !user.enabled &&
         (!!user.account || user.setup_status === 'Deletion failed'),
       onClick: () => {

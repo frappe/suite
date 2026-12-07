@@ -5,7 +5,7 @@ import { dateSerialFromShown, displayNumber } from '../utils/format-number.js'
 import { adjustFormula } from './formula-adjust.js'
 import { remapIndexKeys, remapRect } from './ref-remap.js'
 import { withTypedFormat } from './typed-formats.js'
-import type { CellPort, IndexMap, Rect } from './types.js'
+import type { CellPort, IndexMap, Rect, SortRequest } from './types.js'
 
 export type FilterOperator = 'contains' | 'equals' | 'gt' | 'lt' | 'empty' | 'notempty' | 'inSet'
 
@@ -27,7 +27,11 @@ export type SortFilter = ReturnType<typeof createSortFilter>
 const TOTALS_FORMULA =
   /^=\s*(?:SUM|SUBTOTAL|AVERAGE|COUNT|COUNTA|MIN|MAX|PRODUCT)\(\s*(?:\d+\s*,\s*)?\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*\)\s*$/i
 
-export function createSortFilter(cells: CellPort, isDayFirst = () => false) {
+interface SortPort extends CellPort {
+  sort?(request: SortRequest): boolean
+}
+
+export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
   const _byShet: SortFilterSnapshot = {}
   const _shown: Record<string, { rect: Rect; rows: string[][]; codes?: string[][] | undefined }> =
     {}
@@ -123,6 +127,8 @@ export function createSortFilter(cells: CellPort, isDayFirst = () => false) {
     const numFmts = read.numFmts?.slice(skip, end)
     const r0 = rect.r0 + skip
     if (inputs.length < 2) return null
+    const sorted = { ...rect, r0, r1: r0 + inputs.length - 1 }
+    if (cells.sort?.({ sheet: sheetName, rect: sorted, col: colIndex, dir })) return null
     const key = colIndex - rect.c0
     const shown = (i: number) => {
       const s = displays[i]?.[key] ?? ''
@@ -143,7 +149,7 @@ export function createSortFilter(cells: CellPort, isDayFirst = () => false) {
       }
     })
     cells.write(sheetName, after)
-    return { before, after, order, rect: { ...rect, r0, r1: r0 + inputs.length - 1 } }
+    return { before, after, order, rect: sorted }
   }
 
   function _looksLikeHeader(first: string[] | undefined, below: string[][]) {

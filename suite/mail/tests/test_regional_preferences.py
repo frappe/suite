@@ -175,7 +175,7 @@ class TestRegionalPreferences(IntegrationTestCase):
             patch.object(MailAccountRequest, "validate_account"),
             patch.object(MailAccountRequest, "db_set"),
             patch.object(MailAccountRequest, "_surviving", return_value=[]),
-            patch(module + "is_suite_cloud_configured"),
+            patch("suite.mail.mailroom.is_configured"),
             patch(module + "is_jmap_server_configured"),
             patch("suite.suite_core.account_state.read", return_value={"status": "Setup failed"}),
             patch("suite.suite_core.account_state.write"),

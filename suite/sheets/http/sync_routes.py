@@ -19,9 +19,12 @@ from suite.content.http.routes import (
     can_access,
     json_body,
     json_response,
+    push_limit,
+    read_limit,
+    write_limit,
 )
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, reads, rows, saves
+from suite.sheets.sync import copies, fast_copies, followups, imports, reads, rows, saves, versions
 
 SID = re.compile(r"[0-9a-f]{32}")
 REV = re.compile(r"[0-9]{1,15}")
@@ -80,17 +83,41 @@ SYNC_ROUTES = (
         kind="query",
         public_name="sync.copyFile",
     ),
+    Route(
+        "POST",
+        "{node}/sync/versions/{seq}",
+        "sync_version_post",
+        allow_guest=True,
+        errors=DRIVE_ERRORS,
+        output=dict[str, int | None],
+        stream=True,
+        kind="mutation",
+        public_name="sync.prepareVersion",
+    ),
+    Route(
+        "POST",
+        "{node}/sync/versions/{source}/{seq}",
+        "sync_copied_version_post",
+        allow_guest=True,
+        errors=DRIVE_ERRORS,
+        output=dict[str, bool],
+        stream=True,
+        kind="mutation",
+        public_name="sync.startFromVersion",
+    ),
 )
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_get(node: str) -> Response:
     """Answer what a tab needs to open the sheet, and whether this user can edit it."""
     try:
         check_access(node, drive.READ)
         doc = rows.find_doc(node)
         if doc is None:
-            return json_response(200, {"state": "old"})
+            state = imports.waiting_state(node) if imports.is_waiting(node) else "old"
+            return json_response(200, {"state": state})
 
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)
         return Response(reads.opened(doc, can_write=can_write), mimetype="application/json")
@@ -99,6 +126,7 @@ def sync_get(node: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_changes_get(node: str, after: str | None = None) -> Response:
     """Answer the changes after the rev `after`."""
     try:
@@ -112,17 +140,23 @@ def sync_changes_get(node: str, after: str | None = None) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@push_limit
 def sync_changes_post(node: str) -> Response:
     """Save a push, sent as JSON or gzipped JSON with the type `application/octet-stream`."""
     try:
         doc = authorized_doc(node, drive.EDIT)
         push = saves.read_push(frappe.request.get_data())
-        return json_response(200, saves.push_changes(doc.id, push, frappe.session.user))
+        saved = saves.push_changes(doc.id, push, frappe.session.user)
+        if any("rev" in answer for answer in saved["answers"]):
+            followups.touch(node)
+
+        return json_response(200, saved)
     except Refusal as refusal:
         return json_response(refusal.status, refusal.body)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
 def sync_session_post(node: str) -> Response:
     """Answer the browser number of the tab's session; a session keeps its number."""
     try:
@@ -137,22 +171,61 @@ def sync_session_post(node: str) -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
 def sync_copy_get(node: str, rev: str, file: str) -> Response:
-    """Answer one gzipped JSON file of the saved copy at `rev`."""
+    """Answer one gzipped file of the saved copy at `rev`: a numbered one is JSON, and `fast` is its fast file."""
     try:
         doc = authorized_doc(node, drive.READ)
-        if not REV.fullmatch(rev) or not REV.fullmatch(file):
+        is_fast = file == "fast"
+        if not REV.fullmatch(rev) or not (is_fast or REV.fullmatch(file)):
             raise Refusal(400, "malformed")
 
-        packed = copies.load_file(doc.id, int(rev), int(file))
+        if is_fast:
+            packed = fast_copies.load(doc.id, int(rev))
+        else:
+            packed = copies.load_file(doc.id, int(rev), int(file))
+
         if packed is None:
             raise Refusal(404, "not_found")
 
-        response = Response(packed, mimetype="application/json")
+        mimetype = "application/octet-stream" if is_fast else "application/json"
+        response = Response(packed, mimetype=mimetype)
         response.content_encoding = "gzip"
         return response
     except Refusal as refusal:
         return json_response(refusal.status, refusal.body)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
+def sync_version_post(node: str, seq: str) -> Response:
+    """Answer the rev to load version `seq` by, or null while it is made ready: ask again in a moment."""
+    try:
+        authorized_doc(node, drive.EDIT)
+        return json_response(200, {"rev": versions.loadable_rev(node, version_number(seq))})
+    except Refusal as refusal:
+        return json_response(refusal.status, refusal.body)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@write_limit
+def sync_copied_version_post(node: str, source: str, seq: str) -> Response:
+    """Put version `seq` of the sheet `source` in its new copy `node`."""
+    try:
+        authorized_doc(node, drive.EDIT)
+        authorized_doc(source, drive.READ)
+        versions.start_from_version(node, source, version_number(seq))
+        return json_response(200, {"started": True})
+    except Refusal as refusal:
+        return json_response(refusal.status, refusal.body)
+
+
+def version_number(seq: str) -> int:
+    """Read a version's number from the address."""
+    if not REV.fullmatch(seq):
+        raise Refusal(400, "malformed")
+
+    return int(seq)
 
 
 def authorized_doc(node: str, role: int) -> frappe._dict:

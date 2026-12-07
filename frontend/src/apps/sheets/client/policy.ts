@@ -14,7 +14,9 @@ const effects = {
   },
   spreadsheet_row_heights_set: { invalidates: ['drive.view_list'] },
   sync_changes_post: 'none',
+  sync_copied_version_post: 'none',
   sync_session_post: 'none',
+  sync_version_post: 'none',
 } as const
 
 export const registration: OwnerRegistration = {

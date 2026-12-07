@@ -4,7 +4,7 @@
     :title="__('Could not load users')"
     :retry="() => storage.refetch()"
   />
-  <MailAdminUsers v-else :cloud="storage.data?.cloud ?? null">
+  <MailAdminUsers v-else :has-mail-directory="storage.data?.has_mail_directory ?? null">
     <template #local-actions>
       <Button
         v-if="storage.data"
@@ -20,14 +20,14 @@
         embedded
         :status="route.query.status"
         :initial-transfer-user="
-          storage.data?.cloud &&
+          storage.data?.has_mail_directory &&
           route.query.action === 'transfer' &&
           typeof route.query.user === 'string'
             ? route.query.user
             : undefined
         "
       >
-        <template #lead><UsersTabs v-if="storage.data?.cloud" /></template>
+        <template #lead><UsersTabs v-if="storage.data?.has_mail_directory" /></template>
       </LocalUsers>
     </template>
   </MailAdminUsers>
