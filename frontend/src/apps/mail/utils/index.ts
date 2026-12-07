@@ -142,7 +142,7 @@ export const undoOnClick =
     restore(inverted)
   }
 
-export const afterUndoing = <T>(send: () => Promise<T>): Promise<T> => undoing.then(send)
+export const afterUndos = { after: () => undoing }
 
 export type ToastTiming<T = unknown> =
   { onClick: string } | { onAnswer: string | ((result: T) => string) }

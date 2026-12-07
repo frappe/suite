@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from suite.suite_core import suite_email
@@ -17,8 +18,9 @@ class TestSuiteEmail(IntegrationTestCase):
         url, tenant, secret = (
             ("https://cloud.example.test", "tenant", "secret") if connected else ("", "", "")
         )
-        settings = {"suite_cloud_url": url, "suite_cloud_tenant": tenant, "suite_cloud_secret": secret}
-        self.enterContext(self.change_settings("Suite Settings", **settings))
+        config = {"suite_cloud_url": url, "suite_cloud_tenant": tenant, "suite_cloud_secret": secret}
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
+        self.enterContext(patch.dict(frappe.local.conf, config))
         frappe.local.request_cache.clear()
 
     def use_provider(self, provider: Mock) -> None:

@@ -21,7 +21,7 @@
           type="text"
           variant="outline"
           :label="__('URL')"
-          placeholder="https://example.com/push"
+          :placeholder="__('https://example.com/push')"
           :description="
             __(
               'Where the JMAP server sends push messages. Leave blank to use this app\'s default endpoint. Must start with https://.',
@@ -41,7 +41,7 @@
           type="text"
           variant="outline"
           :label="__('Types')"
-          placeholder="Email, Mailbox"
+          :placeholder="__('Email, Mailbox')"
           :description="
             __(
               'Comma-separated list of types to be notified for. Leave blank to be notified for all supported types.',

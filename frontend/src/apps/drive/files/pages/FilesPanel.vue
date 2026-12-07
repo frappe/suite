@@ -1,8 +1,8 @@
 <template>
   <div>
-    <SidebarSection label="Locations" class="!mt-0">
+    <SidebarSection :label="__('Locations')" class="!mt-0">
       <SidebarItem
-        label="My files"
+        :label="__('My files')"
         icon="lucide-folder"
         route="/drive"
         :active="current === 'personal'"
@@ -17,17 +17,17 @@
         v-bind="dropAttrs(discovered.data.organization.node)"
       />
     </SidebarSection>
-    <SidebarSection label="Views" class="!mt-4">
+    <SidebarSection :label="__('Views')" class="!mt-4">
       <SidebarItem
-        label="Shared with me"
+        :label="__('Shared with me')"
         icon="lucide-users"
         route="/drive/shared-with-me"
         :active="current === 'shared'"
       />
-      <SidebarItem label="Recent" icon="lucide-clock-3" route="/drive/recent" />
-      <SidebarItem label="Starred" icon="lucide-star" route="/drive/starred" />
+      <SidebarItem :label="__('Recent')" icon="lucide-clock-3" route="/drive/recent" />
+      <SidebarItem :label="__('Starred')" icon="lucide-star" route="/drive/starred" />
       <SidebarItem
-        label="Trash"
+        :label="__('Trash')"
         icon="lucide-trash-2"
         route="/drive/trash"
         :active="current === 'trash' || undefined"

@@ -124,7 +124,6 @@ export function useBackgroundEffects({
 
   activeInstanceCount++
 
-  let animationId: number | null = null
   let activeSessionCleanup: (() => void) | null = null
   let cameraFramingDisposal: Promise<void> | null = null
   const backgroundAttachmentId = `background-effects-${Math.random().toString(36).slice(2)}`
@@ -340,8 +339,6 @@ export function useBackgroundEffects({
       }
     }
 
-    animationId = null
-
     const settings = { ...defaultOptions, ...options }
     if (!settings.selectedBackgroundImage) {
       settings.selectedBackgroundImage = null
@@ -350,12 +347,10 @@ export function useBackgroundEffects({
     const shouldContinueProcessing = (sessionId: number): boolean => {
       return isProcessing.value && !signal?.aborted && sessionId === activeSessionId
     }
-    let trackProcessor: ReadableStreamDefaultReader<VideoFrame> | null = null
     let video: HTMLVideoElement | null = null
-    let trackGenerator: (MediaStreamTrack & { writable: WritableStream }) | null = null
-    let trackWriter: WritableStreamDefaultWriter | null = null
+    let frameClock: Worker | null = null
+    let cancelClockStartup: (() => void) | undefined
     let processedVideoTrack: MediaStreamTrack | null = null
-    let resultStream: MediaStream | null = null
     let cameraFraming: CameraFramingProcessor | null = null
     let framingUnavailable = false
     const stopCameraFraming = () => {
@@ -379,18 +374,10 @@ export function useBackgroundEffects({
         mediaAttachments.removeBackgroundEffectsSource(backgroundAttachmentId)
         video = null
       }
-      if (trackProcessor) {
-        try {
-          void trackProcessor.cancel().catch(() => {})
-        } catch {}
-        trackProcessor = null
-      }
-      if (trackWriter) {
-        try {
-          void trackWriter.close().catch(() => {})
-        } catch {}
-        trackWriter = null
-      }
+      cancelClockStartup?.()
+      cancelClockStartup = undefined
+      frameClock?.terminate()
+      frameClock = null
       const outputTrack = processedVideoTrack
       if (
         outputTrack &&
@@ -400,8 +387,6 @@ export function useBackgroundEffects({
       }
       if (outputTrack && outputTrack.readyState !== 'ended') outputTrack.stop()
       processedVideoTrack = null
-      resultStream = null
-      trackGenerator = null
       stopCameraFraming()
       if (inputStream.getVideoTracks().some((track) => track.readyState === 'live')) {
         void mediaAttachments
@@ -509,26 +494,20 @@ export function useBackgroundEffects({
         ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
       }
 
-      if ('MediaStreamTrackProcessor' in window) {
-        const MediaStreamTrackProcessor = window.MediaStreamTrackProcessor
-        const processor = new MediaStreamTrackProcessor({ track: videoTrack })
-        trackProcessor = processor.readable.getReader()
-      } else {
-        video = document.createElement('video')
-        try {
-          await racePendingWork(
-            mediaAttachments.attachBackgroundEffectsSource(
-              backgroundAttachmentId,
-              video,
-              new MediaStream([videoTrack]),
-            ),
-            signal,
-          )
-          assertOwnerActive(signal)
-        } catch (err) {
-          if (isDisposed || signal?.aborted) throw err
-          console.warn('Autoplay prevented, attempting muted playback', err)
-        }
+      video = document.createElement('video')
+      try {
+        await racePendingWork(
+          mediaAttachments.attachBackgroundEffectsSource(
+            backgroundAttachmentId,
+            video,
+            new MediaStream([videoTrack]),
+          ),
+          signal,
+        )
+        assertOwnerActive(signal)
+      } catch (err) {
+        if (isDisposed || signal?.aborted) throw err
+        console.warn('Autoplay prevented, attempting muted playback', err)
       }
 
       let backgroundImageData: ImageData | null = null
@@ -595,23 +574,15 @@ export function useBackgroundEffects({
       await ensureBackgroundImage()
       assertOwnerActive(signal)
 
-      const useOffscreenCanvas =
-        typeof OffscreenCanvas !== 'undefined' && 'MediaStreamTrackGenerator' in window
-
-      const outputCanvas = useOffscreenCanvas
-        ? new OffscreenCanvas(canvas.width, canvas.height)
-        : document.createElement('canvas')
+      const outputCanvas = document.createElement('canvas')
+      outputCanvas.width = canvas.width
+      outputCanvas.height = canvas.height
       const outputCtx = outputCanvas.getContext('2d', {
         willReadFrequently: true,
       })
       if (!outputCtx) throw new Error('Failed to get output canvas context')
 
-      if (outputCanvas instanceof HTMLCanvasElement) {
-        outputCanvas.width = canvas.width
-        outputCanvas.height = canvas.height
-      }
-
-      const applyEffectsToFrame = async (maskBitmap?: TexImageSource) => {
+      const applyEffectsToFrame = (maskBitmap?: TexImageSource) => {
         if (settings.backgroundBlurEnabled && maskBitmap) {
           if (webglManager) {
             try {
@@ -665,140 +636,29 @@ export function useBackgroundEffects({
         } else {
           outputCtx.drawImage(canvas, 0, 0)
         }
-
-        if (trackWriter && outputCanvas instanceof OffscreenCanvas) {
-          let bitmap: ImageBitmap | null = null
-          let videoFrame: VideoFrame | null = null
-          try {
-            bitmap = outputCanvas.transferToImageBitmap()
-            videoFrame = new VideoFrame(bitmap, {
-              timestamp: performance.now() * 1000,
-            })
-            await trackWriter.write(videoFrame)
-            assertOwnerActive(signal)
-          } catch (err) {
-            if (isDisposed || signal?.aborted) return
-            console.warn('Failed to write VideoFrame:', err)
-          } finally {
-            if (videoFrame) videoFrame.close()
-            if (bitmap) bitmap.close()
-          }
-        }
       }
 
+      const frameRate = Math.min(30, trackSettings.frameRate || 30)
+      const frameInterval = 1000 / frameRate
+      let lastSourceFrame: number | undefined
       const processFrame = async () => {
-        if (trackProcessor) {
-          while (shouldContinueProcessing(sessionId)) {
-            let videoFrame: VideoFrame | null = null
-            let bitmap: ImageBitmap | null = null
-            try {
-              const result = await trackProcessor.read()
-              if (result.done || !result.value) {
-                break
-              }
-              videoFrame = result.value
-              assertOwnerActive(signal)
-
-              bitmap = await createImageBitmap(videoFrame, {
-                resizeWidth: canvas.width,
-                resizeHeight: canvas.height,
-              })
-              assertOwnerActive(signal)
-              await drawCameraFrame(bitmap)
-              bitmap.close()
-              bitmap = null
-
-              await adoptCurrentModel()
-              if (model) {
-                await model.send({ image: canvas })
-                assertOwnerActive(signal)
-              } else {
-                latestResults = null
-              }
-
-              videoFrame.close()
-              videoFrame = null
-
-              if (!shouldContinueProcessing(sessionId)) {
-                break
-              }
-
-              const results = latestResults
-              if (!results?.segmentationMask) {
-                outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
-                await applyEffectsToFrame()
-                continue
-              }
-
-              outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
-              await applyEffectsToFrame(results.segmentationMask)
-              assertOwnerActive(signal)
-            } catch (err) {
-              if (bitmap) bitmap.close()
-              if (videoFrame) videoFrame.close()
-              if (isDisposed || signal?.aborted) break
-              console.error('Frame processing error:', err)
-
-              const errorName = err instanceof Error ? err.name : ''
-              const errorMessage = err instanceof Error ? err.message : String(err)
-              const isFatalError =
-                errorName === 'RuntimeError' ||
-                errorName === 'BindingError' ||
-                errorMessage.includes('RuntimeError') ||
-                errorMessage.includes('BindingError') ||
-                errorMessage.includes('index out of bounds')
-
-              if (isFatalError && model) {
-                try {
-                  const resetSucceeded = await resetSegmentationState(model)
-                  assertOwnerActive(signal)
-                  if (!resetSucceeded) {
-                    await invalidateFaultedSegmentation(model)
-                    assertOwnerActive(signal)
-                  }
-                  model = await loadModel(signal)
-                  assertOwnerActive(signal)
-                  sessionId = ++instanceSessionCounter
-                  activeSessionId = sessionId
-                } catch (recoveryError) {
-                  if (isDisposed || signal?.aborted) break
-                  console.error('Failed to recover from frame error:', recoveryError)
-                  await haltProcessing()
-                  break
-                }
-              }
-            }
-          }
-        } else {
-          await processFrameWithRAF()
-        }
-      }
-
-      let lastFrameTime = 0
-      const targetFrameRate = 1000 / 30
-
-      const processFrameWithRAF = async (currentTime = 0) => {
+        if (!shouldContinueProcessing(sessionId)) return
+        const startedAt = performance.now()
         try {
-          if (!shouldContinueProcessing(sessionId)) {
-            return
-          }
-
-          if (currentTime - lastFrameTime < targetFrameRate) {
-            animationId = requestAnimationFrame(processFrameWithRAF)
-            return
-          }
-          lastFrameTime = currentTime
-
           if (
             !video ||
             video.videoWidth === 0 ||
             video.videoHeight === 0 ||
             video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
           ) {
-            animationId = requestAnimationFrame(processFrameWithRAF)
             return
           }
+          const sourceFrame = document.hidden
+            ? undefined
+            : video.getVideoPlaybackQuality?.().totalVideoFrames
+          if (sourceFrame !== undefined && sourceFrame === lastSourceFrame) return
           await drawCameraFrame(video)
+          if (!shouldContinueProcessing(sessionId)) return
 
           await adoptCurrentModel()
           if (model) {
@@ -812,28 +672,12 @@ export function useBackgroundEffects({
             return
           }
 
-          const results = latestResults
-          if (!results?.segmentationMask) {
-            outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
-            outputCtx.drawImage(canvas, 0, 0)
-            animationId = requestAnimationFrame(processFrameWithRAF)
-            return
-          }
-
           outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
-          await applyEffectsToFrame(results.segmentationMask)
-          assertOwnerActive(signal)
-
-          if (isProcessing.value) {
-            animationId = requestAnimationFrame(processFrameWithRAF)
-          }
+          applyEffectsToFrame(latestResults?.segmentationMask)
+          lastSourceFrame = sourceFrame
         } catch (err) {
-          if (isDisposed || signal?.aborted) return
+          if (!shouldContinueProcessing(sessionId)) return
           console.error('Frame processing error:', err)
-
-          if (!isProcessing.value) {
-            return
-          }
 
           const errorName = err instanceof Error ? err.name : ''
           const errorMessage = err instanceof Error ? err.message : String(err)
@@ -863,47 +707,45 @@ export function useBackgroundEffects({
               return
             }
 
-            if (isProcessing.value) {
-              animationId = requestAnimationFrame(processFrameWithRAF)
-            }
             return
           }
 
           outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
           outputCtx.drawImage(canvas, 0, 0)
-
-          animationId = requestAnimationFrame(processFrameWithRAF)
+        } finally {
+          if (shouldContinueProcessing(sessionId)) {
+            const elapsed = performance.now() - startedAt
+            frameClock?.postMessage(Math.max(0, frameInterval - elapsed))
+          }
         }
       }
 
-      processFrame()
-
-      let outputStream: MediaStream
-      if (useOffscreenCanvas) {
-        // SAFETY: useOffscreenCanvas is selected only when the browser advertises this native constructor.
-        const MediaStreamTrackGenerator = (
-          window as typeof window & {
-            MediaStreamTrackGenerator: new (init: {
-              kind: string
-            }) => MediaStreamTrack & { writable: WritableStream }
+      const clock = new Worker(new URL('./backgroundEffectsClock.ts', import.meta.url), {
+        type: 'module',
+      })
+      frameClock = clock
+      await racePendingWork(
+        new Promise<void>((resolve, reject) => {
+          cancelClockStartup = () => reject(ownerAbort())
+          clock.onmessage = () => resolve()
+          clock.onerror = (event) => {
+            event.preventDefault()
+            reject(new Error(event.message || 'Background effects clock failed to start'))
           }
-        ).MediaStreamTrackGenerator
-        trackGenerator = new MediaStreamTrackGenerator({ kind: 'video' })
-        trackWriter = trackGenerator.writable.getWriter()
-        outputStream = new MediaStream([trackGenerator])
-      } else {
-        if (!(outputCanvas instanceof HTMLCanvasElement))
-          throw new Error('Canvas capture requires an HTML canvas')
-        outputStream = outputCanvas.captureStream(30)
-      }
-
-      processedVideoTrack = outputStream.getVideoTracks()[0]
-      const newStream = new MediaStream([processedVideoTrack])
-      resultStream = newStream
-
-      processedStream.value = newStream
+        }),
+        signal,
+      )
+      cancelClockStartup = undefined
+      if (!shouldContinueProcessing(sessionId)) throw ownerAbort()
+      clock.onerror = null
+      clock.onmessage = processFrame
+      const outputStream = outputCanvas.captureStream(frameRate)
+      processedVideoTrack = outputStream.getVideoTracks()[0] ?? null
+      if (!processedVideoTrack) throw new Error('Canvas capture has no video track')
+      processedStream.value = outputStream
 
       const cleanup = (): void => {
+        if (provisionalResourcesCleaned) return
         isProcessing.value = false
         cleanupProvisionalResources()
         void haltProcessing({ disposeWebGL: true })
@@ -929,6 +771,7 @@ export function useBackgroundEffects({
         }
 
         Object.assign(settings, normalizedOptions)
+        lastSourceFrame = undefined
         if (settings.backgroundBlurEnabled || settings.backgroundImageEnabled) {
           ensureWebGL()
         }
@@ -966,8 +809,10 @@ export function useBackgroundEffects({
       }
 
       assertOwnerActive(signal)
-      return { stream: newStream, cleanup, updateOptions }
+      clock.postMessage(0)
+      return { stream: outputStream, cleanup, updateOptions }
     } catch (err) {
+      if (provisionalResourcesCleaned) throw err
       cleanupProvisionalResources()
       if (signal?.aborted || isDisposed) {
         await haltProcessing({ disposeWebGL: true })
@@ -991,7 +836,7 @@ export function useBackgroundEffects({
     const cleanupSession = activeSessionCleanup
     activeSessionCleanup = null
     cleanupSession?.()
-    if (!isProcessing.value && !processedStream.value && !animationId) {
+    if (!isProcessing.value && !processedStream.value) {
       if (disposeWebGL && webglManager) {
         webglManager.dispose()
         webglManager = null
@@ -1000,11 +845,6 @@ export function useBackgroundEffects({
     }
 
     isProcessing.value = false
-    if (animationId) {
-      cancelAnimationFrame(animationId)
-      animationId = null
-    }
-
     if (processedStream.value) {
       for (const track of processedStream.value.getTracks()) {
         track.stop()

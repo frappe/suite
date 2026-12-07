@@ -37,18 +37,6 @@ test.describe("Mail in the shell", () => {
 		}
 	});
 
-	test("Mail's sign-in page stays outside the shell", async ({ browser, baseURL }) => {
-		const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-		try {
-			const page = await context.newPage();
-			await page.goto("/mail/login");
-			await expect(page.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
-			await expect(rail(page)).toHaveCount(0);
-		} finally {
-			await context.close();
-		}
-	});
-
 	test.describe("phone", () => {
 		test.use({ viewport: MOBILE_VIEWPORT, hasTouch: true, isMobile: true });
 

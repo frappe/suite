@@ -1,13 +1,30 @@
-"""An in-memory Suite Cloud for tests: the site API methods the mail app calls, nothing more.
+"""An in-memory Suite Cloud and Mailroom for tests: the methods the mail app calls, nothing more.
 
-Objects are keyed by address like the real service; ``call`` dispatches ``module.method`` names
-exactly as the client sends them, so the code under test runs unchanged.
+Objects are keyed by address like the real services; ``call`` dispatches ``module.method`` names
+exactly as the clients send them, so the code under test runs unchanged. The two share one state
+but answer only their own methods, so a call sent to the wrong one fails.
 """
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
 
 import frappe
+
+SERVICE_APIS = {"suite_cloud": ("tenant", "email"), "mailroom": ("tenant", "mail")}
+
+
+class FakeService:
+    """One service as its client sees it."""
+
+    base_url = "https://cloud.example.test"
+    tenant = "acme.frappe.test"
+
+    def __init__(self, fake: FakeSuiteCloud, service: str) -> None:
+        self.fake = fake
+        self.service = service
+
+    def call(self, method: str, **params):
+        return self.fake.call(self.service, method, **params)
 
 
 class FakeSuiteCloud:
@@ -22,14 +39,15 @@ class FakeSuiteCloud:
         self.emails: list[dict] = []
         self.calls: list[tuple[str, dict]] = []
 
-    def call(self, method: str, **params):
-        """``tenant.<call>``, ``email.<call>`` or ``mail.<resource>.<call>``, as the real client
-        addresses them."""
+    def call(self, service: str, method: str, **params):
+        """``tenant.<call>`` of either service, ``email.<call>`` of Suite Cloud or
+        ``mail.<resource>.<call>`` of Mailroom, as the real clients address them."""
 
         self.calls.append((method, params))
         api, _, name = method.partition(".")
-        assert api in ("tenant", "email", "mail"), method
-        handler = getattr(self, name.replace(".", "__"))
+        assert api in SERVICE_APIS[service], f"{service} has no {method}"
+        prefix = f"{service}_tenant__" if api == "tenant" else ""
+        handler = getattr(self, prefix + name.replace(".", "__"))
         return handler(**params)
 
     def send_email(self, email_type: str, recipient: str, params: dict, request_key: str) -> dict:
@@ -41,29 +59,51 @@ class FakeSuiteCloud:
     site_title = "Acme"
     site_contact = "ops@acme.test"
 
-    def update_tenant_profile(self, title=None, contact_email=None) -> dict:
+    def suite_cloud_tenant__update_tenant_profile(self, title=None, contact_email=None) -> dict:
         if title is not None:
             self.site_title = title.strip() or "acme.frappe.test"
         if contact_email is not None:
             self.site_contact = contact_email.strip().lower() or None
-        return self.ping()
+        return self.suite_cloud_tenant__ping()
 
-    def ping(self) -> dict:
+    def suite_cloud_tenant__ping(self) -> dict:
         return {
             "tenant": "acme.frappe.test",
             "title": self.site_title,
             "status": "Active",
             "enabled": True,
-            "cluster": "mail.c1.example.test",
-            "mail_hostname": "mail.c1.example.test",
-            "jmap_url": "https://mail.c1.example.test",
             "contact_email": self.site_contact,
+            "allowed_ips": [],
+            "has_mail": True,
+            "limits": {"max_disk_gb": 100},
+            "usage": {"emails_sent": len(self.emails)},
+        }
+
+    def suite_cloud_tenant__get_mail_settings(self) -> dict:
+        return {
+            "mailroom_url": "https://mailroom.example.test",
+            "mail_tenant": "mt-acme",
+            "mail_tenant_secret": "mail-secret",
+            "jmap_url": "https://mail.c1.example.test",
+        }
+
+    def mailroom_tenant__ping(self) -> dict:
+        return {
+            "tenant": "mt-acme",
+            "cluster": "mail.c1.example.test",
+            "status": "Active",
+            "title": "The mail tenant",
+            "contact_email": None,
+            "enabled": True,
+            "allowed_ips": [],
+            "jmap_url": "https://mail.c1.example.test",
+            "mail_hostname": "mail.c1.example.test",
             "limits": {
                 "max_domains": 10,
                 "max_accounts": 500,
                 "max_groups": 50,
                 "max_mailing_lists": 50,
-                "max_disk_gb": 100,
+                "max_disk_gb": 60,
             },
             "usage": {
                 "domains": len(self.domains),
@@ -77,7 +117,7 @@ class FakeSuiteCloud:
         }
 
     def add_dmarc_report(self, domain: str, reporter: str = "google.com", records=None, **fields) -> dict:
-        """A stored report the way Suite Cloud lists one; records default to one pass and one fail."""
+        """A stored report the way Mailroom lists one; records default to one pass and one fail."""
 
         records = records or [
             {"source_ip": "203.0.113.5", "count": 3, "disposition": "none", "dkim": "pass", "spf": "pass"},
@@ -181,7 +221,7 @@ class FakeSuiteCloud:
     def add_tls_report(
         self, domain: str, reporter: str = "Google Inc.", policies=None, failures=None, **fields
     ):
-        """A stored report the way Suite Cloud lists one; by default an MTA-STS policy with 8
+        """A stored report the way Mailroom lists one; by default an MTA-STS policy with 8
         good sessions and 2 failed ones, one with an expired certificate and one without STARTTLS."""
 
         policies = policies or [
@@ -448,7 +488,7 @@ class FakeSuiteCloud:
             self._require(self.groups, group)["members"].append(email)
         for mailing_list in mailing_lists or []:
             self._require(self.lists, mailing_list)["recipients"][email] = True
-        return {**self._account(email), "app_password": f"apppassword-{email}"}
+        return self._account(email)
 
     def accounts__update_account(self, email, **changes) -> dict:
         self._require(self.accounts, email).update({k: v for k, v in changes.items() if v is not None})
@@ -464,7 +504,7 @@ class FakeSuiteCloud:
 
     def accounts__rotate_app_password(self, email) -> dict:
         self._require(self.accounts, email)
-        return {"app_password": f"apppassword-rotated-{email}"}
+        return {"app_password": f"apppassword-{email}"}
 
     def accounts__set_aliases(self, email, aliases=None) -> dict:
         self._require(self.accounts, email)["aliases"] = self._alias_rows(aliases)
@@ -722,25 +762,20 @@ class FakeSuiteCloud:
 
 @contextmanager
 def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
-    """Routes every Suite Cloud call made by the mail app to ``fake``; yields it."""
+    """Routes every Suite Cloud and Mailroom call made by the mail app to ``fake``; yields it."""
+
+    from suite.mail import account_lifecycle, directory, health, mailroom, storage, suite_cloud
+    from suite.mail.api import admin
+    from suite.mail.doctype.user_settings.user_settings import UserSettings
 
     fake = fake or FakeSuiteCloud()
-    targets = (
-        "suite.mail.suite_cloud.get_client",
-        "suite.mail.directory.get_client",
-        "suite.mail.api.admin.get_client",
-        "suite.mail.account_lifecycle.get_client",
-        "suite.mail.health.get_client",
-        "suite.mail.storage.get_client",
-    )
-    patches = [patch(target, return_value=fake) for target in targets]
-    patches.append(
-        patch("suite.mail.doctype.user_settings.user_settings.UserSettings.validate_jmap_settings")
-    )
-    for p in patches:
-        p.start()
-    try:
+    cloud_client = FakeService(fake, "suite_cloud")
+    mailroom_client = FakeService(fake, "mailroom")
+    with ExitStack() as stack:
+        for module in (suite_cloud, health):
+            stack.enter_context(patch.object(module, "get_client", return_value=cloud_client))
+        stack.enter_context(patch.object(suite_cloud, "build_client", return_value=cloud_client))
+        for module in (mailroom, directory, admin, account_lifecycle, storage):
+            stack.enter_context(patch.object(module, "get_client", return_value=mailroom_client))
+        stack.enter_context(patch.object(UserSettings, "validate_jmap_settings"))
         yield fake
-    finally:
-        for p in patches:
-            p.stop()

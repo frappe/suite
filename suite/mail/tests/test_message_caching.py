@@ -80,7 +80,7 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual([address["email"] for address in addresses], ["john@example.com"])
 
     def test_a_message_that_failed_to_index_stays_cached_and_is_owed_its_indexing(self):
-        store, _index, log_error, _rebuild, enqueue = self.cache(
+        store, _index, log_error, rebuild, enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("index is down")
         )
 
@@ -88,6 +88,7 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual(store.owed, {"m1": True})
         enqueue.assert_called_once()
         log_error.assert_called_once()
+        rebuild.assert_not_called()
 
     def test_only_the_messages_that_went_unindexed_are_owed(self):
         messages = {
@@ -100,13 +101,6 @@ class CacheMessages(unittest.TestCase):
 
         self.assertEqual(store.owed, {"m2": True})
 
-    def test_indexing_failure_never_reaches_the_caller(self):
-        _store, _index, log_error, _rebuild, _enqueue = self.cache(
-            {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
-        )
-
-        log_error.assert_called_once()
-
     def test_indexing_that_cannot_even_be_owed_hands_the_account_to_a_rebuild(self):
         _store, _index, log_error, rebuild, _enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")},
@@ -116,13 +110,6 @@ class CacheMessages(unittest.TestCase):
 
         rebuild.assert_called_once_with("account")
         self.assertEqual(log_error.call_count, 2)
-
-    def test_indexing_owed_needs_no_rebuild(self):
-        _store, _index, _log, rebuild, _enqueue = self.cache(
-            {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
-        )
-
-        rebuild.assert_not_called()
 
 
 class MessageAddresses(unittest.TestCase):

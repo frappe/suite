@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import {
@@ -60,7 +60,7 @@ async function threads(): Promise<Thread[]> {
 	return (body.data ?? body.message)!.threads;
 }
 
-test("renames, comments and opens versions without a legacy Drive call", async ({ page }) => {
+test("renames, comments, restores a version and opens Drive sharing without legacy calls", async ({ page }) => {
 	const seen = watchPage(page);
 	const title = await openSheet(page);
 
@@ -81,8 +81,8 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
 	await page.keyboard.type("777");
 	await page.keyboard.press("Enter");
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page.getByRole("menuitem", { name: "Versions" }).click();
+	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "File", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Version history" }).click();
 	const versions = page.getByRole("complementary", { name: "Versions" });
 	await expect(versions.getByRole("heading", { name: "Versions" })).toBeVisible();
 	await expect(comments).toHaveCount(0);
@@ -106,7 +106,14 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 	await expect(versions.locator("button[aria-pressed]").nth(1)).toContainText("Before restoring “Journey version”");
 	await expect(page.getByRole("textbox", { name: "Spreadsheet title" })).toHaveValue("Renamed sheet");
 
-	await expect(page.getByRole("button", { name: "Share" })).toBeEnabled();
+	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+	const share = page.getByRole("button", { name: /Share/ });
+	await expect(share).toHaveCount(1);
+	await expect(share).toBeEnabled();
+	await share.click();
+	const shareDialog = page.getByRole("dialog", { name: "Share", exact: true });
+	await expect(shareDialog.getByText("Renamed sheet", { exact: true })).toBeVisible();
+	await expect(shareDialog.getByRole("region", { name: "Who has access" })).toBeVisible();
 	expect(seen.requests.filter((line) => line.includes("suite.drive.api"))).toEqual([]);
 	expect(
 		seen.requests.some((line) => line.includes(`POST`) && line.includes(`/api/suite/drive/nodes/${sheet.name}/visit`)),
@@ -118,14 +125,26 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	page,
 }) => {
 	const seen = watchPage(page);
+	await page.clock.install();
 	await openSheet(page);
 
 	await page.route(/\/content\/[^/]+\/updates/, (route) =>
 		route.request().method() === "POST" ? route.abort("failed") : route.continue(),
 	);
-	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	await nameBox.fill("A1");
+	await nameBox.press("Enter");
+	const firstFailure = page.waitForEvent("requestfailed", (request) =>
+		PUSH.test(`${request.method()} ${request.url()}`),
+	);
 	await page.keyboard.type("4242");
 	await page.keyboard.press("Enter");
+	await firstFailure;
+
+	const pushes = () => seen.requests.filter((line) => PUSH.test(line)).length;
+
+	await nameBox.fill("B2");
+	await nameBox.press("Enter");
 	await page.keyboard.type("5150");
 	await patchNode(api, sheet.name, { state: "Trashed" });
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -135,15 +154,26 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	await expect(page.getByRole("button", { name: "Bold" })).toBeDisabled();
 	await expect(page.getByRole("status").filter({ hasText: "You can no longer edit this spreadsheet." })).toBeVisible();
 	await expect(page.getByText("Not saved", { exact: true })).toHaveCount(0);
-	await page.waitForTimeout(3_000);
+	const recover = page.locator(".sheets-header").getByRole("button", { name: "Download my changes" });
+	await expect(recover).toBeVisible();
+	const attemptsAtReadOnly = pushes();
+	await page.clock.runFor(30_000);
+	expect(pushes()).toBe(attemptsAtReadOnly);
 
 	const download = page.waitForEvent("download");
-	await page.locator(".sheets-header").getByRole("button", { name: "Download my changes" }).click();
+	await recover.click();
 	const file = await download;
 	expect(file.suggestedFilename()).toBe("Sheets journey (recovered).xlsx");
-	const saved = readFileSync(await file.path()).toString("latin1");
-	expect(saved).toContain("4242");
-	expect(saved).toContain("5150");
+	const python = process.env.BENCH_PATH ? `${process.env.BENCH_PATH}/env/bin/python` : "python3";
+	const cells = execFileSync(python, ["-c", `
+import json, sys
+from openpyxl import load_workbook
+
+with open(sys.argv[1], "rb") as download:
+    sheet = load_workbook(download, read_only=True)["Sheet1"]
+    print(json.dumps([sheet["A1"].value, sheet["B2"].value]))
+`, await file.path()], { encoding: "utf8" });
+	expect(JSON.parse(cells)).toEqual([4242, 5150]);
 	expect(seen.requests.filter((line) => line.includes("suite.drive.api"))).toEqual([]);
 });
 
@@ -271,8 +301,34 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 	}
 });
 
-test("the name box keeps one width, so the formula bar never moves", async ({ page }) => {
+test("desktop controls are 28 px tall and the name box keeps the formula bar in place", async ({ page }) => {
 	await openSheet(page);
+	const header = page.locator(".sheets-header");
+	const toolbar = page.locator(".sn-toolbar");
+	for (const control of [
+		header.getByRole("button", { name: "Share", exact: true }),
+		header.getByRole("button", { name: "More actions" }),
+		toolbar.getByRole("button", { name: "Bold" }),
+		toolbar.getByRole("spinbutton", { name: "Font size" }),
+		page.locator(".sn-cell-ref"),
+		page.locator(".sn-formula-wrap"),
+	]) {
+		await expect(control).toBeVisible();
+	}
+	const incorrectHeights = await page
+		.locator(
+			".sheets-header button:visible, .sn-toolbar button:visible, .sn-toolbar input:visible, .sn-cell-ref, .sn-formula-wrap",
+		)
+		.evaluateAll((controls) =>
+			controls
+				.map((control) => ({
+					name: control.getAttribute("aria-label") ?? control.textContent?.trim(),
+					height: control.getBoundingClientRect().height,
+				}))
+				.filter(({ height }) => height !== 28),
+		);
+	expect(incorrectHeights).toEqual([]);
+
 	const nameBox = page.getByRole("textbox", { name: "Name box" });
 	const formulaBar = page.getByRole("textbox", {
 		name: "Cell value or formula",
@@ -341,21 +397,4 @@ test("font size steps with − and +, takes a typed size and lists common sizes,
 	await expect(page.locator(".sn-font-sizes")).toHaveCount(0);
 	await undo.click();
 	await expect(size).toHaveValue("13");
-});
-
-test("every control in the top rows is 28 px tall", async ({ page }) => {
-	await openSheet(page);
-	const heights = await page
-		.locator(
-			".sheets-header button:visible, .sn-toolbar button:visible, .sn-toolbar input:visible, .sn-cell-ref, .sn-formula-wrap",
-		)
-		.evaluateAll((els) =>
-			els
-				.map(
-					(el) =>
-						`${el.getAttribute("aria-label") ?? el.textContent?.trim()}=${Math.round(el.getBoundingClientRect().height)}`,
-				)
-				.filter((s) => !s.endsWith("=28")),
-		);
-	expect(heights).toEqual([]);
 });

@@ -14,6 +14,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import check_password
 
 from suite import mail
+from suite.api.routes import site_patch
 from suite.composition.access import (
     AccountSetupRequired,
     PasswordChangeRequired,
@@ -32,6 +33,7 @@ from suite.mail.api.admin import (
     retry_account_creation,
 )
 from suite.mail.directory import provision_account
+from suite.mail.doctype.push_subscription import push_subscription
 from suite.mail.doctype.user_settings.user_settings import UserSettings
 from suite.mail.events import update_password
 from suite.mail.http.invites import send_invite, update_invite
@@ -99,7 +101,7 @@ class Provider:
                 **args,
                 "content": [],
                 "enabled": True,
-                "app_password": f"app-secret-{self.created}",
+                "app_passwords": 0,
             }
             return dict(self.accounts[email])
         if email not in self.accounts:
@@ -115,9 +117,9 @@ class Provider:
             return None
         if method == "mail.accounts.rotate_app_password":
             if not account["enabled"]:
-                frappe.throw("The mail server did not accept Suite Cloud's credentials.")
-            account["app_password"] += "-rotated"
-            return {"app_password": account["app_password"]}
+                frappe.throw("The mail server did not accept Mailroom's credentials.")
+            account["app_passwords"] += 1
+            return {"app_password": f"app-secret-{account['app_passwords']}"}
         if method == "mail.accounts.delete_account":
             del self.accounts[email]
             return None
@@ -137,14 +139,13 @@ class TestAdminLifecycle(IntegrationTestCase):
             "suite.mail.directory.get_client",
             "suite.mail.account_lifecycle.get_client",
             "suite.mail.suite_cloud.get_client",
+            "suite.mail.mailroom.get_client",
             "suite.mail.storage.get_client",
         ):
             self.enterContext(patch(target, return_value=self.provider))
         for target in (
-            "suite.mail.api.admin.is_suite_cloud_configured",
-            "suite.mail.doctype.mail_account_request.mail_account_request.is_suite_cloud_configured",
+            "suite.mail.mailroom.is_configured",
             "suite.suite_core.utils.is_suite_cloud_configured",
-            "suite.composition.access.is_suite_cloud_configured",
         ):
             self.enterContext(patch(target, return_value=True))
         self.enterContext(
@@ -156,7 +157,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.enterContext(patch.object(UserSettings, "validate_jmap_settings"))
         self.enterContext(patch.object(UserSettings, "on_update"))
         self.enterContext(patch("suite.mail.provider_health", return_value={"suspended": False}))
-        self.enterContext(patch("suite.mail.events.is_suite_cloud_configured", return_value=True))
         self.username = f"employee-{frappe.generate_hash(length=8)}"
         self.address = f"{self.username}@company.frappe.cloud"
 
@@ -251,13 +251,11 @@ class TestAdminLifecycle(IntegrationTestCase):
         with self.set_user(user), self.assertRaisesRegex(drive.DriveOverQuota, "user's storage cap"):
             drive.store_file(root, "too-big.txt", BytesIO(b"x" * 200))
 
-    def test_a_refresh_that_cannot_be_queued_keeps_the_change_and_leaves_additions_to_the_hourly_refresh(
-        self,
-    ):
+    def test_a_refresh_that_cannot_be_queued_keeps_the_change_and_the_next_upload_measures_storage(self):
         from suite import drive
-        from suite.composition.admin_jobs import refresh_storage
 
         mail.refresh_storage()
+        self.provider.used_bytes[self.address] = 300
         user = self.create()["user"]
         with patch("frappe.enqueue", side_effect=RuntimeError("redis down")) as enqueue:
             frappe.db.after_commit.run()
@@ -266,13 +264,10 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("User Settings", {"user": user}, "username"), self.address)
         self.assertIn(self.address, self.provider.accounts)
         root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
-        with self.set_user(user), self.assertRaisesRegex(frappe.ValidationError, "unavailable"):
-            drive.store_file(root, "too-soon.txt", BytesIO(b"usage is unknown"))
-
-        with patch("suite.composition.admin_jobs.is_suite_cloud_configured", return_value=True):
-            refresh_storage()
         with self.set_user(user):
-            drive.store_file(root, "after-the-hour.txt", BytesIO(b"usage is known"))
+            drive.store_file(root, "right-away.txt", BytesIO(b"usage is measured on demand"))
+        _doc, _policy, measurements = state()
+        self.assertEqual(measurements["personal"][user], 300)
 
     def test_a_locked_save_keeps_what_a_worker_committed_after_this_transaction_began(self):
         self.use_committed_storage_row()
@@ -664,6 +659,11 @@ class TestAdminLifecycle(IntegrationTestCase):
         second = self.create()
         self.assertTrue(second["success"], second)
         self.assertNotEqual(second["user"], old_user)
+        request = read(second["user"])["operation"]
+        self.assertEqual(second["user"], f"suite-{request}@identity.test")
+        new_root = frappe.db.get_value("Drive Root", {"user": second["user"], "kind": "Personal"}, "name")
+        self.assertTrue(new_root)
+        self.assertNotEqual(new_root, root)
         self.assertEqual(self.provider.accounts[self.address]["content"], [])
         self.assertEqual(frappe.db.get_value("User", old_user, "enabled"), 0)
         self.assertTrue(frappe.db.exists("Drive Root", root))
@@ -780,6 +780,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             patch.object(
                 frappe.local, "login_manager", SimpleNamespace(check_password=check_password), create=True
             ),
+            patch.object(push_subscription, "enqueue_job") as enqueue_job,
         ):
             with self.assertRaises(frappe.ValidationError):
                 update_password(created["temporary_password"], old_password=created["temporary_password"])
@@ -788,6 +789,24 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertFalse(read(user)["must_change_password"])
         self.assertEqual(check_password(user, permanent), user)
         self.assertTrue(self.provider.authenticates(self.address, permanent))
+        enqueue_job.assert_called_once()
+        self.assertIs(enqueue_job.call_args.args[0], push_subscription.ensure_push_subscription)
+        self.assertEqual(enqueue_job.call_args.kwargs["user"], user)
+
+    def test_push_subscription_healing_leaves_a_locked_account_alone(self):
+        user = self.create()["user"]
+        with (
+            patch.object(
+                push_subscription.frappe.utils, "get_url", return_value="https://suite.example.test"
+            ),
+            patch.object(push_subscription, "get_jmap_configured_users", return_value=[user]),
+            patch.object(push_subscription, "_fetch_subscriptions", return_value=[]) as fetch,
+            patch.object(push_subscription, "_create_push_subscription"),
+        ):
+            push_subscription.ensure_push_subscription(user)
+            fetch.assert_not_called()
+            push_subscription.renew_expiring_push_subscriptions()
+            fetch.assert_not_called()
 
     def test_an_expired_reset_link_cannot_replace_a_temporary_password(self):
         created = self.create()
@@ -973,19 +992,62 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual(options["supplied_domain"], "acme.frappe.space")
         self.assertEqual(options["domains"], ["acme.frappe.space", "acme.com"])
 
-    def test_supplied_domain_onboarding_requires_no_customer_dns_and_preserves_business_identity(self):
+    def test_a_site_with_mailroom_alone_finishes_setup_with_no_plan_to_confirm(self):
         frappe.db.set_single_value("Suite Settings", "is_onboarded", 0)
         admin = f"first-admin-{frappe.generate_hash(length=8)}@contact.example.test"
         ensure_user(admin)
         frappe.get_doc("User", admin).add_roles("Suite Admin")
-        with self.set_user(admin):
-            options = mail.administer_account("onboarding_options")
-            self.assertEqual(options["domains"], ["company.frappe.cloud"])
-            result = mail.administer_account(
-                "onboard", address=self.address, password="Chosen-business-passphrase-77!"
+        payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
+        self.provider.fail = "tenant.ping"
+
+        with (
+            patch("suite.suite_core.utils.is_suite_cloud_configured", return_value=False),
+            self.set_user(admin),
+            patch("frappe.is_setup_complete", return_value=True),
+        ):
+            self.assertTrue(mail.administer_account("onboard", **payload)["success"])
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+
+        self.assertTrue(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+
+    def test_first_admin_can_finish_site_setup_after_retrying_mail_provisioning(self):
+        frappe.db.set_single_value("Suite Settings", "is_onboarded", 0)
+        admin = f"first-admin-{frappe.generate_hash(length=8)}@contact.example.test"
+        ensure_user(admin)
+        frappe.get_doc("User", admin).add_roles("Suite Admin")
+        payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
+
+        with self.set_user(admin), patch("frappe.is_setup_complete", return_value=True):
+            self.assertEqual(
+                mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
-            self.assertTrue(result["success"], result)
-            self.assertEqual(frappe.session.user, admin)
+            self.provider.fail = "mail.accounts.set_password"
+            self.assertFalse(mail.administer_account("onboard", **payload)["success"])
             self.assertEqual(mail.administer_account("onboarding_options")["account"], self.address)
+            for enabled in (False, True):
+                with self.subTest(provider_mailbox_enabled=enabled):
+                    self.provider.accounts[self.address]["enabled"] = enabled
+                    with self.assertRaises(frappe.ValidationError):
+                        site_patch(is_onboarded=True)
+                    self.assertFalse(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+                    self.assertFalse(mail.administer_account("onboarding_options")["ready"])
+
+            self.provider.fail = None
+            self.assertTrue(mail.administer_account("onboard", **payload)["success"])
+            self.assertTrue(mail.administer_account("onboarding_options")["ready"])
+            self.provider.accounts[self.address]["enabled"] = False
+            with self.assertRaises(frappe.ValidationError):
+                site_patch(is_onboarded=True)
+            self.assertFalse(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+
+            self.provider.accounts[self.address]["enabled"] = True
+            frappe.db.delete("Suite Account State", {"user": admin})
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+            self.provider.fail = "mail.accounts.get_account"
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+            self.assertEqual(frappe.session.user, admin)
+
+        self.assertTrue(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
         self.assertTrue(frappe.db.exists("User", admin))
+        self.assertEqual(frappe.db.count("User Settings", {"username": self.address}), 1)
         self.assertEqual(self.provider.created, 1)

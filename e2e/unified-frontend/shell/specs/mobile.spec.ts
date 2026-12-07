@@ -50,12 +50,6 @@ test("a tap on the active area opens its sidebar in a bottom sheet", async ({ pa
 	await expect(sheet).toBeHidden();
 });
 
-test("the Files header opens the same sheet through the shell event", async ({ page }) => {
-	await page.goto("/drive");
-	await page.getByRole("button", { name: "My files" }).click();
-	await expect(page.getByRole("dialog", { name: "Drive" })).toBeVisible();
-});
-
 test("the avatar opens the account sheet with Settings, Theme and Log out", async ({ page }) => {
 	await page.goto("/home");
 	await navItems(page).filter({ hasText: "Account" }).click();
@@ -94,6 +88,7 @@ test("closing a sheet returns focus to the control that opened it", async ({ pag
 
 	const header = page.getByRole("button", { name: "My files" });
 	await header.click();
+	await expect(filesSheet).toBeVisible();
 	await filesSheet.getByRole("link", { name: "Recent" }).focus();
 	await page.keyboard.press("Escape");
 	await expect(filesSheet).toBeHidden();

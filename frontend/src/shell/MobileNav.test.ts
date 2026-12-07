@@ -53,6 +53,7 @@ const area = (id: string, label: string, to = `/${id}`) => ({
   label: () => label,
   icon,
   to,
+  skeleton: { pane: 'list' as const },
   loadRoutes: vi.fn(),
 })
 const areas: AreaDefinition[] = [
@@ -73,7 +74,7 @@ const DocumentPage = defineComponent({ setup: () => () => h('div', 'Document') }
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
 
-async function mountAt(path: string, progress?: AreaProgressSource) {
+async function mountAt(path: string, progress?: AreaProgressSource, openingArea?: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -90,7 +91,7 @@ async function mountAt(path: string, progress?: AreaProgressSource) {
       h(RouterView),
       h(MobileNav, {
         areas,
-        activeArea: router.currentRoute.value.meta.area,
+        activeArea: openingArea ?? router.currentRoute.value.meta.area,
       }),
     ],
   })
@@ -130,6 +131,16 @@ describe('phone bottom nav', () => {
     expect(item('Home')).not.toBeNull()
     expect(item('People')).toBeNull()
     expect(item('Mail')).toBeNull()
+  })
+
+  it('highlights the area being opened, and a tap meanwhile never opens the shown page sidebar', async () => {
+    const { router, item } = await mountAt('/drive/starred', undefined, 'home')
+    expect(item('Home').dataset.state).toBe('active')
+    expect(item('Drive').dataset.state).toBe('inactive')
+
+    item('Drive').click()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive'))
+    expect(document.body.querySelector("[role='dialog'] [data-files-panel]")).toBeNull()
   })
 
   it('navigates to the area when the active page draws no sidebar', async () => {

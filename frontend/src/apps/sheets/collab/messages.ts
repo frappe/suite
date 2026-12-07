@@ -35,7 +35,6 @@ const STOP_MESSAGES = new Map<string, () => string>([
   ['poison', () => __("This spreadsheet can't hold a change made in this tab, so saving stopped.")],
   ['browser', () => __("This spreadsheet can't be edited in this browser version.")],
   ['too_large', () => __('A change in this tab is too large to save. Make it in smaller parts.')],
-  ['document_full', () => __("This sheet is full, so a change in this tab couldn't be saved.")],
   [
     'disabled',
     () => __('Editing together was switched off for Sheets, so saving stopped in this tab.'),
@@ -139,8 +138,14 @@ function held(s: RoomStatus): Banner {
   }
 }
 
+export function undoneChangeNotice(s: RoomStatus): string | null {
+  if (s.stopReason !== 'document_full') return null
+  return __('This change is too large for this sheet. Nothing was changed.')
+}
+
 export function bannerFor(s: RoomStatus): Banner | null {
   if (s.blockReason) return BLOCKED[s.blockReason](s)
+  if (undoneChangeNotice(s)) return null
   if (s.stopReason) return stopped(s)
   if (s.hasNewerSchema)
     return keepOpenOrReload(

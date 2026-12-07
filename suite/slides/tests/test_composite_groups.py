@@ -303,12 +303,6 @@ class TestCompositeGroupRequest(UnitTestCase):
                     api._authorized_composite(name)
                 self.assertEqual(str(refused.exception), api.REFUSED)
 
-    def test_the_route_refuses_with_the_whole_deck_read_paths_own_words(self):
-        from suite.slides.doctype.presentation import presentation
-
-        source = Path(presentation.__file__).read_text()
-        self.assertIn(f'frappe.throw("{api.REFUSED}", frappe.PermissionError)', source)
-
 
 class TestCompositeGroups(IntegrationTestCase):
     """Grouped loading on real rows, under `activated()`."""

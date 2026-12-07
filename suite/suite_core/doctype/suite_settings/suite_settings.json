@@ -10,11 +10,10 @@
   "workspace_logo",
   "contact_section",
   "contact_email",
-  "suite_cloud_section",
-  "suite_cloud_url",
-  "column_break_suite_cloud",
-  "suite_cloud_tenant",
-  "suite_cloud_secret",
+  "signup_section",
+  "allow_signup",
+  "column_break_signup",
+  "signup_domains",
   "setup_section",
   "is_onboarded",
   "min_builds"
@@ -54,34 +53,28 @@
    "description": "Where connected services send notices about this workspace, such as planned downtime or quota warnings."
   },
   {
-   "fieldname": "suite_cloud_section",
+   "fieldname": "signup_section",
    "fieldtype": "Section Break",
-   "label": "Suite Cloud"
+   "label": "Signup"
   },
   {
-   "fieldname": "suite_cloud_url",
-   "fieldtype": "Data",
-   "label": "Suite Cloud URL",
-   "options": "URL",
-   "description": "Suite Cloud that manages this site's mail domains, accounts, groups and lists, e.g. https://cloud.frappemail.com. Frappe Cloud writes it into the site config; set it here to override."
+   "default": "0",
+   "description": "Let visitors create their own account with a username of their choice on one of the signup domains.",
+   "fieldname": "allow_signup",
+   "fieldtype": "Check",
+   "label": "Allow Signup"
   },
   {
-   "fieldname": "column_break_suite_cloud",
+   "fieldname": "column_break_signup",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "suite_cloud_tenant",
-   "fieldtype": "Data",
-   "label": "Suite Cloud Tenant",
-   "mandatory_depends_on": "eval: doc.suite_cloud_secret",
-   "description": "This site's tenant id at Suite Cloud: the name of its Suite Tenant record."
-  },
-  {
-   "fieldname": "suite_cloud_secret",
-   "fieldtype": "Password",
-   "label": "Suite Cloud Secret",
-   "mandatory_depends_on": "eval: doc.suite_cloud_tenant",
-   "description": "This site's secret at Suite Cloud, shown once by a Suite Cloud operator with Rotate Secret."
+   "depends_on": "eval: doc.allow_signup",
+   "description": "One domain per line. Each must be one of this site's mail domains.",
+   "fieldname": "signup_domains",
+   "fieldtype": "Small Text",
+   "label": "Signup Domains",
+   "mandatory_depends_on": "eval: doc.allow_signup"
   },
   {
    "fieldname": "setup_section",
@@ -105,7 +98,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-15 23:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Suite Settings",

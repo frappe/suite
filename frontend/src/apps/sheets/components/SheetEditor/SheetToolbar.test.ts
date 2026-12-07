@@ -69,6 +69,7 @@ function mountRow(props: Record<string, unknown> = {}) {
         textWrapDropdownOptions: [{ label: 'Wrap', onClick: vi.fn() }],
         textWrapIcon: 'lucide-wrap-text',
         borderDropdownOptions: [{ label: 'All borders', onClick: vi.fn() }],
+        borderColor: '#000000',
         formatMenuOptions: [{ label: 'Clear formatting', onClick: clearFormatting }],
         fontFamilyDropdownOptions: [
           { label: 'Inter', onClick: vi.fn() },
@@ -115,6 +116,7 @@ describe('SheetToolbar (row 2)', () => {
       'Strikethrough',
       'Text colour',
       'Fill colour',
+      'Border colour',
       'Borders',
       'Merge cells',
       'Alignment',

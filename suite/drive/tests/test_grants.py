@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import frappe
 import redis.lock
+import requests
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import passlibctx
@@ -1258,12 +1259,13 @@ class TestInheritedGrantsPasswordsAndShareEmail(_GrantFixture):
         from suite.drive._core import activity
 
         _, jobs = self._committed(lambda: grant(self.folder.name, SHARED_WITH, READ, self.admin, notify=True))
-        with self.change_settings(
-            "Suite Settings",
-            suite_cloud_url="https://cloud.example.test",
-            suite_cloud_tenant="tenant",
-            suite_cloud_secret="secret",
-        ):
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
+        config = {
+            "suite_cloud_url": "https://cloud.example.test",
+            "suite_cloud_tenant": "tenant",
+            "suite_cloud_secret": "secret",
+        }
+        with patch.dict(frappe.local.conf, config):
             frappe.local.request_cache.clear()
             with patch("frappe.enqueue") as enqueue:
                 activity.send_share_email(**jobs[0])

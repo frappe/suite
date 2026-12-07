@@ -1,6 +1,6 @@
 <template>
-  <Section label="Playback">
-    <PropertyRow label="Advance">
+  <Section :label="__('Playback')">
+    <PropertyRow :label="__('Advance')">
       <Select
         :model-value="advanceMode"
         variant="ghost"
@@ -18,7 +18,7 @@
     <NumberControl
       v-if="advancesAutomatically"
       :model-value="advanceSeconds(currentSlide.advanceAfter)"
-      :label="waitsForVideo ? 'Delay after video' : 'Delay'"
+      :label="waitsForVideo ? __('Delay after video') : __('Delay')"
       suffix="s"
       :min="1"
       :max="3600"
@@ -28,7 +28,7 @@
       @change-end="delay.commit"
     />
 
-    <Button class="w-full" label="Apply playback to all slides" @click="applyToAllSlides">
+    <Button class="w-full" :label="__('Apply playback to all slides')" @click="applyToAllSlides">
       <template #prefix>
         <lucide-check-check class="size-3.5 stroke-[1.5]" />
       </template>

@@ -5,13 +5,14 @@ from frappe import _
 from frappe.utils import get_datetime, now_datetime
 
 
-def read(user: str) -> dict:
+def read(user: str, *, for_update: bool = False) -> dict:
     return (
         frappe.db.get_value(
             "Suite Account State",
             user,
             ["account", "operation", "status", "must_change_password", "temporary_expires_at"],
             as_dict=True,
+            for_update=for_update,
         )
         or {}
     )
@@ -26,6 +27,13 @@ def read_all() -> dict[str, dict]:
             fields=["name", "account", "operation", "status", "must_change_password", "temporary_expires_at"],
         )
     }
+
+
+def is_mail_locked(user: str) -> bool:
+    """Whether the provider holds the user's Mail account locked: its setup is unfinished or a
+    temporary password is still owed. A user without a state went through neither."""
+    state = read(user)
+    return bool(state) and (state.get("status") != "Active" or bool(state.get("must_change_password")))
 
 
 def write(user: str, **values) -> None:

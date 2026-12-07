@@ -35,16 +35,31 @@ import {
   type StoreName,
 } from './stores'
 
-interface RemoteChange {
+export interface RemoteChange {
   cells: boolean
   sheets: boolean
   stores: StoreName[]
 }
 
+export interface CachedStart {
+  engine: Uint8Array
+  catchUp: Uint8Array | null
+}
+
+export interface Loaded {
+  fromCache: boolean
+  engine: Promise<Uint8Array> | null
+}
+
+export interface LoadOptions {
+  from?: CachedStart | null
+  snapshot?: boolean
+}
+
 export interface Glue {
   readonly localOrigin: object
   readonly remoteOrigin: object
-  load(): Promise<void>
+  load(options?: LoadOptions): Promise<Loaded>
   dispatch(cmd: unknown): void
   localOnly<T>(fn: () => T): T
   commit(): Promise<void>
@@ -88,6 +103,12 @@ const STRUCTURAL = new Set([
 
 const CLEAR_BY_POSITION = 4096
 
+const NUMBER_CHARS = /^[^='a-df-z]*$/i
+function isLongNumber(input: string): boolean {
+  if (input.length <= 15 || !NUMBER_CHARS.test(input)) return false
+  return input.replace(/\D/g, '').length > 15
+}
+
 type SheetRoot = ReturnType<typeof roots>[keyof ReturnType<typeof roots>]
 
 const touchedIn = (tr: Y.Transaction, type: SheetRoot) => {
@@ -114,6 +135,8 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
   const held: Uint8Array[] = []
   let mirror: Mirror = { sheets: [], lists: new Map() }
   let loaded = false
+  let loading = false
+  let catchingUp = false
   let stopped = false
   const listeners = new Set<(change: RemoteChange) => void>()
   const warned = new Set<string>()
@@ -147,17 +170,76 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     return { sheets, lists }
   }
 
-  async function load(): Promise<void> {
-    if (docSheets(doc).length) {
-      await buildWorkbookFromDoc(doc, client, stores)
-    } else {
+  async function restoreEngine(bytes: Uint8Array): Promise<boolean> {
+    try {
+      await client.restore(bytes, { dropDefinedNames: true })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function catchUp(from: CachedStart, snapshot: boolean): Promise<Loaded | null> {
+    const blank = client.snapshot()
+    blank.catch(() => {})
+    if (!(await restoreEngine(from.engine))) return null
+    mirror = readMirror()
+    loaded = true
+    let failed = false
+    const off = client.onCommandError(() => (failed = true))
+    let engine: Promise<Uint8Array> | null = null
+    try {
+      try {
+        catchingUp = true
+        if (from.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
+      } finally {
+        catchingUp = false
+      }
+      if (snapshot && from.catchUp) engine = client.snapshot()
       await client.idle()
-      await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
+    } catch {
+      failed = true
+    } finally {
+      off()
+    }
+    if (!failed) {
+      restoreStores(stores, readEntries(doc, docSheets(doc)))
+      return { fromCache: true, engine }
+    }
+    loaded = false
+    engine?.catch(() => {})
+    await client.restore(await blank)
+    return null
+  }
+
+  async function load({ from = null, snapshot = false }: LoadOptions = {}): Promise<Loaded> {
+    loading = true
+    let result: Loaded
+    try {
+      const cached = from && docSheets(doc).length ? await catchUp(from, snapshot) : null
+      result = cached ?? (await build(from, snapshot))
+    } finally {
+      loading = false
     }
     mirror = readMirror()
     markSynced(STORE_NAMES)
     loaded = true
     flushHeld()
+    return result
+  }
+
+  async function build(from: CachedStart | null, snapshot: boolean): Promise<Loaded> {
+    let engine: Promise<Uint8Array> | null = null
+    if (from?.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
+    if (docSheets(doc).length) {
+      const building = buildWorkbookFromDoc(doc, client, stores)
+      if (snapshot) engine = client.snapshot()
+      await building
+    } else {
+      await client.idle()
+      await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
+    }
+    return { fromCache: false, engine }
   }
 
   function dispatch(cmd: unknown): void {
@@ -197,10 +279,30 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       doc.transact(() => writeLocal(commands, reads), localOrigin)
       mirror = readMirror()
       markSynced(STORE_NAMES)
+      if (reads.formulas) retypeLongNumbers()
     } finally {
       committing = false
       flushHeld()
     }
+  }
+
+  function retypeLongNumbers(): void {
+    const nameOf = new Map(mirror.sheets.map((s) => [s.id, s.name]))
+    const commands: NonBatchCommand[] = []
+    for (const [key, input] of r.inputs.entries()) {
+      const place = isLongNumber(input) ? placeOf(key, nameOf) : null
+      if (place) commands.push(glueCommand('setInput', { ...place, input }))
+    }
+    if (commands.length) client.dispatch(glueBatch(commands))
+  }
+
+  function placeOf(key: string, nameOf: ReadonlyMap<string, string>) {
+    const k = parseCellKey(key)
+    const sheet = k ? nameOf.get(k.sheetId) : undefined
+    if (!k || sheet === undefined) return null
+    const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
+    const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
+    return row && col ? { sheet, row, col } : null
   }
 
   function createdNames(commands: NonBatchCommand[]): string[] {
@@ -367,21 +469,21 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
   function receive(update: Uint8Array): void {
     if (stopped) return
-    if (!loaded || committing || pending.length) held.push(update)
+    if (!loaded || loading || committing || pending.length) held.push(update)
     else Y.applyUpdate(doc, update, remoteOrigin)
   }
 
   function flushHeld(): void {
-    while (held.length && loaded && !pending.length && !committing && !stopped)
+    while (held.length && loaded && !loading && !pending.length && !committing && !stopped)
       Y.applyUpdate(doc, held.shift()!, remoteOrigin)
   }
 
   function onAfterTransaction(tr: Y.Transaction): void {
     if (!loaded || stopped || tr.origin === localOrigin || tr.changed.size === 0) return
-    applyRemote(tr)
+    applyRemote(tr, catchingUp)
   }
 
-  function applyRemote(tr: Y.Transaction): void {
+  function applyRemote(tr: Y.Transaction, fresh: boolean): void {
     const before = mirror
     const after = readMirror(tr)
     const commands: NonBatchCommand[] = []
@@ -410,28 +512,33 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
     const keys = new Set<string>()
     for (const key of changedKeys(tr, r.inputs)) if (key) keys.add(key)
+    const edited = fresh ? new Set(keys) : null
     const added = new Set(after.sheets.filter((s) => !before.lists.has(s.id)).map((s) => s.id))
     if (structural || added.size || appeared.size) {
       for (const [key, input] of r.inputs.entries()) {
         const k = parseCellKey(key)
         if (!k) continue
-        if (added.has(k.sheetId) || (structural && input.startsWith('=')) || onAppeared(k))
+        if (
+          added.has(k.sheetId) ||
+          (structural && (input.startsWith('=') || isLongNumber(input))) ||
+          onAppeared(k)
+        )
           keys.add(key)
       }
     }
     const nameOf = new Map(after.sheets.map((s) => [s.id, s.name]))
     for (const key of keys) {
-      const k = parseCellKey(key)
-      const sheet = k ? nameOf.get(k.sheetId) : undefined
-      if (!k || sheet === undefined) continue
-      const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
-      const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
-      if (!row || !col) continue
+      const place = placeOf(key, nameOf)
+      if (!place) continue
+      const { sheet, row, col } = place
       const input = r.inputs.get(key)
+      const range = { r1: row, c1: col, r2: row, c2: col }
+      if (edited?.has(key) || (fresh && onAppeared(parseCellKey(key))))
+        commands.push(glueCommand('setRangeStyle', { sheet, range, style: { num_fmt: 'general' } }))
       commands.push(
         input
           ? glueCommand('setInput', { sheet, row, col, input })
-          : glueCommand('clearContents', { sheet, range: { r1: row, c1: col, r2: row, c2: col } }),
+          : glueCommand('clearContents', { sheet, range }),
       )
     }
     if (commands.length === 1) client.dispatch(commands[0])
@@ -523,10 +630,10 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       rows
         ? glueCommand('insertRows', { sheet, row: at + 1, count })
         : glueCommand('insertColumns', { sheet, col: at + 1, count })
-    const move = (at: number, delta: number) =>
+    const move = (at: number, count: number, delta: number) =>
       rows
-        ? glueCommand('moveRows', { sheet, row: at + 1, count: 1, delta })
-        : glueCommand('moveColumns', { sheet, col: at + 1, count: 1, delta })
+        ? glueCommand('moveRows', { sheet, row: at + 1, count, delta })
+        : glueCommand('moveColumns', { sheet, col: at + 1, count, delta })
     const start = out.length
     const keep = new Set(now)
     const had = new Set(old)
@@ -543,8 +650,10 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     for (let i = 0; i < target.length; i++) {
       if (cur[i] === target[i]) continue
       const j = cur.indexOf(target[i]!, i)
-      out.push(move(j, i - j))
-      cur.splice(i, 0, ...cur.splice(j, 1))
+      let n = 1
+      while (i + n < target.length && cur[j + n] === target[i + n]) n++
+      out.push(move(j, n, i - j))
+      cur.splice(i, 0, ...cur.splice(j, n))
     }
     for (let i = 0; i < now.length && i < cur.length; i++) {
       if (cur[i] === now[i]) continue

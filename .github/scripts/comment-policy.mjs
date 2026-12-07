@@ -296,13 +296,16 @@ function requiredComment(path, start, text) {
   )
 }
 
-const [mode] = process.argv.slice(2)
-if (mode !== 'inventory' && mode !== 'check') {
-  console.error('Usage: node .github/scripts/comment-policy.mjs inventory | check')
+const [mode, ...requestedPaths] = process.argv.slice(2)
+if ((mode !== 'inventory' && mode !== 'check') || (mode === 'inventory' && requestedPaths.length)) {
+  console.error('Usage: node .github/scripts/comment-policy.mjs inventory | check [paths...]')
   process.exit(2)
 }
 
-const paths = [...new Set(git('ls-files', '-z', '--cached').split('\0'))].filter(supported)
+const candidates = requestedPaths.length
+  ? requestedPaths
+  : git('ls-files', '-z', '--cached').split('\0')
+const paths = [...new Set(candidates)].filter(supported)
 const currentFiles = paths.flatMap((path) => {
   try {
     return [[path, readFileSync(path, 'utf8')]]

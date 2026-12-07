@@ -111,7 +111,7 @@ export function useClipboard({
       pasted = true
     } else {
       const htmlRes = html
-        ? clipboard.pasteFromHTML(html, activeCell.value, () => {}, destSel)
+        ? await clipboard.pasteFromHTML(html, activeCell.value, () => {}, destSel)
         : false
       if (htmlRes?.blocked) {
         _flashProtected(sn)
@@ -120,7 +120,7 @@ export function useClipboard({
       if (htmlRes) {
         pasted = true
       } else if (text) {
-        if (clipboard.pasteFromText(text, activeCell.value, () => {}, destSel)?.blocked) {
+        if ((await clipboard.pasteFromText(text, activeCell.value, () => {}, destSel))?.blocked) {
           _flashProtected(sn)
           return
         }

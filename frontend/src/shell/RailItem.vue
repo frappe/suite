@@ -8,6 +8,8 @@
     :badge-style="badgeStyle"
     :variant="variant"
     @click="$emit('click', $event)"
+    @pointerenter="$emit('preload')"
+    @focus="$emit('preload')"
   >
     <span
       class="relative grid place-items-center"
@@ -65,7 +67,10 @@ const props = withDefaults(
   },
 )
 
-defineEmits<{ click: [event: MouseEvent] }>()
+defineEmits<{
+  click: [event: MouseEvent]
+  preload: []
+}>()
 
 const route = useRoute()
 const slots = useSlots()

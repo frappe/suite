@@ -80,8 +80,8 @@ export class SocketHandlerManager {
 			this.runtime.bypassRateLimits,
 		);
 		this.e2eeEpochRelay.setRoster(roster);
-		sttManager?.setEmitToSubscribers((roomId, socketIds, event, data) => {
-			this.registry.emitToFullAccessSockets(roomId, socketIds, event, data);
+		sttManager?.setEmitToSockets((roomId, socketIds, event, ...args) => {
+			this.registry.emitToFullAccessSockets(roomId, socketIds, event, ...args);
 		});
 		this.roomLifecycle = new RoomLifecycleCoordinator(
 			this.registry,

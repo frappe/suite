@@ -14,9 +14,11 @@ import SiteStorageSummarySkeleton from './SiteStorageSummarySkeleton.vue'
 type DomainRow = OutputOf<typeof api.mail.admin.domains.list>['items'][number]
 const storage = useQuery(api.suite.storage.get)
 const users = useQuery(api.suite.users.list)
-const health = useQuery(api.suite.admin.health, () => (storage.data?.cloud ? {} : false))
+const health = useQuery(api.suite.admin.health, () =>
+  storage.data?.has_mail_directory ? {} : false,
+)
 const domains = useInfiniteQuery(api.mail.admin.domains.list, () =>
-  storage.data?.cloud ? { page_length: 500 } : false,
+  storage.data?.has_mail_directory ? { page_length: 500 } : false,
 )
 const enabledCount = computed(() =>
   users.error ? undefined : users.data?.filter((user) => user.enabled).length,
@@ -50,7 +52,7 @@ const kpis = computed(() => {
       value: enabledCount.value ?? '—',
       route: '/admin/users',
     },
-    ...(report.cloud
+    ...(report.has_mail_directory
       ? [
           {
             label: __('Pending invitations'),
@@ -108,7 +110,7 @@ const kpis = computed(() => {
     <div v-if="storage.data" class="w-full space-y-6 pb-10">
       <div
         class="grid overflow-hidden rounded-5 border border-outline-gray-2"
-        :class="storage.data.cloud ? 'sm:grid-cols-3' : 'grid-cols-1'"
+        :class="storage.data.has_mail_directory ? 'sm:grid-cols-3' : 'grid-cols-1'"
         :aria-label="__('Workspace summary')"
       >
         <template v-for="kpi in kpis" :key="kpi.label">
@@ -157,17 +159,17 @@ const kpis = computed(() => {
       <Alert
         v-if="health.data?.suspended"
         theme="red"
-        :title="__('This site is suspended by Suite Cloud')"
-        :description="__('Contact your provider to restore access.')"
+        :title="__('This site is suspended')"
+        :description="__('Contact support to restore access.')"
       />
       <Alert
         v-else-if="health.data?.stale"
         theme="amber"
-        :title="__('Suite Cloud could not be reached')"
+        :title="__('The latest site status could not be loaded')"
         :description="__('Try again later. Your files and mail are still available.')"
       />
       <Alert
-        v-if="storage.data.cloud && health.error"
+        v-if="storage.data.has_mail_directory && health.error"
         theme="amber"
         :title="__('Could not check service status')"
         :description="__('Refresh the page to try again.')"
@@ -180,7 +182,7 @@ const kpis = computed(() => {
       </SiteStorageSummary>
 
       <section
-        v-if="storage.data.cloud"
+        v-if="storage.data.has_mail_directory"
         class="space-y-4 rounded-5 border border-outline-gray-2 p-4 sm:p-5"
         :aria-label="__('Domains')"
       >

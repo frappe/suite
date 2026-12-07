@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import FindReplace from './FindReplace.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -51,6 +53,7 @@ function mountPanel() {
         },
       }),
   })
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()

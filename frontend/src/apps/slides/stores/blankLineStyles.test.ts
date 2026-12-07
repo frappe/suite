@@ -57,8 +57,12 @@ describe('a style the mark does not carry', () => {
 })
 
 describe('styles on a blank line', () => {
-  it('keeps the styles of the line above on the text typed there', () => {
+  it('renders the blank line and its typed text with the styles of the line above', () => {
     const editor = mountEditor(`${styled('one')}<p></p>`)
+
+    const blank = blankParagraphElement(editor)
+    expect(blank?.style.fontSize).toBe('24px')
+    expect(blank?.style.color).toBe('rgb(255, 255, 255)')
 
     cursorInBlankParagraph(editor)
     type(editor, 'x')
@@ -74,14 +78,6 @@ describe('styles on a blank line', () => {
     cursorInBlankParagraph(editor)
 
     expect(editor.getAttributes('textStyle').fontSize).toBe('24px')
-  })
-
-  it('renders the blank line with those styles so the caret stays visible', () => {
-    const editor = mountEditor(`${styled('one')}<p></p>`)
-
-    const blank = blankParagraphElement(editor)
-    expect(blank?.style.fontSize).toBe('24px')
-    expect(blank?.style.color).toBe('rgb(255, 255, 255)')
   })
 
   it('leaves a blank line in a table cell bare, as the saved html does', () => {

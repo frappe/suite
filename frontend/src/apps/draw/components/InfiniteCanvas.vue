@@ -3937,7 +3937,7 @@ onBeforeUnmount(() => {
     :style="rotationCursorStyle"
     tabindex="0"
     role="application"
-    :aria-label="`Drawing canvas, ${selectionCount} objects selected`"
+    :aria-label="__('Drawing canvas, {0} objects selected', [String(selectionCount)])"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="finishPointer"
@@ -3961,7 +3961,12 @@ onBeforeUnmount(() => {
       width="100%"
       height="100%"
       role="listbox"
-      :aria-label="`Drawing objects, ${selectionCount} of ${allShapes.length} selected`"
+      :aria-label="
+        __('Drawing objects, {0} of {1} selected', [
+          String(selectionCount),
+          String(allShapes.length),
+        ])
+      "
       aria-multiselectable="true"
     >
       <defs>
@@ -4499,7 +4504,7 @@ onBeforeUnmount(() => {
               size="xs"
               variant="ghost"
               theme="gray"
-              :label="`${color.label} fill and border`"
+              :label="__('{0} fill and border', [String(color.label)])"
               :aria-pressed="
                 props.activeTool === 'draw'
                   ? drawStyle.stroke === color.border && drawStyle.fill === color.fill

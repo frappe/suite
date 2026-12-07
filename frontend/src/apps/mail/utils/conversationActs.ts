@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { api, client, type InputOf, type OutputOf } from '@/api'
 import type { Thread } from '@/apps/mail/types'
 import {
-  afterUndoing,
+  afterUndos,
   BACKGROUND_OVER,
   raiseOptimisticToast,
   raiseResumedToast,
@@ -141,57 +141,55 @@ export const actOnConversations = (input: ActInput, messages = 0): Promise<Acted
   const run = startRun('sending', expected)
   let stopped = false
   run.stop = () => void (stopped = true)
-  return afterUndoing(() => client.mutation(api.mail.conversations.act, input)).then(
-    async (acted) => {
-      const token = acted.undo
-      if (!acted.running || !token) return acted
-      const back = input.leaves
-        ? keepOffList(input.account, input.leaves, input.thread_ids)
-        : undefined
-      const entry: Remembered = {
-        token,
-        phase: 'running',
-        total: acted.ids.length,
-        account: input.account,
-        leaves: input.leaves,
-        thread_ids: input.thread_ids,
-      }
-      remember(entry)
-      const { lock, release } = lockHere(input.account, input.thread_ids, {
-        token,
-        action: input.action,
-        mailbox: input.mailbox ?? null,
-        state: 'running',
-        done: 0,
-        total: acted.ids.length,
-      })
-      const stop = () => {
-        run.stop = () => {}
-        run.phase = 'undoing'
-        lock.state = 'undoing'
-        remember({ ...entry, phase: 'undoing' })
-        offerRun(run)
-        void client.mutation(api.mail.conversations.undo, { token }).catch(() => {})
-      }
-      run.phase = 'running'
-      run.total = acted.ids.length
-      run.stop = stop
-      if (stopped) stop()
-      try {
-        const progress = await settled(token, run, () =>
-          run.phase === 'undoing' ? 'undone' : 'done',
-        )
-        if (progress.state === 'undone') return UNDONE
-        const done = { ...acted, left_inbox: progress.left_inbox }
-        actedOn.set(done, input)
-        return done
-      } finally {
-        forget(token)
-        release()
-        back?.()
-      }
-    },
-  )
+  return client.mutation(api.mail.conversations.act, input, afterUndos).then(async (acted) => {
+    const token = acted.undo
+    if (!acted.running || !token) return acted
+    const back = input.leaves
+      ? keepOffList(input.account, input.leaves, input.thread_ids)
+      : undefined
+    const entry: Remembered = {
+      token,
+      phase: 'running',
+      total: acted.ids.length,
+      account: input.account,
+      leaves: input.leaves,
+      thread_ids: input.thread_ids,
+    }
+    remember(entry)
+    const { lock, release } = lockHere(input.account, input.thread_ids, {
+      token,
+      action: input.action,
+      mailbox: input.mailbox ?? null,
+      state: 'running',
+      done: 0,
+      total: acted.ids.length,
+    })
+    const stop = () => {
+      run.stop = () => {}
+      run.phase = 'undoing'
+      lock.state = 'undoing'
+      remember({ ...entry, phase: 'undoing' })
+      offerRun(run)
+      void client.mutation(api.mail.conversations.undo, { token }).catch(() => {})
+    }
+    run.phase = 'running'
+    run.total = acted.ids.length
+    run.stop = stop
+    if (stopped) stop()
+    try {
+      const progress = await settled(token, run, () =>
+        run.phase === 'undoing' ? 'undone' : 'done',
+      )
+      if (progress.state === 'undone') return UNDONE
+      const done = { ...acted, left_inbox: progress.left_inbox }
+      actedOn.set(done, input)
+      return done
+    } finally {
+      forget(token)
+      release()
+      back?.()
+    }
+  })
 }
 
 export const undoActed = (acted: Pick<Acted, 'undo'> & Partial<Pick<Acted, 'running' | 'ids'>>) => {

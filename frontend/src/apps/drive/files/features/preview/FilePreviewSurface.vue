@@ -420,7 +420,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           v-if="markdown"
           :model-value="markdownView"
           :options="markdownViews"
-          aria-label="Markdown view"
+          :aria-label="__('Markdown view')"
           class="mr-1"
           @mousedown.prevent
           @update:model-value="chooseMarkdownView"
@@ -434,19 +434,19 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           <Button
             variant="ghost"
             icon="lucide-chevron-left"
-            tooltip="Previous file"
-            aria-label="Previous file"
+            :tooltip="__('Previous file')"
+            :aria-label="__('Previous file')"
             :disabled="!previous"
             @click="show(previous)"
           />
-          <span class="min-w-14 text-center text-sm tabular-nums text-ink-gray-5 max-md:hidden"
-            >{{ position + 1 }} of {{ files.length }}</span
-          >
+          <span class="min-w-14 text-center text-sm tabular-nums text-ink-gray-5 max-md:hidden">{{
+            __('{0} of {1}', [position + 1, files.length])
+          }}</span>
           <Button
             variant="ghost"
             icon="lucide-chevron-right"
-            tooltip="Next file"
-            aria-label="Next file"
+            :tooltip="__('Next file')"
+            :aria-label="__('Next file')"
             :disabled="!next"
             @click="show(next)"
           />
@@ -463,8 +463,8 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           v-if="!empty && downloadUrl"
           variant="ghost"
           icon="lucide-download"
-          tooltip="Download"
-          aria-label="Download"
+          :tooltip="__('Download')"
+          :aria-label="__('Download')"
           :href="downloadUrl"
         />
         <Button
@@ -503,7 +503,11 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
         :title="session.title.value"
         :rendered="markdown && markdownView === 'preview'"
       />
-      <PreviewFallback v-else-if="empty" title="Empty file" message="This file has no content." />
+      <PreviewFallback
+        v-else-if="empty"
+        :title="__('Empty file')"
+        :message="__('This file has no content.')"
+      />
       <PreviewImage
         v-else-if="preview.kind === 'image'"
         :key="session.nodeId"
@@ -555,8 +559,8 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       </PreviewFallback>
       <PreviewFallback
         v-else
-        title="No preview"
-        message="Download this file to open it."
+        :title="__('No preview')"
+        :message="__('Download this file to open it.')"
         :download="downloadUrl"
       />
     </div>

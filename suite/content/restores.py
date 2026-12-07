@@ -99,6 +99,9 @@ def check_can_begin(doc: frappe._dict, seen_rev: int, now: datetime) -> None:
     if doc.mode == "purged":
         raise Refusal(404, "not_found")
 
+    if doc.mode == "moved":
+        raise Refusal(409, "moved")
+
     if fenced(doc, now):
         raise Refusal(409, "restoring")
 

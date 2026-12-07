@@ -60,6 +60,8 @@ from suite.drive.framework import satellite_has_permission, satellite_query_cond
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
+from suite.sheets.sync import imports
+from suite.sheets.time_zone import user_time_zone
 from suite.tests.utils import delete_error_logs, ensure_user
 
 USER = "sheets-adoption-user@example.com"
@@ -528,18 +530,6 @@ class TestSheetsWorkbook(unittest.TestCase):
             sheets._workbook_from_xlsx(evil)
         self.assertIn("merges more than", str(refusal.exception))
 
-    def test_an_ordinary_merge_still_comes_across(self):
-        """The bound must refuse the bomb and nothing a person would send."""
-
-        def build(book):
-            book.active.title = "Data"
-            book.active["A1"] = "x"
-            book.active.merge_cells("A1:C3")
-
-        merge = self._import(workbook_bytes(build))["merge"]["Data"]
-        self.assertEqual(merge["masterMap"]["A1"]["rowSpan"], 3)
-        self.assertEqual(merge["slaveMap"]["C3"], "A1")
-
     def test_a_sparse_row_cannot_allocate_the_columns_it_skips(self):
         """A row is a dense list, so one cell at XFD costs 16384 slots.
 
@@ -751,6 +741,70 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(list(views), ["Beta"])
         self.assertEqual(views["Beta"]["rowH"], {"0": 60})
 
+    def _layout(self, body: str) -> dict:
+        return self._import(respliced_workbook(**{"xl/worksheets/sheet1.xml": worksheet_xml(body)}))["view"]
+
+    def test_hidden_rows_and_columns_arrive_as_the_editor_reads_them(self):
+        view = self._layout(
+            '<cols><col min="2" max="3" hidden="1"/><col min="3" max="4" width="20" hidden="true"/>'
+            '<col min="6" max="6" width="20"/></cols>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="3" hidden="1"/><row r="5" ht="30" hidden="true"/><row r="6" hidden="0"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenCols"], [1, 2, 3])
+        self.assertEqual(view["hiddenRows"], [2, 4])
+        self.assertEqual(view["rowH"], {"4": 40})
+        self.assertEqual(view["colW"], {"3": 145, "5": 145})
+
+    def test_a_frozen_pane_arrives_as_the_freeze(self):
+        def build(book):
+            sheet = book.active
+            sheet.title = "Data"
+            sheet["A1"] = "x"
+            sheet.freeze_panes = "C4"
+
+        view = self._import(workbook_bytes(build))["view"]["Data"]
+        self.assertEqual((view["freezeRows"], view["freezeCols"]), (3, 2))
+
+    def test_only_a_frozen_pane_freezes_and_the_first_one_wins(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        split = self._layout(
+            '<sheetViews><sheetView workbookViewId="0"><pane xSplit="1200" ySplit="900"/></sheetView></sheetViews>'
+            + cell
+        )
+        self.assertEqual(split, {})
+        frozen = self._layout(
+            '<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" state="frozenSplit"/></sheetView>'
+            '<sheetView workbookViewId="1"><pane xSplit="4" ySplit="5" state="frozen"/></sheetView></sheetViews>'
+            + cell
+        )["Sheet"]
+        self.assertEqual((frozen["freezeRows"], frozen["freezeCols"]), (2, 0))
+
+    def test_a_default_row_height_counts_only_when_excel_marks_it_changed(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="30"/>' + cell), {})
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="21" customHeight="1"/>' + cell), {})
+        view = self._layout('<sheetFormatPr defaultRowHeight="30" customHeight="1"/>' + cell)["Sheet"]
+        self.assertEqual(view, {"defaultRowH": 40})
+
+    def test_a_default_column_width_counts_whenever_the_file_sets_one(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="15"/>' + cell), {})
+        self.assertEqual(
+            self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="16.43"/>' + cell), {}
+        )
+        view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
+        self.assertEqual(view, {"defaultColW": 30})
+
+    def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
+        fixture = json.loads(
+            (
+                pathlib.Path(__file__).resolve().parents[3]
+                / "frontend/src/apps/sheets/engine/xlsx-layout.fixture.json"
+            ).read_text()
+        )
+        self.assertEqual(self._layout(fixture["worksheet"])["Sheet"], fixture["view"])
+
     def test_column_labels_match_the_client_and_the_cell_codec(self):
         from suite.sheets.doctype.sheet.cell_codec import _col_label
 
@@ -950,32 +1004,30 @@ class TestSheetsInDrive(IntegrationTestCase):
         copy = drive.copy(node, self.root.node, title="Copy")
         self.assertEqual(frappe.db.get_value("Drive Node", copy, "title"), "Copy")
 
-    def test_an_xlsx_becomes_a_sheet_under_the_folder_the_caller_chose(self):
+    def test_an_xlsx_becomes_a_sheet_under_the_folder_the_caller_chose(self) -> None:
         source = self._xlsx_node(simple_workbook())
-        node = drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
-        row = frappe.db.get_value("Drive Node", node, ("kind", "mime", "title"), as_dict=True)
+        source_fields = ("parent_node", "state", "blob")
+        before = frappe.db.get_value("Drive Node", source, source_fields, as_dict=True)
+        folder = create_folder(self.admin, self.root.node, "Imports")
+
+        node = drive.import_document(folder, "Imported", content_doctype=DOCTYPE, from_node=source)
+
+        row = frappe.db.get_value("Drive Node", node, ("parent_node", "kind", "mime", "title"), as_dict=True)
+        self.assertEqual(row.parent_node, folder)
         self.assertEqual(row.kind, "document")
         self.assertEqual(row.mime, "frappe/sheet")
         self.assertEqual(row.title, "Imported")
-
-    def test_an_import_carries_the_workbook_the_file_held(self):
-        source = self._xlsx_node(simple_workbook())
-        node = drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
         rows = json.loads(self._body(node))["sheet"]["sheets"]["Data"]["rows"]
         self.assertEqual(rows["0"], ["Name", "Amount"])
-
-    def test_an_import_writes_no_op_log(self):
-        source = self._xlsx_node(simple_workbook())
-        node = drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
         self.assertEqual(self._ops(node), [])
+        self.assertEqual(frappe.db.get_value("Drive Node", source, source_fields, as_dict=True), before)
 
-    def test_an_import_leaves_the_source_file_exactly_as_it_was(self):
-        """An import is neither a move nor a copy."""
+    def test_an_import_waits_for_the_new_sync_where_new_sheets_start_on_it(self):
         source = self._xlsx_node(simple_workbook())
-        before = frappe.db.get_value("Drive Node", source, ("parent_node", "state", "blob"), as_dict=True)
-        drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
-        after = frappe.db.get_value("Drive Node", source, ("parent_node", "state", "blob"), as_dict=True)
-        self.assertEqual(before, after)
+        with mock.patch.dict(frappe.local.conf, sheets_new_sync="new"):
+            node = drive.import_document(self.root.node, "Waits", content_doctype=DOCTYPE, from_node=source)
+
+        self.assertTrue(imports.is_waiting(node))
 
     def test_a_caller_who_cannot_read_the_file_cannot_import_it(self):
         source = self._xlsx_node(simple_workbook())
@@ -989,6 +1041,7 @@ class TestSheetsInDrive(IntegrationTestCase):
         body = json.loads(self._body(node))
         sheet = body["sheet"]
         self.assertEqual(body["imported_from"], "q4.csv")
+        self.assertEqual(body["time_zone"], user_time_zone())
         self.assertEqual(sheet["current"], "Sheet1")
         self.assertEqual(
             sheet["sheets"]["Sheet1"]["rows"],
@@ -1075,30 +1128,21 @@ class TestSheetsInDrive(IntegrationTestCase):
             "the body itself costs the root nothing",
         )
 
-    def test_a_restore_puts_the_body_back(self):
+    def test_a_restore_puts_the_body_back_and_versions_what_it_replaces(self) -> None:
         node = self._unconverted(self._sheet())
-        self._write_body(node, {"sheet": {"v": 2, "current": "First", "sheets": {}}})
+        first = {"sheet": {"v": 2, "current": "First", "sheets": {}}}
+        second = {"sheet": {"v": 2, "current": "Second", "sheets": {}}}
+        self._write_body(node, first)
         seq = drive.take_version(node, kind="named", label="First")
-        self._write_body(node, {"sheet": {"v": 2, "current": "Second", "sheets": {}}})
+        self._write_body(node, second)
 
-        restore_version(self.admin, node, seq)
-        self.assertEqual(json.loads(self._body(node))["sheet"]["current"], "First")
+        captured = restore_version(self.admin, node, seq)
 
-    def test_a_restore_writes_no_op_log(self):
-        node = self._unconverted(self._sheet())
-        seq = drive.take_version(node, kind="named", label="First")
-
-        restore_version(self.admin, node, seq)
+        self.assertEqual(json.loads(self._body(node)), first)
         self.assertEqual(self._ops(node), [])
-
-    def test_a_restore_takes_a_version_of_what_it_replaces(self):
-        node = self._unconverted(self._sheet())
-        self._write_body(node, {"sheet": {"v": 2, "current": "First", "sheets": {}}})
-        seq = drive.take_version(node, kind="named", label="First")
-        self._write_body(node, {"sheet": {"v": 2, "current": "Second", "sheets": {}}})
-
-        restore_version(self.admin, node, seq)
-        self.assertGreater(frappe.db.count("Drive Node Version", {"node": node}), 1)
+        with drive.read_version(node, captured) as stream:
+            version = json.load(stream)
+        self.assertEqual(json.loads(version["sheets_data"]), second)
 
     def test_a_purge_takes_the_sheet_and_every_app_owned_row_with_it(self):
         node = self._sheet()

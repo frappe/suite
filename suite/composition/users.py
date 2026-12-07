@@ -36,7 +36,6 @@ def before_save(doc, method: str | None = None) -> None:
         return
     from suite import drive, mail
     from suite.suite_core.administration import guard_user_change
-    from suite.suite_core.utils import is_suite_cloud_configured
 
     previous = doc.get_doc_before_save()
     was_admin = previous and any(row.role == "Suite Admin" for row in previous.roles)
@@ -52,7 +51,7 @@ def before_save(doc, method: str | None = None) -> None:
         import frappe
 
         frappe.db.delete("OAuth Bearer Token", {"user": doc.name})
-    if doc.enabled and is_suite_cloud_configured():
+    if doc.enabled and mail.is_directory_configured():
         from suite.suite_core.account_state import read
 
         if read(doc.name).get("status") in ("Setup failed", "Deleted", "Deletion failed"):

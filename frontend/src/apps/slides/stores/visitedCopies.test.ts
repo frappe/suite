@@ -55,7 +55,7 @@ function watchDone(run: Promise<unknown>) {
 }
 
 describe('a first visit', () => {
-  it('stores the shell, the files, the data and the marker', async () => {
+  it('stores the shell, files, data and marker and marks every request', async () => {
     await visit()
 
     expect(keys().sort()).toEqual([SHELL_KEY, ...FILES, ...dataUrls('n1', 'p1'), '/d/n1'].sort())
@@ -64,11 +64,6 @@ describe('a first visit', () => {
     expect(header(dataUrl('n1', 'p1'), 'x-visited-node')).toBe('n1')
     expect(header('/d/n1', 'x-visited-node')).toBe('n1')
     expect(header('/d/n1', 'x-visited-time')).toBe('1000')
-  })
-
-  it('marks every request so the worker stays out of it', async () => {
-    await visit()
-
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.every((request) => request.isMarked)).toBe(true)
   })

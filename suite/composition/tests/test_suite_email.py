@@ -4,6 +4,7 @@ import sys
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.suite_cloud import SuiteCloudUnavailableError
@@ -18,7 +19,7 @@ LOCAL = {"subject": "Reset Password", "template": "reset_password", "args": PARA
 
 class TestSuiteEmailProvider(IntegrationTestCase):
     def connect(self, connected: bool = True) -> None:
-        settings = (
+        config = (
             {
                 "suite_cloud_url": "https://cloud.example.test",
                 "suite_cloud_tenant": "tenant",
@@ -27,7 +28,8 @@ class TestSuiteEmailProvider(IntegrationTestCase):
             if connected
             else {"suite_cloud_url": "", "suite_cloud_tenant": "", "suite_cloud_secret": ""}
         )
-        self.enterContext(self.change_settings("Suite Settings", **settings))
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
+        self.enterContext(patch.dict(frappe.local.conf, config))
         frappe.local.request_cache.clear()
 
     def test_mail_provider_module_resolves_in_a_fresh_process(self) -> None:
@@ -93,7 +95,7 @@ class TestSuiteEmailProvider(IntegrationTestCase):
         self.assertEqual(method, "suite.suite_core.suite_email.send_in_background")
         self.assertTrue(kwargs.pop("enqueue_after_commit"))
         request_key = kwargs["request_key"]
-        unavailable = SuiteCloudUnavailableError("Suite Cloud is unreachable; try again shortly.")
+        unavailable = SuiteCloudUnavailableError("The service is unreachable; try again shortly.")
         with fake_suite_cloud() as cloud:
             with patch.object(cloud, "send_email", side_effect=unavailable):
                 with self.assertRaises(frappe.RetryBackgroundJobError) as raised:

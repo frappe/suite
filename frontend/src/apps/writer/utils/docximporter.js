@@ -4,6 +4,7 @@ import { toast as nToast, useFileUpload } from 'frappe-ui'
 import { purgeNodes } from '@/apps/writer/drive'
 import { findTab } from '@/apps/writer/extensions/tabs'
 import { randomId } from '@/platform/random-id'
+import { translate as __ } from '@/platform/translation'
 
 const IMAGE_EXTENSIONS = {
   'image/png': 'png',
@@ -136,7 +137,7 @@ export async function importDocx(file, { editor, currentFileId }) {
     const { html, messages } = await _convertDocxToHtml(file, currentFileId, uploaded)
     if (!html) {
       await _discardUploads(uploaded)
-      nToast.error('The document appears to be empty.')
+      nToast.error(__('The document appears to be empty.'))
       return
     }
 
@@ -146,7 +147,7 @@ export async function importDocx(file, { editor, currentFileId }) {
     }
     const content = createNodeFromContent(html, ed.schema, { parseOptions })
     function reportTooLarge() {
-      nToast.error('This file is too large to import.')
+      nToast.error(__('This file is too large to import.'))
     }
 
     if (ed.storage.pasteSizeGuard?.refuses(content, reportTooLarge)) {
@@ -161,13 +162,13 @@ export async function importDocx(file, { editor, currentFileId }) {
     }
 
     if (messages?.some((m) => m.type === 'error')) {
-      nToast.error('Document imported, but some content could not be converted.')
+      nToast.error(__('Document imported, but some content could not be converted.'))
     } else {
-      nToast.success('Document imported successfully.')
+      nToast.success(__('Document imported successfully.'))
     }
   } catch (e) {
     console.error(e)
     await _discardUploads(uploaded)
-    nToast.error('Failed to import DOCX file.')
+    nToast.error(__('Failed to import DOCX file.'))
   }
 }

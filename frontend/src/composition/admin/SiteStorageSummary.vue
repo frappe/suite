@@ -3,9 +3,8 @@ import { Alert } from 'frappe-ui'
 import { computed } from 'vue'
 
 import type { api, OutputOf } from '@/api'
+import { formatStorage, storageTone } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
-
-import { formatStorage } from './storageFormat'
 
 const props = defineProps<{ report: OutputOf<typeof api.suite.storage.get> }>()
 
@@ -17,14 +16,14 @@ const segments = computed(() => [
   {
     label: __('Personal'),
     value: props.report.personal_drive_bytes,
-    tone: 'bg-surface-gray-7',
+    tone: storageTone.drive,
   },
-  { label: __('Shared'), value: props.report.shared_drive_bytes, tone: 'bg-surface-gray-5' },
-  ...(props.report.cloud
-    ? [{ label: __('Mail'), value: props.report.mail_bytes, tone: 'bg-surface-gray-4' }]
+  { label: __('Shared'), value: props.report.shared_drive_bytes, tone: storageTone.sharedDrive },
+  ...(props.report.has_combined_storage
+    ? [{ label: __('Mail'), value: props.report.mail_bytes, tone: storageTone.mail }]
     : []),
   ...(props.report.reserved_bytes
-    ? [{ label: __('In progress'), value: props.report.reserved_bytes, tone: 'bg-surface-gray-3' }]
+    ? [{ label: __('In progress'), value: props.report.reserved_bytes, tone: storageTone.pending }]
     : []),
 ])
 const knownCharge = computed(() =>
@@ -33,16 +32,16 @@ const knownCharge = computed(() =>
 const scale = computed(() => Math.max(props.report.allowance_bytes ?? 0, knownCharge.value, 1))
 const summary = computed(() => {
   const report = props.report
-  if (report.cloud && report.combined_bytes === null) return ''
-  const stored = bytes(report.cloud ? report.combined_bytes : report.drive_bytes)
-  if (!report.cloud) return __('{0} used', [stored])
+  if (report.has_combined_storage && report.combined_bytes === null) return ''
+  const stored = bytes(report.has_combined_storage ? report.combined_bytes : report.drive_bytes)
+  if (!report.has_combined_storage) return __('{0} used', [stored])
   if (report.allowance_bytes === null) return __('{0} used', [stored])
   if (report.allowance_bytes === 0) return __('{0} used · no limit', [stored])
   return __('{0} of {1} used', [stored, bytes(report.allowance_bytes)])
 })
 const alerts = computed(() => {
   const report = props.report
-  if (!report.cloud) return []
+  if (!report.has_combined_storage) return []
   const rows: { title: string; description: string; theme: 'amber' | 'red' }[] = []
   if (report.combined_bytes === null) {
     rows.push({

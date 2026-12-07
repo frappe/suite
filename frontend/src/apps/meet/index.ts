@@ -1,4 +1,5 @@
 import MeetIcon from '@/apps/meet/AreaIcon.vue'
+import { meetPaletteSearch } from '@/apps/meet/paletteSearch'
 import type { AreaDefinition } from '@/platform/contracts'
 import { translate as __ } from '@/platform/translation'
 
@@ -17,5 +18,7 @@ export const meetArea: AreaDefinition = {
   label: () => __('Meet'),
   icon: MeetIcon,
   to: '/meet',
+  skeleton: { pane: 'page' },
   loadRoutes: () => import('@/apps/meet/routes'),
+  paletteSearch: meetPaletteSearch,
 }

@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import type { Operation } from '@/platform/transport'
+import { api } from '@/api'
+import { TransportError, type Operation, type TransportOptions } from '@/platform/transport'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const server = vi.hoisted(() => ({
   requests: fromPartial<string[]>([]),
+  created: fromPartial<string[]>([]),
+  refusedFolder: '',
   documents: fromPartial<Record<string, { role: number; folder: number | null }>>({
     brief: { role: 10, folder: 10 },
     mine: { role: 50, folder: 50 },
@@ -19,8 +22,28 @@ const server = vi.hoisted(() => ({
 vi.mock('@/platform/transport', async (actual) => ({
   ...(await actual<typeof import('@/platform/transport')>()),
   transport: {
-    request: async (operation: Operation, input: { node: string }) => {
+    request: async (
+      operation: Operation,
+      input: { node: string; parent_node?: string },
+      options?: TransportOptions,
+    ) => {
       server.requests.push(`${operation.id} ${input.node}`)
+      if (operation.id === api.drive.roots.list.id) {
+        return { personal: { node: 'my-files', title: 'My files' }, organization: null }
+      }
+
+      if (operation.id === api.drive.nodes.createDocument.id) {
+        const parent = input.parent_node ?? ''
+        const scope = options?.context?.scope() ?? operation.scope?.(input)
+        if (parent === server.refusedFolder && !scope?.headers?.['X-Drive-Links']) {
+          const refusal = { type: 'DriveForbidden', message: 'Not allowed', status: 403 }
+          throw new TransportError(refusal)
+        }
+
+        server.created.push(parent)
+        return { name: 'copy' }
+      }
+
       if (operation.id !== 'node_get') return {}
       const document = server.documents[input.node]
       const folder = document ? document.folder : 10
@@ -50,7 +73,13 @@ vi.mock('@/platform/transport', async (actual) => ({
   },
 }))
 
-const { openDocumentSession, useDriveDocumentActions } = await import('./index')
+const {
+  openDocumentSession,
+  rememberDriveLink,
+  useDriveDocumentActions,
+  useDriveDocumentCreation,
+} = await import('./index')
+await import('./files/features/document/DocumentHeader.vue')
 
 describe('Opening a node', () => {
   it('opens a file preview or a document from one read of the node', async () => {
@@ -101,5 +130,45 @@ describe("A document's Drive menu", () => {
 
   it('hides Make a copy from a caller who can see the document but not its folder', async () => {
     expect(await nodeActionLabels('shared-alone')).not.toContain('Make a copy')
+  })
+})
+
+describe('Creating a document beside another', () => {
+  async function createdIn(original: string, refusedFolder = ''): Promise<string[]> {
+    server.created = []
+    server.refusedFolder = refusedFolder
+    const session = await openDocumentSession(original)
+    let creation = fromPartial<ReturnType<typeof useDriveDocumentCreation>>({})
+    const app = createApp(
+      defineComponent({
+        setup() {
+          creation = useDriveDocumentCreation()
+          return () => null
+        },
+      }),
+    )
+    app.mount(document.createElement('div'))
+    await creation.run({ content_doctype: 'Drawing', beside: session })
+    app.unmount()
+    session.dispose()
+    return server.created
+  }
+
+  it('uses the folder of the original when the caller can add files there', async () => {
+    expect(await createdIn('mine')).toEqual(['p'])
+  })
+
+  it('uses My files when the caller only views the folder, or cannot see it', async () => {
+    expect(await createdIn('in-viewed-folder')).toEqual(['my-files'])
+    expect(await createdIn('shared-alone')).toEqual(['my-files'])
+  })
+
+  it('uses My files when the folder has since stopped taking files', async () => {
+    expect(await createdIn('mine', 'p')).toEqual(['my-files'])
+  })
+
+  it('uses My files when only a share link lets the caller add files to the folder', async () => {
+    rememberDriveLink('a'.repeat(22), 'p')
+    expect(await createdIn('mine', 'p')).toEqual(['my-files'])
   })
 })

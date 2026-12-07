@@ -1,19 +1,38 @@
-import { colLabel, parseCellId } from '../utils/cells.js'
+import { fromDayFirst, toDayFirst } from '../core/date-order.js'
+import type { SelMode } from '../core/view-model.js'
+import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
 import { detectHyperlink } from './links.js'
+import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
-import type { CellPort, CellPos, Rect } from './types.js'
+import type {
+  CellPort,
+  CellPos,
+  CopiedArea,
+  Rect,
+  SheetCell,
+  SheetFormulas,
+  SheetRect,
+} from './types.js'
 import type { ValidationEngine, ValidationRule } from './validation.js'
 import { numFmtFromEngine } from './xlsx-io.js'
 
 export type PasteKind = 'all' | 'values' | 'formulas' | 'formats'
 
+type Selected = Rect & { mode?: SelMode }
+
 type HistoryPush = (() => void) | null | undefined
 
 export interface ClipboardDeps {
-  cells: CellPort
+  cells: CellPort & {
+    formulas(): Promise<SheetFormulas[]>
+    overwrite(sheet: string, map: Record<string, string>): Promise<void>
+    copy?(area: SheetRect): void
+    copied?(): Promise<CopiedArea | null>
+    move?(from: SheetRect, to: SheetCell): boolean
+  }
   getCurrentSheet: () => string
   formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
   condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
@@ -21,6 +40,7 @@ export interface ClipboardDeps {
   getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
+  isDayFirst?: () => boolean
 }
 
 interface Target {
@@ -32,6 +52,9 @@ interface Target {
 
 export type Clipboard = ReturnType<typeof createClipboard>
 
+const COPIED_ORDER = 'sheets:copied-date-order'
+const DATE_CODE = /^[md]{1,2}[-/.]/i
+
 export function createClipboard({
   cells,
   getCurrentSheet,
@@ -41,19 +64,21 @@ export function createClipboard({
   getPivotAt = null,
   createPivotFromPaste = null,
   protection = null,
+  isDayFirst = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
+  let _dateTexts = new Set<string>()
   let _fmts: Record<string, Format> | null = null
   let _vals: Record<string, ValidationRule | null> | null = null
   let _mode: 'copy' | 'cut' | null = null
-  let _srcSel: Rect | null = null
+  let _srcSel: Selected | null = null
   let _srcSheet: string | null = null
   let _pivot: unknown
   let _ready: Promise<void> | null = null
   let _systemText: string | null = null
 
-  function _capture(sel: Rect, mode: 'copy' | 'cut') {
+  function _capture(sel: Selected, mode: 'copy' | 'cut') {
     const { r0, c0, r1, c1 } = sel
     const sn = getCurrentSheet()
     _data = _shown = _systemText = null
@@ -65,6 +90,7 @@ export function createClipboard({
     _srcSel = sel
     _srcSheet = sn
     _pivot = getPivotAt ? getPivotAt(sel, sn) : null
+    cells.copy?.({ r0, c0, r1, c1, sheet: sn })
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
         const key = `${r - r0},${c - c0}`
@@ -80,12 +106,16 @@ export function createClipboard({
         const shown: Record<string, string> = {}
         _data = data
         _shown = shown
+        _dateTexts = new Set()
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
             const key = `${r - r0},${c - c0}`
             data[key] = inputs[r - r0]?.[c - c0] ?? ''
             shown[key] = displays[r - r0]?.[c - c0] ?? ''
-            const engineFmt = numFmtFromEngine(numFmts?.[r - r0]?.[c - c0])
+            const code = numFmts?.[r - r0]?.[c - c0]
+            if (!DATE_CODE.test(code ?? '') && _looksLikeDate(String(shown[key])))
+              _dateTexts.add(key)
+            const engineFmt = numFmtFromEngine(code)
             const fmt = fmts[key]
             if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
           }
@@ -112,6 +142,7 @@ export function createClipboard({
     }
     if (typeof navigator !== 'undefined') {
       const text = rows.join('\n')
+      _keepDateOrder(text)
       const ready = _ready
       navigator.clipboard
         ?.writeText(text)
@@ -120,6 +151,43 @@ export function createClipboard({
         })
         .catch(() => {})
     }
+  }
+
+  function reorderDates(reorder: (text: string) => string) {
+    for (const [key, text] of Object.entries(_data ?? {})) _data![key] = reorder(text)
+    for (const [key, text] of Object.entries(_shown ?? {}))
+      if (!_dateTexts.has(key)) _shown![key] = reorder(text)
+  }
+
+  function _looksLikeDate(text: string) {
+    return toDayFirst(text) !== text || fromDayFirst(text) !== text
+  }
+
+  function _mark(text: string) {
+    let hash = 0
+    const norm = _normText(text)
+    for (let i = 0; i < norm.length; i++) hash = (hash * 31 + norm.charCodeAt(i)) | 0
+    return `${norm.length}:${hash}`
+  }
+
+  function _keepDateOrder(text: string) {
+    try {
+      const copied = `${isDayFirst() ? 'dmy' : 'mdy'}:${_mark(text)}`
+      localStorage.setItem(COPIED_ORDER, [copied, ..._dateTexts].join('|'))
+    } catch {}
+  }
+
+  function _inDateOrder(text: string, grid: string[][]) {
+    let kept: string[] = []
+    try {
+      kept = (localStorage.getItem(COPIED_ORDER) ?? '').split('|')
+    } catch {}
+    if (kept[0] !== `${isDayFirst() ? 'mdy' : 'dmy'}:${_mark(text)}`) return grid
+    const dateTexts = new Set(kept)
+    const reorder = isDayFirst() ? toDayFirst : fromDayFirst
+    return grid.map((row, r) =>
+      row.map((cell, c) => (dateTexts.has(`${r},${c}`) ? cell : reorder(cell))),
+    )
   }
 
   function _normText(s: string) {
@@ -131,12 +199,12 @@ export function createClipboard({
     return _normText(systemText) !== _normText(_systemText)
   }
 
-  async function copy(sel: Rect) {
+  async function copy(sel: Selected) {
     await _capture(sel, 'copy')
     if (_srcSel === sel) _writeSystem(sel)
   }
 
-  async function cut(sel: Rect) {
+  async function cut(sel: Selected) {
     await _capture(sel, 'cut')
     if (_srcSel === sel) _writeSystem(sel)
   }
@@ -179,6 +247,49 @@ export function createClipboard({
     return targets
   }
 
+  function _moveTo({ r, c, dr, dc }: Target, sheet: string): CellMove {
+    if (!_srcSel || _srcSheet === null) throw new Error('Captured clipboard source is missing')
+    const { r0, c0, r1, c1, mode } = _srcSel
+    const rect = {
+      r0,
+      c0,
+      r1: mode === 'col' || mode === 'all' ? Infinity : r1,
+      c1: mode === 'row' || mode === 'all' ? Infinity : c1,
+    }
+    return { from: { sheet: _srcSheet, rect }, to: sheet, dr: r - r0 - dr, dc: c - c0 - dc }
+  }
+
+  function _followMove(formulas: SheetFormulas[], targets: Target[], sh: string) {
+    const [first] = targets
+    if (!first) return
+    const move = _moveTo(first, sh)
+    const { sheet: src, rect } = move.from
+    const pasted = new Set(targets.map(({ r, c }) => cellId(r, c)))
+    for (const { sheet, cells: found } of formulas) {
+      const writes: Record<string, string> = {}
+      for (const { row, col, input } of found) {
+        const [r, c] = [row - 1, col - 1]
+        const id = cellId(r, c)
+        if (sheet === sh && pasted.has(id)) continue
+        if (sheet === src && r >= rect.r0 && r <= rect.r1 && c >= rect.c0 && c <= rect.c1) continue
+        const after = moveRefs(input, move, { sheet })
+        if (after !== input) writes[id] = after
+      }
+      if (Object.keys(writes).length) cells.write(sheet, writes)
+    }
+  }
+
+  async function _followSource(data: Record<string, string>) {
+    const now = await cells.copied?.()
+    if (!now || !_srcSel || data !== _data) return
+    _srcSel = { ..._srcSel, ...now.rect }
+    now.inputs.forEach((row, r) =>
+      row.forEach((input, c) => {
+        if (input.startsWith('=')) data[`${r},${c}`] = input
+      }),
+    )
+  }
+
   async function paste(
     anchorId: string,
     historyPush?: HistoryPush,
@@ -186,12 +297,14 @@ export function createClipboard({
     destSel: Rect | null = null,
   ) {
     if (!_mode) return
+    const sh = getCurrentSheet()
     await _ready?.catch(() => {})
+    const formulas = _mode === 'cut' && kind !== 'formats' ? await cells.formulas() : []
     const data = _data
     if (!data) return
     const anch = parseCellId(anchorId)
     if (!anch) return
-    const sh = getCurrentSheet()
+    await _followSource(data)
     const srcSel = _srcSel
     const shown = _shown
     if (!srcSel || !shown) throw new Error('Captured clipboard context is missing')
@@ -207,20 +320,25 @@ export function createClipboard({
     }
 
     const writes: Record<string, string> = {}
+    const isMoved =
+      _mode === 'cut' &&
+      kind === 'all' &&
+      _srcSheet !== null &&
+      targets.length === Object.keys(data).length &&
+      !!cells.move?.({ ...srcSel, sheet: _srcSheet }, { ...anch, sheet: sh })
     const wantValues = kind === 'all' || kind === 'formulas' || kind === 'values'
-    if (wantValues) {
+    if (wantValues && !isMoved) {
       for (const { r, c, dr, dc } of targets) {
         const id = colLabel(c) + (r + 1)
         const key = `${dr},${dc}`
         const raw = data[key]
         if (raw === undefined) throw new Error('Captured clipboard cell is missing')
         if (kind === 'all' || kind === 'formulas') {
-          writes[id] =
-            typeof raw === 'string' && raw.startsWith('=')
-              ? adjustFormula(raw, r - (srcSel.r0 + dr), c - (srcSel.c0 + dc), {
-                  keepOffSheet: _mode === 'cut',
-                })
-              : raw
+          if (typeof raw !== 'string' || !raw.startsWith('=')) writes[id] = raw
+          else if (_mode === 'cut') {
+            const move = _moveTo({ r, c, dr, dc }, sh)
+            writes[id] = moveRefs(raw, move, { sheet: move.from.sheet, newSheet: sh })
+          } else writes[id] = adjustFormula(raw, r - (srcSel.r0 + dr), c - (srcSel.c0 + dc))
         } else {
           const isFormula = typeof raw === 'string' && raw.startsWith('=')
           if (!isFormula) writes[id] = raw
@@ -231,7 +349,9 @@ export function createClipboard({
           }
         }
       }
-      cells.write(sh, writes)
+      if (kind === 'all') cells.write(sh, writes)
+      else await cells.overwrite(sh, writes)
+      if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
 
     if ((kind === 'all' || kind === 'formats') && (formats || validation)) {
@@ -273,7 +393,7 @@ export function createClipboard({
           if (formats) formats.clear(id, src)
           if (validation) validation.clear(id, src)
         }
-      cells.write(src, clears)
+      if (!isMoved) cells.write(src, clears)
       clear()
     }
     historyPush?.()
@@ -312,7 +432,7 @@ export function createClipboard({
     return grid.length ? { grid, links } : null
   }
 
-  function pasteFromHTML(
+  async function pasteFromHTML(
     html: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
@@ -323,14 +443,15 @@ export function createClipboard({
     return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, parsed.links)
   }
 
-  function pasteFromText(
+  async function pasteFromText(
     text: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
     destSel: Rect | null = null,
   ) {
     if (!text?.trim()) return
-    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel)
+    const grid = _inDateOrder(text, _textToGrid(text))
+    return _pasteGrid(grid, anchorId, historyPush, destSel)
   }
 
   function _textToGrid(text: string) {
@@ -379,7 +500,7 @@ export function createClipboard({
     return _gridRect(grid, anchorId, destSel)
   }
 
-  function _pasteGrid(
+  async function _pasteGrid(
     grid: readonly string[][],
     anchorId: string,
     historyPush: HistoryPush,
@@ -426,7 +547,7 @@ export function createClipboard({
     ) {
       return { blocked: true }
     }
-    cells.write(sn, writes)
+    await cells.overwrite(sn, writes)
     if (formats)
       for (const [id, url] of Object.entries(linkAt)) formats.set(id, { hyperlink: url }, sn)
     historyPush?.()
@@ -457,6 +578,7 @@ export function createClipboard({
     copy,
     cut,
     isStale,
+    reorderDates,
     paste,
     pasteFromText,
     pasteFromHTML,

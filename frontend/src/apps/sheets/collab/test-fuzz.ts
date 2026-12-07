@@ -7,7 +7,7 @@ import { deleteMap, insertMap, moveMap } from '../engine/ref-remap'
 import { cellId, parseCellId } from '../utils/cells'
 import { cmd, displays, docInputs, inputs, openTab, storeState, sync, type Tab } from './test-tabs'
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -33,7 +33,7 @@ function remap(t: Tab, axis: 'rows' | 'cols', map: (i: number) => number | null)
   }
 }
 
-async function randomEdit(t: Tab, r: Rng, made: Set<string>): Promise<void> {
+export async function randomEdit(t: Tab, r: Rng, made: Set<string>): Promise<void> {
   const row = r.int(ROWS)
   const col = r.int(COLS)
   const at = cellId(row, col)

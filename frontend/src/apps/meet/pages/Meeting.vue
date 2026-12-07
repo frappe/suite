@@ -241,7 +241,7 @@
           </div>
         </div>
 
-        <StatsForNerdsOverlay v-if="showStatsForNerds" />
+        <StatsForNerdsOverlay v-if="showStatsForNerds" :participant-names="participantNames" />
 
         <LobbyOverlay
           v-if="(isInLobby || isWaitingForApproval) && !isRejected"
@@ -273,6 +273,19 @@
       @reject-user="lobby.rejectUser"
     />
 
+    <Dialog
+      :open="aloneCallReminder.open.value"
+      :title="__('You’re the only one here')"
+      :message="__('Do you want to stay in the meeting?')"
+      size="sm"
+      :dismissible="false"
+      :show-close-button="false"
+      :actions="[
+        { label: __('Stay'), onClick: aloneCallReminder.stay },
+        { label: __('Leave'), theme: 'red', variant: 'solid', onClick: endCall },
+      ]"
+    />
+
     <RecordingPreflightDialog
       v-model:open="recordingDialogOpen"
       :confirm="recording.start"
@@ -288,7 +301,7 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, toast, usePageMeta } from 'frappe-ui'
+import { Badge, Button, Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
   h,
@@ -327,6 +340,7 @@ import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import RejectionOverlay from '../components/RejectionOverlay.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
+import { useAloneCallReminder } from '../composables/useAloneCallReminder'
 import { useBackgroundEffects } from '../composables/useBackgroundEffects'
 import { useCaptions } from '../composables/useCaptions'
 import { useChat } from '../composables/useChat'
@@ -758,6 +772,14 @@ const isInCall = computed(
 watchEffect(() => document.documentElement.classList.toggle('meet-in-call', isInCall.value))
 onUnmounted(() => document.documentElement.classList.remove('meet-in-call'))
 const canLeaveMeeting = ref(false)
+const aloneCallReminder = useAloneCallReminder(() => {
+  if (!isInCall.value || canLeaveMeeting.value || !sfuConnection.isSetupComplete.value) {
+    return 'inactive'
+  }
+  const recoveryState = sfuConnection.recoveryTimeline.value.at(-1)?.state
+  if (recoveryState === 'reconnecting' || recoveryState === 'rejoining') return 'reconnecting'
+  return Object.keys(participantStore.participants).length ? 'shared' : 'alone'
+})
 let pendingLeaveConfirmation: Promise<boolean> | null = null
 async function confirmMeetingLeave() {
   if (
@@ -779,7 +801,10 @@ async function confirmMeetingLeave() {
   }
 }
 async function confirmAndEndCall() {
-  if (!(await confirmMeetingLeave())) return
+  if (await confirmMeetingLeave()) await endCall()
+}
+async function endCall() {
+  if (canLeaveMeeting.value) return
   canLeaveMeeting.value = true
   const leftMeetingId = meetingId.value
   const canRejoin = session.isLoggedIn
@@ -997,6 +1022,7 @@ const showMeetingNotification = (notification: {
         ],
       ),
     {
+      position: 'top-right',
       duration: 5000,
       onDismiss: removeToastId,
       onAutoClose: removeToastId,

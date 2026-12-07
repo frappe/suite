@@ -1,7 +1,7 @@
 <template>
   <div class="flex gap-8">
     <Button
-      label="Back"
+      :label="__('Back')"
       size="lg"
       :variant="'outline'"
       class="bg-transparent text-white opacity-70 transition-opacity duration-300 hover:opacity-100"
@@ -11,7 +11,7 @@
       </template>
     </Button>
     <Button
-      label="Replay"
+      :label="__('Replay')"
       size="lg"
       class="opacity-90 transition-opacity duration-200 hover:opacity-100"
       @click.stop="$emit('restartSlideShow')"

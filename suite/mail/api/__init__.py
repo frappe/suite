@@ -7,7 +7,7 @@ def get_signup_settings() -> dict:
     """Returns client signup settings."""
 
     return {
-        "allow_signup": frappe.db.get_single_value("Mail Settings", "allow_signup"),
+        "allow_signup": frappe.db.get_single_value("Suite Settings", "allow_signup"),
     }
 
 
@@ -15,7 +15,7 @@ def get_signup_settings() -> dict:
 def get_signup_domains() -> list:
     """Returns signup domains."""
 
-    from suite.mail.doctype.mail_settings.mail_settings import get_signup_domains as _get_signup_domains
+    from suite.mail.signup import get_signup_domains as _get_signup_domains
 
     return _get_signup_domains()
 

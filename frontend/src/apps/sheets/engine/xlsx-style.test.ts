@@ -33,6 +33,8 @@ describe('styleToXlsx / styleFromXlsx', () => {
       textWrap: 'wrap',
       borderBottom: { style: 'medium', color: '#1f2937' },
       borderLeft: { style: 'thin', color: '#000000' },
+      borderTop: { style: 'dashed', color: '#ff0000' },
+      borderRight: { style: 'dotted', color: '#000000' },
     }
     const x = styleToXlsx(fmt)
     expect(x.font).toEqual({

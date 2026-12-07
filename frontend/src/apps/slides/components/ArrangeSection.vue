@@ -1,21 +1,26 @@
 <template>
-  <Section label="Arrange">
-    <ButtonGroup label="Order" :options="orderOptions" @select="arrangeElements" />
+  <Section :label="__('Arrange')">
+    <ButtonGroup :label="__('Order')" :options="orderOptions" @select="arrangeElements" />
     <ButtonGroup
-      label="Align horizontal"
+      :label="__('Align horizontal')"
       :options="alignHorizontalOptions"
       :active="alignedDirections"
       @select="alignElement"
       @hover="onAlignHover"
     />
     <ButtonGroup
-      label="Align vertical"
+      :label="__('Align vertical')"
       :options="alignVerticalOptions"
       :active="alignedDirections"
       @select="alignElement"
       @hover="onAlignHover"
     />
-    <ButtonGroup v-if="!isOnlyLines" label="Flip" :options="flipOptions" @select="flipElements" />
+    <ButtonGroup
+      v-if="!isOnlyLines"
+      :label="__('Flip')"
+      :options="flipOptions"
+      @select="flipElements"
+    />
   </Section>
 </template>
 

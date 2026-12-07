@@ -16,6 +16,7 @@ from typing import TypedDict
 
 import frappe
 from frappe.query_builder import Table
+from frappe.rate_limiter import rate_limit
 from frappe.utils.password import get_encryption_key
 
 from suite.content.tables import table
@@ -131,6 +132,7 @@ def publish(app: str, doc_id: str, lineage: str, event: str, message: dict) -> N
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=300, seconds=60, ip_based=False, user_based=True)
 def joinable() -> bool:
     """Whether sockets may join collab rooms, only while some app's collaboration is on."""
     from suite.content.editors import editors

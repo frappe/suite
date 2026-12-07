@@ -184,19 +184,13 @@ describe.each([
   ['an account folder', '/mail/account/acc/mailbox/a', 'get_threads'],
   ['an "All accounts" folder', '/mail/all/inbox', 'get_unified_threads'],
 ])('a thread list that fails to load, in %s', (_view, path, method) => {
-  it('says so and offers Retry, not the empty folder', async () => {
+  it('shows the load error and opens the folder after a successful retry', async () => {
     const { element, errors } = await open(path)
 
     await vi.waitFor(() => expect(element.querySelector('[role="alert"]')).not.toBeNull())
     expect(element.textContent).toContain('The mail server did not answer.')
     expect(retryButton(element)).toBeDefined()
     expect(element.textContent).not.toContain('No mails in')
-    expect(errors).toEqual([])
-  })
-
-  it('asks again on Retry, and shows the folder once it answers', async () => {
-    const { element } = await open(path)
-    await vi.waitFor(() => expect(retryButton(element)).toBeDefined())
     const before = server.asked.filter((asked) => asked === method).length
 
     server.failing = false
@@ -205,6 +199,7 @@ describe.each([
     await vi.waitFor(() => expect(element.textContent).toContain('No mails in Inbox.'))
     expect(server.asked.filter((asked) => asked === method).length).toBeGreaterThan(before)
     expect(element.querySelector('[role="alert"]')).toBeNull()
+    expect(errors).toEqual([])
   })
 })
 
@@ -212,9 +207,10 @@ describe.each([
   ['an account folder', '/mail/account/acc/mailbox/a'],
   ['an "All accounts" folder', '/mail/all/inbox'],
 ])('a thread list on its way, in %s', (_view, path) => {
-  const outline = (element: HTMLElement) => element.querySelector('[role="status"]')
+  const outline = (element: HTMLElement) =>
+    element.querySelector('[role="status"][aria-label="Loading mail"]')
 
-  it('stands in outline under the toolbar its rows will sit under', async () => {
+  it('shows ungrouped loading rows under the toolbar and keeps the reading pane', async () => {
     server.holding = true
     const { element, errors } = await open(path)
 
@@ -224,15 +220,10 @@ describe.each([
     expect(
       refresh!.compareDocumentPosition(outline(element)!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    expect(errors).toEqual([])
-  })
-
-  it('keeps the reading pane beside it, not a blank half', async () => {
-    server.holding = true
-    const { element } = await open(path)
-
-    await vi.waitFor(() => expect(outline(element)).not.toBeNull())
     expect(element.querySelector('[data-reading-pane]')).not.toBeNull()
+    expect(outline(element)!.firstElementChild).not.toBeNull()
+    expect(outline(element)!.querySelector('[data-outline="date-header"]')).toBeNull()
+    expect(errors).toEqual([])
   })
 
   it('outlines a date header where the reader groups mail by date', async () => {
@@ -242,14 +233,6 @@ describe.each([
 
     await vi.waitFor(() => expect(outline(element)).not.toBeNull())
     expect(outline(element)!.firstElementChild?.matches('[data-outline="date-header"]')).toBe(true)
-  })
-
-  it('outlines rows alone where the reader does not', async () => {
-    server.holding = true
-    const { element } = await open(path)
-
-    await vi.waitFor(() => expect(outline(element)).not.toBeNull())
-    expect(element.querySelector('[data-outline="date-header"]')).toBeNull()
   })
 })
 

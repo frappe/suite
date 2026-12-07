@@ -2,14 +2,14 @@
   <aside class="sn-notes-panel" @click.stop>
     <header class="sn-notes-header">
       <div class="sn-notes-title">
-        Notes
+        {{ __('Notes') }}
         <span v-if="count" class="sn-notes-count">· {{ count }}</span>
       </div>
       <Button
         variant="ghost"
         size="sm"
         icon="lucide-x"
-        aria-label="Close notes"
+        :aria-label="__('Close notes')"
         @click="emit('close')"
       />
     </header>
@@ -18,15 +18,16 @@
         size="sm"
         variant="subtle"
         icon-left="lucide-plus"
-        :label="`Add note to ${activeCell}`"
+        :label="__('Add note to {0}', [String(activeCell)])"
         @click="emit('add')"
       />
     </div>
     <div v-if="!count" class="sn-notes-empty">
-      <div class="sn-notes-empty-title">No notes yet.</div>
+      <div class="sn-notes-empty-title">{{ __('No notes yet.') }}</div>
       <div class="sn-notes-empty-hint">
-        Select a cell and press <KeyboardShortcut combo="Shift+F2" />, or use the button above.
-        Notes appear here once added.
+        {{ __('Select a cell and press') }} <KeyboardShortcut combo="Shift+F2" />{{
+          __(', or use the button above. Notes appear here once added.')
+        }}
       </div>
     </div>
     <div v-else class="sn-notes-list">

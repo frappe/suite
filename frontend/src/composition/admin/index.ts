@@ -8,6 +8,7 @@ export const adminArea: AreaDefinition = {
   label: () => __('Admin'),
   icon: AdminIcon,
   to: '/admin',
+  skeleton: { sidebarTitle: () => __('Suite Admin'), pane: 'list' },
   requires: ['suiteAdmin'],
   placement: 'workspace',
   loadRoutes: () => import('./routes'),

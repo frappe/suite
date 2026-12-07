@@ -91,7 +91,12 @@
         :key="reaction.emoji"
         variant="ghost"
         :aria-pressed="reaction.userIds.includes(userId || '')"
-        :aria-label="`${emojiLabel(reaction.emoji)}, ${reaction.userIds.length} reactions`"
+        :aria-label="
+          __('{0}, {1} reactions', [
+            String(emojiLabel(reaction.emoji)),
+            String(reaction.userIds.length),
+          ])
+        "
         :disabled="!canSendMessages && !reaction.userIds.includes(userId || '')"
         :tooltip="reactionNames(reaction.userIds)"
         class="chat-reaction !rounded-full"

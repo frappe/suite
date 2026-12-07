@@ -3,7 +3,7 @@ import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, type ComputedRef, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { api, useMutation, type InputOf } from '@/api'
+import { api, client, useMutation, type InputOf } from '@/api'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
 import { useMailRemoval } from '@/apps/mail/composables/useMailRemoval'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -12,7 +12,7 @@ import { userStore, type MailboxRole } from '@/apps/mail/stores/user'
 import type { Mail, Mailbox, Thread } from '@/apps/mail/types'
 import {
   afterLanding,
-  afterUndoing,
+  afterUndos,
   commitAfterUndo,
   getIcon,
   raiseOptimisticToast,
@@ -209,10 +209,9 @@ export function useThreadActions(deps: {
     await setFlagged.run(input)
   }
 
-  const fileMails = useMutation(api.mail.messages.file)
   const fileMailsSubmit = (input: Omit<InputOf<typeof api.mail.messages.file>, 'account'>) => {
     const account = store.accountId
-    return afterUndoing(() => fileMails.run({ account, ...input }))
+    return client.mutation(api.mail.messages.file, { account, ...input }, afterUndos)
   }
 
   const moveToOptions = computed(() => {
@@ -476,12 +475,11 @@ export function useThreadActions(deps: {
   const junkOrDeleteThreadsOptions = computed(() =>
     deleteForeverOptions(threadsToBeDeleted.value.length, handleDeleteConfirmed),
   )
-  const bulkDelete = useMutation(api.mail.messages.delete)
   async function bulkDeleteSubmit({ names }: { names: string[] }) {
     const input: InputOf<typeof api.mail.messages.delete> = {
       names,
     }
-    await afterUndoing(() => bulkDelete.run(input))
+    await client.mutation(api.mail.messages.delete, input, afterUndos)
   }
 
   const handleSuccessAndRemoveFromList = (

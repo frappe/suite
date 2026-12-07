@@ -25,6 +25,7 @@ vi.mock('@/platform/area-sidebar', () => ({ openAreaSidebar: vi.fn() }))
 const server = vi.hoisted(() => {
   const state = {
     cloud: true,
+    mailroomOnly: false,
     domainCalls: 0,
     failDomains: false,
     failUsers: false,
@@ -36,7 +37,8 @@ const server = vi.hoisted(() => {
     const json = (data: unknown) => new Response(JSON.stringify({ data }))
     if (path === '/api/suite/storage')
       return json({
-        cloud: state.cloud,
+        has_mail_directory: state.cloud || state.mailroomOnly,
+        has_combined_storage: state.cloud,
         drive_bytes: 50e9,
         personal_drive_bytes: 40e9,
         shared_drive_bytes: 10e9,
@@ -117,7 +119,7 @@ const server = vi.hoisted(() => {
     }
     if (path === '/api/suite/admin/health')
       return json({
-        cloud: state.cloud,
+        has_mail_directory: state.cloud || state.mailroomOnly,
         suspended: false,
         stale: false,
         fetched_at: null,
@@ -145,6 +147,7 @@ const server = vi.hoisted(() => {
                 status: nextPage ? 'Active' : 'Pending Verification',
                 is_enabled: true,
                 is_verified: nextPage,
+                is_hosted: false,
                 catch_all_address: '',
                 sub_addressing: false,
                 allow_relaying: false,
@@ -166,6 +169,7 @@ let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
 beforeEach(() => {
   server.cloud = true
+  server.mailroomOnly = false
   server.domainCalls = 0
   server.failDomains = false
   server.failUsers = false
@@ -177,7 +181,7 @@ async function mount(component: Component, props: Record<string, unknown> = {}) 
   if (component === OverviewView) {
     await client.query(api.suite.storage.get)
     await client.query(api.suite.users.list).catch(() => {})
-    if (server.cloud)
+    if (server.cloud || server.mailroomOnly)
       await client.query(api.mail.admin.domains.list, { page_length: 500 }).catch(() => {})
   }
   const root = document.createElement('div')
@@ -198,7 +202,8 @@ async function mount(component: Component, props: Record<string, unknown> = {}) 
 
 function report(overrides: Partial<StorageGetOutput> = {}): StorageGetOutput {
   return {
-    cloud: true,
+    has_mail_directory: true,
+    has_combined_storage: true,
     drive_bytes: 50e9,
     personal_drive_bytes: 40e9,
     shared_drive_bytes: 10e9,
@@ -260,6 +265,23 @@ describe('Admin overview', () => {
     expect(
       root.querySelector('[aria-label="Workspace summary"]')?.querySelectorAll('a'),
     ).toHaveLength(1)
+  })
+
+  it('shows domains and invitations with Drive-only storage on a site with Mailroom alone', async () => {
+    server.cloud = false
+    server.mailroomOnly = true
+    const root = await mount(OverviewView)
+    await vi.waitFor(() =>
+      expect(root.querySelector('section[aria-label="Domains"]')?.textContent).toContain(
+        'Verify DNS records',
+      ),
+    )
+    expect(root.querySelector('[aria-label="Workspace summary"]')?.textContent).toContain(
+      'Pending invitations',
+    )
+    expect(root.querySelector('section[aria-label="Site storage"]')?.textContent).not.toContain(
+      'Mail',
+    )
   })
 
   it('reports a failed domain check in the domain card, not in the storage card', async () => {

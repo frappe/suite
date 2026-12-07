@@ -313,6 +313,21 @@ class TestPredicateAgreement(IntegrationTestCase):
                 self.assertEqual(document.name in self._admitted_by_sql(member), expected)
                 self.assertEqual(document.name in self._admitted_by_engine([document], member), expected)
 
+    def test_both_sides_drop_a_folder_link_while_its_document_is_in_trash(self):
+        root = frappe._dict(name=self.root.node, kind="root", root=None, path="")
+        folder = self._node(root, "folder")
+        document = self._node(folder, "document")
+        link = f"$LINK:{_token(random.Random(2))}"
+        guest = Principals("Guest", (), ("$PUBLIC", link))
+        self._replace_grants([(folder, link, READ)], [root.name, folder.name, document.name])
+
+        for state, expected in (("Active", True), ("Trashed", False), ("Active", True)):
+            with self.subTest(state=state):
+                frappe.db.set_value("Drive Node", document.name, "state", state)
+                document.state = state
+                self.assertEqual(document.name in self._admitted_by_sql(guest), expected)
+                self.assertEqual(effective_role(document, guest) >= READ, expected)
+
     def test_the_system_has_no_filter_and_manage_everywhere(self):
         rng = random.Random(7)
         nodes, _grants = self._seed_tree(rng)

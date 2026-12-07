@@ -8,11 +8,11 @@ from frappe.model.document import Document
 from frappe.rate_limiter import rate_limit
 from frappe.utils.data import sha256_hash
 
+from suite.mail import mailroom
 from suite.mail.directory import delete_account as delete_mail_account
 from suite.mail.directory import set_account_enabled
 from suite.mail.directory import update_password as update_mail_password
 from suite.mail.utils.user import is_jmap_configured
-from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils import execute_with_logging
 
 
@@ -65,7 +65,7 @@ def _update_password(
     if len(new_password) > MAX_PASSWORD_SIZE:
         frappe.throw(_("Password size exceeded the maximum allowed size."))
 
-    if not is_suite_cloud_configured():
+    if not mailroom.is_configured():
         return update_frappe_password(
             new_password=new_password,
             logout_all_sessions=logout_all_sessions,
@@ -138,7 +138,7 @@ def update_account_password(doc: Document, method: str | None = None) -> None:
         frappe.flags.in_update_password
         or doc.flags.in_insert
         or not doc.enabled
-        or not is_suite_cloud_configured()
+        or not mailroom.is_configured()
         or not is_jmap_configured(doc.name)
     ):
         return
@@ -197,7 +197,7 @@ def clear_sessions_on_disable(doc: Document, method: str | None = None) -> None:
 def apply_disabled_account_role(doc: Document, method: str | None = None) -> None:
     """Locks the user's mail account when the user is disabled.
 
-    Suite Cloud swaps the account onto its locked role: it keeps receiving mail but can no
+    Mailroom swaps the account onto its locked role: it keeps receiving mail but can no
     longer log in, send or read.
     """
 
@@ -205,7 +205,7 @@ def apply_disabled_account_role(doc: Document, method: str | None = None) -> Non
         doc.flags.in_insert
         or doc.enabled
         or not doc.has_value_changed("enabled")
-        or not is_suite_cloud_configured()
+        or not mailroom.is_configured()
         or not is_jmap_configured(doc.name)
     ):
         return
@@ -220,7 +220,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
         doc.flags.in_insert
         or not doc.enabled
         or not doc.has_value_changed("enabled")
-        or not is_suite_cloud_configured()
+        or not mailroom.is_configured()
         or not is_jmap_configured(doc.name)
     ):
         return
@@ -232,7 +232,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
 
 
 def delete_account(doc: Document, method: str | None = None) -> None:
-    if not is_suite_cloud_configured() or not is_jmap_configured(doc.name):
+    if not mailroom.is_configured() or not is_jmap_configured(doc.name):
         return
 
     user = doc.name

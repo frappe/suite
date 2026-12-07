@@ -1,5 +1,5 @@
 import { defineAsyncComponent, defineComponent, type Component } from 'vue'
-import type { Router } from 'vue-router'
+import type { RouteLocationNormalized, Router } from 'vue-router'
 
 export interface LoadFailureOptions {
   errorRoute: string
@@ -25,15 +25,9 @@ export function installLoadFailureRecovery(
   router: Router,
   options: LoadFailureOptions,
 ): () => void {
-  const removeErrorHandler = router.onError((error, to) => {
-    console.error(`Could not load ${to.fullPath}`, error)
-    if (to.name === options.errorRoute) return
-    if (isStaleChunkError(error) && claimReload()) {
-      window.location.assign(to.fullPath)
-      return
-    }
-    void router.replace({ name: options.errorRoute, query: { redirect: to.fullPath } })
-  })
+  const removeErrorHandler = router.onError((error, to) =>
+    recoverFromLoadFailure(router, error, to, options),
+  )
   const removeAfterEach = router.afterEach((to, _from, failure) => {
     if (!failure && to.name !== options.errorRoute) forgetReload()
   })
@@ -41,6 +35,21 @@ export function installLoadFailureRecovery(
     removeErrorHandler()
     removeAfterEach()
   }
+}
+
+export function recoverFromLoadFailure(
+  router: Router,
+  error: unknown,
+  to: RouteLocationNormalized,
+  options: LoadFailureOptions,
+): void {
+  console.error(`Could not load ${to.fullPath}`, error)
+  if (to.name === options.errorRoute) return
+  if (isStaleChunkError(error) && claimReload()) {
+    window.location.assign(to.fullPath)
+    return
+  }
+  void router.replace({ name: options.errorRoute, query: { redirect: to.fullPath } })
 }
 
 export function openLoadError(router: Router, options: LoadFailureOptions): void {

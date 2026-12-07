@@ -1,14 +1,14 @@
 <template>
-  <Dialog v-model:open="open" title="Rename" size="md">
+  <Dialog v-model:open="open" :title="__('Rename')" size="md">
     <form ref="form" class="space-y-4" @submit.prevent="submit">
-      <FormControl v-model="title" label="Name" required :error="mutation.error?.message" />
+      <FormControl v-model="title" :label="__('Name')" required :error="mutation.error?.message" />
       <div class="flex justify-end gap-2">
-        <Button label="Cancel" @click="open = false" />
+        <Button :label="__('Cancel')" @click="open = false" />
         <Button
           type="submit"
           variant="solid"
           theme="gray"
-          label="Rename"
+          :label="__('Rename')"
           :loading="mutation.isPending"
         />
       </div>

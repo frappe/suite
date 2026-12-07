@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page, type WebSocket } from "@playwright/test";
 
 import { loginViaApi } from "../../shared/auth";
 import { joinFromPreview } from "../fixtures/test";
@@ -46,6 +46,7 @@ declare global {
   interface Window {
     __captionAudio: {
       duration(): Promise<number>;
+      resume(): Promise<void>;
       diagnostics(): Promise<AudioCaptureDiagnostics | undefined>;
       play(): Promise<AudioPlayback>;
     };
@@ -53,15 +54,17 @@ declare global {
   }
 }
 
-export type CaptionPhase = "observer-login" | "audio-input" | "observer-join" | "speaker-join" | "captions-enable" | "audio-play" | "collection";
+export type CaptionPhase = "observer-login" | "audio-input" | "observer-join" | "speaker-join" | "captions-enable" | "caption-ingestion" | "audio-play" | "collection";
 export class CaptionCaseError extends Error {
 	readonly category: "invalid-speech-bounds" | "audio-input" | "audio-publication" | "browser-or-service";
+	readonly readiness?: CaptionIngestionTimeout["diagnostic"];
 	constructor(
 		readonly phase: CaptionPhase,
 		cause: unknown,
 	) {
 		super(`Caption case failed during ${phase}`, { cause });
 		this.name = "CaptionCaseError";
+		if (cause instanceof CaptionIngestionTimeout) this.readiness = cause.diagnostic;
 		const message = cause instanceof Error ? cause.message : "";
 		this.category = /Audio publication was not observed/.test(message)
 			? "audio-publication"
@@ -85,6 +88,7 @@ export async function installAudioCapture(page: Page, audioPath: string, diagnos
 			let preparing: Promise<void> | undefined;
 			let analyser: AnalyserNode | undefined;
 			let peakAmplitude = 0;
+			let silence: ConstantSourceNode | undefined;
 			const issuedTracks: MediaStreamTrack[] = [];
 			const peers: RTCPeerConnection[] = [];
 			if (diagnostics) {
@@ -122,6 +126,16 @@ export async function installAudioCapture(page: Page, audioPath: string, diagnos
 				__captionAudio: {
 					async duration() {
 						return (await prepare()).decoded.duration;
+					},
+					async resume() {
+						const { audio, destination } = await prepare();
+						if (!silence) {
+							silence = audio.createConstantSource();
+							silence.offset.value = 0;
+							silence.connect(destination);
+							silence.start();
+						}
+						await audio.resume();
 					},
 					async diagnostics() {
 						if (!diagnostics) return undefined;
@@ -181,6 +195,8 @@ export async function installAudioCapture(page: Page, audioPath: string, diagnos
 					async play() {
 						const prepared = await prepare();
 						await prepared.audio.resume();
+						silence?.stop();
+						silence = undefined;
 						const source = prepared.audio.createBufferSource();
 						source.buffer = prepared.decoded;
 						source.connect(prepared.destination);
@@ -209,10 +225,59 @@ export async function installAudioCapture(page: Page, audioPath: string, diagnos
 				},
 			});
 			localStorage.setItem("mediaPref.autoHideToolbar", "0");
+			localStorage.setItem("mediaPref.mic", "1");
 		},
 		{ base64: bytes.toString("base64"), diagnostics },
 	);
 	return createHash("sha256").update(bytes).digest("hex");
+}
+
+export const CAPTION_INGESTION_TIMEOUT_MS = 20_000;
+
+class CaptionIngestionTimeout extends Error {
+	constructor(readonly diagnostic: { timeoutMs: number; microphoneRunning: boolean; speakerIngestionReady: boolean }) {
+		super("Timed out waiting for fixture speaker caption ingestion");
+	}
+}
+
+export function observeCaptionIngestion(speaker: Page) {
+	const readySockets = new Set<WebSocket>();
+	let checkReady: (() => void) | undefined;
+	speaker.on("websocket", (socket) => {
+		socket.on("framereceived", ({ payload }) => {
+			if (payload === '42["stt:ingestion-ready",true]') {
+				readySockets.add(socket);
+				checkReady?.();
+			}
+			if (payload === "41") readySockets.delete(socket);
+		});
+		socket.on("close", () => readySockets.delete(socket));
+	});
+	return async (timeoutMs = CAPTION_INGESTION_TIMEOUT_MS) => {
+		let microphoneRunning = false;
+		let deadline: ReturnType<typeof setTimeout> | undefined;
+		try {
+			await new Promise<void>((resolve, reject) => {
+				checkReady = () => {
+					if (microphoneRunning && readySockets.size > 0) resolve();
+				};
+				deadline = setTimeout(() => {
+					reject(new CaptionIngestionTimeout({
+						timeoutMs,
+						microphoneRunning,
+						speakerIngestionReady: readySockets.size > 0,
+					}));
+				}, timeoutMs);
+				void speaker.evaluate(() => window.__captionAudio.resume()).then(() => {
+					microphoneRunning = true;
+					checkReady?.();
+				}, reject);
+			});
+		} finally {
+			checkReady = undefined;
+			clearTimeout(deadline);
+		}
+	};
 }
 
 export async function observeCaptions(page: Page): Promise<void> {
@@ -279,7 +344,11 @@ export async function runCaptionCase(options: {
 		await loginViaApi(observerContext.request, meetHost);
 		const observer = await observerContext.newPage();
 		const speaker = await speakerContext.newPage();
-		await observer.addInitScript(() => localStorage.setItem("mediaPref.autoHideToolbar", "0"));
+		const waitForIngestion = observeCaptionIngestion(speaker);
+		await observer.addInitScript(() => {
+			localStorage.setItem("mediaPref.autoHideToolbar", "0");
+			localStorage.setItem("mediaPref.mic", "0");
+		});
 		setPhase("audio-input");
 		const sourceAudioSha256 = await installAudioCapture(
 			speaker,
@@ -289,7 +358,6 @@ export async function runCaptionCase(options: {
 		setPhase("observer-join");
 		await observer.goto(`/meet/${meetingId}`);
 		await joinFromPreview(observer);
-		await observer.getByRole("button", { name: /^Toggle audio/ }).click();
 		setPhase("speaker-join");
 		await speaker.goto(`/meet/${meetingId}`);
 		await speaker.getByPlaceholder("John Doe").fill(speakerName);
@@ -309,7 +377,8 @@ export async function runCaptionCase(options: {
 		await observer.getByRole("button", { name: "More options" }).click();
 		await expect(observer.getByText("Disable captions", { exact: true })).toBeVisible();
 		await observer.keyboard.press("Escape");
-		await speaker.waitForTimeout(3000);
+		setPhase("caption-ingestion");
+		await waitForIngestion();
 		const snapshot = () => speaker.evaluate(() => window.__captionAudio.diagnostics());
 		const beforePlayback = await snapshot();
 		setPhase("audio-play");

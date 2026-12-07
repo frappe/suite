@@ -1,4 +1,4 @@
-import { createViewModel, DEFAULT_ROW_H } from '../core/view-model.js'
+import { createViewModel } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
@@ -12,6 +12,7 @@ import { createKeyboard, type Keyboard } from './input/keyboard.js'
 import { createMouse, type Mouse } from './input/mouse.js'
 import { createRangePicker } from './input/range-picker.js'
 import { createTextSink } from './input/text-sink.js'
+import { createTouchScroll } from './input/touch-scroll.js'
 import { createMarchingAnts } from './marching-ants.js'
 import { createOverlay } from './overlay.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
@@ -80,7 +81,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       valueAt: getValue,
       formatAt: (id) => cells.getStyle?.(id) || {},
     },
-    DEFAULT_ROW_H,
+    () => vm.defaultRowHeight,
   )
   const act = createGridActions({
     vm,
@@ -136,6 +137,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     picker: pick,
     autocomplete: ac,
     activeCell: () => S.anchor,
+    selectMaster: act.selectMaster,
     cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
     formatAt: (r, c) => {
       const id = cellId(r, c)
@@ -158,7 +160,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     ensureVisible: (r, c) => vp.ensureVisible(r, c),
     onInput: (v) => host.onInput?.(act.activeId(), v),
-    onCommit: (v) => host.onCommit?.(act.activeId(), v),
+    onCommit: (v, isTypedOver) => host.onCommit?.(act.activeId(), v, isTypedOver),
     onCancel: () => host.onCancel?.(act.activeId()),
     leave: (move) => keys?.afterEdit(move),
     focusGrid: () => canvas.focus(),
@@ -200,6 +202,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     renderer.render({
       cssW: vp.cssW,
       cssH: vp.cssH,
+      sheetRight: vp.sheetRight,
+      sheetBottom: vp.sheetBottom,
       getValue,
       cells,
       sel: S.anchor,
@@ -228,6 +232,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     vp.scrollTo(x, y)
     editor.reposition()
     render()
+  }
+
+  function scrollBy(dx: number, dy: number): void {
+    scrollTo(vm.scroll.x + dx, vm.scroll.y + dy)
   }
 
   function applyCanvasSize(): void {
@@ -288,9 +296,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     autoFitCol,
     autoFitRow,
-    scrollBy: (dx, dy) => scrollTo(vm.scroll.x + dx, vm.scroll.y + dy),
+    scrollBy,
     render: () => render(),
   })
+  const touch = createTouchScroll({ canvas, getZoom: () => vm.zoom, scrollBy })
 
   keys = createKeyboard({
     canvas,
@@ -304,6 +313,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     canEdit,
     rangeEditable: act.rangeEditable,
     moveSel: act.moveSel,
+    stepSel: act.stepSel,
+    moveFrom: act.moveFrom,
     extendSel: act.extendSel,
     setSelRange: act.setSelRange,
     jumpEdge: act.jumpEdge,
@@ -322,21 +333,40 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
-  function autoFitCol(c: number): void {
-    vm.setColWidth(c, fit.fitColWidth(c))
-    refitForCols(new Set([c]))
+  async function readShown(ids: string[]): Promise<((id: string) => CellValue) | null> {
+    const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
+    return shown && ((id) => shown.get(id) ?? getValue(id))
+  }
+  async function autoFitCol(c: number, last = c): Promise<void> {
+    const range = S.range()
+    const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
+    const [lo, hi] =
+      last > c
+        ? [c, last]
+        : resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
+    const fits = (col: number) => col >= lo && col <= hi
+    const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1)))
+    if (!shownAt) return
+    const widths = fit.fitColWidths(fits, shownAt)
+    for (const [col, w] of widths) vm.setColWidth(col, w)
+    refitForCols(new Set(widths.keys()))
     relayout()
   }
-  function autoFitRow(r: number): void {
+  async function autoFitRow(r: number, last = r): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
-    const [lo, hi] = resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
+    const [lo, hi] =
+      last > r
+        ? [r, last]
+        : resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
     const fits = (row: number) => row >= lo && row <= hi
-    const measured = fit.measureRows(fits)
+    const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.row ?? -1)))
+    if (!shownAt) return
+    const measured = fit.measureRows(fits, {}, shownAt)
     const sized = [...Object.keys(vm.rowH).map(Number), ...vm.manualRows].filter(fits)
     for (const row of new Set([r, ...measured.keys(), ...sized])) {
       vm.setRowManual(row, false)
-      vm.setRowHeight(row, measured.get(row)?.height ?? DEFAULT_ROW_H)
+      vm.setRowHeight(row, measured.get(row)?.height ?? vm.defaultRowHeight)
     }
     relayout()
   }
@@ -348,7 +378,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const measured = fit.measureRows(match, writes)
     const rows = new Set(measured.keys())
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
-    const change = planRowRefit(rows, measured, vm, DEFAULT_ROW_H)
+    const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
     if (!change) return null
     for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
     relayout()
@@ -387,6 +417,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getActiveCell: act.activeId,
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
+    enterText(text) {
+      editor.open(text)
+      editor.commit()
+      canvas.focus()
+    },
     getSelection: () => S.range(),
     setSelection(range) {
       act.setSelRange(range)
@@ -544,6 +579,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       stopWatchingTheme()
       ants.cancel()
       mouse?.destroy()
+      touch.destroy()
       keys?.destroy()
     },
   }

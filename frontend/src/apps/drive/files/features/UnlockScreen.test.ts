@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import UnlockScreen from './UnlockScreen.vue'
 
 let cleanup: (() => void) | undefined
@@ -11,6 +13,7 @@ describe('UnlockScreen', () => {
     const root = document.createElement('div')
     document.body.appendChild(root)
     const app = createApp({ setup: () => () => h(UnlockScreen, { node: 'locked-folder' }) })
+    app.use(translationPlugin)
     app.mount(root)
     cleanup = () => {
       app.unmount()

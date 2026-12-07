@@ -9,25 +9,35 @@ if [[ "$(pilot --version 2>/dev/null || true)" != "pilot $pilot_version" ]]; the
 fi
 printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-pilot new frappe-bench --frappe-branch develop
-pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false
-pilot -b frappe-bench set-bench-config mariadb_existing true
-pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1
-pilot -b frappe-bench set-bench-config mariadb_port 3306
-pilot -b frappe-bench set-bench-config mariadb_admin_user root
-pilot -b frappe-bench set-bench-config mariadb_password root
-pilot -b frappe-bench set-bench-config watch_apps_js false
-pilot -b frappe-bench set-bench-config lite_mode_enabled false
-pilot -b frappe-bench set-bench-config reload_python false
-pilot -b frappe-bench init
+bench_dir="$HOME/pilot/benches/frappe-bench"
+if [[ -x "$bench_dir/env/bin/python" && -d "$bench_dir/apps/frappe" ]]; then
+  echo "::notice::Using pre-baked Pilot frappe-bench from runner image"
+  rm -rf "$bench_dir/logs"/* "$bench_dir/apps/suite"
+else
+  pilot new frappe-bench --frappe-branch develop
+  pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false
+  pilot -b frappe-bench set-bench-config mariadb_existing true
+  pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1
+  pilot -b frappe-bench set-bench-config mariadb_port 3306
+  pilot -b frappe-bench set-bench-config mariadb_admin_user root
+  pilot -b frappe-bench set-bench-config mariadb_password root
+  pilot -b frappe-bench set-bench-config watch_apps_js false
+  pilot -b frappe-bench set-bench-config lite_mode_enabled false
+  pilot -b frappe-bench set-bench-config reload_python false
+  pilot -b frappe-bench init
+fi
 
-cd "$HOME/pilot/benches/frappe-bench"
+cd "$bench_dir"
 CI=Yes pilot get-app "$GITHUB_WORKSPACE" --branch "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" --skip-assets
-CI=Yes pilot build --app suite
+if [[ ${SKIP_SUITE_BUILD:-0} != 1 ]]; then
+  CI=Yes pilot build --app suite
+fi
 printf '[client]\nskip-ssl\n' > "$HOME/.my.cnf"
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "
   SET GLOBAL character_set_server = 'utf8mb4';
   SET GLOBAL collation_server = 'utf8mb4_unicode_ci';
+  SET GLOBAL innodb_flush_log_at_trx_commit = 0;
+  SET GLOBAL sync_binlog = 0;
 "
 
 pilot start > "$RUNNER_TEMP/pilot.log" 2>&1 &

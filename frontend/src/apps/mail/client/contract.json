@@ -3205,8 +3205,8 @@
                 "title": "Email Classification",
                 "type": "boolean"
               },
-              "is_suite_cloud_configured": {
-                "title": "Is Suite Cloud Configured",
+              "has_mail_directory": {
+                "title": "Has Mail Directory",
                 "type": "boolean"
               },
               "accounts": {
@@ -3244,7 +3244,7 @@
               "notify_categories",
               "notify_unknown_senders",
               "email_classification",
-              "is_suite_cloud_configured",
+              "has_mail_directory",
               "accounts"
             ],
             "title": "UserInfo",
@@ -4266,6 +4266,10 @@
                 "title": "Is Verified",
                 "type": "boolean"
               },
+              "is_hosted": {
+                "title": "Is Hosted",
+                "type": "boolean"
+              },
               "last_verified_at": {
                 "anyOf": [
                   {
@@ -4299,6 +4303,7 @@
               "sub_addressing",
               "allow_relaying",
               "is_verified",
+              "is_hosted",
               "last_verified_at",
               "created_at"
             ],
@@ -10112,6 +10117,10 @@
             "title": "Is Verified",
             "type": "boolean"
           },
+          "is_hosted": {
+            "title": "Is Hosted",
+            "type": "boolean"
+          },
           "last_verified_at": {
             "anyOf": [
               {
@@ -10159,6 +10168,7 @@
           "sub_addressing",
           "allow_relaying",
           "is_verified",
+          "is_hosted",
           "last_verified_at",
           "created_at",
           "dns_record_groups",
@@ -11399,6 +11409,10 @@
             "title": "Is Verified",
             "type": "boolean"
           },
+          "is_hosted": {
+            "title": "Is Hosted",
+            "type": "boolean"
+          },
           "last_verified_at": {
             "anyOf": [
               {
@@ -11432,6 +11446,7 @@
           "sub_addressing",
           "allow_relaying",
           "is_verified",
+          "is_hosted",
           "last_verified_at",
           "created_at"
         ],
@@ -11938,6 +11953,10 @@
                 "title": "Is Verified",
                 "type": "boolean"
               },
+              "is_hosted": {
+                "title": "Is Hosted",
+                "type": "boolean"
+              },
               "last_verified_at": {
                 "anyOf": [
                   {
@@ -11985,6 +12004,7 @@
               "sub_addressing",
               "allow_relaying",
               "is_verified",
+              "is_hosted",
               "last_verified_at",
               "created_at",
               "dns_record_groups",
@@ -12036,6 +12056,10 @@
                 "title": "Is Verified",
                 "type": "boolean"
               },
+              "is_hosted": {
+                "title": "Is Hosted",
+                "type": "boolean"
+              },
               "last_verified_at": {
                 "anyOf": [
                   {
@@ -12069,6 +12093,7 @@
               "sub_addressing",
               "allow_relaying",
               "is_verified",
+              "is_hosted",
               "last_verified_at",
               "created_at"
             ],

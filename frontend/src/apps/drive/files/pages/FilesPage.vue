@@ -3,7 +3,7 @@
     <AreaSidebar
       v-if="signedIn"
       area="files"
-      title="Drive"
+      :title="__('Drive')"
       :loading="discovered.status === 'pending' && !discovered.data"
     >
       <FilesPanel :drag="dragOn" />
@@ -45,7 +45,7 @@
         <Dropdown v-if="canCreate || newPending" :options="newOptions" align="end">
           <Button
             variant="subtle"
-            label="New"
+            :label="__('New')"
             icon-right="lucide-chevron-down"
             class="shrink-0"
             :class="!canCreate && 'invisible'"
@@ -78,8 +78,8 @@
                 v-if="signedIn"
                 :model-value="searchText"
                 type="search"
-                placeholder="Search all files"
-                aria-label="Search all files"
+                :placeholder="__('Search all files')"
+                :aria-label="__('Search all files')"
                 class="files-search w-full max-w-64"
                 @input="typed"
                 @keydown.escape="clearSearch"
@@ -90,7 +90,7 @@
                 <template v-if="searchText" #suffix>
                   <button
                     type="button"
-                    aria-label="Clear search"
+                    :aria-label="__('Clear search')"
                     class="flex size-4 items-center justify-center rounded-full text-ink-gray-5 hover:text-ink-gray-7 focus-visible:focus-ring"
                     @click="clearSearchAndFocus"
                   >
@@ -102,7 +102,7 @@
                 <MultiSelect
                   :model-value="listingTypes.map((option) => option.value)"
                   :options="typeOptions"
-                  placeholder="Type"
+                  :placeholder="__('Type')"
                   hide-search
                   class="max-w-40"
                   @update:model-value="setTypes"
@@ -112,7 +112,7 @@
                   </template>
                   <template #summary="{ summary }">
                     <span class="sr-only">{{
-                      listingTypes.length ? 'Filter by type: ' : 'Filter by '
+                      listingTypes.length ? __('Filter by type: ') : __('Filter by ')
                     }}</span>
                     <span :class="listingTypes.length === 1 && 'max-md:sr-only'">{{
                       typeSummary(listingTypes) ?? summary
@@ -124,7 +124,7 @@
                       class="border-t border-outline-gray-1 px-2 py-1.5"
                       @focusin="enterTypeOptions"
                     >
-                      <Button variant="ghost" label="Clear" @click="clear" />
+                      <Button variant="ghost" :label="__('Clear')" @click="clear" />
                     </div>
                   </template>
                 </MultiSelect>
@@ -132,7 +132,7 @@
               <div class="ml-auto flex items-center gap-2">
                 <Button
                   v-if="trashActions && trash.canEmptyTrash.value"
-                  label="Empty trash"
+                  :label="__('Empty trash')"
                   icon-left="lucide-trash-2"
                   :disabled="!listing.rows.length || trash.pending.value"
                   @click="trash.emptyTrash()"
@@ -148,7 +148,7 @@
                   @toggle-column="setColumn"
                 />
                 <Dropdown v-if="moreOptions.length" :options="moreOptions" align="end">
-                  <Button icon="lucide-ellipsis" aria-label="More file actions" />
+                  <Button icon="lucide-ellipsis" :aria-label="__('More file actions')" />
                 </Dropdown>
               </div>
             </template>
@@ -170,7 +170,7 @@
           <Alert
             v-if="trashedFolder && !isSearching"
             class="mt-3"
-            title="This folder is in Trash"
+            :title="__('This folder is in Trash')"
             :description="trashedNotice.description"
             :primary-action="trashedNotice.primary"
             :secondary-action="trashedNotice.secondary"
@@ -213,7 +213,7 @@
             @share="shareRow"
           >
             <template v-if="listingTypes.length" #empty-action>
-              <Button label="Clear filter" class="mt-2" @click="setTypes([])" />
+              <Button :label="__('Clear filter')" class="mt-2" @click="setTypes([])" />
             </template>
             <template v-else-if="isSearching" #empty-action>
               <Button :label="__('Clear search')" class="mt-2" @click="clearSearch()" />
@@ -291,6 +291,7 @@ import {
   type InfiniteQueryState,
 } from '@/api'
 import { driveNodeRoute, newDocumentRoute, useDriveDialogs } from '@/apps/drive'
+import { driveLinks } from '@/apps/drive/client/links'
 import {
   createDocument,
   folderOf,
@@ -468,6 +469,14 @@ const parentId = computed(() =>
   props.destination === 'folder'
     ? String(route.params.node ?? '')
     : (rootLocation.value?.node ?? ''),
+)
+let openedThroughLink = false
+watch(
+  parentId,
+  (node) => {
+    openedThroughLink = !!node && driveLinks.linkFor(node) !== null
+  },
+  { immediate: true },
 )
 const detail = useQuery(api.drive.nodes.get, () =>
   parentId.value && concreteDestination.value
@@ -863,7 +872,9 @@ watch(
         !isDriveLocked(error) &&
         [401, 403, 404, 410].includes(error.status),
     )
-    if (guestFrame && refused) guestFrame.requireSignIn()
+    if (!guestFrame || !refused) return
+    if (openedThroughLink) guestFrame.reportUnavailableLink()
+    else guestFrame.requireSignIn()
   },
 )
 
@@ -1328,9 +1339,9 @@ async function openNode(row: DriveNode, newTab = false) {
     if (!row.url) return
     const origin = new URL(row.url, window.location.href).origin
     const allowed = await confirm({
-      title: 'Open external link?',
-      message: `This link opens ${origin} in a new tab.`,
-      confirmLabel: 'Open',
+      title: __('Open external link?'),
+      message: __('This link opens {0} in a new tab.', [String(origin)]),
+      confirmLabel: __('Open'),
     })
     if (!allowed) return
     if (linkAccess(row, signedIn.value).visit)

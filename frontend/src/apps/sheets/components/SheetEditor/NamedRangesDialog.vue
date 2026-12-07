@@ -1,19 +1,19 @@
 <template>
-  <Dialog v-model:open="show" title="Named ranges" size="lg">
+  <Dialog v-model:open="show" :title="__('Named ranges')" size="lg">
     <template #default>
       <div class="nr-section">
-        <p class="nr-label">{{ editing ? 'Edit named range' : 'Add named range' }}</p>
+        <p class="nr-label">{{ editing ? __('Edit named range') : __('Add named range') }}</p>
         <div class="nr-form">
           <FormControl
             v-model="form.name"
             type="text"
-            label="Name"
-            placeholder="e.g. Revenue"
+            :label="__('Name')"
+            :placeholder="__('e.g. Revenue')"
             class="nr-form-input"
           />
           <FormControl
             type="select"
-            label="Sheet"
+            :label="__('Sheet')"
             :model-value="form.sheet"
             :options="sheetOptions"
             @update:model-value="(v) => (form.sheet = v)"
@@ -22,59 +22,62 @@
           <FormControl
             v-model="form.range"
             type="text"
-            label="Range"
-            placeholder="e.g. B2:B100"
+            :label="__('Range')"
+            :placeholder="__('e.g. B2:B100')"
             class="nr-form-range"
           />
           <div class="nr-form-actions">
-            <Button v-if="editing" @click="_resetForm">Cancel</Button>
+            <Button v-if="editing" @click="_resetForm">{{ __('Cancel') }}</Button>
             <Button variant="solid" :disabled="!_canSubmit" @click="_submit">
-              {{ editing ? 'Save' : 'Add' }}
+              {{ editing ? __('Save') : __('Add') }}
             </Button>
           </div>
         </div>
         <p v-if="formError" class="nr-error">{{ formError }}</p>
         <p class="nr-hint">
-          Names must start with a letter or "_" and contain only letters, digits, and "_". They
-          can't look like cell references or collide with built-in functions.
+          {{
+            __(
+              'Names must start with a letter or "_" and contain only letters, digits, and "_". They can\'t look like cell references or collide with built-in functions.',
+            )
+          }}
         </p>
       </div>
 
       <div class="nr-section">
-        <p class="nr-label">Existing</p>
-        <div v-if="!entries.length" class="nr-empty">No named ranges defined yet.</div>
+        <p class="nr-label">{{ __('Existing') }}</p>
+        <div v-if="!entries.length" class="nr-empty">{{ __('No named ranges defined yet.') }}</div>
         <div v-else class="nr-list">
           <div class="nr-row nr-row--head">
-            <div>Name</div>
-            <div>Sheet</div>
-            <div>Range</div>
+            <div>{{ __('Name') }}</div>
+            <div>{{ __('Sheet') }}</div>
+            <div>{{ __('Range') }}</div>
             <div></div>
           </div>
           <div v-for="e in entries" :key="e.name" class="nr-row">
             <div class="nr-name">
               <code>{{ e.name }}</code>
             </div>
-            <div class="nr-sheet">{{ e.sheet || '(current)' }}</div>
+            <div class="nr-sheet">{{ e.sheet || __('(current)') }}</div>
             <div class="nr-range">
               <code>{{ e.range }}</code>
             </div>
             <div class="nr-row-actions">
               <Button
-                :aria-label="`Edit ${e.name}`"
+                :aria-label="__('Edit {0}', [String(e.name)])"
                 size="sm"
                 variant="ghost"
                 icon="lucide-edit-2"
                 @click="_edit(e)"
-                tooltip="Edit"
+                :tooltip="__('Edit')"
               />
               <Button
-                :aria-label="`Delete ${e.name}`"
+                :aria-label="__('Delete {0}', [String(e.name)])"
                 size="sm"
                 variant="ghost"
                 icon="lucide-trash-2"
                 @click="_delete(e)"
                 theme="red"
-                tooltip="Delete"
+                :tooltip="__('Delete')"
               />
             </div>
           </div>
@@ -84,7 +87,7 @@
 
     <template #actions>
       <div class="flex flex-row-reverse gap-2">
-        <Button variant="solid" @click="show = false">Done</Button>
+        <Button variant="solid" @click="show = false">{{ __('Done') }}</Button>
       </div>
     </template>
   </Dialog>

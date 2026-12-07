@@ -5,8 +5,10 @@ rows and is compacted again once more rows arrive (`heal`), as the job would be.
 """
 
 import base64
+import concurrent.futures
 import gzip
 import json
+import os
 import pathlib
 import sys
 
@@ -70,5 +72,11 @@ if __name__ == "__main__":
         compressed = (DIFFERENTIAL_DIR / f"{name}.json.gz").read_bytes()
         jobs += json.loads(gzip.decompress(compressed))
 
-    results = [compact_job(job) for job in jobs]
+    workers = max(1, (os.cpu_count() or 2) - 1)
+    if workers > 1 and len(jobs) > 1:
+        chunksize = max(1, len(jobs) // (workers * 4))
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(compact_job, jobs, chunksize=chunksize))
+    else:
+        results = [compact_job(job) for job in jobs]
     pathlib.Path(sys.argv[1]).write_text(json.dumps(results))

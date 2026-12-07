@@ -237,10 +237,6 @@ afterEach(() => {
   root.remove()
 })
 
-it('lists every tab, and no section, until something is searched for', async () => {
-  await mount()
-  expect(sidebar()).toEqual(['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced'])
-})
 it('shows a section found by another word for it, and opens it when picked', async () => {
   await mount()
   await search('vacation')
@@ -334,19 +330,38 @@ it('says so when nothing is found', async () => {
   expect(sidebar()).toEqual(['p No settings match your search.'])
 })
 it('starts the next open with nothing searched for', async () => {
+  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced']
   await mount()
+  expect(sidebar()).toEqual(unfilteredTabs)
   await search('vacation')
   isOpen.value = false
   await nextTick()
   isOpen.value = true
   await nextTick()
   expect(searchBox().value).toBe('')
-  expect(sidebar()).toEqual(['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced'])
+  expect(sidebar()).toEqual(unfilteredTabs)
 })
-it('stays on the tab picked when a group shows or goes while it is open', async () => {
+it('keeps the selected tab when another group changes and falls back when its own group disappears', async () => {
+  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced']
   await mount()
   await pick('Sending')
   hasCalendar.value = true
   await nextTick()
+  expect(sidebar()).toEqual([...unfilteredTabs, 'tab General'])
   expect(shownTab()).toBe('mail.sending')
+
+  hasCalendar.value = false
+  await nextTick()
+  expect(sidebar()).toEqual(unfilteredTabs)
+  expect(shownTab()).toBe('mail.sending')
+
+  hasCalendar.value = true
+  await nextTick()
+  await pick('General')
+  expect(shownTab()).toBe('calendar.general')
+
+  hasCalendar.value = false
+  await nextTick()
+  expect(sidebar()).toEqual(unfilteredTabs)
+  expect(shownTab()).toBe('account.profile')
 })

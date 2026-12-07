@@ -102,9 +102,12 @@ export function useTrashActions(root: () => string | null) {
   }
   async function purge(items: readonly ChangedItem[]): Promise<DriveBatchResult | null> {
     const agreed = await confirm({
-      title: items.length === 1 ? 'Delete forever?' : `Delete ${items.length} items forever?`,
-      message: 'You cannot undo this.',
-      confirmLabel: 'Delete forever',
+      title:
+        items.length === 1
+          ? __('Delete forever?')
+          : __('Delete {0} items forever?', [String(items.length)]),
+      message: __('You cannot undo this.'),
+      confirmLabel: __('Delete forever'),
       destructive: true,
     })
     if (!agreed) return null
@@ -130,9 +133,9 @@ export function useTrashActions(root: () => string | null) {
     const rootId = root()
     if (!rootId || !canEmptyTrash.value) return null
     const agreed = await confirm({
-      title: 'Empty trash?',
-      message: 'Delete everything in Trash forever? You cannot undo this.',
-      confirmLabel: 'Empty trash',
+      title: __('Empty trash?'),
+      message: __('Delete everything in Trash forever? You cannot undo this.'),
+      confirmLabel: __('Empty trash'),
       destructive: true,
     })
     if (!agreed) return null

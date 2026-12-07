@@ -1,11 +1,11 @@
 <template>
-  <Section label="Image">
-    <PropertyRow label="Replace">
+  <Section :label="__('Image')">
+    <PropertyRow :label="__('Replace')">
       <Button variant="ghost" class="max-w-[45%]" :tooltip="fileName" @click="openFilePicker">
         <span class="min-w-0 truncate text-ink-gray-7">{{ fileName }}</span>
       </Button>
     </PropertyRow>
-    <ButtonGroup label="Crop" :options="cropOptions" @select="handleCropAction" />
+    <ButtonGroup :label="__('Crop')" :options="cropOptions" @select="handleCropAction" />
     <input
       ref="filePicker"
       type="file"

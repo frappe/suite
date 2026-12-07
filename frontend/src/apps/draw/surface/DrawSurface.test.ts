@@ -151,14 +151,10 @@ it('brings the rail back and hides the header when read access goes', async () =
   expect(drawing.header).toBeNull()
 })
 
-it('shows the shared header, with the drawing’s title in it', () => {
-  openDrawing()
-  expect(drawing.header).toMatchObject({ 'title-label': 'Drawing title', 'view-only': false })
-})
-
 it('says view only for a reader, and editing paused once the saved drawing changed', async () => {
   const opened = openDrawing()
 
+  expect(drawing.header).toMatchObject({ 'title-label': 'Drawing title', 'view-only': false })
   opened.editable.value = false
   await nextTick()
   expect(drawing.header).toMatchObject({ 'view-only': true, 'state-badge': '' })

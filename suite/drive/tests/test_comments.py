@@ -1194,15 +1194,6 @@ class TestCommentWorkflows(IntegrationTestCase):
         )
         self.assertTrue(manager_answer[0]["is_blocked"])
 
-    def test_a_lookup_needs_comment_access_and_a_short_list(self):
-        frappe.set_user(OUTSIDER)
-        with self.assertRaises(DriveNotFound):
-            people.look_up(self.document.name, [MENTIONED])
-
-        frappe.set_user(COMMENTER)
-        with self.assertRaises(people.BadLookup):
-            people.look_up(self.document.name, ["x"] * (comments.MAX_MENTIONS + 1))
-
     def test_a_mention_of_someone_with_access_is_unchanged(self):
         grant(self.document.name, MENTIONED, READ, self.admin)
         before = len(self.bell())

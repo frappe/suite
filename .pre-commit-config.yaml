@@ -1,4 +1,4 @@
-exclude: "node_modules|.git"
+exclude: '(^|/)(node_modules|\.git)(/|$)'
 default_language_version:
   python: python3.14
 default_stages: [pre-commit]
@@ -142,6 +142,12 @@ repos:
               package\.json|
               pnpm-lock\.yaml
           )$
+
+      - id: comment-policy
+        name: Comment policy
+        entry: node .github/scripts/comment-policy.mjs check
+        language: system
+        files: \.(js|jsx|mjs|cjs|ts|tsx|mts|cts|py|vue|html|css)$
 
 ci:
   autoupdate_schedule: weekly

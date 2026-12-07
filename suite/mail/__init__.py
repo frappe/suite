@@ -9,6 +9,13 @@ from collections.abc import Mapping
 from typing import Any
 
 
+def render_plain_text(html: str) -> str:
+    """Render the plain-text alternative for an HTML email, preserving link destinations."""
+    from suite.mail.utils.html_to_text import html_to_text
+
+    return html_to_text(html)
+
+
 def is_configured() -> bool:
     """Return whether this site has the Suite Cloud credentials required for email delivery."""
     from suite.suite_core.utils import is_suite_cloud_configured
@@ -16,11 +23,28 @@ def is_configured() -> bool:
     return is_suite_cloud_configured()
 
 
+def is_directory_configured() -> bool:
+    """Return whether this site has a mail directory, so admins manage accounts and domains here."""
+    from suite.mail import mailroom
+
+    return mailroom.is_configured()
+
+
 def is_server_configured() -> bool:
     """Return whether this site knows its mail server, so people can have Mail accounts at all."""
     from suite.mail.utils import is_jmap_server_configured
 
     return is_jmap_server_configured()
+
+
+def personal_account(user: str) -> str | None:
+    """The user's own mail account, where their own mail and calendars are, or None without one.
+
+    An account someone else shared with the user, or a team's, is not it.
+    """
+    from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
+
+    return get_user_personal_jmap_account(user)
 
 
 def send_email(email_type: str, recipient: str, params: Mapping[str, Any], request_key: str) -> None:
@@ -66,16 +90,23 @@ def require_account_ready(user: str, *, onboarding: bool = False) -> None:
     from frappe import _
 
     from suite.mail.directory import get_account_email
-    from suite.mail.suite_cloud import get_client
+    from suite.mail.mailroom import get_client
     from suite.mail.utils.user import is_jmap_configured
+    from suite.suite_core.account_state import read
 
     email = get_account_email(user)
     if not email or not is_jmap_configured(user):
         frappe.throw(_("Set up this user's Mail account before reactivation"))
+    if onboarding:
+        lifecycle = read(user, for_update=True)
+        if lifecycle and (lifecycle.get("status") != "Active" or lifecycle.get("must_change_password")):
+            frappe.throw(_("Finish setting up your business Mail account before completing onboarding"))
     account = get_client().call("mail.accounts.get_account", email=email)
     if account.get("email") != email:
         frappe.throw(_("The provider has not confirmed this user's Mail account"))
     if onboarding:
+        if not account.get("enabled"):
+            frappe.throw(_("An enabled business Mail account is required to complete onboarding"))
         domain = get_client().call("mail.domains.get_domain", domain=email.rsplit("@", 1)[1])
         if not domain.get("enabled") or not domain.get("is_verified"):
             frappe.throw(_("A ready, verified business Mail domain is required to complete onboarding"))
@@ -146,8 +177,6 @@ def resolve_business_user(address: str) -> str | None:
     """Resolve an authenticated transport's submitted business address to its current holder."""
     import frappe
 
-    from suite.suite_core.utils import is_suite_cloud_configured
-
-    if not is_suite_cloud_configured():
+    if not is_directory_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")

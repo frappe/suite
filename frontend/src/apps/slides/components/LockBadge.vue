@@ -3,7 +3,7 @@
     <div
       :style="[styles.handle, { pointerEvents: 'auto' }]"
       class="flex cursor-pointer items-center justify-center"
-      aria-label="Unlock"
+      :aria-label="__('Unlock')"
       @mousedown.stop
       @click="toggleLock()"
     >

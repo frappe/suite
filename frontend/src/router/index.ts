@@ -14,11 +14,16 @@ import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
 import { areaPlaceholderNames, canonicalRoutes, routes } from '@/composition/routes'
-import { installLoadFailureRecovery } from '@/platform/load-failure'
+import {
+  installLoadFailureRecovery,
+  recoverFromLoadFailure,
+  type LoadFailureOptions,
+} from '@/platform/load-failure'
 import { applyRouteMeta, installPageMeta } from '@/platform/page-meta'
 import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
+import { trackNavigation } from '@/router/navigation'
 
 const startPath = '/home'
 const notFoundRoute = routes.at(-1)!
@@ -35,8 +40,15 @@ const router = createRouter({
   routes: routerRoutes,
 })
 
+const loadFailure: LoadFailureOptions = { errorRoute: 'app-load-error' }
+const navigation = trackNavigation(router, {
+  load: ensureAreaRoutesLoaded,
+  onFailure: (error, to) => recoverFromLoadFailure(router, error, to, loadFailure),
+})
+export const pendingArea = navigation.pendingArea
 const session = useSession()
 const registeredAreas = new Set<string>()
+const preloadedAreas = new Set<string>()
 
 type OnboardingState = { isOnboarded: boolean; canOnboard: boolean }
 
@@ -103,18 +115,18 @@ router.beforeEach(async (to, from) => {
     !registeredAreas.has('mail')
   ) {
     await ensureAreaRoutesLoaded('mail')
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   if (session.status.value === 'guest' && areaPlaceholderId(to) === 'meet') {
     await ensureAreaRoutesLoaded('meet')
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   const guestAreaId = areaPlaceholderId(to)
   if (session.status.value === 'guest' && to.meta.allowGuest && guestAreaId) {
     await ensureAreaRoutesLoaded(guestAreaId)
-    return to.fullPath
+    return resumeAfterLoad(to)
   }
 
   if (session.status.value === 'guest') {
@@ -150,8 +162,11 @@ router.beforeEach(async (to, from) => {
   if (areaId) {
     const area = findArea(areaId)
     if (area && !areaIsAvailable(area, session) && !isMailPathWithoutAccount(to.path)) return true
-    await ensureAreaRoutesLoaded(areaId)
-    return to.fullPath
+    if (from === START_LOCATION) {
+      await ensureAreaRoutesLoaded(areaId)
+      return resumeAfterLoad(to)
+    }
+    navigation.landBeforeLoad(to, areaId)
   }
 
   return true
@@ -159,7 +174,7 @@ router.beforeEach(async (to, from) => {
 
 installPageMeta(router)
 installScrollRestoration(router)
-installLoadFailureRecovery(router, { errorRoute: 'app-load-error' })
+installLoadFailureRecovery(router, loadFailure)
 installPwa(session, {
   path: () =>
     router.currentRoute.value === START_LOCATION
@@ -178,26 +193,88 @@ router.afterEach(async (to, from, failure) => {
 })
 
 export function preloadPage(path: string): void {
-  import('@/shell/AppContainer.vue').catch(() => {})
-  const area = findArea(areaPlaceholderId(router.resolve(path)) ?? '')
+  const resolved = router.resolve(path)
+  const areaId = areaPlaceholderId(resolved)
+  if (!areaId || registeredAreas.has(areaId) || preloadedAreas.has(areaId)) return
+  const area = findArea(areaId)
   if (!area) return
-  void area.loadRoutes().then(
-    ({ routes: children }) => {
-      const matcher = createRouter({
-        history: createMemoryHistory(),
-        routes: [{ path: area.to, children }],
-      })
-      for (const record of matcher.resolve(path).matched) {
-        const component = record.components?.default
-        if (typeof component === 'function') {
-          // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
-          const load = component as () => Promise<unknown>
-          load().catch(() => {})
-        }
+  if (
+    session.status.value === 'authenticated' &&
+    !areaIsAvailable(area, session) &&
+    !isMailPathWithoutAccount(path)
+  ) {
+    return
+  }
+  if (
+    session.status.value === 'guest' &&
+    !resolved.meta.allowGuest &&
+    !isMailGuestPath(path) &&
+    areaId !== 'meet'
+  ) {
+    return
+  }
+  preloadedAreas.add(areaId)
+  const forget = () => {
+    preloadedAreas.delete(areaId)
+  }
+  import('@/shell/AppContainer.vue').catch(forget)
+  void area.loadRoutes().then(({ routes: children }) => {
+    const matcher = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: area.to, children }],
+    })
+    for (const record of matcher.resolve(path).matched) {
+      const component = record.components?.default
+      if (typeof component === 'function') {
+        // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
+        const load = component as () => Promise<unknown>
+        load().catch(forget)
       }
-    },
-    () => {},
+    }
+  }, forget)
+}
+
+export function preloadAvailableAreas(): void {
+  if (typeof window === 'undefined') return
+  if (session.status.value !== 'authenticated') return
+  if (saveDataEnabled()) return
+
+  const queue = areaDefinitions.filter(
+    (area) =>
+      areaIsAvailable(area, session) &&
+      !registeredAreas.has(area.id) &&
+      !preloadedAreas.has(area.id),
   )
+
+  const scheduleNext = () => {
+    if (queue.length === 0) return
+    scheduleIdle(() => {
+      const next = queue.shift()
+      if (next) preloadPage(next.to)
+      scheduleNext()
+    })
+  }
+
+  scheduleNext()
+}
+
+function saveDataEnabled(): boolean {
+  if (typeof navigator === 'undefined' || !('connection' in navigator)) return false
+  const connection = navigator.connection
+  return (
+    typeof connection === 'object' &&
+    connection !== null &&
+    'saveData' in connection &&
+    connection.saveData === true
+  )
+}
+
+function scheduleIdle(callback: () => void): void {
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => callback())
+    return
+  }
+  window.setTimeout(callback, 1000)
 }
 
 function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): string | null {
@@ -205,6 +282,10 @@ function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): 
     String(record.name ?? '').startsWith('area-placeholder-'),
   )
   return matched && typeof matched.meta.area === 'string' ? matched.meta.area : null
+}
+
+function resumeAfterLoad(to: RouteLocationNormalizedLoaded): string | false {
+  return navigation.isSuperseded(to) ? false : to.fullPath
 }
 
 function isServerLinkPath(path: string): boolean {

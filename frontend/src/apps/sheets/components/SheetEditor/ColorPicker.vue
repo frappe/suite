@@ -59,10 +59,10 @@
           <span class="sn-cp-hash">#</span>
           <input
             class="sn-cp-hex"
-            aria-label="Hex colour"
+            :aria-label="__('Hex colour')"
             :value="hexBody"
             maxlength="6"
-            placeholder="rrggbb"
+            :placeholder="__('rrggbb')"
             spellcheck="false"
             @input="hexBody = norm($event.target.value)"
             @keydown.enter.prevent="commitHex(close)"
@@ -73,7 +73,7 @@
               <FeatherIcon name="plus" class="sn-cp-icon" />
               <input
                 type="color"
-                aria-label="Custom colour"
+                :aria-label="__('Custom colour')"
                 :value="nativeValue()"
                 @input="choose($event.target.value, null)"
               />
@@ -201,7 +201,7 @@ const props = defineProps({
   title: { type: String, default: 'Colour' },
   fallback: { type: String, default: '#000000' },
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'done'])
 
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
 const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCase()
@@ -220,7 +220,9 @@ watch(
 
 function choose(v, close) {
   emit('update:modelValue', v)
-  if (close) close()
+  if (!close) return
+  close()
+  emit('done')
 }
 
 function commitHex(close) {

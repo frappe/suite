@@ -27,6 +27,14 @@ function _entries(cells: Record<string, Format>, pred: (p: CellPos) => boolean):
     .filter((e): e is FormatEntry => !!e.p && pred(e.p))
 }
 
+export interface FormatWrite {
+  sheet: string
+  layer: keyof FormatSheet
+  key: string
+  was: Format | undefined
+  now: Format | undefined
+}
+
 function isFormat(value: unknown): value is Format {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
@@ -35,8 +43,46 @@ function isFormatMap(value: unknown): value is Record<string, Format> {
   return isFormat(value) && Object.values(value).every(isFormat)
 }
 
+const MAX_COPIED_CELLS = 50000
+
+function _plain(keys: readonly string[]): Format {
+  return Object.fromEntries(keys.map((key) => [key, null]))
+}
+
+function _look({ hyperlink: _link, ...look }: Format): Format {
+  return look
+}
+
 export function createFormatsEngine() {
   const store: FormatsSnapshot = {}
+  let written: Map<string, Omit<FormatWrite, 'now'>> | null = null
+
+  function _held(sheet: string, layer: keyof FormatSheet, key: string): Format | undefined {
+    const layers = store[sheet]
+    return layer === 'cells' ? layers?.cells[key] : layers?.[layer][Number(key)]
+  }
+
+  function _write(sheet: string, layer: keyof FormatSheet, at: string | number, format?: Format) {
+    const key = String(at)
+    const id = `${layer}|${key}|${sheet}`
+    if (written && !written.has(id))
+      written.set(id, { sheet, layer, key, was: _held(sheet, layer, key) })
+    const held = ensure(sheet)[layer]
+    if (format) Object.assign(held, { [key]: format })
+    else Reflect.deleteProperty(held, key)
+  }
+
+  function trackWrites() {
+    written = new Map()
+    return (): FormatWrite[] => {
+      const writes = [...(written?.values() ?? [])]
+      written = new Map()
+      return writes.map((write) => ({
+        ...write,
+        now: _held(write.sheet, write.layer, write.key),
+      }))
+    }
+  }
 
   function ensure(sheet: string): FormatSheet {
     if (!store[sheet]) store[sheet] = { cells: {}, cols: {}, rows: {} }
@@ -53,7 +99,7 @@ export function createFormatsEngine() {
     return store[sheet]?.rows?.[r] || {}
   }
 
-  function _empty(o: FormatSheet['cols']) {
+  function _empty(o: Format | FormatSheet['cols']) {
     for (const _ in o) return false
     return true
   }
@@ -75,7 +121,7 @@ export function createFormatsEngine() {
   }
 
   function set(id: string, format: Format, sheet = 'Sheet1') {
-    ensure(sheet).cells[id] = { ..._cell(id, sheet), ...format }
+    _write(sheet, 'cells', id, { ..._cell(id, sheet), ...format })
   }
 
   function toggle(id: string, key: string, sheet = 'Sheet1') {
@@ -83,7 +129,7 @@ export function createFormatsEngine() {
   }
 
   function clear(id: string, sheet = 'Sheet1') {
-    if (store[sheet]?.cells) delete store[sheet].cells[id]
+    if (store[sheet]) _write(sheet, 'cells', id)
   }
 
   function applyToRange(ids: readonly string[], format: Format, sheet = 'Sheet1') {
@@ -103,70 +149,98 @@ export function createFormatsEngine() {
   }
 
   function setCol(c: number, format: Format, sheet = 'Sheet1') {
-    ensure(sheet).cols[c] = { ..._col(c, sheet), ...format }
+    _write(sheet, 'cols', c, { ..._col(c, sheet), ...format })
   }
   function setRow(r: number, format: Format, sheet = 'Sheet1') {
-    ensure(sheet).rows[r] = { ..._row(r, sheet), ...format }
+    _write(sheet, 'rows', r, { ..._row(r, sheet), ...format })
   }
 
   function replaceCol(c: number, format: Format | null | undefined, sheet = 'Sheet1') {
-    const cols = ensure(sheet).cols
-    if (format && Object.keys(format).length) cols[c] = { ...format }
-    else delete cols[c]
+    _write(sheet, 'cols', c, format && !_empty(format) ? { ...format } : undefined)
   }
   function replaceRow(r: number, format: Format | null | undefined, sheet = 'Sheet1') {
-    const rows = ensure(sheet).rows
-    if (format && Object.keys(format).length) rows[r] = { ...format }
-    else delete rows[r]
+    _write(sheet, 'rows', r, format && !_empty(format) ? { ...format } : undefined)
   }
 
   function applyToColumns(cols: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInCols(cols, key, sheet), { [key]: value }, sheet)
     for (const c of cols) setCol(c, format, sheet)
   }
   function applyToRows(rows: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInRows(rows, key, sheet), { [key]: value }, sheet)
     for (const r of rows) setRow(r, format, sheet)
   }
 
-  function overridesInCols(cols: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+  const _has = (fmt: Format, key: string | null) =>
+    key === null ? !_empty(fmt) : fmt[key] !== undefined
+
+  function overridesInCols(
+    cols: readonly number[],
+    key: string | null,
+    sheet = 'Sheet1',
+  ): string[] {
     const s = store[sheet]
     if (!s) return []
     const inCols = new Set(cols)
     const ids = new Set(
       _entries(s.cells, (p) => inCols.has(p.col))
-        .filter((e) => e.fmt[key] != null)
+        .filter((e) => _has(e.fmt, key))
         .map((e) => e.id),
     )
     for (const [r, fmt] of Object.entries(s.rows))
-      if (fmt[key] != null) for (const c of cols) ids.add(cellId(Number(r), c))
+      if (_has(fmt, key)) for (const c of cols) ids.add(cellId(Number(r), c))
     return [...ids]
   }
-  function overridesInRows(rows: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+  function colKeys(sheet = 'Sheet1'): string[] {
+    return Object.values(store[sheet]?.cols ?? {}).flatMap(Object.keys)
+  }
+
+  function overridesInRows(
+    rows: readonly number[],
+    key: string | null,
+    sheet = 'Sheet1',
+  ): string[] {
     const s = store[sheet]
     if (!s) return []
     const inRows = new Set(rows)
     return _entries(s.cells, (p) => inRows.has(p.row))
-      .filter((e) => e.fmt[key] != null)
+      .filter((e) => _has(e.fmt, key))
       .map((e) => e.id)
   }
 
   function toggleColumns(cols: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = cols.every((c) => !!_col(c, sheet)[key])
+    const allOn =
+      cols.every((c) => !!_col(c, sheet)[key]) &&
+      overridesInCols(cols, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToColumns(cols, { [key]: !allOn }, sheet)
   }
   function toggleRows(rows: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = rows.every((r) => !!_row(r, sheet)[key])
+    const allOn =
+      rows.every((r) => !!_row(r, sheet)[key]) &&
+      overridesInRows(rows, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToRows(rows, { [key]: !allOn }, sheet)
   }
 
   function clearColumns(cols: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
-    for (const c of cols) delete s.cols[c]
+    for (const c of cols) replaceCol(c, null, sheet)
+    const inCols = new Set(cols)
+    for (const { id } of _entries(s.cells, (p) => inCols.has(p.col))) clear(id, sheet)
+    for (const [r, fmt] of Object.entries(s.rows)) {
+      const plain = _plain(Object.keys(fmt))
+      if (!_empty(plain)) for (const c of cols) set(cellId(Number(r), c), plain, sheet)
+    }
   }
   function clearRows(rows: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
-    for (const r of rows) delete s.rows[r]
+    const inRows = new Set(rows)
+    for (const { id } of _entries(s.cells, (p) => inRows.has(p.row))) clear(id, sheet)
+    const plain = _plain(colKeys(sheet))
+    for (const r of rows) replaceRow(r, plain, sheet)
   }
 
   function _shiftCells(
@@ -265,8 +339,50 @@ export function createFormatsEngine() {
     s.rows = remapIndexKeys(s.rows, mapRow)
   }
 
+  function copyRow(from: number, to: number, count: number, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    const cells = _entries(s.cells, (p) => p.row === from)
+    const perCell = cells.length * count <= MAX_COPIED_CELLS
+    for (let r = to; r < to + count; r++) {
+      replaceRow(r, _look(_row(from, sheet)), sheet)
+      if (perCell) for (const { p, fmt } of cells) _setLook(sheet, cellId(r, p.col), fmt)
+    }
+  }
+
+  function copyCol(from: number, to: number, count: number, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    const cells = _entries(s.cells, (p) => p.col === from)
+    const perCell = cells.length * count <= MAX_COPIED_CELLS
+    for (let c = to; c < to + count; c++) {
+      replaceCol(c, _look(_col(from, sheet)), sheet)
+      if (perCell) for (const { p, fmt } of cells) _setLook(sheet, cellId(p.row, c), fmt)
+    }
+  }
+
+  function setNumberFormats(
+    axis: 'row' | 'col',
+    at: number,
+    count: number,
+    numberFormats: ReadonlyMap<number, string>,
+    sheet = 'Sheet1',
+  ) {
+    if (numberFormats.size * count > MAX_COPIED_CELLS) return
+    for (let line = at; line < at + count; line++)
+      for (const [across, numberFormat] of numberFormats)
+        set(axis === 'row' ? cellId(line, across) : cellId(across, line), { numberFormat }, sheet)
+  }
+
+  function _setLook(sheet: string, id: string, fmt: Format) {
+    const look = _look(fmt)
+    if (!_empty(look)) _write(sheet, 'cells', id, look)
+  }
+
   function snapshot() {
     return deepClone(store)
+  }
+
+  function load(sheet: string, formats: FormatSheet) {
+    store[sheet] = formats
   }
 
   function restore(snap: Record<string, unknown> | null | undefined) {
@@ -330,6 +446,7 @@ export function createFormatsEngine() {
     applyToColumns,
     applyToRows,
     overridesInCols,
+    colKeys,
     overridesInRows,
     toggleColumns,
     toggleRows,
@@ -341,11 +458,16 @@ export function createFormatsEngine() {
     deleteCol,
     remapCols,
     remapRows,
+    copyRow,
+    copyCol,
+    setNumberFormats,
     renameSheet,
     duplicateSheet,
     deleteSheet,
     reorderSheets,
     snapshot,
+    load,
+    trackWrites,
     restore,
   }
 }

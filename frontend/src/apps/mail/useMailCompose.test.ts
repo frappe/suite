@@ -65,7 +65,7 @@ vi.hoisted(() => {
     notify_categories: [],
     notify_unknown_senders: 0,
     email_classification: false,
-    is_suite_cloud_configured: false,
+    has_mail_directory: false,
     accounts: [account],
   }
   const alias = {

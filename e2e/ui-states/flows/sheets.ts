@@ -29,6 +29,7 @@ type Event =
 	| { type: "RIGHT_CLICK_TAB" }
 	| { type: "RENAME_TAB" }
 	| { type: "ADD_SHEET" }
+	| { type: "OPEN_FILE" }
 	| { type: "OPEN_EDIT" }
 	| { type: "OPEN_VIEW" }
 	| { type: "OPEN_INSERT" }
@@ -74,6 +75,7 @@ const machine = setupFlow<Event>().createMachine({
 				RIGHT_CLICK_CELL: "cellMenu",
 				RIGHT_CLICK_TAB: "tabMenu",
 				ADD_SHEET: "secondSheet",
+				OPEN_FILE: "fileMenu",
 				OPEN_EDIT: "editMenu",
 				OPEN_VIEW: "viewMenu",
 				OPEN_INSERT: "insertMenu",
@@ -136,6 +138,9 @@ const machine = setupFlow<Event>().createMachine({
 		secondSheet: {
 			meta: { description: "Add sheet: an empty Sheet2, its tab selected." },
 		},
+		fileMenu: {
+			meta: { description: "File: Make a copy, then Import, Download and Print, then Rename, Star and Version history, then Move to trash." },
+		},
 		editMenu: {
 			meta: { description: "Edit: undo, redo, find and replace, paste special, clear, delete and move." },
 		},
@@ -156,7 +161,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Sort range: the range's address in the title, the column to sort by and the order." },
 		},
 		documentMenu: {
-			meta: { description: "More actions: Comments and Versions, then Copy link, Export as CSV or XLSX, Print and Import CSV or XLSX, then Star and Make a copy, then Move to trash." },
+			meta: { description: "More actions: Comments, then Copy link. The file actions are in the File menu." },
 		},
 		findReplace: {
 			meta: { description: "Find & Replace opens at the top right: Find, Replace with, Find next, Replace and All." },
@@ -206,13 +211,13 @@ const machine = setupFlow<Event>().createMachine({
 			on: { PREVIEW_VERSION: "versionPreview" },
 		},
 		versionPreview: {
-			meta: { description: "The automatic version, taken when the sheet was empty, shown read-only next to the versions list. The bar over the grid has Back, the version's name and time, Make a copy and Restore this version. It says “No cells differ from the current version”, though every filled cell differs. The header switches to View only with three menus." },
+			meta: { description: "The automatic version, taken when the sheet was empty, shown read-only next to the versions list. The bar over the grid has Back, the version's name and time, Make a copy and Restore this version. It says “No cells differ from the current version”, though every filled cell differs. The header switches to View only with four menus: File, Edit, View and Insert." },
 		},
 		offlineUnsaved: {
 			meta: { description: "Offline with an edit not yet sent: an Offline badge in the header and the edit kept in the grid. Unlike Writer, the header still says Edited just now, not that changes will sync." },
 		},
 		phone: {
-			meta: { description: "At phone width the five menus fold into Menu, the toolbar keeps what fits, and the app's tab bar sits under the sheet tabs. Crossing to this width reopens the grid: a spinner and a View only badge show for a moment first." },
+			meta: { description: "At phone width the six menus fold into Menu, the toolbar keeps what fits, and the app's tab bar sits under the sheet tabs. Crossing to this width reopens the grid: a spinner and a View only badge show for a moment first." },
 		},
 		presence: {
 			meta: {
@@ -276,10 +281,6 @@ function versionRows(page: Page): Locator {
 	return page.getByRole("complementary", { name: "Versions" }).locator("button[aria-pressed]");
 }
 
-async function openDocumentMenu(page: Page, item: string): Promise<void> {
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page.getByRole("menuitem", { name: item }).click();
-}
 
 export const sheets = defineFlow<Event, BaseScene>({
 	id: "sheets",
@@ -374,6 +375,9 @@ export const sheets = defineFlow<Event, BaseScene>({
 			await scene.page.getByRole("button", { name: "Add sheet" }).click();
 			await expect(scene.page.getByRole("tab", { name: "Sheet2", selected: true })).toBeVisible();
 		},
+		async OPEN_FILE(scene) {
+			await openMenu(scene.page, "File", "Version history");
+		},
 		async OPEN_EDIT(scene) {
 			await openMenu(scene.page, "Edit", "Find and replace");
 		},
@@ -396,7 +400,7 @@ export const sheets = defineFlow<Event, BaseScene>({
 		},
 		async OPEN_DOCUMENT_MENU(scene) {
 			await scene.page.getByRole("button", { name: "More actions" }).click();
-			await expect(scene.page.getByRole("menuitem", { name: "Versions" })).toBeVisible();
+			await expect(scene.page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
 		},
 		async FIND(scene) {
 			await openMenu(scene.page, "Edit", "Find and replace");
@@ -468,7 +472,8 @@ export const sheets = defineFlow<Event, BaseScene>({
 			await expect(row).toContainText("Sheet1 · A1");
 		},
 		async OPEN_VERSIONS(scene) {
-			await openDocumentMenu(scene.page, "Versions");
+			await openMenu(scene.page, "File", "Version history");
+			await scene.page.getByRole("menuitem", { name: "Version history" }).click();
 			await expect(versionRows(scene.page).nth(1)).toBeVisible();
 		},
 		async PREVIEW_VERSION(scene) {

@@ -1,5 +1,5 @@
 import { del } from 'idb-keyval'
-import { reactive } from 'vue'
+import { reactive, shallowReactive } from 'vue'
 
 import type { EntityDeclaration } from '@/platform/transport'
 
@@ -11,6 +11,7 @@ interface Entity {
   data: Record<string, unknown>
   revision: number
 }
+type Patch = Record<string, unknown>
 interface EntityReference {
   __suiteEntity: string
 }
@@ -21,6 +22,7 @@ export function deleteRetiredEntityStore(): void {
 
 export class Entities {
   private readonly records = reactive(new Map<string, Entity>())
+  private readonly patches = shallowReactive(new Map<string, readonly Patch[]>())
 
   normalize<Value>(
     value: Value,
@@ -59,7 +61,7 @@ export class Entities {
   materialize(value: unknown): unknown {
     if (Array.isArray(value)) return value.map((item) => this.materialize(item))
     if (!isRecord(value) || value instanceof Blob) return value
-    if (typeof value.__suiteEntity === 'string') return this.records.get(value.__suiteEntity)?.data
+    if (typeof value.__suiteEntity === 'string') return this.data(value.__suiteEntity)
     return Object.fromEntries(
       Object.entries(value).map(([field, child]) => [field, this.materialize(child)]),
     )
@@ -71,31 +73,50 @@ export class Entities {
     input: I,
     ids: readonly string[],
     update?: (input: I, entity: Record<string, unknown>) => Record<string, unknown> | void,
-  ): (only?: readonly string[]) => void {
-    const snapshots: Array<{ id: string; key: string; before: Entity; attempt: Entity }> = []
+  ) {
+    const applied: Array<{ id: string; key: string; patch: Patch }> = []
     if (tag && update) {
       for (const id of ids) {
         const key = this.key(partition, tag, id)
-        const before = this.records.get(key)
-        if (!before) continue
-        const patch = update(input, { ...before.data })
+        const data = this.data(key)
+        if (!data) continue
+        const patch = update(input, { ...data })
         if (!patch) continue
-        const attempt = { ...before, data: { ...before.data, ...patch } }
-        this.records.set(key, attempt)
-        const stored = this.records.get(key)
-        if (stored) snapshots.push({ id, key, before, attempt: stored })
+        this.patches.set(key, [...(this.patches.get(key) ?? []), patch])
+        applied.push({ id, key, patch })
       }
     }
-    return (only) => {
-      for (const { id, key, before, attempt } of snapshots) {
-        if (only && !only.includes(id)) continue
-        if (this.records.get(key) === attempt) this.records.set(key, before)
-      }
+    const drop = (key: string, patch: Patch) => {
+      const pending = this.patches.get(key) ?? []
+      if (!pending.includes(patch)) return false
+      const rest = pending.filter((other) => other !== patch)
+      if (rest.length) this.patches.set(key, rest)
+      else this.patches.delete(key)
+      return true
     }
+    return {
+      commit: () => {
+        for (const { key, patch } of applied) {
+          const entity = this.records.get(key)
+          if (drop(key, patch) && entity)
+            this.records.set(key, { ...entity, data: { ...entity.data, ...patch } })
+        }
+      },
+      rollback: (only?: readonly string[]) => {
+        for (const { id, key, patch } of applied) if (!only || only.includes(id)) drop(key, patch)
+      },
+    }
+  }
+
+  private data(key: string): Record<string, unknown> | undefined {
+    const data = this.records.get(key)?.data
+    const pending = this.patches.get(key)
+    return data && pending?.length ? Object.assign({}, data, ...pending) : data
   }
 
   clear(): void {
     this.records.clear()
+    this.patches.clear()
   }
 
   private key(partition: string, tag: string, id: string): string {

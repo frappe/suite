@@ -97,31 +97,12 @@ describe('SheetMenuBar', () => {
     expect(root.querySelector('nav')!.getAttribute('aria-label')).toBe('Spreadsheet menus')
   })
 
-  it('opens a menu, runs the chosen item and closes', async () => {
-    const { list, zoomIn } = menus()
-    const root = mountBar(list)
-    press(trigger(root, 'View'), 'Enter')
-    await settle()
-    expect(openMenu()).not.toBeNull()
-
-    menuItem('Zoom in')!.click()
-    await settle()
-    expect(zoomIn).toHaveBeenCalledOnce()
-    expect(openMenu()).toBeNull()
-  })
-
-  it('leaves the page live while a menu is open, so the other labels can be hovered', async () => {
+  it('switches to the hovered label while a menu is open, without a click', async () => {
     const root = mountBar(menus().list)
     pointerDown(trigger(root, 'File'))
     await settle()
     expect(openLabels()).toEqual(['Download as CSV'])
     expect(document.body.style.pointerEvents).not.toBe('none')
-  })
-
-  it('switches to the hovered label while a menu is open, without a click', async () => {
-    const root = mountBar(menus().list)
-    pointerDown(trigger(root, 'File'))
-    await settle()
     hover(trigger(root, 'Edit'))
     await settle()
     expect(openLabels()).toEqual(['Find and replace'])
@@ -234,8 +215,10 @@ describe('SheetMenuBar', () => {
     trigger(root, 'View').focus()
     press(trigger(root, 'View'), 'Enter')
     await settle()
+    expect(openMenu()).not.toBeNull()
     menuItem('Zoom in')!.click()
     await settle()
+    expect(openMenu()).toBeNull()
     expect(zoomIn).toHaveBeenCalledOnce()
     expect(document.activeElement).not.toBe(trigger(root, 'View'))
     expect(itemRan).toHaveBeenCalledOnce()

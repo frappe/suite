@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 const presentationDoc = ref<Record<string, unknown> | null>(null)
 const slides = ref([{ clientId: 'a' }, { clientId: 'b' }])
 const execute = vi.fn()
@@ -62,6 +64,7 @@ afterEach(() => {
 async function dragFirstSlideDown() {
   app = createApp({ render: () => h(NavigationPanel) })
   app.provide('inReadonlyMode', ref(true))
+  app.use(translationPlugin)
   app.mount(root)
   await nextTick()
 

@@ -21,6 +21,7 @@ The grid is one `<canvas>`. Only visible cells are drawn. A real `<textarea>` is
 | `selection.ts` | Which cells are selected and how the selection moves |
 | `grid-actions.ts` | Moves shared by the input modules: move, scroll into view, repaint, tell the host |
 | `input/mouse.ts`, `input/keyboard.ts` | Pointer and keys on the grid |
+| `input/touch-scroll.ts` | Swipes on a touch screen |
 | `input/editor.ts` | The in-cell editor: open, commit, cancel |
 | `input/range-picker.ts` | Cell references while a formula is typed |
 | `input/autocomplete.ts` | Function suggestions while a formula is typed |
@@ -43,6 +44,7 @@ Rules:
 | Backspace or Delete | Clears the selected cells |
 | Arrow keys | Move the selection. In a frozen column, the view scrolls with it |
 | Shift + arrow or Shift + click | Extends the selection |
+| Swipe on a touch screen | Scrolls the sheet. A tap selects the cell |
 
 ### Editing a cell
 

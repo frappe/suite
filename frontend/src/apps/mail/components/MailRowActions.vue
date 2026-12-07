@@ -1,63 +1,82 @@
 <template>
   <template v-if="isHovered && !isMobile">
     <Tooltip v-for="action in actions" :key="action.label" :text="action.label">
-      <button class="action-btn" :aria-label="action.label" @click.stop.prevent="action.onClick">
-        <component :is="action.icon" class="icon text-ink-gray-5" />
-      </button>
+      <Button
+        variant="ghost"
+        class="action-btn"
+        :aria-label="action.label"
+        @click.stop.prevent="action.onClick"
+      >
+        <template #icon>
+          <component :is="action.icon" class="icon text-ink-gray-5" />
+        </template>
+      </Button>
     </Tooltip>
   </template>
   <Tooltip
     v-if="pinnable && (isHovered || pinned) && !isMobile"
     :text="pinned ? __('Unpin') : __('Pin to Top')"
   >
-    <button
+    <Button
+      variant="ghost"
       class="action-btn"
       :aria-label="pinned ? __('Unpin') : __('Pin to Top')"
       @click.stop.prevent="emit('setPinned', !pinned)"
     >
-      <Pin v-if="pinned" class="icon pinned" :style="PINNED_PIN_STYLE" />
-      <Pin v-else class="icon text-ink-gray-5" />
-    </button>
+      <template #icon>
+        <Pin v-if="pinned" class="icon pinned" :style="PINNED_PIN_STYLE" />
+        <Pin v-else class="icon text-ink-gray-5" />
+      </template>
+    </Button>
   </Tooltip>
-  <button
+  <Button
     v-else-if="pinnable && pinned && isMobile"
+    variant="ghost"
     class="action-btn"
     :class="{ 'before-star': starrable }"
     :aria-label="__('Unpin')"
     @click.stop.prevent="emit('setPinned', false)"
   >
-    <Pin class="h-5 w-5" :style="PINNED_PIN_STYLE" />
-  </button>
+    <template #icon>
+      <Pin class="h-5 w-5" :style="PINNED_PIN_STYLE" />
+    </template>
+  </Button>
   <Tooltip v-if="starrable && !isMobile" :text="flagged ? __('Unstar') : __('Star')">
-    <button
+    <Button
+      variant="ghost"
       class="action-btn"
       :aria-label="flagged ? __('Unstar') : __('Star')"
       @click.stop.prevent="emit('setFlagged', !flagged)"
     >
-      <Star
-        class="icon text-ink-gray-5"
-        :class="{ flagged }"
-        :style="flagged ? FLAGGED_STAR_STYLE : ''"
-      />
-    </button>
+      <template #icon>
+        <Star
+          class="icon text-ink-gray-5"
+          :class="{ flagged }"
+          :style="flagged ? FLAGGED_STAR_STYLE : ''"
+        />
+      </template>
+    </Button>
   </Tooltip>
-  <button
+  <Button
     v-else-if="starrable"
+    variant="ghost"
     class="action-btn"
     :class="{ 'after-pin': pinnable && pinned }"
     :aria-label="flagged ? __('Unstar') : __('Star')"
     @click.stop.prevent="emit('setFlagged', !flagged)"
   >
-    <Star
-      class="text-ink-gray-5 h-5 w-5"
-      :class="{ flagged }"
-      :style="flagged ? FLAGGED_STAR_STYLE : ''"
-    />
-  </button>
+    <template #icon>
+      <Star
+        class="text-ink-gray-5 h-5 w-5"
+        :class="{ flagged }"
+        :style="flagged ? FLAGGED_STAR_STYLE : ''"
+      />
+    </template>
+  </Button>
 </template>
 
 <script setup lang="ts">
-import { Tooltip } from 'frappe-ui'
+import { Button, Tooltip } from 'frappe-ui'
 import { Pin, Star } from 'lucide-vue-next'
 import { computed } from 'vue'
 
@@ -117,7 +136,7 @@ const actions = computed(() =>
 
 <style scoped>
 .action-btn {
-  @apply inline-flex size-4 shrink-0 items-center justify-center max-sm:size-5;
+  @apply inline-flex size-4 shrink-0 items-center justify-center !bg-transparent max-sm:size-5;
   @apply relative after:absolute after:content-[''] max-sm:after:-bottom-2.5 max-sm:after:-left-6 max-sm:after:-right-6 max-sm:after:-top-6 sm:after:-inset-1.5;
 }
 

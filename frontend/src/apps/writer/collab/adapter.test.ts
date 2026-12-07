@@ -68,16 +68,6 @@ function openWriter(room: CollabRoom, onFrozen: () => void) {
 }
 
 describe("Writer's binding to a room", () => {
-  it("tells the page once when the document holds text the editor can't show", () => {
-    const onFrozen = vi.fn()
-    const editor = openEditor(
-      roomWith(element('paragraph', 'Shown'), element('mystery', 'Kept')),
-      onFrozen,
-    )
-
-    expect([onFrozen.mock.calls.length, editor.isEditable]).toEqual([1, false])
-  })
-
   it('stays quiet for a document the editor can show', () => {
     const onFrozen = vi.fn()
     const editor = openEditor(roomWith(element('paragraph', 'Shown')), onFrozen)
@@ -85,7 +75,7 @@ describe("Writer's binding to a room", () => {
     expect([onFrozen.mock.calls.length, editor.isEditable]).toEqual([0, true])
   })
 
-  it("freezes Writer's own editor over a block it doesn't know", () => {
+  it('freezes the editor and notifies the page once over an unknown block', () => {
     const onFrozen = vi.fn()
     const editor = openWriter(
       roomWith(element('paragraph', 'Shown'), element('mystery', 'Kept')),

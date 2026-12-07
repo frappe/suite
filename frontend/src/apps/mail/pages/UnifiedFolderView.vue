@@ -378,7 +378,7 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
 import {
   afterLanding,
-  afterUndoing,
+  afterUndos,
   commitAfterUndo,
   isMac,
   raiseError,
@@ -1009,7 +1009,7 @@ const fileMail = (mail: Mail, account: string | undefined, action: Filing, targe
     mailbox: target ?? null,
     screen_action: action === 'not_junk' ? ('Accepted' as const) : null,
   }
-  return afterUndoing(() => client.mutation(api.mail.messages.file, input))
+  return client.mutation(api.mail.messages.file, input, afterUndos)
 }
 const handleMailMove = (mail: Mail, target: string) => {
   const account = openRow.value?.account

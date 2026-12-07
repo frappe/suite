@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { cellId } from '../utils/cells.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
-import { createRenderer } from './renderer.js'
+import { createRenderer, type RenderOptions } from './renderer.js'
 
 const GRID_LINE = '#E2E2E2'
 const HEADER_EDGE = '#C7C7C7'
@@ -147,7 +147,7 @@ function createGeometry() {
   }
 }
 
-function paint(fills: Record<string, string>) {
+function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {}, isHidden = false) {
   const ctx = createRasterCtx(CANVAS_W, CANVAS_H)
   const geo = createGeometry()
   const renderer = createRenderer(fromPartial(ctx), geo)
@@ -160,7 +160,7 @@ function paint(fills: Record<string, string>) {
     cssW: CANVAS_W,
     cssH: CANVAS_H,
     getValue: () => '',
-    cells: { getStyle: (id: string) => byId.get(id) ?? {} },
+    cells: { getStyle: (id: string) => byId.get(id) ?? {}, hidesGridlines: () => isHidden },
     sel: { r: 6, c: 3 },
     selEnd: { r: 6, c: 3 },
     selMode: 'cell',
@@ -172,6 +172,7 @@ function paint(fills: Record<string, string>) {
     pickerRect: null,
     colDrag: null,
     zoom: 1,
+    ...over,
   })
   return ctx
 }
@@ -189,6 +190,22 @@ function edgesOf(r: number, c: number) {
     insideBottomRight: [x + COL_W - 1, y + ROW_H - 1] as const,
   }
 }
+
+describe('past the edge of the sheet', () => {
+  it('paints no grid lines or headers, and closes the last row and column', () => {
+    const last = edgesOf(5, 2)
+    const right = last.right[0]
+    const bottom = last.bottom[1]
+    const first = { r: 0, c: 0 }
+    const ctx = paint({}, { sheetRight: right, sheetBottom: bottom, sel: first, selEnd: first })
+    const blank = ctx.at(CANVAS_W - 1, CANVAS_H - 1)
+
+    expect(ctx.at(...last.right)).toBe(GRID_LINE)
+    expect(ctx.at(...last.bottom)).toBe(GRID_LINE)
+    for (let y = 0; y < CANVAS_H; y++) expect(ctx.at(right + 5, y)).toBe(blank)
+    for (let x = 0; x < CANVAS_W; x++) expect(ctx.at(x, bottom + 5)).toBe(blank)
+  })
+})
 
 describe('a cell fill leaves the grid lines alone', () => {
   beforeEach(() => document.documentElement.removeAttribute('style'))
@@ -233,5 +250,22 @@ describe('a cell fill leaves the grid lines alone', () => {
       expect(ctx.at(...e.top), `row ${r} top`).toBe(r === 0 ? HEADER_EDGE : GRID_LINE)
       expect(ctx.at(...e.right), `row ${r} right`).toBe(GRID_LINE)
     }
+  })
+})
+
+describe('with the gridlines hidden', () => {
+  it('draws none, and leaves the headers as they are', () => {
+    const shown = paint({})
+    const hidden = paint({}, {}, true)
+    for (let y = COL_HEADER_H + 1; y < 150; y++)
+      for (let x = ROW_HEADER_W + 1; x < 340; x++) expect(hidden.at(x, y)).not.toBe(GRID_LINE)
+    for (let y = 0; y < CANVAS_H; y++) expect(hidden.at(20, y)).toBe(shown.at(20, y))
+    for (let x = 0; x < CANVAS_W; x++) expect(hidden.at(x, 10)).toBe(shown.at(x, 10))
+  })
+
+  it('leaves no gap between two filled neighbours', () => {
+    const ctx = paint({ '1,1': FILL, '1,2': FILL, '2,1': FILL }, {}, true)
+    const e = edgesOf(1, 1)
+    expect([ctx.at(...e.right), ctx.at(...e.bottom)]).toEqual([FILL, FILL])
   })
 })

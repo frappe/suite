@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import CalendarIcon from '@/apps/calendar/AreaIcon.vue'
+import { calendarPaletteSearch } from '@/apps/calendar/paletteSearch'
 import { showEventReminder, type EventReminder } from '@/apps/calendar/reminders'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import type { AreaDefinition } from '@/platform/contracts'
@@ -34,6 +35,7 @@ export const calendarArea: AreaDefinition = {
   label: () => __('Calendar'),
   icon: CalendarIcon,
   to: '/calendar',
+  skeleton: { sidebarTitle: () => __('Calendar'), pane: 'calendar' },
   requires: ['jmap'],
   badgeNoun: () => __('upcoming'),
   phonePlacement: 'account',
@@ -43,6 +45,7 @@ export const calendarArea: AreaDefinition = {
     () => import('@/apps/calendar/components/mobile/CalendarTabBar.vue'),
   ),
   loadRoutes: () => import('@/apps/calendar/routes'),
+  paletteSearch: calendarPaletteSearch,
 }
 
 export function useNewEventDialog(): (draft: NewEventDraft) => Promise<CreatedEvent | undefined> {
@@ -77,6 +80,8 @@ export interface EventReminderOptions {
   connection?: Pick<Realtime, 'subscribe'>
 }
 
+const EVENT_REMINDER_DUPLICATE_WINDOW_MS = 15_000
+
 export function installEventReminders({
   open,
   session = useSession(),
@@ -88,11 +93,18 @@ export function installEventReminders({
       session.status.value === 'authenticated' && hasCapabilities(calendarArea.requires, session),
     (hasCalendar) => {
       stopListening?.()
+      const recentReminders = new Map<string, number>()
       stopListening = hasCalendar
-        ? connection.subscribe<EventReminder>(
-            'calendar_alert',
-            (reminder) => void showEventReminder(reminder, open),
-          )
+        ? connection.subscribe<EventReminder>('calendar_alert', (reminder) => {
+            const now = Date.now()
+            for (const [key, expiresAt] of recentReminders) {
+              if (expiresAt <= now) recentReminders.delete(key)
+            }
+            const key = JSON.stringify([reminder.path, reminder.title, reminder.body])
+            if (recentReminders.has(key)) return
+            recentReminders.set(key, now + EVENT_REMINDER_DUPLICATE_WINDOW_MS)
+            void showEventReminder(reminder, open)
+          })
         : undefined
     },
     { immediate: true },

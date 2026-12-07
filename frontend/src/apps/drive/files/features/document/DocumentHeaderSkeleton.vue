@@ -2,7 +2,7 @@
   <header
     class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-3 pt-px"
     role="status"
-    :aria-label="title ? `Opening ${title}` : 'Opening document'"
+    :aria-label="title ? __('Opening {0}', [String(title)]) : __('Opening document')"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1">
       <span v-if="location" class="size-7 shrink-0" aria-hidden="true" />

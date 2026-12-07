@@ -34,7 +34,9 @@ const server = vi.hoisted(() => {
     account: string
     writes: unknown[]
     bulk: boolean
+    bulkEnabled: boolean
     cloud: boolean
+    mailroomOnly: boolean
     failLeah: boolean
     transferMovesAll: boolean
     previews: Record<string, string>[]
@@ -46,7 +48,9 @@ const server = vi.hoisted(() => {
     account: 'leah@example.com',
     writes: [],
     bulk: false,
+    bulkEnabled: false,
     cloud: true,
+    mailroomOnly: false,
     failLeah: true,
     transferMovesAll: false,
     previews: [],
@@ -129,7 +133,7 @@ const server = vi.hoisted(() => {
         destination_title: shared ? 'Finance' : 'Omar Haddad',
         folder_title: "Leah's files",
         destination: 'destination-root',
-        fingerprint: 'preview-token',
+        fingerprint: `preview-${state.previews.length}`,
         item_count: 1,
         bytes: 2e9,
         destination_capacity: {
@@ -154,7 +158,7 @@ const server = vi.hoisted(() => {
           email: 'leah@example.com',
           full_name: 'Leah',
           user_image: null,
-          enabled: false,
+          enabled: state.bulkEnabled,
           is_admin: false,
           account: state.account || null,
           setup_status: state.status,
@@ -182,7 +186,7 @@ const server = vi.hoisted(() => {
                 email: 'maya@example.com',
                 full_name: 'Maya',
                 user_image: null,
-                enabled: false,
+                enabled: state.bulkEnabled,
                 is_admin: false,
                 account: 'maya@example.com',
                 setup_status: 'Active',
@@ -193,7 +197,8 @@ const server = vi.hoisted(() => {
       ])
     if (path === '/api/suite/storage')
       return json({
-        cloud: state.cloud,
+        has_mail_directory: state.cloud || state.mailroomOnly,
+        has_combined_storage: state.cloud,
         users: [],
         roots: [],
         drive_bytes: 0,
@@ -216,12 +221,15 @@ const server = vi.hoisted(() => {
 })
 
 let app: ReturnType<typeof createApp> | undefined
+let router: ReturnType<typeof createRouter>
 beforeEach(() => {
   server.status = 'Setup failed'
   server.account = 'leah@example.com'
   server.writes = []
   server.bulk = false
+  server.bulkEnabled = false
   server.cloud = true
+  server.mailroomOnly = false
   server.failLeah = true
   server.transferMovesAll = false
   server.previews = []
@@ -237,8 +245,12 @@ async function mount(openActions = true, initialTransferUser?: string, embedded 
   await client.query(api.suite.storage.get)
   const element = document.createElement('div')
   document.body.append(element)
-  app = createApp(LocalUsersView, { embedded, initialTransferUser, status: 'disabled' })
-  const router = createRouter({
+  app = createApp(LocalUsersView, {
+    embedded,
+    initialTransferUser,
+    status: server.bulkEnabled ? 'enabled' : 'disabled',
+  })
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
@@ -284,6 +296,19 @@ async function click(label: string) {
   })
 }
 
+it('opens a user from their row', async () => {
+  server.status = 'Active'
+  await mount(false)
+  const emailCell = Array.from(document.querySelectorAll<HTMLElement>('[role="cell"]')).find(
+    (cell) => cell.textContent?.trim() === 'leah@example.com',
+  )
+  expect(emailCell).toBeDefined()
+  emailCell?.click()
+  await vi.waitFor(() =>
+    expect(router.currentRoute.value.fullPath).toBe('/account/leah@example.com'),
+  )
+})
+
 it('retries failed setup on the same Suite identity and claimed address', async () => {
   await mount()
   await click('Retry Mail setup')
@@ -306,6 +331,19 @@ it('offers mailbox recreation and retained Drive transfer when no Mail account e
   await mount()
   expect(document.body.textContent).toContain('Recreate Mail account')
   expect(document.body.textContent).toContain('Transfer Drive')
+})
+
+it('keeps Mail account actions and drops the storage limit on a site with Mailroom alone', async () => {
+  server.cloud = false
+  server.mailroomOnly = true
+  await mount()
+  expect(document.body.textContent).toContain('Retry Mail setup')
+  expect(document.body.textContent).not.toContain('Edit storage limit')
+  expect(
+    Array.from(document.querySelectorAll('[role="columnheader"]')).map((cell) =>
+      cell.textContent?.trim(),
+    ),
+  ).not.toContain('Storage')
 })
 
 it('requires the retained address before retrying failed deletion', async () => {
@@ -337,22 +375,27 @@ it('requires the retained address before retrying failed deletion', async () => 
 it.each([
   {
     action: 'Reactivate',
+    unavailable: 'Disable',
     confirm: 'Reactivate users',
     enabled: true,
     outcome: 'Reactivated',
   },
   {
     action: 'Disable',
+    unavailable: 'Reactivate',
     confirm: 'Disable users',
     enabled: false,
     outcome: 'Disabled',
   },
 ])(
   'preserves successful $outcome outcomes and retries only failed users',
-  async ({ action, confirm, enabled, outcome }) => {
+  async ({ action, unavailable, confirm, enabled, outcome }) => {
     server.bulk = true
+    server.bulkEnabled = !enabled
     await mount(false)
     await click('Select all')
+    const labels = Array.from(document.querySelectorAll('button'), (b) => b.textContent?.trim())
+    expect(labels).not.toContain(unavailable)
     await click(action)
     await click(confirm)
     await vi.waitFor(() =>
@@ -401,6 +444,22 @@ it('requires access confirmation and preserves per-item transfer failures for re
   )
   expect(document.body.textContent).toContain('1 item is left')
   expect(document.body.textContent).not.toContain('Transfer complete')
+
+  server.transferMovesAll = true
+  await click('Preview again')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('What moves'))
+  const confirmation = document.querySelector<HTMLInputElement>(
+    '[role="dialog"] input[type="checkbox"]',
+  )
+  expect(confirmation?.checked).toBe(false)
+  confirmation?.click()
+  await click('Transfer')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Handover notes.md: Moved'))
+  expect(document.body.textContent).not.toContain('Destination is unavailable')
+  expect(server.writes).toEqual([
+    expect.objectContaining({ body: expect.objectContaining({ fingerprint: 'preview-1' }) }),
+    expect.objectContaining({ body: expect.objectContaining({ fingerprint: 'preview-2' }) }),
+  ])
 })
 
 it('moves a departed user’s Drive into a folder in the picked person’s Drive and ends on where it went', async () => {

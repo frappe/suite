@@ -15,33 +15,40 @@
           }
     "
   >
+    <p v-if="!canArrange" class="px-2 py-1.5 text-xs text-ink-gray-5">
+      {{ __('Adding, deleting, moving and sorting need internet') }}
+    </p>
     <template v-if="menu.mode === 'colHeader'">
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-left"
-        label="Insert column left"
+        :label="insertLabels.left"
+        :disabled="!canArrange"
         @click="emit('insert-col', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-right"
-        label="Insert column right"
+        :label="insertLabels.right"
+        :disabled="!canArrange"
         @click="emit('insert-col', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-plus"
-        label="Insert N columns…"
+        :label="__('Insert N columns…')"
+        :disabled="!canArrange"
         @click="emit('insert-many', 'col')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        label="Delete column"
+        :label="removeLabels.deleteCols"
+        :disabled="!canArrange"
         @click="emit('delete-col')"
       />
       <hr class="sn-ctx-sep" />
@@ -50,14 +57,16 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-chevron-left"
-        label="Move column left"
+        :label="__('Move column left')"
+        :disabled="!canArrange"
         @click="emit('move-col-left')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-chevron-right"
-        label="Move column right"
+        :label="__('Move column right')"
+        :disabled="!canArrange"
         @click="emit('move-col-right')"
       />
       <hr class="sn-ctx-sep" />
@@ -66,6 +75,7 @@
         size="sm"
         icon-left="lucide-arrow-down-a-z"
         :label="__('Sort A → Z')"
+        :disabled="!canArrange"
         @click="emit('sort', 'asc')"
       />
       <Button
@@ -73,6 +83,7 @@
         size="sm"
         icon-left="lucide-arrow-down-z-a"
         :label="__('Sort Z → A')"
+        :disabled="!canArrange"
         @click="emit('sort', 'desc')"
       />
       <Button
@@ -80,6 +91,7 @@
         size="sm"
         icon-left="lucide-arrow-down-wide-narrow"
         :label="__('Sort range…')"
+        :disabled="!canArrange"
         @click="emit('sort-range')"
       />
       <hr class="sn-ctx-sep" />
@@ -87,14 +99,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-maximize-2"
-        label="Auto-fit width"
+        :label="__('Auto-fit width')"
         @click="emit('auto-fit-col')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-eye-off"
-        label="Hide column"
+        :label="removeLabels.hideCols"
         @click="emit('hide-cols')"
       />
       <Button
@@ -102,7 +114,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-eye"
-        label="Unhide all columns"
+        :label="__('Unhide all columns')"
         @click="emit('unhide-all-cols')"
       />
       <hr class="sn-ctx-sep" />
@@ -110,7 +122,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-snowflake"
-        label="Freeze up to this column"
+        :label="__('Freeze up to this column')"
         @click="emit('freeze-col')"
       />
       <Button
@@ -118,7 +130,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-x"
-        label="Unfreeze columns"
+        :label="__('Unfreeze columns')"
         @click="emit('unfreeze-cols')"
       />
     </template>
@@ -128,28 +140,32 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-up"
-        label="Insert row above"
+        :label="insertLabels.above"
+        :disabled="!canArrange"
         @click="emit('insert-row', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-down"
-        label="Insert row below"
+        :label="insertLabels.below"
+        :disabled="!canArrange"
         @click="emit('insert-row', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-plus"
-        label="Insert N rows…"
+        :label="__('Insert N rows…')"
+        :disabled="!canArrange"
         @click="emit('insert-many', 'row')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        label="Delete row"
+        :label="removeLabels.deleteRows"
+        :disabled="!canArrange"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -157,14 +173,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-maximize-2"
-        label="Auto-fit height"
+        :label="__('Auto-fit height')"
         @click="emit('auto-fit-row')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-eye-off"
-        label="Hide row"
+        :label="removeLabels.hideRows"
         @click="emit('hide-rows')"
       />
       <Button
@@ -172,7 +188,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-eye"
-        label="Unhide all rows"
+        :label="__('Unhide all rows')"
         @click="emit('unhide-all-rows')"
       />
       <hr class="sn-ctx-sep" />
@@ -180,7 +196,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-snowflake"
-        label="Freeze up to this row"
+        :label="__('Freeze up to this row')"
         @click="emit('freeze-row')"
       />
       <Button
@@ -188,7 +204,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-x"
-        label="Unfreeze rows"
+        :label="__('Unfreeze rows')"
         @click="emit('unfreeze-rows')"
       />
     </template>
@@ -199,7 +215,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-clipboard"
-        label="Paste values only"
+        :label="__('Paste values only')"
         @click="emit('paste-special', 'values')"
       />
       <Button
@@ -207,7 +223,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-clipboard"
-        label="Paste formats only"
+        :label="__('Paste formats only')"
         @click="emit('paste-special', 'formats')"
       />
       <Button
@@ -215,7 +231,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-clipboard"
-        label="Paste formulas only"
+        :label="__('Paste formulas only')"
         @click="emit('paste-special', 'formulas')"
       />
       <hr v-if="canPaste" class="sn-ctx-sep" />
@@ -223,21 +239,24 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-up"
-        label="Insert row above"
+        :label="insertLabels.above"
+        :disabled="!canArrange"
         @click="emit('insert-row', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-down"
-        label="Insert row below"
+        :label="insertLabels.below"
+        :disabled="!canArrange"
         @click="emit('insert-row', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        label="Delete row"
+        :label="removeLabels.deleteRows"
+        :disabled="!canArrange"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -245,29 +264,47 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-left"
-        label="Insert column left"
+        :label="insertLabels.left"
+        :disabled="!canArrange"
         @click="emit('insert-col', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-right"
-        label="Insert column right"
+        :label="insertLabels.right"
+        :disabled="!canArrange"
         @click="emit('insert-col', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        label="Delete column"
+        :label="removeLabels.deleteCols"
+        :disabled="!canArrange"
         @click="emit('delete-col')"
       />
       <hr class="sn-ctx-sep" />
       <Button
         variant="ghost"
         size="sm"
+        icon-left="lucide-maximize-2"
+        :label="__('Auto-fit width')"
+        @click="emit('auto-fit-col')"
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon-left="lucide-maximize-2"
+        :label="__('Auto-fit height')"
+        @click="emit('auto-fit-row')"
+      />
+      <hr class="sn-ctx-sep" />
+      <Button
+        variant="ghost"
+        size="sm"
         icon-left="lucide-snowflake"
-        label="Freeze rows to here"
+        :label="__('Freeze rows to here')"
         @click="emit('freeze-row')"
       />
       <Button
@@ -275,14 +312,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-x"
-        label="Unfreeze rows"
+        :label="__('Unfreeze rows')"
         @click="emit('unfreeze-rows')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-snowflake"
-        label="Freeze cols to here"
+        :label="__('Freeze cols to here')"
         @click="emit('freeze-col')"
       />
       <Button
@@ -290,7 +327,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-x"
-        label="Unfreeze cols"
+        :label="__('Unfreeze cols')"
         @click="emit('unfreeze-cols')"
       />
       <hr class="sn-ctx-sep" />
@@ -299,6 +336,7 @@
         size="sm"
         icon-left="lucide-arrow-down-a-z"
         :label="__('Sort A → Z')"
+        :disabled="!canArrange"
         @click="emit('sort', 'asc')"
       />
       <Button
@@ -306,6 +344,7 @@
         size="sm"
         icon-left="lucide-arrow-down-z-a"
         :label="__('Sort Z → A')"
+        :disabled="!canArrange"
         @click="emit('sort', 'desc')"
       />
       <Button
@@ -313,6 +352,7 @@
         size="sm"
         icon-left="lucide-arrow-down-wide-narrow"
         :label="__('Sort range…')"
+        :disabled="!canArrange"
         @click="emit('sort-range')"
       />
       <hr class="sn-ctx-sep" />
@@ -320,14 +360,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-square-check"
-        label="Data validation…"
+        :label="__('Data validation…')"
         @click="emit('validation')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-blend"
-        label="Conditional format…"
+        :label="__('Conditional format…')"
         @click="emit('cond-format')"
       />
       <Button
@@ -335,7 +375,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-lock"
-        label="Protect range"
+        :label="__('Protect range')"
         @click="emit('protect')"
       />
       <Button
@@ -343,7 +383,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-unlock"
-        label="Remove protection"
+        :label="__('Remove protection')"
         @click="emit('unprotect')"
       />
       <hr class="sn-ctx-sep" />
@@ -351,7 +391,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-columns"
-        label="Split text to columns"
+        :label="__('Split text to columns')"
         @click="emit('split-text')"
       />
       <hr class="sn-ctx-sep" />
@@ -359,21 +399,21 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-layout"
-        label="Insert pivot table…"
+        :label="__('Insert pivot table…')"
         @click="emit('pivot')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-chart-bar"
-        label="Insert chart…"
+        :label="__('Insert chart…')"
         @click="emit('chart')"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-filter"
-        label="Insert slicer"
+        :label="__('Insert slicer')"
         @click="emit('slicer')"
       />
     </template>
@@ -382,6 +422,7 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -395,7 +436,7 @@ type ContextMenu = {
   mode: 'cell' | 'colHeader' | 'rowHeader'
 }
 
-defineProps<{
+const props = defineProps<{
   menu: ContextMenu
   freezeRows: number
   freezeCols: number
@@ -403,7 +444,28 @@ defineProps<{
   hasHiddenCols: boolean
   canPaste: boolean
   rangeProtected: boolean
+  canArrange: boolean
+  rowCount: number
+  colCount: number
 }>()
+const insertLabels = computed(() => {
+  const { rowCount: rows, colCount: cols } = props
+  return {
+    above: rows > 1 ? __('Insert {0} rows above', [rows]) : __('Insert row above'),
+    below: rows > 1 ? __('Insert {0} rows below', [rows]) : __('Insert row below'),
+    left: cols > 1 ? __('Insert {0} columns left', [cols]) : __('Insert column left'),
+    right: cols > 1 ? __('Insert {0} columns right', [cols]) : __('Insert column right'),
+  }
+})
+const removeLabels = computed(() => {
+  const { rowCount: rows, colCount: cols } = props
+  return {
+    deleteRows: rows > 1 ? __('Delete {0} rows', [rows]) : __('Delete row'),
+    deleteCols: cols > 1 ? __('Delete {0} columns', [cols]) : __('Delete column'),
+    hideRows: rows > 1 ? __('Hide {0} rows', [rows]) : __('Hide row'),
+    hideCols: cols > 1 ? __('Hide {0} columns', [cols]) : __('Hide column'),
+  }
+})
 const emit = defineEmits<{
   'insert-row': [below: boolean]
   'insert-col': [right: boolean]

@@ -16,16 +16,10 @@ function view(outlines: ReturnType<typeof outlinesOn>) {
 }
 
 describe('outlinesOn', () => {
-  it('outlines every selected element and names the person once, on the first', () => {
-    expect(view(outlinesOn([person('Asha', ['b', 'c'], 1)], onSlide))).toEqual([
+  it('outlines selections on this slide and names the person once on the first outline', () => {
+    expect(view(outlinesOn([person('Asha', ['elsewhere', 'b', 'c'], 1)], onSlide))).toEqual([
       ['b', 'Asha', 'Asha'],
       ['c', 'Asha', null],
-    ])
-  })
-
-  it('ignores elements on another slide, and starts the name on the first one here', () => {
-    expect(view(outlinesOn([person('Asha', ['elsewhere', 'c'], 1)], onSlide))).toEqual([
-      ['c', 'Asha', 'Asha'],
     ])
   })
 

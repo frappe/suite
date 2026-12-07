@@ -2,7 +2,7 @@ import { computed, shallowRef } from 'vue'
 
 import type { DocumentSession } from '@/apps/drive'
 import { confirm } from '@/platform/feedback'
-import { translate } from '@/platform/translation'
+import { translate as __, translate } from '@/platform/translation'
 
 import {
   discardCopy,
@@ -42,9 +42,9 @@ export function useOldDraft(session: DocumentSession, { isEditor }: { isEditor: 
     }
 
     const isConfirmed = await confirm({
-      title: 'Discard recovery copy?',
-      message: "This deletes the copy from this device. It can't be brought back.",
-      confirmLabel: 'Discard',
+      title: __('Discard recovery copy?'),
+      message: __("This deletes the copy from this device. It can't be brought back."),
+      confirmLabel: __('Discard'),
       destructive: true,
     })
     if (!isConfirmed) {

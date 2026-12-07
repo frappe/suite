@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
+import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
 import { MIN_ROW_H, type ViewSnapshot } from '../core/view-model'
 import { createFormatsEngine } from '../engine/formats'
 import type { MergeSlice } from '../engine/merge'
@@ -12,19 +13,29 @@ import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import { inProcessClient } from './conversion'
 import { docToHtml } from './html'
 import { buildWorkbookFromDoc } from './load'
-import { addSheet, axis, cellKey, initDoc, parseCellKey, roots, stateKey } from './schema'
+import {
+  addSheet,
+  axis,
+  cellKey,
+  initDoc,
+  isDocDayFirst,
+  parseCellKey,
+  roots,
+  setDateOrder,
+  stateKey,
+} from './schema'
 import { docSheets } from './stores'
 
 const CELLS_MAX = 10_000
-const INPUT_MAX = 32_767
-const SHEETS_MAX = 200
+export const INPUT_MAX = 32_767
+export const SHEETS_MAX = 200
 const HEIGHTS_MAX = 10_000
 const ROW_H_MAX = 400
 const READ_MAX = 1_000_000
 const VALUES_MAX = 50_000
 const READ_CHUNK = 10_000
 
-type Value = string | number | boolean | null
+export type Value = string | number | boolean | null
 
 export interface AgentHeader {
   read?: true
@@ -60,13 +71,13 @@ interface Refused {
   cell?: string
 }
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(readonly refused: Refused) {
     super(refused.reason)
   }
 }
 
-function refuse(reason: Reason, sheet?: string, cell?: string): never {
+export function refuse(reason: Reason, sheet?: string, cell?: string): never {
   const refused: Refused = { reason }
   if (sheet !== undefined) refused.sheet = sheet
   if (cell) refused.cell = cell
@@ -86,17 +97,25 @@ export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {
   }
 }
 
+export function checkValues(typed: readonly TypedSheet[]) {
+  let count = 0
+  for (const sheet of typed)
+    for (const row of sheet.rows) for (const input of row) if (input) count++
+  if (count > VALUES_MAX) refuse('too_many_values')
+}
+
 export async function valuesAnswer(parts: Uint8Array[]) {
   const doc = docOf(parts)
   try {
     const typed = readSheets(doc)
-    let count = 0
-    for (const sheet of typed)
-      for (const row of sheet.rows) for (const input of row) if (input) count++
-    if (count > VALUES_MAX) refuse('too_many_values')
+    checkValues(typed)
     const client = await inProcessClient(null)
     try {
-      return { sheets: await shownSheets(doc, client, typed) }
+      const formats = createFormatsEngine()
+      await buildWorkbookFromDoc(doc, client, { formats })
+      const formatAt = (sheet: string, row: number, col: number) =>
+        formats.get(cellId(row, col), sheet).numberFormat
+      return { sheets: await shownSheets(client, typed, formatAt, isDocDayFirst(doc)) }
     } finally {
       client.terminate()
     }
@@ -106,13 +125,17 @@ export async function valuesAnswer(parts: Uint8Array[]) {
   }
 }
 
-async function shownSheets(
-  doc: Y.Doc,
+export interface TypedSheet {
+  name: string
+  rows: string[][]
+}
+
+export async function shownSheets(
   client: WorkbookClient,
-  typed: ReturnType<typeof readSheets>,
+  typed: readonly TypedSheet[],
+  formatAt: (sheet: string, row: number, col: number) => string | undefined,
+  dayFirst: boolean,
 ) {
-  const formats = createFormatsEngine()
-  await buildWorkbookFromDoc(doc, client, { formats })
   const used: number[][] = []
   for (const sheet of typed) used.push((await client.usedCells({ sheet: sheet.name })).cells)
   if (used.reduce((n, flat) => n + flat.length / 2, 0) > VALUES_MAX) refuse('too_many_values')
@@ -125,14 +148,19 @@ async function shownSheets(
       const cells = []
       for (let j = at; j < Math.min(flat.length, at + READ_CHUNK * 2); j += 2)
         cells.push({ row: flat[j]!, col: flat[j + 1]! })
-      const shown = await client.readCells({ sheet: sheet.name, cells, what: ['display'] })
+      const shown = await client.readCells({
+        sheet: sheet.name,
+        cells,
+        what: ['display'],
+        dayFirst,
+      })
       for (const cell of shown.cells) {
         const row = cell.row - 1
         const col = cell.col - 1
         const display = cell.display ?? ''
-        const format = formats.get(cellId(row, col), sheet.name).numberFormat
+        const format = formatAt(sheet.name, row, col)
         if (parseSparkline(sheet.rows[row]?.[col])) place(rows, row, col, '')
-        else place(rows, row, col, format ? applyNumberFmt(display, format) : display)
+        else place(rows, row, col, format ? applyNumberFmt(display, format, dayFirst) : display)
       }
     }
     sheets.push({ name: sheet.name, rows })
@@ -154,6 +182,7 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
     sheets.map((s) => [s.id, { rows: axis(doc, s.id, 'rows'), cols: axis(doc, s.id, 'cols') }]),
   )
   const put = placer()
+  const dayFirst = isDocDayFirst(doc)
   roots(doc).inputs.forEach((input, key) => {
     const cell = parseCellKey(key)
     const at = cell && place.get(cell.sheetId)
@@ -161,12 +190,13 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
     const row = at.rows.posOf(cell.rowId)
     const col = at.cols.posOf(cell.colId)
     if (row < 0 || col < 0) return
-    put(grids.get(cell.sheetId)!, row, col, String(input))
+    const typed = dayFirst ? toDayFirst(String(input)) : String(input)
+    put(grids.get(cell.sheetId)!, row, col, typed)
   })
   return sheets.map((s) => ({ name: s.name, rows: grids.get(s.id)! }))
 }
 
-function placer() {
+export function placer() {
   let entries = 0
   return (grid: string[][], row: number, col: number, value: string) => {
     entries += Math.max(0, row + 1 - grid.length)
@@ -185,8 +215,10 @@ function writeUpdate(doc: Y.Doc, op: unknown): string | null {
   const write = checked(op)
   doc.transact(() => {
     initDoc(doc)
-    if (write.kind === 'sheets') addSheets(doc, write.sheets)
-    else {
+    if (write.kind === 'sheets') {
+      if (write.timeZone) setDateOrder(doc, dateOrderIn(write.timeZone))
+      addSheets(doc, write.sheets)
+    } else {
       const { id, name } = sheetNamed(doc, write.sheet)
       if (write.kind === 'heights') putHeights(doc, id, write.start - 1, write.heights)
       else {
@@ -201,13 +233,13 @@ function writeUpdate(doc: Y.Doc, op: unknown): string | null {
   return update && Buffer.from(update).toString('base64')
 }
 
-type Write =
-  | { kind: 'sheets'; sheets: { name: string; rows: Value[][] }[] }
+export type Write =
+  | { kind: 'sheets'; sheets: { name: string; rows: Value[][] }[]; timeZone: string }
   | { kind: 'cells'; sheet: string; start: string; rows: Value[][] }
   | { kind: 'rows'; sheet: string; rows: Value[][] }
   | { kind: 'heights'; sheet: string; start: number; heights: (number | null)[] }
 
-function checked(op: unknown): Write {
+export function checked(op: unknown): Write {
   const o: Record<string, unknown> = isRecord(op) ? op : {}
   if (o.kind === 'sheets') {
     if (!Array.isArray(o.sheets) || !o.sheets.length) refuse('no_sheets')
@@ -216,7 +248,7 @@ function checked(op: unknown): Write {
       return { name: s.name, rows: s.rows === undefined ? [] : checkedRows(s.rows, s.name) }
     })
     countCells(sheets.flatMap((s) => s.rows))
-    return { kind: 'sheets', sheets }
+    return { kind: 'sheets', sheets, timeZone: typeof o.timeZone === 'string' ? o.timeZone : '' }
   }
   if (typeof o.sheet !== 'string') refuse('no_sheet')
   if (o.kind === 'heights') return checkedHeights(o.sheet, o.start, o.heights)
@@ -267,7 +299,7 @@ function sheetNamed(doc: Y.Doc, name: string) {
   return sheet ?? refuse('no_sheet', name)
 }
 
-function startCell(start: string, sheet: string) {
+export function startCell(start: string, sheet: string) {
   const at = parseCellId(start.toUpperCase())
   if (!at || at.row < 0 || at.row >= MAX_ROW || at.col >= MAX_COL) refuse('start', sheet)
   return at
@@ -306,6 +338,7 @@ function putBlock(
   rows: Value[][],
 ) {
   const { inputs, sheetState } = roots(doc)
+  const dayFirst = isDocDayFirst(doc)
   const rowIds = axis(doc, sheetId, 'rows')
   const colIds = axis(doc, sheetId, 'cols')
   const widest = rows.reduce((n, row) => Math.max(n, row.length), 0)
@@ -321,7 +354,8 @@ function putBlock(
       if (value === null) return
       const row = at.row + r
       const col = at.col + c
-      const input = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value)
+      const typed = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value)
+      const input = dayFirst ? fromDayFirst(typed) : typed
       const rowId = rowIds.idAt(row)
       const colId = colIds.idAt(col)
       const now = rowId && colId ? (inputs.get(cellKey(sheetId, rowId, colId)) ?? '') : ''

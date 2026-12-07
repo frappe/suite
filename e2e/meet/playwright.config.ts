@@ -10,7 +10,7 @@ export default defineConfig({
 	forbidOnly: isCI,
 	outputDir: resolve(__dirname, "test-results"),
 	retries: isCI ? 2 : 0,
-	workers: 1,
+	workers: isCI ? 2 : 1,
 	maxFailures: isCI ? 3 : undefined,
 	timeout: isCI ? 90_000 : 60_000,
 	expect: {

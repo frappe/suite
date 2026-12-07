@@ -184,6 +184,8 @@ WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+GUIDE_READS_A_MINUTE = 300
+guide_limit = rate_limit(limit=GUIDE_READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
 def refusing(handler: Callable) -> Callable:
@@ -257,6 +259,7 @@ GUIDE_SITE = "https://suite.example.com"
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@guide_limit
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
     return Response(
@@ -265,6 +268,7 @@ def agent_guide() -> Response:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@guide_limit
 def unknown() -> None:
     """Answer an address no route names as not found."""
     raise frappe.DoesNotExistError(_("That Slides address does not exist"))

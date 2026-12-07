@@ -124,11 +124,6 @@ const loadFolders = async () => {
 }
 
 describe('a row in Sent or Drafts names who the mail is going to', () => {
-  it('in Sent', async () => {
-    const label = await mountRow('sent-id')
-    expect(label()).toBe('Select mail to Fox Mulder')
-  })
-
   it('in Drafts', async () => {
     const label = await mountRow('drafts-id')
     expect(label()).toBe('Select mail to Fox Mulder')

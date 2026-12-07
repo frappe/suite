@@ -70,8 +70,8 @@ export async function setSuiteCloudStandIn(browser: Browser, on: boolean): Promi
 		await expect
 			.poll(
 				async () => {
-					const info = await callMethod<{ is_suite_cloud_configured: boolean }>(scene.api, "suite.mail.api.account.get_user_info");
-					agreeing = info.is_suite_cloud_configured === on ? agreeing + 1 : 0;
+					const info = await callMethod<{ has_mail_directory: boolean }>(scene.api, "suite.mail.api.account.get_user_info");
+					agreeing = info.has_mail_directory === on ? agreeing + 1 : 0;
 					return agreeing;
 				},
 				{ message: `the demo site to answer with Suite Cloud ${on ? "on" : "off"}`, timeout: CONFIG_REREAD_MS, intervals: [1_000] },

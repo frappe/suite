@@ -75,7 +75,7 @@
               <FormControl
                 v-model="automationRules.emails_from"
                 :label="__('Emails From')"
-                placeholder="john@example.com, jane@example.com, *@example.io"
+                :placeholder="__('john@example.com, jane@example.com, *@example.io')"
                 variant="outline"
                 :description="
                   __('Emails from these addresses will be automatically moved to this folder.')
@@ -84,7 +84,7 @@
               <FormControl
                 v-model="automationRules.subject_contains"
                 :label="__('Subject Contains')"
-                placeholder="Important, Urgent, Follow Up"
+                :placeholder="__('Important, Urgent, Follow Up')"
                 variant="outline"
                 :description="
                   __(

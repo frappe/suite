@@ -116,7 +116,7 @@
         "DrawingNotFound",
         "DrawingConflict",
         "PermissionError",
-        "ValidationError"
+        "BadRequest"
       ],
       "entity": null,
       "nodeParams": [
