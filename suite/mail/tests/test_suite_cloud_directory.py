@@ -107,7 +107,7 @@ class TestDomains(SuiteCloudTestCase):
         self.assertEqual(admin.get_enabled_domains(), [DOMAIN])
         with patch(
             "suite.mail.directory.get_domains",
-            side_effect=MailroomUnavailableError("Mailroom is unreachable; try again shortly."),
+            side_effect=MailroomUnavailableError("Your provider is unreachable; try again shortly."),
         ):
             self.assertRaisesRegex(MailroomUnavailableError, "unreachable", admin.get_enabled_domains)
 
@@ -450,7 +450,7 @@ class TestMembers(SuiteCloudTestCase):
             self.fake.accounts__create_account(
                 email, password, description=f"Suite setup {operation}", **kwargs
             )
-            raise MailroomUnavailableError("Mailroom is unreachable; try again shortly.")
+            raise MailroomUnavailableError("Your provider is unreachable; try again shortly.")
 
         member = dict(
             is_admin=False,
@@ -470,7 +470,7 @@ class TestMembers(SuiteCloudTestCase):
         self.fake.accounts__create_account(f"frank@{DOMAIN}", "secret-pw", display_name="Frank of old")
         with patch(
             "suite.mail.doctype.mail_account_request.mail_account_request.MailAccountRequest._surviving",
-            side_effect=MailroomUnavailableError("Mailroom is unreachable; try again shortly."),
+            side_effect=MailroomUnavailableError("Your provider is unreachable; try again shortly."),
         ):
             result = admin.add_member(
                 "frank",
@@ -685,7 +685,7 @@ class TestMembers(SuiteCloudTestCase):
         self.assertEqual(admin.get_members(search="carol", start=20, page_length=20)["items"], [])
         self.assertNotIn("quota", listed)
 
-        refuse = lambda **_: frappe.throw("Suite Cloud refused the request.", frappe.ValidationError)  # noqa: E731
+        refuse = lambda **_: frappe.throw("Your provider refused the request.", frappe.ValidationError)  # noqa: E731
         messages_before = list(frappe.local.message_log)
         with (
             patch.object(self.fake, "accounts__get_quotas", side_effect=refuse),

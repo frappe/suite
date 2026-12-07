@@ -126,8 +126,9 @@ class TestSuiteCloudClient(UnitTestCase):
             (400, frappe.ValidationError),
         ]
         for status, expected in cases:
-            with self.subTest(status=status), self.assertRaises(expected):
+            with self.subTest(status=status), self.assertRaises(expected) as refused:
                 self._call(_response(status, text="not json"))
+            self.assertNotIn("Suite Cloud", str(refused.exception))
 
     def test_malformed_errors_fall_back_to_the_status_code(self) -> None:
         for errors in ({"type": "DuplicateEntryError"}, "DuplicateEntryError", 409):
@@ -158,8 +159,9 @@ class TestSuiteCloudClient(UnitTestCase):
             (503, "ClusterUnavailableError"),
             (503, "StalwartUnavailableError"),
         ):
-            with self.subTest(exc_type), self.assertRaises(SuiteCloudUnavailableError):
+            with self.subTest(exc_type), self.assertRaises(SuiteCloudUnavailableError) as failed:
                 self._call(_frappe_error(status, exc_type, "The mail server is not reachable right now."))
+            self.assertNotIn("Suite Cloud", str(failed.exception))
 
     def test_a_mail_server_failure_type_wins_over_its_status(self) -> None:
         for exc_type in ("ClusterFailedError", "ClusterUnavailableError", "ClusterMisconfiguredError"):
@@ -169,6 +171,7 @@ class TestSuiteCloudClient(UnitTestCase):
     def test_unreachable_is_unavailable(self) -> None:
         with (
             patch.object(self.client.session, "request", side_effect=requests.ConnectionError("down")),
-            self.assertRaises(SuiteCloudUnavailableError),
+            self.assertRaises(SuiteCloudUnavailableError) as unreachable,
         ):
             self.client.call("tenant.ping")
+        self.assertNotIn("Suite Cloud", str(unreachable.exception))
