@@ -929,7 +929,12 @@ def excerpt(text: str, mentions: list[str]) -> str:
     Any other id stays as it was typed, so typing one can't reveal whose it is.
     """
     plain = html.unescape(strip_html_tags(text))
-    named = {user.casefold(): person for user, person in people(mentions).items()}
+    named = {
+        key.casefold(): person
+        for user, person in people(mentions).items()
+        for key in (user, person.get("email"))
+        if key
+    }
 
     def name_of(match: re.Match[str]) -> str:
         person = named.get(match.group(1).casefold())
@@ -947,6 +952,18 @@ def _written_mentions(text: str) -> list[str]:
     return [*_BRACKET_MENTION.findall(text), *_EMAIL_MENTION.findall(text), *_DATA_MENTION.findall(text)]
 
 
+def _users_by_email(emails: list[str]) -> dict[str, str]:
+    """The user id behind each email, in one query. An email never names a standard user."""
+    if not emails:
+        return {}
+    rows = frappe.get_all(
+        "User",
+        filters={"email": ("in", list(set(emails))), "name": ("not in", frappe.STANDARD_USERS)},
+        fields=["email", "name"],
+    )
+    return {row.email.casefold(): row.name for row in rows}
+
+
 def _mentions_by(
     principals: Principals, node: frappe._dict, text: str, via_link: str | None
 ) -> tuple[list[str], set[str]]:
@@ -959,7 +976,8 @@ def _mentions_by(
     """
     from suite.drive.framework import principals_for
 
-    written = _written_mentions(text)
+    by_email = _users_by_email(_EMAIL_MENTION.findall(text))
+    written = [by_email.get(user.casefold(), user) for user in _written_mentions(text)]
     known = {user.casefold(): user for user in mentionable_on(node, written)}
     named = list(dict.fromkeys(filter(None, (known.get(user.casefold()) for user in written))))
     picked = {known[user.casefold()] for user in _BRACKET_MENTION.findall(text) if user.casefold() in known}

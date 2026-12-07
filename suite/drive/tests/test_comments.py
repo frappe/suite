@@ -697,6 +697,14 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(activity.node, self.document.name)
         self.assertEqual(frappe.parse_json(activity.detail)["comment"], comment.name)
 
+    def test_a_typed_email_names_the_user_with_that_email_and_never_a_standard_user(self):
+        email = frappe.db.get_value("User", MENTIONED, "email")
+        admin_email = frappe.db.get_value("User", "Administrator", "email")
+
+        found = comments._users_by_email([email, admin_email])
+
+        self.assertEqual(found, {email.casefold(): MENTIONED})
+
     def test_one_user_mentioned_in_two_cases_is_mentioned_and_notified_once_by_its_name(self):
         text = f"Hi @[DRIVE-MENTIONED@EXAMPLE.COM] and @[{MENTIONED}]"
         thread = create_thread(self.commenter, self.document.name, "anchor", text).name
