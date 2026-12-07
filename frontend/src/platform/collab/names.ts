@@ -18,6 +18,7 @@ export function createPeople(find: FindPerson) {
   const known = new Map<string, Person>()
   const version = shallowRef(0)
   const lookups = new Map<string, Promise<void>>()
+  const settled = new Set<string>()
 
   function remember(people: Person[]) {
     for (const person of people) {
@@ -34,9 +35,8 @@ export function createPeople(find: FindPerson) {
 
   async function fetchPerson(user: string) {
     const found = await find(user).catch(() => null)
-    if (found) {
-      remember(found)
-    }
+    settled.add(user)
+    remember(found ?? [])
   }
 
   function lookUp(user: string): Promise<void> {
@@ -49,13 +49,16 @@ export function createPeople(find: FindPerson) {
     return lookup
   }
 
+  /** Nothing while the user's lookup is on its way; "Unknown" once it has answered without them. */
   function fullName(user: string): string {
     const found = getUser(user)
     if (!found) {
       void lookUp(user)
     }
 
-    return found?.full_name || (READABLE_IDS.has(user) ? user : __('Unknown'))
+    if (found?.full_name) return found.full_name
+    if (READABLE_IDS.has(user)) return user
+    return found || settled.has(user) ? __('Unknown') : ''
   }
 
   return { remember, getUser, lookUp, fullName }

@@ -227,7 +227,7 @@ describe('Writer carets', () => {
     await tick()
 
     expect(awareness.getLocalState()?.cursor).toHaveProperty('head')
-    expect(labelsBefore).toEqual(['Unknown'])
+    expect(labelsBefore).toEqual([''])
     expect(labelTexts(editor)).toEqual(['Bea'])
   })
 
