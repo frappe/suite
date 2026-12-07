@@ -99,7 +99,7 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
         <svg :width="size" :height="size" viewBox="0 0 36 36">
           <path
             fill="#fff"
-            d="M22.5 10.93h3.86c1.06 0 1.93.86 1.93 1.93v11.57c0 1.06-.87 1.93-1.93 1.93H9.64c-1.06 0-1.93-.87-1.93-1.93v-7.59h2.57v6.94h15.43V13.5H7.71v-2.57h5.79V9h9v1.93Zm-1.29 8.49h-6.43v-2.57h6.43v2.57Z"
+            d="M8.0357 10.9286L13.4178 10.9286A0.0821 0.0821 0 0 0 13.4999 10.8464L13.4999 9.4A0.4 0.4 0 0 1 13.8999 9L22.0999 9A0.4 0.4 0 0 1 22.4999 9.4L22.4999 10.8464A0.0821 0.0821 0 0 0 22.5821 10.9286L25.5357 10.9286A2.75 2.75 0 0 1 28.2857 13.6786L28.2857 23.6071A2.75 2.75 0 0 1 25.5357 26.3571L10.4642 26.3571A2.75 2.75 0 0 1 7.7142 23.6071L7.7142 17.1638A0.3214 0.3214 0 0 1 8.0357 16.8424L9.9643 16.8424A0.3214 0.3214 0 0 1 10.2857 17.1638L10.2857 23.7857L25.7142 23.7857L25.7142 13.5L8.0357 13.5A0.3214 0.3214 0 0 1 7.7142 13.1786L7.7142 11.25A0.3214 0.3214 0 0 1 8.0357 10.9286ZM15.1071 16.8436L20.8928 16.8436A0.3214 0.3214 0 0 1 21.2142 17.165L21.2142 19.0936A0.3214 0.3214 0 0 1 20.8928 19.415L15.1071 19.415A0.3214 0.3214 0 0 1 14.7857 19.0936L14.7857 17.165A0.3214 0.3214 0 0 1 15.1071 16.8436Z"
           />
         </svg>
       </svg>
@@ -125,13 +125,13 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
 }
 
 .fill-0 {
-  stop-color: #2b2b2b;
+  stop-color: #0a7f8f;
 }
 .fill-1 {
-  stop-color: #161616;
+  stop-color: #016e7d;
 }
 .fill-2 {
-  stop-color: #0e0e0e;
+  stop-color: #015f6c;
 }
 .rim-0 {
   stop-color: #fff;
@@ -146,7 +146,7 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
   stop-opacity: 0.035;
 }
 .small .base {
-  fill: #161616;
+  fill: #016e7d;
 }
 .ring {
   stroke: transparent;
@@ -176,15 +176,6 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
 [data-theme='dark'] .mark {
   --mark-shadow: rgb(0 0 0 / 0.45);
 }
-[data-theme='dark'] .fill-0 {
-  stop-color: #383838;
-}
-[data-theme='dark'] .fill-1 {
-  stop-color: #1e1e1e;
-}
-[data-theme='dark'] .fill-2 {
-  stop-color: #161616;
-}
 [data-theme='dark'] .rim-0 {
   stop-opacity: 0.11;
 }
@@ -193,9 +184,6 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
 }
 [data-theme='dark'] .rim-2 {
   stop-opacity: 0.05;
-}
-[data-theme='dark'] .small .base {
-  fill: #262626;
 }
 [data-theme='dark'] .ring {
   stroke: rgb(255 255 255 / 0.08);

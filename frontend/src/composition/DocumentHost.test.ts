@@ -72,23 +72,28 @@ vi.mock('frappe-ui', async (original) => {
 vi.mock('@/platform/rail', () => ({ useHideRail: testState.hideRail }))
 const asksToHideRail = () => toValue(testState.hideRail.mock.lastCall?.[0])
 
-vi.mock('@/composition/documentRegistry', () => ({
-  documentTypes: [
+vi.mock('@/composition/documentRegistry', () => {
+  const documentTypes = [
     {
       contentDoctype: 'Writer Document',
       newLabel: () => 'New document',
-      icon: {},
+      icon: 'writer',
       loadSurface: async () => testState.surface,
     },
     {
       contentDoctype: 'Presentation',
       newLabel: () => 'New presentation',
-      icon: {},
+      icon: 'slides',
       loadSurface: async () => testState.surface,
       forgetNode: testState.forget,
     },
-  ],
-}))
+  ]
+  return {
+    documentTypes,
+    findDocumentType: (contentDoctype: string) =>
+      documentTypes.find((type) => type.contentDoctype === contentDoctype),
+  }
+})
 
 testState.surface.render = () => h('div', { 'data-surface': '' })
 testState.preview.render = function (this: { session: { title: { value: string } } }) {
@@ -156,7 +161,7 @@ describe('DocumentHost', () => {
       {
         contentDoctype: 'Writer Document',
         newLabel: () => 'New document',
-        icon: {},
+        icon: 'writer',
         loadSurface: async () => testState.surface,
       },
     ]

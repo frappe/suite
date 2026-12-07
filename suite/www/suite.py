@@ -60,7 +60,7 @@ def get_context(context):
 def link_preview(path: str) -> LinkPreview:
     """Answer the title, description and icon a link unfurler shows for one page address.
 
-    A Writer, Sheets or Slides document at `/d/<node>` shows its own title and
+    A Writer, Sheets, Slides or Draw document at `/d/<node>` shows its own title and
     app icon only when the caller may read it. Unfurlers fetch as Guest, so in
     practice that means a published document. Every other address, including a
     document the caller cannot read or one that does not exist, answers the
@@ -87,6 +87,8 @@ def link_preview(path: str) -> LinkPreview:
             icon, description = "/assets/suite/sheets/images/sheets.png", _("Spreadsheet in Sheets")
         case "Presentation":
             icon, description = "/assets/suite/slides/images/slides.png", _("Presentation in Slides")
+        case "Drawing":
+            icon, description = "/assets/suite/draw/images/draw.png", _("Drawing in Draw")
         case _:
             return generic
 

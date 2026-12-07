@@ -22,6 +22,7 @@ APPS = (
     ("Writer Document", "/assets/suite/writer/images/writer.png", "Document in Writer"),
     ("Sheet", "/assets/suite/sheets/images/sheets.png", "Spreadsheet in Sheets"),
     ("Presentation", "/assets/suite/slides/images/slides.png", "Presentation in Slides"),
+    ("Drawing", "/assets/suite/draw/images/draw.png", "Drawing in Draw"),
 )
 
 
