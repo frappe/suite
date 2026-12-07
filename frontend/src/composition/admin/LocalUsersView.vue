@@ -71,6 +71,7 @@
               { label: __('All roles'), value: 'all' },
               { label: __('Admins'), value: 'admin' },
               { label: __('Members'), value: 'user' },
+              { label: __('Guests'), value: 'guest' },
             ]"
           />
         </div>
@@ -168,6 +169,7 @@
                     :aria-label="__('Admin')"
                   />
                 </Tooltip>
+                <Badge v-if="user.is_guest" :label="__('Guest')" theme="gray" size="sm" />
               </div>
               <p class="truncate text-p-sm text-ink-gray-5 sm:hidden">
                 {{ user.account || user.email }}
@@ -311,6 +313,7 @@
       <template #default>
         <InviteStep
           ref="inviteStep"
+          allow-guest
           :description="__('Separate multiple email addresses with commas or new lines')"
           autofocus
           @sent="onInvitesSent"
@@ -751,13 +754,16 @@ async function runLifecycle() {
 const filtered = computed(() =>
   (users.data ?? []).filter(
     (user) =>
-      (roleFilter.value === 'all' || user.is_admin === (roleFilter.value === 'admin')) &&
+      (roleFilter.value === 'all' || roleFilter.value === userRole(user)) &&
       !!user.enabled === (statusFilter.value === 'enabled') &&
       `${user.full_name} ${user.email} ${user.account ?? ''}`
         .toLowerCase()
         .includes(search.value.toLowerCase()),
   ),
 )
+function userRole(user: User) {
+  return user.is_admin ? 'admin' : user.is_guest ? 'guest' : 'user'
+}
 watch(filtered, (users) => {
   const names = new Set(users.map((user) => user.name))
   selectedUsers.value = selectedUsers.value.filter((name) => names.has(name))
@@ -1086,8 +1092,15 @@ function userActions(user: User) {
     {
       label: user.is_admin ? __('Demote to member') : __('Make Admin'),
       icon: 'lucide-shield',
-      condition: () => (user.is_admin || !!user.enabled) && !lastAdmin(user),
+      condition: () => !user.is_guest && (user.is_admin || !!user.enabled) && !lastAdmin(user),
       onClick: () => confirmUserChange(user, 'role'),
+    },
+    {
+      label: user.is_guest ? __('Change to Member') : __('Change to Guest'),
+      icon: 'lucide-user-round-cog',
+      // A Guest has no Mail, so only a Member without a business mailbox can become one.
+      condition: () => user.is_guest || (!user.is_admin && !user.account),
+      onClick: () => confirmGuestChange(user),
     },
     {
       label: user.enabled ? __('Disable user') : __('Reactivate user'),
@@ -1169,6 +1182,26 @@ function userActions(user: User) {
 function lastAdmin(user: User) {
   const admins = (users.data ?? []).filter((entry) => entry.is_admin && entry.enabled)
   return user.name === me.value && admins.length === 1 && admins[0].name === user.name
+}
+
+function confirmGuestChange(user: User) {
+  const toGuest = !user.is_guest
+  dialog.confirm({
+    title: toGuest
+      ? __('Change {0} to Guest?', [user.full_name])
+      : __('Change {0} to Member?', [user.full_name]),
+    message: toGuest
+      ? __(
+          'They will see only what is shared with them, at most with Edit access, and cannot share. Their own files are kept.',
+        )
+      : __(
+          'They get company access back, and a My Drive with the default storage limit if they have none.',
+        ),
+    confirmLabel: toGuest ? __('Change to Guest') : __('Change to Member'),
+    onConfirm: async () => {
+      await change.run({ user: user.name, is_guest: toGuest })
+    },
+  })
 }
 
 function confirmUserChange(user: User, kind: 'role' | 'enabled') {

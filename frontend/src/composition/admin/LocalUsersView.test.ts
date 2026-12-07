@@ -23,6 +23,8 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/FormControl')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Progress')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Skeleton')),
+  ...(await import('../../../../node_modules/frappe-ui/src/components/Switch')),
+  ...(await import('../../../../node_modules/frappe-ui/src/components/TabButtons')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
@@ -43,6 +45,7 @@ const server = vi.hoisted(() => {
     previews: Record<string, string>[]
     colleague: boolean
     blocker: 'personal_limit' | 'unknown_usage' | 'drive_limit' | null
+    guest: boolean
   }
   const state: AdminServerState = {
     status: 'Setup failed',
@@ -57,6 +60,7 @@ const server = vi.hoisted(() => {
     previews: [],
     colleague: false,
     blocker: null,
+    guest: false,
   }
   globalThis.fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(url), 'http://suite.test').pathname
@@ -167,6 +171,7 @@ const server = vi.hoisted(() => {
           user_image: null,
           enabled: state.bulkEnabled,
           is_admin: false,
+          is_guest: state.guest,
           account: state.account || null,
           setup_status: state.status,
           must_change_password: false,
@@ -180,6 +185,7 @@ const server = vi.hoisted(() => {
                 user_image: null,
                 enabled: true,
                 is_admin: false,
+                is_guest: false,
                 account: 'omar@example.com',
                 setup_status: 'Active',
                 must_change_password: false,
@@ -195,6 +201,7 @@ const server = vi.hoisted(() => {
                 user_image: null,
                 enabled: state.bulkEnabled,
                 is_admin: false,
+                is_guest: false,
                 account: 'maya@example.com',
                 setup_status: 'Active',
                 must_change_password: false,
@@ -242,6 +249,7 @@ beforeEach(() => {
   server.previews = []
   server.colleague = false
   server.blocker = null
+  server.guest = false
 })
 afterEach(() => {
   app?.unmount()
@@ -345,6 +353,7 @@ it('keeps Mail account actions and drops the storage limit on a site with Mailro
   server.mailroomOnly = true
   await mount()
   expect(document.body.textContent).toContain('Retry Mail setup')
+  expect(document.body.textContent).not.toContain('Change to Guest')
   expect(document.body.textContent).not.toContain('Edit storage limit')
   expect(
     Array.from(document.querySelectorAll('[role="columnheader"]')).map((cell) =>
@@ -352,6 +361,32 @@ it('keeps Mail account actions and drops the storage limit on a site with Mailro
     ),
   ).not.toContain('Storage')
 })
+
+it.each([
+  { guest: false, offered: 'Change to Guest', hidden: 'Change to Member' },
+  { guest: true, offered: 'Change to Member', hidden: 'Make Admin' },
+])(
+  'offers $offered to a person without a business mailbox and sends it alone',
+  async ({ guest, offered, hidden }) => {
+    server.status = 'Active'
+    server.account = ''
+    server.bulkEnabled = true
+    server.failLeah = false
+    server.guest = guest
+    await mount(false)
+    const name = Array.from(document.querySelectorAll('[role="cell"]')).find((cell) =>
+      cell.textContent?.includes('Leah'),
+    )
+    expect(name?.textContent?.includes('Guest')).toBe(guest)
+    await click('Actions for leah@example.com')
+    await vi.waitFor(() => expect(document.body.textContent).toContain(offered))
+    expect(document.body.textContent).not.toContain(hidden)
+    await click(offered)
+    await vi.waitFor(() =>
+      expect(server.writes).toEqual([{ user: 'leah@example.com', is_guest: !guest }]),
+    )
+  },
+)
 
 it('requires the retained address before retrying failed deletion', async () => {
   server.status = 'Deletion failed'
@@ -568,6 +603,26 @@ it('catches a bad invite address before sending, then sends commas-separated add
   expect(server.writes).toEqual([
     { path: '/api/suite/invitations', body: { emails: 'new@example.com, other@example.com' } },
   ])
+
+  await click('Invite users')
+  await vi.waitFor(() => expect(box()).not.toBeNull())
+  type('client@partner.test')
+  await click('Guest')
+  document.querySelector<HTMLElement>('[role="dialog"] [role="switch"]')!.click()
+  const send = () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+      (button) => button.textContent?.trim() === 'Send invitations',
+    )!
+  await vi.waitFor(() => expect(send().disabled).toBe(true))
+  const limit = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="number"]')!
+  limit.value = '5'
+  limit.dispatchEvent(new Event('input'))
+  await click('Send invitations')
+  await vi.waitFor(() => expect(box()).toBeNull())
+  expect(server.writes.at(-1)).toEqual({
+    path: '/api/suite/invitations',
+    body: { emails: 'client@partner.test', guest: true, drive_bytes: 5 * 1024 ** 3 },
+  })
 })
 
 it('adds a user to a site without Mail and shows their temporary password once', async () => {

@@ -18,6 +18,7 @@ interface MenuItem {
 
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Avatar')),
+  ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Badge')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Combobox')),
@@ -201,6 +202,31 @@ it('changes the org access from one role menu, with a check on the current role 
   choose(org, 'Remove')
   await vi.waitFor(() => expect(row(org).textContent).toContain('Not shared'))
   expect(local.has('$GENERAL')).toBe(false)
+})
+
+it('tags a Guest and offers them Edit at most, while a member can be given Manage', async () => {
+  const person = (id: string, full_name: string, is_guest: boolean) => ({
+    id,
+    full_name,
+    user_image: null,
+    is_guest,
+  })
+  const { local, transport } = server()
+  local.set(
+    'zoe@partner.test',
+    grant('zoe@partner.test', 20, { person: person('zoe@partner.test', 'Zoe Park', true) }),
+  )
+  local.set(
+    'leo@northwind.test',
+    grant('leo@northwind.test', 20, { person: person('leo@northwind.test', 'Leo Das', false) }),
+  )
+  const { row, items } = await mount(transport)
+
+  expect(row('zoe@partner.test').textContent).toContain('Guest')
+  expect(items('zoe@partner.test').slice(0, 3)).toEqual(['View', 'Comment Selected', 'Edit'])
+  expect(items('zoe@partner.test')).not.toContain('Manage')
+  expect(row('leo@northwind.test').textContent).not.toContain('Guest')
+  expect(items('leo@northwind.test')).toContain('Manage')
 })
 
 it('asks before deleting a live link, and deletes an expired link at once', async () => {

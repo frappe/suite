@@ -42,7 +42,7 @@ const template: DriveNode = {
   content_doctype: 'Writer Document',
   content_docname: 'notes',
   is_template: 1,
-  owner: { id: 'alice', full_name: 'Alice', user_image: null },
+  owner: { id: 'alice', full_name: 'Alice', user_image: null, is_guest: false },
   creation: null,
   modified: null,
   content_modified: null,

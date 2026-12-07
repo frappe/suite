@@ -22,7 +22,7 @@ const documentNode = (name: string) => ({
   content_doctype: 'Presentation',
   content_docname: `doc-${name}`,
   is_template: 0,
-  owner: { id: 'Administrator', full_name: 'Administrator', user_image: null },
+  owner: { id: 'Administrator', full_name: 'Administrator', user_image: null, is_guest: false },
   creation: null,
   modified: '2026-09-15',
   content_modified: null,

@@ -60,7 +60,7 @@ const withoutComment =
 
 export function useThreadChanges({ session, readThreads, readAt, refresh }: ThreadChangeOptions) {
   const { comments } = session
-  const { user } = useSession()
+  const { user, capabilities } = useSession()
   const changes = shallowRef<Change[]>([])
   let lastSent: Promise<unknown> = Promise.resolve()
 
@@ -131,7 +131,12 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
             author: me?.id ?? 'Guest',
             author_name: authorName ?? null,
             person: me
-              ? { id: me.id, full_name: me.fullName, user_image: me.avatar ?? null }
+              ? {
+                  id: me.id,
+                  full_name: me.fullName,
+                  user_image: me.avatar ?? null,
+                  is_guest: capabilities.value.member === false,
+                }
               : undefined,
             mentions: mentionedIn(text),
             creation: now,

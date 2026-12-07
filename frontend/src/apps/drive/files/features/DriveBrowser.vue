@@ -146,31 +146,26 @@ const tabsKey = useOpenedKey(listElement)
 const discovered = useQuery(api.drive.roots.list, {})
 const rootKind = ref<'personal' | 'organization'>('personal')
 const trail = ref<Array<{ node: string; title: string; access?: DriveAccess }>>([])
-const rootOptions = computed(() =>
-  [
-    { value: 'personal', label: __('My files') },
-    ...(discovered.data?.organization
-      ? [{ value: 'organization', label: locationLabel('organization') }]
-      : []),
-  ].filter(
-    (option) =>
-      !props.root ||
-      discovered.data?.[option.value === 'organization' ? 'organization' : 'personal']?.node ===
-        props.root,
-  ),
-)
+const rootOptions = computed(() => {
+  const roots = discovered.data
+  const options: Array<{ value: 'personal' | 'organization'; label: string }> = []
+  if (roots?.personal) options.push({ value: 'personal', label: __('My files') })
+  if (roots?.organization)
+    options.push({ value: 'organization', label: locationLabel('organization') })
+  return options.filter((option) => !props.root || roots?.[option.value]?.node === props.root)
+})
 watch(
   rootOptions,
   (options) => {
-    const only = options.length === 1 ? options[0]!.value : null
-    if (only === 'personal' || only === 'organization') rootKind.value = only
+    if (options.length === 1) rootKind.value = options[0]!.value
   },
   { immediate: true },
 )
 watch(
   [() => props.active, () => props.startRoot],
   () => {
-    if (props.active && !props.root) rootKind.value = props.startRoot ?? 'personal'
+    if (props.active && !props.root)
+      rootKind.value = props.startRoot ?? rootOptions.value[0]?.value ?? 'personal'
   },
   { immediate: true },
 )

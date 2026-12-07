@@ -5,6 +5,9 @@
       :title="__('Could not load who has access')"
       :retry="() => state.load()"
     />
+    <p v-else-if="node && isGuest" class="text-p-base text-ink-gray-7">
+      {{ __('Guests cannot share items.') }}
+    </p>
     <p v-else-if="node && !state.canManage.value" class="text-p-base text-ink-gray-7">
       {{
         __('You can no longer share this item. Only people who can manage it see who has access.')
@@ -90,7 +93,17 @@
                 <span :class="[rowIcon(row), 'size-4']" />
               </span>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-p-base-medium">{{ rowName(row) }}</p>
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <p class="truncate text-p-base-medium">{{ rowName(row) }}</p>
+                  <Badge
+                    v-if="rowPerson(row)?.is_guest"
+                    :label="__('Guest')"
+                    theme="gray"
+                    variant="subtle"
+                    size="sm"
+                    class="shrink-0"
+                  />
+                </div>
                 <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-ink-gray-5">
                   <span class="truncate">{{ rowDescription(row) }}</span>
                   <span
@@ -200,6 +213,7 @@
 <script setup lang="ts">
 import {
   Avatar,
+  Badge,
   Button,
   DatePicker,
   Dropdown,
@@ -216,6 +230,7 @@ import { GENERAL, PUBLIC, roleLabel, type PrincipalKind } from '@/apps/drive/cli
 import type { DrivePerson } from '@/apps/drive/client/types'
 import { confirm } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
+import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import { copyLink, formatDay, stampDay } from './shareFormat'
@@ -234,6 +249,8 @@ import SharePicker from './SharePicker.vue'
 import { PICKER, UNDO_ROW, type ShareState } from './useShare'
 
 const props = defineProps<{ state: ShareState; autofocusPicker?: boolean }>()
+const session = useSession()
+const isGuest = computed(() => session.capabilities.value.member === false)
 const picked = defineModel<number>('picked', { default: 0 })
 const node = computed(() => props.state.node.value)
 const sections = computed(() => props.state.sections.value)
@@ -326,11 +343,15 @@ function publicName(): string {
   return __('Public on the web')
 }
 
-function personImage(row: UnifiedRow): string | undefined {
-  if (row.type === 'owner') return row.person.user_image ?? undefined
-  if (row.type === 'local') return row.grantRow.grant.person?.user_image ?? undefined
-  if (row.type === 'inherited') return row.inherited.entry.grant.person?.user_image ?? undefined
+function rowPerson(row: UnifiedRow): DrivePerson | undefined {
+  if (row.type === 'owner') return row.person
+  if (row.type === 'local') return row.grantRow.grant.person
+  if (row.type === 'inherited') return row.inherited.entry.grant.person
   return undefined
+}
+
+function personImage(row: UnifiedRow): string | undefined {
+  return rowPerson(row)?.user_image ?? undefined
 }
 
 function rowIcon(row: UnifiedRow): string {
@@ -518,8 +539,11 @@ function localOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownItem
   const link = row.kind === 'link' ? linkOptions(row) : []
   const removal = removalOptions(row)
   return [
-    roleMenu(row.kind, node.value?.kind ?? 'document', grant.role, (role) =>
-      props.state.setRole(grantRow, role),
+    roleMenu(
+      grant.person?.is_guest ? 'guest' : row.kind,
+      node.value?.kind ?? 'document',
+      grant.role,
+      (role) => props.state.setRole(grantRow, role),
     ),
     { group: 'Expiry', hideLabel: true, options: expiry },
     ...(link.length ? [{ group: 'Link', hideLabel: true, options: link }] : []),

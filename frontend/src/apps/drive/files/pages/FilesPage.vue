@@ -445,7 +445,7 @@ const inOwnSpace = computed(() => {
   if (props.destination === 'personal') return true
   if (props.destination !== 'folder') return false
   const root = trail.value?.[0]?.name
-  return !root || root === discovered.data?.personal.node
+  return !root || root === discovered.data?.personal?.node
 })
 const listedSort = computed<FilesSort>(() => {
   const { sort } = userPresentation.value
@@ -619,7 +619,7 @@ const trashRoot = computed(() => {
   return (
     (route.query.root === 'organization'
       ? knownRoots.value?.organization?.node
-      : knownRoots.value?.personal.node) ?? null
+      : knownRoots.value?.personal?.node) ?? null
   )
 })
 const childListing = useInfiniteQuery(api.drive.nodes.children, () =>

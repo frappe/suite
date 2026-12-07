@@ -3,7 +3,7 @@ import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 
 import type { AppIconName } from '@/platform/app-icons'
 
-export type PlatformCapability = 'jmap' | 'systemManager' | 'suiteAdmin'
+export type PlatformCapability = 'jmap' | 'systemManager' | 'suiteAdmin' | 'member'
 
 export type ShellFrame = 'shell' | 'none'
 export type ScrollOwner = 'shell' | 'content'
