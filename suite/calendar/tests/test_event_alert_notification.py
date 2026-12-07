@@ -19,7 +19,11 @@ DAILY_STANDUP = {
     "timeZone": "Asia/Kolkata",
     "duration": "PT1H",
     "recurrenceRule": {"@type": "RecurrenceRule", "frequency": "daily"},
-    "recurrenceOverrides": {"2026-10-13T15:00:00": {"start": "2026-10-13T16:30:00"}},
+    "recurrenceOverrides": {
+        "2026-10-13T15:00:00": {"start": "2026-10-13T16:30:00"},
+        "2026-10-16T15:00:00": {"start": "2026-10-16T09:00:00", "timeZone": "Europe/London"},
+        "2026-10-17T15:00:00": {"start": "2026-10-17T00:00:00", "showWithoutTime": True},
+    },
 }
 
 
@@ -55,6 +59,8 @@ class TestEventAlertNotification(IntegrationTestCase):
 
     def test_a_reminder_for_a_moved_occurrence_says_the_time_it_was_moved_to(self):
         self.assertEqual(self._reminded_body("2026-10-13T15:00:00"), "Tue, 13 Oct at 3:00 PM")
+        self.assertEqual(self._reminded_body("2026-10-16T15:00:00"), "Fri, 16 Oct at 12:00 PM")
+        self.assertEqual(self._reminded_body("2026-10-17T15:00:00"), "Sat, 17 Oct · All day")
 
     def test_a_reminder_the_mail_server_sends_twice_notifies_once(self):
         with mock.patch.object(calendar_event.frappe, "publish_realtime") as toasts:
@@ -64,6 +70,14 @@ class TestEventAlertNotification(IntegrationTestCase):
 
         self.assertEqual(self.notify.call_count, 2)
         self.assertEqual(toasts.call_count, 2)
+
+    def test_a_reminder_whose_first_send_failed_goes_out_on_the_repeat(self):
+        self.get_events.side_effect = [TimeoutError, [DAILY_STANDUP]]
+        with mock.patch.object(calendar_event, "log_mail_error"):
+            self._remind("2026-10-14T15:00:00")
+            self._remind("2026-10-14T15:00:00")
+
+        self.assertEqual(self.notify.call_count, 1)
 
     def test_a_repeat_that_gets_through_carries_the_first_ones_tag(self):
         self._remind("2026-10-14T15:00:00")

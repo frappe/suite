@@ -859,12 +859,8 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
     alert_key = "|".join(
         str(alert.get(field) or "") for field in ("accountId", "calendarEventId", "recurrenceId", "alertId")
     )
-    if not frappe.cache.set(
-        frappe.cache.make_key(f"calendar_alert_sent|{user}|{alert_key}"),
-        1,
-        ex=REPEATED_ALERT_WINDOW,
-        nx=True,
-    ):
+    sent_key = frappe.cache.make_key(f"calendar_alert_sent|{user}|{alert_key}")
+    if not frappe.cache.set(sent_key, 1, ex=REPEATED_ALERT_WINDOW, nx=True):
         logger.info("calendar-alert-repeat-ignored")
         return
 
@@ -873,17 +869,18 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
 
         events = jmap_events.get_events(client, [event_id])
         if not events:
+            frappe.cache.delete(sent_key)
             logger.warning("calendar-alert-event-not-found")
             return
 
         event = events[0]
-        all_day = bool(event.get("showWithoutTime"))
-
         start = event.get("start")
         if recurrence_id:
-            moved = (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {}
-            start = moved.get("start") or recurrence_id
+            occurrence = (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {}
+            event = {**event, **occurrence}
+            start = occurrence.get("start") or recurrence_id
 
+        all_day = bool(event.get("showWithoutTime"))
         start_dt = datetime.fromisoformat(start) if start else None
 
         if start_dt and not all_day:
@@ -932,6 +929,7 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         logger.info("calendar-alert-notification-sent")
 
     except Exception:
+        frappe.cache.delete(sent_key)
         logger.error("calendar-alert-notification-failed")
         log_mail_error(
             _("Failed to send calendar alert notification"),
