@@ -2,14 +2,7 @@
   <SettingsPage :title="__('Notifications')">
     <div class="flex flex-col gap-10">
       <div>
-        <SettingsRow :title="__('Allow on this device')">
-          <Switch
-            :model-value="push.enabled.value"
-            :disabled="push.switching.value"
-            :aria-label="__('Allow notifications on this device')"
-            @update:model-value="push.toggle"
-          />
-        </SettingsRow>
+        <DevicePushRow app="mail" />
       </div>
       <SettingsSection v-if="classified" :title="__('Inbox categories')">
         <div>
@@ -45,12 +38,11 @@
 import { SettingsRow, Switch } from 'frappe-ui'
 
 import { useNotificationChoice } from '@/apps/mail/composables/useInboxTabs'
-import { useDevicePushSwitch } from '@/platform/pwa'
+import DevicePushRow from '@/platform/settings/DevicePushRow.vue'
 import SettingsPage from '@/platform/settings/SettingsPage.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
 import { translate as __ } from '@/platform/translation'
 
-const push = useDevicePushSwitch('mail')
 const { classified, primary, choices, screening, unknownSenders, setCategory, setUnknownSenders } =
   useNotificationChoice()
 </script>
