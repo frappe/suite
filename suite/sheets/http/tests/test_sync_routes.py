@@ -14,7 +14,7 @@ from suite import drive
 from suite.content import live
 from suite.sheets import content as sheets_content
 from suite.sheets.sync import rows, rules, saves
-from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet
+from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-sync-owner@example.com"
@@ -91,6 +91,7 @@ class TestSyncRoutes(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         sheets_content.turn_on()
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")

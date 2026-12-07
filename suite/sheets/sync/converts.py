@@ -23,6 +23,10 @@ from suite.sheets.sync.contents import beginning
 from suite.sheets.sync.old_log import mark_moved
 from suite.sheets.sync.systems import system_of
 
+TIMEOUT = 6 * 60 * 60
+STAYS = "Sheets: a sheet stays on today's sync"
+FINISHED = "Sheets: convert to the new sync finished"
+
 
 class ConvertFailed(Exception):
     """A sheet that stays on today's sync, and why."""
@@ -57,11 +61,10 @@ def convert_all(nodes: list[str] | None = None) -> dict:
 def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None:
     """Put each sheet that stays on today's sync, and one line of totals, in the Error Log."""
     for node, reason in failed.items():
-        frappe.log_error(f"Sheet {node} stays on today's sync", reason, "Drive Node", node)
-    frappe.log_error(
-        "Sheets: convert to the new sync finished", f"Converted {len(converted)}, failed {len(failed)}"
-    )
-    frappe.db.commit()
+        frappe.log_error(
+            title=STAYS, message=f"{node}: {reason}", reference_doctype="Drive Node", reference_name=node
+        )
+    frappe.log_error(title=FINISHED, message=f"Converted {len(converted)}, failed {len(failed)}")
 
 
 def is_old(node: str) -> bool:

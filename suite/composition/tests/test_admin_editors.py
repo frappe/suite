@@ -9,6 +9,7 @@ from suite import drive
 from suite.drive.http.routes import node_put_grant
 from suite.sheets.content.tests.test_pushes import opened
 from suite.sheets.http import routes as sheets_routes
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.slides.http import routes as slides_routes
 from suite.tests.utils import ensure_user
 from suite.writer import create_document
@@ -37,6 +38,7 @@ class TestAdminEditorRefusals(IntegrationTestCase):
         frappe.set_user(self.admin)
 
     def test_a_sheet_save_is_refused(self):
+        keep_new_sheets_on_todays_sync(self)
         original = [{"name": "Budget", "rows": [["Travel"]]}]
         node = sheets_routes.spreadsheet_create(self.owner_root, "Budget", original)["name"]
         self._open_as_commenter(node)

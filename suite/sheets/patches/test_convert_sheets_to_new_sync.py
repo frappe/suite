@@ -3,7 +3,11 @@ from unittest.mock import patch
 import frappe
 from frappe.modules.patch_handler import run_single
 from frappe.tests import IntegrationTestCase
+from frappe.utils import background_jobs
 from frappe.utils.logging import connection_for
+from redis.exceptions import ConnectionError
+
+from suite.sheets.sync import converts
 
 PATCH = "suite.sheets.patches.convert_sheets_to_new_sync"
 CONVERT_ALL = "suite.sheets.sync.converts.convert_all"
@@ -54,13 +58,19 @@ class TestConvertSheetsToNewSync(IntegrationTestCase):
 
         self.assertEqual(self.queued(), [])
 
-    def test_migrate_goes_on_when_the_convert_cannot_be_queued(self):
-        self.enqueue.side_effect = ConnectionError("queue is down")
+    def test_migrate_goes_on_and_converts_nothing_when_the_queue_is_down(self):
         title = "Sheets: queueing the convert to the new sync failed"
         logs = connection_for("Error Log")
         before = logs.count("Error Log", {"method": title})
 
-        run_single(PATCH)
+        with (
+            patch.object(frappe, "enqueue", background_jobs.enqueue),
+            patch.object(background_jobs, "get_redis_conn", side_effect=ConnectionError("queue is down")),
+            patch.object(converts, "convert_all") as convert_all,
+            patch.dict(frappe.local.flags, in_migrate=True),
+        ):
+            run_single(PATCH)
 
+        convert_all.assert_not_called()
         self.assertTrue(frappe.db.exists("Patch Log", {"patch": PATCH}))
         self.assertEqual(logs.count("Error Log", {"method": title}), before + 1)
