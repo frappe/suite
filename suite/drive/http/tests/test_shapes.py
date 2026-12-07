@@ -267,7 +267,7 @@ class TestActivityShape(UnitTestCase):
     def test_the_shape_publishes_exactly_the_declared_columns(self):
         self.assertEqual(
             sorted(shapes.activity_shape(ACTIVITY)),
-            sorted(["name", "node", "action", "actor", "at", "via_link", "client", "detail"]),
+            sorted(["name", "node", "action", "actor", "at", "via_link", "client", "agent", "detail"]),
         )
 
     def test_a_missing_detail_is_an_empty_mapping_not_null(self):

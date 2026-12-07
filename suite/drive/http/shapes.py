@@ -32,6 +32,7 @@ from pydantic import with_config
 from suite.drive._core import nodes, times
 from suite.drive._core.activity import ActivityAction
 from suite.drive._core.people import Person, people
+from suite.drive._core.principals import stored_agent
 from suite.drive.http.node_shape import NodeShape, PreviewShape
 
 EXPANSIONS = ("access", "audience", "breadcrumbs", "contents_size", "preview")
@@ -43,6 +44,13 @@ _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("0", "false", "no", "off")
 
 
+class AgentShape(TypedDict):
+    """The agent that made a change for its person: the path it came by and its name, when it gave one."""
+
+    via: str
+    name: str | None
+
+
 class ActivityShape(TypedDict):
     name: str
     node: str
@@ -51,6 +59,7 @@ class ActivityShape(TypedDict):
     at: str | None
     via_link: str | None
     client: str | None
+    agent: AgentShape | None
     detail: dict
 
 
@@ -768,8 +777,15 @@ def activity_shape(row: Mapping) -> ActivityShape:
         "at": stamp(row.get("at")),
         "via_link": mask_link(row.get("via_link")),
         "client": row.get("client"),
+        "agent": agent_shape(row),
         "detail": _masked_detail(row.get("detail") or {}),
     }
+
+
+def agent_shape(row: Mapping) -> AgentShape | None:
+    """Return the agent a stored change was made through; None for a person's own change."""
+    agent = stored_agent(row.get("agent_via"), row.get("agent_name"))
+    return agent and {"via": agent.via, "name": agent.name}
 
 
 def mask_link(value):

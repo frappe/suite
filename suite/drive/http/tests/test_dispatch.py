@@ -124,6 +124,7 @@ ACTIVITY_SHAPE_FIELDS = {
     "at",
     "via_link",
     "client",
+    "agent",
     "detail",
 }
 

@@ -15,7 +15,7 @@ from suite.drive._core.errors import (
     DriveNotFound,
     rollback_savepoint,
 )
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.suite_core import suite_email
 
@@ -37,6 +37,18 @@ SHARE_ACTIONS: tuple[ActivityAction, ...] = ("share_add", "share_edit", "share_r
 DEFAULT_RECORD_LIMIT = 60
 
 MAX_CLIENT_LENGTH = 255
+ACTIVITY_FIELDS = (
+    "name",
+    "node",
+    "action",
+    "actor",
+    "at",
+    "via_link",
+    "client",
+    "agent_via",
+    "agent_name",
+    "detail",
+)
 
 
 def bind_client(client: str | None) -> None:
@@ -81,6 +93,7 @@ def record(
             "at": now_datetime(),
             "via_link": via_link,
             "client": client,
+            **agent_columns(principals.agent),
             "detail": detail or {},
         }
     ).insert(ignore_permissions=True)
@@ -119,7 +132,7 @@ def history(
     rows = frappe.get_all(
         "Drive Activity",
         filters=filters,
-        fields=["name", "node", "action", "actor", "at", "via_link", "client", "detail"],
+        fields=ACTIVITY_FIELDS,
         order_by="at desc, creation desc",
         limit=window,
         start=offset,
@@ -603,7 +616,7 @@ def _visible_notifications(
         activity = frappe.db.get_value(
             "Drive Activity",
             row.activity,
-            ["name", "node", "action", "actor", "at", "via_link", "client", "detail"],
+            ACTIVITY_FIELDS,
             as_dict=True,
         )
         if not activity:
