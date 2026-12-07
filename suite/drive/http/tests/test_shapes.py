@@ -230,6 +230,7 @@ class TestVersionShape(UnitTestCase):
                     "label",
                     "pinned",
                     "actor",
+                    "agent",
                     "person",
                     "deleted_author",
                     "size",

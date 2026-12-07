@@ -614,9 +614,9 @@ class DriveContent:
     def drive_take_version(self, *, kind: str = "auto", label: str | None = None) -> int:
         """Store the current body as an immutable version and return its seq."""
         from suite.drive._core.versions import take_version
-        from suite.drive.framework import principals_for
+        from suite.drive.framework import principals_for_request
 
-        return take_version(principals_for(), self.node, kind=kind, label=label)
+        return take_version(principals_for_request(), self.node, kind=kind, label=label)
 
 
 def _guard_hook(cls, name: str, guard) -> None:

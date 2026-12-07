@@ -110,6 +110,7 @@ VERSION_SHAPE_FIELDS = {
     "label",
     "pinned",
     "actor",
+    "agent",
     "size",
     "creation",
     "person",

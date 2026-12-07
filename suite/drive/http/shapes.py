@@ -500,6 +500,7 @@ class VersionShape(TypedDict):
     label: str | None
     pinned: int
     actor: str
+    agent: AgentShape | None
     person: Person
     deleted_author: str | None
     size: int
@@ -752,6 +753,7 @@ def version_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Ve
         "label": row.get("label"),
         "pinned": int(row.get("pinned") or 0),
         "actor": actor,
+        "agent": agent_shape(row),
         "person": known[actor],
         "deleted_author": row.get("deleted_author"),
         "size": int(row.get("size") or 0),

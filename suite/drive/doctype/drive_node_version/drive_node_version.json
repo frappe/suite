@@ -10,6 +10,8 @@
   "label",
   "pinned",
   "actor",
+  "agent_via",
+  "agent_name",
   "size",
   "blob"
  ],
@@ -51,6 +53,16 @@
    "fieldtype": "Link",
    "label": "Actor",
    "options": "User"
+  },
+  {
+   "fieldname": "agent_via",
+   "fieldtype": "Data",
+   "label": "Agent Via"
+  },
+  {
+   "fieldname": "agent_name",
+   "fieldtype": "Data",
+   "label": "Agent Name"
   },
   {
    "default": "0",
