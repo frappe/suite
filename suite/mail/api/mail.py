@@ -1145,7 +1145,7 @@ def clearing_filter(
     return all_of(conditions)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clear_list(
     action: str,
     account: str | None = None,
@@ -1745,7 +1745,7 @@ def attachment_rows(attachments: list[dict] | None, held: dict | None = None) ->
     return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def react(account: str, id: str, emoji: str) -> dict:
     """React to a message with an emoji.
 
@@ -1908,7 +1908,7 @@ def reaction_recipients(identities: list[dict], target: dict, from_email: str) -
     return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_mail(
     account: str,
     from_email: str,
@@ -1979,7 +1979,7 @@ def create_mail(
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_draft_mail(
     account: str,
     id: str,
@@ -2047,7 +2047,7 @@ def update_draft_mail(
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_mail(account: str, id: str) -> None:
     """Deletes the given mail."""
 
@@ -2156,7 +2156,7 @@ def get_conversation_action_progress(token: str) -> dict:
     return conversation_actions.progress(token)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_flagged(account: str, ids: list[str], flagged: bool) -> dict:
     """Sets flagged for mails."""
 
@@ -2167,7 +2167,7 @@ def set_flagged(account: str, ids: list[str], flagged: bool) -> dict:
     return {"ids": ids, "flagged": flagged}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pin_mails(account: str, ids: list[str], pinned: bool, mailbox: str | None = None) -> dict:
     """Pins or unpins a conversation in the folder it is pinned from, the Inbox unless `mailbox` names
     another, given its messages (see suite.mail.pins)."""
@@ -2179,7 +2179,7 @@ def pin_mails(account: str, ids: list[str], pinned: bool, mailbox: str | None = 
     return {"ids": set_pinned_status(account, ids, pinned, mailbox), "pinned": pinned}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = None) -> Filed:
     """Hides a conversation until `until`, given its messages (see suite.mail.reminders). `leaves`
     names the list it leaves: the client's own hint, as in `file_mails`."""
@@ -2191,7 +2191,7 @@ def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = 
     return snooze(account, ids, until)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unsnooze_mails(account: str, ids: list[str], leaves: str | None = None) -> Unsnoozed:
     """Brings a snoozed conversation back to the Inbox now (see suite.mail.reminders)."""
 
@@ -2202,7 +2202,7 @@ def unsnooze_mails(account: str, ids: list[str], leaves: str | None = None) -> U
     return unsnooze(account, ids)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remind_if_no_reply(account: str, ids: list[str], remind_at: str) -> dict:
     """Reminds you at `remind_at` if nobody has answered the latest mail you sent in a conversation,
     given its messages (see suite.mail.reminders)."""
@@ -2210,12 +2210,12 @@ def remind_if_no_reply(account: str, ids: list[str], remind_at: str) -> dict:
     return {"remind_at": remind_no_reply(account, ids, remind_at)}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_reply_reminder(account: str, thread_id: str) -> None:
     cancel_no_reply(account, thread_id)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def dismiss_returned_mail(account: str, thread_ids: list[str]) -> dict:
     """Takes returned conversations' marks off, so they fall back to their dates, and says which
     messages were marked for an Undo (see suite.mail.reminders)."""
@@ -2223,7 +2223,7 @@ def dismiss_returned_mail(account: str, thread_ids: list[str]) -> dict:
     return dismiss_returned(account, thread_ids)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def restore_returned_mail(account: str, ids: list[str], no_reply_ids: list[str]) -> None:
     """Puts back the marks `dismiss_returned_mail` took off: its Undo."""
 
@@ -2237,7 +2237,7 @@ def get_reply_reminder(account: str, thread_id: str) -> dict:
     return {"remind_at": get_no_reply(account, thread_id)}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_mails_seen(account: str, ids: list[str], seen: bool) -> list[str]:
     """Sets seen status for the given mails."""
 
@@ -2248,7 +2248,7 @@ def set_mails_seen(account: str, ids: list[str], seen: bool) -> list[str]:
     return ids
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def move_mails(account: str, ids: list[str], mailbox: str, clear_junk: bool = False) -> None:
     """Sets mailbox for mails."""
 
@@ -2259,7 +2259,7 @@ def move_mails(account: str, ids: list[str], mailbox: str, clear_junk: bool = Fa
     move_messages_to_mailbox(account, ids, mailbox)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def file_mails(
     account: str,
     ids: list[str],
@@ -2285,7 +2285,7 @@ def file_mails(
     return filed
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_mails_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
     """Adds mails to a mailbox without removing them from their existing mailboxes."""
 
@@ -2294,7 +2294,7 @@ def add_mails_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
     add_messages_to_mailbox(account, ids, mailbox_id)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_mails_from_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
     """Removes mails from a mailbox without deleting them."""
 
@@ -2315,7 +2315,7 @@ def _screen_senders(account: str, ids: list[str], action: str | None) -> None:
         _screen_email_addresses(account, from_emails, action=action)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_mails_mailboxes(account: str, mails: list[dict], screen_action: str | None = None) -> None:
     """Restores each mail's exact mailbox membership and junk status (used to undo a move), optionally
     re-screening the senders with `screen_action` to reverse a junk/not-junk's screening on undo."""
@@ -2326,7 +2326,7 @@ def set_mails_mailboxes(account: str, mails: list[dict], screen_action: str | No
     _screen_senders(account, [m["id"] for m in mails], screen_action)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_mails_spam_status(
     account: str, ids: list[str], spam: bool, screen_action: str | None = None
 ) -> list[str]:
@@ -2341,7 +2341,7 @@ def set_mails_spam_status(
     return ids
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def empty_user_mailbox(account: str, mailbox: str) -> None:
     """Empties the given mailbox."""
 
@@ -2675,7 +2675,7 @@ def get_email_suggestions(account: str, text: str, limit: int = 10) -> list[dict
     return suggestions
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_mailbox(
     account: str,
     name: str,
@@ -2702,7 +2702,7 @@ def create_mailbox(
     return mailbox_id
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_mailbox(
     account: str,
     id: str,
@@ -2735,7 +2735,7 @@ def update_mailbox(
     build_automation_sieve(account, activate=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_mailbox(account: str, id: str, name: str) -> None:
     """Deletes the mailbox with the given mailbox ID, followed by its settings."""
 
@@ -2766,7 +2766,7 @@ def get_global_screened_addresses() -> list[dict]:
     return get_global_screened_email_addresses()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def screen_email_address(account: str, email: str, action: str = "Spam") -> None:
     """Screens a single email address for the given account with the given action.
 
@@ -2779,7 +2779,7 @@ def screen_email_address(account: str, email: str, action: str = "Spam") -> None
     _screen_email_addresses(account, [email], action)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def screen_email_addresses(
     account: str, emails: list[str], action: str = "Spam", override: bool = True
 ) -> None:
@@ -2894,7 +2894,7 @@ def auto_accept_recipients(account: str, recipients: list | str) -> None:
         )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unscreen_email_addresses(account: str, emails: list[str]) -> None:
     """Removes screening rules by deleting Screened Email Address records and regenerating the sieve.
 
@@ -3003,7 +3003,7 @@ def _query_email_ids(
 ALLOW_DESTINATION_ROLES = ("inbox", "archive", "trash")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def allow_screening_senders(
     account: str, from_emails: list[str], destination: str = "inbox"
 ) -> dict[str, list[str]]:
@@ -3043,7 +3043,7 @@ def allow_screening_senders(
     return decided
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def screen_out_senders(account: str, from_emails: list[str]) -> dict[str, list[str]]:
     """Screen senders out: mark them Spam (future mail to Junk), take the unscreened keyword off their
     waiting mail and move it to Junk.
@@ -3103,7 +3103,7 @@ def _inbox_ids_from(account: str, from_emails: list[str], exclude: list[str] | N
     return list(dict.fromkeys(ids))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def block_senders(account: str, from_emails: list[str], ids: list[str] | None = None) -> dict:
     """Block senders: their future mail goes to Junk, and `ids` — the mail being read when they were
     blocked — goes there now. The rest of what they sent stays where it is, but the answer says how
@@ -3120,7 +3120,7 @@ def block_senders(account: str, from_emails: list[str], ids: list[str] | None = 
     return {"inbox": len(_inbox_ids_from(account, from_emails, exclude=ids))}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def junk_senders_inbox_mail(account: str, from_emails: list[str]) -> list[str]:
     """Move these senders' Inbox mail to Junk — the rest of a blocked sender's mail, when asked to.
     Their mail in other folders is left alone. Returns the ids moved, for an undo."""
@@ -3131,7 +3131,7 @@ def junk_senders_inbox_mail(account: str, from_emails: list[str]) -> list[str]:
     return ids
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def undo_screening_verdict(account: str, from_emails: list[str], ids: list[str]) -> None:
     """Reverse a screening verdict: drop the rules it wrote and put the mail back as waiting.
 

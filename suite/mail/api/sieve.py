@@ -12,28 +12,28 @@ def get_sieve_scripts(account: str) -> list[dict]:
     return SieveScript._get_sieve_scripts(account, ids, True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_sieve_script(account: str, _name: str, content: str, active: bool) -> None:
     """Create a sieve script for the account"""
 
     SieveScript._add_sieve_script(account, _name, content, active)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_sieve_script(account: str, id: str, _name: str, content: str, active: bool = False) -> None:
     """Update a sieve script for the account"""
 
     SieveScript._update_sieve_script(account, id, _name, content, active)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_sieve_script(account: str, id: str) -> None:
     """Delete a sieve script for the account"""
 
     SieveScript._delete_sieve_scripts(account, [id])
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_automation_script(account: str, active: bool = False) -> None:
     """Create (and optionally activate) the frappe_mail_automation sieve script for the account.
 
@@ -45,7 +45,7 @@ def create_automation_script(account: str, active: bool = False) -> None:
     build_automation_sieve(account, activate=active)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def rebuild_automation_script_for_account(account: str) -> None:
     """Rebuild the frappe_mail_automation script from its backups for the session account.
 

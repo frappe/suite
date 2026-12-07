@@ -412,19 +412,19 @@ class MailMessage(Document):
                 )
             )
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def save_draft(self) -> MailQueue:
         """Save the Mail Message as a draft."""
 
         return self._update_or_submit_draft(save_as_draft=True)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def submit(self, send_at: str | None = None) -> MailQueue:
         """Submit the draft Mail Message. `send_at` (system-time string) schedules delivery via FUTURERELEASE."""
 
         return self._update_or_submit_draft(save_as_draft=False, send_at=send_at)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def move_to_mailbox(self, mailbox_id: str) -> None:
         """Move the Mail Message to a specified mailbox."""
 
@@ -432,7 +432,7 @@ class MailMessage(Document):
         move_messages_to_mailbox(self.account, [self.id], mailbox_id)
         self.reload()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def add_to_mailbox(self, mailbox_id: str) -> None:
         """Add the Mail Message to a specified mailbox."""
 
@@ -440,7 +440,7 @@ class MailMessage(Document):
         add_messages_to_mailbox(self.account, [self.id], mailbox_id)
         self.reload()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def remove_from_mailbox(self, mailbox_id: str) -> None:
         """Remove the Mail Message from a specified mailbox."""
 
@@ -448,14 +448,14 @@ class MailMessage(Document):
         remove_messages_from_mailbox(self.account, [self.id], mailbox_id)
         self.reload()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def set_seen(self, seen: bool) -> None:
         """Set the Mail Message as seen or unseen."""
 
         set_seen_status(self.account, [self.id], seen)
         self.reload()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def set_flagged(self, flagged: bool) -> None:
         """Set the Mail Message as flagged or unflagged."""
 
@@ -714,7 +714,7 @@ class MailMessage(Document):
         return recipients
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete(names: JSONList[str]) -> None:
     """Delete multiple Mail Messages based on their names."""
 
