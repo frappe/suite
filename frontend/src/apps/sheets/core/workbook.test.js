@@ -494,6 +494,21 @@ describe('workbook — deleting rows or columns shrinks the ranges that span the
 })
 
 describe('workbook — versioning and errors', () => {
+  it('saves a formula that points to a missing tab and shows an error value', () => {
+    const wb = createWorkbook()
+    setInput(wb, 'Sheet1', 1, 1, '=Nope!A1*2')
+    expect(wb.getInput('Sheet1', 1, 1)).toBe('=Nope!A1*2')
+    expect(wb.getDisplayValue('Sheet1', 1, 1)).toMatch(/^#/)
+  })
+
+  it('saves a formula that names a tab in other letter case', () => {
+    const wb = createWorkbook()
+    wb.apply(cmd(CommandTypes.addSheet, { name: 'Data' }))
+    setInput(wb, 'Data', 1, 1, '5')
+    setInput(wb, 'Sheet1', 1, 1, '=data!A1*2')
+    expect(wb.getInput('Sheet1', 1, 1)).toBe('=data!A1*2')
+  })
+
   it('bumps the version once per applied command', () => {
     const wb = createWorkbook()
     expect(wb.getVersion()).toBe(0)

@@ -217,6 +217,11 @@ export function createWorkbook({
     return last
   }
 
+  function refSheetIndex(name: string): number {
+    const lc = name.toLowerCase()
+    return model.getWorksheetsProperties().findIndex((p) => p.name.toLowerCase() === lc)
+  }
+
   function sheetIndex(sheetName: string): number {
     const i = model.getWorksheetsProperties().findIndex((p) => p.name === sheetName)
     if (i === -1) throw new WorkbookError(`unknown sheet "${sheetName}"`)
@@ -264,8 +269,10 @@ export function createWorkbook({
 
   function setInput(si: number, row: number, col: number, input: string): void {
     const area = { sheet: si, row, column: col, width: 1, height: 1 }
-    const numFmt = (sheet: string | null, r: number, c: number) =>
-      model.getCellStyle(sheet == null ? si : sheetIndex(sheet), r, c).style.num_fmt
+    const numFmt = (sheet: string | null, r: number, c: number) => {
+      const at = sheet == null ? si : refSheetIndex(sheet)
+      return at === -1 ? 'general' : model.getCellStyle(at, r, c).style.num_fmt
+    }
     const currency = typedCurrency(input)
     if (!/^general$/i.test(numFmt(null, row, col)))
       model.updateRangeStyle(area, 'num_fmt', 'general')
