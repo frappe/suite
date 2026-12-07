@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 import pycrdt
 from frappe.tests import IntegrationTestCase
+from frappe.utils.logging import connection_for
 
 from suite import content, drive
 from suite.content import conversions, live, log, logged, tables
@@ -49,6 +50,9 @@ class TestConvertAll(IntegrationTestCase):
         if log.mode(APP) != "on":
             sheets_content.turn_on()
             frappe.db.commit()
+        off = patch.dict(frappe.local.conf, sheets_new_sync="off")
+        off.start()
+        self.addCleanup(off.stop)
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
 
@@ -170,6 +174,37 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual(log.find(APP, failing).mode, "active")
         self.assertEqual(system_of(fine), "new")
 
+    def error_logs(self, title: str) -> list[str]:
+        logs = connection_for("Error Log").get_all(
+            "Error Log", filters={"method": title}, fields=["name", "error"], order_by="creation desc"
+        )
+        self.addCleanup(self.delete_error_logs, [entry.name for entry in logs])
+        return [entry.error for entry in logs]
+
+    def delete_error_logs(self, names: list[str]) -> None:
+        if names:
+            logs = connection_for("Error Log")
+            logs.delete("Error Log", {"name": ("in", names)})
+            logs.commit()
+
+    def test_each_sheet_that_stays_and_the_outcome_go_to_the_error_log(self):
+        failing, fine = self.old_sheet(logged_in=False), self.old_sheet(logged_in=False)
+        convert = converts.convert
+
+        def fail_one(sheet: str) -> list[str]:
+            if sheet == failing:
+                raise converts.ConvertFailed("its log can't be read")
+            return convert(sheet)
+
+        with patch.object(converts, "convert", fail_one):
+            self.convert_all([failing, fine])
+
+        self.assertEqual(self.error_logs(f"Sheet {failing} stays on today's sync"), ["its log can't be read"])
+        self.assertEqual(self.error_logs(f"Sheet {fine} stays on today's sync"), [])
+        self.assertEqual(
+            self.error_logs("Sheets: convert to the new sync finished")[0], "Converted 1, failed 1"
+        )
+
     def test_a_sheet_whose_log_could_not_be_compacted_stays_on_todays_sync(self):
         sheet = self.old_sheet()
         content.write(APP, sheet, type_in_first_cell("Not compacted"))
@@ -217,7 +252,7 @@ class TestConvertAll(IntegrationTestCase):
         with patch.object(live.frappe, "publish_realtime") as published:
             self.convert_all([sheet])
 
-        self.assertEqual(published.call_args.args[0], "suite_collab_ctl")
+        self.assertIn("suite_collab_ctl", [call.args[0] for call in published.call_args_list])
         frame = call_route(routes.updates_get, sheet).get_data()
         (length,) = struct.unpack(">I", frame[:4])
         self.assertEqual(json.loads(frame[4 : 4 + length])["state"], "rebuild")

@@ -1,7 +1,8 @@
-"""Converting every sheet still on today's sync to the new sync, once, by hand.
+"""Converting every sheet still on today's sync to the new sync.
 
-Run on a site with `pilot frappe --site <site> execute suite.sheets.sync.converts.convert_all`. A sheet starts on the new
-sync with what it holds now as its first copy; one that fails is listed and stays on today's sync.
+A site's update queues it once (suite.sheets.patches.convert_sheets_to_new_sync); it also runs by hand with
+`pilot frappe --site <site> execute suite.sheets.sync.converts.convert_all`. A sheet starts on the new sync with what it
+holds now as its first copy; one that fails is listed, with its reason in the Error Log, and stays on today's sync.
 """
 
 import base64
@@ -49,7 +50,18 @@ def convert_all(nodes: list[str] | None = None) -> dict:
         print(f"{len(failed)} sheet(s) stay on today's sync:")
     for node, reason in failed.items():
         print(f"  {node}: {reason}")
+    log_outcome(converted, failed)
     return {"converted": converted, "failed": failed}
+
+
+def log_outcome(converted: dict[str, list[str]], failed: dict[str, str]) -> None:
+    """Put each sheet that stays on today's sync, and one line of totals, in the Error Log."""
+    for node, reason in failed.items():
+        frappe.log_error(f"Sheet {node} stays on today's sync", reason, "Drive Node", node)
+    frappe.log_error(
+        "Sheets: convert to the new sync finished", f"Converted {len(converted)}, failed {len(failed)}"
+    )
+    frappe.db.commit()
 
 
 def is_old(node: str) -> bool:

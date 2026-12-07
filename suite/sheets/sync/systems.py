@@ -8,8 +8,8 @@ from suite.sheets.sync import rows
 
 
 def new_sync_setting() -> Literal["off", "test", "new"]:
-    """Read which sheets the site lets onto the new sync: none, chosen ones, or every new sheet too."""
-    setting = frappe.conf.get("sheets_new_sync")
+    """Read which sheets the site lets onto the new sync: none, chosen ones, or every new sheet too, where it says nothing."""
+    setting = frappe.conf.get("sheets_new_sync") or "new"
     return setting if setting in {"test", "new"} else "off"
 
 
