@@ -159,13 +159,13 @@ const kpis = computed(() => {
       <Alert
         v-if="health.data?.suspended"
         theme="red"
-        :title="__('This site is suspended by Suite Cloud')"
+        :title="__('This site is suspended')"
         :description="__('Contact your provider to restore access.')"
       />
       <Alert
         v-else-if="health.data?.stale"
         theme="amber"
-        :title="__('Suite Cloud could not be reached')"
+        :title="__('Your provider could not be reached')"
         :description="__('Try again later. Your files and mail are still available.')"
       />
       <Alert

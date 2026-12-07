@@ -40,7 +40,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
     if cached.get("stale"):
         alerts.append(
             _(
-                "Suite Cloud could not be reached. Existing access and last successful measurements are preserved."
+                "Your provider could not be reached. Existing access and last successful measurements are preserved."
             )
         )
     if domains:

@@ -423,11 +423,11 @@ export const admin = defineFlow<Event, BaseScene>({
 		},
 		async SUSPENDED(scene) {
 			await shapeHealth(scene, { suspended: true, stale: false });
-			await expect(scene.page.getByText("This site is suspended by Suite Cloud")).toBeVisible();
+			await expect(scene.page.getByText("This site is suspended")).toBeVisible();
 		},
 		async STALE(scene) {
 			await shapeHealth(scene, { suspended: false, stale: true });
-			await expect(scene.page.getByText("Suite Cloud could not be reached")).toBeVisible();
+			await expect(scene.page.getByText("Your provider could not be reached")).toBeVisible();
 		},
 		async USER_COUNT_FAILS(scene) {
 			const hold = await scene.hold(SUITE_USERS);
