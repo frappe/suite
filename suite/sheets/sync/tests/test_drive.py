@@ -256,6 +256,9 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.save(typed(C1="edited"))
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}))
 
+        frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", "{" * 10)
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
+
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
         node = drive.create_document(self.home, f"Failed {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
         fill_new_sheet(node, [["Budget"]], {})

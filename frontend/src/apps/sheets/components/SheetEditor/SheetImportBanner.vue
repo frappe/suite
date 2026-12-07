@@ -14,8 +14,8 @@ import { Alert } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
 
-import { importDescription } from '../../sync/editor/importNotes'
 import type { ImportNotes } from '../../sync/importWorkbook'
+import { importDescription } from './importDescription'
 
 defineProps<{ notes: ImportNotes }>()
 const emit = defineEmits<{ close: [] }>()

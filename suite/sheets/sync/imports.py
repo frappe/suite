@@ -10,6 +10,7 @@ import json
 from functools import partial
 
 import frappe
+from frappe.query_builder.functions import Length
 
 from suite.content import log
 from suite.sheets.content import APP
@@ -19,10 +20,10 @@ from suite.sheets.sync import places, rows, starts
 from suite.sheets.sync.contents import beginning
 
 START = "suite.sheets.sync.imports.start_imported"
-EMPTY_WORKBOOK = "{}"
 FAILED_KEY = "sheets_import_failed:{}"
 RETRY_S = 600
 NOTES = "import_notes"
+NOTES_MAX_BYTES = 1 << 16
 
 
 def wait(node: str, workbook: str | None = None) -> None:
@@ -72,18 +73,32 @@ def start_imported(node: str) -> None:
 
     contents = beginning([base64.b64decode(file) for file in answer["files"]])
     starts.start(node, contents)
-    notes = answer.get("notes")
-    kept = {NOTES: {**notes, "lineage": rows.find_doc(node).lineage, "rev": contents.rev}} if notes else {}
+    kept = {}
+    if notes := answer.get("notes"):
+        origin = {"lineage": rows.find_doc(node).lineage, "rev": contents.rev}
+        kept[NOTES] = {**notes, **origin}
     written = {"sheets_data": encode_sheets_data(json.dumps(kept)), "html": answer["html"]}
     frappe.db.set_value("Sheet", {"node": node}, written, update_modified=False)
 
 
 def notes_of(doc: frappe._dict) -> dict | None:
     """Answer what the import of a sheet on the new sync changed or left out, until the sheet is first edited."""
-    stored = json.loads(decode_sheets_data(frappe.db.get_value("Sheet", {"node": doc.node}, "sheets_data")))
+    sheet = frappe.qb.DocType("Sheet")
+    found = (
+        frappe.qb.from_(sheet)
+        .select(sheet.sheets_data)
+        .where(sheet.node == doc.node)
+        .where(Length(sheet.sheets_data) <= NOTES_MAX_BYTES)
+        .run()
+    )
+    try:
+        stored = json.loads(decode_sheets_data(found[0][0])) if found else None
+    except (ValueError, frappe.ValidationError):
+        return None
+
     notes = stored.get(NOTES) if isinstance(stored, dict) else None
     if not isinstance(notes, dict):
         return None
 
-    started = notes.pop("lineage", None), notes.pop("rev", None)
-    return notes if started == (doc.lineage, int(doc.head_rev)) else None
+    origin = notes.pop("lineage", None), notes.pop("rev", None)
+    return notes if origin == (doc.lineage, int(doc.head_rev)) else None

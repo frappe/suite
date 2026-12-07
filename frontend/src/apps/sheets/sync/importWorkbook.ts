@@ -30,7 +30,7 @@ export interface ImportedWorkbook {
 
 export interface Imported {
   workbook: SharedWorkbook
-  plan: LegacyPlan
+  notes: () => ImportNotes | null
 }
 
 export interface ImportNotes {
@@ -162,21 +162,18 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
       tab.cols = Math.max(tab.cols, col)
     }
 
-  return { workbook: workbookOf(tabs, order === 'dmy'), plan }
+  const workbook = workbookOf(tabs, order === 'dmy')
+  return { workbook, notes: () => notesOf(saved.imported_from, workbook, plan, names) }
 }
 
-export function importNotes(
-  saved: ImportedWorkbook,
-  { workbook, plan }: Imported,
+function notesOf(
+  source: string | undefined,
+  workbook: SharedWorkbook,
+  plan: LegacyPlan,
+  names: string[],
 ): ImportNotes | null {
-  const source = saved.imported_from
   if (!source) return null
-  const ids = new Map(tabNames(saved, plan).map((name, i) => [name, rowOf(i)]))
-  workbook.evaluate()
-  const unknown = plan.formulas.filter(({ sheet, row, col }) => {
-    const id = ids.get(sheet)
-    return id !== undefined && workbook.shown(id, rowOf(row - 1), rowOf(col - 1)) === '#NAME?'
-  })
+  const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
   const renamed = Object.entries(plan.renamed)
   if (!unknown.length && !renamed.length && !plan.skipped) return null
   return {
@@ -188,6 +185,19 @@ export function importNotes(
     unknownCount: unknown.length,
     skipped: plan.skipped,
   }
+}
+
+function unknownFormulas(workbook: SharedWorkbook, plan: LegacyPlan, names: string[]) {
+  const ids = new Map(names.map((name, i) => [name, rowOf(i)]))
+  try {
+    workbook.evaluate()
+  } catch {
+    return []
+  }
+  return plan.formulas.filter(({ sheet, row, col }) => {
+    const id = ids.get(sheet)
+    return id !== undefined && workbook.shown(id, rowOf(row - 1), rowOf(col - 1)) === '#NAME?'
+  })
 }
 
 function tabNames(saved: ImportedWorkbook, plan: LegacyPlan): string[] {
