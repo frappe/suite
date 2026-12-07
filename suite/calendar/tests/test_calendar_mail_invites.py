@@ -74,7 +74,7 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
             timeout=60,
             message="Invite mail did not arrive.",
         )
-        return thread["messages"][-1]["attachments"][0]["blob_id"]
+        return self.row_message(self.member, thread)["attachments"][0]["blob_id"]
 
     def test_mail_invite_flow(self):
         title = f"Quarterly planning {unique_name('event')}"
@@ -143,7 +143,7 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
             timeout=60,
             message="Plain mail did not arrive.",
         )
-        blob_id = thread["messages"][-1]["attachments"][0]["blob_id"]
+        blob_id = self.row_message(self.member, thread)["attachments"][0]["blob_id"]
 
         with self.set_user(self.member.email):
             self.assertIsNone(get_invite_details(self.account, blob_id))

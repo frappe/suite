@@ -9,7 +9,7 @@ const document = (contentDoctype: string) =>
   ({ kind: 'document', title: 'Untitled', mime: null, content_doctype: contentDoctype }) as const
 
 describe('file type icons', () => {
-  it('draws and colours a node by what it is, even when the MIME type says nothing', () => {
+  it('draws a node by what it is, tinting only the icons that carry no colours of their own', () => {
     const drawn = (node: Parameters<typeof nodeIcon>[0]) => [nodeIcon(node), nodeIconTint(node)]
 
     expect(drawn({ kind: 'folder', title: 'Plans', mime: null, content_doctype: null })).toEqual([
@@ -20,10 +20,10 @@ describe('file type icons', () => {
       'file-icon-link',
       'text-ink-gray-6',
     ])
-    expect(drawn(document('Writer Document'))).toEqual(['file-icon-doc', 'text-ink-blue-6'])
-    expect(drawn(document('Sheet'))).toEqual(['file-icon-sheet', 'text-ink-green-6'])
-    expect(drawn(document('Spreadsheet'))).toEqual(['file-icon-sheet', 'text-ink-green-6'])
-    expect(drawn(document('Presentation'))).toEqual(['file-icon-slides', 'text-ink-orange-6'])
+    expect(drawn(document('Writer Document'))).toEqual(['file-icon-doc', ''])
+    expect(drawn(document('Sheet'))).toEqual(['file-icon-sheet', ''])
+    expect(drawn(document('Spreadsheet'))).toEqual(['file-icon-sheet', ''])
+    expect(drawn(document('Presentation'))).toEqual(['file-icon-slides', ''])
     expect(drawn(document('Something New'))).toEqual(['file-icon-file', 'text-ink-gray-6'])
 
     expect(drawn(file('plan.pdf', unsniffed))).toEqual(['file-icon-pdf', 'text-ink-red-6'])
@@ -46,8 +46,8 @@ describe('file type icons', () => {
   })
 
   it('draws a document type as Drive draws its documents', () => {
-    expect(documentIcon('Writer Document')).toEqual(['file-icon-doc', 'text-ink-blue-6'])
-    expect(documentIcon('Presentation')).toEqual(['file-icon-slides', 'text-ink-orange-6'])
+    expect(documentIcon('Writer Document')).toEqual(['file-icon-doc', ''])
+    expect(documentIcon('Presentation')).toEqual(['file-icon-slides', ''])
     expect(documentIcon('Something New')).toEqual(['file-icon-file', 'text-ink-gray-6'])
   })
 })

@@ -1,4 +1,4 @@
-import { useIntersectionObserver } from '@vueuse/core'
+import { useEventListener, useIntersectionObserver } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { InfiniteQueryState } from '@/api'
@@ -6,6 +6,18 @@ import type { Thread } from '@/apps/mail/types'
 import { beginListRead } from '@/apps/mail/utils/draftsInList'
 
 export const PAGE_LENGTH = 25
+const MAX_PAGE_LENGTH = 100
+const SHORTEST_ROW = 36
+const CONVERSATIONS_PER_ROW = 3
+
+export const pageLengthFor = (height: number): number => {
+  const rows = Math.ceil((height / SHORTEST_ROW) * CONVERSATIONS_PER_ROW)
+  return Math.min(Math.max(Math.ceil(rows / PAGE_LENGTH), 1) * PAGE_LENGTH, MAX_PAGE_LENGTH)
+}
+
+export const listPageLength = (): number => pageLengthFor(window.innerHeight)
+
+const READ_AHEAD_VIEWS = 4
 
 const MAX_FILL_WINDOWS = 20
 
@@ -21,7 +33,18 @@ interface Options {
   framed?: () => boolean
   busy?: () => boolean
   asked?: () => boolean
+  refreshesFirst?: () => boolean
 }
+
+const sortKey = (row: Thread) =>
+  [row.pinned ? 1 : 0, row.returned ? 1 : 0, row.received_at] as const
+const sortsAfter = (row: Thread, last: Thread) => {
+  const [a, b] = [sortKey(row), sortKey(last)]
+  return a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] <= b[2]
+}
+const isListMoved = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'type' in error && error.type === 'ListMoved'
+
 export function usePaginatedThreads({
   query,
   rows,
@@ -32,6 +55,7 @@ export function usePaginatedThreads({
   framed = () => false,
   busy = () => false,
   asked = () => true,
+  refreshesFirst = () => false,
 }: Options) {
   const container = useTemplateRef<HTMLElement>('mailList')
   const sentinel = useTemplateRef<HTMLElement>('loadMoreSentinel')
@@ -49,7 +73,9 @@ export function usePaginatedThreads({
     const pending = (async () => {
       try {
         await query().fetchNext()
-      } catch {}
+      } catch (error) {
+        if (isListMoved(error)) await refetch()
+      }
     })()
     nextWindow = pending
     void pending.then(() => {
@@ -84,11 +110,25 @@ export function usePaginatedThreads({
       .then(() => settleDrafts(rows()))
       .catch(() => {})
   }
+  function refreshList() {
+    const list = query()
+    if (!refreshesFirst() || !list.refreshFirst) return refetch()
+    const settleDrafts = beginListRead()
+    return list
+      .refreshFirst(
+        // SAFETY: the list's rows are its threads, as `rows` hands them over.
+        (row) => threadKey(row as Thread),
+        // SAFETY: as above, both rows are the list's threads.
+        (row, last) => sortsAfter(row as Thread, last as Thread),
+      )
+      .then(() => settleDrafts(rows()))
+      .catch(() => {})
+  }
   const refreshOwed = ref(false)
   let settleOwed: (() => void) | undefined
   let owed: Promise<void> | undefined
   function refresh(): Promise<void> {
-    if (!isFetching.value) return refetch()
+    if (!isFetching.value) return refreshList()
     refreshOwed.value = true
     owed ??= new Promise((resolve) => (settleOwed = resolve))
     return owed
@@ -100,7 +140,7 @@ export function usePaginatedThreads({
       refreshOwed.value = false
       const settle = settleOwed
       owed = settleOwed = undefined
-      void refetch().then(settle)
+      void refreshList().then(settle)
     },
   )
   let fillWindows = 0
@@ -119,6 +159,17 @@ export function usePaginatedThreads({
     {
       root: container,
     },
+  )
+  useEventListener(
+    container,
+    'scroll',
+    () => {
+      const el = container.value
+      if (!el || !hasMore.value || nextWindow || isFetching.value) return
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight
+      if (below < el.clientHeight * READ_AHEAD_VIEWS) void loadMore()
+    },
+    { passive: true },
   )
   function topUpIfShort() {
     if (!visible.value || !hasMore.value || fillWindows >= MAX_FILL_WINDOWS) return

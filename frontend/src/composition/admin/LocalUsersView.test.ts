@@ -10,6 +10,7 @@ import LocalUsersView from './LocalUsersView.vue'
 vi.mock('frappe-ui', async () => ({
   PageHeader: { template: '<header><slot /></header>' },
   toast: { error: vi.fn(), success: vi.fn() },
+  dialog: { confirm: ({ onConfirm }: { onConfirm: () => unknown }) => onConfirm() },
   FrappeUIProvider: { template: '<slot />' },
   ...(await import('../../../../node_modules/frappe-ui/src/components/Avatar')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Badge')),
@@ -84,6 +85,12 @@ const server = vi.hoisted(() => {
             }
           : write,
       )
+      if (path === '/api/suite/users' || path.endsWith('/temporary-password'))
+        return json({
+          user: write.body?.email ?? 'leah@example.com',
+          temporary_password: 'one-time-secret',
+          expires_at: '2026-12-14T00:00:00',
+        })
       if (path === '/api/suite/invitations')
         return json({
           disabled_user_emails: [],
@@ -561,4 +568,55 @@ it('catches a bad invite address before sending, then sends commas-separated add
   expect(server.writes).toEqual([
     { path: '/api/suite/invitations', body: { emails: 'new@example.com, other@example.com' } },
   ])
+})
+
+it('adds a user to a site without Mail and shows their temporary password once', async () => {
+  server.cloud = false
+  await mount(false, undefined, false)
+  await click('Add user')
+  const fields = () => document.querySelectorAll<HTMLInputElement>('[role="dialog"] form input')
+  await vi.waitFor(() => expect(fields()).toHaveLength(3))
+  const add = () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+      (button) => button.textContent?.trim() === 'Add user',
+    )!
+  expect(add().disabled).toBe(true)
+  for (const [index, value] of ['Dana@Example.com ', 'Dana', ''].entries()) {
+    fields()[index]!.value = value
+    fields()[index]!.dispatchEvent(new Event('input'))
+  }
+  await vi.waitFor(() => expect(add().disabled).toBe(false))
+  add().click()
+
+  await vi.waitFor(() => expect(document.body.textContent).toContain('One-time temporary password'))
+  expect(server.writes).toEqual([
+    {
+      path: '/api/suite/users',
+      body: { email: 'Dana@Example.com', first_name: 'Dana', last_name: '' },
+    },
+  ])
+  const shown = document.querySelector<HTMLInputElement>('[role="dialog"] input[readonly]')
+  expect(shown?.value).toBe('one-time-secret')
+  expect(document.body.textContent).not.toContain('Mail clients')
+})
+
+it('replaces a temporary password on a site without Mail and offers no Mail account actions', async () => {
+  server.cloud = false
+  server.status = 'Password change required'
+  server.account = ''
+  await mount()
+  expect(document.querySelector('[aria-label="Password change required"]')).not.toBeNull()
+  expect(document.body.textContent).not.toContain('Recreate Mail account')
+  await click('Replace temporary password')
+
+  await vi.waitFor(() =>
+    expect(server.writes).toEqual([
+      { path: '/api/suite/users/leah%40example.com/temporary-password', body: {} },
+    ]),
+  )
+  await vi.waitFor(() =>
+    expect(document.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(
+      'one-time-secret',
+    ),
+  )
 })

@@ -182,7 +182,7 @@ export interface SyncRequest {
   seq?: number
   source?: string
   rev?: number
-  file?: number
+  file?: number | 'fast'
   body?: Uint8Array<ArrayBuffer>
   keepalive?: boolean
 }

@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import create_batch
 
+from suite.mail.kept_threads import let_go_of_unread
 from suite.mail.store import Entity, get_account_namespace, get_data_store
 from suite.mail.utils import log_mail_error
 from suite.store import get_data_base_path, list_namespaces
@@ -40,11 +41,13 @@ def enforce_message_cache_quotas() -> None:
 
 
 def enforce_quotas(quotas: dict[str, int]) -> None:
-    """Enforce each account's quota in MB, one account's failure not stopping the rest."""
+    """Enforce each account's quota in MB, and let go of the conversations it kept that went unread
+    (see suite.mail.kept_threads), one account's failure not stopping the rest."""
 
     for account, quota_mb in quotas.items():
         try:
             MessageCacheQuota(account).enforce(quota_mb)
+            let_go_of_unread(account)
         except Exception:
             log_mail_error(
                 _("Failed to enforce message cache quota for account {0}").format(account),
@@ -108,12 +111,16 @@ class MessageCacheQuota:
             self.store.delete_many(Entity.EMAIL_ACCESS, batch)
 
     def backfill_stamps(self, ids: list[str]) -> dict[str, str]:
-        """Date messages cached before access tracking by when they arrived."""
+        """Date messages cached before access tracking by when they arrived.
+
+        Only the date is read of each, a batch at a time: their bodies are never decoded, nor one
+        read transaction held over the whole cache (P7).
+        """
 
         stamps: dict[str, str] = {}
         for batch in create_batch(ids, _BATCH_SIZE):
-            messages = self.store.get_many(Entity.EMAIL, batch)
-            found = {id: (m.get("received_at") or "")[:10] for id, m in messages.items() if m}
+            dates = self.store.get_field_many(Entity.EMAIL, batch, "received_at")
+            found = {id: (date or "")[:10] for id, date in dates.items()}
             self.store.set_many(Entity.EMAIL_ACCESS, found)
             stamps |= found
 

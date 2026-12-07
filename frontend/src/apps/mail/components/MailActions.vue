@@ -159,14 +159,14 @@ const primaryActions = (mail: Mail): MailAction[] => [
       h(Star, {
         style: FLAGGED_STAR_STYLE,
       }),
-    condition: !!mail.flagged && mailbox !== mailboxIds.value.trash && !hideStar,
+    condition: !!mail.flagged && !hideStar,
   },
   {
     label: __('Star'),
     star: true,
     onClick: () => emit('setFlagged', mailCopyIds(mail), true),
     icon: Star,
-    condition: !mail.flagged && !mail.draft && mailbox !== mailboxIds.value.trash && !hideStar,
+    condition: !mail.flagged && !mail.draft && !hideStar,
   },
   {
     label: __('Edit Draft'),
@@ -227,13 +227,13 @@ const moreActions = (mail: Mail): GroupedAction[] => [
           h(Star, {
             style: FLAGGED_STAR_STYLE,
           }),
-        condition: () => !!mail.flagged && mailbox !== mailboxIds.value.trash,
+        condition: () => !!mail.flagged,
       },
       {
         label: __('Star'),
         onClick: () => emit('setFlagged', mailCopyIds(mail), true),
         icon: Star,
-        condition: () => !mail.flagged && !mail.draft && mailbox !== mailboxIds.value.trash,
+        condition: () => !mail.flagged && !mail.draft,
       },
       {
         label: __('Mark as Junk'),
@@ -255,7 +255,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Move to Trash'),
         onClick: () => emit('moveMail', mail, mailboxIds.value.trash),
         icon: Trash2,
-        condition: () => !onlyMessage() && mailbox !== mailboxIds.value.trash,
+        condition: () => !onlyMessage(),
       },
       {
         label: __('Delete Message'),

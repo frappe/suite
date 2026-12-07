@@ -185,6 +185,26 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
                 doc.save(ignore_permissions=True)
 
     @classmethod
+    def conversation_messages(cls, member: frappe._dict, row: dict, account: str | None = None) -> list[dict]:
+        """The messages of a list row's conversation, oldest first, read in full as the conversation
+        view reads them: a row carries none of its messages."""
+
+        from suite.mail import conversations
+        from suite.mail.api.mail import serialize_mail
+        from suite.mail.doctype.mail_message.mail_message import get_messages
+
+        with cls.set_user(member.email):
+            account = account or cls.personal_account(member)
+            ids = [m["id"] for m in conversations.read_threads(account, [row["thread_id"]])]
+            return [serialize_mail(m) for m in get_messages(account, ids)]
+
+    @classmethod
+    def row_message(cls, member: frappe._dict, row: dict, account: str | None = None) -> dict:
+        """The message a list row stands for, read in full."""
+
+        return next(m for m in cls.conversation_messages(member, row, account) if m["id"] == row["id"])
+
+    @classmethod
     def get_inbox_threads(cls, member: frappe._dict) -> list[dict]:
         """Returns the member's inbox threads, acting as the member."""
 

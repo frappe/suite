@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio'
 import { toast } from 'frappe-ui'
 import { File, Paperclip } from 'lucide-vue-next'
+import { watchEffect } from 'vue'
 
 import AudioIcon from '@/apps/mail/components/Icons/AudioIcon.vue'
 import ImageIcon from '@/apps/mail/components/Icons/ImageIcon.vue'
@@ -17,6 +18,7 @@ import {
   sendRemoval,
   type PendingRemoval,
 } from '@/apps/mail/utils/pendingRemovals'
+import { awaitRuns, claimRuns, offerRun, type Run } from '@/apps/mail/utils/runningActs'
 import { reportMutationError } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -103,6 +105,7 @@ export const raisePromiseToast = async (
   success: string,
   undoAction?: () => void,
 ) => {
+  endSlowToast()
   toast.dismiss()
   const id = toast.loading(loading)
   try {
@@ -144,26 +147,143 @@ export const afterUndos = { after: () => undoing }
 export type ToastTiming<T = unknown> =
   { onClick: string } | { onAnswer: string | ((result: T) => string) }
 
+const SLOW_MS = 1500
+export const BACKGROUND_OVER = 200
+
+const slowText = (runs: Run[]) => {
+  const total = runs.reduce((sum, run) => sum + run.total, 0)
+  const done = runs.reduce((sum, run) => sum + run.done, 0)
+  const undoing = runs.some((run) => run.phase === 'undoing')
+  if (!total) return undoing ? __('Putting back…') : __('Still working…')
+  const counts = [done.toLocaleString(), total.toLocaleString()]
+  return undoing
+    ? __('Putting back {0} of {1} messages…', counts)
+    : __('Updating {0} of {1} messages…', counts)
+}
+
+let endSlowToast = () => {}
+
+const whileSlow = (
+  replaces: () => string | number | undefined,
+  undoAction?: () => void,
+  delay = SLOW_MS,
+) => {
+  const runs = claimRuns()
+  if (runs.some((run) => run.total > BACKGROUND_OVER)) delay = 0
+  let id: string | number | undefined
+  let stopWatching = () => {}
+  let undone = false
+  const show = () => {
+    const action =
+      undoAction && !undone
+        ? {
+            label: __('Undo'),
+            onClick: (event: MouseEvent) => {
+              event.preventDefault()
+              undone = true
+              for (const run of runs) run.stop()
+              show()
+              undoAction()
+            },
+          }
+        : undefined
+    id = toast.loading(slowText(runs), { id, action, duration: Infinity })
+  }
+  let started = false
+  const start = () => {
+    if (started) return
+    started = true
+    const shown = replaces()
+    if (shown !== undefined) toast.dismiss(shown)
+    stopWatching = watchEffect(show)
+  }
+  let ended = false
+  const timer = setTimeout(start, delay)
+  awaitRuns((run) => {
+    runs.push(run)
+    if (ended || run.total <= BACKGROUND_OVER) return
+    clearTimeout(timer)
+    start()
+  })
+  const end = () => {
+    ended = true
+    clearTimeout(timer)
+    stopWatching()
+    if (id !== undefined) toast.dismiss(id)
+    if (endSlowToast === end) endSlowToast = () => {}
+    return { shown: id !== undefined, undone }
+  }
+  endSlowToast = end
+  return Object.assign(end, { immediate: delay === 0 })
+}
+
 export const raiseOptimisticToast = <T>(
   forward: Promise<T>,
   timing: ToastTiming<T>,
   undoAction?: () => void,
   refused: (error: unknown) => void = raiseError,
 ) => {
+  endSlowToast()
   toast.dismiss()
   const options = undoAction ? { action: { label: __('Undo'), onClick: undoAction } } : undefined
   if ('onClick' in timing) {
-    const shown = toast.success(timing.onClick, options)
-    void forward.catch((error) => {
-      toast.dismiss(shown)
-      refused(error)
-    })
+    let shown: string | number | undefined
+    const end = whileSlow(() => shown, undoAction)
+    if (!end.immediate) shown = toast.success(timing.onClick, options)
+    void forward.then(
+      () => {
+        const slow = end()
+        if (slow.shown && !slow.undone) toast.success(timing.onClick, options)
+      },
+      (error) => {
+        end()
+        if (shown !== undefined) toast.dismiss(shown)
+        refused(error)
+      },
+    )
     return
   }
   const { onAnswer } = timing
+  const end = whileSlow(() => undefined, undoAction)
   void forward.then(
-    (result) => toast.success(typeof onAnswer === 'string' ? onAnswer : onAnswer(result), options),
-    refused,
+    (result) => {
+      if (!end().undone)
+        toast.success(typeof onAnswer === 'string' ? onAnswer : onAnswer(result), options)
+    },
+    (error) => {
+      end()
+      refused(error)
+    },
+  )
+}
+
+export const raiseResumedToast = (
+  run: Run,
+  outcome: Promise<{ state: string }>,
+  undoAfter: () => Promise<unknown>,
+) => {
+  endSlowToast()
+  offerRun(run)
+  const end = whileSlow(
+    () => undefined,
+    () => {},
+    0,
+  )
+  void outcome.then(
+    ({ state }) => {
+      const { undone } = end()
+      if (undone || state === 'undone') return void toast.success(__('Changes undone'))
+      toast.success(__('{0} messages updated', [run.total.toLocaleString()]), {
+        action: {
+          label: __('Undo'),
+          onClick: () => raiseOptimisticToast(undoAfter(), { onClick: __('Changes undone') }),
+        },
+      })
+    },
+    (error) => {
+      end()
+      raiseError(error)
+    },
   )
 }
 

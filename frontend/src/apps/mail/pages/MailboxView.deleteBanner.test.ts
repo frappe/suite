@@ -33,19 +33,18 @@ vi.hoisted(() => {
   }
   const row = {
     ...message,
-    messages: [
-      {
-        ...message,
-        message_id: null,
-        in_reply_to: null,
-        reacts_with: [],
-        mailing_list: 0,
-        html_body: null,
-        text_body: 'Offer',
-        reply_to: [],
-        dsn_blob_id: null,
-      },
-    ],
+    participants: [{ name: message.from_name, email: message.from_email }],
+    participant_count: 1,
+    message_count: 1,
+    latest_received_at: message.received_at,
+    lone_sender: `${message.from_name.toLowerCase()}|${message.from_email}`,
+    filed_in: message.mailboxes,
+    folder_ids: ['j'],
+    sole_folder_ids: ['j'],
+    holds_received: 1,
+    can_archive: 1,
+    can_unarchive: 0,
+    draft_ids: [],
   }
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')
@@ -55,7 +54,13 @@ vi.hoisted(() => {
     if (server.saved) server.readsAfterSave += 1
     if (server.holding) await new Promise<void>((resolve) => server.waiting.push(resolve))
     server.answered += 1
-    return reply({ rows: server.empty ? [] : [row], mailbox: 'j', has_more: false })
+    return reply({
+      rows: server.empty ? [] : [row],
+      mailbox: 'j',
+      has_more: false,
+      next_cursor: null,
+      query_state: null,
+    })
   }
 })
 

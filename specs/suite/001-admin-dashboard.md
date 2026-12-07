@@ -34,7 +34,7 @@ Use server-side `suite.mail.is_directory_configured()` for onboarding, access an
 | --- | --- |
 | Suite Cloud configured | Provider-backed onboarding, Mail administration, combined accounting, and Drive enforcement described here. A self-hosted instance configured with Suite Cloud opts into the same rules. |
 | Mailroom entered in Mail Settings, no Suite Cloud | Provider-backed onboarding and Mail administration, with Mailroom as the only provider. Storage is as on a Non–Suite Cloud instance: local Drive quotas, no combined accounting and no allowance. Nothing suspends the site, and its own emails go through its Email Account. |
-| Non–Suite Cloud | Preserve local onboarding/login, mailbox-less users, existing Mail access where independently configured, and local Drive quotas. Hide unavailable provider-dependent controls. Do not claim combined enforcement or invent a provider allowance. |
+| Non–Suite Cloud | Preserve local onboarding/login, mailbox-less users, existing Mail access where independently configured, and local Drive quotas. Hide unavailable provider-dependent controls. Do not claim combined enforcement or invent a provider allowance. Users are created as §4.1 describes for a site without a mail directory. |
 
 Configuration means URL/key/secret are present, in the site config for Suite Cloud or in Mail Settings for Mailroom, not that credentials are valid or resources ready. Provider failure does not reclassify a configured instance as standalone. Development uses these same categories and real onboarding against a configured local/test provider. `developer_mode` does not bypass readiness, activation, or security requirements.
 
@@ -71,6 +71,8 @@ Offer two creation paths:
 2. **Create directly:** no contact email required; a first name is. Suite generates a strong temporary password and discloses it once to the creating Admin. Normal access remains blocked until the user changes it at first login.
 
 The Admin can replace a temporary password but cannot retrieve it later. Provide safe-sharing guidance; never log secrets. Temporary passwords and invitation links expire after seven days. Replacements invalidate predecessors. Resending an invitation invalidates its earlier acceptance link. Changing an invited address or role requires a new link.
+
+On a site without a mail directory a user has no business address and signs in with their own email. The Admin invites that email, or creates the user directly from the email and a first name, with the same one-time temporary password, seven-day expiry and replacement. Self-signup, when Suite Settings allows it, sends an invitation to a visitor whose email is at a Signup Domain; the answer never tells whether an address already has an account. A site with a mail directory refuses both, because its users come with a Mail account.
 
 Enforce mandatory password change across browser, API, and Mail-client paths, including IMAP/JMAP. Permit only password change/logout until complete; incoming Mail may continue. Account setup readiness and forced password change are distinct requirements.
 

@@ -9,17 +9,76 @@ import {
 } from 'vue'
 import type { HistoryState, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 
-type TitleRegistration = {
+import { appFaviconHref, type AppIconName } from '@/platform/app-icons'
+
+type Registration<T> = {
   id: symbol
   active: boolean
-  title: string
+  value: T
   order: number
 }
 
-const registrations: TitleRegistration[] = []
-let routeTitle = ''
 let order = 0
 let installedRouter: Router | null = null
+let routeTitle = ''
+let suiteFavicon: string | null = null
+
+function overrides<T>(isSet: (value: T) => boolean, render: () => void) {
+  const registrations: Registration<T>[] = []
+
+  function current(): T | undefined {
+    return registrations
+      .filter(({ active, value }) => active && isSet(value))
+      .sort((a, b) => b.order - a.order)[0]?.value
+  }
+
+  function register(source: () => T): () => void {
+    const registration: Registration<T> = {
+      id: Symbol('page-meta'),
+      active: true,
+      value: source(),
+      order: ++order,
+    }
+    registrations.push(registration)
+    const stopWatch = watch(source, (value) => {
+      registration.value = value
+      registration.order = ++order
+      render()
+    })
+
+    const activate = () => {
+      registration.active = true
+      registration.order = ++order
+      render()
+    }
+    const deactivate = () => {
+      registration.active = false
+      render()
+    }
+    const release = once(() => {
+      stopWatch()
+      const index = registrations.findIndex(({ id }) => id === registration.id)
+      if (index !== -1) registrations.splice(index, 1)
+      render()
+    })
+
+    if (getCurrentInstance()) {
+      onActivated(activate)
+      onDeactivated(deactivate)
+      onUnmounted(release)
+    }
+    if (getCurrentScope()) {
+      onScopeDispose(release)
+    }
+    render()
+    return release
+  }
+
+  return { current, register }
+}
+
+const titles = overrides<string>((title) => !!title, renderTitle)
+const icons = overrides<AppIconName | null | undefined>((icon) => !!icon, renderIcon)
 
 const OPENING_TITLE = 'pageTitle'
 
@@ -75,52 +134,29 @@ export function installPageMeta(router: Router): () => void {
   const remove = router.afterEach((to, _from, failure) => {
     if (!failure) applyRouteMeta(to, router.options.history.state)
   })
+  const schemeQuery = systemDarkQuery()
+  const onSchemeChange = () => renderIcon()
+  schemeQuery?.addEventListener('change', onSchemeChange)
   return () => {
     remove()
+    schemeQuery?.removeEventListener('change', onSchemeChange)
     if (installedRouter === router) installedRouter = null
+    if (typeof document !== 'undefined' && suiteFavicon) {
+      const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+      if (link && link.getAttribute('href') !== suiteFavicon) {
+        link.setAttribute('href', suiteFavicon)
+      }
+    }
+    suiteFavicon = null
   }
 }
 
 export function usePageTitle(source: () => string): () => void {
-  const registration: TitleRegistration = {
-    id: Symbol('page-title'),
-    active: true,
-    title: source(),
-    order: ++order,
-  }
-  registrations.push(registration)
-  const stopWatch = watch(source, (title) => {
-    registration.title = title
-    registration.order = ++order
-    renderTitle()
-  })
+  return titles.register(source)
+}
 
-  const activate = () => {
-    registration.active = true
-    registration.order = ++order
-    renderTitle()
-  }
-  const deactivate = () => {
-    registration.active = false
-    renderTitle()
-  }
-  const release = once(() => {
-    stopWatch()
-    const index = registrations.findIndex(({ id }) => id === registration.id)
-    if (index !== -1) registrations.splice(index, 1)
-    renderTitle()
-  })
-
-  if (getCurrentInstance()) {
-    onActivated(activate)
-    onDeactivated(deactivate)
-    onUnmounted(release)
-  }
-  if (getCurrentScope()) {
-    onScopeDispose(release)
-  }
-  renderTitle()
-  return release
+export function usePageIcon(source: () => AppIconName | null | undefined): () => void {
+  return icons.register(source)
 }
 
 export function applyRouteMeta(
@@ -129,14 +165,37 @@ export function applyRouteMeta(
 ): void {
   routeTitle = openingTitle(state) ?? (typeof route.meta.title === 'string' ? route.meta.title : '')
   renderTitle()
+  renderIcon()
 }
 
 function renderTitle(): void {
   if (typeof document === 'undefined') return
-  const override = registrations
-    .filter(({ active, title }) => active && !!title)
-    .sort((a, b) => b.order - a.order)[0]
-  document.title = override?.title || routeTitle
+  document.title = titles.current() || routeTitle
+}
+
+function systemDarkQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null
+  return window.matchMedia('(prefers-color-scheme: dark)')
+}
+
+function renderIcon(): void {
+  if (typeof document === 'undefined') return
+  const link = faviconLink()
+  suiteFavicon ??= link.getAttribute('href')
+  const icon = icons.current()
+  const href = icon
+    ? appFaviconHref(icon, systemDarkQuery()?.matches ? 'dark' : 'light')
+    : suiteFavicon
+  if (href && link.getAttribute('href') !== href) link.setAttribute('href', href)
+}
+
+function faviconLink(): HTMLLinkElement {
+  const existing = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (existing) return existing
+  const link = document.createElement('link')
+  link.rel = 'icon'
+  document.head.append(link)
+  return link
 }
 
 function once(cleanup: () => void): () => void {

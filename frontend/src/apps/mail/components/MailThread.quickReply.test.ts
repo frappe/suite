@@ -7,6 +7,7 @@ import MailThread from '@/apps/mail/components/MailThread.vue'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import type { Mail } from '@/apps/mail/types'
 import { useDiscardingDrafts, useListReload } from '@/apps/mail/utils/composables'
+import { contents } from '@/apps/mail/utils/conversationContent'
 
 const empty = vi.hoisted(() => async () => {
   const { defineComponent } = await import('vue')
@@ -85,12 +86,26 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
+const listed = vi.hoisted(() => ({
+  // SAFETY: widens the empty start; a test opened from a list sets its rows.
+  rows: undefined as { value: unknown[] | undefined } | undefined,
+}))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
+  const { conversationQuery } = await import('@/apps/mail/utils/conversation.test-support')
   return {
     ...actual,
     client: { ...actual.client, query: async () => [] },
-    useQuery: () => query.current,
+    useQuery: (reference: unknown, input: () => { thread_id?: string } | false) =>
+      reference === actual.api.mail.threads.open
+        ? conversationQuery(
+            () =>
+              listed.rows?.value?.length
+                ? { data: listed.rows.value, status: 'success', refetch: async () => {} }
+                : query.current,
+            input,
+          )
+        : query.current,
     useMutation: () => ({ run: vi.fn() }),
   }
 })
@@ -148,6 +163,8 @@ beforeEach(() => {
   quickReply.holds = []
 })
 afterEach(() => {
+  contents.clear()
+  listed.rows = undefined
   app?.unmount()
   root.remove()
 })
@@ -169,6 +186,7 @@ const message = (name: string, fields: Partial<Mail> = {}) => ({
   ...fields,
 })
 const openThread = async (rows?: Ref<Mail[]>, onReloadMails?: () => void) => {
+  listed.rows = rows
   window.__ = (text: string) => text
   const router = createRouter({
     history: createMemoryHistory(),

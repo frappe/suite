@@ -118,12 +118,18 @@ export function openFast(
   if (word(2) !== applyVersion || word(3) !== headSum(head)) return null
   const engineAt = HEADER_BYTES + word(4)
   const lists: FastLists = JSON.parse(decoder.decode(file.subarray(HEADER_BYTES, engineAt)))
-  const opened = openHead(head, new Engine(file.subarray(engineAt)))
-  for (const view of opened.grid.views()) {
-    const own = lists.tabs[view.id]
-    if (!own) continue
-    addLists(view.content, own, lists.styles)
-    clearPivots(opened.grid, view, own.shownByPivot)
+  const engine = new Engine(file.subarray(engineAt))
+  try {
+    const opened = openHead(head, engine)
+    for (const view of opened.grid.views()) {
+      const own = lists.tabs[view.id]
+      if (!own) continue
+      addLists(view.content, own, lists.styles)
+      clearPivots(opened.grid, view, own.shownByPivot)
+    }
+    return opened
+  } catch (error) {
+    engine.free()
+    throw error
   }
-  return opened
 }

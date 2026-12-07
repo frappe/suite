@@ -122,6 +122,17 @@ export const routes: RouteRecordRaw[] = [
         meta: { noLayout: true },
       },
       {
+        path: 'account/:accountId/print/:threadID',
+        name: 'mail-print',
+        component: () => import('@/apps/mail/pages/PrintConversationView.vue'),
+        props: (route) => ({
+          accountId: route.params.accountId,
+          threadID: route.params.threadID,
+          view: typeof route.query.view === 'string' ? route.query.view : undefined,
+        }),
+        meta: { noLayout: true, frame: 'none' },
+      },
+      {
         path: 'account/:accountId/profile',
         name: 'mail-profile',
         component: () => import('@/apps/mail/pages/ProfileView.vue'),

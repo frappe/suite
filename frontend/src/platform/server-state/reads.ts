@@ -359,6 +359,59 @@ export class Reads {
     }
   }
 
+  async refreshFirstPage(
+    record: ReadRecord,
+    keyOf: (row: unknown) => string,
+    sortsAfter?: (row: unknown, last: unknown) => boolean,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const reference: Operation & {
+      page?: import('@/platform/transport').PageCapability
+    } = record.reference
+    const page = reference.page
+    if (!page || record.pages.length < 2) {
+      await this.fetch(record, record.input, { signal })
+      return
+    }
+    const generation = (this.pageRefreshes.get(record.key) ?? 0) + 1
+    this.pageRefreshes.set(record.key, generation)
+    const first = await this.fetch(record, record.input, { signal }, false, false)
+    if (this.pageRefreshes.get(record.key) !== generation) return
+    const rowsOf = (value: unknown): unknown[] => {
+      const rows = isRecord(value) ? value[page.rows] : undefined
+      return Array.isArray(rows) ? rows : []
+    }
+    const fresh = rowsOf(this.entities.materialize(first))
+    const last = fresh.at(-1)
+    const freshKeys = new Set(fresh.map(keyOf))
+    const before = rowsOf(this.entities.materialize(record.pages[0]))
+    const pushedDown = rowsOf(record.pages[0]).filter(
+      (_, index) =>
+        !freshKeys.has(keyOf(before[index])) &&
+        last !== undefined &&
+        !!sortsAfter?.(before[index], last),
+    )
+    const held = new Set([
+      ...freshKeys,
+      ...pushedDown.map((row) => keyOf(this.entities.materialize(row))),
+    ])
+    const merged = isRecord(first)
+      ? { ...first, [page.rows]: [...rowsOf(first), ...pushedDown] }
+      : first
+    const later = record.pages.slice(1).map((stored) => {
+      const rows = rowsOf(this.entities.materialize(stored))
+      if (!isRecord(stored) || !Array.isArray(stored[page.rows])) return stored
+      return {
+        ...stored,
+        [page.rows]: rowsOf(stored).filter((_, index) => !held.has(keyOf(rows[index]))),
+      }
+    })
+    this.setValue(record, merged, [merged, ...later])
+    record.status = 'success'
+    record.stale = false
+    record.updatedAt = Date.now()
+  }
+
   async refreshPages(record: ReadRecord, signal?: AbortSignal): Promise<void> {
     const reference: Operation & {
       page?: import('@/platform/transport').PageCapability

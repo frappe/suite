@@ -3,6 +3,7 @@
     :to="opensAsDraft ? undefined : to"
     :is-selected
     :selectable
+    :locked="!!acting"
     :selection-mode
     :hide-avatar
     :unread="!mail.seen"
@@ -18,6 +19,7 @@
     :has-extra="hasExtra(true)"
     :swipes
     @swipe="onSwipe"
+    @hover-intent="prefetch(mail)"
     @set-selected="(selected: boolean) => emit('setSelected', selected)"
     @drag-start="(e: DragEvent) => emit('dragStart', e)"
     @drag-end="emit('dragEnd')"
@@ -82,24 +84,30 @@
       <HighlightedText :text="mail.subject || __('[No subject]')" :term="searchTerm" />
     </template>
     <template #preview>
-      <HighlightedText :text="preview || __('— No message body —')" :term="searchTerm" />
+      <span v-if="acting" class="flex min-w-0 items-center gap-1.5" role="status">
+        <Loader class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <span class="truncate">{{ actingText(acting) }}</span>
+      </span>
+      <HighlightedText v-else :text="preview || __('— No message body —')" :term="searchTerm" />
     </template>
 
     <template #trailing="{ isHovered }">
-      <MailRowActions
-        :is-hovered
-        :threads="[mail]"
-        :drafts
-        :unarchive
-        :pinnable
-        @set-pinned="(pinned: boolean) => emit('setPinned', pinned)"
-        @set-seen="(seen: boolean) => emit('setSeen', seen)"
-        @archive="emit('archiveThread')"
-        @unarchive="emit('unarchiveThread')"
-        @trash="emit('trashThread')"
-        @delete="emit('deleteThread')"
-        @set-flagged="(flagged: boolean) => emit('setFlagged', flagged)"
-      />
+      <LockedActions :locked="!!acting">
+        <MailRowActions
+          :is-hovered
+          :threads="[mail]"
+          :drafts
+          :unarchive
+          :pinnable
+          @set-pinned="(pinned: boolean) => emit('setPinned', pinned)"
+          @set-seen="(seen: boolean) => emit('setSeen', seen)"
+          @archive="emit('archiveThread')"
+          @unarchive="emit('unarchiveThread')"
+          @trash="emit('trashThread')"
+          @delete="emit('deleteThread')"
+          @set-flagged="(flagged: boolean) => emit('setFlagged', flagged)"
+        />
+      </LockedActions>
     </template>
 
     <template #extra="{ isFullWidth }">
@@ -229,10 +237,12 @@ import { useRoute, useRouter } from 'vue-router'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
+import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import MailRow from '@/apps/mail/components/MailRow.vue'
 import MailRowActions from '@/apps/mail/components/MailRowActions.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
+import { useRowPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRowActions'
 import type { RowSwipeAction, SwipeSide } from '@/apps/mail/composables/useRowSwipe'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -246,15 +256,16 @@ import {
   getFormattedRecipients,
 } from '@/apps/mail/utils'
 import { useOwnEmails, useScreenSize } from '@/apps/mail/utils/composables'
+import { actingText, useActingProgress } from '@/apps/mail/utils/conversationActs'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
 import { draftInList } from '@/apps/mail/utils/draftsInList'
-import { mailCopies } from '@/apps/mail/utils/mailCopies'
 import {
   threadAvatarLabel,
   threadDisplayName,
   threadParticipants,
 } from '@/apps/mail/utils/participants'
 import { isReceived, receivedFolders, searchFolders } from '@/apps/mail/utils/receivedMail'
+import { lockedHereFor } from '@/apps/mail/utils/runningActs'
 import { returnedReason } from '@/apps/mail/utils/snoozeTimes'
 import { threadLink } from '@/apps/mail/utils/unifiedFolders'
 import HighlightedText from '@/components/HighlightedText.vue'
@@ -336,16 +347,18 @@ const to = computed(() =>
 
 const { isMobile } = useScreenSize()
 const opensAsDraft = computed(
-  () => drafts && isMobile.value && mail.messages?.length === 1 && !!mail.messages[0].draft,
+  () => drafts && isMobile.value && mail.message_count === 1 && !!mail.draft_message,
 )
 const router = useRouter()
 const openDraft = (event: MouseEvent) => {
   if (!opensAsDraft.value) return
   if (event.target instanceof Element && event.target.closest('button')) return
-  const draft = { ...composeOfDraft(mail.messages[0]), in_reply_to: '', in_reply_to_id: '' }
+  if (!mail.draft_message) return
+  const draft = { ...composeOfDraft(mail.draft_message), in_reply_to: '', in_reply_to_id: '' }
   void openComposePage(router, String(accountId || route.params.accountId), draft)
 }
 
+const prefetch = useRowPrefetch()
 const rowActions = useRowActions(() => ({ threads: [mail], unarchive, drafts }))
 const offers = (key: RowActionKey) => rowActions.value.find((action) => action.key === key)
 const filing = computed(() => offers('archive') ?? offers('unarchive'))
@@ -355,7 +368,11 @@ const binLabel = () => {
   if (drafts) return __('Discard')
   return deletesForever.value ? __('Delete') : __('Trash')
 }
-const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(() => ({
+const acting = useActingProgress(() => mail.acting ?? lockedHereFor(mail.account, mail.thread_id))
+const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(() =>
+  acting.value ? {} : swipeActions(),
+)
+const swipeActions = (): Partial<Record<SwipeSide, RowSwipeAction | undefined>> => ({
   left: binning.value && {
     icon: binning.value.icon,
     label: binLabel(),
@@ -367,21 +384,20 @@ const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(
     label: filing.value.key === 'unarchive' ? __('Unarchive') : __('Archive'),
     tone: 'gray',
   },
-}))
+})
 const onSwipe = (side: SwipeSide) => {
   if (side === 'left') return emit(binning.value?.key === 'delete' ? 'deleteThread' : 'trashThread')
   emit(filing.value?.key === 'unarchive' ? 'unarchiveThread' : 'archiveThread')
 }
 
 const allMailboxesToShow = computed(() => {
-  const messages = mail.messages?.length ? mail.messages : [mail]
   if (mailbox === 'search')
-    return searchFolders(messages, {
+    return searchFolders(mail, {
       sent: mail.sent ?? user.mailboxIds.sent,
       drafts: user.mailboxIds.drafts,
     })
   return mailbox === user.mailboxIds.sent || mailbox === 'starred'
-    ? receivedFolders(messages, user.mailboxIds, mailbox)
+    ? receivedFolders(mail, user.mailboxIds, mailbox)
     : mail.mailboxes.filter(
         (m) => ![mailbox, user.mailboxIds.sent, user.mailboxIds.drafts].includes(m.mailbox_id),
       )
@@ -397,9 +413,7 @@ const attachments = computed(
 )
 
 const match = computed(() =>
-  mail.match_id
-    ? mail.messages?.flatMap(mailCopies).find((copy) => copy.id === mail.match_id)
-    : undefined,
+  mail.match_id ? mail.match_copies?.find((copy) => copy.id === mail.match_id) : undefined,
 )
 const isOutgoing = computed(() => {
   if (outgoing !== undefined) return outgoing
@@ -409,7 +423,7 @@ const isOutgoing = computed(() => {
 })
 
 const participants = computed(() =>
-  mailbox === 'search' ? [] : threadParticipants(mail.messages, ownEmails.value),
+  mailbox === 'search' ? [] : threadParticipants(mail, ownEmails.value),
 )
 
 const header = computed(() => {
@@ -424,7 +438,7 @@ const selectLabel = computed(() => {
   return recipients ? __('Select mail to {0}', [recipients]) : __('Select mail with no recipients')
 })
 
-const messageCount = computed(() => mail.messages?.length ?? 0)
+const messageCount = computed(() => mail.message_count)
 
 const avatarLabel = computed(() => threadAvatarLabel(participants.value, mail, ownEmails.value))
 

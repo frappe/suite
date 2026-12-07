@@ -350,7 +350,10 @@ const unreadSuffix = (role: string | null | undefined, unread?: number | null) =
 const mailboxItems = computed(
   () =>
     mailboxes.data
-      ?.filter((mailbox: MailboxData) => mailbox.subscribed && !isHiddenFolder(mailbox))
+      ?.filter(
+        (mailbox: MailboxData) =>
+          (mailbox.subscribed || !!mailbox.role) && !isHiddenFolder(mailbox),
+      )
       ?.map((mailbox: MailboxData) => {
         return {
           mailboxId: mailbox.id,

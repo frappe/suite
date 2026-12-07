@@ -1,5 +1,9 @@
 <template>
-  <form class="flex flex-col space-y-4" @submit.prevent="next().catch(() => {})">
+  <LocalSignupForm
+    v-if="settings.data?.has_mail_directory === false"
+    :domains="signupDomains.data ?? []"
+  />
+  <form v-else class="flex flex-col space-y-4" @submit.prevent="next().catch(() => {})">
     <div v-if="route.query.step === '1'" class="flex items-center justify-between">
       <FormControl
         v-model="user.username"
@@ -124,6 +128,8 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
+
+import LocalSignupForm from './LocalSignupForm.vue'
 
 const router = useRouter()
 const route = useRoute()
