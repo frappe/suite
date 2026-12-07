@@ -93,19 +93,25 @@ class TestConvertAll(IntegrationTestCase):
         finally:
             frappe.set_user(OWNER)
 
+    def body_rev_of(self, doc_id: str) -> int | None:
+        return frappe.db.sql(f"SELECT `body_rev` FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc_id)[0][0]
+
     def html_of(self, node_name: str) -> str:
         return frappe.db.get_value("Sheet", {"node": node_name}, "html") or ""
 
     def test_a_sheet_on_todays_sync_opens_on_the_new_one_with_what_it_holds_now(self):
         sheet = self.old_sheet()
         content.write(APP, sheet, type_in_first_cell("Typed after the conversion"))
+        before = log.find(APP, sheet)
+        self.assertNotEqual(self.body_rev_of(before.id), before.head_rev)
         setting = new_sync_setting()
 
         outcome = self.convert_all([sheet])
 
         self.assertEqual(outcome, {"converted": {sheet: []}, "failed": {}})
         self.assertEqual(system_of(sheet), "new")
-        self.assertEqual(log.find(APP, sheet).mode, "moved")
+        moved = log.find(APP, sheet)
+        self.assertEqual((moved.mode, self.body_rev_of(moved.id)), ("moved", moved.head_rev))
         doc = rows.find_doc(sheet)
         self.assertEqual([tab.name for tab in rows.load_tabs(doc.id).values()], ["Budget", "Q1_Q2"])
         html = self.html_of(sheet)

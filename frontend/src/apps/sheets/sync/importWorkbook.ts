@@ -27,20 +27,23 @@ export interface ImportedWorkbook {
   time_zone?: string
 }
 
-interface ImportedTab {
-  id: string
-  from: string
+export interface TabContent {
   name: string
   cells: CellEdit[]
   rows: number
   cols: number
+  formats?: Record<string, Style>
+  rowFormats?: [at: number, style: Style][]
+  colFormats?: [at: number, style: Style][]
+  view?: ImportedView
+  merges?: MergeSlice['masterMap']
 }
 
 export const rowOf = (at: number) => `0.${at + 1}`
-export const runsOf = (positions: Iterable<number>): Run[] =>
+const runsOf = (positions: Iterable<number>): Run[] =>
   toRuns(Array.from(positions, rowOf).toSorted((a, b) => Number(a.slice(2)) - Number(b.slice(2))))
 
-export function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
+function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
   const groups = new Map<string, { value: Value; at: number[] }>()
   for (const [at, value] of entries) {
     const key = JSON.stringify(value)
@@ -51,7 +54,7 @@ export function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
   return groups.values()
 }
 
-export function sizeSteps(sheet: string, view: ImportedView): Step[] {
+function sizeSteps(sheet: string, view: ImportedView): Step[] {
   const rows = new Map<number, Size>()
   const cols = new Map<number, Size>()
   const add = (lines: Map<number, Size>, at: number, size: Size) =>
@@ -72,7 +75,16 @@ export function sizeSteps(sheet: string, view: ImportedView): Step[] {
   )
 }
 
-export function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
+function lineSteps(sheet: string, axis: 'row' | 'col', lines: [number, Style][]): Step[] {
+  return Array.from(grouped(lines), ({ value, at }): Step => ({
+    op: 'format',
+    sheet,
+    ranges: [axis === 'row' ? [runsOf(at), null] : [null, runsOf(at)]],
+    set: value,
+  }))
+}
+
+function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
   const columns = new Map<number, [row: number, style: Style][]>()
   for (const [cell, style] of Object.entries(cells)) {
     const at = parseCellId(cell)
@@ -91,11 +103,7 @@ export function formatSteps(sheet: string, cells: Record<string, Style>): Step[]
   )
 }
 
-export function objectSteps(
-  sheet: string,
-  view: ImportedView,
-  merges: MergeSlice['masterMap'],
-): Step[] {
+function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['masterMap']): Step[] {
   const steps: Step[] = []
   const put = (type: ObjectType, value: ObjectValue) =>
     steps.push({ op: 'put', sheet, type, id: `${sheet}/${steps.length}`, value, before: null })
@@ -116,13 +124,14 @@ export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
   const order = dateOrderIn(saved.time_zone ?? '')
   const plan = planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
-  const tabs = Object.keys(saved.sheet.sheets).map((from, i): ImportedTab => ({
-    id: `0.${i + 1}`,
-    from,
+  const tabs = Object.keys(saved.sheet.sheets).map((from): TabContent => ({
     name: plan.renamed[from] ?? from,
     cells: [],
     rows: NEW_TAB.row,
     cols: NEW_TAB.col,
+    formats: saved.formats?.[from]?.cells ?? {},
+    view: saved.view?.[from] ?? {},
+    merges: saved.merge?.[from]?.masterMap ?? {},
   }))
   const byName = new Map(tabs.map((tab) => [tab.name, tab]))
   for (const { payload } of plan.commands)
@@ -136,6 +145,11 @@ export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
       tab.cols = Math.max(tab.cols, col)
     }
 
+  return workbookOf(tabs, order === 'dmy')
+}
+
+export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): SharedWorkbook {
+  const ids = tabs.map((_, i) => `0.${i + 1}`)
   const copy: SavedCopy = {
     head: {
       schema: 1,
@@ -145,8 +159,8 @@ export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
       names: [],
       styles: [null],
       cells: 0,
-      tabs: tabs.map(({ id, name, rows, cols }) => ({
-        id,
+      tabs: tabs.map(({ name, rows, cols }, i) => ({
+        id: ids[i]!,
         name,
         alive: 1,
         rows: [[0, 1, rows, 1]],
@@ -155,17 +169,20 @@ export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
     },
     chunks: {},
   }
-  if (order === 'dmy') copy.head.dateOrder = order
+  if (dayFirst) copy.head.dateOrder = 'dmy'
   const workbook = new SharedWorkbook(copy, () => copy)
-  for (const { id, from, cells } of tabs) {
-    const view = saved.view?.[from] ?? {}
+  tabs.forEach((tab, i) => {
+    const id = ids[i]!
+    const view = tab.view ?? {}
     const steps: Step[] = [
-      { op: 'set', sheet: id, cells },
-      ...formatSteps(id, saved.formats?.[from]?.cells ?? {}),
+      { op: 'set', sheet: id, cells: tab.cells },
+      ...lineSteps(id, 'col', tab.colFormats ?? []),
+      ...lineSteps(id, 'row', tab.rowFormats ?? []),
+      ...formatSteps(id, tab.formats ?? {}),
       ...sizeSteps(id, view),
-      ...objectSteps(id, view, saved.merge?.[from]?.masterMap ?? {}),
+      ...objectSteps(id, view, tab.merges ?? {}),
     ]
     workbook.apply({ ops: steps })
-  }
+  })
   return workbook
 }

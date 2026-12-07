@@ -5,28 +5,25 @@ sync with what it holds now as its first copy; one that fails is listed and stay
 """
 
 import base64
-from dataclasses import dataclass
 
 import frappe
+from frappe.query_builder import Table
 from frappe.utils.background_jobs import is_job_enqueued
 
 from suite.content import conversions, live, log
+from suite.content import jobs as content_jobs
 from suite.content import snapshot as content_snapshot
+from suite.content.tables import table
 from suite.sheets.content import APP
-from suite.sheets.sync import copies, fast_copies, rows, starts
+from suite.sheets.sync import copies, fast_copies, imports, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
 from suite.sheets.sync.old_log import mark_moved
+from suite.sheets.sync.systems import system_of
 
 
 class ConvertFailed(Exception):
     """A sheet that stays on today's sync, and why."""
-
-
-@dataclass
-class Converted:
-    doc_id: str
-    dropped: list[str]
 
 
 def convert_all(nodes: list[str] | None = None) -> dict:
@@ -38,7 +35,7 @@ def convert_all(nodes: list[str] | None = None) -> dict:
             continue
 
         try:
-            converted[node] = convert(node).dropped
+            converted[node] = convert(node)
         except Exception as error:
             frappe.db.rollback()
             failed[node] = str(error) or type(error).__name__
@@ -56,16 +53,16 @@ def convert_all(nodes: list[str] | None = None) -> dict:
 
 def is_old(node: str) -> bool:
     """Whether the sheet is on today's sync: not on the new one, and not an import waiting to start on it."""
-    if rows.find_doc(node) is not None:
-        return False
-
-    old = log.find(APP, node)
-    return not (old and old.mode == "moved")
+    return system_of(node) == "old" and not imports.is_waiting(node)
 
 
-def convert(node: str) -> Converted:
-    """Start the sheet on the new sync with what its log holds now, and commit; raise `ConvertFailed` to leave it."""
+def convert(node: str) -> list[str]:
+    """Start the sheet on the new sync with what its log holds now, commit, and answer what it left out; raise
+    `ConvertFailed` to leave it."""
     old = log.find(APP, node) or first_log(node)
+    if body_rev(old.id) != old.head_rev:
+        content_jobs.compact(APP, old.id)
+        frappe.db.commit()
     snapshot = content_snapshot.read(APP, old.id)
     if snapshot is None:
         raise ConvertFailed("its log can't be read")
@@ -80,18 +77,21 @@ def convert(node: str) -> Converted:
     locked = log.find(APP, node, for_update=True)
     if not locked or locked.id != old.id:
         raise ConvertFailed("its log changed while converting")
-    if not mark_moved(old.id, snapshot.head_rev, compacted=False):
+    if not mark_moved(old.id, snapshot.head_rev):
         raise ConvertFailed(why_not_moved(node, locked, snapshot.head_rev))
 
     files = [base64.b64decode(file) for file in answer["files"]] or copies.empty_copy()
     doc_id = starts.start(node, beginning(files))
     frappe.db.set_value("Sheet", {"node": node}, "html", answer["html"], update_modified=False)
     frappe.db.commit()
-    fast = answer.get("fast")
-    if fast:
-        fast_copies.keep(doc_id, 0, base64.b64decode(fast))
-    live.close_rooms(APP, old.id, old.lineage)
-    return Converted(doc_id, answer.get("dropped") or [])
+    try:
+        fast = answer.get("fast")
+        if fast:
+            fast_copies.keep(doc_id, 0, base64.b64decode(fast))
+        live.close_rooms(APP, old.id, old.lineage)
+    except Exception:
+        frappe.log_error(f"Converted sheet {node}: its fast file or the reload of open tabs failed")
+    return answer.get("dropped") or []
 
 
 def first_log(node: str) -> frappe._dict:
@@ -104,12 +104,20 @@ def first_log(node: str) -> frappe._dict:
     return made
 
 
+def body_rev(doc_id: str) -> int | None:
+    """Answer the rev the log's body is compacted through, or None before its first compaction."""
+    doc = Table(table(APP, "doc"))
+    return frappe.qb.from_(doc).select(doc.body_rev).where(doc.id == doc_id).run()[0][0]
+
+
 def why_not_moved(node: str, locked: frappe._dict, head_rev: int) -> str:
     """Answer in words why the log couldn't be marked moved."""
     if locked.head_rev != head_rev:
         return "it changed while converting; run again"
     if locked.suspect:
         return "its log is marked suspect"
+    if body_rev(locked.id) != head_rev:
+        return "its log could not be compacted; run again"
     if is_job_enqueued(f"suite-sheets-seed-{node}"):
         return "it is still waiting for its first cells; run again"
     return f"its log is {locked.mode}"

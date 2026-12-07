@@ -114,17 +114,21 @@ describe('yjsCopy', () => {
   )
 
   it(
-    'makes the fast file of a sheet of 20,000 cells or more',
+    'keeps the row’s format where a formatted row crosses a formatted column',
     async () => {
-      const rows = Object.fromEntries(
-        Array.from({ length: 2_000 }, (_, row) => [
-          String(row),
-          Array.from({ length: 10 }, () => '1'),
-        ]),
-      )
-      const answer = yjsCopy([await yjsState({ sheet: { v: 2, sheets: { Big: { rows } } } })])
+      const state = await yjsState({
+        sheet: { v: 2, sheets: { Budget: { rows: { '0': ['Item'] } } } },
+        formats: {
+          Budget: { cells: {}, rows: { 0: { fill: '#eeeeee' } }, cols: { 0: { fill: '#ffff00' } } },
+        },
+      })
 
-      expect(answer.fast).not.toBeNull()
+      const workbook = opened(yjsCopy([state]).files)
+      const [budget] = workbook.lists.live()
+
+      expect(workbook.style(budget!.id, at(0), at(0))).toMatchObject({ fill: '#eeeeee' })
+      expect(workbook.style(budget!.id, at(1), at(0))).toMatchObject({ fill: '#ffff00' })
+      workbook.free()
     },
     TIMEOUT,
   )
