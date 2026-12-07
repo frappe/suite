@@ -25,7 +25,7 @@ from suite.composition.http import HttpOwner
 from suite.drive._core import content
 from suite.drive._core.access import SITE_TIER, check, own_tier
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
-from suite.drive._core.principals import Agent, Principals, parse_link_header
+from suite.drive._core.principals import Agent, Principals, is_guest, parse_link_header
 from suite.drive._core.roles import DEFAULT_PTYPE_ROLE, EDIT, PTYPE_ROLE, READ
 from suite.suite_core.utils import public_links_allowed
 
@@ -194,10 +194,21 @@ def principals_for(user: str | None = None) -> Principals:
             link_tickets=tickets,
         )
 
-    own = (user, *(f"$GROUP:{group}" for group in _user_groups(user)), "$GENERAL")
+    groups = tuple(f"$GROUP:{group}" for group in _user_groups(user))
+    if is_guest(user):
+        return Principals(
+            user=user,
+            own=(user, *groups),
+            open=open_principals,
+            link_tickets=tickets,
+            is_guest=True,
+            home=frappe.db.get_value(
+                "Drive Root", {"kind": "Personal", "user": user, "state": "Active"}, "node"
+            ),
+        )
     return Principals(
         user=user,
-        own=own,
+        own=(user, *groups, "$GENERAL"),
         open=open_principals,
         is_admin=is_drive_admin(user),
         link_tickets=tickets,

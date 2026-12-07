@@ -155,13 +155,15 @@ def discover(principals: Principals) -> dict:
         as_dict=True,
     )
     personal = next((row for row in rows if row.kind == PERSONAL), None)
-    if personal is None:
+    # A Guest reaches no Shared root, and has a Personal root only when invited with one.
+    organization = None if principals.is_guest else next((row for row in rows if row.kind == SHARED), None)
+    if personal is None and not principals.is_guest:
         raise DriveNotFound(_("The caller's active Personal Drive root was not found"))
 
     from suite.drive._core.access import require
 
-    require(validate_root_pair(personal.node).node, READ, principals)
-    organization = next((row for row in rows if row.kind == SHARED), None)
+    if personal is not None:
+        require(validate_root_pair(personal.node).node, READ, principals)
     if organization is not None:
         require(validate_root_pair(organization.node).node, READ, principals)
 

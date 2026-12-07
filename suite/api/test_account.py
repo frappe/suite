@@ -163,6 +163,7 @@ class GetUsers(AccountTestBase):
                 },
             ],
             ["alice@example.com"],
+            [],
         ]
 
         users = account.get_users()
