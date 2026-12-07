@@ -1137,7 +1137,6 @@ const openInput = (): OpenInput | false => {
 const conversation = useQuery(api.mail.threads.open, openInput)
 type Opened = OutputOf<typeof api.mail.threads.open>
 const latest = shallowRef<Opened>()
-// While a job changes this conversation (suite/mail/conversation_actions.py), it can only be read.
 const acting = useActingProgress(
   () =>
     (listed ? listed.acting : latest.value?.acting) ??

@@ -135,7 +135,6 @@ export function useThreadActions(deps: {
       view: mailbox.value,
       ...actingOn(mailbox.value, [...listed, ...unlisted]),
     }
-    // Counted now: an action may leave the conversation, and so the list, before it is sent.
     messagesIn.set(
       conversations,
       listed.reduce((sum, row) => sum + row.message_count, 0),
@@ -153,8 +152,6 @@ export function useThreadActions(deps: {
     } = {},
   ) => actOnConversations({ ...conversations, action, ...options }, messagesIn.get(conversations))
 
-  // Acts on long conversations without changing the page first (see actLong); undefined when
-  // they aren't long, for the caller to act as it does.
   const actLongly = (
     threadIds: string[],
     action: ConversationAction,
@@ -167,7 +164,6 @@ export function useThreadActions(deps: {
     setUndoAction(undefined)
     return actLong({ ...conversations, action, ...options }, messages, told, (end, reread) => {
       mailboxes.refetch().catch(() => {})
-      // Done, the open conversation moves on, as a short action's does, once it has left the list.
       const open = threadID.value
       if (end !== 'done' || !open || !threadIds.includes(open)) return
       const listed = (rows.value ?? []).map((t: Thread) => t.thread_id)
@@ -724,7 +720,6 @@ export function useThreadActions(deps: {
       action,
       { until },
       {
-        // Only an archive outside the Inbox says what it did from the answer.
         done:
           'onClick' in told
             ? told.onClick

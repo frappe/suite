@@ -94,7 +94,6 @@ describe('an action still running after a moment', () => {
 
   it('shows how far an Undo is when its job starts just after its toast', async () => {
     const landed = Promise.resolve()
-    // As undoOnClick does it: the Undo's request goes out a few promise steps after its toast.
     const back = landed.then(() =>
       landed
         .then(() => {})

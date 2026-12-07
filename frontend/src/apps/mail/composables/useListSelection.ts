@@ -9,7 +9,6 @@ export const useListSelection = ({
 }: {
   keys: () => string[]
   groupKeys: (dateKey: string) => string[] | undefined
-  // A conversation a long action has locked can't be picked, one by one, in a range or all at once.
   selectable?: (key: string) => boolean
 }) => {
   const keys = () => allKeys().filter(selectable)

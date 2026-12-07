@@ -361,7 +361,6 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
     ((id === 'create_mail' && !input.save_as_draft) ||
       (id === 'update_draft_mail' && !!input.submit))
   const acting = id === 'act_on_conversations' && isRecord(input) ? input.action : undefined
-  // A long action's lists are read again once its job ends (utils/conversationActs actLong).
   if (acting && isRecord(input) && heldHere(input.account, input.thread_ids)) return []
   if (id === 'undo_conversation_action' && isRecord(input) && undoingHere(input.token)) return []
   if (id === 'set_mails_seen' || acting === 'read' || acting === 'unread') return countReaders

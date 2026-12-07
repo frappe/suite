@@ -265,9 +265,10 @@ def progress(token: str) -> Progress:
     return Progress(state=state, done=noted["done"], total=noted["total"], left_inbox=noted["left_inbox"])
 
 
-# A running action is told apart by other requests, so what it reads of it must come from Redis,
-# never from what this request read before.
 def _read(key: str):
+    """What Redis holds for `key`, never what this request read before: a running action is told
+    apart by other requests."""
+
     return frappe.cache.get_value(key, use_local_cache=False)
 
 

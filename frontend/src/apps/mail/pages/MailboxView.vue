@@ -987,7 +987,6 @@ const threadRows = computed(() =>
     ),
   ),
 )
-// The rows a long action has locked: no selection or shortcut reaches them.
 const lockedKeys = computed(
   () => new Set((threadRows.value ?? []).filter(isLocked).map((t: Thread) => t.thread_id)),
 )
@@ -1170,7 +1169,6 @@ const {
   step: goToThreadByOffset,
 })
 
-// `listed`, the list as it stood before the threads left it, when it has since been read again.
 const goToNextThreadOrMailbox = (excludedThreads: string[] = [], listed = threadIDs.value) => {
   const next = neighbourAfterRemoval(
     listed,

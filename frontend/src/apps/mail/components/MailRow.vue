@@ -234,7 +234,6 @@ const {
   to?: RouteLocationRaw
   isSelected: boolean
   selectable?: boolean
-  // While a job changes the conversation: it shows as it is, but can't be chosen.
   locked?: boolean
   unread?: boolean
   hideSender?: boolean
@@ -349,7 +348,6 @@ const onRowClick = (e: MouseEvent) => {
   pick(!isSelected)
 }
 
-// A locked row can be let go of, not chosen.
 const pick = (selected: boolean) => {
   if (!locked || !selected) emit('setSelected', selected)
 }

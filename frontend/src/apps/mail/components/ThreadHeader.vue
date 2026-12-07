@@ -66,7 +66,6 @@
       </template>
     </Button>
     <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:justify-end max-sm:gap-2">
-      <!-- While a job changes the conversation its actions show, but can't be used. -->
       <LockedActions v-if="thread?.length" :locked>
         <div class="flex min-w-0 items-center gap-2 max-sm:gap-1.5">
           <div v-if="visibleActions.length" class="flex items-center space-x-2">

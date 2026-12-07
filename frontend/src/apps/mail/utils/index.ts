@@ -148,7 +148,6 @@ export type ToastTiming<T = unknown> =
   { onClick: string } | { onAnswer: string | ((result: T) => string) }
 
 const SLOW_MS = 1500
-// As suite/mail/conversation_actions.py BACKGROUND_OVER: past it, an action runs as a job.
 export const BACKGROUND_OVER = 200
 
 const slowText = (runs: Run[]) => {
@@ -164,16 +163,12 @@ const slowText = (runs: Run[]) => {
 
 let endSlowToast = () => {}
 
-// A toast that says an action is done while it is not, past a second and a half, gives way to one
-// that says how far it is. Its Undo stops the action first. Answers whether it was shown, and
-// whether its Undo was clicked.
 const whileSlow = (
   replaces: () => string | number | undefined,
   undoAction?: () => void,
   delay = SLOW_MS,
 ) => {
   const runs = claimRuns()
-  // An action the rows say is long opens on its progress at once, not on a success that isn't.
   if (runs.some((run) => run.total > BACKGROUND_OVER)) delay = 0
   let id: string | number | undefined
   let stopWatching = () => {}
@@ -262,8 +257,6 @@ export const raiseOptimisticToast = <T>(
   )
 }
 
-// The toast of an action that was still running when the page loaded: it says how far the action
-// is from the start, and once it is done, offers its Undo.
 export const raiseResumedToast = (
   run: Run,
   outcome: Promise<{ state: string }>,

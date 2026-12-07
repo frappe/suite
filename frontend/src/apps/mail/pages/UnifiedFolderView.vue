@@ -572,7 +572,6 @@ const threadRows = computed(() =>
     ),
   ),
 )
-// The rows a long action has locked: no selection or shortcut reaches them.
 const lockedKeys = computed(
   () => new Set((threadRows.value ?? []).filter(isLocked).map((t: Thread) => threadKey(t))),
 )
@@ -713,7 +712,6 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   if (selections.value.length) return handleSelectionShortcut(e, key)
   const thread = actionTarget.value
   if (!thread) return false
-  // A locked conversation takes no action keys; arrows still move past it.
   if (isLocked(thread)) return ['e', 'u', '!', isMac ? 'backspace' : 'delete'].includes(key)
 
   if (key === (isMac ? 'backspace' : 'delete')) {
@@ -872,8 +870,6 @@ const actIn = (
   )
 }
 const draftIdsOf = (threads: Thread[]) => threads.flatMap((t) => t.draft_ids)
-// Long conversations change nothing on the page until their job ends (see actLong): true when
-// it acts so, for the caller to do nothing more.
 const actedLongly = (
   threads: Thread[],
   action: ConversationAction,
@@ -891,7 +887,6 @@ const actedLongly = (
     told,
     (end, reread) => {
       refreshCounts()
-      // Done, the open conversation moves on, as a short action's does, once it has left the list.
       const open = openKey.value
       const moved = threads.map(threadKey)
       if (end !== 'done' || !open || !moved.includes(open)) return
@@ -1099,7 +1094,6 @@ const handleSetFlagged = (thread: Thread, flagged: boolean, ids?: string[]) => {
   })
 }
 
-// `listed`, the list as it stood before the threads left it, when it has since been read again.
 const goToNextThreadOrClose = (moved: string | string[], listed = threadIDs.value) => {
   const movedKeys = new Set(Array.isArray(moved) ? moved : [moved])
   if (!openKey.value || !movedKeys.has(openKey.value)) return

@@ -31,7 +31,6 @@ export const actingOn = (
   return { thread_ids, ids: rows.flatMap((row) => (row.match_copies ?? []).map((copy) => copy.id)) }
 }
 
-// The token a lock holds while its action is being sent, before the job has one.
 const SENDING = 'sending:'
 
 const POLL_MS = 1000
@@ -61,8 +60,6 @@ async function settled(token: string, run: Run, until: () => 'done' | 'undone') 
   }
 }
 
-// A running action is remembered in the tab, so that a reload keeps its rows off the list and its
-// toast up until it ends.
 type Remembered = {
   token: string
   phase: 'running' | 'undoing'
@@ -97,9 +94,7 @@ const keep = (list: Remembered[]) => {
   try {
     if (list.length) sessionStorage.setItem(KEY, JSON.stringify(list))
     else sessionStorage.removeItem(KEY)
-  } catch {
-    // Storage refused: a reload then forgets the action, as it did before.
-  }
+  } catch {}
 }
 
 const remember = (entry: Remembered) =>
@@ -109,10 +104,6 @@ const forget = (token: string) => keep(remembered().filter((other) => other.toke
 
 const UNDONE: Acted = { ids: [], undo: null, left_inbox: false, running: false }
 
-// Resolves when the change is made, though a long conversation's is made by a job: it then waits
-// for the job. One stopped meanwhile resolves as an action that reached nothing, with nothing to undo.
-// Past 200 messages reached, every action runs as a job (suite/mail/conversation_actions.py); a
-// star reaches only the row's own message, so it isn't judged long from the rows.
 const REACHES_ALL = new Set<string>([
   'read',
   'unread',
@@ -132,10 +123,8 @@ const REACHES_ALL = new Set<string>([
   'discard',
 ])
 
-// What a finished job acted on, for its Undo to lock while it puts it back.
 const actedOn = new WeakMap<object, ActInput>()
 
-// `messages`, what the rows acted on hold, lets a long action show its progress from the start.
 export const actOnConversations = (input: ActInput, messages = 0): Promise<Acted> => {
   const expected = REACHES_ALL.has(input.action) && input.view !== 'search' ? messages : 0
   const run = startRun('sending', expected)
@@ -222,17 +211,11 @@ export const undoActed = (acted: Pick<Acted, 'undo'> & Partial<Pick<Acted, 'runn
     })
 }
 
-// Whether acting on rows holding `messages` runs as a job. A star reaches the row's own message
-// alone, whatever the conversation holds.
 export const isLong = (action: ConversationAction, view: string, messages: number) =>
   REACHES_ALL.has(action) && view !== 'search' && messages > BACKGROUND_OVER
 
 let sending = 0
 
-// An action on long conversations changes nothing on the page while it runs: the rows stay where
-// they are, locked, saying how far the job is, and the lists and the open conversation read
-// themselves again once it ends. So does its Undo. `told` says what the toast says once each is
-// done; without it, no toast. `after` hears how each ended, with the lists' read that follows.
 export type LongEnd = 'done' | 'undone' | 'failed'
 export const actLong = (
   input: ActInput,
@@ -276,8 +259,6 @@ export const actLong = (
 
 let resumed = false
 
-// After a reload, picks up the actions this tab still had running. Once a page: the actions this
-// page starts are its own.
 export function resumeRunningActs() {
   if (resumed) return
   resumed = true
@@ -349,7 +330,6 @@ const actingLabel = (action: string) => {
   }
 }
 
-// What a row whose conversation a job is changing says instead of its preview.
 export const actingText = (acting: Acting) => {
   const what = acting.state === 'undoing' ? __('Putting back') : actingLabel(acting.action)
   return __('{0} · {1} of {2}', [what, acting.done.toLocaleString(), acting.total.toLocaleString()])
@@ -357,8 +337,6 @@ export const actingText = (acting: Acting) => {
 
 const ACTING_POLL_MS = 2000
 
-// How far the job changing a row's conversation is, read again every two seconds while the row
-// shows; when it ends, the lists read themselves again, which unlocks the row.
 export function useActingProgress(
   acting: () => Acting | null | undefined,
   onEnd: () => unknown = () => {},
@@ -382,9 +360,7 @@ export function useActingProgress(
         timer = setTimeout(() => void poll(token), ACTING_POLL_MS)
         return
       }
-    } catch {
-      // A job no longer known has ended or stalled: the next read says which.
-    }
+    } catch {}
     end(token)
   }
   watch(
@@ -394,7 +370,6 @@ export function useActingProgress(
       live.value = null
       if (token && !token.startsWith(SENDING))
         timer = setTimeout(() => void poll(token), ACTING_POLL_MS)
-      // The job let go before a poll saw it end: it has ended all the same.
       else if (!token && before && ended.value !== before) end(before)
     },
     { immediate: true },
