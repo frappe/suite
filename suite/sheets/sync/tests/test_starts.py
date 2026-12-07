@@ -42,10 +42,13 @@ class TestStarts(IntegrationTestCase):
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    def set_new_sync(self, setting: str) -> None:
-        changed = patch.dict(frappe.local.conf, sheets_new_sync=setting)
+    def set_new_sync(self, setting: str | None) -> None:
+        changed = patch.dict(frappe.local.conf)
         changed.start()
         self.addCleanup(changed.stop)
+        frappe.local.conf.pop("sheets_new_sync", None)
+        if setting is not None:
+            frappe.local.conf["sheets_new_sync"] = setting
 
     def create(self) -> str:
         home = drive.personal_root_for(OWNER) or drive.ensure_personal_root(OWNER)
@@ -59,11 +62,11 @@ class TestStarts(IntegrationTestCase):
 
     def test_the_setting_decides_where_a_new_sheet_starts(self):
         systems = {}
-        for setting in ("off", "test", "new"):
+        for setting in (None, "off", "test", "new"):
             self.set_new_sync(setting)
             systems[setting] = system_of(self.create())
 
-        self.assertEqual(systems, {"off": "old", "test": "old", "new": "new"})
+        self.assertEqual(systems, {None: "new", "off": "old", "test": "old", "new": "new"})
 
     def test_a_chosen_sheet_starts_on_the_new_sync_only_when_the_site_allows_it(self):
         self.set_new_sync("off")

@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+import frappe
 from frappe.installer import update_site_config
 
 from suite.sheets.content import agent
@@ -28,6 +29,10 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         super().setUpClass()
         update_site_config("sheets_new_sync", "new")
         cls.addClassCleanup(update_site_config, "sheets_new_sync", "None")
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
 
     def cells(self, node: str) -> dict[str, dict[str, str]]:
         return {

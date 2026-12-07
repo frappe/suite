@@ -15,6 +15,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import drive
 from suite.sheets import api
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user
 
 USER = "sheets-title-user@example.com"
@@ -31,6 +32,7 @@ class TestSheetTitlesOnSite(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         frappe.set_user(USER)
         self.addCleanup(frappe.set_user, "Administrator")
         self.title = f"Budget {frappe.generate_hash(6)}"
