@@ -51,29 +51,9 @@
         :size="buttonSize"
         :disabled="isSaveBlocked"
         :loading="updateVacationResponse.isPending"
-        @click="handleSave"
+        @click="updateVacationResponseSubmit"
       />
     </SettingsDialogActions>
-    <AdaptiveDialog
-      v-model:open="showConfirmDialog"
-      v-bind="{
-        title: __('Turn on auto-reply?'),
-        message: confirmMessage,
-        actions: [
-          {
-            label: __('Cancel'),
-            variant: 'outline' as const,
-            onClick: () => closeConfirm(),
-          },
-          {
-            label: __('Turn on auto-reply'),
-            variant: 'solid' as const,
-            loading: updateVacationResponse.isPending,
-            onClick: () => updateVacationResponseSubmit(),
-          },
-        ],
-      }"
-    />
   </div>
 </template>
 
@@ -89,7 +69,6 @@ import { useScreenSize } from '@/apps/mail/utils/composables'
 import { fromLocalInput, inUserTimeZone } from '@/apps/mail/utils/datetime'
 import dayjs from '@/apps/mail/utils/dayjs'
 import { failureLine } from '@/platform/feedback'
-import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import { translate as __ } from '@/platform/translation'
 
@@ -98,36 +77,6 @@ const emit = defineEmits<{ saved: [] }>()
 const store = userStore()
 const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
-const showConfirmDialog = ref(false)
-function closeConfirm() {
-  showConfirmDialog.value = false
-}
-
-const activeSieveScript = computed(
-  () => store.sieveScripts.data?.find((s) => s.active && s._name !== 'vacation')?._name,
-)
-const confirmMessage = computed(() => {
-  if (activeSieveScript.value === 'frappe_mail_automation') {
-    return __(
-      'While auto-reply is on, incoming mail isn’t sorted: screening, blocked senders, categories and folder rules all stop. They start again when you turn auto-reply off.',
-    )
-  }
-
-  return __(
-    'Your rule “{0}” stops running while auto-reply is on. It starts again when you turn auto-reply off.',
-    [activeSieveScript.value ?? ''],
-  )
-})
-
-async function handleSave() {
-  if (activeSieveScript.value && draft.enabled) {
-    showConfirmDialog.value = true
-    return
-  }
-
-  await updateVacationResponseSubmit()
-}
-
 const FIELD_FORMAT = 'YYYY-MM-DD HH:mm[:00]'
 const SHOWN_FORMAT = 'D MMM YYYY, HH:mm'
 function toField(value?: string | null) {
@@ -198,12 +147,9 @@ async function updateVacationResponseSubmit() {
     subject: draft.subject.trim() || __('Out of office'),
     html_body: draft.html_body,
   }
-  try {
-    await updateVacationResponse.run(input)
-  } finally {
-    showConfirmDialog.value = false
-  }
+  await updateVacationResponse.run(input)
 
+  if (draft.enabled) store.sieveScripts.refetch()
   await vacationResponse.refetch()
   raiseToast(__('Auto-reply updated'))
   emit('saved')
