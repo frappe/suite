@@ -7,6 +7,7 @@ export interface PushPayload {
     body?: string
     notification_icon?: string
     click_action?: string | null
+    tag?: string
   }
 }
 
@@ -22,6 +23,7 @@ export function suitePush(message: unknown): PushPayload | null {
       body: 'body' in data ? text(data.body) : undefined,
       notification_icon: 'notification_icon' in data ? text(data.notification_icon) : undefined,
       click_action: 'click_action' in data ? text(data.click_action) : undefined,
+      tag: 'tag' in data ? text(data.tag) : undefined,
     },
   }
 }
@@ -42,7 +44,8 @@ export function pushNotification(
     badge: badgeFor(payload.data?.click_action),
     data: { url: payload.data?.click_action || null },
   }
-  if (payload.messageId) options.tag = payload.messageId
+  const tag = payload.data?.tag || payload.messageId
+  if (tag) options.tag = tag
   if (payload.data?.notification_icon) options.icon = payload.data.notification_icon
   return [payload.data?.title || '', options]
 }

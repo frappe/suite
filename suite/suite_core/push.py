@@ -24,13 +24,22 @@ class PushResult(TypedDict):
 
 
 def notify(
-    user: str, app: App, title: str, body: str, link: str | None = None, icon: str | None = None
+    user: str,
+    app: App,
+    title: str,
+    body: str,
+    link: str | None = None,
+    icon: str | None = None,
+    tag: str | None = None,
 ) -> bool:
-    """Sends a notification to the user's devices subscribed for `app`. False when the relay is off."""
+    """Sends a notification to the user's devices subscribed for `app`. False when the relay is off.
+
+    A notification with the same `tag` as one already shown replaces it."""
     pn = PushNotification(app)
     if not pn.is_enabled():
         return False
-    return pn.send_notification_to_user(user, title, body, link, icon)
+    data = {"tag": tag} if tag else None
+    return pn.send_notification_to_user(user, title, body, link, icon, data)
 
 
 @frappe.whitelist(methods=["POST"])

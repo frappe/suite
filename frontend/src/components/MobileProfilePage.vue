@@ -138,7 +138,7 @@ import MobileSettingsRow from '@/apps/mail/components/mobile/MobileSettingsRow.v
 import { accountUnreadLabel, type AccountUnread } from '@/platform/area-sidebar'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
-import { useDevicePushSwitch } from '@/platform/pwa'
+import { useDevicePushSwitch, type PushApp } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import type { SettingsTabId } from '@/shell/settings/settings'
@@ -151,7 +151,7 @@ const props = defineProps<{
   allAccounts?: { active: boolean; unread?: number }
   unread?: AccountUnread
   logout: { submit: () => void }
-  app?: string
+  app?: PushApp
   notificationsPage?: boolean
 }>()
 
@@ -191,7 +191,7 @@ onMounted(() => void settings.refresh())
 
 const showLogoutConfirm = ref(false)
 
-const push = useDevicePushSwitch()
+const push = useDevicePushSwitch(props.app)
 
 const session = useSession()
 const fullName = computed(() => session.user.value?.fullName ?? user?.data?.full_name ?? '')

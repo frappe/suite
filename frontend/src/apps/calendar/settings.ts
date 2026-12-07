@@ -1,5 +1,6 @@
 import { defineComponent, h, type Component } from 'vue'
 
+import { useDevicePush } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
@@ -41,6 +42,21 @@ export const calendarSettings = {
       body: scoped(
         () => import('@/apps/calendar/components/Settings/ParticipantIdentitySettings.vue'),
       ),
+    },
+    {
+      id: 'calendar.notifications',
+      label: () => __('Notifications'),
+      icon: 'lucide-bell',
+      onPhone: false,
+      condition: () => useDevicePush().available.value,
+      body: scoped(() => import('@/apps/calendar/components/Settings/NotificationSettings.vue')),
+      sections: [
+        {
+          id: 'this-device',
+          label: () => __('Notifications on this device'),
+          keywords: () => __('push, alerts, reminders'),
+        },
+      ],
     },
     {
       id: 'calendar.advanced',
