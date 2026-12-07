@@ -50,9 +50,7 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
     if user in ("Guest", "Administrator") or not mail.is_directory_configured():
         return
     if mail.provider_health()["suspended"]:
-        frappe.throw(
-            _("This site is suspended by Suite Cloud. Contact your provider."), frappe.PermissionError
-        )
+        frappe.throw(_("This site is suspended. Contact your administrator."), frappe.PermissionError)
     current = read(user)
     if current.get("must_change_password"):
         require_temporary_valid(user)
@@ -86,7 +84,7 @@ def on_login(login_manager) -> None:
     if user not in ("Guest", "Administrator") and mail.is_directory_configured():
         require_temporary_valid(user)
         if mail.provider_health()["suspended"]:
-            frappe.throw(_("This site is suspended by Suite Cloud"), frappe.AuthenticationError)
+            frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
 
 
 def before_login(login_manager) -> None:

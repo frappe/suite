@@ -567,7 +567,7 @@ class MailAccountRequest(Document):
 
             if self.disable_receiving and not account.get("disable_receiving"):
                 self._discard_cluster_account()
-                frappe.throw(_("Mailroom cannot create accounts with receiving disabled yet."))
+                frappe.throw(_("Accounts with receiving disabled are not supported yet."))
             return account
 
         return execute_with_logging(

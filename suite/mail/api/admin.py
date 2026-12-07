@@ -1183,7 +1183,7 @@ def _set_receiving_enabled(kind: str, email_id: str, enabled: bool) -> None:
         f"mail.{kind}.{_RECEIVING_CALLS[kind]}", email=email_id, disable_receiving=not enabled
     )
     if bool(updated.get("disable_receiving")) == enabled:
-        frappe.throw(_("Mailroom cannot change whether an address receives mail yet."))
+        frappe.throw(_("Changing whether an address receives mail is not supported yet."))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1383,7 +1383,7 @@ def add_group(
     )
     if disable_receiving and not group.get("disable_receiving"):
         get_client().call("mail.groups.delete_group", email=group["email"])
-        frappe.throw(_("Mailroom cannot create groups with receiving disabled yet."))
+        frappe.throw(_("Groups with receiving disabled are not supported yet."))
     return group["email"]
 
 

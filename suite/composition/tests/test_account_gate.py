@@ -103,11 +103,14 @@ class TestSuspendedSite(SuiteCloudTestCase):
         ):
             client.call("tenant.ping")
 
-        with self.assertRaisesRegex(frappe.AuthenticationError, "suspended"):
+        with self.assertRaisesRegex(frappe.AuthenticationError, "suspended") as login:
             frappe.local.login_manager.login_as(USER)
 
-        with self.assertRaisesRegex(frappe.PermissionError, "suspended"):
+        with self.assertRaisesRegex(frappe.PermissionError, "suspended") as request:
             require_access(USER)
+
+        for raised in (login, request):
+            self.assertNotIn("Suite Cloud", str(raised.exception))
 
 
 class TestUnreachableSuiteCloud(IntegrationTestCase):
