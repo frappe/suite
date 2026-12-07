@@ -2,14 +2,20 @@ import { gzipSync } from 'node:zlib'
 import * as Y from 'yjs'
 
 import { axis, isDocDayFirst, parseCellKey, roots } from '../collab/schema'
-import { docSheets, readEntries } from '../collab/stores'
+import { docSheets, readEntries, restoreStores, type Entry } from '../collab/stores'
+import { createCommentsEngine } from '../engine/comments'
+import { createCondFormatEngine } from '../engine/cond-format'
 import type { MergeSlice } from '../engine/merge'
+import { createValidationEngine } from '../engine/validation'
 import { cellId } from '../utils/cells'
 import type { SavedCopy } from './copy'
+import { ObjectIds } from './editor/objectIds'
+import { readObjects } from './editor/storeObjects'
 import { NEW_TAB } from './ids'
 import { rowOf, workbookOf, type ImportedView, type TabContent } from './importWorkbook'
+import type { Lists } from './lists'
 import { nextCopy, toFiles } from './nextCopy'
-import type { Style } from './steps'
+import type { Step, Style } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export interface YjsCopy {
@@ -21,6 +27,26 @@ export interface YjsCopy {
 
 type YjsTab = Required<TabContent>
 
+const CARRIED: ReadonlySet<string> = new Set(['comments', 'validations', 'condFormats'])
+
+function objectSteps(entries: Entry[], lists: Lists): Step[] {
+  const stores = {
+    comments: createCommentsEngine(),
+    validation: createValidationEngine(),
+    condFormat: createCondFormatEngine(),
+  }
+  restoreStores(stores, entries)
+  const objects = readObjects(stores, lists, new ObjectIds())
+  return Array.from(objects, ([id, { sheet, type, value }]): Step => ({
+    op: 'put',
+    sheet,
+    type,
+    id,
+    value,
+    before: null,
+  }))
+}
+
 function docOf(parts: readonly Uint8Array[]): Y.Doc {
   const doc = new Y.Doc()
   for (const part of parts) if (part.length) Y.applyUpdate(doc, part)
@@ -29,7 +55,7 @@ function docOf(parts: readonly Uint8Array[]): Y.Doc {
 
 function workbookFromYjs(
   parts: readonly Uint8Array[],
-): { workbook: SharedWorkbook; dropped: string[] } | null {
+): { workbook: SharedWorkbook; entries: Entry[]; dropped: string[] } | null {
   const doc = docOf(parts)
   const sheets = docSheets(doc)
   if (!sheets.length) return null
@@ -63,13 +89,16 @@ function workbookFromYjs(
   })
 
   const dropped = new Set<string>()
-  for (const entry of readEntries(doc, sheets)) {
+  const entries = readEntries(doc, sheets)
+  for (const entry of entries) {
     const kind = entry.root === 'sheetState' ? entry.key : entry.root
     const tab = byName.get(entry.sheet)
     // SAFETY: style is read only for the formats, rowFormats and colFormats roots, whose values are the Format objects the format store wrote.
     const style = entry.value as Style
     if (!tab) {
       dropped.add(kind)
+    } else if (CARRIED.has(kind)) {
+      reach(tab, entry.row, entry.col)
     } else if (kind === 'formats') {
       tab.formats[cellId(entry.row, entry.col)] = style
       reach(tab, entry.row, entry.col)
@@ -94,7 +123,7 @@ function workbookFromYjs(
 
   const dayFirst = isDocDayFirst(doc)
   doc.destroy()
-  return { workbook: workbookOf(tabs, dayFirst), dropped: [...dropped].toSorted() }
+  return { workbook: workbookOf(tabs, dayFirst), entries, dropped: [...dropped].toSorted() }
 }
 
 export function yjsCopy(
@@ -103,9 +132,10 @@ export function yjsCopy(
 ): YjsCopy {
   const converted = workbookFromYjs(parts)
   if (!converted) return { files: [], html: '', fast: null, dropped: [] }
-  const { workbook, dropped } = converted
+  const { workbook, entries, dropped } = converted
   let copy: SavedCopy
   try {
+    workbook.apply({ ops: objectSteps(entries, workbook.lists) })
     copy = workbook.save(0)
   } finally {
     workbook.free()
