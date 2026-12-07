@@ -321,8 +321,27 @@ export const operationUpcomingSummary: Validators<UpcomingSummaryInput, Upcoming
     assertSchema(
       value,
       {
-        properties: { upcoming: { title: 'Upcoming', type: 'integer' } },
-        required: ['upcoming'],
+        $defs: {
+          AccountUpcoming: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              upcoming: { title: 'Upcoming', type: 'integer' },
+              personal: { title: 'Personal', type: 'boolean' },
+            },
+            required: ['name', 'upcoming', 'personal'],
+            title: 'AccountUpcoming',
+            type: 'object',
+          },
+        },
+        properties: {
+          upcoming: { title: 'Upcoming', type: 'integer' },
+          accounts: {
+            items: { $ref: '#/$defs/AccountUpcoming' },
+            title: 'Accounts',
+            type: 'array',
+          },
+        },
+        required: ['upcoming', 'accounts'],
         title: 'UpcomingSummary',
         type: 'object',
       },
