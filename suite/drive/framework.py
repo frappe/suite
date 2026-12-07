@@ -139,7 +139,7 @@ def named_agent(via: str, name: str | None) -> Agent:
     return Agent(via=via, name=name or None)
 
 
-def refuse_plain_mcp_write(doc: Document) -> None:
+def refuse_plain_mcp_write(doc: Document, method: str | None = None) -> None:
     """Refuse a content row MCP writes by anything but a function a Suite module defines."""
     if not getattr(frappe.local, "mcp_request", None):
         return

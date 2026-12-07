@@ -62,7 +62,7 @@ from suite.sheets import drive as sheets
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
 from suite.sheets.time_zone import user_time_zone
-from suite.tests.utils import delete_error_logs, ensure_user
+from suite.tests.utils import begin_mcp_call, delete_error_logs, end_mcp_call, ensure_user
 
 USER = "sheets-adoption-user@example.com"
 OTHER = "sheets-adoption-other@example.com"
@@ -968,6 +968,23 @@ class TestSheetsInDrive(IntegrationTestCase):
         node = self._sheet()
         self.assertEqual(self._ops(node), [])
         self.assertFalse(frappe.db.exists("Sheet Seq", self._docname(node)))
+
+    def test_mcp_writes_no_old_table_as_a_plain_document(self):
+        old_row = {"doctype": OP_LOG, "sheet": self._docname(self._sheet()), "seq": 1, "op_type": "save"}
+        self.addCleanup(end_mcp_call)
+        begin_mcp_call("create_document", {"doctype": OP_LOG, "data": old_row})
+        self.assertRaisesRegex(
+            DriveForbidden, "call_method", frappe.get_doc(old_row).insert, ignore_permissions=True
+        )
+
+        end_mcp_call()
+        kept = frappe.get_doc(old_row).insert(ignore_permissions=True)
+        begin_mcp_call("delete_document", {"doctype": OP_LOG, "name": kept.name})
+        self.assertRaises(DriveForbidden, kept.delete, ignore_permissions=True)
+
+        begin_mcp_call("call_method", {"method": "suite.drive.http.routes.node_purge", "args": {}})
+        kept.delete(ignore_permissions=True)
+        self.assertFalse(frappe.db.exists(OP_LOG, kept.name))
 
     def test_a_sheet_cannot_be_repointed_at_another_node(self):
         first = self._sheet(title="One")
