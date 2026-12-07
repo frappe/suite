@@ -50,7 +50,7 @@ import SettingsPage from '@/platform/settings/SettingsPage.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
 import { translate as __ } from '@/platform/translation'
 
-const push = useDevicePushSwitch()
+const push = useDevicePushSwitch('mail')
 const { classified, primary, choices, screening, unknownSenders, setCategory, setUnknownSenders } =
   useNotificationChoice()
 </script>
