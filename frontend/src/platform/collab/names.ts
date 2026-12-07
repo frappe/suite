@@ -49,7 +49,6 @@ export function createPeople(find: FindPerson) {
     return lookup
   }
 
-  /** Nothing while the user's lookup is on its way; "Unknown" once it has answered without them. */
   function fullName(user: string): string {
     const found = getUser(user)
     if (!found) {

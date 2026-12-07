@@ -47,7 +47,9 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     """Answer one Person per distinct id in one query.
 
     A deleted user, or an id that never named one, answers a fallback Person
-    named "Unknown", so a row that names them still publishes.
+    named "Unknown", so a row that names them still publishes. Administrator and
+    Guest answer no email: Administrator's is often a real inbox, and their ids
+    were never addresses.
     """
     wanted = sorted({user for user in ids if user})
     if not wanted:
@@ -62,7 +64,6 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
             row.name,
             row.full_name,
             row.user_image,
-            # Administrator's address is often a real inbox, and its id was never an address.
             None if row.name in frappe.STANDARD_USERS else row.email,
         )
         for row in rows
