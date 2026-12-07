@@ -46,6 +46,10 @@ class MailNotConfiguredError(frappe.ValidationError):
     """The tenant has no mail yet."""
 
 
+class MeetNotConfiguredError(frappe.ValidationError):
+    """The tenant has no Flock project yet, so the site has no Meet calls."""
+
+
 _REFUSALS: dict[str, type[Exception]] = {
     "DuplicateEntryError": frappe.DuplicateEntryError,
     "DoesNotExistError": frappe.DoesNotExistError,
@@ -53,6 +57,7 @@ _REFUSALS: dict[str, type[Exception]] = {
     "ValidationError": frappe.ValidationError,
     "InvalidInputError": frappe.ValidationError,
     "MailNotConfiguredError": MailNotConfiguredError,
+    "MeetNotConfiguredError": MeetNotConfiguredError,
     "ClusterRejectedError": frappe.ValidationError,
     "TenantSuspendedError": frappe.PermissionError,
     "HostedObjectError": frappe.PermissionError,
