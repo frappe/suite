@@ -99,14 +99,17 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 
 	const listed = versions.locator("button[aria-pressed]");
 	const journey = versions.getByRole("button", { name: /^Journey version/ });
+	const before = versions.getByRole("button", { name: /^Before restoring “Journey version”/ });
 	await expect(journey).toHaveCount(1);
+	await expect(before).toHaveCount(0);
 	const listedBefore = await listed.count();
 	await journey.hover();
 	await versions.getByRole("button", { name: "Restore this version" }).click();
 	await page.getByRole("dialog", { name: "Restore this version?" }).getByRole("button", { name: "Restore" }).click();
 	await expect(page.getByText("Version restored")).toBeVisible();
 	await expect(listed).toHaveCount(listedBefore + 1);
-	await expect(listed.nth(1)).not.toHaveText(/^\s*Journey version/);
+	await expect(before).toHaveCount(1);
+	await expect(listed.nth(1)).toContainText("Before restoring “Journey version”");
 	await expect(page.getByRole("textbox", { name: "Spreadsheet title" })).toHaveValue("Renamed sheet");
 
 	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();

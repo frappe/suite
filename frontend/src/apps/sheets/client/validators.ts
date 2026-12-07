@@ -1115,7 +1115,12 @@ export const operationSyncVersionPost: Validators<SyncVersionPostInput, SyncVers
   validateOutput(value: unknown): asserts value is SyncVersionPostOutput {
     assertSchema(
       value,
-      { additionalProperties: { anyOf: [{ type: 'integer' }, { type: 'null' }] }, type: 'object' },
+      {
+        additionalProperties: {
+          anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }],
+        },
+        type: 'object',
+      },
       'sync_version_post output',
     )
   },
