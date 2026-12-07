@@ -147,6 +147,7 @@ const server = vi.hoisted(() => {
                 status: nextPage ? 'Active' : 'Pending Verification',
                 is_enabled: true,
                 is_verified: nextPage,
+                is_hosted: false,
                 catch_all_address: '',
                 sub_addressing: false,
                 allow_relaying: false,

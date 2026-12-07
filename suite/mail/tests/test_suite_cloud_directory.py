@@ -115,8 +115,8 @@ class TestDomains(SuiteCloudTestCase):
         self.fake.domains[DOMAIN]["is_verified"] = 0
         rows = admin.get_domains()["items"]
         self.assertEqual(
-            [(r["id"], r["name"], r["status"], r["is_verified"]) for r in rows],
-            [(DOMAIN, DOMAIN, "Pending Verification", False)],
+            [(r["id"], r["name"], r["status"], r["is_verified"], r["is_hosted"]) for r in rows],
+            [(DOMAIN, DOMAIN, "Pending Verification", False, False)],
         )
         self.assertEqual(admin.get_domains(status="Active")["items"], [])
         self.assertRaisesRegex(frappe.ValidationError, "Unknown domain status", admin.get_domains, status="x")
@@ -125,6 +125,10 @@ class TestDomains(SuiteCloudTestCase):
 
         self.assertEqual(admin.add_domain("Beta.test", description="Beta"), "Beta.test")
         self.assertEqual([r["name"] for r in admin.get_domains(txt="beta")["items"]], ["Beta.test"])
+        self.fake.domains[DOMAIN]["is_hosted"] = True
+        hosted = {r["name"]: r["is_hosted"] for r in admin.get_domains()["items"]}
+        self.assertEqual(hosted, {DOMAIN: True, "Beta.test": False})
+        self.assertTrue(admin.get_domain(DOMAIN)["is_hosted"])
         self.assertRaisesRegex(frappe.ValidationError, "already exists", admin.add_domain, "Beta.test")
 
         record = admin.get_domain_ownership_record("gamma.test")["ownership_record"]

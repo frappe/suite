@@ -113,6 +113,7 @@ def _domain_row(domain: dict) -> dict:
         "sub_addressing": bool(domain.get("sub_addressing")),
         "allow_relaying": bool(domain.get("allow_relaying")),
         "is_verified": bool(domain.get("is_verified")),
+        "is_hosted": bool(domain.get("is_hosted")),
         "last_verified_at": to_utc_z(domain.get("last_verified_at")),
         "created_at": to_utc_z(domain.get("created_at")),
     }
