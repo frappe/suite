@@ -49,6 +49,7 @@ class TestClientBoundaries(TestCase):
             patch.object(mail, "normalize_filter", return_value={"text": "hello"}),
             patch.object(mail, "search_threads", return_value=([{"id": "a"}], 42)),
             patch.object(mail, "_tag_search_results"),
+            patch.object(mail, "_mark_acting"),
         ):
             self.assertEqual(
                 mail.search_mails("account", {"text": "hello"}), {"rows": [{"id": "a"}], "total": 42}
