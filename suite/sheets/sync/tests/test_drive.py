@@ -93,6 +93,52 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
 
+    def test_a_version_restored_from_the_newest_saved_copy_can_be_made_ready_and_copied(self):
+        second = f"{self.session}.1"
+        bold = {"op": "format", "sheet": "0.1", "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]]}
+        self.save(typed(A1="one", A2="2", A3="=A2*2"), {**bold, "set": {"bold": True}})
+        self.save({"op": "tab", "do": "add", "sheet": second, "name": "Sheet2", "before": None})
+        self.save(typed(sheet=second, A1="second tab", B1="=10+5"))
+        copy_jobs.make_copy(self.doc_id)
+        before = drive.take_version(self.node, kind="milestone", label="Before changes")
+        frappe.db.commit()
+        self.save(typed(A1="changed", A2="50", B1="new"), {**bold, "unset": ["bold"]})
+        self.save(typed(sheet=second, A1="tab two changed"))
+
+        self.save({"op": "load", "rev": versions.loadable_rev(self.node, before)})
+        restored = drive.take_version(self.node, kind="milestone", label="Restored")
+        frappe.db.commit()
+        self.save(typed(C1="after restore"))
+        self.assertIsNone(versions.loadable_rev(self.node, restored))
+        self.run_asked()
+        copy_jobs.make_copy(self.doc_id)
+
+        self.assertIsNotNone(versions.loadable_rev(self.node, restored))
+        self.assertEqual(self.doc.copy_rev, self.doc.head_rev)
+        self.assertEqual(
+            self.tab_texts(),
+            {
+                "Sheet1": {"0.1": ["one", 1, "after restore"], "0.2": ["2"], "0.3": ["=A2*2"]},
+                "Sheet2": {"0.1": ["second tab", "=10+5"]},
+            },
+        )
+
+    def test_a_change_that_cant_be_applied_is_left_out_of_a_version_made_ready(self):
+        bad = {"op": "name", "name": "not a name", "formula": "=Sheet1!$A$1", "before": None}
+        self.save(bad, typed(A1="lost"))
+        self.save(typed(A3="kept"))
+        seq = drive.take_version(self.node, kind="milestone", label="With a bad change")
+        frappe.db.commit()
+        self.assertIsNone(versions.loadable_rev(self.node, seq))
+
+        self.run_asked()
+
+        self.save({"op": "load", "rev": versions.loadable_rev(self.node, seq)})
+        copy_jobs.make_copy(self.doc_id)
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.doc.copy_rev, self.doc.head_rev)
+        self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"], "0.3": ["kept"]})
+
     def test_a_version_made_ready_and_not_restored_leaves_the_next_saved_copy_alone(self):
         seq = drive.take_version(self.node, kind="milestone", label="Before")
         frappe.db.commit()

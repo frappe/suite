@@ -118,7 +118,7 @@ export function openParts(parts: readonly Uint8Array[], changeCount: number): Op
   const left = [...parts]
   const copy = takeCopy(left)
   const changes = left.splice(0, changeCount)
-  const old = new Map<number, SavedCopy>()
+  const old = new Map<number, SavedCopy>([[copy.head.rev, copy]])
   while (left.length) {
     const loaded = takeCopy(left)
     old.set(loaded.head.rev, loaded)
