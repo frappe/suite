@@ -2,6 +2,7 @@
 # See license.txt
 
 from contextlib import contextmanager, suppress
+from types import SimpleNamespace
 
 import frappe
 from frappe.utils.logging import connection_for
@@ -78,6 +79,23 @@ def restore_local(name: str, value: object) -> None:
 
     with suppress(AttributeError):
         delattr(frappe.local, name)
+
+
+def begin_mcp_call(tool: str, arguments: dict) -> None:
+    from frappe.utils import set_request
+
+    params = {"name": tool, "arguments": arguments}
+    set_request(
+        method="POST",
+        path="/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params},
+    )
+    frappe.local.mcp_request = SimpleNamespace(method="tools/call")
+
+
+def end_mcp_call() -> None:
+    for name in ("request", "mcp_request"):
+        restore_local(name, ABSENT)
 
 
 def begin_test_write() -> None:

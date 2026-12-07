@@ -139,6 +139,24 @@ def named_agent(via: str, name: str | None) -> Agent:
     return Agent(via=via, name=name or None)
 
 
+def refuse_plain_mcp_write(doc: Document) -> None:
+    """Refuse a content row MCP writes by anything but a function a Suite module defines."""
+    if not getattr(frappe.local, "mcp_request", None):
+        return
+
+    call = frappe.request.get_json()["params"]
+    if call["name"] == "call_method":
+        called = frappe.override_whitelisted_method(call["arguments"]["method"])
+        if called.startswith("suite.") and frappe.get_attr(called).__module__.startswith("suite."):
+            return
+
+    raise DriveForbidden(
+        _(
+            "MCP cannot write a {0} as a plain document. Use the call_method tool with a Suite method instead."
+        ).format(_(doc.doctype))
+    )
+
+
 def principals_for(user: str | None = None) -> Principals:
     """Build principals for one user, with this request's link credentials.
 
@@ -584,8 +602,10 @@ def _parent_allows(node: str, role: int, user: str | None) -> bool:
 
 
 def _document_node_of(doc, spec) -> str:
+    """Return the document's node; refuse MCP first, as Frappe checks permission before `before_insert`."""
     node = doc.get(spec.node_field)
     if not node:
+        refuse_plain_mcp_write(doc)
         raise DriveConflict(_("A Drive content document requires its node"))
     return node
 
