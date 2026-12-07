@@ -34,9 +34,11 @@ describe('the domains offered by an add dialog', () => {
     await vi.waitFor(() => expect(boundary.fetch).toHaveBeenCalledTimes(2))
   })
   it('reports a failed read and can recover when reopened', async () => {
-    boundary.fetch.mockRejectedValue(new Error('Suite Cloud is unreachable'))
+    boundary.fetch.mockRejectedValue(new Error('The service is unreachable; try again shortly.'))
     const { show, domains, domainsError } = picker(ref(true))
-    await vi.waitFor(() => expect(domainsError.value).toBe('Suite Cloud is unreachable'))
+    await vi.waitFor(() =>
+      expect(domainsError.value).toBe('The service is unreachable; try again shortly.'),
+    )
     show.value = false
     boundary.fetch.mockResolvedValue([])
     show.value = true
