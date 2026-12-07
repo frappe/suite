@@ -26,7 +26,7 @@ export interface RangePickerOptions {
 }
 
 const REF_BEFORE_CARET =
-  /(?:'(?:[^']|'')*'!|[A-Za-z_][A-Za-z0-9_]*!)?(?:[A-Z]+\d+(?::[A-Z]*\d*)?|[A-Z]+:[A-Z]*\d*|\d+:\d*)$/i
+  /(?:'(?:[^']|'')*'!|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_]*!)?(?:[A-Z]+\d+(?::[A-Z]*\d*)?|[A-Z]+:[A-Z]*\d*|\d+:\d*)$/iu
 
 export function refReplaceStart(value: string, caret: number): number {
   const m = value.slice(0, caret).match(REF_BEFORE_CARET)
