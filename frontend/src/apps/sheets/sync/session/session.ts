@@ -1,4 +1,5 @@
-import type { SavedCopy } from '../copy'
+import type { OpenedCopy, SavedCopy } from '../copy'
+import { openFast } from '../fastFile'
 import type { Run } from '../ids'
 import { fromIds } from '../refs'
 import { APPLY_VERSION } from '../version'
@@ -89,6 +90,14 @@ function filledCells({ chunks }: SavedCopy): number {
   for (const { rows } of Object.values(chunks))
     for (const [, texts] of rows) for (const text of texts) if (typeof text !== 'number') count++
   return count
+}
+
+function openedFast({ head }: SavedCopy, fast: Opening['fast']): OpenedCopy | null {
+  try {
+    return fast ? openFast(head, fast, APPLY_VERSION) : null
+  } catch {
+    return null
+  }
 }
 
 const placeOf = ({ lineage, epoch, apply, canWrite }: Opening): CopyPlace => ({
@@ -201,9 +210,10 @@ export class Session implements SheetSession {
     this.join(opening.rooms)
   }
 
-  private newReplica(copy: SavedCopy, badRev?: number): Replica {
+  private newReplica(copy: SavedCopy, badRev?: number, opened?: OpenedCopy | null): Replica {
     const options = {
       copy,
+      ...(opened && { opened }),
       copies: this.copies,
       apply: APPLY_VERSION,
       own: this.own,
@@ -213,8 +223,8 @@ export class Session implements SheetSession {
     return new Replica(badRev === undefined ? options : { ...options, badRev })
   }
 
-  private openReplica({ copy, changes }: Pick<Opening, 'copy' | 'changes'>): Replica {
-    const replica = this.newReplica(copy)
+  private openReplica({ copy, fast, changes }: Opening): Replica {
+    const replica = this.newReplica(copy, undefined, openedFast(copy, fast))
     replica.receive(changes)
     if (!replica.hasFailed) return replica
     const badRev = replica.rev + 1

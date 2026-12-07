@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { emptyCopy, MAIN } from '../test-workbook'
+import type { SavedCopy } from '../copy'
+import { emptyCopy, MAIN, set, TestWorkbook } from '../test-workbook'
+import { APPLY_VERSION } from '../version'
 import { openDevice } from './device'
 import { openSession, openSheet, Session } from './session'
 import { MemoryDevice } from './simulation/device'
@@ -693,4 +695,85 @@ it('a tab that no longer hears its own changes asks for new ones itself', async 
   ben.type('B1', 'from ben')
   await settle(5000)
   expect(ada.text('B1')).toBe('from ben')
+})
+
+describe('a big sheet with a fast file', () => {
+  const big = new TestWorkbook().do(set({ A1: '7', A2: '=A1*2' }))
+  const full = big.save(0)
+  const fastFile = big.saveFast(full.head, APPLY_VERSION)
+  const hollow: SavedCopy = { head: full.head, chunks: {} }
+
+  function fastNet(copy: SavedCopy, file: () => SyncAnswer) {
+    const net = new Net()
+    const asked: SyncRequest[] = []
+    net.copies.set(0, copy)
+    net.answer = (request) => {
+      if (request.address === 'copy' && request.file === 'fast') {
+        asked.push(request)
+        return file()
+      }
+      if (request.address !== 'open') return undefined
+      const answer = answerRequest(request, net.server, net.copies)
+      const opened: Record<string, unknown> = JSON.parse(new TextDecoder().decode(answer.bytes))
+      return jsonAnswer(200, { ...opened, fast: true })
+    }
+    return { net, asked }
+  }
+
+  const fastAnswer = (): SyncAnswer => ({ status: 200, bytes: fastFile.slice() })
+
+  it('opens from the fast file when the server has one', async () => {
+    const { net, asked } = fastNet(hollow, fastAnswer)
+    const tab = await net.open()
+    expect(asked).toEqual([{ address: 'copy', rev: 0, file: 'fast' }])
+    expect([tab.text('A1'), tab.text('A2'), tab.shown('A2')]).toEqual(['7', '=A1*2', '14'])
+  })
+
+  it.each([
+    ['there is no fast file', () => jsonAnswer(404, { collab: 'not_found' })],
+    [
+      'the bytes are wrong',
+      () => ({ status: 200, bytes: fastFile.map((byte, i) => (i === 40 ? byte ^ 1 : byte)) }),
+    ],
+    [
+      'the file is for another engine version',
+      () => ({ status: 200, bytes: big.saveFast(full.head, APPLY_VERSION + 1) }),
+    ],
+    ['the file is cut short', () => ({ status: 200, bytes: fastFile.slice(0, 10) })],
+    [
+      'the request fails',
+      (): SyncAnswer => {
+        throw new TypeError('Failed to fetch')
+      },
+    ],
+  ])('opens from the saved copy without a notice when %s', async (_, file) => {
+    const { net, asked } = fastNet(full, file)
+    const tab = await net.open()
+    expect(asked).toHaveLength(1)
+    expect([tab.text('A1'), tab.shown('A2'), tab.notices, tab.session.status.trouble]).toEqual([
+      '7',
+      '14',
+      [],
+      null,
+    ])
+  })
+
+  it('asks for no fast file when the server has none', async () => {
+    const net = new Net()
+    const asked: SyncRequest[] = []
+    net.answer = (request) => {
+      asked.push(request)
+      return undefined
+    }
+    await net.open()
+    expect(asked.some(({ address, file }) => address === 'copy' && file === 'fast')).toBe(false)
+  })
+
+  it('saves edits made after a fast open, and another tab sees them', async () => {
+    const { net } = fastNet(hollow, fastAnswer)
+    const [ada, ben] = [await net.open(), await net.open('ben@example.com')]
+    ada.type('B1', '=A2+1')
+    await settle(100)
+    expect([ada.session.status.unsent, net.server.head, ben.shown('B1')]).toEqual([0, 1, '15'])
+  })
 })
