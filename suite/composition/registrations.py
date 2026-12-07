@@ -8,6 +8,7 @@ SUITE_RESOURCES = (
     "workspace",
     "users",
     "invitations",
+    "signup",
     "people",
     "preferences",
     "languages",

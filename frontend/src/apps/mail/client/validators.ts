@@ -3405,8 +3405,11 @@ export const operationGetSignupSettings: Validators<
     assertSchema(
       value,
       {
-        properties: { allow_signup: { enum: [0, 1], title: 'Allow Signup', type: 'integer' } },
-        required: ['allow_signup'],
+        properties: {
+          allow_signup: { enum: [0, 1], title: 'Allow Signup', type: 'integer' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+        },
+        required: ['allow_signup', 'has_mail_directory'],
         title: 'SignupSettings',
         type: 'object',
       },
