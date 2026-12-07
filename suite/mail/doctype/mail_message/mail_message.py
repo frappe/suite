@@ -2079,10 +2079,13 @@ def fetch_changes(
                             url = frappe.utils.get_url()
                             for mailbox_id, message, unknown_sender in recent_messages:
                                 subject = message["subject"] or _("[No subject]")
+                                if unknown_sender:
+                                    subject = _("Unknown sender: {0}").format(subject)
+                                preview = " ".join((message.get("preview") or "").split())
                                 pn.send_notification_to_user(
                                     user,
                                     message["from_name"] or message["from_email"],
-                                    _("Unknown sender: {0}").format(subject) if unknown_sender else subject,
+                                    f"{subject}\n{preview}" if preview else subject,
                                     f"{url}/mail/account/{account}/mailbox/{mailbox_id}/{message['thread_id']}",
                                     notification_icon(message["from_email"], message["from_name"]),
                                 )

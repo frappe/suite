@@ -652,6 +652,12 @@ class FetchChangesNotifyChoice(unittest.TestCase):
 
         self.assertCountEqual(pushes, ["promo"])
 
+    def test_a_push_shows_the_subject_and_under_it_the_preview_the_list_shows(self):
+        mail = self._mail("lunch", "category_primary")
+        mail["preview"] = "Are you free\r\n at one?  "
+
+        self.assertEqual(self._arrive(mail), {"lunch": "About lunch\nAre you free at one?"})
+
     def test_an_unknown_sender_notifies_nothing_unless_asked(self):
         self.assertEqual(self._arrive(self._mail("new", "unscreened")), {})
 
