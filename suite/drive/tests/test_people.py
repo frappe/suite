@@ -25,8 +25,13 @@ class TestPeople(IntegrationTestCase):
         self.assertEqual(
             answer,
             {
-                KNOWN: {"id": KNOWN, "full_name": "Known Person", "user_image": "/files/known.png"},
-                STRANGER: {"id": STRANGER, "full_name": "Unknown", "user_image": None},
+                KNOWN: {
+                    "id": KNOWN,
+                    "full_name": "Known Person",
+                    "user_image": "/files/known.png",
+                    "email": frappe.db.get_value("User", KNOWN, "email"),
+                },
+                STRANGER: {"id": STRANGER, "full_name": "Unknown", "user_image": None, "email": None},
             },
         )
 
@@ -38,5 +43,8 @@ class TestPeople(IntegrationTestCase):
     def test_a_blank_name_or_image_is_the_id_and_null(self):
         self.assertEqual(
             person("x@example.com", "", ""),
-            {"id": "x@example.com", "full_name": "x@example.com", "user_image": None},
+            {"id": "x@example.com", "full_name": "x@example.com", "user_image": None, "email": None},
         )
+
+    def test_a_standard_user_never_publishes_an_email(self):
+        self.assertIsNone(people(["Administrator"])["Administrator"]["email"])

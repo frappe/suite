@@ -95,6 +95,7 @@ export type DocumentCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email?: string | null
 }
 
 export type DocumentCreateOutputPreviewShape = { url: string; expires: number }
@@ -191,7 +192,12 @@ export type DocumentWriteOutputBreadcrumbShape = {
   role: number
 }
 
-export type DocumentWriteOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type DocumentWriteOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email?: string | null
+}
 
 export type DocumentWriteOutputPreviewShape = { url: string; expires: number }
 

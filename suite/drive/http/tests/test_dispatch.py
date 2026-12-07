@@ -73,7 +73,7 @@ GRANT_SHAPE_FIELDS = {
     "sent_to",
 }
 
-PERSON_FIELDS = {"id", "full_name", "user_image"}
+PERSON_FIELDS = {"id", "full_name", "user_image", "email"}
 
 COMMENT_SHAPE_FIELDS = {
     "name",

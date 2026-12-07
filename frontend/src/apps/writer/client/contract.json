@@ -343,6 +343,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
@@ -747,6 +758,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
