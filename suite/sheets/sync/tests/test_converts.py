@@ -142,6 +142,7 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual(system_of(sheet), "old")
 
     def test_a_sheet_of_20000_cells_gets_its_fast_file(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
         body = {"sheet": {"v": 2, "sheets": {"Big": {"rows": {str(r): ["1"] * 10 for r in range(2_000)}}}}}
         sheet = self.old_sheet(json.dumps(body))
 
