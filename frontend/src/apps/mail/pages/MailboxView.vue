@@ -276,8 +276,14 @@
               class="min-h-0 flex-1 overflow-y-auto"
             />
             <div v-else class="flex min-h-0 flex-1 items-center justify-center">
+              <SearchResultsState
+                v-if="mailbox === 'search' && hasSearchQuery"
+                v-bind="searchEmptyState"
+                :failed="listState === 'error'"
+                :retry="refetchThreads"
+              />
               <LoadError
-                v-if="listState === 'error'"
+                v-else-if="listState === 'error'"
                 :title="__('Could not load the list.')"
                 :error="activeThreads.error"
                 @retry="retryList"
@@ -295,19 +301,9 @@
                         : __('No mails in {0}.', [
                             inboxCategory ? tabName(inboxCategory) : mailboxName,
                           ])
-                      : hasSearchQuery
-                        ? searchedText
-                          ? __('No mail matches “{0}”', [searchedText])
-                          : __('No mail matches these filters')
-                        : __('Search your mail')
+                      : __('Search your mail')
                   }}
                 </p>
-                <Button
-                  v-if="mailbox === 'search' && hasSearchQuery && searchFilterCount"
-                  class="mt-3"
-                  :label="__('Remove filters')"
-                  @click="removeSearchFilters"
-                />
               </div>
             </div>
           </div>
@@ -470,7 +466,9 @@ import {
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
 import {
+  mailSearchEmptyState,
   mailSearchRoute,
+  searchedOnlyAccount,
   useDiscardingDrafts,
   useListReload,
   useMobileSearch,
@@ -501,6 +499,7 @@ import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
+import { SearchResultsState } from '@/platform/search-results'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -843,6 +842,7 @@ const shortAccountLabel = (name?: string | null) =>
 const { hasSearchQuery } = useMobileSearch()
 
 const searchResultsLabel = computed(() => {
+  if (listState.value === 'error') return ''
   if (searchTotal.value === null) return __('Searching…')
   return searchTotal.value === 1 ? __('1 result') : __('{0} results', [String(searchTotal.value)])
 })
@@ -859,8 +859,24 @@ const searchFilterCount = computed(
 )
 const removeSearchFilters = () =>
   router.replace(
-    mailSearchRoute(store.accountId, searchedText.value ? { text: searchedText.value } : {}),
+    mailSearchRoute(store.accountId, {
+      ...(searchedText.value && { text: searchedText.value }),
+      ...(isAllAccountsSearch.value && { all_accounts: '1' }),
+    }),
   )
+const searchAllAccounts = () => {
+  const { inMailbox: _folder, ...query } = route.query
+  void router.replace({ query: { ...query, all_accounts: '1' } })
+}
+const searchEmptyState = computed(() =>
+  mailSearchEmptyState({
+    text: searchedText.value,
+    filtered: !!searchFilterCount.value,
+    account: searchedOnlyAccount(isAllAccountsSearch.value),
+    removeFilters: removeSearchFilters,
+    searchAllAccounts,
+  }),
+)
 const phoneSearch = useTemplateRef<{ remember: () => void }>('phoneSearch')
 watch(
   () => threadID,
