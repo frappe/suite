@@ -4,6 +4,8 @@ import { adminApi, createDocument, purge, roots, runTag } from "../../helpers/dr
 
 const SUITE_FAVICON = /^\/(src\/platform\/brand\/suite|assets\/suite\/frontend\/assets\/suite-[\w-]+)\.svg$/;
 
+const APP_FAVICON = /^data:image\/svg\+xml,/;
+
 function favicon(page: import("@playwright/test").Page) {
 	return page.locator("link[rel='icon']").first();
 }
@@ -33,7 +35,7 @@ test("client-side navigation updates the title", async ({ page }) => {
 	await expect(page).toHaveTitle("Recent");
 });
 
-test("a hosted document sets the page title to the document title", async ({ page, baseURL }) => {
+test("a hosted document sets the page title and its own app favicon", async ({ page, baseURL }) => {
 	const api = await adminApi(baseURL!);
 	const discovered = await roots(api);
 	const title = runTag("w4-title");
@@ -41,6 +43,7 @@ test("a hosted document sets the page title to the document title", async ({ pag
 	try {
 		await page.goto(`/d/${document.name}`);
 		await expect(page).toHaveTitle(title);
+		await expect(favicon(page)).toHaveAttribute("href", APP_FAVICON);
 	} finally {
 		await purge(api, document.name);
 		await api.dispose();

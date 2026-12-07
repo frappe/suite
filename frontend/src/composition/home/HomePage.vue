@@ -212,6 +212,7 @@ import { ScheduleMeetingDialog } from '@/apps/meet'
 import { documentTypes } from '@/composition/documentRegistry'
 import GetStarted from '@/composition/home/GetStarted.vue'
 import { formatEventTime, groupHomeEvents, homeEventWindow } from '@/composition/home/homeTime'
+import { appIcon } from '@/platform/app-icons'
 import { Dropdown } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useRestoredScroll } from '@/platform/scroll-restoration'
@@ -271,7 +272,7 @@ const upcomingRows = computed(() =>
 const scheduleDialog = useTemplateRef<InstanceType<typeof ScheduleMeetingDialog>>('schedule-dialog')
 const newMenuItems = documentTypes.map((definition) => ({
   label: definition.newLabel(),
-  icon: definition.icon,
+  icon: appIcon(definition.icon),
   onClick: () => createDocument(definition.contentDoctype),
 }))
 const meetMenuItems = [

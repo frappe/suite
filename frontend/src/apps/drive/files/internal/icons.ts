@@ -44,10 +44,10 @@ const CONTENT_TYPES = new Map<string, FileType>(
 
 const TINTS: Record<FileType, string> = {
   folder: 'text-ink-gray-6',
-  doc: 'text-ink-blue-6',
-  sheet: 'text-ink-green-6',
-  slides: 'text-ink-orange-6',
-  draw: 'text-ink-pink-6',
+  doc: '',
+  sheet: '',
+  slides: '',
+  draw: '',
   pdf: 'text-ink-red-6',
   image: 'text-ink-violet-6',
   video: 'text-ink-pink-6',

@@ -107,7 +107,7 @@ const spreadsheets: DocumentTypeDefinition = {
   key: 'sheets',
   contentDoctype: 'Sheet',
   newLabel: () => 'Spreadsheet',
-  icon: { render: () => null },
+  icon: 'sheets',
   loadSurface: async () => ({ render: () => null }),
 }
 

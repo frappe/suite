@@ -41,6 +41,7 @@ import {
   mentionedBy as historyMentionedBy,
   openingTitle as historyOpeningTitle,
   newDocumentType,
+  usePageIcon,
   usePageTitle,
 } from '@/platform/page-meta'
 import { useHideRail } from '@/platform/rail'
@@ -89,6 +90,10 @@ const openingEditor = computed(() => {
 })
 
 usePageTitle(() => session.value?.title.value ?? '')
+usePageIcon(() => {
+  const contentDoctype = session.value?.contentDoctype
+  return contentDoctype ? findDocumentType(contentDoctype)?.icon : undefined
+})
 
 const downloadUrl = computed(() => nodeContentUrl(nodeId.value, { download: true }))
 
