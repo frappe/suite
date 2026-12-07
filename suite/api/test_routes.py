@@ -30,7 +30,9 @@ class TestHandlers(UnitTestCase):
             "is_mail_server_configured": True,
         }
         result = routes.account_get()
-        self.assertEqual(result["roles"], {"system_manager": True, "suite_admin": False})
+        self.assertEqual(
+            result["roles"], {"system_manager": True, "suite_admin": False, "suite_guest": False}
+        )
         self.assertTrue(result["is_jmap_configured"])
 
     @patch.object(

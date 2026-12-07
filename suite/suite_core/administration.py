@@ -37,10 +37,14 @@ def list_users() -> list[dict]:
     admins = set(
         frappe.get_all("Has Role", filters={"role": "Suite Admin", "parenttype": "User"}, pluck="parent")
     )
+    guests = set(
+        frappe.get_all("Has Role", filters={"role": "Suite Guest", "parenttype": "User"}, pluck="parent")
+    )
     lifecycle_by_user = account_state.read_all()
     for row in rows:
         row["full_name"] = row["full_name"] or row["name"]
         row["is_admin"] = row["name"] in admins
+        row["is_guest"] = row["name"] in guests
         row["enabled"] = bool(row["enabled"])
         lifecycle = lifecycle_by_user.get(row["name"], {})
         row["account"] = lifecycle.get("account")

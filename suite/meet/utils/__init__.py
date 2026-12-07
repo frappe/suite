@@ -22,6 +22,8 @@ def assign_suite_role_to_all_users():
 
     for user_name in users:
         user = frappe.get_doc("User", user_name)
-        if not any(r.role == SUITE_USER_ROLE for r in user.roles):
-            user.append("roles", {"role": SUITE_USER_ROLE})
-            user.save(ignore_permissions=True)
+        # A Suite Guest, someone from outside the company, stays without Suite User.
+        if any(r.role in (SUITE_USER_ROLE, "Suite Guest") for r in user.roles):
+            continue
+        user.append("roles", {"role": SUITE_USER_ROLE})
+        user.save(ignore_permissions=True)

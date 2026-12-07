@@ -345,7 +345,7 @@ class RootLocation(TypedDict):
 
 
 class RootLocations(TypedDict):
-    personal: RootLocation
+    personal: RootLocation | None
     organization: RootLocation | None
 
 
