@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { cellId } from '../../utils/cells'
 import { TestWorkbook } from '../test-workbook'
-import { command, openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
+import { command, openEditor, settle, Sheet, shownIn, type } from './test-editors'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
@@ -232,17 +231,24 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     const { sheet, ann, ben } = await two()
     await type(ann, { A1: '$5', A2: '50%', A3: '12345678901234567', A4: '=A1*2' })
     await settle()
-    const typed = await seenIn(ann)
+    const typed = {
+      A1: '5 $5',
+      A2: '0.5 50%',
+      A3: '12345678901234567 1.23457E+16',
+      A4: '=A1*2 $10',
+    }
     ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Main (2)' }))
     await ann.sync.commit()
     await settle()
+    expect(await shownIn(ann, 'Main (2)', true)).toEqual(typed)
+    expect(await shownIn(ben, 'Main (2)', true)).toEqual(typed)
     await type(ann, { A1: '$7' }, 'Main (2)')
     await settle()
     const copied = { ...typed, A1: '7 $7', A4: '=A1*2 $14' }
-    expect(await seenIn(ann, 'Main (2)')).toEqual(copied)
-    expect(await seenIn(ben, 'Main (2)')).toEqual(copied)
-    expect(await seenIn(await openEditor(sheet, 'cas'), 'Main (2)')).toEqual(copied)
-    expect(await seenIn(ben)).toEqual(typed)
+    expect(await shownIn(ann, 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(ben, 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(await openEditor(sheet, 'cas'), 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(ben, 'Main', true)).toEqual(typed)
     const workbook = new TestWorkbook()
     for (const { change } of sheet.server.changes(0)) workbook.do(...change.ops)
     const copy = workbook.lists.live().find(({ name }) => name === 'Main (2)')?.id ?? ''
@@ -253,17 +259,3 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     }
   })
 })
-
-async function seenIn({ client }: Editor, sheet = 'Main'): Promise<Record<string, string>> {
-  const { cells } = await client.usedCells({ sheet })
-  const places = []
-  for (let i = 0; i < cells.length; i += 2)
-    places.push({ row: cells[i] ?? 0, col: cells[i + 1] ?? 0 })
-  const read = await client.readCells({ sheet, cells: places, what: ['input', 'display'] })
-  return Object.fromEntries(
-    read.cells.map(({ row, col, input, display }) => [
-      cellId(row - 1, col - 1),
-      `${input} ${display}`,
-    ]),
-  )
-}
