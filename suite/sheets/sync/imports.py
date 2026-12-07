@@ -6,6 +6,7 @@ number becomes what it would in a tab. Until then the sheet opens as `preparing`
 
 import base64
 import gzip
+import json
 from functools import partial
 
 import frappe
@@ -21,6 +22,7 @@ START = "suite.sheets.sync.imports.start_imported"
 EMPTY_WORKBOOK = "{}"
 FAILED_KEY = "sheets_import_failed:{}"
 RETRY_S = 600
+NOTES = "import_notes"
 
 
 def wait(node: str, workbook: str | None = None) -> None:
@@ -68,6 +70,20 @@ def start_imported(node: str) -> None:
     if not is_waiting(node, lock=True):
         return
 
-    starts.start(node, beginning([base64.b64decode(file) for file in answer["files"]]))
-    written = {"sheets_data": encode_sheets_data(EMPTY_WORKBOOK), "html": answer["html"]}
+    contents = beginning([base64.b64decode(file) for file in answer["files"]])
+    starts.start(node, contents)
+    notes = answer.get("notes")
+    kept = {NOTES: {**notes, "lineage": rows.find_doc(node).lineage, "rev": contents.rev}} if notes else {}
+    written = {"sheets_data": encode_sheets_data(json.dumps(kept)), "html": answer["html"]}
     frappe.db.set_value("Sheet", {"node": node}, written, update_modified=False)
+
+
+def notes_of(doc: frappe._dict) -> dict | None:
+    """Answer what the import of a sheet on the new sync changed or left out, until the sheet is first edited."""
+    stored = json.loads(decode_sheets_data(frappe.db.get_value("Sheet", {"node": doc.node}, "sheets_data")))
+    notes = stored.get(NOTES) if isinstance(stored, dict) else None
+    if not isinstance(notes, dict):
+        return None
+
+    started = notes.pop("lineage", None), notes.pop("rev", None)
+    return notes if started == (doc.lineage, int(doc.head_rev)) else None

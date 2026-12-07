@@ -41,6 +41,8 @@ import type {
   SyncCopyGetOutput,
   SyncGetInput,
   SyncGetOutput,
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput,
   SyncSessionPostInput,
   SyncSessionPostOutput,
   SyncVersionPostInput,
@@ -1154,6 +1156,28 @@ export const operationSyncCopiedVersionPost: Validators<
       { additionalProperties: { type: 'boolean' }, type: 'object' },
       'sync_copied_version_post output',
     )
+  },
+}
+
+export const operationSyncImportNotesGet: Validators<
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput
+> = {
+  validateInput(value: unknown): asserts value is SyncImportNotesGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_import_notes_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncImportNotesGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 

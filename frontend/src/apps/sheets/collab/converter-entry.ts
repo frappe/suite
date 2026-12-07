@@ -3,7 +3,7 @@ import { initSync } from '@ironcalc/wasm'
 
 import { agentRequest, type AgentRequest } from '../sync/agentRequest'
 import { yjsCopy } from '../sync/fromYjs'
-import { importWorkbook } from '../sync/importWorkbook'
+import { importNotes, importWorkbook } from '../sync/importWorkbook'
 import { nextCopy, packedFiles, textIn, unpacked, type CopyRequest } from '../sync/nextCopy'
 import { APPLY_VERSION } from '../sync/version'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
@@ -30,9 +30,11 @@ const stdinChunks: Buffer[] = []
 
 function importedCopy([file]: readonly Buffer[]) {
   if (!file) throw new Error('An import needs its workbook')
-  const workbook = importWorkbook(unpacked(file))
-  const copy = workbook.save(0)
-  return { files: packedFiles(copy), html: textIn(workbook, copy) }
+  const saved = unpacked(file)
+  const imported = importWorkbook(saved)
+  const copy = imported.workbook.save(0)
+  const answer = { files: packedFiles(copy), html: textIn(imported.workbook, copy) }
+  return { ...answer, notes: importNotes(saved, imported) }
 }
 
 async function convertInput() {

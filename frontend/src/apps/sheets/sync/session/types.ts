@@ -177,7 +177,7 @@ export interface SheetSession {
 }
 
 export interface SyncRequest {
-  address: 'open' | 'pull' | 'push' | 'session' | 'copy' | 'version' | 'copyVersion'
+  address: 'open' | 'pull' | 'push' | 'session' | 'copy' | 'version' | 'copyVersion' | 'importNotes'
   after?: number
   seq?: number
   source?: string
