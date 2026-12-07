@@ -76,6 +76,8 @@ UPDATE_COLUMNS = (
 SESSION_COLUMNS = (
     "`next_clock` bigint unsigned NULL AFTER `acked_seq`",
     "`closed` tinyint(1) NOT NULL DEFAULT 0",
+    "`agent_via` varchar(20) NULL",
+    "`agent_name` varchar(140) NULL",
 )
 STAGE_COLUMNS = (
     "`rev` bigint unsigned NULL AFTER `seq_to`",
