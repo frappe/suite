@@ -9,21 +9,26 @@ from unittest import mock
 
 import frappe
 import httpx
+from frappe.handler import execute_cmd
 from jmap import MethodError
 from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
 from suite.mail import classification, conversations
 from suite.mail.api import mail as mail_api
 from suite.mail.classification import Category, classify
 from suite.mail.doctype.mail_message import mail_message
 from suite.mail.jmap import SuiteJMAPClient
+from suite.tests.utils import ABSENT, restore_local
 
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
 ACCOUNT = "c9"
 USER = "user@example.test"
+CLEAR_LIST = "suite.mail.api.mail.clear_list"
 
 MAILBOXES = [
     {"id": "inbox", "name": "Inbox", "role": "inbox", "isSubscribed": True},
@@ -932,6 +937,22 @@ class ClearingAList(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
+
+    def test_a_get_request_cannot_clear_a_list(self):
+        for name, value in (
+            (
+                "request",
+                Request(EnvironBuilder(path="/api/method/" + CLEAR_LIST, method="GET").get_environ()),
+            ),
+            ("form_dict", frappe._dict(action="read", account=ACCOUNT, mailbox="inbox")),
+        ):
+            self.addCleanup(restore_local, name, getattr(frappe.local, name, ABSENT))
+            setattr(frappe.local, name, value)
+
+        with mock.patch.object(mail_api, "query_message_ids", return_value={"ids": []}) as query:
+            with self.assertRaises(frappe.PermissionError):
+                execute_cmd(CLEAR_LIST)
+        query.assert_not_called()
 
     def cleared(self, action: str, *batches: list[str], **where):
         """What clearing asks the server for, what it returns, and the seen and move calls it makes, the

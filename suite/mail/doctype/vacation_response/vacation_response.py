@@ -88,7 +88,7 @@ def get_vacation_response(account: str) -> dict:
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_vacation_response(
     account: str,
     enabled: bool | int,

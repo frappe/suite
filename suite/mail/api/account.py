@@ -472,7 +472,7 @@ def get_user_for_reset_password_key(key: str) -> str:
     return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "name")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_mail_import(
     account: str,
@@ -495,7 +495,7 @@ def create_mail_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_mail_export(
     account: str,
@@ -523,7 +523,7 @@ def create_mail_export(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_calendar_import(
     account: str,
@@ -545,7 +545,7 @@ def create_calendar_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_calendar_export(
     account: str,
@@ -590,7 +590,7 @@ def normalize_calendar_filter(filter: dict) -> dict:
     return normalized
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_contacts_import(
     account: str,
@@ -612,7 +612,7 @@ def create_contacts_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_contacts_export(
     account: str,
@@ -699,7 +699,7 @@ def get_participant_identities(account: str) -> list[dict]:
     return fetch_participant_identities(account, page=1, limit=100)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_signature(identity: str, signature: str) -> None:
     """Set the email signature for an identity"""
 
