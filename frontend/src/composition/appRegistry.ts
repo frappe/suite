@@ -101,7 +101,6 @@ interface UpcomingSummary {
   accounts?: readonly { name: string; upcoming: number; personal: boolean }[]
 }
 
-// Name the accounts unless every upcoming event is on the reader's own calendar.
 function upcomingParts(accounts: NonNullable<UpcomingSummary['accounts']>) {
   const busy = accounts.filter((account) => account.upcoming > 0)
   if (busy.length === 0 || (busy.length === 1 && busy[0].personal)) return undefined
