@@ -5,7 +5,6 @@ import {
   Dropdown,
   FormControl,
   LoadingIndicator,
-  Switch,
   toast,
   Tooltip,
   type DialogAction,
@@ -16,33 +15,32 @@ import {
   Briefcase,
   CalendarDays,
   ChevronDown,
-  Clock,
-  Copy,
   MapPin,
   MoreHorizontal,
-  Pencil,
   Users,
   X,
 } from 'lucide-vue-next'
 import { DialogDescription, DialogTitle } from 'reka-ui'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventAlertList from '@/apps/calendar/components/EventAlertList.vue'
-import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
+import EventTimeCard from '@/apps/calendar/components/EventTimeCard.vue'
+import EventTitleField from '@/apps/calendar/components/EventTitleField.vue'
+import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import MobileEventForm from '@/apps/calendar/components/mobile/MobileEventForm.vue'
 import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
 import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRepeatSettingsModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
-import { useAvailability } from '@/apps/calendar/composables/useAvailability'
+import { useAvailability, useInviteeBusy } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { ParticipantIdentity } from '@/apps/calendar/types/doctypes'
 import { getMeetUrl, getReorderedParticipants } from '@/apps/calendar/utils'
-import { defaultFreeBusy } from '@/apps/calendar/utils/availability'
+import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { inUserTimeZone } from '@/apps/calendar/utils/datetime'
@@ -50,9 +48,12 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
 import {
+  DEFAULT_DURATION_MINUTES,
+  endFollowingStart,
   formEventFields,
   formStart,
   occurrenceStart,
+  startBeforeEnd,
   type EventForm,
 } from '@/apps/calendar/utils/eventWrite'
 import { getRepeatMessage, type EventAlert } from '@/apps/calendar/utils/format'
@@ -70,7 +71,6 @@ import {
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
-import { MeetIcon } from '@/apps/meet'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { userTimeZone } from '@/platform/time-zone'
@@ -111,8 +111,7 @@ const loading = computed(
 const isDraft = computed(() => !!selectedEvent?.calendarEvent?.isDraft)
 const savingDraft = ref(false)
 
-const titleInput = ref<HTMLInputElement | null>(null)
-const isTitleFocused = ref(false)
+const titleField = useTemplateRef<InstanceType<typeof EventTitleField>>('titleField')
 
 const getEventData = () => {
   if (isNew.value) return getDefaultEventData()
@@ -143,8 +142,6 @@ const getEventData = () => {
     addMeetLink: hasMeetLink(ev),
   }
 }
-
-const DEFAULT_DURATION_MINUTES = 60
 
 const defaultAlert = (isAllDay: boolean, startDate: string) =>
   isAllDay
@@ -239,11 +236,18 @@ const isDateTimeValid = computed(() => {
   return endsAt.value.isAfter(startsAt.value)
 })
 const { conflicts } = useAvailability({
-  form: () => event,
+  span: () => formSpan(event),
   account: () => event.account,
   uid: () => selectedEvent?.calendarEvent?.uid,
   calendars: () => calendars.data,
   ownEmails: ownAddresses,
+})
+const busyEmails = useInviteeBusy({
+  span: () => formSpan(event),
+  account: () => event.account,
+  uid: () => selectedEvent?.calendarEvent?.uid,
+  emails: () => (event.participants ?? []).map((p: { email: string }) => p.email),
+  ownEmails: () => (store.participantIdentities.data ?? []).map((identity) => identity.email),
 })
 const participants = computed(() =>
   getReorderedParticipants(
@@ -341,7 +345,7 @@ const pickInviteRoom = (url: string | null) => {
   useRoom(url)
   void rememberInviteRoom.run({ room: room.room }).catch(() => {})
 }
-const roomChoiceLabel = computed(() => meetAddress(meetUrl.value) || __('New link'))
+const roomChoiceLabel = computed(() => meetAddress(meetUrl.value) || __('New for this event'))
 const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
 }
@@ -349,10 +353,6 @@ const joinMeet = () => {
 const pendingMeetAttach = computed(
   () => !isNew.value && event.addMeetLink && !hasMeetLink(selectedEvent?.calendarEvent),
 )
-const copyMeetLink = async () => {
-  await navigator.clipboard.writeText(new URL(meetUrl.value, window.location.origin).href)
-  toast.success(__('Frappe Meet link copied'))
-}
 const meetLinkDisplay = computed(() =>
   meetUrl.value
     ? new URL(meetUrl.value, window.location.origin).href.replace(/^https?:\/\//, '')
@@ -377,8 +377,7 @@ watch(
 watch(loading, (now, before) => {
   if (before && !now && show.value && isNew.value && !isMobile.value)
     void nextTick(() => {
-      titleInput.value?.focus()
-      titleInput.value?.select()
+      titleField.value?.focusAndSelect()
     })
 })
 watch(show, (val) => {
@@ -417,31 +416,15 @@ watch(
       JSON.stringify(event.alerts[0]) === JSON.stringify(defaultAlert(true, previous.date))
     )
       event.alerts = [defaultAlert(true, startDate)]
-    if (event.isAllDay) {
-      const days = dayjs(event.endDate).diff(dayjs(previous.date), 'day')
-      event.endDate = dayjs(startDate).add(Math.max(days, 0), 'day').format('YYYY-MM-DD')
-      return
-    }
-    const start = dayjs(`${startDate}T${startTime}`)
-    if (!start.isValid()) return
-    const gap = dayjs(`${event.endDate}T${event.endTime}`).diff(
-      dayjs(`${previous.date}T${previous.time}`),
-      'minute',
-    )
-    const end = start.add(gap > 0 ? gap : DEFAULT_DURATION_MINUTES, 'minute')
-    event.endDate = end.format('YYYY-MM-DD')
-    event.endTime = end.format('HH:mm')
+    const end = endFollowingStart(event, { date: previous.date, time: previous.time })
+    if (end) Object.assign(event, end)
   },
 )
 watch(
   () => [event.endDate, event.endTime],
-  ([endDate, endTime]) => {
-    if (event.isAllDay || !endDate || !endTime) return
-    const end = dayjs(`${endDate}T${endTime}`)
-    if (!end.isValid() || end.isAfter(startsAt.value)) return
-    const start = end.subtract(DEFAULT_DURATION_MINUTES, 'minute')
-    event.startDate = start.format('YYYY-MM-DD')
-    event.startTime = start.format('HH:mm')
+  () => {
+    const start = startBeforeEnd(event)
+    if (start) Object.assign(event, start)
   },
 )
 const showRepeatSettings = ref(false)
@@ -962,186 +945,43 @@ const recurringScopeModalProps = computed(() => ({
 
         <div class="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
           <div class="min-w-0 flex-1 overflow-y-auto px-6 py-5">
-            <div class="pb-4">
-              <div
-                class="group flex w-full items-center gap-2"
-                :class="{ 'cursor-pointer': !isTitleFocused }"
-                @click="titleInput?.focus()"
-              >
-                <div class="grid min-w-0 max-w-full">
-                  <span
-                    aria-hidden="true"
-                    class="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-xl font-semibold tracking-tight"
-                    >{{ event.title || __('Add title') }}</span
-                  >
-                  <input
-                    ref="titleInput"
-                    v-model="event.title"
-                    size="1"
-                    :autofocus="isNew"
-                    :placeholder="__('Add title')"
-                    class="col-start-1 row-start-1 w-full border-none bg-transparent p-0 text-xl font-semibold tracking-tight text-ink-gray-8 decoration-[--ink-gray-4] decoration-dotted underline-offset-4 outline-none placeholder:text-ink-gray-4 focus:ring-0"
-                    :class="{ 'cursor-pointer group-hover:underline': !isTitleFocused }"
-                    @focus="isTitleFocused = true"
-                    @blur="isTitleFocused = false"
-                  />
-                </div>
-                <button
-                  v-if="event.title && !isTitleFocused"
-                  class="shrink-0 cursor-pointer text-ink-gray-4"
-                  :title="__('Edit title')"
-                >
-                  <Pencil class="icon size-4" />
-                </button>
-              </div>
-            </div>
+            <EventTitleField
+              ref="titleField"
+              v-model="event.title"
+              class="pb-4"
+              :placeholder="__('Add title')"
+              :autofocus="isNew"
+            />
 
-            <div class="rounded-7 border border-outline-gray-2">
-              <div class="flex items-center gap-3 border-b px-3.5 py-3">
-                <Clock :size="FIELD_ICON_SIZE" class="icon shrink-0 text-ink-gray-5" />
-                <span class="flex-1 text-base font-medium">
-                  {{ __('Date & time') }}
-                </span>
-                <FormControl
-                  :model-value="event.isAllDay"
-                  :label="__('All day')"
-                  type="checkbox"
-                  class="dark:[&_input:not(:checked)]:bg-surface-gray-2"
-                  @update:model-value="setAllDay"
-                />
-              </div>
-              <div class="flex gap-3 p-3.5">
-                <div class="min-w-0 flex-1 space-y-1.5">
-                  <label class="block text-xs text-ink-gray-5">
-                    {{ __('Starts') }}
-                  </label>
-                  <div class="flex gap-2">
-                    <FormControl
-                      v-model="event.startDate"
-                      type="date"
-                      format="MMM D, YYYY"
-                      :placeholder="__('Select date')"
-                      class="min-w-0 flex-[7]"
-                    />
-                    <FormControl
-                      v-if="!event.isAllDay"
-                      v-model="event.startTime"
-                      type="time"
-                      :interval="15"
-                      format="h:mm A"
-                      :placeholder="__('Select time')"
-                      class="min-w-0 flex-[6]"
-                    />
-                  </div>
-                </div>
-                <div class="min-w-0 flex-1 space-y-1.5">
-                  <label class="block text-xs text-ink-gray-5">
-                    {{ __('Ends') }}
-                  </label>
-                  <div class="flex gap-2">
-                    <FormControl
-                      v-model="event.endDate"
-                      type="date"
-                      format="MMM D, YYYY"
-                      :placeholder="__('Select date')"
-                      class="min-w-0 flex-[7]"
-                    />
-                    <FormControl
-                      v-if="!event.isAllDay"
-                      v-model="event.endTime"
-                      type="time"
-                      :interval="15"
-                      format="h:mm A"
-                      :placeholder="__('Select time')"
-                      class="min-w-0 flex-[6]"
-                    />
-                  </div>
-                </div>
-              </div>
-              <ConflictNote v-if="conflicts.length" :conflicts="conflicts" class="px-3.5 pb-2" />
-              <div class="px-3.5 pb-3.5">
-                <div
-                  class="group -mx-1.5 flex cursor-pointer items-center gap-2 rounded-6 px-1.5 py-1.5 hover:bg-surface-gray-2"
-                  @click="toggleRepeat"
-                >
-                  <FormControl
-                    v-model="event.repeat"
-                    type="checkbox"
-                    class="pointer-events-none dark:[&_input:not(:checked)]:bg-surface-gray-2"
-                  />
-                  <span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
-                    {{ repeatLabel }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="mt-4 flex items-center gap-3 rounded-6 border border-outline-gray-2 px-3.5 py-3"
+            <EventTimeCard
+              v-model:start-date="event.startDate"
+              v-model:start-time="event.startTime"
+              v-model:end-date="event.endDate"
+              v-model:end-time="event.endTime"
+              :is-all-day="event.isAllDay"
+              :repeating="!!event.repeat"
+              :repeat-label="repeatLabel"
+              @update:is-all-day="(value?: boolean) => setAllDay(!!value)"
+              @toggle-repeat="toggleRepeat"
             >
-              <template v-if="isNew && inviteRooms.length && (meetUrl || event.addMeetLink)">
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <div class="flex min-w-0 flex-1 items-center gap-1">
-                  <span class="sr-only">{{ __('Frappe Meet') }}</span>
-                  <div class="-ms-2 min-w-0">
-                    <MeetRoomPicker
-                      :label="roomChoiceLabel"
-                      :url="meetUrl"
-                      :rooms="inviteRooms"
-                      @pick="pickInviteRoom"
-                    />
-                  </div>
-                  <Button
-                    v-if="meetUrl"
-                    variant="ghost"
-                    class="shrink-0"
-                    :tooltip="__('Copy Frappe Meet link')"
-                    @click="copyMeetLink"
-                  >
-                    <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
-                  </Button>
-                </div>
-                <Switch
-                  :model-value="true"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
-              </template>
-              <template v-else-if="meetUrl">
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-medium text-ink-gray-8 mb-0.5">
-                    {{ __('Frappe Meet') }}
-                  </div>
-                  <div class="truncate text-xs text-ink-gray-5">{{ meetLinkDisplay }}</div>
-                </div>
-                <Button
-                  variant="ghost"
-                  :tooltip="__('Copy Frappe Meet link')"
-                  @click="copyMeetLink"
-                >
-                  <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
-                </Button>
+              <ConflictNote v-if="conflicts.length" :conflicts="conflicts" class="px-3.5 pb-2" />
+            </EventTimeCard>
+
+            <MeetCallCard
+              class="mt-4"
+              :on="!!meetUrl || !!event.addMeetLink"
+              :toggleable="isNew || !meetUrl"
+              :pickable="isNew"
+              :rooms="inviteRooms"
+              :label="roomChoiceLabel"
+              :url="meetUrl"
+              @toggle="setMeet"
+              @pick="pickInviteRoom"
+            >
+              <template v-if="!isNew && meetUrl" #actions>
                 <Button :label="__('Join')" @click="joinMeet" />
-                <Switch
-                  v-if="isNew"
-                  :model-value="true"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
               </template>
-              <template v-else>
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <span class="flex-1 text-base leading-7">{{
-                  __('Add Frappe Meet video call')
-                }}</span>
-                <Switch
-                  :model-value="event.addMeetLink"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
-              </template>
-            </div>
+            </MeetCallCard>
 
             <div class="mt-4 flex flex-col gap-4">
               <div class="flex gap-3">
@@ -1253,6 +1093,7 @@ const recurringScopeModalProps = computed(() => ({
               v-model="event.participants"
               :account="event.account"
               :display-participants="participants"
+              :busy-emails="busyEmails"
               label=""
             />
           </div>
@@ -1308,6 +1149,7 @@ const recurringScopeModalProps = computed(() => ({
     :disable-save="disableSave"
     :participants="participants"
     :conflicts="conflicts"
+    :busy-emails="busyEmails"
     :calendar-choices="eventCalendarOptions"
     :meet-url="meetUrl"
     :meet-link-display="meetLinkDisplay"

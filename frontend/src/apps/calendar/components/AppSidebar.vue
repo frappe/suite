@@ -5,13 +5,14 @@ import { Ellipsis } from 'lucide-vue-next'
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
 import UpcomingEvents from '@/apps/calendar/components/UpcomingEvents.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { userStore } from '@/apps/calendar/stores/user'
-import { calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
+import { calendarLabel, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
@@ -23,6 +24,7 @@ import {
   viewLabel,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
+import { isTimeOff } from '@/apps/calendar/utils/timeOff'
 import { AccountSwitcher, AreaSidebar, AreaSidebarFooter } from '@/platform/area-sidebar'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
@@ -62,11 +64,6 @@ const ownerName = (calendar: CalendarRow) =>
     ? ''
     : (user.data.all_accounts.find((a) => a.id === calendar.account)?._name ?? '')
 
-const calendarLabel = (calendar: any) => {
-  const match = /^(.*?)\s*\(([^()]*@[^()]*)\)$/.exec(calendar._name || '')
-  return match ? { label: match[1], email: match[2] } : { label: calendar._name, email: '' }
-}
-
 const now = useNow({ interval: 30_000 })
 
 const upcoming = computed(() => {
@@ -74,7 +71,7 @@ const upcoming = computed(() => {
   const today = current.format('YYYY-MM-DD')
   return (events || [])
     .filter((event) => {
-      if (event.status === 'Cancelled' || event.isDeclined) return false
+      if (event.status === 'Cancelled' || event.isDeclined || isTimeOff(event)) return false
       if (event.fromDate > today || event.toDate < today) return false
       return event.isAllDay || dayjs(`${event.toDate} ${event.toTime}`).isAfter(current)
     })
@@ -236,8 +233,8 @@ const selectView = (view: MobileView) => {
         </Tooltip>
         <SidebarSection
           :label="group.label"
-          :collapsible="calendarGroups.length > 1"
-          :collapsed="collapsedSections.includes(group.key)"
+          :collapsible="group.key !== 'mine'"
+          :collapsed="group.key !== 'mine' && collapsedSections.includes(group.key)"
           class="!mt-0"
           @update:collapsed="(collapsed) => setSectionCollapsed(group.key, collapsed)"
         >
@@ -269,13 +266,13 @@ const selectView = (view: MobileView) => {
               >
                 <Button
                   variant="ghost"
-                  class="!bg-transparent"
+                  class="[&:not([data-state=open])]:!bg-transparent data-[state=open]:!bg-surface-gray-3"
                   :aria-label="__('Calendar options')"
                   @click.stop
                 >
                   <template #icon>
                     <Ellipsis
-                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
                     />
                   </template>
                 </Button>
@@ -285,6 +282,12 @@ const selectView = (view: MobileView) => {
         </SidebarSection>
       </div>
     </template>
+
+    <BookingPagesSection
+      :is-mobile
+      :collapsed="collapsedSections.includes('booking-pages')"
+      @update:collapsed="(collapsed) => setSectionCollapsed('booking-pages', collapsed)"
+    />
 
     <AreaSidebarFooter v-if="!isMobile">
       <UpcomingEvents

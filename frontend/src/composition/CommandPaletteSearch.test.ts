@@ -107,6 +107,7 @@ const net = vi.hoisted(() => {
     creation: '2026-12-01 00:00:00',
     modified: '2026-12-01 00:00:00',
     sequence: 0,
+    keywords: [],
     links: [],
     participants: [],
   } satisfies FoundEvent
