@@ -1379,6 +1379,7 @@ export type GetDomainsOutputDomainRow = {
   sub_addressing: boolean
   allow_relaying: boolean
   is_verified: boolean
+  is_hosted: boolean
   last_verified_at: string | null
   created_at: string | null
 }
@@ -3770,6 +3771,7 @@ export type GetDomainOutput = {
   sub_addressing: boolean
   allow_relaying: boolean
   is_verified: boolean
+  is_hosted: boolean
   last_verified_at: string | null
   created_at: string | null
   dns_record_groups: Array<GetDomainOutputDnsGroup>
@@ -4294,6 +4296,7 @@ export type SetDomainEnabledOutput = {
   sub_addressing: boolean
   allow_relaying: boolean
   is_verified: boolean
+  is_hosted: boolean
   last_verified_at: string | null
   created_at: string | null
 }
@@ -4488,6 +4491,7 @@ export type UpdateDomainOutputDomain = {
   sub_addressing: boolean
   allow_relaying: boolean
   is_verified: boolean
+  is_hosted: boolean
   last_verified_at: string | null
   created_at: string | null
   dns_record_groups: Array<UpdateDomainOutputDnsGroup>
@@ -4504,6 +4508,7 @@ export type UpdateDomainOutputDomainRow = {
   sub_addressing: boolean
   allow_relaying: boolean
   is_verified: boolean
+  is_hosted: boolean
   last_verified_at: string | null
   created_at: string | null
 }
