@@ -94,7 +94,9 @@ class TestConvertAll(IntegrationTestCase):
             frappe.set_user(OWNER)
 
     def body_rev_of(self, doc_id: str) -> int | None:
-        return frappe.db.sql(f"SELECT `body_rev` FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc_id)[0][0]
+        return frappe.db.sql(f"SELECT `body_rev` FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc_id)[
+            0
+        ][0]
 
     def html_of(self, node_name: str) -> str:
         return frappe.db.get_value("Sheet", {"node": node_name}, "html") or ""
@@ -155,6 +157,24 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual(system_of(failing), "old")
         self.assertEqual(log.find(APP, failing).mode, "active")
         self.assertEqual(system_of(fine), "new")
+
+    def test_a_sheet_whose_log_could_not_be_compacted_stays_on_todays_sync(self):
+        sheet = self.old_sheet()
+        content.write(APP, sheet, type_in_first_cell("Not compacted"))
+        reasons = {
+            0: "its log could not be compacted; run again",
+            10**9: "today's sync keeps only an unchecked copy of it, so it needs a convert of its own",
+        }
+
+        for fallback, reason in reasons.items():
+            with (
+                self.subTest(reason),
+                patch.object(converts.content_jobs, "compact"),
+                patch.object(converts, "fallback_rev", return_value=fallback),
+            ):
+                self.assertEqual(self.convert_all([sheet])["failed"], {sheet: reason})
+                self.assertEqual(system_of(sheet), "old")
+                self.assertEqual(log.find(APP, sheet).mode, "active")
 
     def test_running_it_again_converts_nothing_and_changes_no_sheet(self):
         sheet = self.old_sheet()

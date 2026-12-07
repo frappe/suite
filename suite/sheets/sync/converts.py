@@ -13,6 +13,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 from suite.content import conversions, live, log
 from suite.content import jobs as content_jobs
 from suite.content import snapshot as content_snapshot
+from suite.content.snapshot import fallback_rev
 from suite.content.tables import table
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, fast_copies, imports, starts
@@ -84,13 +85,16 @@ def convert(node: str) -> list[str]:
     doc_id = starts.start(node, beginning(files))
     frappe.db.set_value("Sheet", {"node": node}, "html", answer["html"], update_modified=False)
     frappe.db.commit()
+    fast = answer.get("fast")
     try:
-        fast = answer.get("fast")
         if fast:
             fast_copies.keep(doc_id, 0, base64.b64decode(fast))
+    except Exception:
+        frappe.log_error(f"Converted sheet {node}: its fast file failed")
+    try:
         live.close_rooms(APP, old.id, old.lineage)
     except Exception:
-        frappe.log_error(f"Converted sheet {node}: its fast file or the reload of open tabs failed")
+        frappe.log_error(f"Converted sheet {node}: telling its open tabs to reload failed")
     return answer.get("dropped") or []
 
 
@@ -104,8 +108,8 @@ def first_log(node: str) -> frappe._dict:
     return made
 
 
-def body_rev(doc_id: str) -> int | None:
-    """Answer the rev the log's body is compacted through, or None before its first compaction."""
+def body_rev(doc_id: str) -> int:
+    """Answer the rev the log's body is compacted through, 0 before its first compaction."""
     doc = Table(table(APP, "doc"))
     return frappe.qb.from_(doc).select(doc.body_rev).where(doc.id == doc_id).run()[0][0]
 
@@ -116,6 +120,8 @@ def why_not_moved(node: str, locked: frappe._dict, head_rev: int) -> str:
         return "it changed while converting; run again"
     if locked.suspect:
         return "its log is marked suspect"
+    if body_rev(locked.id) != head_rev and fallback_rev(APP, locked.id) >= head_rev:
+        return "today's sync keeps only an unchecked copy of it, so it needs a convert of its own"
     if body_rev(locked.id) != head_rev:
         return "its log could not be compacted; run again"
     if is_job_enqueued(f"suite-sheets-seed-{node}"):
