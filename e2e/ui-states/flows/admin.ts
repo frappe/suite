@@ -90,7 +90,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "The service health check failed: an amber “Could not check service status” alert sits under the KPI, even on a site that has no Suite Cloud to check." },
 		},
 		overviewSuspended: {
-			meta: { description: "Suite Cloud reports the site suspended (response shaped in the test): a red alert under the KPI says to contact the provider." },
+			meta: { description: "Suite Cloud reports the site suspended (response shaped in the test): a red alert under the KPI says to contact support." },
 		},
 		overviewStale: {
 			meta: { description: "Suite Cloud could not be reached (response shaped in the test): an amber alert says files and mail are still available." },
@@ -427,7 +427,7 @@ export const admin = defineFlow<Event, BaseScene>({
 		},
 		async STALE(scene) {
 			await shapeHealth(scene, { suspended: false, stale: true });
-			await expect(scene.page.getByText("Your provider could not be reached")).toBeVisible();
+			await expect(scene.page.getByText("The latest site status could not be loaded")).toBeVisible();
 		},
 		async USER_COUNT_FAILS(scene) {
 			const hold = await scene.hold(SUITE_USERS);

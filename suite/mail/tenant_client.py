@@ -120,7 +120,7 @@ class TenantClient:
             return self.session.request(verb, url, timeout=self.timeout, allow_redirects=False, **payload)
         except requests.RequestException as e:
             log_mail_error(f"{self.service} unreachable ({method})", str(e))
-            frappe.throw(_("Your provider is unreachable; try again shortly."), self.unavailable)
+            frappe.throw(_("The service is unreachable; try again shortly."), self.unavailable)
 
     def on_suspended(self) -> None:
         """The service answered that the tenant is suspended."""
@@ -150,10 +150,10 @@ class TenantClient:
             if refusal is None and 400 <= response.status_code < 500:
                 refusal = frappe.ValidationError
         if refusal is not None:
-            frappe.throw(message or _("Your provider refused the request."), refusal)
+            frappe.throw(message or _("The service refused the request."), refusal)
 
         log_mail_error(f"{self.service} error {response.status_code} ({method})", response.text[:4000])
-        frappe.throw(_("Your provider is temporarily unavailable; try again shortly."), self.unavailable)
+        frappe.throw(_("The service is temporarily unavailable; try again shortly."), self.unavailable)
 
 
 def is_credentials_refusal(response: requests.Response) -> bool:

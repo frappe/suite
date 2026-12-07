@@ -160,12 +160,12 @@ const kpis = computed(() => {
         v-if="health.data?.suspended"
         theme="red"
         :title="__('This site is suspended')"
-        :description="__('Contact your provider to restore access.')"
+        :description="__('Contact support to restore access.')"
       />
       <Alert
         v-else-if="health.data?.stale"
         theme="amber"
-        :title="__('Your provider could not be reached')"
+        :title="__('The latest site status could not be loaded')"
         :description="__('Try again later. Your files and mail are still available.')"
       />
       <Alert

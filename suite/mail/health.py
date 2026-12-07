@@ -40,7 +40,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
     if cached.get("stale"):
         alerts.append(
             _(
-                "Your provider could not be reached. Existing access and last successful measurements are preserved."
+                "The latest site status could not be loaded. Existing access and last successful measurements are preserved."
             )
         )
     if domains:
