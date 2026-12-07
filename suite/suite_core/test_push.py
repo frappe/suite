@@ -30,7 +30,7 @@ class FakeRelay:
         self.tokens.get(user_id, set()).discard(token)
         return True, "Token removed"
 
-    def send_notification_to_user(self, user_id, title, body, link=None, icon=None):
+    def send_notification_to_user(self, user_id, title, body, link=None, icon=None, data=None):
         self.sent.append((user_id, title, link))
         return True
 

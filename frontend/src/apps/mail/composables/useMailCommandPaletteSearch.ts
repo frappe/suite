@@ -155,6 +155,10 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
         searchResource.isFetching ||
         searchResource.status === 'pending'),
   )
+  const failed = computed(
+    () => searchInput.value !== false && !pending.value && searchResource.status === 'error',
+  )
+  const retry = () => searchResource.refetch()
   const total = computed(() =>
     searchInput.value === false ? 0 : (searchResource.data?.total ?? 0),
   )
@@ -427,6 +431,8 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
     filter,
     filterValues,
     pending,
+    failed,
+    retry,
     hasMultipleAccounts,
     operatorContext,
     results,

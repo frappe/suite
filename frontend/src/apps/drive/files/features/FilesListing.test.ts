@@ -33,7 +33,7 @@ const NEW_MENU_TYPES: DocumentTypeDefinition[] = (
   key,
   contentDoctype,
   newLabel: () => label,
-  icon: {},
+  icon: key,
   loadSurface: async () => ({}),
 }))
 

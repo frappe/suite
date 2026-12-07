@@ -42,8 +42,8 @@
       ]"
       :style="rowStyle"
       :draggable="draggable || undefined"
-      @mouseenter="isHovered = true"
-      @mouseleave="isHovered = false"
+      @mouseenter="onPointerOver(true)"
+      @mouseleave="onPointerOver(false)"
       @touchstart="onTouchStart"
       @touchmove="rowSwipe.onTouchMove"
       @touchend="onTouchEnd"
@@ -60,12 +60,13 @@
       >
         <div
           v-if="showCheckbox"
-          class="checkbox-hitbox -m-3 cursor-pointer p-3"
-          :class="{ flex: isFullWidth }"
-          @click.stop.prevent="emit('setSelected', !isSelected)"
+          class="checkbox-hitbox -m-3 p-3"
+          :class="{ flex: isFullWidth, 'cursor-pointer': !locked }"
+          @click.stop.prevent="pick(!isSelected)"
         >
           <Checkbox
             :model-value="isSelected"
+            :disabled="locked"
             size="md"
             class="pointer-events-none"
             :aria-label="selectLabel"
@@ -84,7 +85,7 @@
             :image="avatarImage"
             size="xl"
             class="hitbox max-sm:!h-10 max-sm:!w-10"
-            @click.stop.prevent="emit('setSelected', !isSelected)"
+            @click.stop.prevent="pick(!isSelected)"
           />
           <span
             v-if="isSelected"
@@ -215,6 +216,7 @@ const {
   to,
   isSelected,
   selectable = true,
+  locked = false,
   unread = false,
   hideSender = false,
   avatarLabel,
@@ -232,6 +234,7 @@ const {
   to?: RouteLocationRaw
   isSelected: boolean
   selectable?: boolean
+  locked?: boolean
   unread?: boolean
   hideSender?: boolean
   avatarLabel: string
@@ -253,6 +256,7 @@ const emit = defineEmits<{
   dragStart: [event: DragEvent]
   dragEnd: []
   swipe: [side: SwipeSide]
+  hoverIntent: []
 }>()
 
 const { isMobile, isFullWidth, showCheckbox, showAvatar, showLeading } = useRowLayout(() => ({
@@ -308,6 +312,13 @@ const rowStyle = computed(() => {
 const pillsBelow = computed(() => isFullWidth.value && hasExtra)
 
 const isHovered = ref(false)
+const HOVER_INTENT_MS = 150
+let hoverIntent: ReturnType<typeof setTimeout> | undefined
+const onPointerOver = (over: boolean) => {
+  isHovered.value = over
+  clearTimeout(hoverIntent)
+  if (over) hoverIntent = setTimeout(() => emit('hoverIntent'), HOVER_INTENT_MS)
+}
 
 const onDragStart = (e: DragEvent) => {
   e.dataTransfer?.setData('text/plain', '')
@@ -334,7 +345,11 @@ const onRowClick = (e: MouseEvent) => {
   if (checkedEventTarget.closest('button')) return
   e.preventDefault()
   e.stopPropagation()
-  emit('setSelected', !isSelected)
+  pick(!isSelected)
+}
+
+const pick = (selected: boolean) => {
+  if (!locked || !selected) emit('setSelected', selected)
 }
 
 const showSender = computed(() => !hideSender || isFullWidth.value)
@@ -363,7 +378,7 @@ const onTouchStart = (e: TouchEvent) => {
   touchTimer = setTimeout(() => {
     if (touchMoved) return
     longPressed = true
-    emit('setSelected', !isSelected)
+    pick(!isSelected)
   }, 450)
 }
 

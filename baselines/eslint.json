@@ -2,7 +2,7 @@
   "frontend/recorder/RecorderRenderer.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/recorder/RecorderSocketController.test.ts|prefer-const": 2,
   "frontend/recorder/main.ts|@typescript-eslint/no-unused-expressions": 1,
-  "frontend/src/apps/calendar/components/AppSidebar.vue|@typescript-eslint/no-explicit-any": 6,
+  "frontend/src/apps/calendar/components/AppSidebar.vue|@typescript-eslint/no-explicit-any": 5,
   "frontend/src/apps/calendar/components/CommandPalette/CalendarFilterPanel.vue|vue/no-mutating-props": 5,
   "frontend/src/apps/calendar/components/EventAlertList.vue|@typescript-eslint/no-explicit-any": 2,
   "frontend/src/apps/calendar/components/EventDetail.vue|@typescript-eslint/no-explicit-any": 4,

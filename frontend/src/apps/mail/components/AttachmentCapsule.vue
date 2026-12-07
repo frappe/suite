@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="row"
-    class="hover:bg-surface-gray-1 flex cursor-pointer items-center gap-3 rounded-6 border p-2"
+    class="hover:border-outline-gray-3 flex cursor-pointer items-center gap-3 rounded-6 border p-2"
   >
     <span
       class="bg-surface-gray-2 flex size-9 shrink-0 items-center justify-center rounded-4"

@@ -30,6 +30,10 @@ class Entity(Enum):
     IDENTITY = "identity"
     MAILBOX = "mailbox"
     EMAIL = "email"
+    EMAIL_PREVIEW = "email_preview"
+    EMAIL_REACTION = "email_reaction"
+    KEPT_THREAD = "kept_thread"
+    INDEX_OWED = "index_owed"
     EMAIL_ACCESS = "email_access"
     EVICTED_EMAIL = "evicted_email"
 

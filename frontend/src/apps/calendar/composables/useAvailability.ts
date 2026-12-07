@@ -1,20 +1,21 @@
+import { refDebounced } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
+import type { GetParticipantAvailabilityInput } from '@/apps/calendar/client/generated'
 import {
   eventSpan,
-  formSpan,
   ownConflicts,
   type AvailabilityCalendar,
   type BusyCandidate,
-  type FormTimes,
+  type Span,
 } from '@/apps/calendar/utils/availability'
 import { utcDayEnd, utcDayStart } from '@/apps/calendar/utils/datetime'
 import { isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { userTimeZone } from '@/platform/time-zone'
 
 export interface AvailabilitySource {
-  form: () => FormTimes
+  span: () => Span | null
   account: () => string | undefined
   uid: () => string | undefined
   calendars: () => AvailabilityCalendar[] | undefined
@@ -22,17 +23,17 @@ export interface AvailabilitySource {
 }
 
 export function useAvailability(source: AvailabilitySource) {
-  const span = computed(() => formSpan(source.form()))
+  const span = computed(() => source.span())
 
   const ownWindow = computed(() => {
-    const form = source.form()
     const account = source.account()
     if (!account || !span.value) return false
+    const zone = userTimeZone()
     return {
       account,
-      from_date: utcDayStart(form.startDate),
-      to_date: utcDayEnd(form.endDate),
-      time_zone: userTimeZone(),
+      from_date: utcDayStart(span.value.start.tz(zone).format('YYYY-MM-DD')),
+      to_date: utcDayEnd(span.value.end.subtract(1, 'ms').tz(zone).format('YYYY-MM-DD')),
+      time_zone: zone,
     }
   })
   const ownEvents = useQuery(api.calendar.events.window, () => ownWindow.value)
@@ -49,6 +50,50 @@ export function useAvailability(source: AvailabilitySource) {
   })
 
   return { conflicts }
+}
+
+const MAX_PEOPLE = 20
+const MAX_SPAN_DAYS = 14
+const UTC = 'YYYY-MM-DDTHH:mm:ss[Z]'
+
+export interface InviteeSource {
+  span: () => Span | null
+  account: () => string | undefined
+  uid: () => string | undefined
+  emails: () => string[]
+  ownEmails: () => string[]
+}
+
+export function useInviteeBusy(source: InviteeSource) {
+  const lookup = computed(() => {
+    const account = source.account()
+    const span = source.span()
+    if (!account || !span || span.end.diff(span.start, 'day', true) > MAX_SPAN_DAYS) return ''
+    const own = new Set(source.ownEmails().map((email) => email.toLowerCase()))
+    const emails = [
+      ...new Set(source.emails().map((email) => email.replace(/^mailto:/i, '').toLowerCase())),
+    ].filter((email) => email && !own.has(email))
+    if (!emails.length || emails.length > MAX_PEOPLE) return ''
+    const query: GetParticipantAvailabilityInput = {
+      account,
+      emails: emails.sort(),
+      utc_start: span.start.utc().format(UTC),
+      utc_end: span.end.utc().format(UTC),
+    }
+    const uid = source.uid()
+    if (uid) query.uid = uid
+    return JSON.stringify(query)
+  })
+  const settled = refDebounced(lookup, 500)
+  const answer = useQuery(api.calendar.availability.participants, () =>
+    settled.value && settled.value === lookup.value ? JSON.parse(settled.value) : false,
+  )
+
+  return computed(() =>
+    settled.value && settled.value === lookup.value && answer.data
+      ? answer.data.filter((person) => person.busy).map((person) => person.email)
+      : [],
+  )
 }
 
 export function conflictWhen(event: BusyCandidate) {

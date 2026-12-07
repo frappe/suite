@@ -272,8 +272,15 @@
 
     <CommandPaletteEmpty
       v-if="!showFilters && (normalizedQuery || mailAppliedFilters.length || calendarFilterAsked)"
+      :class="{ '!py-0': mailSearchSettled }"
     >
-      {{ emptyMessage }}
+      <SearchResultsState
+        v-if="mailSearchSettled"
+        v-bind="mailSearchEmpty"
+        :failed="mailSearchFailed"
+        :retry="retryMailSearch"
+      />
+      <template v-else>{{ emptyMessage }}</template>
     </CommandPaletteEmpty>
 
     <CommandPaletteFooter v-slot="{ active }" class="!justify-between !px-2.5 !text-xs">
@@ -353,13 +360,20 @@ import {
   type MailFilterOption,
 } from '@/apps/mail/composables/useMailCommandPaletteSearch'
 import { userStore } from '@/apps/mail/stores/user'
-import { hasMailSearchQuery, mailSearchRoute, useScreenSize } from '@/apps/mail/utils/composables'
+import {
+  hasMailSearchQuery,
+  mailSearchEmptyState,
+  mailSearchRoute,
+  searchedOnlyAccount,
+  useScreenSize,
+} from '@/apps/mail/utils/composables'
 import HighlightedText from '@/components/HighlightedText.vue'
 import {
   PALETTE_SEARCH_KEY,
   type AreaDefinition,
   type PaletteSearchResult,
 } from '@/platform/contracts'
+import { SearchResultsState } from '@/platform/search-results'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { cycleThemeAndAnnounce, nextThemeMode, useTheme, type ThemeMode } from '@/platform/theme'
 import { userTimeZone } from '@/platform/time-zone'
@@ -442,6 +456,8 @@ const {
   filterValues: mailFilterValues,
   hasMultipleAccounts: hasMultipleMailAccounts,
   pending: mailSearchPending,
+  failed: mailSearchFailed,
+  retry: retryMailSearch,
   searchesAllAccounts: mailSearchesAllAccounts,
   operatorContext: mailOperatorContext,
   results: mailResults,
@@ -871,6 +887,28 @@ const isSearching = computed(() => {
   )
 })
 
+const mailSearchSettled = computed(
+  () =>
+    mailSearchActive.value &&
+    !navigationMode.value &&
+    !mailOperatorContext.value &&
+    !mailSearchPending.value &&
+    !!(query.value.trim() || mailAppliedFilters.value.length),
+)
+const mailSearchEmpty = computed(() =>
+  mailSearchEmptyState({
+    text: query.value.trim(),
+    filtered: !!mailAppliedFilters.value.length,
+    account: searchedOnlyAccount(mailSearchesAllAccounts.value),
+    removeFilters: () => {
+      mailAppliedFilters.value = []
+    },
+    searchAllAccounts: () => {
+      mailAllAccounts.value = true
+    },
+  }),
+)
+
 const emptyMessage = computed(() => {
   const text = query.value.trim()
   if (navigationMode.value) return `No app matches "${appQuery.value}"`
@@ -884,7 +922,6 @@ const emptyMessage = computed(() => {
     return __('Type more to search {0}', [contextSearchLabel.value])
   if (!contextSearchLabel.value) return `No commands match "${text}"`
   if (isSearching.value) return 'Searching…'
-  if (mailAppliedFilters.value.length) return 'No mail matches these filters'
   if (calendarFilterAsked.value && !text) return 'No events match these filters'
   return `No results for "${text}"`
 })

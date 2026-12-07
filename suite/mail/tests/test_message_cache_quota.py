@@ -32,7 +32,7 @@ class MessageCacheQuotaTestCase(unittest.TestCase):
     def cache(self, id, accessed=None, received_at="2026-01-01T00:00:00Z", megabytes=1):
         """Cache a message of about `megabytes`, optionally stamped as accessed on a date."""
 
-        body = "x" * (megabytes * BYTES_PER_MB - 1024)
+        body = os.urandom(megabytes * BYTES_PER_MB - 1024)
         self.store.set(Entity.EMAIL, id, {"id": id, "received_at": received_at, "html_body": body})
         if accessed:
             self.store.set(Entity.EMAIL_ACCESS, id, accessed)
@@ -200,6 +200,7 @@ class RecordAccess(MessageCacheQuotaTestCase):
         with (
             mock.patch.object(mail_message, "get_data_store", return_value=self.store),
             mock.patch.object(mail_message, "get_user_for_jmap_account"),
+            mock.patch.object(mail_message, "get_cached_mailboxes", return_value=[]),
             mock.patch.object(mail_message.classification, "is_enabled", return_value=False),
         ):
             mail_message.get_messages("account", ["read"])

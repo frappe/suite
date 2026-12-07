@@ -37,6 +37,7 @@
           v-for="offset in shownPanes"
           :key="`${view}:${offset}`"
           :data-pane="offset"
+          :data-day-pane="isDay ? dateFor(offset) : undefined"
           class="flex flex-col"
           :class="offset ? 'absolute inset-0' : 'min-h-0 flex-1'"
           :style="offset ? { transform: `translateX(${offset * 100}%)` } : undefined"
@@ -64,6 +65,13 @@
             <template #header />
             <template #event-description="{ calendarEvent, date }">
               {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
+            </template>
+            <template #event-suffix="{ calendarEvent }">
+              <component
+                :is="timeOffIcon(calendarEvent)"
+                v-if="timeOffIcon(calendarEvent)"
+                class="size-4 shrink-0 text-ink-gray-6"
+              />
             </template>
           </Calendar>
         </div>
@@ -100,6 +108,7 @@ import {
 } from 'vue'
 
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
+import { timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
@@ -147,6 +156,7 @@ const config = computed(() => {
     enableShortcuts: false,
     isEditMode: false,
     noBorder: true,
+    eventIcons: timeOffIcons,
   }
 })
 

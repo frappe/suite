@@ -75,6 +75,7 @@ export const useInboxTabs = (
   const category = computed<InboxCategory | undefined>(() =>
     active.value === 'all' ? undefined : active.value,
   )
+  const known = computed(() => !scope() || !!store.userResource.data)
 
   const routeFor = (id: InboxTabId): RouteLocationNamedRaw => ({
     ...listRoute(),
@@ -100,7 +101,7 @@ export const useInboxTabs = (
     return slideRouteChange(router, going === 'primary' ? 'back' : 'forward')
   })
 
-  return { tabs, active, category, routeFor }
+  return { tabs, active, category, known, routeFor }
 }
 
 const CHOOSABLE: Exclude<InboxCategory, 'primary'>[] = ['updates', 'forums', 'promotions', 'social']

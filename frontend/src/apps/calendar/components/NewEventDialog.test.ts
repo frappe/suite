@@ -121,11 +121,13 @@ vi.mock('frappe-ui', async () => {
           h('button', {
             role: 'switch',
             'aria-label': attrs['aria-label'],
+            'aria-labelledby': attrs['aria-labelledby'],
             'aria-checked': String(!!props.modelValue),
             onClick: () => emit('update:modelValue', !props.modelValue),
           }),
     }),
     TabButtons: passthrough,
+    TextInput: passthrough,
     Tooltip: passthrough,
     toast: {
       success: () => {},
@@ -308,6 +310,18 @@ const titleField = () => form()?.querySelector<HTMLInputElement>('input[placehol
 const trigger = () => form()?.querySelector('[data-meet-picker]')?.textContent
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === label)
+const NEW_LINK = 'New for this event'
+const options = () => [...document.querySelectorAll('[role="option"]')]
+const newLink = () => options().find((option) => option.textContent?.includes(NEW_LINK))
+const roomOptions = () =>
+  options().filter(
+    (option) => !option.textContent?.includes(NEW_LINK) && !option.textContent?.includes('Create'),
+  )
+const switchNamed = (name: string) =>
+  [...(form()?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find((toggle) => {
+    const labelId = toggle.getAttribute('aria-labelledby')
+    return (labelId && document.getElementById(labelId)?.textContent?.trim()) === name
+  })
 const click = async (target: Element | null | undefined) => {
   if (!(target instanceof HTMLElement)) throw new Error('Nothing to click')
   target.click()
@@ -395,13 +409,13 @@ describe("Calendar's new-event form opened over another area's page", () => {
     server.replies.set('meet.rooms.defaultInvite', defaultInvite())
     void open(draft)
     await opened()
-    const meetSwitch = () => form()?.querySelector('[aria-label="Frappe Meet video call"]')
+    const meetSwitch = () => switchNamed('Meet video call')
 
     expect(trigger()).toBe('meet/team-meet-room')
     expect(button('Join')).toBeUndefined()
     await click(meetSwitch())
     expect(form()?.textContent).not.toContain('meet/team-meet-room')
-    expect(form()?.textContent).toContain('Add Frappe Meet video call')
+    expect(trigger()).toBeUndefined()
 
     await click(meetSwitch())
     expect(trigger()).toBe('meet/team-meet-room')
@@ -427,8 +441,8 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
 
     await click(button('meet/team-meet-room'))
-    await click(button('New link for this event'))
-    expect(trigger()).toBe('New link')
+    await click(newLink())
+    expect(trigger()).toBe('New for this event')
 
     await click(button('Save'))
     await click(button('Send email'))
@@ -452,25 +466,24 @@ describe("Calendar's new-event form opened over another area's page", () => {
     void open(draft)
     await opened()
 
-    await click(form()?.querySelector('[aria-label="Frappe Meet video call"]'))
-    await click(button('New link'))
+    await click(switchNamed('Meet video call'))
+    await click(button('New for this event'))
     const search = document.querySelector<HTMLInputElement>('input[placeholder="Search meets"]')!
     const searchFor = async (query: string) => {
       search.value = query
       search.dispatchEvent(new Event('input', { bubbles: true }))
       await settle()
     }
-    const options = () => [...document.querySelectorAll('[role="option"]')]
     await searchFor('Sales team')
-    expect(options()).toHaveLength(1)
-    expect(options()[0].textContent).toContain('meet/sales-team')
+    expect(roomOptions()).toHaveLength(1)
+    expect(roomOptions()[0].textContent).toContain('meet/sales-team')
     await searchFor('meet/sales-team')
-    expect(options()).toHaveLength(1)
+    expect(roomOptions()).toHaveLength(1)
     await searchFor('no such room')
-    expect(options()).toHaveLength(0)
-    expect(button('New link for this event')).toBeTruthy()
+    expect(roomOptions()).toHaveLength(0)
+    expect(newLink()).toBeTruthy()
     await searchFor('meet/sales-team')
-    await click(options()[0])
+    await click(roomOptions()[0])
     expect(trigger()).toBe('meet/sales-team')
 
     await click(button('meet/sales-team'))

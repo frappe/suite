@@ -1,5 +1,8 @@
+import os
+import time
 from collections import OrderedDict
 from collections.abc import Iterator
+from compression import zstd
 from contextlib import contextmanager, suppress
 from enum import Enum
 from threading import RLock
@@ -10,6 +13,9 @@ import lmdb
 import msgpack
 
 from suite.store.base_store import BaseStore, Namespace
+
+_RESIZE_WAITS = 50
+_RESIZE_WAIT_SECONDS = 0.02
 
 
 class _EnvEntry:
@@ -33,6 +39,8 @@ class DataStore(BaseStore):
     """
 
     MAX_MSGPACK_BYTES = 25 * 1024 * 1024
+    COMPRESS_OVER = 4 * 1024
+    COMPRESSED = b"\xc1"
     MAX_MSGPACK_COLLECTION_LEN = 2_00_000
 
     DEFAULT_MAP_SIZE = 2 * 1024 * 1024 * 1024
@@ -117,6 +125,18 @@ class DataStore(BaseStore):
                 entry.refcount -= 1
 
     @classmethod
+    def forget_envs_after_fork(cls) -> None:
+        """In a forked child: let go of the parent's environments without touching them.
+
+        An LMDB environment does not survive a fork: the child opens its own when it next needs one.
+        Closing the inherited handles would act on the parent's (B31), and a guard held by a parent
+        thread at the fork would never be let go, so both are only dropped.
+        """
+
+        cls._ENVS = OrderedDict()
+        cls._ENVS_GUARD = RLock()
+
+    @classmethod
     def close_all_envs(cls) -> None:
         """Close every cached LMDB environment in this process.
 
@@ -151,18 +171,33 @@ class DataStore(BaseStore):
                 entry.env.close()
 
     def _grow_map(self) -> None:
-        """Double the map size of this path's environment after a MapFullError."""
+        """Double the map size of this path's environment after a MapFullError.
 
-        with self._ENVS_GUARD:
-            entry = self._ENVS.get(self.path)
-            if entry is None:
-                return
+        From the size the environment has, not this store's own idea of it: every store starts at
+        `DEFAULT_MAP_SIZE`, so a map grown by another store or process was "doubled" back to 4 GiB,
+        and no write could take it past 8 GiB (B19). Only while this process holds no transaction
+        on it, which LMDB requires of a resize (B20): a busy one is waited for, briefly.
+        """
 
-            self.map_size = max(self.map_size * 2, self.DEFAULT_MAP_SIZE * 2)
-            self.logger.warning(
-                {**self.logger_context, "event": "growing-map", "path": self.path, "map_size": self.map_size}
-            )
-            entry.env.set_mapsize(self.map_size)
+        for _ in range(_RESIZE_WAITS):
+            with self._ENVS_GUARD:
+                entry = self._ENVS.get(self.path)
+                if entry is None:
+                    return
+                if entry.refcount == 0:
+                    self.map_size = max(entry.env.info()["map_size"] * 2, self.DEFAULT_MAP_SIZE * 2)
+                    self.logger.warning(
+                        {
+                            **self.logger_context,
+                            "event": "growing-map",
+                            "path": self.path,
+                            "map_size": self.map_size,
+                        }
+                    )
+                    entry.env.set_mapsize(self.map_size)
+                    return
+            time.sleep(_RESIZE_WAIT_SECONDS)
+        self.logger.warning({**self.logger_context, "event": "map-busy-not-grown", "path": self.path})
 
     @contextmanager
     def _txn(self, write: bool, buffers: bool = False) -> Any:
@@ -176,12 +211,18 @@ class DataStore(BaseStore):
             self._release_env()
 
     def _begin(self, env: lmdb.Environment, write: bool, buffers: bool = False) -> Any:
-        """Begin a transaction, reclaiming stale reader slots and retrying once on MDB_READERS_FULL."""
+        """Begin a transaction, reclaiming stale reader slots and retrying once on MDB_READERS_FULL.
+
+        A map another process grew is taken up and the transaction begun again (B20).
+        """
 
         try:
             return env.begin(write=write, buffers=buffers)
         except lmdb.ReadersFullError:
             self._reader_check(env)
+            return env.begin(write=write, buffers=buffers)
+        except lmdb.MapResizedError:
+            env.set_mapsize(0)
             return env.begin(write=write, buffers=buffers)
 
     def _write(self, fn: Any) -> None:
@@ -211,6 +252,19 @@ class DataStore(BaseStore):
         if len(packed) > self.MAX_MSGPACK_BYTES:
             raise ValueError("Serialized value exceeds allowed size limit")
 
+        if len(packed) > self.COMPRESS_OVER:
+            return self.COMPRESSED + zstd.compress(packed)
+        return packed
+
+    def _packed(self, value: bytes) -> bytes:
+        """A stored value as msgpack: decompressed when it was kept compressed, never past the cap."""
+
+        if bytes(value[:1]) != self.COMPRESSED:
+            return value
+        decompressor = zstd.ZstdDecompressor()
+        packed = decompressor.decompress(value[1:], max_length=self.MAX_MSGPACK_BYTES + 1)
+        if len(packed) > self.MAX_MSGPACK_BYTES or not decompressor.eof:
+            raise ValueError("Serialized value exceeds allowed size limit")
         return packed
 
     def _deserialize(self, value: bytes) -> Any:
@@ -220,7 +274,7 @@ class DataStore(BaseStore):
             raise ValueError("Serialized value exceeds allowed size limit")
 
         return msgpack.unpackb(
-            value,
+            self._packed(value),
             raw=False,
             strict_map_key=False,
             max_bin_len=self.MAX_MSGPACK_BYTES,
@@ -313,6 +367,60 @@ class DataStore(BaseStore):
 
         self._write(_put_all)
         return new
+
+    def get_field_many(self, entity: Enum, keys: list[str], field: str) -> dict[str, Any]:
+        """One field of each value held under `keys` (a map), by key; a key held by nothing, or a
+        value without the field, is left out.
+
+        The other fields are skipped as they are read, never built: what a scan for a date wants of
+        a cached message is not its body.
+        """
+
+        found: dict[str, Any] = {}
+        with self._txn(write=False) as txn:
+            for key in keys:
+                held = txn.get(self._db_key(entity, key))
+                if held is None:
+                    continue
+                unpacker = msgpack.Unpacker(
+                    raw=False, strict_map_key=False, max_buffer_size=self.MAX_MSGPACK_BYTES + 1
+                )
+                unpacker.feed(self._packed(held))
+                for _ in range(unpacker.read_map_header()):
+                    if unpacker.unpack() == field:
+                        found[key] = unpacker.unpack()
+                        break
+                    unpacker.skip()
+        return found
+
+    def update_many(self, entity: Enum, keys: list[str], change: Any) -> set[str]:
+        """Change the values held under `keys` in one write transaction, each as `change(value)`
+        returns it; the keys changed.
+
+        A value is read and written back under the one writer LMDB lets run at a time, so two
+        changes to the same value can't lose one, nor a delete between the read and the write bring
+        back a stale copy. `change` gets the held value, and returns the new one or None to leave it
+        as it is; a key holding nothing is passed over.
+        """
+
+        if not keys:
+            return set()
+        db_keys = [(key, self._db_key(entity, key)) for key in keys]
+        changed: set[str] = set()
+
+        def _update(txn: Any) -> None:
+            changed.clear()
+            for key, db_key in db_keys:
+                held = txn.get(db_key)
+                if held is None:
+                    continue
+                value = change(self._deserialize(held))
+                if value is not None:
+                    txn.put(db_key, self._serialize(value))
+                    changed.add(key)
+
+        self._write(_update)
+        return changed
 
     def delete_many(self, entity: Enum, keys: list[str]) -> None:
         """Delete multiple keys from the storage at once."""
@@ -461,3 +569,6 @@ class DataStore(BaseStore):
                     total += 1
 
         return total
+
+
+os.register_at_fork(after_in_child=DataStore.forget_envs_after_fork)

@@ -22,6 +22,7 @@ from suite.api.admin_lifecycle import (
     onboarding_get,
     onboarding_post,
     temporary_password_post,
+    users_post,
 )
 from suite.api.admin_storage import ROUTES as STORAGE_ROUTES
 from suite.api.admin_storage import (
@@ -126,6 +127,10 @@ class Invitation(TypedDict):
 
 class InviteUsers(TypedDict):
     emails: str
+
+
+class SignupRequest(TypedDict):
+    email: str
 
 
 class InvitationResult(TypedDict):
@@ -406,6 +411,17 @@ ROUTES = (
         public_name="invitations.create",
     ),
     Route(
+        "POST",
+        "signup",
+        "signup_post",
+        body=SignupRequest,
+        errors=(BadRequest,),
+        output=type(None),
+        allow_guest=True,
+        kind="mutation",
+        public_name="signup.request",
+    ),
+    Route(
         "GET",
         "people",
         "people_get",
@@ -544,6 +560,12 @@ def invitations_get() -> list[Invitation]:
 @frappe.whitelist(methods=["POST"])
 def invitations_post(emails: Given = None) -> InvitationResult:
     return account.invite_users(_required_text(emails, "emails"))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@refusals_as_bad_request
+def signup_post(email: Given = None) -> None:
+    account.request_signup(_required_text(email, "email"))
 
 
 @frappe.whitelist(methods=["GET"])

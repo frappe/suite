@@ -26,7 +26,7 @@ const handlers = () =>
 
 const offered = (rows: Partial<Thread>[], inbox: boolean) =>
   selectActions(
-    () => rows.map((row) => fromPartial<Thread>({ messages: [], mailboxes: [], ...row })),
+    () => rows.map((row) => fromPartial<Thread>({ mailboxes: [], draft_ids: [], ...row })),
     () => ({ archive: false, trash: false, drafts: false, pinnable: inbox }),
     handlers(),
   )
@@ -55,7 +55,7 @@ describe('pinning a selection', () => {
 
 const inList = (rows: Partial<Thread>[], folder: { snoozable?: boolean; snoozed?: boolean }) =>
   selectActions(
-    () => rows.map((row) => fromPartial<Thread>({ messages: [], mailboxes: [], ...row })),
+    () => rows.map((row) => fromPartial<Thread>({ mailboxes: [], draft_ids: [], ...row })),
     () => ({ archive: false, trash: false, drafts: false, ...folder }),
     handlers(),
   )

@@ -1,0 +1,224 @@
+import json
+import struct
+import uuid
+from unittest.mock import patch
+
+import frappe
+import pycrdt
+from frappe.tests import IntegrationTestCase
+
+from suite import content, drive
+from suite.content import conversions, live, log, logged, tables
+from suite.content.http import routes
+from suite.sheets import content as sheets_content
+from suite.sheets.content.tests.support import DEVELOP_BODY, in_job, require_converter
+from suite.sheets.content.tests.test_pushes import call_route
+from suite.sheets.doctype.sheet.storage import encode_sheets_data
+from suite.sheets.sync import converts, fast_copies, node, rows
+from suite.sheets.sync.systems import new_sync_setting, system_of
+from suite.sheets.sync.tests.support import add_sheet, delete_sheet
+from suite.sheets.sync.tests.test_moved import Tab
+from suite.tests.utils import ensure_user
+
+APP = sheets_content.APP
+OWNER = "sheets-converts-owner@example.com"
+
+
+def type_in_first_cell(text: str):
+    def change(doc: pycrdt.Doc) -> None:
+        sheet = doc.get("sheets", type=pycrdt.Array)[0]
+        row = doc.get("rows", type=pycrdt.Map)[sheet][0]
+        col = doc.get("cols", type=pycrdt.Map)[sheet][0]
+        doc.get("inputs", type=pycrdt.Map)[f"{sheet}:{row}:{col}"] = text
+
+    return change
+
+
+class TestConvertAll(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        ensure_user(OWNER)
+        logged.ensure_tables()
+        frappe.db.commit()
+
+    def setUp(self):
+        super().setUp()
+        require_converter(self)
+        in_job(self)
+        if log.mode(APP) != "on":
+            sheets_content.turn_on()
+            frappe.db.commit()
+        frappe.set_user(OWNER)
+        self.addCleanup(frappe.set_user, "Administrator")
+
+    def old_sheet(self, sheets_data: str = DEVELOP_BODY, *, logged_in: bool = True) -> str:
+        """A sheet on today's sync with `sheets_data` as its body; with `logged_in`, converted to its log there."""
+        root = drive.ensure_personal_root(OWNER)
+        parent = frappe.db.get_value("Drive Root", root, "node")
+        node_name = drive.create_document(parent, f"Convert {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        frappe.db.commit()
+        self.addCleanup(self.delete_everything, node_name)
+        self.delete_log(node_name)
+        docname = frappe.db.get_value("Drive Node", node_name, "content_docname")
+        frappe.db.set_value("Sheet", docname, "sheets_data", encode_sheets_data(sheets_data))
+        frappe.db.commit()
+        if logged_in:
+            self.assertEqual(conversions.convert_document(APP, node_name, opened=True), "converted")
+            frappe.db.commit()
+        return node_name
+
+    def delete_log(self, node_name: str) -> None:
+        doc = log.find(APP, node_name)
+        if doc:
+            for kind in tables.LOG_KINDS:
+                frappe.db.sql(f"DELETE FROM `{tables.table(APP, kind)}` WHERE `doc_id` = %s", doc.id)
+            frappe.db.sql(f"DELETE FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc.id)
+        frappe.db.commit()
+
+    def delete_everything(self, node_name: str) -> None:
+        doc = rows.find_doc(node_name)
+        if doc:
+            delete_sheet(doc.id)
+        self.delete_log(node_name)
+        frappe.db.sql(f"DELETE FROM `{tables.table(APP, 'conversion')}` WHERE `node` = %s", node_name)
+        frappe.db.commit()
+
+    def convert_all(self, nodes: list[str]) -> dict:
+        frappe.set_user("Administrator")
+        try:
+            return converts.convert_all(nodes)
+        finally:
+            frappe.set_user(OWNER)
+
+    def body_rev_of(self, doc_id: str) -> int | None:
+        return frappe.db.sql(f"SELECT `body_rev` FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc_id)[
+            0
+        ][0]
+
+    def html_of(self, node_name: str) -> str:
+        return frappe.db.get_value("Sheet", {"node": node_name}, "html") or ""
+
+    def test_a_sheet_on_todays_sync_opens_on_the_new_one_with_what_it_holds_now(self):
+        sheet = self.old_sheet()
+        content.write(APP, sheet, type_in_first_cell("Typed after the conversion"))
+        before = log.find(APP, sheet)
+        self.assertNotEqual(self.body_rev_of(before.id), before.head_rev)
+        setting = new_sync_setting()
+
+        outcome = self.convert_all([sheet])
+
+        self.assertEqual(outcome, {"converted": {sheet: []}, "failed": {}})
+        self.assertEqual(system_of(sheet), "new")
+        moved = log.find(APP, sheet)
+        self.assertEqual((moved.mode, self.body_rev_of(moved.id)), ("moved", moved.head_rev))
+        doc = rows.find_doc(sheet)
+        self.assertEqual([tab.name for tab in rows.load_tabs(doc.id).values()], ["Budget", "Q1_Q2"])
+        html = self.html_of(sheet)
+        self.assertIn("Typed after the conversion", html)
+        self.assertIn("Rent", html)
+        self.assertIn("=Budget!B2*2", html)
+        self.assertEqual(new_sync_setting(), setting)
+
+    def test_a_sheet_never_opened_on_todays_sync_converts_from_its_old_body(self):
+        sheet = self.old_sheet(logged_in=False)
+
+        self.assertEqual(self.convert_all([sheet])["converted"], {sheet: []})
+
+        self.assertEqual(system_of(sheet), "new")
+        self.assertIn("Rent", self.html_of(sheet))
+
+    def test_a_sheet_whose_old_body_today_s_sync_refused_is_listed_with_that_reason(self):
+        sheet = self.old_sheet(logged_in=False)
+        refused = frappe._dict(outcome="check", reason="values differ")
+
+        with (
+            patch.object(converts.conversions, "convert_document", return_value=None),
+            patch.object(converts.conversions, "refused_attempt", return_value=refused),
+        ):
+            outcome = self.convert_all([sheet])
+
+        self.assertEqual(outcome["failed"], {sheet: "its old body did not convert (check: values differ)"})
+        self.assertEqual(system_of(sheet), "old")
+
+    def test_a_sheet_of_20000_cells_gets_its_fast_file(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        body = {"sheet": {"v": 2, "sheets": {"Big": {"rows": {str(r): ["1"] * 10 for r in range(2_000)}}}}}
+        sheet = self.old_sheet(json.dumps(body))
+
+        self.convert_all([sheet])
+
+        self.assertTrue(fast_copies.exists(rows.find_doc(sheet).id, 0))
+
+    def test_a_sheet_that_fails_is_listed_and_left_as_it_was_while_the_rest_convert(self):
+        failing, fine = self.old_sheet(), self.old_sheet()
+        asked = node.ask
+        calls = iter([node.NodeFailed("exit 1: boom"), None])
+
+        def ask(header, parts, *args, **kwargs):
+            failed = next(calls)
+            if failed:
+                raise failed
+            return asked(header, parts, *args, **kwargs)
+
+        with patch.object(converts.node_child, "ask", ask):
+            outcome = self.convert_all([failing, fine])
+
+        self.assertEqual(outcome["converted"], {fine: []})
+        self.assertEqual(outcome["failed"], {failing: "the converter failed: exit 1: boom"})
+        self.assertEqual(system_of(failing), "old")
+        self.assertEqual(log.find(APP, failing).mode, "active")
+        self.assertEqual(system_of(fine), "new")
+
+    def test_a_sheet_whose_log_could_not_be_compacted_stays_on_todays_sync(self):
+        sheet = self.old_sheet()
+        content.write(APP, sheet, type_in_first_cell("Not compacted"))
+        reasons = {
+            0: "its log could not be compacted; run again",
+            10**9: "today's sync keeps only an unchecked copy of it, so it needs a convert of its own",
+        }
+
+        for fallback, reason in reasons.items():
+            with (
+                self.subTest(reason),
+                patch.object(converts.content_jobs, "compact"),
+                patch.object(converts, "fallback_rev", return_value=fallback),
+            ):
+                self.assertEqual(self.convert_all([sheet])["failed"], {sheet: reason})
+                self.assertEqual(system_of(sheet), "old")
+                self.assertEqual(log.find(APP, sheet).mode, "active")
+
+    def test_running_it_again_converts_nothing_and_changes_no_sheet(self):
+        sheet = self.old_sheet()
+        self.convert_all([sheet])
+        doc = rows.find_doc(sheet)
+        before = (doc, self.html_of(sheet), log.find(APP, sheet))
+
+        self.assertEqual(self.convert_all([sheet]), {"converted": {}, "failed": {}})
+
+        self.assertEqual((rows.find_doc(sheet), self.html_of(sheet), log.find(APP, sheet)), before)
+
+    def test_a_sheet_already_on_the_new_sync_is_left_alone(self):
+        sheet = self.old_sheet(logged_in=False)
+        doc_id = add_sheet(sheet)
+        before = rows.find_doc(sheet)
+
+        self.assertEqual(self.convert_all([sheet]), {"converted": {}, "failed": {}})
+
+        self.assertEqual(rows.find_doc(sheet), before)
+        self.assertIsNone(log.find(APP, sheet))
+        self.assertEqual(before.id, doc_id)
+
+    def test_an_open_tab_is_told_to_reload(self):
+        sheet = self.old_sheet()
+        tab = Tab(sheet)
+        unsaved = tab.edit("never saved")
+
+        with patch.object(live.frappe, "publish_realtime") as published:
+            self.convert_all([sheet])
+
+        self.assertEqual(published.call_args.args[0], "suite_collab_ctl")
+        frame = call_route(routes.updates_get, sheet).get_data()
+        (length,) = struct.unpack(">I", frame[:4])
+        self.assertEqual(json.loads(frame[4 : 4 + length])["state"], "rebuild")
+        self.assertEqual(tab.send(unsaved), (409, {"collab": "moved"}))

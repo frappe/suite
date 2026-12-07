@@ -154,6 +154,23 @@ describe('app registry', () => {
     expect(deriveAreaBadges(undefined, undefined).calendar.count).toBe(0)
   })
 
+  it('names Calendar accounts unless every upcoming event is on the reader’s own', () => {
+    const cal = (name: string, upcoming: number, personal = false) => ({ name, upcoming, personal })
+    const parts = (...accounts: ReturnType<typeof cal>[]) =>
+      deriveAreaBadges(undefined, {
+        upcoming: accounts.reduce((sum, a) => sum + a.upcoming, 0),
+        accounts,
+      }).calendar.parts
+    expect(parts(cal('me@example.com', 2, true), cal('team@example.com', 0))).toBeUndefined()
+    expect(parts(cal('me@example.com', 0, true), cal('team@example.com', 1))).toEqual([
+      { label: 'team@example.com', count: 1 },
+    ])
+    expect(parts(cal('me@example.com', 2, true), cal('team@example.com', 1))).toEqual([
+      { label: 'me@example.com', count: 2 },
+      { label: 'team@example.com', count: 1 },
+    ])
+  })
+
   it('uses the Mail inbox and Calendar upcoming summaries as the badge sources', () => {
     const session = fromPartial<Session>({
       capabilities: ref({ jmap: true, systemManager: false }),

@@ -65,6 +65,70 @@
       "bytes": false
     },
     {
+      "id": "users_post",
+      "kind": "mutation",
+      "publicName": "users.create",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "users",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "last_name": {
+            "title": "Last Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "first_name"
+        ],
+        "title": "NewUser",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "temporary_password": {
+            "title": "Temporary Password",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "temporary_password",
+          "expires_at"
+        ],
+        "title": "TemporaryCredential",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "temporary_password_post",
       "kind": "mutation",
       "publicName": "users.replaceTemporaryPassword",
@@ -2862,6 +2926,40 @@
       "errors": [
         "BadRequest",
         "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "signup_post",
+      "kind": "mutation",
+      "publicName": "signup.request",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "signup",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "SignupRequest",
+        "type": "object"
+      },
+      "output": {
+        "type": "null"
+      },
+      "errors": [
+        "BadRequest"
       ],
       "entity": null,
       "nodeParams": [],

@@ -1,6 +1,8 @@
 import type { Component, InjectionKey } from 'vue'
 import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 
+import type { AppIconName } from '@/platform/app-icons'
+
 export type PlatformCapability = 'jmap' | 'systemManager' | 'suiteAdmin'
 
 export type ShellFrame = 'shell' | 'none'
@@ -73,7 +75,7 @@ export interface DocumentTypeDefinition {
   key: string
   contentDoctype: string
   newLabel: () => string
-  icon: Component
+  icon: AppIconName
   hasTemplates?: boolean
   loadSurface: () => Promise<Component>
   loadOpeningEditor?: () => Promise<Component>
