@@ -5,13 +5,14 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from suite.drive._core.principals import (
+    Agent,
     Principals,
     make_ticket,
     parse_link_header,
     ticket_ok,
     valid_link_principals,
 )
-from suite.drive.framework import principals_for_request
+from suite.drive.framework import agent_for_request, principals_for_request
 
 TOKEN_A = "AbCdEfGhIjKlMnOpQrSt12"
 TOKEN_B = "zYxWvUtSrQpOnMlKjIhG98"
@@ -123,6 +124,54 @@ class TestRequestPrincipals(UnitTestCase):
     def test_admin_status_is_carried_structurally(self, session, _groups, _is_admin):
         session.user = "Administrator"
         self.assertTrue(principals_for_request().is_admin)
+
+
+class TestRequestAgent(UnitTestCase):
+    """Who a request is stored as made through: a key call that names its agent or an MCP call, else no one."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Administrator")
+
+    def request(self, *, sid="Guest", headers=None, mcp=False):
+        frappe.local.request = SimpleNamespace(headers=headers or {})
+        self.addCleanup(delattr, frappe.local, "request")
+        frappe.local.session_obj = SimpleNamespace(sid=sid)
+        self.addCleanup(delattr, frappe.local, "session_obj")
+        if mcp:
+            frappe.local.mcp_request = SimpleNamespace()
+            self.addCleanup(delattr, frappe.local, "mcp_request")
+
+    def test_key_call_agent_name_is_cut_to_what_its_column_holds(self):
+        self.request(headers={"Authorization": "token key:secret", "X-Frappe-Agent": "n" * 141})
+        self.assertEqual(agent_for_request(), Agent(via="API", name="n" * 140))
+
+    def test_key_call_without_the_header_is_the_person(self):
+        self.request(headers={"Authorization": "token key:secret"})
+        self.assertIsNone(agent_for_request())
+
+    def test_mcp_request_is_an_agent_on_any_sign_in(self):
+        self.request(sid="a-cookie-sid", headers={"X-Frappe-Agent": "Claude"}, mcp=True)
+        self.assertEqual(agent_for_request(), Agent(via="MCP", name=None))
+
+    def test_mcp_request_signed_in_by_key_keeps_the_header_name(self):
+        self.request(headers={"Authorization": "Bearer token", "X-Frappe-Agent": "Claude"}, mcp=True)
+        self.assertEqual(agent_for_request(), Agent(via="MCP", name="Claude"))
+
+    def test_frappe_mark_wins_and_carries_its_path(self):
+        self.request(headers={"Authorization": "token key:secret", "X-Frappe-Agent": "Header name"})
+        frappe.session.data.agent = frappe._dict(name="Suite agent", via="Flow")
+        self.assertEqual(agent_for_request(), Agent(via="Flow", name="Suite agent"))
+
+    def test_frappe_mark_named_after_its_path_has_no_name(self):
+        self.request()
+        frappe.session.data.agent = frappe._dict(name="MCP", via="MCP")
+        self.assertEqual(agent_for_request(), Agent(via="MCP", name=None))
+
+    def test_user_switched_to_without_a_key_is_a_person_even_with_the_header(self):
+        self.request(headers={"X-Frappe-Agent": "Claude"})
+        self.assertIsNone(agent_for_request())
 
 
 class TestGroupMembershipIndex(UnitTestCase):

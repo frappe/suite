@@ -30,6 +30,14 @@ class LinkCredential:
 
 
 @dataclass(frozen=True)
+class Agent:
+    """The agent a caller works through for its user: the path it came by and its name, when it gave one."""
+
+    via: str
+    name: str | None = None
+
+
+@dataclass(frozen=True)
 class Principals:
     """The identity principals and explicitly presented open principals of a caller."""
 
@@ -39,6 +47,7 @@ class Principals:
     is_admin: bool = False
     link_tickets: tuple[tuple[str, str, str], ...] = ()
     is_system: bool = False
+    agent: Agent | None = None
 
     def all(self) -> tuple[str, ...]:
         """Return principals in their structural own/open order."""
