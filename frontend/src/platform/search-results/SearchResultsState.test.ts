@@ -42,12 +42,27 @@ describe('SearchResultsState', () => {
     expect(retry).toHaveBeenCalledOnce()
   })
 
-  it('offers the ways out of an empty search', () => {
+  it('offers the first way out as the one button and the rest as links', () => {
+    const narrow = vi.fn()
     const widen = vi.fn()
-    const root = render({ waysOut: [{ label: 'Search all accounts', onClick: widen }] })
+    const root = render({
+      description: 'Searched only ada@example.com.',
+      waysOut: [
+        { label: 'Remove filters', onClick: narrow },
+        { label: 'Search all accounts', onClick: widen },
+      ],
+    })
 
     expect(root.textContent).toContain('Nothing matches')
-    button(root, 'Search all accounts')!.click()
+    expect(button(root, 'Search all accounts')).toBeNull()
+    button(root, 'Remove filters')!.click()
+    expect(narrow).toHaveBeenCalledOnce()
+
+    const link = [...root.querySelectorAll<HTMLButtonElement>('p button')].find(
+      (el) => el.textContent?.trim() === 'Search all accounts',
+    )
+    expect(link?.parentElement?.textContent).toContain('Searched only ada@example.com.')
+    link!.click()
     expect(widen).toHaveBeenCalledOnce()
   })
 })

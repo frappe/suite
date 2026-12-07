@@ -141,18 +141,8 @@ export function mailSearchEmptyState(search: {
         : __('No mail matches “{0}”', [text]),
     description: account ? __('Searched only {0}.', [account]) : undefined,
     waysOut: [
-      ...(filtered
-        ? [{ label: __('Remove filters'), icon: 'lucide-filter-x', onClick: search.removeFilters }]
-        : []),
-      ...(account
-        ? [
-            {
-              label: __('Search all accounts'),
-              icon: 'lucide-inbox',
-              onClick: search.searchAllAccounts,
-            },
-          ]
-        : []),
+      ...(filtered ? [{ label: __('Remove filters'), onClick: search.removeFilters }] : []),
+      ...(account ? [{ label: __('Search all accounts'), onClick: search.searchAllAccounts }] : []),
     ] satisfies SearchWayOut[],
   }
 }

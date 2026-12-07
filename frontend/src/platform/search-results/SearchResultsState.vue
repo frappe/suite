@@ -8,35 +8,44 @@
     </div>
     <div class="flex flex-col gap-1">
       <p class="text-p-base-medium text-ink-gray-8">{{ title }}</p>
-      <p v-if="description" class="text-p-sm text-ink-gray-5">{{ description }}</p>
+      <!-- Only the first way out is a button; two side by side make the reader stop and choose.
+           The rest sit as links beside the line that says why they might help. -->
+      <p v-if="description || otherWays.length" class="text-p-sm text-ink-gray-5">
+        {{ description }}
+        <button
+          v-for="way in otherWays"
+          :key="way.label"
+          type="button"
+          class="text-ink-gray-7 underline underline-offset-2 hover:text-ink-gray-9"
+          @click="way.onClick"
+        >
+          {{ way.label }}
+        </button>
+      </p>
     </div>
-    <div v-if="waysOut?.length" class="flex flex-wrap justify-center gap-2">
-      <Button
-        v-for="way in waysOut"
-        :key="way.label"
-        :icon-left="way.icon"
-        :label="way.label"
-        @click="way.onClick"
-      />
-    </div>
+    <Button v-if="firstWay" :label="firstWay.label" @click="firstWay.onClick" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+import { computed } from 'vue'
 
 import { LoadFailed } from '@/platform/load-failed'
 import { translate as __ } from '@/platform/translation'
 
 import type { SearchWayOut } from '.'
 
-defineProps<{
+const props = defineProps<{
   /** What found nothing, said back to the person who searched. */
   title: string
   description?: string
-  /** Changes to the search that could find something; only the ones that apply. */
+  /** Changes to the search that could find something, likeliest first; only the ones that apply. */
   waysOut?: SearchWayOut[]
   failed?: boolean
   retry: () => Promise<unknown>
 }>()
+
+const firstWay = computed(() => props.waysOut?.[0])
+const otherWays = computed(() => props.waysOut?.slice(1) ?? [])
 </script>
