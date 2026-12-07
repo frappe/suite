@@ -157,3 +157,5 @@ suite.drive.patches.optional_notification_activity
 suite.mail.patches.screen_every_personal_account
 # The site config no longer names the JMAP server.
 suite.mail.patches.keep_jmap_url_from_site_config
+# Sign-up codes and reset links are also counted per address or request, not only per IP.
+suite.mail.patches.add_signup_target_rate_limits
