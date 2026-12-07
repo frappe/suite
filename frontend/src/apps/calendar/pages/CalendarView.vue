@@ -544,7 +544,7 @@ const createOptions = [
   },
   {
     label: __('Time off'),
-    icon: 'lucide-calendar-off',
+    icon: 'lucide-tree-palm',
     onClick: () => openTimeOff(newEventDate()),
   },
 ]
@@ -566,7 +566,7 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         id: 'calendar-time-off',
         label: 'Time off',
         enterHint: 'add time off',
-        icon: 'lucide-calendar-off',
+        icon: 'lucide-tree-palm',
         keywords: ['out of office', 'ooo', 'leave', 'holiday', 'vacation', 'away', 'busy'],
         run: () => openTimeOff(newEventDate()),
       },

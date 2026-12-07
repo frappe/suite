@@ -50,6 +50,7 @@ const daysOff = computed(() => {
   for (const row of rows) {
     const from = dayjs(`${row.fromDate}T${row.isAllDay ? '00:00' : row.fromTime}`)
     const to = dayjs(`${row.toDate}T${row.isAllDay ? '00:00' : row.toTime}`)
+    if (!row.isAllDay && to.diff(from, 'minute') < MINUTES_IN_DAY) continue
     for (let day = from.startOf('day'); !day.isAfter(to, 'day'); day = day.add(1, 'day')) {
       const date = day.format('YYYY-MM-DD')
       if (row.isAllDay) {
@@ -86,25 +87,27 @@ const daysOff = computed(() => {
     transparent 1px 7px
   );
 }
-.event:has(.time-off-mark),
-.event:has(.time-off-mark):hover,
+.event:has(.time-off-mark) {
+  background-color: var(--surface-gray-2);
+}
+@media (hover: hover) {
+  .event:has(.time-off-mark):hover {
+    background-color: var(--surface-gray-3);
+  }
+}
 .event.active:has(.time-off-mark),
 .event.active:has(.time-off-mark):hover {
-  background-color: transparent;
+  background-color: var(--surface-gray-3);
 }
-.event:has(.time-off-mark) {
-  outline: 1px dashed var(--outline-gray-4);
-  outline-offset: -1px;
+.event:has(.time-off-mark) :is(.event-title, .calendar-row-title) {
+  color: var(--ink-gray-6);
 }
-.calendar-row.event:has(.time-off-mark) {
-  background-image: var(--time-off-hatch);
+.event:has(.time-off-mark) .event-subtitle,
+.event .time-off-mark {
+  color: var(--ink-gray-5);
 }
 .calendar-row span:has(> .time-off-mark) {
   order: -1;
   align-self: center;
-}
-[data-week-row] .event:has(.time-off-hours) {
-  background-image: var(--time-off-hatch);
-  background-attachment: fixed;
 }
 </style>

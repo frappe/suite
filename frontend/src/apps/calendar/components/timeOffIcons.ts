@@ -1,4 +1,4 @@
-import { CalendarOff } from 'lucide-vue-next'
+import { TreePalm } from 'lucide-vue-next'
 import { h, type FunctionalComponent } from 'vue'
 
 import { TIME_OFF } from '@/apps/calendar/utils/timeOff'
@@ -6,8 +6,8 @@ import { TIME_OFF } from '@/apps/calendar/utils/timeOff'
 export const TIME_OFF_HOURS = `${TIME_OFF}-hours`
 
 export const timeOffIcons = {
-  [TIME_OFF]: () => h(CalendarOff, { class: 'time-off-mark' }),
-  [TIME_OFF_HOURS]: () => h(CalendarOff, { class: 'time-off-mark time-off-hours' }),
+  [TIME_OFF]: () => h(TreePalm, { class: 'time-off-mark' }),
+  [TIME_OFF_HOURS]: () => h(TreePalm, { class: 'time-off-mark' }),
 } satisfies Record<string, FunctionalComponent>
 
 const marked = (type: string): type is keyof typeof timeOffIcons => type in timeOffIcons

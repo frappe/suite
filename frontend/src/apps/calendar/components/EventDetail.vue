@@ -4,7 +4,6 @@ import { Avatar, Badge, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
-  CalendarOff,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -16,6 +15,7 @@ import {
   MoreHorizontal,
   SquarePen,
   Text,
+  TreePalm,
   User,
   Users,
   X,
@@ -469,7 +469,7 @@ const openInDesk = () =>
               v-if="timeOff"
               class="bg-surface-gray-2 grid size-7 shrink-0 place-items-center rounded-full"
             >
-              <CalendarOff class="icon text-ink-gray-6 size-4" />
+              <TreePalm class="icon text-ink-gray-6 size-4" />
             </span>
             <Tooltip :text="calendarEvent.title || __('Untitled event')" class="min-w-0">
               <h3 class="text-ink-gray-8 truncate text-md font-semibold leading-tighter">

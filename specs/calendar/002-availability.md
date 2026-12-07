@@ -73,13 +73,14 @@ is shared with. Editing repeating time off changes the whole series: the form op
 series' days and times even from an occurrence moved on its own, and Save waits for a change.
 Moving one occurrence "and following" keeps the tag on the rest.
 
-Time off is drawn as a clear, dashed grey outline over the lines of its time, with the time-off
-icon, and its calendar's colour only in the bar every event has, in every view, Agenda
-included. The time your own time off covers is lined (not a colleague's on a shared calendar,
-nor cancelled time off): in the week and day views the whole column for a day off and its hours
-for part of a day, and in the month view the whole day for a day off and the event itself for
-part of one. The lines stay put as the view scrolls, so they run on unbroken from the all-day
-row into the hours. Time off is not listed under Upcoming events.
+Time off is drawn as a flat grey pill with the time-off icon and muted text, and its calendar's
+colour only in the bar every event has, in every view, Agenda included. The time your own time
+off covers is lined (not a colleague's on a shared calendar, nor cancelled time off): in the week
+and day views the whole column for a day off, and in the month view the whole day. Time off of a
+day or more sits in the all-day row, so where it starts or ends partway through a day, its hours
+on that day are lined too. Time off shorter than a day is not lined, since its pill already covers
+its hours. The lines stay put as the view scrolls, so they run on unbroken from the all-day row
+into the hours. Time off is not listed under Upcoming events.
 
 Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
 and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)

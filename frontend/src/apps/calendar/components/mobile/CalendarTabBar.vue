@@ -65,7 +65,7 @@ const createOpen = ref(false)
 const openCreate = (kind: string) => router.replace({ query: { ...route.query, new: kind } })
 const createOptions = [
   { label: __('Event'), icon: 'lucide-calendar', onClick: () => openCreate('1') },
-  { label: __('Time off'), icon: 'lucide-calendar-off', onClick: () => openCreate('time-off') },
+  { label: __('Time off'), icon: 'lucide-tree-palm', onClick: () => openCreate('time-off') },
 ]
 
 const tabs = computed(() => [

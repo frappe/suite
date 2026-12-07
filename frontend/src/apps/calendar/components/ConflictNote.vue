@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarClock, CalendarOff } from 'lucide-vue-next'
+import { CalendarClock, TreePalm } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { conflictWhen } from '@/apps/calendar/composables/useAvailability'
@@ -36,7 +36,7 @@ const text = computed(() => {
     role="status"
   >
     <p v-if="timeOffText" class="flex items-start gap-1.5">
-      <CalendarOff class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
+      <TreePalm class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
       <span class="min-w-0">{{ timeOffText }}</span>
     </p>
     <p v-if="text" class="flex items-start gap-1.5">
