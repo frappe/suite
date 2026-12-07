@@ -267,7 +267,7 @@ from suite.drive._core.errors import (
     rollback_savepoint,
 )
 from suite.drive._core.people import IN_DIRECTORY_SQL, MAX_MENTIONS, PersonOnNode
-from suite.drive._core.principals import Agent
+from suite.drive._core.principals import Agent, agent_columns, stored_agent
 from suite.drive._core.quota import (
     bind_legacy_storage_reservation,
     create_storage_reservation,
@@ -616,6 +616,13 @@ def take_version(
     )
 
 
+def agent_for_request() -> Agent | None:
+    """Name the agent this request works through for its user; None for a session or a key call naming none."""
+    from suite.drive.framework import agent_for_request as _agent_for_request
+
+    return _agent_for_request()
+
+
 def check_history_reader(node: str) -> None:
     """Raise unless the caller may read the node's versions; a public reader may not."""
     from suite.drive._core.nodes import _node
@@ -736,6 +743,8 @@ __all__ = (
     "Satellite",
     "administration_usage",
     "adopt_media",
+    "agent_columns",
+    "agent_for_request",
     "bind_legacy_storage_reservation",
     "check",
     "comment_threads",
@@ -778,6 +787,7 @@ __all__ = (
     "root_locations",
     "set_user_active",
     "store_file",
+    "stored_agent",
     "stream_file",
     "take_version",
     "throw_again",

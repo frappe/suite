@@ -18,6 +18,7 @@ from frappe.utils import now_datetime
 
 from suite.content import Refusal, capacity, live
 from suite.content.db import Unhex, insert_into
+from suite.drive import Agent
 from suite.sheets.content import APP
 from suite.sheets.sync import changes, copies, rows
 from suite.sheets.sync.changes import Change, Malformed, is_count
@@ -148,11 +149,11 @@ def start_session(doc_id: str, sid: str, user: str) -> int:
     return browser
 
 
-def push_changes(doc_id: str, push: Push, user: str) -> dict:
+def push_changes(doc_id: str, push: Push, user: str, agent: Agent | None = None) -> dict:
     """Save what can land of a push and answer each change's rev, or why it was refused."""
     doc = rows.lock_doc(doc_id, push.session)
     try:
-        save = Save(doc, push)
+        save = Save(doc, push, agent=agent)
         refused = refused_whole(doc, push, user)
         if refused:
             answers: list[dict] = [{"seq": sent.seq, "refused": refused} for sent in push.changes]
@@ -195,6 +196,7 @@ class Save:
     doc: frappe._dict
     push: Push
     landed: list[StoredChange] = field(default_factory=list)
+    agent: Agent | None = None
 
     def __post_init__(self) -> None:
         self.head_rev = int(self.doc.head_rev)
@@ -305,7 +307,7 @@ class Save:
 
     def write(self) -> None:
         """Write what landed, the lists it changed, the sheet's head and the session in the open transaction."""
-        chain = rows.insert_changes(self.doc, self.landed, self.doc.user)
+        chain = rows.insert_changes(self.doc, self.landed, self.doc.user, self.agent)
         rows.save_tabs(self.doc.id, self.stored_tabs, self.tabs)
         self.move_head(chain)
 

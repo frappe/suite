@@ -43,6 +43,28 @@ class TestSyncTables(IntegrationTestCase):
         kept = frappe.db.sql("SELECT `doc_id`, `browser`, `last_seq`, `last_id` FROM `__sheets_sync_session`")
         self.assertEqual([tuple(row) for row in kept], [("d", 1, 0, 0)])
 
+    def test_a_change_table_made_before_the_agent_columns_gets_them_and_keeps_its_rows(self):
+        frappe.db.sql_ddl(
+            """CREATE TABLE `__sheets_sync_change` (
+                `doc_id` varchar(20) NOT NULL, `rev` bigint unsigned NOT NULL, `sid` char(32) NULL,
+                `seq` bigint unsigned NULL, `user` varchar(140) NOT NULL, `created` datetime(6) NOT NULL,
+                `chain` binary(32) NOT NULL, `labels` json NOT NULL, `gz` longblob NOT NULL,
+                PRIMARY KEY (`doc_id`, `rev`), CONSTRAINT `session_seq` UNIQUE (`doc_id`, `sid`, `seq`)
+            )"""
+        )
+        frappe.db.sql(
+            """INSERT INTO `__sheets_sync_change` (`doc_id`, `rev`, `user`, `created`, `chain`, `labels`, `gz`)
+            VALUES ('d', 1, 'u', '2026-12-04', '', '{}', '')"""
+        )
+
+        ensure_tables()
+        ensure_tables()
+
+        kept = frappe.db.sql(
+            "SELECT `doc_id`, `rev`, `user`, `agent_via`, `agent_name` FROM `__sheets_sync_change`"
+        )
+        self.assertEqual([tuple(row) for row in kept], [("d", 1, "u", None, None)])
+
     def test_two_sessions_of_a_sheet_cannot_hold_one_browser_number(self):
         ensure_tables()
         insert = "INSERT INTO `__sheets_sync_session` (`doc_id`, `sid`, `browser`, `user`, `created`) VALUES (%s, %s, 7, 'u', '2026-12-04')"
