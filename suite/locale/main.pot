@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Frappe Suite VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-12-07 03:53+0000\n"
-"PO-Revision-Date: 2026-12-07 03:53+0000\n"
+"POT-Creation-Date: 2026-12-07 06:02+0000\n"
+"PO-Revision-Date: 2026-12-07 06:02+0000\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: developers@frappe.io\n"
 "MIME-Version: 1.0\n"
@@ -183,11 +183,11 @@ msgstr ""
 msgid "1 invite expires within a day"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:529
+#: frontend/src/composition/admin/LocalUsersView.vue:570
 msgid "1 item is left. Preview again to move it."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:921
+#: frontend/src/composition/admin/LocalUsersView.vue:984
 #, python-brace-format
 msgid "1 item · {0}"
 msgstr ""
@@ -398,7 +398,7 @@ msgstr ""
 msgid "A booking page has exactly one host."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:80 suite/mail/account_lifecycle.py:107
+#: suite/mail/account_lifecycle.py:92 suite/suite_core/administration.py:157
 msgid "A business Admin cannot replace a technical manager's credentials"
 msgstr ""
 
@@ -488,7 +488,7 @@ msgstr ""
 msgid "A digest of the selected nodes and link credentials, so asking again reuses this zip."
 msgstr ""
 
-#: suite/suite_core/administration.py:74
+#: suite/suite_core/administration.py:80
 msgid "A display name is required"
 msgstr ""
 
@@ -548,6 +548,10 @@ msgstr ""
 
 #: suite/mail/api/mail.py:2677
 msgid "A file you picked is no longer in Drive, or no longer shared with you."
+msgstr ""
+
+#: suite/suite_core/administration.py:113
+msgid "A first name is required"
 msgstr ""
 
 #: suite/mail/doctype/mailbox/mailbox.py:217
@@ -748,7 +752,7 @@ msgstr ""
 msgid "A signature the client should insert into new plaintext messages that will be sent from this Identity."
 msgstr ""
 
-#: suite/api/routes.py:505
+#: suite/api/routes.py:521
 msgid "A site can only be marked onboarded"
 msgstr ""
 
@@ -814,6 +818,10 @@ msgstr ""
 #. Description of the 'UID' (Data) field in DocType 'Event Participant'
 #: suite/calendar/doctype/event_participant/event_participant.json:30
 msgid "A unique identifier for this participant."
+msgstr ""
+
+#: suite/suite_core/administration.py:115
+msgid "A user with this email already exists"
 msgstr ""
 
 #: frontend/src/apps/writer/surface/collabMessages.ts:45
@@ -927,7 +935,7 @@ msgstr ""
 msgid "Access"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:965
+#: frontend/src/composition/admin/LocalUsersView.vue:1028
 msgid "Access changes"
 msgstr ""
 
@@ -956,11 +964,11 @@ msgstr ""
 msgid "Access for {0}: {1}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1124
+#: frontend/src/composition/admin/LocalUsersView.vue:1191
 msgid "Access returns after account and Drive readiness checks succeed."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:229
+#: frontend/src/composition/admin/LocalUsersView.vue:236
 msgid "Access returns only after Mail account and Drive readiness checks succeed."
 msgstr ""
 
@@ -1094,7 +1102,7 @@ msgstr ""
 msgid "Account is required."
 msgstr ""
 
-#: suite/mail/api/admin.py:941
+#: suite/mail/api/admin.py:942
 msgid "Account not found"
 msgstr ""
 
@@ -1110,11 +1118,11 @@ msgstr ""
 msgid "Account setup failed. Retry or remove it from the Users list."
 msgstr ""
 
-#: suite/mail/api/admin.py:711
+#: suite/mail/api/admin.py:712
 msgid "Account setup failed. Retry this creation; normal access remains blocked."
 msgstr ""
 
-#: suite/mail/api/admin.py:709
+#: suite/mail/api/admin.py:710
 #, python-brace-format
 msgid "Account setup failed: {0}"
 msgstr ""
@@ -1135,7 +1143,7 @@ msgstr ""
 msgid "Accounts synced successfully"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:50
+#: suite/mail/account_lifecycle.py:54
 #: suite/mail/doctype/mail_account_request/mail_account_request.py:570
 msgid "Accounts with receiving disabled are not supported yet."
 msgstr ""
@@ -1173,7 +1181,7 @@ msgstr ""
 #: frontend/src/apps/mail/pages/dashboard/InvitesView.vue:39
 #: frontend/src/apps/slides/recovery/UnsavedWork.vue:126
 #: frontend/src/apps/writer/recovery/UnsavedWork.vue:126
-#: frontend/src/composition/admin/LocalUsersView.vue:116
+#: frontend/src/composition/admin/LocalUsersView.vue:123
 #: suite/calendar/doctype/calendar_exchange/calendar_exchange.js:20
 #: suite/mail/doctype/contacts_exchange/contacts_exchange.js:20
 #: suite/mail/doctype/mail_account_request/mail_account_request.js:19
@@ -1204,7 +1212,7 @@ msgstr ""
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:129
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:184
 #: frontend/src/apps/meet/components/PeopleParticipantTile.vue:63
-#: frontend/src/composition/admin/LocalUsersView.vue:210
+#: frontend/src/composition/admin/LocalUsersView.vue:217
 #, python-brace-format
 msgid "Actions for {0}"
 msgstr ""
@@ -1215,8 +1223,8 @@ msgstr ""
 #. Option for the 'Status' (Select) field in DocType 'Suite Account State'
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:484
 #: frontend/src/apps/mail/utils/domainStatus.ts:15
-#: frontend/src/composition/admin/LocalUsersView.vue:76
-#: frontend/src/composition/admin/LocalUsersView.vue:183
+#: frontend/src/composition/admin/LocalUsersView.vue:83
+#: frontend/src/composition/admin/LocalUsersView.vue:190
 #: suite/drive/doctype/drive_node/drive_node.json:107
 #: suite/drive/doctype/drive_root/drive_root.json:45
 #: suite/mail/doctype/sieve_script/sieve_script.json:64
@@ -1482,13 +1490,17 @@ msgstr ""
 msgid "Add teammates and explore Suite together."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:370
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:377
 msgid "Add the following records to your domain's DNS settings."
 msgstr ""
 
 #: frontend/src/composition/onboarding/DomainStep.vue:127
 #, python-brace-format
 msgid "Add these records where you bought {0}. Suite checks for them every few seconds; changes can take a few minutes to show up."
+msgstr ""
+
+#: suite/api/admin_lifecycle.py:148
+msgid "Add this user with their Mail account"
 msgstr ""
 
 #: frontend/src/apps/calendar/components/Modals/EventModal.vue:975
@@ -1519,6 +1531,10 @@ msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:7
 #: frontend/src/apps/mail/pages/dashboard/AdminUsersView.vue:4
+#: frontend/src/composition/admin/LocalUsersView.vue:17
+#: frontend/src/composition/admin/LocalUsersView.vue:333
+#: frontend/src/composition/admin/LocalUsersView.vue:354
+#: frontend/src/composition/admin/UsersView.vue:11
 msgid "Add user"
 msgstr ""
 
@@ -1558,7 +1574,7 @@ msgstr ""
 msgid "Added to mailing lists"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:274
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:281
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:93
 #, python-brace-format
 msgid "Added {0}"
@@ -1704,8 +1720,8 @@ msgstr ""
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:381
 #: frontend/src/apps/mail/pages/dashboard/InvitesView.vue:56
 #: frontend/src/apps/mail/pages/dashboard/InvitesView.vue:60
-#: frontend/src/composition/admin/LocalUsersView.vue:157
-#: frontend/src/composition/admin/LocalUsersView.vue:161
+#: frontend/src/composition/admin/LocalUsersView.vue:164
+#: frontend/src/composition/admin/LocalUsersView.vue:168
 #: frontend/src/composition/admin/index.ts:8
 #: frontend/src/composition/onboarding/JoinView.vue:191
 #: frontend/src/composition/onboarding/PracticePalette.vue:40
@@ -1721,7 +1737,7 @@ msgstr ""
 msgid "Administrator is a recovery identity. Create a business Admin, then sign in as that person to set up Mail."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:65
+#: frontend/src/composition/admin/LocalUsersView.vue:72
 msgid "Admins"
 msgstr ""
 
@@ -1941,7 +1957,7 @@ msgstr ""
 msgid "All reports"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:64
+#: frontend/src/composition/admin/LocalUsersView.vue:71
 msgid "All roles"
 msgstr ""
 
@@ -2059,7 +2075,7 @@ msgstr ""
 msgid "Almost full"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:114
+#: frontend/src/apps/mail/pages/SignupView.vue:118
 msgid "Already have an account? Log in."
 msgstr ""
 
@@ -2595,7 +2611,7 @@ msgstr ""
 msgid "At least 8 characters. You sign in to Suite and mail apps with it."
 msgstr ""
 
-#: frontend/src/composition/onboarding/PasswordStep.vue:70
+#: frontend/src/composition/onboarding/PasswordStep.vue:71
 msgid "At least 8 characters. Your temporary password stops working."
 msgstr ""
 
@@ -2829,7 +2845,7 @@ msgstr ""
 msgid "Available"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:393
+#: frontend/src/composition/admin/LocalUsersView.vue:434
 msgid "Available business address"
 msgstr ""
 
@@ -2869,7 +2885,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/DriveBrowser.vue:18
 #: frontend/src/apps/mail/components/MailThread.vue:44
 #: frontend/src/apps/mail/components/ThreadHeader.vue:61
-#: frontend/src/apps/mail/pages/SignupView.vue:108
+#: frontend/src/apps/mail/pages/SignupView.vue:112
 #: frontend/src/apps/slides/components/SlideshowEndScreen.vue:4
 #: frontend/src/composition/onboarding/JoinView.vue:431
 #: frontend/src/composition/onboarding/JoinView.vue:438
@@ -2959,7 +2975,7 @@ msgstr ""
 
 #. Label of the backup_email (Data) field in DocType 'Mail Account Request'
 #. Label of the backup_email (Data) field in DocType 'User Settings'
-#: frontend/src/apps/mail/pages/SignupView.vue:31
+#: frontend/src/apps/mail/pages/SignupView.vue:35
 #: suite/mail/doctype/mail_account_request/mail_account_request.json:99
 #: suite/mail/doctype/user_settings/user_settings.json:103
 msgid "Backup Email"
@@ -2969,7 +2985,7 @@ msgstr ""
 msgid "Backup Email is required."
 msgstr ""
 
-#: frontend/src/composition/onboarding/PasswordStep.vue:76
+#: frontend/src/composition/onboarding/PasswordStep.vue:78
 msgid "Backup email (optional)"
 msgstr ""
 
@@ -3336,11 +3352,11 @@ msgstr ""
 msgid "Bulk mail your apps send through this account isn’t saved in Sent."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:324 suite/mail/account_lifecycle.py:328
+#: suite/mail/account_lifecycle.py:309 suite/mail/account_lifecycle.py:313
 msgid "Business Mail onboarding is not available on this site"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:351
+#: suite/mail/account_lifecycle.py:336
 msgid "Business Mail setup failed. Retry without changing the address."
 msgstr ""
 
@@ -3372,7 +3388,7 @@ msgstr ""
 msgid "CC"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:329
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:336
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:32
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:38
 msgid "CSV"
@@ -3700,12 +3716,13 @@ msgstr ""
 #: frontend/src/apps/sheets/components/SheetEditor/ValidationDialog.vue:123
 #: frontend/src/apps/sheets/components/SheetEditor/index.vue:549
 #: frontend/src/apps/sheets/components/SheetEditor/index.vue:584
-#: frontend/src/composition/admin/LocalUsersView.vue:260
-#: frontend/src/composition/admin/LocalUsersView.vue:314
-#: frontend/src/composition/admin/LocalUsersView.vue:340
-#: frontend/src/composition/admin/LocalUsersView.vue:401
-#: frontend/src/composition/admin/LocalUsersView.vue:440
-#: frontend/src/composition/admin/LocalUsersView.vue:556
+#: frontend/src/composition/admin/LocalUsersView.vue:267
+#: frontend/src/composition/admin/LocalUsersView.vue:321
+#: frontend/src/composition/admin/LocalUsersView.vue:351
+#: frontend/src/composition/admin/LocalUsersView.vue:377
+#: frontend/src/composition/admin/LocalUsersView.vue:442
+#: frontend/src/composition/admin/LocalUsersView.vue:481
+#: frontend/src/composition/admin/LocalUsersView.vue:597
 #: frontend/src/composition/admin/StorageView.vue:275
 #: frontend/src/composition/admin/StorageView.vue:312
 #: frontend/src/composition/home/GetStarted.vue:249
@@ -3935,7 +3952,7 @@ msgstr ""
 msgid "Catch-all address"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:281
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:288
 #, python-brace-format
 msgid "Catch-all: {0}"
 msgstr ""
@@ -4035,7 +4052,7 @@ msgstr ""
 msgid "Change expiry"
 msgstr ""
 
-#: suite/api/routes.py:502
+#: suite/api/routes.py:518
 msgid "Change onboarding or site settings in one request"
 msgstr ""
 
@@ -4072,15 +4089,15 @@ msgstr ""
 msgid "Change your own access?"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:73
+#: suite/suite_core/administration.py:150
 msgid "Change your own password from account settings"
 msgstr ""
 
-#: suite/mail/api/admin.py:1103
+#: suite/mail/api/admin.py:1104
 msgid "Change your own password from your account settings."
 msgstr ""
 
-#: suite/composition/access.py:59
+#: suite/composition/access.py:62
 msgid "Change your temporary password before using Suite"
 msgstr ""
 
@@ -4110,7 +4127,7 @@ msgstr ""
 msgid "Changing the address or role invalidates the previous acceptance link. Send a new invitation afterwards."
 msgstr ""
 
-#: suite/mail/api/admin.py:1186
+#: suite/mail/api/admin.py:1187
 msgid "Changing whether an address receives mail is not supported yet."
 msgstr ""
 
@@ -4159,6 +4176,10 @@ msgstr ""
 msgid "Check your connection, then reload."
 msgstr ""
 
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:5
+msgid "Check your inbox"
+msgstr ""
+
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:207
 msgid "Checkbox"
 msgstr ""
@@ -4194,7 +4215,7 @@ msgstr ""
 msgid "Choose"
 msgstr ""
 
-#: suite/mail/api/admin.py:1145
+#: suite/mail/api/admin.py:1146
 msgid "Choose Admin or Member"
 msgstr ""
 
@@ -4231,15 +4252,15 @@ msgstr ""
 msgid "Choose a meet you own or co-host."
 msgstr ""
 
-#: suite/mail/events.py:94
+#: suite/mail/events.py:110
 msgid "Choose a password different from your temporary password"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:468
+#: frontend/src/composition/admin/LocalUsersView.vue:509
 msgid "Choose a person or a shared Drive"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:334
+#: suite/mail/account_lifecycle.py:319
 msgid "Choose a provider-supplied or verified business domain"
 msgstr ""
 
@@ -4260,11 +4281,11 @@ msgstr ""
 msgid "Choose a time in the future."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:116
+#: suite/mail/account_lifecycle.py:101
 msgid "Choose a verified, enabled business domain"
 msgstr ""
 
-#: suite/api/routes.py:530
+#: suite/api/routes.py:546
 msgid "Choose an Admin role or an access status"
 msgstr ""
 
@@ -4272,7 +4293,7 @@ msgstr ""
 msgid "Choose an app to be notified for."
 msgstr ""
 
-#: suite/api/account.py:97
+#: suite/api/account.py:101
 msgid "Choose an image uploaded by you for this business"
 msgstr ""
 
@@ -4432,8 +4453,8 @@ msgstr ""
 #: frontend/src/apps/meet/components/StatsForNerdsOverlay.vue:42
 #: frontend/src/apps/sheets/components/SheetEditor/AskBar.vue:29
 #: frontend/src/apps/sheets/components/SheetEditor/FilterPanel.vue:109
-#: frontend/src/composition/admin/LocalUsersView.vue:260
-#: frontend/src/composition/admin/LocalUsersView.vue:556
+#: frontend/src/composition/admin/LocalUsersView.vue:267
+#: frontend/src/composition/admin/LocalUsersView.vue:597
 #: frontend/src/shell/settings/SuiteSettingsDialog.vue:10
 msgid "Close"
 msgstr ""
@@ -4621,7 +4642,7 @@ msgstr ""
 #: frontend/src/apps/sheets/components/SheetEditor/SheetToolbar.vue:365
 #: frontend/src/apps/writer/components/core-editor/WriterBubbleMenu.vue:63
 #: frontend/src/apps/writer/components/core-editor/WriterBubbleMenu.vue:68
-#: frontend/src/composition/admin/LocalUsersView.vue:957
+#: frontend/src/composition/admin/LocalUsersView.vue:1020
 #: suite/calendar/doctype/event_notification/event_notification.json:112
 #: suite/calendar/doctype/event_participant/event_participant.json:138
 msgid "Comment"
@@ -4667,7 +4688,7 @@ msgstr ""
 msgid "Company kickoff"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:85
+#: suite/mail/account_lifecycle.py:77
 msgid "Complete Mail account setup before issuing credentials"
 msgstr ""
 
@@ -4675,7 +4696,7 @@ msgstr ""
 msgid "Complete Mail account setup or deletion recovery before reactivation"
 msgstr ""
 
-#: suite/composition/access.py:67
+#: suite/composition/access.py:72
 msgid "Complete business Mail account setup before using Mail"
 msgstr ""
 
@@ -5471,7 +5492,7 @@ msgstr ""
 msgid "Could not be delivered to {0} of {1} recipients"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:698
+#: frontend/src/composition/admin/LocalUsersView.vue:739
 msgid "Could not change access. Try again."
 msgstr ""
 
@@ -5780,7 +5801,7 @@ msgstr ""
 msgid "Could not load upcoming events"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:86
+#: frontend/src/composition/admin/LocalUsersView.vue:93
 #: frontend/src/composition/admin/UsersView.vue:4
 msgid "Could not load users"
 msgstr ""
@@ -6284,7 +6305,7 @@ msgstr ""
 msgid "Create Contacts After Email Submit"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:322
+#: suite/mail/account_lifecycle.py:307
 msgid "Create a business Admin first. Administrator is reserved for recovery."
 msgstr ""
 
@@ -6617,12 +6638,12 @@ msgstr ""
 msgid "DMARC reports"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:371
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:378
 msgid "DNS changes may take up to 48 hours to propagate globally."
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/DomainView.vue:6
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:72
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:73
 msgid "DNS records"
 msgstr ""
 
@@ -6630,7 +6651,7 @@ msgstr ""
 msgid "DNS records are not verified yet, so no mail flows for it."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:165
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:167
 msgid "DNS records checked."
 msgstr ""
 
@@ -7088,9 +7109,9 @@ msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:596
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:662
-#: frontend/src/composition/admin/LocalUsersView.vue:418
-#: frontend/src/composition/admin/LocalUsersView.vue:447
-#: frontend/src/composition/admin/LocalUsersView.vue:1080
+#: frontend/src/composition/admin/LocalUsersView.vue:459
+#: frontend/src/composition/admin/LocalUsersView.vue:488
+#: frontend/src/composition/admin/LocalUsersView.vue:1147
 msgid "Delete Mail account"
 msgstr ""
 
@@ -7122,8 +7143,8 @@ msgstr ""
 msgid "Delete content to free space."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:256
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:360
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:258
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:367
 msgid "Delete domain"
 msgstr ""
 
@@ -7172,7 +7193,7 @@ msgstr ""
 msgid "Delete named range \"{0}\"?"
 msgstr ""
 
-#: suite/mail/api/admin.py:1045
+#: suite/mail/api/admin.py:1046
 msgid "Delete one Mail account at a time with its address confirmation"
 msgstr ""
 
@@ -7214,7 +7235,7 @@ msgstr ""
 msgid "Delete table"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:120
+#: suite/mail/account_lifecycle.py:105
 msgid "Delete the retained Mail account before recreating it"
 msgstr ""
 
@@ -7234,7 +7255,7 @@ msgstr ""
 msgid "Delete this conversation forever?"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:253
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:255
 msgid "Delete this domain?"
 msgstr ""
 
@@ -7325,7 +7346,7 @@ msgstr ""
 msgid "Deleted forever after 30 days"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:384
+#: frontend/src/composition/admin/LocalUsersView.vue:425
 msgid "Deleted messages, aliases and memberships do not return. Choose an available address; one reassigned elsewhere will never be reclaimed. The Suite user stays disabled."
 msgstr ""
 
@@ -7353,7 +7374,7 @@ msgid "Deletion failed"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:588
-#: frontend/src/composition/admin/LocalUsersView.vue:839
+#: frontend/src/composition/admin/LocalUsersView.vue:902
 msgid "Deletion failed. Retry before reusing the address."
 msgstr ""
 
@@ -7473,12 +7494,12 @@ msgstr ""
 msgid "Delivery to {0} has been delayed. The server will keep trying."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1024
-#: frontend/src/composition/admin/LocalUsersView.vue:1128
+#: frontend/src/composition/admin/LocalUsersView.vue:1087
+#: frontend/src/composition/admin/LocalUsersView.vue:1195
 msgid "Demote to member"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1112
+#: frontend/src/composition/admin/LocalUsersView.vue:1179
 #, python-brace-format
 msgid "Demote {0}?"
 msgstr ""
@@ -7556,7 +7577,7 @@ msgstr ""
 msgid "Description of this quota."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:946
+#: frontend/src/composition/admin/LocalUsersView.vue:1009
 msgid "Destination usage is unavailable. Try again when storage can be measured."
 msgstr ""
 
@@ -7657,7 +7678,7 @@ msgid "Directory"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:646
-#: frontend/src/composition/admin/LocalUsersView.vue:50
+#: frontend/src/composition/admin/LocalUsersView.vue:57
 msgid "Disable"
 msgstr ""
 
@@ -7687,8 +7708,8 @@ msgstr ""
 msgid "Disable captions"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:247
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:347
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:249
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:354
 msgid "Disable domain"
 msgstr ""
 
@@ -7706,25 +7727,25 @@ msgstr ""
 msgid "Disable receiving?"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:205
+#: suite/mail/account_lifecycle.py:190
 msgid "Disable the user and confirm the exact retained account address before deleting Mail"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:242
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:244
 msgid "Disable this domain?"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1030
-#: frontend/src/composition/admin/LocalUsersView.vue:1131
+#: frontend/src/composition/admin/LocalUsersView.vue:1093
+#: frontend/src/composition/admin/LocalUsersView.vue:1198
 msgid "Disable user"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:221
-#: frontend/src/composition/admin/LocalUsersView.vue:273
+#: frontend/src/composition/admin/LocalUsersView.vue:228
+#: frontend/src/composition/admin/LocalUsersView.vue:280
 msgid "Disable users"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1115
+#: frontend/src/composition/admin/LocalUsersView.vue:1182
 #, python-brace-format
 msgid "Disable {0}?"
 msgstr ""
@@ -7733,9 +7754,9 @@ msgstr ""
 #: frontend/src/apps/mail/pages/dashboard/GroupView.vue:66
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:88
 #: frontend/src/apps/mail/utils/domainStatus.ts:17
-#: frontend/src/composition/admin/LocalUsersView.vue:77
-#: frontend/src/composition/admin/LocalUsersView.vue:183
-#: frontend/src/composition/admin/LocalUsersView.vue:247
+#: frontend/src/composition/admin/LocalUsersView.vue:84
+#: frontend/src/composition/admin/LocalUsersView.vue:190
+#: frontend/src/composition/admin/LocalUsersView.vue:254
 msgid "Disabled"
 msgstr ""
 
@@ -7842,7 +7863,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/Controls/NamedAddressList.vue:91
 #: frontend/src/apps/mail/components/Controls/NamedAddressList.vue:92
 #: frontend/src/apps/mail/components/Settings/IdentitySettings.vue:26
-#: frontend/src/composition/admin/LocalUsersView.vue:334
+#: frontend/src/composition/admin/LocalUsersView.vue:371
 msgid "Display name"
 msgstr ""
 
@@ -7904,7 +7925,7 @@ msgid "Document in Writer"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:114
-#: frontend/src/apps/mail/pages/SignupView.vue:81
+#: frontend/src/apps/mail/pages/SignupView.vue:85
 msgid "Doe"
 msgstr ""
 
@@ -7916,7 +7937,7 @@ msgstr ""
 msgid "Domain"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:20
+#: frontend/src/apps/mail/pages/SignupView.vue:24
 msgid "Domain Name"
 msgstr ""
 
@@ -7924,15 +7945,15 @@ msgstr ""
 msgid "Domain added"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:180
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:182
 msgid "Domain deleted"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:194
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:196
 msgid "Domain disabled"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:193
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:195
 msgid "Domain enabled. Verify its DNS records to bring it live."
 msgstr ""
 
@@ -7966,14 +7987,14 @@ msgstr ""
 msgid "Domain {0} is not allowed for signup."
 msgstr ""
 
-#: suite/mail/signup.py:41
+#: suite/mail/signup.py:46
 #, python-brace-format
 msgid "Domain {0} is not an active mail domain of this site."
 msgstr ""
 
 #: frontend/src/apps/mail/components/AppSidebar.vue:323
 #: frontend/src/apps/mail/components/AppSidebar.vue:326
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:232
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:234
 #: frontend/src/apps/mail/pages/dashboard/DomainsView.vue:4
 #: frontend/src/apps/mail/pages/dashboard/DomainsView.vue:88
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:300
@@ -7988,8 +8009,8 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/SelectionBar.vue:27
 #: frontend/src/apps/drive/files/features/share/ShareDialogFooter.vue:15
 #: frontend/src/apps/sheets/components/SheetEditor/NamedRangesDialog.vue:90
-#: frontend/src/composition/admin/LocalUsersView.vue:53
-#: frontend/src/composition/admin/LocalUsersView.vue:367
+#: frontend/src/composition/admin/LocalUsersView.vue:60
+#: frontend/src/composition/admin/LocalUsersView.vue:408
 #: frontend/src/composition/home/GetStarted.vue:271
 #: frontend/src/shell/areaProgress.ts:26
 msgid "Done"
@@ -8643,7 +8664,7 @@ msgstr ""
 #: frontend/src/apps/sheets/components/SheetEditor/NamedRangesDialog.vue:71
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:314
 #: frontend/src/apps/writer/components/core-editor/LinkPopover.vue:40
-#: frontend/src/composition/admin/LocalUsersView.vue:961
+#: frontend/src/composition/admin/LocalUsersView.vue:1024
 msgid "Edit"
 msgstr ""
 
@@ -8733,7 +8754,7 @@ msgstr ""
 msgid "Edit pivot table"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1007
+#: frontend/src/composition/admin/LocalUsersView.vue:1070
 msgid "Edit profile"
 msgstr ""
 
@@ -8749,7 +8770,7 @@ msgstr ""
 msgid "Edit signature"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1015
+#: frontend/src/composition/admin/LocalUsersView.vue:1078
 msgid "Edit storage limit"
 msgstr ""
 
@@ -8771,7 +8792,7 @@ msgstr ""
 msgid "Edit title"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:328
+#: frontend/src/composition/admin/LocalUsersView.vue:365
 msgid "Edit user profile"
 msgstr ""
 
@@ -8851,12 +8872,14 @@ msgstr ""
 #: frontend/src/apps/mail/components/Settings/ContactsExportSettings.vue:32
 #: frontend/src/apps/mail/components/Settings/ScreenedEmailAddressSettings.vue:223
 #: frontend/src/apps/mail/pages/ForgotPasswordView.vue:20
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:14
 #: frontend/src/apps/mail/pages/LoginView.vue:5
 #: frontend/src/apps/mail/pages/ResetPasswordView.vue:4
 #: frontend/src/apps/people/components/Modals/AddAddressBookContactsModal.vue:81
 #: frontend/src/apps/people/pages/AddressBookView.vue:264
 #: frontend/src/apps/people/pages/ContactsView.vue:124
-#: frontend/src/composition/admin/LocalUsersView.vue:110
+#: frontend/src/composition/admin/LocalUsersView.vue:117
+#: frontend/src/composition/admin/LocalUsersView.vue:339
 #: frontend/src/composition/admin/StorageView.vue:29
 #: frontend/src/composition/admin/StorageView.vue:151
 #: frontend/src/composition/admin/StorageView.vue:197
@@ -9103,7 +9126,7 @@ msgstr ""
 msgid "Enable captions"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:352
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:359
 msgid "Enable domain"
 msgstr ""
 
@@ -9263,7 +9286,7 @@ msgstr ""
 msgid "Enter password"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:53
+#: frontend/src/apps/mail/pages/SignupView.vue:57
 #, python-brace-format
 msgid "Enter the code sent to {0}."
 msgstr ""
@@ -9542,12 +9565,12 @@ msgstr ""
 msgid "Everyone will be notified. The selected outputs will be saved privately to the room owner's Drive."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:473
+#: frontend/src/composition/admin/LocalUsersView.vue:514
 #, python-brace-format
 msgid "Everything goes into a new folder, “{0}”. Old versions and trashed items move too, and existing links and sharing keep working."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:527
+#: frontend/src/composition/admin/LocalUsersView.vue:568
 #, python-brace-format
 msgid "Everything has moved to {0}."
 msgstr ""
@@ -9607,8 +9630,12 @@ msgstr ""
 msgid "Existing contact email address"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1052
+#: frontend/src/composition/admin/LocalUsersView.vue:1116
 msgid "Existing credentials will be revoked. Mail stays locked until the user changes the new password."
+msgstr ""
+
+#: frontend/src/composition/admin/LocalUsersView.vue:1119
+msgid "Existing credentials will be revoked. The user must change the new password before normal access."
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/StorageLimitDialog.vue:119
@@ -10508,7 +10535,7 @@ msgstr ""
 msgid "Finish the failed Mail deletion before reusing this address"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:122
+#: suite/mail/account_lifecycle.py:107
 msgid "Finish the failed deletion before reusing any address"
 msgstr ""
 
@@ -10521,13 +10548,14 @@ msgid "First"
 msgstr ""
 
 #. Label of the first_name (Data) field in DocType 'Mail Account Request'
-#: frontend/src/apps/mail/pages/SignupView.vue:72
+#: frontend/src/apps/mail/pages/SignupView.vue:76
 #: suite/mail/doctype/mail_account_request/mail_account_request.js:52
 #: suite/mail/doctype/mail_account_request/mail_account_request.json:53
 msgid "First Name"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:107
+#: frontend/src/composition/admin/LocalUsersView.vue:343
 #: frontend/src/shell/settings/ProfileSettings.vue:65
 msgid "First name"
 msgstr ""
@@ -10536,7 +10564,7 @@ msgstr ""
 msgid "First name is required"
 msgstr ""
 
-#: suite/mail/api/admin.py:589
+#: suite/mail/api/admin.py:590
 msgid "First name is required to create an account right away"
 msgstr ""
 
@@ -11190,7 +11218,7 @@ msgstr ""
 msgid "Go to {0}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:493
+#: frontend/src/composition/admin/LocalUsersView.vue:534
 msgid "Goes to"
 msgstr ""
 
@@ -11254,7 +11282,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: suite/mail/api/admin.py:1375 suite/mail/api/admin.py:1394
+#: suite/mail/api/admin.py:1376 suite/mail/api/admin.py:1395
 msgid "Group Mail storage is unlimited"
 msgstr ""
 
@@ -11306,7 +11334,7 @@ msgstr ""
 msgid "Groups"
 msgstr ""
 
-#: suite/mail/api/admin.py:1386
+#: suite/mail/api/admin.py:1387
 msgid "Groups with receiving disabled are not supported yet."
 msgstr ""
 
@@ -11538,7 +11566,7 @@ msgstr ""
 #. Label of the spamd_host (Data) field in DocType 'Mail Settings'
 #: frontend/src/apps/mail/components/DNSRecords.vue:62
 #: frontend/src/apps/mail/components/Modals/AddDomainModal.vue:112
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:225
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:227
 #: frontend/src/apps/meet/components/PeopleParticipantTile.vue:23
 #: suite/mail/doctype/mail_settings/mail_settings.json:198
 msgid "Host"
@@ -11613,7 +11641,7 @@ msgstr ""
 msgid "I have saved it securely"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:520
+#: frontend/src/composition/admin/LocalUsersView.vue:561
 msgid "I understand these people will get access to the moved items"
 msgstr ""
 
@@ -11796,6 +11824,11 @@ msgstr ""
 msgid "If you did not expect this invitation, you can ignore this email."
 msgstr ""
 
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:7
+#, python-brace-format
+msgid "If {0} can sign up, we sent it a link to finish. The link expires in 3 days."
+msgstr ""
+
 #. Label of the ignore_in_developer_mode (Check) field in DocType 'Rate Limit'
 #: suite/suite_core/doctype/rate_limit/rate_limit.json:94
 msgid "Ignore in Developer Mode"
@@ -11955,7 +11988,7 @@ msgstr ""
 msgid "In a week"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:498
+#: frontend/src/composition/admin/LocalUsersView.vue:539
 #: frontend/src/composition/admin/SiteStorageSummary.vue:26
 #: frontend/src/shell/areaProgress.ts:27
 msgid "In progress"
@@ -12685,7 +12718,7 @@ msgstr ""
 msgid "Invite people"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:298
+#: frontend/src/composition/admin/LocalUsersView.vue:305
 msgid "Invite someone to give them access to this site."
 msgstr ""
 
@@ -12697,9 +12730,9 @@ msgstr ""
 msgid "Invite updated"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:15
-#: frontend/src/composition/admin/LocalUsersView.vue:303
-#: frontend/src/composition/admin/UsersView.vue:12
+#: frontend/src/composition/admin/LocalUsersView.vue:16
+#: frontend/src/composition/admin/LocalUsersView.vue:310
+#: frontend/src/composition/admin/UsersView.vue:10
 msgid "Invite users"
 msgstr ""
 
@@ -12961,7 +12994,7 @@ msgstr ""
 msgid "JMAP thread id assigned by the server."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:334
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:341
 msgid "JSON"
 msgstr ""
 
@@ -12974,7 +13007,7 @@ msgid "Jitter"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:108
-#: frontend/src/apps/mail/pages/SignupView.vue:73
+#: frontend/src/apps/mail/pages/SignupView.vue:77
 msgid "John"
 msgstr ""
 
@@ -13088,11 +13121,11 @@ msgstr ""
 msgid "Keep old mail"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:112
+#: suite/mail/account_lifecycle.py:97
 msgid "Keep the Suite user disabled while recreating its Mail account"
 msgstr ""
 
-#: suite/mail/api/admin.py:1034
+#: suite/mail/api/admin.py:1035
 msgid "Keep the creation request until the partially created Mail account has been recovered or deleted"
 msgstr ""
 
@@ -13239,7 +13272,7 @@ msgid "Last Active Sieve Script ID"
 msgstr ""
 
 #. Label of the last_name (Data) field in DocType 'Mail Account Request'
-#: frontend/src/apps/mail/pages/SignupView.vue:80
+#: frontend/src/apps/mail/pages/SignupView.vue:84
 #: suite/mail/doctype/mail_account_request/mail_account_request.js:58
 #: suite/mail/doctype/mail_account_request/mail_account_request.json:60
 msgid "Last Name"
@@ -13272,6 +13305,10 @@ msgstr ""
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:113
 #: frontend/src/shell/settings/ProfileSettings.vue:73
 msgid "Last name"
+msgstr ""
+
+#: frontend/src/composition/admin/LocalUsersView.vue:344
+msgid "Last name (optional)"
 msgstr ""
 
 #. Label of the last_persisted_at (Datetime) field in DocType 'Sheet Collab
@@ -13423,7 +13460,7 @@ msgstr ""
 
 #. Description of the 'Allow Signup' (Check) field in DocType 'Suite Settings'
 #: suite/suite_core/doctype/suite_settings/suite_settings.json:62
-msgid "Let visitors create their own account with a username of their choice on one of the signup domains."
+msgid "Let visitors create their own account on one of the signup domains."
 msgstr ""
 
 #: frontend/src/composition/onboarding/SetupView.vue:75
@@ -14005,7 +14042,7 @@ msgstr ""
 msgid "Mail account deletion is permanent. Future messages may reach a new holder of the address."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:139
+#: suite/mail/account_lifecycle.py:124
 msgid "Mail account setup failed. Retry with the same address."
 msgstr ""
 
@@ -14044,7 +14081,7 @@ msgstr ""
 msgid "Mail deleted"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:224
+#: suite/mail/account_lifecycle.py:209
 msgid "Mail deletion is not confirmed. The user remains disabled and the address stays claimed. Retry deletion."
 msgstr ""
 
@@ -14057,17 +14094,17 @@ msgstr ""
 msgid "Mail domain {0} needs attention. Review its DNS and verification; Suite login remains available."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:304
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:311
 #, python-brace-format
 msgid "Mail for addresses of {0} without an account here is forwarded to the domain's MX."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:311
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:318
 #, python-brace-format
 msgid "Mail for addresses of {0} without an account here is rejected, or goes to the catch-all."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:243
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:245
 msgid "Mail for this domain stops flowing and its verification is dropped. After enabling it again, its DNS records must be verified before mail flows."
 msgstr ""
 
@@ -14080,7 +14117,7 @@ msgstr ""
 msgid "Mail from “{0}”"
 msgstr ""
 
-#: suite/mail/api/admin.py:1138
+#: suite/mail/api/admin.py:1139
 msgid "Mail has no storage quota. Set a combined personal cap in Storage instead."
 msgstr ""
 
@@ -14161,7 +14198,7 @@ msgstr ""
 msgid "Mail server unavailable"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:814
+#: frontend/src/composition/admin/LocalUsersView.vue:877
 msgid "Mail setup failed. Retry with the same address."
 msgstr ""
 
@@ -14188,7 +14225,7 @@ msgstr ""
 msgid "Mail time zone"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:282
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:289
 msgid "Mail to an address that does not exist on this domain is delivered here."
 msgstr ""
 
@@ -14196,16 +14233,16 @@ msgstr ""
 msgid "Mail to an address that does not exist on this domain is delivered here. Leave empty to reject it."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:286
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:293
 msgid "Mail to an address that does not exist on this domain is rejected."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:297
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:304
 #, python-brace-format
 msgid "Mail to user+tag@{0} is rejected."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:293
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:300
 #, python-brace-format
 msgid "Mail to user+tag@{0} reaches user@{0}."
 msgstr ""
@@ -14410,8 +14447,8 @@ msgstr ""
 msgid "Mails"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1024
-#: frontend/src/composition/admin/LocalUsersView.vue:1129
+#: frontend/src/composition/admin/LocalUsersView.vue:1087
+#: frontend/src/composition/admin/LocalUsersView.vue:1196
 msgid "Make Admin"
 msgstr ""
 
@@ -14429,7 +14466,7 @@ msgstr ""
 msgid "Make it yours with a name and logo."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1113
+#: frontend/src/composition/admin/LocalUsersView.vue:1180
 #, python-brace-format
 msgid "Make {0} an Admin?"
 msgstr ""
@@ -14440,7 +14477,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/Settings/MailSendingSettings.vue:13
 #: frontend/src/apps/mail/components/Settings/MailSendingSettings.vue:22
 #: frontend/src/apps/mail/components/Settings/ScreenedEmailAddressSettings.vue:6
-#: frontend/src/composition/admin/LocalUsersView.vue:963
+#: frontend/src/composition/admin/LocalUsersView.vue:1026
 #: frontend/src/shell/WorkspaceMenu.vue:54
 msgid "Manage"
 msgstr ""
@@ -15000,7 +15037,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/Modals/AddGroupModal.vue:30
 #: frontend/src/apps/mail/pages/dashboard/GroupView.vue:36
 #: frontend/src/apps/mail/pages/dashboard/GroupView.vue:145
-#: frontend/src/composition/admin/LocalUsersView.vue:66
+#: frontend/src/composition/admin/LocalUsersView.vue:73
 #: suite/drive/doctype/drive_download/drive_download.json:78
 #: suite/meet/doctype/meet_room/meet_room.json:71
 msgid "Members"
@@ -15147,7 +15184,7 @@ msgstr ""
 msgid "Messages that arrive on or after this date-time (but before the To Date if defined) should receive the user's vacation response."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:425
+#: frontend/src/composition/admin/LocalUsersView.vue:466
 msgid "Messages, aliases and memberships are permanently removed. The disabled Suite user and Drive content remain. Future messages may reach a new holder of this address."
 msgstr ""
 
@@ -15339,7 +15376,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/mobile/DraftCard.vue:20
 #: frontend/src/apps/mail/pages/OutboxView.vue:68
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:32
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:55
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:56
 #: frontend/src/apps/mail/pages/dashboard/GroupView.vue:55
 #: frontend/src/apps/mail/pages/dashboard/MailingListView.vue:40
 msgid "More"
@@ -15546,7 +15583,7 @@ msgstr ""
 msgid "Move {0} items to trash?"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:545
+#: frontend/src/composition/admin/LocalUsersView.vue:586
 msgid "Moved"
 msgstr ""
 
@@ -15892,7 +15929,7 @@ msgid "New name"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/share/ShareBody.vue:159
-#: frontend/src/composition/onboarding/PasswordStep.vue:68
+#: frontend/src/composition/onboarding/PasswordStep.vue:69
 #: frontend/src/shell/settings/ChangePasswordForm.vue:27
 msgid "New password"
 msgstr ""
@@ -15948,7 +15985,7 @@ msgstr ""
 msgid "Newsletters and offers"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:95
+#: frontend/src/apps/mail/pages/SignupView.vue:99
 msgid "Next"
 msgstr ""
 
@@ -16140,7 +16177,7 @@ msgstr ""
 msgid "No cancelled submissions"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:285
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:292
 msgid "No catch-all"
 msgstr ""
 
@@ -16600,12 +16637,12 @@ msgstr ""
 msgid "No usable transcript was produced."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:292
+#: frontend/src/composition/admin/LocalUsersView.vue:299
 #: frontend/src/composition/admin/StorageView.vue:181
 msgid "No users found"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:292
+#: frontend/src/composition/admin/LocalUsersView.vue:299
 msgid "No users yet"
 msgstr ""
 
@@ -16801,7 +16838,7 @@ msgstr ""
 msgid "Not found yet"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:546
+#: frontend/src/composition/admin/LocalUsersView.vue:587
 msgid "Not moved. Preview again to retry."
 msgstr ""
 
@@ -16890,7 +16927,7 @@ msgstr ""
 msgid "Nothing to clear"
 msgstr ""
 
-#: suite/api/routes.py:465
+#: suite/api/routes.py:481
 msgid "Nothing to update"
 msgstr ""
 
@@ -17109,14 +17146,14 @@ msgstr ""
 msgid "Onboarded"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:336
+#: suite/mail/account_lifecycle.py:321
 msgid "Onboarding never renames an existing Mail account"
 msgstr ""
 
 #. Description of the 'Signup Domains' (Small Text) field in DocType 'Suite
 #. Settings'
 #: suite/suite_core/doctype/suite_settings/suite_settings.json:73
-msgid "One domain per line. Each must be one of this site's mail domains."
+msgid "One domain per line. With a mail directory, each must be one of this site's mail domains. Without one, visitors sign up with their own email at these domains."
 msgstr ""
 
 #: frontend/src/apps/mail/components/Controls/EmailListInput.vue:103
@@ -17137,7 +17174,7 @@ msgid "One row per app; an app without a row is off"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:214
-#: frontend/src/composition/admin/LocalUsersView.vue:352
+#: frontend/src/composition/admin/LocalUsersView.vue:389
 msgid "One-time temporary password"
 msgstr ""
 
@@ -17202,11 +17239,11 @@ msgstr ""
 msgid "Only a terminal recording can be acknowledged"
 msgstr ""
 
-#: suite/mail/api/admin.py:724
+#: suite/mail/api/admin.py:725
 msgid "Only an account creation that failed can be retried or removed"
 msgstr ""
 
-#: suite/suite_core/administration.py:19
+#: suite/suite_core/administration.py:25
 msgid "Only an active Suite Admin can administer this site"
 msgstr ""
 
@@ -17776,7 +17813,7 @@ msgstr ""
 msgid "Page down"
 msgstr ""
 
-#: suite/mail/api/admin.py:1292
+#: suite/mail/api/admin.py:1293
 #, python-brace-format
 msgid "Page length must be one of {0}."
 msgstr ""
@@ -17954,7 +17991,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/settings/ExternalAccessSettings.vue:26
 #: frontend/src/apps/drive/files/features/share/ShareLinkDialog.vue:47
 #: frontend/src/apps/mail/pages/LoginView.vue:12
-#: frontend/src/apps/mail/pages/SignupView.vue:42
+#: frontend/src/apps/mail/pages/SignupView.vue:46
 #: frontend/src/composition/onboarding/AccountSetupStep.vue:159
 #: frontend/src/composition/onboarding/MailStep.vue:112
 #: frontend/src/composition/onboarding/SignInStep.vue:47
@@ -18089,7 +18126,7 @@ msgstr ""
 #: frontend/src/apps/people/components/AppSidebar.vue:2
 #: frontend/src/apps/people/index.ts:8 frontend/src/apps/people/index.ts:11
 #: frontend/src/apps/people/paletteSearch.ts:49
-#: frontend/src/composition/admin/LocalUsersView.vue:850
+#: frontend/src/composition/admin/LocalUsersView.vue:913
 #: suite/composition/welcome.py:192
 msgid "People"
 msgstr ""
@@ -18134,7 +18171,7 @@ msgstr ""
 msgid "Period"
 msgstr ""
 
-#: suite/mail/api/admin.py:548
+#: suite/mail/api/admin.py:549
 #, python-brace-format
 msgid "Period must be one of {0} days."
 msgstr ""
@@ -18257,7 +18294,7 @@ msgstr ""
 msgid "Playback"
 msgstr ""
 
-#: suite/mail/signup.py:35
+#: suite/mail/signup.py:39
 msgid "Please add at least one Signup Domain."
 msgstr ""
 
@@ -18465,7 +18502,7 @@ msgstr ""
 msgid "Preview a message beside the list."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:563
+#: frontend/src/composition/admin/LocalUsersView.vue:604
 msgid "Preview again"
 msgstr ""
 
@@ -18478,7 +18515,7 @@ msgstr ""
 msgid "Preview size must be between {0} and {1} pixels"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:482
+#: frontend/src/composition/admin/LocalUsersView.vue:523
 msgid "Preview transfer"
 msgstr ""
 
@@ -18719,7 +18756,7 @@ msgid ""
 "Example: <code>{\"X-Custom-Header\": \"Value\"}</code>"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:220
+#: suite/mail/account_lifecycle.py:205
 msgid "Provider Mail deletion completed, but local credential cleanup failed. Retry deletion; address reuse and reactivation remain blocked."
 msgstr ""
 
@@ -19055,26 +19092,26 @@ msgstr ""
 msgid "Reactions"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:44
+#: frontend/src/composition/admin/LocalUsersView.vue:51
 msgid "Reactivate"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1030
-#: frontend/src/composition/admin/LocalUsersView.vue:1132
+#: frontend/src/composition/admin/LocalUsersView.vue:1093
+#: frontend/src/composition/admin/LocalUsersView.vue:1199
 msgid "Reactivate user"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:221
-#: frontend/src/composition/admin/LocalUsersView.vue:272
+#: frontend/src/composition/admin/LocalUsersView.vue:228
+#: frontend/src/composition/admin/LocalUsersView.vue:279
 msgid "Reactivate users"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1116
+#: frontend/src/composition/admin/LocalUsersView.vue:1183
 #, python-brace-format
 msgid "Reactivate {0}?"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:246
+#: frontend/src/composition/admin/LocalUsersView.vue:253
 msgid "Reactivated"
 msgstr ""
 
@@ -19082,7 +19119,7 @@ msgstr ""
 #: frontend/src/apps/mail/constants.ts:9
 #: frontend/src/apps/mail/utils/selectActions.ts:89
 #: frontend/src/apps/mail/utils/submission.ts:82
-#: frontend/src/composition/admin/LocalUsersView.vue:955
+#: frontend/src/composition/admin/LocalUsersView.vue:1018
 #: suite/drive/doctype/drive_notification/drive_notification.json:46
 msgid "Read"
 msgstr ""
@@ -19657,7 +19694,7 @@ msgstr ""
 msgid "Recovery"
 msgstr ""
 
-#: suite/suite_core/administration.py:50
+#: suite/suite_core/administration.py:56
 msgid "Recovery accounts cannot be changed here"
 msgstr ""
 
@@ -19669,7 +19706,7 @@ msgstr ""
 msgid "Recovery history"
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:71
+#: suite/suite_core/administration.py:148
 msgid "Recovery identities cannot receive temporary passwords"
 msgstr ""
 
@@ -19681,15 +19718,15 @@ msgstr ""
 msgid "Recovery storage is unavailable. Keep this tab open."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1061
+#: frontend/src/composition/admin/LocalUsersView.vue:1128
 msgid "Recreate Mail account"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:407
+#: frontend/src/composition/admin/LocalUsersView.vue:448
 msgid "Recreate account"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:374
+#: frontend/src/composition/admin/LocalUsersView.vue:415
 msgid "Recreate empty Mail account"
 msgstr ""
 
@@ -19825,11 +19862,11 @@ msgstr ""
 msgid "Relative to event"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:310
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:317
 msgid "Relaying off"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:303
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:310
 msgid "Relaying on"
 msgstr ""
 
@@ -20246,16 +20283,16 @@ msgstr ""
 msgid "Replace logo"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1055
+#: frontend/src/composition/admin/LocalUsersView.vue:1122
 msgid "Replace password"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:624
-#: frontend/src/composition/admin/LocalUsersView.vue:1043
+#: frontend/src/composition/admin/LocalUsersView.vue:1106
 msgid "Replace temporary password"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1051
+#: frontend/src/composition/admin/LocalUsersView.vue:1114
 msgid "Replace temporary password?"
 msgstr ""
 
@@ -20417,7 +20454,7 @@ msgstr ""
 msgid "Report an issue"
 msgstr ""
 
-#: suite/mail/api/admin.py:349 suite/mail/api/admin.py:469
+#: suite/mail/api/admin.py:350 suite/mail/api/admin.py:470
 msgid "Report not found."
 msgstr ""
 
@@ -20489,7 +20526,7 @@ msgstr ""
 msgid "Require host approval"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:79
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:80
 msgid "Required"
 msgstr ""
 
@@ -20502,7 +20539,7 @@ msgstr ""
 msgid "Reschedule delivery"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:65
+#: frontend/src/apps/mail/pages/SignupView.vue:69
 msgid "Resend code"
 msgstr ""
 
@@ -20709,12 +20746,12 @@ msgstr ""
 msgid "Retry At"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1079
+#: frontend/src/composition/admin/LocalUsersView.vue:1146
 msgid "Retry Mail deletion"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:374
-#: frontend/src/composition/admin/LocalUsersView.vue:1061
+#: frontend/src/composition/admin/LocalUsersView.vue:415
+#: frontend/src/composition/admin/LocalUsersView.vue:1128
 msgid "Retry Mail setup"
 msgstr ""
 
@@ -20727,7 +20764,7 @@ msgstr ""
 msgid "Retry failed"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:270
+#: frontend/src/composition/admin/LocalUsersView.vue:277
 msgid "Retry failed users"
 msgstr ""
 
@@ -20735,11 +20772,11 @@ msgstr ""
 msgid "Retry save"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:407
+#: frontend/src/composition/admin/LocalUsersView.vue:448
 msgid "Retry setup"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:380
+#: frontend/src/composition/admin/LocalUsersView.vue:421
 msgid "Retry setup for the same user and business address. The user stays disabled."
 msgstr ""
 
@@ -20801,7 +20838,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/Modals/EditAccountModal.vue:19
 #: frontend/src/apps/mail/components/Modals/EditInviteModal.vue:61
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:381
-#: frontend/src/composition/admin/LocalUsersView.vue:62
+#: frontend/src/composition/admin/LocalUsersView.vue:69
 #: frontend/src/composition/onboarding/JoinView.vue:299
 #: frontend/src/composition/onboarding/JoinView.vue:397
 #: suite/drive/doctype/drive_grant/drive_grant.json:32
@@ -21060,7 +21097,7 @@ msgstr ""
 #: frontend/src/apps/people/components/Modals/EditContactModal.vue:35
 #: frontend/src/apps/sheets/components/SheetEditor/AISettingsDialog.vue:72
 #: frontend/src/apps/sheets/components/SheetEditor/NamedRangesDialog.vue:32
-#: frontend/src/composition/admin/LocalUsersView.vue:343
+#: frontend/src/composition/admin/LocalUsersView.vue:380
 #: frontend/src/composition/admin/StorageView.vue:281
 #: frontend/src/composition/admin/StorageView.vue:318
 #: frontend/src/composition/home/GetStarted.vue:262
@@ -21272,7 +21309,7 @@ msgstr ""
 #: frontend/src/apps/people/pages/AddressBookView.vue:33
 #: frontend/src/apps/people/pages/AddressBooksView.vue:8
 #: frontend/src/apps/people/pages/ContactsView.vue:8
-#: frontend/src/composition/admin/LocalUsersView.vue:23
+#: frontend/src/composition/admin/LocalUsersView.vue:30
 #: frontend/src/shell/Rail.vue:16 frontend/src/shell/SuiteCommandPalette.vue:20
 #: suite/public/js/FileUploader.vue:10
 msgid "Search"
@@ -21388,7 +21425,7 @@ msgstr ""
 msgid "Search shortcuts"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:24
+#: frontend/src/composition/admin/LocalUsersView.vue:31
 #: frontend/src/composition/admin/StorageView.vue:99
 #: frontend/src/composition/admin/StorageView.vue:100
 msgid "Search users"
@@ -21665,7 +21702,7 @@ msgstr ""
 msgid "Selected subscriptions renewed"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:36
+#: frontend/src/composition/admin/LocalUsersView.vue:43
 msgid "Selected users"
 msgstr ""
 
@@ -21814,7 +21851,7 @@ msgstr ""
 msgid "Send invitation email"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:317
+#: frontend/src/composition/admin/LocalUsersView.vue:324
 msgid "Send invitations"
 msgstr ""
 
@@ -22014,7 +22051,7 @@ msgstr ""
 msgid "Separate addresses with commas. Everyone joins as a Normal User."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:307
+#: frontend/src/composition/admin/LocalUsersView.vue:314
 msgid "Separate multiple email addresses with commas or new lines"
 msgstr ""
 
@@ -22092,8 +22129,8 @@ msgstr ""
 msgid "Sessions"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:230
-#: frontend/src/composition/admin/LocalUsersView.vue:1121
+#: frontend/src/composition/admin/LocalUsersView.vue:237
+#: frontend/src/composition/admin/LocalUsersView.vue:1188
 msgid "Sessions and outgoing access will be revoked. Incoming Mail and retained data are preserved."
 msgstr ""
 
@@ -22169,11 +22206,15 @@ msgstr ""
 msgid "Set up business Mail"
 msgstr ""
 
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:272
+msgid "Set up for you"
+msgstr ""
+
 #: suite/mail/__init__.py:99
 msgid "Set up this user's Mail account before reactivation"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:369
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:376
 msgid "Set up your domain"
 msgstr ""
 
@@ -22276,7 +22317,11 @@ msgstr ""
 msgid "Share selected item"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:357
+#: frontend/src/composition/admin/LocalUsersView.vue:398
+msgid "Share this password privately. It is shown once and expires after seven days. The user must change it before normal access."
+msgstr ""
+
+#: frontend/src/composition/admin/LocalUsersView.vue:395
 msgid "Share this password privately. It is shown once, expires after seven days, and cannot be used by Mail clients. The user must change it before normal access."
 msgstr ""
 
@@ -22301,7 +22346,7 @@ msgstr ""
 msgid "Shared Drive"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:856
+#: frontend/src/composition/admin/LocalUsersView.vue:919
 msgid "Shared Drives"
 msgstr ""
 
@@ -22633,7 +22678,8 @@ msgstr ""
 msgid "Sieve script is valid."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:94
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:24
+#: frontend/src/apps/mail/pages/SignupView.vue:98
 msgid "Sign Up"
 msgstr ""
 
@@ -22661,7 +22707,7 @@ msgstr ""
 msgid "Sign in to edit"
 msgstr ""
 
-#: suite/api/routes.py:476
+#: suite/api/routes.py:492
 msgid "Sign in to finish the welcome"
 msgstr ""
 
@@ -22693,6 +22739,11 @@ msgstr ""
 
 #: frontend/src/composition/onboarding/JoinView.vue:423
 msgid "Sign out"
+msgstr ""
+
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:17
+#, python-brace-format
+msgid "Sign up with your email at {0}."
 msgstr ""
 
 #: frontend/src/apps/meet/components/StatsForNerdsOverlay.vue:77
@@ -22739,8 +22790,12 @@ msgstr ""
 msgid "Signup Domains"
 msgstr ""
 
-#: suite/mail/api/account.py:66
+#: suite/api/account.py:150 suite/mail/api/account.py:66
 msgid "Signup is disabled."
+msgstr ""
+
+#: suite/api/account.py:155
+msgid "Signup is not open to this email address."
 msgstr ""
 
 #: suite/calendar/api/rsvp.py:419
@@ -23513,12 +23568,12 @@ msgstr ""
 #: frontend/src/apps/mail/pages/ExchangesView.vue:16
 #: frontend/src/apps/mail/pages/ExchangesView.vue:99
 #: frontend/src/apps/mail/pages/OutboxView.vue:228
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:228
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:230
 #: frontend/src/apps/mail/pages/dashboard/DomainsView.vue:17
 #: frontend/src/apps/mail/pages/dashboard/DomainsView.vue:109
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:262
-#: frontend/src/composition/admin/LocalUsersView.vue:74
-#: frontend/src/composition/admin/LocalUsersView.vue:111
+#: frontend/src/composition/admin/LocalUsersView.vue:81
+#: frontend/src/composition/admin/LocalUsersView.vue:118
 #: suite/calendar/doctype/calendar_event/calendar_event.json:176
 #: suite/calendar/doctype/calendar_exchange/calendar_exchange.json:65
 #: suite/calendar/doctype/event_participant/event_participant.json:79
@@ -23603,7 +23658,7 @@ msgstr ""
 #: frontend/src/components/SidebarStorage.vue:5
 #: frontend/src/composition/StorageSettings.vue:2
 #: frontend/src/composition/admin/AdminLayout.vue:44
-#: frontend/src/composition/admin/LocalUsersView.vue:113
+#: frontend/src/composition/admin/LocalUsersView.vue:120
 #: frontend/src/composition/admin/StorageView.vue:4
 #: frontend/src/composition/settings.ts:25
 msgid "Storage"
@@ -23652,7 +23707,7 @@ msgstr ""
 msgid "Storage policy"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:495
+#: frontend/src/composition/admin/LocalUsersView.vue:536
 msgid "Storage there"
 msgstr ""
 
@@ -23754,11 +23809,11 @@ msgstr ""
 msgid "Sub-addressing"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:296
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:303
 msgid "Sub-addressing off"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:292
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:299
 msgid "Sub-addressing on"
 msgstr ""
 
@@ -23957,12 +24012,12 @@ msgstr ""
 msgid "Suite User"
 msgstr ""
 
-#: suite/api/routes.py:572 suite/api/routes.py:585
+#: suite/api/routes.py:594 suite/api/routes.py:607
 #, python-brace-format
 msgid "Suite argument {0} is invalid"
 msgstr ""
 
-#: suite/api/routes.py:579 suite/api/routes.py:592
+#: suite/api/routes.py:601 suite/api/routes.py:614
 #, python-brace-format
 msgid "Suite argument {0} is required"
 msgstr ""
@@ -24148,7 +24203,7 @@ msgid "TLS reports"
 msgstr ""
 
 #: frontend/src/apps/mail/components/DNSRecords.vue:67
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:227
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:229
 msgid "TTL"
 msgstr ""
 
@@ -24228,8 +24283,8 @@ msgstr ""
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:29
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:233
 #: frontend/src/apps/mail/pages/dashboard/FailedCreationActions.vue:50
-#: frontend/src/composition/admin/LocalUsersView.vue:362
-#: frontend/src/composition/onboarding/PasswordStep.vue:61
+#: frontend/src/composition/admin/LocalUsersView.vue:403
+#: frontend/src/composition/onboarding/PasswordStep.vue:62
 msgid "Temporary password"
 msgstr ""
 
@@ -24372,7 +24427,7 @@ msgstr ""
 msgid "That Slides address does not exist"
 msgstr ""
 
-#: suite/api/routes.py:565
+#: suite/api/routes.py:587
 msgid "That Suite address does not exist"
 msgstr ""
 
@@ -24855,7 +24910,7 @@ msgstr ""
 msgid "The delivery time must be in the future."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:947
+#: frontend/src/composition/admin/LocalUsersView.vue:1010
 msgid "The destination does not have enough storage. Choose another folder or increase its limit."
 msgstr ""
 
@@ -24895,7 +24950,7 @@ msgstr ""
 msgid "The document goes back to this version for everyone. Its current state is kept as a version first."
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:254
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:256
 msgid "The domain and its settings are deleted. This cannot be undone."
 msgstr ""
 
@@ -25086,7 +25141,7 @@ msgstr ""
 msgid "The language that the interface is shown in."
 msgstr ""
 
-#: suite/suite_core/administration.py:64
+#: suite/suite_core/administration.py:70
 msgid "The last active Admin cannot be demoted or disabled"
 msgstr ""
 
@@ -25487,15 +25542,15 @@ msgstr ""
 msgid "The server-assigned unique identifier of the event."
 msgstr ""
 
-#: suite/mail/tenant_client.py:156
+#: suite/mail/tenant_client.py:157
 msgid "The service is temporarily unavailable; try again shortly."
 msgstr ""
 
-#: suite/mail/tenant_client.py:123
+#: suite/mail/tenant_client.py:124
 msgid "The service is unreachable; try again shortly."
 msgstr ""
 
-#: suite/mail/tenant_client.py:153
+#: suite/mail/tenant_client.py:154
 msgid "The service refused the request."
 msgstr ""
 
@@ -25822,7 +25877,7 @@ msgstr ""
 msgid "The warn limit set by this quota object."
 msgstr ""
 
-#: suite/api/routes.py:467
+#: suite/api/routes.py:483
 msgid "The welcome can only be marked complete"
 msgstr ""
 
@@ -25925,6 +25980,10 @@ msgstr ""
 msgid "They haven’t been added yet."
 msgstr ""
 
+#: frontend/src/composition/admin/LocalUsersView.vue:340
+msgid "They sign in with this email and a temporary password."
+msgstr ""
+
 #: frontend/src/apps/sheets/collab/messages.ts:165
 #: frontend/src/apps/writer/surface/collabMessages.ts:185
 msgid "They're kept on this device."
@@ -25980,7 +26039,7 @@ msgstr ""
 msgid "This account has no address to write from."
 msgstr ""
 
-#: suite/mail/api/admin.py:1114
+#: suite/mail/api/admin.py:1115
 msgid "This account has no mailbox on the mail server."
 msgstr ""
 
@@ -25996,11 +26055,11 @@ msgstr ""
 msgid "This account request is already completed. Replace its temporary password instead."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:125
+#: suite/mail/account_lifecycle.py:110
 msgid "This address belongs to another Suite user"
 msgstr ""
 
-#: suite/mail/api/admin.py:628
+#: suite/mail/api/admin.py:629
 msgid "This address has an existing creation request. Revoke it before changing its role or creation path."
 msgstr ""
 
@@ -26016,7 +26075,7 @@ msgstr ""
 msgid "This business address is already assigned to a Suite user"
 msgstr ""
 
-#: suite/mail/api/admin.py:609
+#: suite/mail/api/admin.py:610
 msgid "This business address is already claimed"
 msgstr ""
 
@@ -26042,7 +26101,7 @@ msgstr ""
 msgid "This change is too large. Make it in smaller parts."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1119
+#: frontend/src/composition/admin/LocalUsersView.vue:1186
 msgid "This changes access to business administration, not Drive sharing permissions."
 msgstr ""
 
@@ -26164,6 +26223,10 @@ msgstr ""
 
 #: frontend/src/apps/writer/surface/collabMessages.ts:211
 msgid "This document was locked, so changes aren't saved. Unlock it to save them."
+msgstr ""
+
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:273
+msgid "This domain is set up for you and cannot be changed or deleted."
 msgstr ""
 
 #: frontend/src/apps/mail/components/MailThread.vue:621
@@ -26467,11 +26530,15 @@ msgstr ""
 msgid "This site ({0})"
 msgstr ""
 
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:44
+msgid "This site cannot send email yet. Ask its administrator to set up outgoing email."
+msgstr ""
+
 #: suite/mail/mailroom/__init__.py:124
 msgid "This site has no mail directory. Connect Mailroom in Mail Settings, or Suite Cloud."
 msgstr ""
 
-#: suite/mail/mailroom/__init__.py:297
+#: suite/mail/mailroom/__init__.py:298
 msgid "This site is not connected to its mail service. Try again shortly, or contact your administrator."
 msgstr ""
 
@@ -26479,7 +26546,7 @@ msgstr ""
 msgid "This site is suspended"
 msgstr ""
 
-#: suite/composition/access.py:53 suite/composition/access.py:87
+#: suite/composition/access.py:56 suite/composition/access.py:93
 msgid "This site is suspended. Contact your administrator."
 msgstr ""
 
@@ -26604,7 +26671,7 @@ msgstr ""
 msgid "This upload cannot continue where it stopped. It starts again."
 msgstr ""
 
-#: suite/mail/api/admin.py:770
+#: suite/mail/api/admin.py:771
 msgid "This user is in use; disable and delete them from their account page instead"
 msgstr ""
 
@@ -27064,25 +27131,25 @@ msgstr ""
 msgid "Transcription capture was interrupted. Missing speech will be marked in any recovered transcript."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:572
+#: frontend/src/composition/admin/LocalUsersView.vue:613
 msgid "Transfer"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:656
-#: frontend/src/composition/admin/LocalUsersView.vue:1094
+#: frontend/src/composition/admin/LocalUsersView.vue:1161
 msgid "Transfer Drive"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:458
+#: frontend/src/composition/admin/LocalUsersView.vue:499
 msgid "Transfer retained Drive content"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:571
+#: frontend/src/composition/admin/LocalUsersView.vue:612
 #, python-brace-format
 msgid "Transfer the first {0}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:466
+#: frontend/src/composition/admin/LocalUsersView.vue:507
 msgid "Transfer to"
 msgstr ""
 
@@ -27130,7 +27197,7 @@ msgstr ""
 msgid "Travel"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:297
+#: frontend/src/composition/admin/LocalUsersView.vue:304
 msgid "Try a different search or change the filters."
 msgstr ""
 
@@ -27268,7 +27335,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/FilesListing.vue:75
 #: frontend/src/apps/drive/files/pages/FilesPage.vue:105
 #: frontend/src/apps/mail/components/DNSRecords.vue:61
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:224
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:226
 #: frontend/src/apps/people/components/Modals/AddContactAddressModal.vue:8
 #: frontend/src/apps/people/components/Modals/AddContactEmailModal.vue:9
 #: frontend/src/apps/people/components/Modals/AddContactPhoneModal.vue:9
@@ -27310,7 +27377,7 @@ msgid "Type or paste email addresses"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/AccountView.vue:202
-#: frontend/src/composition/admin/LocalUsersView.vue:433
+#: frontend/src/composition/admin/LocalUsersView.vue:474
 msgid "Type the account address"
 msgstr ""
 
@@ -27371,7 +27438,7 @@ msgstr ""
 msgid "Unable to connect to the JMAP server with the provided username and app password. Please check your settings."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:981
+#: frontend/src/composition/admin/LocalUsersView.vue:1044
 msgid "Unable to preview this transfer. Try again."
 msgstr ""
 
@@ -27514,7 +27581,7 @@ msgstr ""
 msgid "Unknown clearing: {0}"
 msgstr ""
 
-#: suite/mail/api/admin.py:168
+#: suite/mail/api/admin.py:169
 #, python-brace-format
 msgid "Unknown domain status {0}."
 msgstr ""
@@ -27524,7 +27591,7 @@ msgstr ""
 msgid "Unknown field kind: {0}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:935
+#: frontend/src/composition/admin/LocalUsersView.vue:998
 msgid "Unknown right now"
 msgstr ""
 
@@ -27792,7 +27859,7 @@ msgid "Updating event…"
 msgstr ""
 
 #: frontend/src/apps/meet/components/StatsForNerdsOverlay.vue:64
-#: frontend/src/composition/admin/LocalUsersView.vue:959
+#: frontend/src/composition/admin/LocalUsersView.vue:1022
 #: suite/public/js/FileUploader.vue:50
 msgid "Upload"
 msgstr ""
@@ -27985,7 +28052,7 @@ msgstr ""
 msgid "Use New to create a folder."
 msgstr ""
 
-#: suite/mail/api/admin.py:1105
+#: suite/mail/api/admin.py:1106
 msgid "Use Replace temporary password to issue a generated one-time credential"
 msgstr ""
 
@@ -28068,7 +28135,7 @@ msgstr ""
 #. Label of the user (Link) field in DocType 'Vacation Response'
 #. Label of the user (Link) field in DocType 'E2EE Device Key'
 #. Label of the user (Link) field in DocType 'Suite Account State'
-#: frontend/src/composition/admin/LocalUsersView.vue:109
+#: frontend/src/composition/admin/LocalUsersView.vue:116
 #: frontend/src/composition/admin/StorageView.vue:28
 #: frontend/src/composition/admin/StorageView.vue:150
 #: suite/calendar/doctype/booking_page_host/booking_page_host.json:16
@@ -28122,15 +28189,16 @@ msgstr ""
 msgid "User associated email address to use when adding this participant to an event."
 msgstr ""
 
-#: suite/mail/api/admin.py:1086
+#: suite/mail/api/admin.py:1087
 msgid "User could not be disabled. Check Admin safeguards and provider access, then retry."
 msgstr ""
 
-#: suite/mail/api/admin.py:1084
+#: suite/mail/api/admin.py:1085
 msgid "User could not be reactivated. Check Mail setup and provider access, then retry."
 msgstr ""
 
-#: suite/suite_core/administration.py:57 suite/suite_core/storage.py:105
+#: suite/suite_core/administration.py:63 suite/suite_core/administration.py:136
+#: suite/suite_core/storage.py:105
 msgid "User does not exist"
 msgstr ""
 
@@ -28222,7 +28290,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/settings/ExternalAccessSettings.vue:23
 #: frontend/src/apps/mail/components/Settings/CredentialsSettings.vue:14
 #: frontend/src/apps/mail/components/Settings/MailClientSettings.vue:45
-#: frontend/src/apps/mail/pages/SignupView.vue:6
+#: frontend/src/apps/mail/pages/SignupView.vue:10
 #: suite/mail/doctype/user_settings/user_settings.json:80
 msgid "Username"
 msgstr ""
@@ -28296,7 +28364,7 @@ msgstr ""
 #. Label of the value (Code) field in DocType 'Store Entry'
 #: frontend/src/apps/mail/components/DNSRecords.vue:63
 #: frontend/src/apps/mail/components/Modals/AddDomainModal.vue:113
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:226
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:228
 #: frontend/src/apps/sheets/components/SheetEditor/ConditionalFormatDialog.vue:45
 #: frontend/src/apps/sheets/components/SheetEditor/FilterPanel.vue:95
 #: frontend/src/apps/sheets/components/SheetEditor/ValidationDialog.vue:84
@@ -28335,7 +28403,7 @@ msgstr ""
 msgid "Variant"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:52
+#: frontend/src/apps/mail/pages/SignupView.vue:56
 msgid "Verification Code"
 msgstr ""
 
@@ -28353,7 +28421,7 @@ msgstr ""
 msgid "Verified"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:92
+#: frontend/src/apps/mail/pages/SignupView.vue:96
 msgid "Verify"
 msgstr ""
 
@@ -28466,7 +28534,7 @@ msgstr ""
 msgid "View all"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:1037
+#: frontend/src/composition/admin/LocalUsersView.vue:1100
 msgid "View details"
 msgstr ""
 
@@ -28714,7 +28782,7 @@ msgstr ""
 msgid "What is locked and who holds it. Deleting a row force-releases the lock — the admin escape hatch for a crashed editing session."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:491
+#: frontend/src/composition/admin/LocalUsersView.vue:532
 msgid "What moves"
 msgstr ""
 
@@ -28853,7 +28921,7 @@ msgstr ""
 msgid "Where we are and where we are going"
 msgstr ""
 
-#: frontend/src/composition/onboarding/PasswordStep.vue:79
+#: frontend/src/composition/onboarding/PasswordStep.vue:81
 msgid "Where we send a reset link if you forget it. Without one, your Admin has to reset it for you."
 msgstr ""
 
@@ -28918,7 +28986,7 @@ msgstr ""
 msgid "While off, the app's documents answer every request as disabled and the layer writes nothing for them"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:504
+#: frontend/src/composition/admin/LocalUsersView.vue:545
 msgid "Who gets access"
 msgstr ""
 
@@ -29007,15 +29075,15 @@ msgstr ""
 msgid "Workspace logo"
 msgstr ""
 
-#: suite/api/account.py:93
+#: suite/api/account.py:97
 msgid "Workspace logo file not found"
 msgstr ""
 
-#: suite/api/account.py:84
+#: suite/api/account.py:88
 msgid "Workspace logo must be a PNG, JPEG, or WebP image"
 msgstr ""
 
-#: suite/api/account.py:81
+#: suite/api/account.py:85
 msgid "Workspace logo must be an image uploaded to this site"
 msgstr ""
 
@@ -29027,7 +29095,7 @@ msgstr ""
 msgid "Workspace name"
 msgstr ""
 
-#: frontend/src/shell/settings/WorkspaceGeneral.vue:64 suite/api/account.py:59
+#: frontend/src/shell/settings/WorkspaceGeneral.vue:64 suite/api/account.py:63
 msgid "Workspace name is required"
 msgstr ""
 
@@ -29276,7 +29344,7 @@ msgstr ""
 msgid "You can't react to this message because you aren't in To or Cc."
 msgstr ""
 
-#: suite/suite_core/administration.py:59
+#: suite/suite_core/administration.py:65
 msgid "You cannot disable your own account"
 msgstr ""
 
@@ -29340,7 +29408,7 @@ msgstr ""
 msgid "You do not have permission to clear the cache for this account."
 msgstr ""
 
-#: suite/mail/account_lifecycle.py:196
+#: suite/mail/account_lifecycle.py:181
 msgid "You do not have permission to delete this Mail account"
 msgstr ""
 
@@ -29718,7 +29786,7 @@ msgstr ""
 msgid "Your partial recording of {0} is ready"
 msgstr ""
 
-#: frontend/src/composition/onboarding/PasswordStep.vue:40
+#: frontend/src/composition/onboarding/PasswordStep.vue:41
 msgid "Your password is saved, but the backup email is not. Add it in Settings."
 msgstr ""
 
@@ -29825,7 +29893,7 @@ msgstr ""
 msgid "Z → A"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:324
+#: frontend/src/apps/mail/pages/dashboard/DomainView.vue:331
 msgid "Zone file"
 msgstr ""
 
@@ -30157,7 +30225,7 @@ msgstr ""
 msgid "fx"
 msgstr ""
 
-#: suite/api/routes.py:469
+#: suite/api/routes.py:485
 msgid "get_started_hidden must be true or false"
 msgstr ""
 
@@ -30307,7 +30375,7 @@ msgstr ""
 msgid "john@example.com, jane@example.com, *@example.io"
 msgstr ""
 
-#: frontend/src/apps/mail/pages/SignupView.vue:7
+#: frontend/src/apps/mail/pages/SignupView.vue:11
 msgid "johndoe"
 msgstr ""
 
@@ -30319,7 +30387,7 @@ msgid "johndoe@example.com"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:86
-#: frontend/src/apps/mail/pages/SignupView.vue:32
+#: frontend/src/apps/mail/pages/SignupView.vue:36
 msgid "johndoe@personal.com"
 msgstr ""
 
@@ -30951,7 +31019,7 @@ msgstr ""
 msgid "with"
 msgstr ""
 
-#: frontend/src/composition/onboarding/PasswordStep.vue:77
+#: frontend/src/composition/onboarding/PasswordStep.vue:79
 msgid "you@gmail.com"
 msgstr ""
 
@@ -31198,7 +31266,7 @@ msgstr ""
 msgid "{0} disabled"
 msgstr ""
 
-#: suite/mail/tenant_client.py:136
+#: suite/mail/tenant_client.py:137
 #, python-brace-format
 msgid "{0} does not accept requests from this server's address; ask Frappe Cloud to update the site's allowed addresses."
 msgstr ""
@@ -31502,6 +31570,11 @@ msgstr ""
 msgid "{0} is not a category."
 msgstr ""
 
+#: suite/mail/signup.py:51
+#, python-brace-format
+msgid "{0} is not a domain name."
+msgstr ""
+
 #: suite/mail/api/admin.py:83 suite/mail/api/admin.py:85
 #, python-brace-format
 msgid "{0} is not a mail account."
@@ -31573,12 +31646,12 @@ msgstr ""
 msgid "{0} items"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:530
+#: frontend/src/composition/admin/LocalUsersView.vue:571
 #, python-brace-format
 msgid "{0} items are left. Preview again to move them."
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:922
+#: frontend/src/composition/admin/LocalUsersView.vue:985
 #, python-brace-format
 msgid "{0} items · {1}"
 msgstr ""
@@ -31910,7 +31983,7 @@ msgstr ""
 msgid "{0} recipients"
 msgstr ""
 
-#: suite/mail/tenant_client.py:143
+#: suite/mail/tenant_client.py:144
 #, python-brace-format
 msgid "{0} rejected this site's credentials; check {1}."
 msgstr ""
@@ -31973,7 +32046,7 @@ msgstr ""
 #: frontend/src/apps/mail/components/Settings/ScreenedEmailAddressSettings.vue:100
 #: frontend/src/apps/mail/pages/MailboxView.vue:1352
 #: frontend/src/apps/mail/pages/dashboard/InvitesView.vue:104
-#: frontend/src/composition/admin/LocalUsersView.vue:39
+#: frontend/src/composition/admin/LocalUsersView.vue:46
 #: frontend/src/composition/admin/StorageView.vue:111
 #, python-brace-format
 msgid "{0} selected"
@@ -32070,13 +32143,13 @@ msgstr ""
 msgid "{0} username"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:57
+#: frontend/src/composition/admin/LocalUsersView.vue:64
 #, python-brace-format
 msgid "{0} users"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/StorageLimitDialog.vue:98
-#: frontend/src/composition/admin/LocalUsersView.vue:253
+#: frontend/src/composition/admin/LocalUsersView.vue:260
 #, python-brace-format
 msgid "{0} users selected"
 msgstr ""
@@ -32189,12 +32262,12 @@ msgstr ""
 msgid "{0} · {1} inherited"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:941
+#: frontend/src/composition/admin/LocalUsersView.vue:1004
 #, python-brace-format
 msgid "{0} → {1} of {2}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:937
+#: frontend/src/composition/admin/LocalUsersView.vue:1000
 #, python-brace-format
 msgid "{0} → {1}, no limit"
 msgstr ""
@@ -32224,7 +32297,7 @@ msgstr ""
 msgid "{0}'s elements must be a list of objects"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:864
+#: frontend/src/composition/admin/LocalUsersView.vue:927
 #, python-brace-format
 msgid "{0}'s files"
 msgstr ""
@@ -32404,12 +32477,12 @@ msgstr ""
 msgid "“{0}” could not be restored"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:929
+#: frontend/src/composition/admin/LocalUsersView.vue:992
 #, python-brace-format
 msgid "“{0}” in {1}"
 msgstr ""
 
-#: frontend/src/composition/admin/LocalUsersView.vue:928
+#: frontend/src/composition/admin/LocalUsersView.vue:991
 #, python-brace-format
 msgid "“{0}” in {1}’s Drive"
 msgstr ""
