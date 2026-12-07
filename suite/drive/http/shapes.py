@@ -526,6 +526,7 @@ class CommentShape(TypedDict):
     content: str
     author: str
     author_name: str | None
+    agent: AgentShape | None
     person: NotRequired[Person]
     mentions: list[str]
     creation: str | None
@@ -1047,6 +1048,7 @@ def comment_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Co
         "content": row.get("content"),
         "author": author,
         "author_name": row.get("author_name"),
+        "agent": agent_shape(row),
         "mentions": list(row.get("mentions") or ()),
         "creation": stamp(row.get("creation")),
         "modified": stamp(row.get("modified")),

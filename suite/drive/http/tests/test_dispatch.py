@@ -85,6 +85,7 @@ COMMENT_SHAPE_FIELDS = {
     "content",
     "author",
     "author_name",
+    "agent",
     "person",
     "mentions",
     "creation",
