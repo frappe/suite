@@ -1551,8 +1551,11 @@ export type NodeActivityOutputActivityShape = {
   at: string | null
   via_link: string | null
   client: string | null
+  agent: NodeActivityOutputAgentShape | null
   detail: { [key: string]: unknown }
 }
+
+export type NodeActivityOutputAgentShape = { via: string; name: string | null }
 
 export type NodeActivityInput = { limit?: number; cursor?: string; node: string }
 
@@ -2041,6 +2044,8 @@ const operationViewList: PageRef<
   loadValidators: async () => (await import('./validators')).operationViewList,
 }
 
+export type NodeVersionsOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionsOutputPerson = { id: string; full_name: string; user_image: string | null }
 
 export type NodeVersionsOutputVersionShape = {
@@ -2051,6 +2056,7 @@ export type NodeVersionsOutputVersionShape = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionsOutputAgentShape | null
   person: NodeVersionsOutputPerson
   deleted_author: string | null
   size: number
@@ -2088,6 +2094,8 @@ const operationNodeVersions: PageRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersions,
 }
 
+export type NodeVersionCreateOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionCreateOutputPerson = {
   id: string
   full_name: string
@@ -2108,6 +2116,7 @@ export type NodeVersionCreateOutput = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionCreateOutputAgentShape | null
   person: NodeVersionCreateOutputPerson
   deleted_author: string | null
   size: number
@@ -2136,6 +2145,8 @@ const operationNodeVersionCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionCreate,
 }
 
+export type NodeVersionPatchOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionPatchOutputPerson = {
   id: string
   full_name: string
@@ -2152,6 +2163,7 @@ export type NodeVersionPatchOutput = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionPatchOutputAgentShape | null
   person: NodeVersionPatchOutputPerson
   deleted_author: string | null
   size: number
@@ -2233,6 +2245,8 @@ const operationNodeVersionContent: QueryRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionContent,
 }
 
+export type NodeVersionRestoreOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionRestoreOutputPerson = {
   id: string
   full_name: string
@@ -2247,6 +2261,7 @@ export type NodeVersionRestoreOutputVersionShape = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionRestoreOutputAgentShape | null
   person: NodeVersionRestoreOutputPerson
   deleted_author: string | null
   size: number
@@ -2279,6 +2294,8 @@ const operationNodeVersionRestore: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionRestore,
 }
 
+export type NodeThreadsOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadsOutputCommentShape = {
   name: string
   thread: string
@@ -2286,6 +2303,7 @@ export type NodeThreadsOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadsOutputAgentShape | null
   person?: NodeThreadsOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2327,6 +2345,8 @@ const operationNodeThreads: QueryRef<NodeThreadsInput, NodeThreadsOutput, NodeTh
   loadValidators: async () => (await import('./validators')).operationNodeThreads,
 }
 
+export type NodeThreadCreateOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadCreateOutputCommentShape = {
   name: string
   thread: string
@@ -2334,6 +2354,7 @@ export type NodeThreadCreateOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadCreateOutputAgentShape | null
   person?: NodeThreadCreateOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2387,6 +2408,8 @@ const operationNodeThreadCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeThreadCreate,
 }
 
+export type NodeThreadsReanchorOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadsReanchorOutputCommentShape = {
   name: string
   thread: string
@@ -2394,6 +2417,7 @@ export type NodeThreadsReanchorOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadsReanchorOutputAgentShape | null
   person?: NodeThreadsReanchorOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2443,6 +2467,8 @@ const operationNodeThreadsReanchor: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeThreadsReanchor,
 }
 
+export type ThreadPatchOutputAgentShape = { via: string; name: string | null }
+
 export type ThreadPatchOutputCommentShape = {
   name: string
   thread: string
@@ -2450,6 +2476,7 @@ export type ThreadPatchOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: ThreadPatchOutputAgentShape | null
   person?: ThreadPatchOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2488,6 +2515,8 @@ const operationThreadPatch: MutationRef<ThreadPatchInput, ThreadPatchOutput, Thr
   loadValidators: async () => (await import('./validators')).operationThreadPatch,
 }
 
+export type ThreadCommentCreateOutputAgentShape = { via: string; name: string | null }
+
 export type ThreadCommentCreateOutputPerson = {
   id: string
   full_name: string
@@ -2508,6 +2537,7 @@ export type ThreadCommentCreateOutput = {
   content: string
   author: string
   author_name: string | null
+  agent: ThreadCommentCreateOutputAgentShape | null
   person?: ThreadCommentCreateOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2535,6 +2565,8 @@ const operationThreadCommentCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationThreadCommentCreate,
 }
 
+export type CommentPatchOutputAgentShape = { via: string; name: string | null }
+
 export type CommentPatchOutputPerson = { id: string; full_name: string; user_image: string | null }
 
 export type CommentPatchInput = { text: string; comment: string }
@@ -2546,6 +2578,7 @@ export type CommentPatchOutput = {
   content: string
   author: string
   author_name: string | null
+  agent: CommentPatchOutputAgentShape | null
   person?: CommentPatchOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2614,8 +2647,11 @@ export type NotificationsListOutputActivityShape = {
   at: string | null
   via_link: string | null
   client: string | null
+  agent: NotificationsListOutputAgentShape | null
   detail: { [key: string]: unknown }
 }
+
+export type NotificationsListOutputAgentShape = { via: string; name: string | null }
 
 export type NotificationsListOutputDownloadNotificationShape = {
   name: string

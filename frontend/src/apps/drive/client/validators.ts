@@ -2717,10 +2717,32 @@ export const operationNodeActivity: Validators<NodeActivityInput, NodeActivityOu
               at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'At' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
               client: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Client' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               detail: { additionalProperties: true, title: 'Detail', type: 'object' },
             },
-            required: ['name', 'node', 'action', 'actor', 'at', 'via_link', 'client', 'detail'],
+            required: [
+              'name',
+              'node',
+              'action',
+              'actor',
+              'at',
+              'via_link',
+              'client',
+              'agent',
+              'detail',
+            ],
             title: 'ActivityShape',
+            type: 'object',
+          },
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
             type: 'object',
           },
         },
@@ -3466,6 +3488,17 @@ export const operationNodeVersions: Validators<NodeVersionsInput, NodeVersionsOu
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           Person: {
             properties: {
               id: { title: 'Id', type: 'string' },
@@ -3485,6 +3518,7 @@ export const operationNodeVersions: Validators<NodeVersionsInput, NodeVersionsOu
               label: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Label' },
               pinned: { title: 'Pinned', type: 'integer' },
               actor: { title: 'Actor', type: 'string' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               person: { $ref: '#/$defs/Person' },
               deleted_author: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -3501,6 +3535,7 @@ export const operationNodeVersions: Validators<NodeVersionsInput, NodeVersionsOu
               'label',
               'pinned',
               'actor',
+              'agent',
               'person',
               'deleted_author',
               'size',
@@ -3549,6 +3584,17 @@ export const operationNodeVersionCreate: Validators<
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           Person: {
             properties: {
               id: { title: 'Id', type: 'string' },
@@ -3568,6 +3614,7 @@ export const operationNodeVersionCreate: Validators<
           label: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Label' },
           pinned: { title: 'Pinned', type: 'integer' },
           actor: { title: 'Actor', type: 'string' },
+          agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
           person: { $ref: '#/$defs/Person' },
           deleted_author: {
             anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -3584,6 +3631,7 @@ export const operationNodeVersionCreate: Validators<
           'label',
           'pinned',
           'actor',
+          'agent',
           'person',
           'deleted_author',
           'size',
@@ -3622,6 +3670,17 @@ export const operationNodeVersionPatch: Validators<NodeVersionPatchInput, NodeVe
         value,
         {
           $defs: {
+            AgentShape: {
+              description:
+                'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+              properties: {
+                via: { title: 'Via', type: 'string' },
+                name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+              },
+              required: ['via', 'name'],
+              title: 'AgentShape',
+              type: 'object',
+            },
             Person: {
               properties: {
                 id: { title: 'Id', type: 'string' },
@@ -3641,6 +3700,7 @@ export const operationNodeVersionPatch: Validators<NodeVersionPatchInput, NodeVe
             label: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Label' },
             pinned: { title: 'Pinned', type: 'integer' },
             actor: { title: 'Actor', type: 'string' },
+            agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
             person: { $ref: '#/$defs/Person' },
             deleted_author: {
               anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -3657,6 +3717,7 @@ export const operationNodeVersionPatch: Validators<NodeVersionPatchInput, NodeVe
             'label',
             'pinned',
             'actor',
+            'agent',
             'person',
             'deleted_author',
             'size',
@@ -3747,6 +3808,17 @@ export const operationNodeVersionRestore: Validators<
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           Person: {
             properties: {
               id: { title: 'Id', type: 'string' },
@@ -3766,6 +3838,7 @@ export const operationNodeVersionRestore: Validators<
               label: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Label' },
               pinned: { title: 'Pinned', type: 'integer' },
               actor: { title: 'Actor', type: 'string' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               person: { $ref: '#/$defs/Person' },
               deleted_author: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
@@ -3782,6 +3855,7 @@ export const operationNodeVersionRestore: Validators<
               'label',
               'pinned',
               'actor',
+              'agent',
               'person',
               'deleted_author',
               'size',
@@ -3817,6 +3891,17 @@ export const operationNodeThreads: Validators<NodeThreadsInput, NodeThreadsOutpu
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           CommentShape: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -3825,6 +3910,7 @@ export const operationNodeThreads: Validators<NodeThreadsInput, NodeThreadsOutpu
               content: { title: 'Content', type: 'string' },
               author: { title: 'Author', type: 'string' },
               author_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Author Name' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               person: { $ref: '#/$defs/Person' },
               mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
               creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -3837,6 +3923,7 @@ export const operationNodeThreads: Validators<NodeThreadsInput, NodeThreadsOutpu
               'content',
               'author',
               'author_name',
+              'agent',
               'mentions',
               'creation',
               'modified',
@@ -3921,6 +4008,17 @@ export const operationNodeThreadCreate: Validators<NodeThreadCreateInput, NodeTh
         value,
         {
           $defs: {
+            AgentShape: {
+              description:
+                'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+              properties: {
+                via: { title: 'Via', type: 'string' },
+                name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+              },
+              required: ['via', 'name'],
+              title: 'AgentShape',
+              type: 'object',
+            },
             CommentShape: {
               properties: {
                 name: { title: 'Name', type: 'string' },
@@ -3932,6 +4030,7 @@ export const operationNodeThreadCreate: Validators<NodeThreadCreateInput, NodeTh
                   anyOf: [{ type: 'string' }, { type: 'null' }],
                   title: 'Author Name',
                 },
+                agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
                 person: { $ref: '#/$defs/Person' },
                 mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
                 creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -3944,6 +4043,7 @@ export const operationNodeThreadCreate: Validators<NodeThreadCreateInput, NodeTh
                 'content',
                 'author',
                 'author_name',
+                'agent',
                 'mentions',
                 'creation',
                 'modified',
@@ -4015,6 +4115,17 @@ export const operationNodeThreadsReanchor: Validators<
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           CommentShape: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -4023,6 +4134,7 @@ export const operationNodeThreadsReanchor: Validators<
               content: { title: 'Content', type: 'string' },
               author: { title: 'Author', type: 'string' },
               author_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Author Name' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               person: { $ref: '#/$defs/Person' },
               mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
               creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -4035,6 +4147,7 @@ export const operationNodeThreadsReanchor: Validators<
               'content',
               'author',
               'author_name',
+              'agent',
               'mentions',
               'creation',
               'modified',
@@ -4115,6 +4228,17 @@ export const operationThreadPatch: Validators<ThreadPatchInput, ThreadPatchOutpu
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           CommentShape: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -4123,6 +4247,7 @@ export const operationThreadPatch: Validators<ThreadPatchInput, ThreadPatchOutpu
               content: { title: 'Content', type: 'string' },
               author: { title: 'Author', type: 'string' },
               author_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Author Name' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               person: { $ref: '#/$defs/Person' },
               mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
               creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -4135,6 +4260,7 @@ export const operationThreadPatch: Validators<ThreadPatchInput, ThreadPatchOutpu
               'content',
               'author',
               'author_name',
+              'agent',
               'mentions',
               'creation',
               'modified',
@@ -4208,6 +4334,17 @@ export const operationThreadCommentCreate: Validators<
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           Person: {
             properties: {
               id: { title: 'Id', type: 'string' },
@@ -4226,6 +4363,7 @@ export const operationThreadCommentCreate: Validators<
           content: { title: 'Content', type: 'string' },
           author: { title: 'Author', type: 'string' },
           author_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Author Name' },
+          agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
           person: { $ref: '#/$defs/Person' },
           mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
           creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -4238,6 +4376,7 @@ export const operationThreadCommentCreate: Validators<
           'content',
           'author',
           'author_name',
+          'agent',
           'mentions',
           'creation',
           'modified',
@@ -4269,6 +4408,17 @@ export const operationCommentPatch: Validators<CommentPatchInput, CommentPatchOu
       value,
       {
         $defs: {
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
+            type: 'object',
+          },
           Person: {
             properties: {
               id: { title: 'Id', type: 'string' },
@@ -4287,6 +4437,7 @@ export const operationCommentPatch: Validators<CommentPatchInput, CommentPatchOu
           content: { title: 'Content', type: 'string' },
           author: { title: 'Author', type: 'string' },
           author_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Author Name' },
+          agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
           person: { $ref: '#/$defs/Person' },
           mentions: { items: { type: 'string' }, title: 'Mentions', type: 'array' },
           creation: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Creation' },
@@ -4299,6 +4450,7 @@ export const operationCommentPatch: Validators<CommentPatchInput, CommentPatchOu
           'content',
           'author',
           'author_name',
+          'agent',
           'mentions',
           'creation',
           'modified',
@@ -4392,10 +4544,32 @@ export const operationNotificationsList: Validators<
               at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'At' },
               via_link: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Via Link' },
               client: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Client' },
+              agent: { anyOf: [{ $ref: '#/$defs/AgentShape' }, { type: 'null' }] },
               detail: { additionalProperties: true, title: 'Detail', type: 'object' },
             },
-            required: ['name', 'node', 'action', 'actor', 'at', 'via_link', 'client', 'detail'],
+            required: [
+              'name',
+              'node',
+              'action',
+              'actor',
+              'at',
+              'via_link',
+              'client',
+              'agent',
+              'detail',
+            ],
             title: 'ActivityShape',
+            type: 'object',
+          },
+          AgentShape: {
+            description:
+              'The agent that made a change for its person: the path it came by and its name, when it gave one.',
+            properties: {
+              via: { title: 'Via', type: 'string' },
+              name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Name' },
+            },
+            required: ['via', 'name'],
+            title: 'AgentShape',
             type: 'object',
           },
           DownloadNotificationShape: {

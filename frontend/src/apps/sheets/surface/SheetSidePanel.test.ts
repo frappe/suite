@@ -187,6 +187,7 @@ function thread(name: string, anchor: string, content: string): DocumentThread {
         content,
         author: 'ben@x.com',
         author_name: null,
+        agent: null,
         mentions: [],
         creation: '2026-11-15 10:00:00',
         modified: null,
