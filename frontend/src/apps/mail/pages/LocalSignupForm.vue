@@ -12,7 +12,7 @@
       v-model="email"
       type="email"
       :label="__('Email')"
-      :placeholder="domains.length ? `you@${domains[0]}` : ''"
+      :placeholder="domains.length ? __('you@{0}', [domains[0]]) : undefined"
       :description="
         domains.length ? __('Sign up with your email at {0}.', [domains.join(', ')]) : undefined
       "

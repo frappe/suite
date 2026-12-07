@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Frappe Suite VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-12-07 06:02+0000\n"
-"PO-Revision-Date: 2026-12-07 06:02+0000\n"
+"POT-Creation-Date: 2026-12-07 06:37+0000\n"
+"PO-Revision-Date: 2026-12-07 06:37+0000\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: developers@frappe.io\n"
 "MIME-Version: 1.0\n"
@@ -31021,6 +31021,11 @@ msgstr ""
 
 #: frontend/src/composition/onboarding/PasswordStep.vue:79
 msgid "you@gmail.com"
+msgstr ""
+
+#: frontend/src/apps/mail/pages/LocalSignupForm.vue:15
+#, python-brace-format
+msgid "you@{0}"
 msgstr ""
 
 #: frontend/src/composition/onboarding/JoinView.vue:216
