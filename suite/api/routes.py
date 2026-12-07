@@ -22,6 +22,7 @@ from suite.api.admin_lifecycle import (
     onboarding_get,
     onboarding_post,
     temporary_password_post,
+    users_post,
 )
 from suite.api.admin_storage import ROUTES as STORAGE_ROUTES
 from suite.api.admin_storage import (

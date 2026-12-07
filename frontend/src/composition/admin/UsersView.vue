@@ -6,12 +6,14 @@
   />
   <MailAdminUsers v-else :has-mail-directory="storage.data?.has_mail_directory ?? null">
     <template #local-actions>
-      <Button
-        v-if="storage.data"
-        variant="subtle"
-        :label="__('Invite users')"
-        @click="users?.invite()"
-      />
+      <template v-if="storage.data">
+        <Button variant="subtle" :label="__('Invite users')" @click="users?.invite()" />
+        <Button :label="__('Add user')" @click="users?.add()">
+          <template #prefix>
+            <span class="lucide-user-plus size-4" aria-hidden="true" />
+          </template>
+        </Button>
+      </template>
     </template>
     <template #tabs><UsersTabs /></template>
     <template #users>

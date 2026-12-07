@@ -32,6 +32,27 @@ const operationAdminHealthGet: QueryRef<
   loadValidators: async () => (await import('./validators')).operationAdminHealthGet,
 }
 
+export type UsersPostInput = { email: string; first_name: string; last_name?: string }
+
+export type UsersPostOutput = { user: string; temporary_password: string; expires_at: string }
+
+export type UsersPostError = 'BadRequest' | 'PermissionError'
+
+const operationUsersPost: MutationRef<UsersPostInput, UsersPostOutput, UsersPostError> = {
+  id: 'users_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'users.create',
+  method: 'POST',
+  path: 'users',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationUsersPost,
+}
+
 export type TemporaryPasswordPostInput = { user: string }
 
 export type TemporaryPasswordPostOutput = {
@@ -1257,6 +1278,7 @@ export const api = {
     },
   },
   users: {
+    create: operationUsersPost,
     replaceTemporaryPassword: operationTemporaryPasswordPost,
     recreateMail: operationMailAccountPost,
     deleteMail: operationMailAccountDelete,

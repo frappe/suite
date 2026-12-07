@@ -7,7 +7,7 @@ from uuid import uuid4
 import frappe
 from frappe import _
 from frappe.sessions import clear_sessions
-from frappe.utils import add_to_date, now_datetime, validate_email_address
+from frappe.utils import validate_email_address
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
@@ -18,7 +18,11 @@ from suite.mail.mailroom import get_client
 from suite.mail.storage import queue_refresh
 from suite.mail.utils import log_mail_error
 from suite.suite_core.account_state import read, write
-from suite.suite_core.administration import require_admin
+from suite.suite_core.administration import (
+    issue_temporary_password,
+    require_admin,
+    require_credential_authority,
+)
 from suite.suite_core.storage import state
 
 LOCAL_ACCOUNT_DOCTYPES = (
@@ -66,34 +70,15 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
 
 
 def replace_temporary_password(user: str) -> dict:
-    caller = require_admin()
-    if user in ("Guest", "Administrator"):
-        frappe.throw(_("Recovery identities cannot receive temporary passwords"), frappe.PermissionError)
-    if user == caller:
-        frappe.throw(_("Change your own password from account settings"), frappe.PermissionError)
-    if (
-        "System Manager" in frappe.get_roles(user)
-        and caller != "Administrator"
-        and "System Manager" not in frappe.get_roles(caller)
-    ):
-        frappe.throw(
-            _("A business Admin cannot replace a technical manager's credentials"), frappe.PermissionError
-        )
+    require_credential_authority(user)
     frappe.db.get_value("User", user, "name", for_update=True)
     current = read(user)
     if not current.get("account") or current.get("status") in ("Deleted", "Deletion failed", "Setup failed"):
         frappe.throw(_("Complete Mail account setup before issuing credentials"))
     set_account_enabled(user, False)
-    temporary = secrets.token_urlsafe(32)
-    set_local_password(user, temporary)
-    clear_sessions(user=user, force=True)
+    credential = issue_temporary_password(user)
     clear_jmap_session(user)
-    frappe.db.set_value("User", user, "api_key", None)
-    remove_encrypted_password("User", user, "api_secret")
-    frappe.db.delete("OAuth Bearer Token", {"user": user})
-    expiry = add_to_date(now_datetime(), days=7)
-    write(user, must_change_password=1, temporary_expires_at=expiry, status="Password change required")
-    return {"user": user, "temporary_password": temporary, "expires_at": expiry.isoformat()}
+    return credential
 
 
 def recreate(user: str, address: str) -> dict:

@@ -73,6 +73,8 @@ import type {
   UsersGetOutput,
   UsersPatchInput,
   UsersPatchOutput,
+  UsersPostInput,
+  UsersPostOutput,
   UserTransferInput,
   UserTransferOutput,
   UserTransferPreviewInput,
@@ -105,6 +107,42 @@ export const operationAdminHealthGet: Validators<AdminHealthGetInput, AdminHealt
         type: 'object',
       },
       'admin_health_get output',
+    )
+  },
+}
+
+export const operationUsersPost: Validators<UsersPostInput, UsersPostOutput> = {
+  validateInput(value: unknown): asserts value is UsersPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          email: { title: 'Email', type: 'string' },
+          first_name: { title: 'First Name', type: 'string' },
+          last_name: { title: 'Last Name', type: 'string' },
+        },
+        required: ['email', 'first_name'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'users_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UsersPostOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          user: { title: 'User', type: 'string' },
+          temporary_password: { title: 'Temporary Password', type: 'string' },
+          expires_at: { title: 'Expires At', type: 'string' },
+        },
+        required: ['user', 'temporary_password', 'expires_at'],
+        title: 'TemporaryCredential',
+        type: 'object',
+      },
+      'users_post output',
     )
   },
 }
