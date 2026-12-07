@@ -835,6 +835,9 @@ def _enqueue_event_notification(account: str, action: str, **kwargs) -> None:
     )
 
 
+REPEATED_ALERT_WINDOW = 600
+
+
 def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = None) -> None:
     """Sends a device push notification for a JMAP CalendarAlert triggered by the server.
 
@@ -853,6 +856,18 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         logger.warning("calendar-alert-missing-ids")
         return
 
+    alert_key = "|".join(
+        str(alert.get(field) or "") for field in ("accountId", "calendarEventId", "recurrenceId", "alertId")
+    )
+    if not frappe.cache.set(
+        frappe.cache.make_key(f"calendar_alert_sent|{user}|{alert_key}"),
+        1,
+        ex=REPEATED_ALERT_WINDOW,
+        nx=True,
+    ):
+        logger.info("calendar-alert-repeat-ignored")
+        return
+
     try:
         client = account_view(get_jmap_client(user), account)
 
@@ -864,9 +879,12 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         event = events[0]
         all_day = bool(event.get("showWithoutTime"))
 
-        start_dt = None
-        if start := recurrence_id or event.get("start"):
-            start_dt = datetime.fromisoformat(start)
+        start = event.get("start")
+        if recurrence_id:
+            moved = (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {}
+            start = moved.get("start") or recurrence_id
+
+        start_dt = datetime.fromisoformat(start) if start else None
 
         if start_dt and not all_day:
             try:
@@ -900,7 +918,15 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
             user=user,
         )
 
-        if not notify(user, "calendar", title, body, link, f"{url}/assets/suite/calendar/images/logo.png"):
+        if not notify(
+            user,
+            "calendar",
+            title,
+            body,
+            link,
+            f"{url}/assets/suite/calendar/images/logo.png",
+            tag=f"calendar-alert|{alert_key}",
+        ):
             logger.debug("push-notifications-disabled")
 
         logger.info("calendar-alert-notification-sent")
