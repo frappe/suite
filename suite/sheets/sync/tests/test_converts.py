@@ -82,8 +82,6 @@ class TestConvertAll(IntegrationTestCase):
             delete_sheet(doc.id)
         self.delete_log(node_name)
         frappe.db.sql(f"DELETE FROM `{tables.table(APP, 'conversion')}` WHERE `node` = %s", node_name)
-        frappe.db.delete("Sheet", {"node": node_name})
-        frappe.db.delete("Drive Node", node_name)
         frappe.db.commit()
 
     def convert_all(self, nodes: list[str]) -> dict:
