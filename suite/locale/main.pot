@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Frappe Suite VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-12-05 19:36+0000\n"
-"PO-Revision-Date: 2026-12-05 19:36+0000\n"
+"POT-Creation-Date: 2026-12-07 03:53+0000\n"
+"PO-Revision-Date: 2026-12-07 03:53+0000\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: developers@frappe.io\n"
 "MIME-Version: 1.0\n"
@@ -167,7 +167,7 @@ msgstr ""
 msgid "1 expired invite"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:196
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:214
 msgid "1 file uploaded"
 msgstr ""
 
@@ -234,11 +234,12 @@ msgstr ""
 msgid "1 second"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:193
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:211
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:234
 msgid "1 upload failed"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:201
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:219
 msgid "1 upload stopped"
 msgstr ""
 
@@ -296,7 +297,7 @@ msgstr ""
 msgid "A Drive content document identity cannot change"
 msgstr ""
 
-#: suite/drive/framework.py:335 suite/drive/framework.py:581
+#: suite/drive/framework.py:312 suite/drive/framework.py:558
 msgid "A Drive content document requires its node"
 msgstr ""
 
@@ -304,7 +305,7 @@ msgstr ""
 msgid "A Drive file title is required"
 msgstr ""
 
-#: suite/sheets/api.py:82 suite/slides/doctype/presentation/presentation.py:305
+#: suite/sheets/api.py:82 suite/slides/doctype/presentation/presentation.py:315
 msgid "A Drive folder is required"
 msgstr ""
 
@@ -345,7 +346,7 @@ msgstr ""
 msgid "A Drive preview must be a ready private WebP blob"
 msgstr ""
 
-#: suite/drive/framework.py:197
+#: suite/drive/framework.py:174
 msgid "A Drive principal is required"
 msgstr ""
 
@@ -358,7 +359,7 @@ msgstr ""
 msgid "A Drive root's node, kind, and user cannot change"
 msgstr ""
 
-#: suite/drive/framework.py:332
+#: suite/drive/framework.py:309
 msgid "A Drive satellite requires its content document"
 msgstr ""
 
@@ -446,19 +447,19 @@ msgstr ""
 msgid "A completed recording upload must contain every expected byte"
 msgstr ""
 
-#: suite/slides/api/composite.py:276
+#: suite/slides/api/composite.py:281
 msgid "A composite group cannot name the same reference twice"
 msgstr ""
 
-#: suite/slides/api/composite.py:284
+#: suite/slides/api/composite.py:289
 msgid "A composite group is a list of reference ids"
 msgstr ""
 
-#: suite/slides/api/composite.py:325
+#: suite/slides/api/composite.py:330
 msgid "A composite group may only name this presentation's own references"
 msgstr ""
 
-#: suite/slides/api/composite.py:271
+#: suite/slides/api/composite.py:276
 #, python-brace-format
 msgid "A composite group takes at most {0} references"
 msgstr ""
@@ -491,7 +492,7 @@ msgstr ""
 msgid "A display name is required"
 msgstr ""
 
-#: suite/writer/api/embed.py:42
+#: suite/writer/api/embed.py:45
 msgid "A document can show only pictures and videos"
 msgstr ""
 
@@ -751,7 +752,7 @@ msgstr ""
 msgid "A site can only be marked onboarded"
 msgstr ""
 
-#: suite/slides/api/media.py:51
+#: suite/slides/api/media.py:55
 msgid "A slide can show only pictures and videos"
 msgstr ""
 
@@ -767,7 +768,7 @@ msgstr ""
 msgid "A stopped recording requires an end time and reason"
 msgstr ""
 
-#: suite/suite_core/storage.py:45
+#: suite/suite_core/storage.py:93
 msgid "A storage cap must be a positive whole number of bytes or uncapped"
 msgstr ""
 
@@ -775,7 +776,7 @@ msgstr ""
 msgid "A storage reservation cannot move between roots"
 msgstr ""
 
-#: suite/slides/doctype/presentation/presentation.py:350
+#: suite/slides/doctype/presentation/presentation.py:362
 msgid "A template cannot take a theme"
 msgstr ""
 
@@ -1132,6 +1133,11 @@ msgstr ""
 
 #: suite/mail/doctype/user_settings/user_settings.js:41
 msgid "Accounts synced successfully"
+msgstr ""
+
+#: suite/mail/account_lifecycle.py:50
+#: suite/mail/doctype/mail_account_request/mail_account_request.py:570
+msgid "Accounts with receiving disabled are not supported yet."
 msgstr ""
 
 #: suite/mail/doctype/mail_message/mail_message.py:1078
@@ -2566,7 +2572,7 @@ msgstr ""
 msgid "Ask your audience something…"
 msgstr ""
 
-#: frontend/src/composition/DocumentHost.vue:257
+#: frontend/src/composition/DocumentHost.vue:265
 #, python-brace-format
 msgid "Ask {0} to share it."
 msgstr ""
@@ -3397,12 +3403,14 @@ msgstr ""
 #: frontend/src/apps/calendar/components/mobile/MobileSearch.vue:12
 #: frontend/src/apps/calendar/components/mobile/MobileSearch.vue:143
 #: frontend/src/apps/calendar/components/mobile/MobileSearch.vue:144
-#: frontend/src/apps/calendar/index.ts:34
-#: frontend/src/apps/calendar/index.ts:37
+#: frontend/src/apps/calendar/index.ts:35
+#: frontend/src/apps/calendar/index.ts:38
 #: frontend/src/apps/calendar/pages/CalendarView.vue:539
+#: frontend/src/apps/calendar/paletteSearch.ts:71
 #: frontend/src/apps/calendar/settings.ts:22
 #: frontend/src/composition/onboarding/suiteApps.ts:26
 #: frontend/src/platform/build/index.ts:19
+#: frontend/src/shell/SuiteCommandPalette.vue:683
 #: suite/calendar/doctype/booking_page_host/booking_page_host.json:25
 #: suite/calendar/doctype/calendar/calendar.json:256
 #: suite/calendar/doctype/event_calendar/event_calendar.json:24
@@ -3735,7 +3743,7 @@ msgstr ""
 msgid "Cancel the scheduled delivery?"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:126
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:135
 #, python-brace-format
 msgid "Cancel upload of {0}"
 msgstr ""
@@ -3745,7 +3753,7 @@ msgstr ""
 #. Option for the 'Status' (Select) field in DocType 'Contacts Exchange'
 #. Option for the 'Status' (Select) field in DocType 'Mail Exchange'
 #. Option for the 'Status' (Select) field in DocType 'Meet Recording'
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:288
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:311
 #: frontend/src/apps/mail/components/OutboxFilters.vue:60
 #: frontend/src/apps/mail/pages/ExchangesView.vue:79
 #: frontend/src/apps/mail/utils/submission.ts:84
@@ -4072,7 +4080,7 @@ msgstr ""
 msgid "Change your own password from your account settings."
 msgstr ""
 
-#: suite/composition/access.py:61
+#: suite/composition/access.py:59
 msgid "Change your temporary password before using Suite"
 msgstr ""
 
@@ -4100,6 +4108,10 @@ msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/EditInviteModal.vue:35
 msgid "Changing the address or role invalidates the previous acceptance link. Send a new invitation afterwards."
+msgstr ""
+
+#: suite/mail/api/admin.py:1186
+msgid "Changing whether an address receives mail is not supported yet."
 msgstr ""
 
 #. Label of the charset (Data) field in DocType 'Mail Message Part'
@@ -4173,7 +4185,7 @@ msgstr ""
 msgid "Checking domains…"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:281
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:304
 msgid "Checking the file…"
 msgstr ""
 
@@ -4198,7 +4210,7 @@ msgstr ""
 msgid "Choose a file to attach"
 msgstr ""
 
-#: suite/slides/api/media.py:47 suite/writer/api/embed.py:37
+#: suite/slides/api/media.py:51 suite/writer/api/embed.py:40
 msgid "Choose a file to upload"
 msgstr ""
 
@@ -4442,11 +4454,11 @@ msgstr ""
 msgid "Close panel"
 msgstr ""
 
-#: frontend/src/shell/settings/SettingsDrillIn.vue:12
+#: frontend/src/shell/settings/SettingsDrillIn.vue:16
 msgid "Close settings"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:45
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:54
 msgid "Close uploads"
 msgstr ""
 
@@ -4480,6 +4492,11 @@ msgstr ""
 
 #: frontend/src/apps/writer/surface/collabMessages.ts:41
 msgid "Collaboration was switched off for this app, so saving stopped in this tab."
+msgstr ""
+
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:45
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:46
+msgid "Collapse uploads"
 msgstr ""
 
 #. Label of the color (Color) field in DocType 'Calendar'
@@ -4552,11 +4569,11 @@ msgstr ""
 msgid "Columns…"
 msgstr ""
 
-#: suite/suite_core/storage.py:128
+#: suite/suite_core/storage.py:176
 msgid "Combined Mail and Drive usage exceeds the site allowance"
 msgstr ""
 
-#: suite/suite_core/storage.py:140
+#: suite/suite_core/storage.py:188
 msgid "Combined Mail and Drive usage exceeds the user's storage cap"
 msgstr ""
 
@@ -4658,7 +4675,7 @@ msgstr ""
 msgid "Complete Mail account setup or deletion recovery before reactivation"
 msgstr ""
 
-#: suite/composition/access.py:69
+#: suite/composition/access.py:67
 msgid "Complete business Mail account setup before using Mail"
 msgstr ""
 
@@ -4783,7 +4800,7 @@ msgstr ""
 msgid "Confirm new password"
 msgstr ""
 
-#: suite/composition/admin_onboarding.py:25
+#: suite/composition/admin_onboarding.py:24
 msgid "Confirm the site's storage allowance before completing onboarding"
 msgstr ""
 
@@ -4832,11 +4849,11 @@ msgstr ""
 msgid "Connection endpoints shown to users. Leave empty to fall back to the domain's DNS records."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:1107
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:1249
 msgid "Connection lost. Check your connection and retry."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:168
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:189
 msgid "Connection lost. Retrying…"
 msgstr ""
 
@@ -4925,12 +4942,12 @@ msgstr ""
 msgid "Contact deleted"
 msgstr ""
 
-#: frontend/src/apps/people/pages/ContactView.vue:218
-msgid "Contact updated"
+#: frontend/src/composition/admin/OverviewView.vue:163
+msgid "Contact support to restore access."
 msgstr ""
 
-#: frontend/src/composition/admin/OverviewView.vue:163
-msgid "Contact your provider to restore access."
+#: frontend/src/apps/people/pages/ContactView.vue:218
+msgid "Contact updated"
 msgstr ""
 
 #: suite/suite_core/doctype/suite_settings/suite_settings.js:18
@@ -5500,7 +5517,7 @@ msgstr ""
 msgid "Could not complete the request. Try again."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:598
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:740
 msgid "Could not confirm the upload. Check the folder before you retry."
 msgstr ""
 
@@ -5794,7 +5811,7 @@ msgstr ""
 msgid "Could not move {0} back to Trash"
 msgstr ""
 
-#: frontend/src/apps/drive/index.ts:210
+#: frontend/src/apps/drive/index.ts:220
 msgid "Could not open My files"
 msgstr ""
 
@@ -5806,7 +5823,7 @@ msgstr ""
 msgid "Could not open the newly created meeting"
 msgstr ""
 
-#: frontend/src/composition/DocumentHost.vue:248
+#: frontend/src/composition/DocumentHost.vue:256
 msgid "Could not open this document"
 msgstr ""
 
@@ -5857,7 +5874,7 @@ msgstr ""
 msgid "Could not read this file from Drive"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:396
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:417
 #, python-brace-format
 msgid "Could not read “{0}”."
 msgstr ""
@@ -6410,7 +6427,7 @@ msgstr ""
 msgid "Creating event…"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:185
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:203
 msgid "Creating folders…"
 msgstr ""
 
@@ -7882,6 +7899,10 @@ msgstr ""
 msgid "Document imported, but some content could not be converted."
 msgstr ""
 
+#: suite/www/suite.py:85
+msgid "Document in Writer"
+msgstr ""
+
 #: frontend/src/apps/mail/components/Modals/AddAccountModal.vue:114
 #: frontend/src/apps/mail/pages/SignupView.vue:81
 msgid "Doe"
@@ -8002,7 +8023,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/preview/FilePreviewSurface.vue:466
 #: frontend/src/apps/drive/files/features/preview/FilePreviewSurface.vue:467
 #: frontend/src/apps/drive/files/features/preview/PreviewFallback.vue:16
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1001
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1012
 #: frontend/src/apps/mail/components/AttachmentViewer.vue:37
 #: frontend/src/apps/mail/components/AttachmentViewer.vue:110
 #: frontend/src/apps/meet/components/StatsForNerdsOverlay.vue:63
@@ -8016,7 +8037,7 @@ msgstr ""
 #: frontend/src/apps/slides/surface/useUnsavedRecovery.ts:112
 #: frontend/src/apps/writer/surface/WriterSurface.vue:184
 #: frontend/src/apps/writer/surface/WriterSurface.vue:439
-#: frontend/src/composition/DocumentHost.vue:277
+#: frontend/src/composition/DocumentHost.vue:285
 #: suite/drive/doctype/drive_notification/drive_notification.json:25
 msgid "Download"
 msgstr ""
@@ -8224,7 +8245,8 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/settings/settingsGroup.ts:12
 #: frontend/src/apps/drive/files/pages/FilesPage.vue:6
 #: frontend/src/apps/drive/files/pages/RecoveryPage.vue:3
-#: frontend/src/apps/drive/index.ts:137 frontend/src/apps/drive/index.ts:140
+#: frontend/src/apps/drive/index.ts:140 frontend/src/apps/drive/index.ts:146
+#: frontend/src/apps/drive/index.ts:149
 #: frontend/src/composition/StorageSettings.vue:5
 #: frontend/src/composition/admin/StorageUsage.vue:26
 #: frontend/src/composition/admin/StorageView.vue:196
@@ -8375,12 +8397,12 @@ msgstr ""
 msgid "Drive argument {0} is invalid"
 msgstr ""
 
-#: suite/drive/framework.py:237
+#: suite/drive/framework.py:214
 #, python-brace-format
 msgid "Drive cannot govern {0} while it still has shares. Rewrite them as grants first."
 msgstr ""
 
-#: suite/drive/framework.py:263
+#: suite/drive/framework.py:240
 #, python-brace-format
 msgid "Drive cannot govern {0}: {1} rows have no {2}. Run the Drive Build migration first."
 msgstr ""
@@ -8393,13 +8415,13 @@ msgstr ""
 msgid "Drive could not complete the request"
 msgstr ""
 
-#: suite/drive/framework.py:414 suite/drive/framework.py:444
-#: suite/drive/framework.py:486 suite/drive/framework.py:509
+#: suite/drive/framework.py:391 suite/drive/framework.py:421
+#: suite/drive/framework.py:463 suite/drive/framework.py:486
 #, python-brace-format
 msgid "Drive decides who reads {0}. A share cannot grant it."
 msgstr ""
 
-#: suite/drive/framework.py:282
+#: suite/drive/framework.py:259
 #, python-brace-format
 msgid "Drive decides who reads {0}. Share it in Drive instead."
 msgstr ""
@@ -8437,17 +8459,17 @@ msgstr ""
 msgid "Drive node version size must be a nonnegative integer"
 msgstr ""
 
-#: suite/drive/framework.py:602
+#: suite/drive/framework.py:579
 #, python-brace-format
 msgid "Drive node {0} was not found"
 msgstr ""
 
-#: suite/drive/framework.py:207
+#: suite/drive/framework.py:184
 #, python-brace-format
 msgid "Drive principal {0} is not a known spelling"
 msgstr ""
 
-#: suite/drive/framework.py:210
+#: suite/drive/framework.py:187
 #, python-brace-format
 msgid "Drive principal {0} names no user"
 msgstr ""
@@ -9615,6 +9637,11 @@ msgstr ""
 msgid "Expand Mailing List Participants"
 msgstr ""
 
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:45
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:46
+msgid "Expand uploads"
+msgstr ""
+
 #. Label of the expect_reply (Check) field in DocType 'Event Participant'
 #: suite/calendar/doctype/event_participant/event_participant.json:71
 msgid "Expect Reply"
@@ -10282,7 +10309,7 @@ msgstr ""
 msgid "Files added for {0} will appear here."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:1090
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:1232
 #, python-brace-format
 msgid "Files can be up to {0}. This one is {1}."
 msgstr ""
@@ -10485,7 +10512,7 @@ msgstr ""
 msgid "Finish the failed deletion before reusing any address"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:283
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:306
 msgid "Finishing…"
 msgstr ""
 
@@ -10885,7 +10912,7 @@ msgstr ""
 msgid "Free up space to upload more files. Mail will keep working."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:61
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:70
 msgid "Free up space, then retry."
 msgstr ""
 
@@ -11277,6 +11304,10 @@ msgstr ""
 #: frontend/src/composition/admin/AdminLayout.vue:53
 #: suite/mail/doctype/mail_account_request/mail_account_request.json:186
 msgid "Groups"
+msgstr ""
+
+#: suite/mail/api/admin.py:1386
+msgid "Groups with receiving disabled are not supported yet."
 msgstr ""
 
 #. Name of a role
@@ -11757,7 +11788,7 @@ msgstr ""
 msgid "If set, this limit applies only to requests where the value of the above Key matches this. Enables per-value limits (e.g. a separate limit per email priority)."
 msgstr ""
 
-#: frontend/src/shell/GuestSurface.vue:44
+#: frontend/src/shell/GuestSurface.vue:63
 msgid "If someone sent you a share link, open that link."
 msgstr ""
 
@@ -12791,6 +12822,14 @@ msgstr ""
 msgid "Items that failed"
 msgstr ""
 
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:44
+msgid "Its folder could not be created yet. Retry to try again."
+msgstr ""
+
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:43
+msgid "Its folder could not be created."
+msgstr ""
+
 #: frontend/src/apps/mail/utils/useThreadActions.ts:61
 msgid "Its messages in this folder are deleted permanently. This can’t be undone."
 msgstr ""
@@ -13008,10 +13047,6 @@ msgstr ""
 #: frontend/src/apps/mail/utils/useThreadActions.ts:1073
 #: suite/mail/doctype/mail_message/mail_message.json:459
 msgid "Junk"
-msgstr ""
-
-#: frontend/src/shell/SuiteCommandPalette.vue:389
-msgid "Just now"
 msgstr ""
 
 #: frontend/src/apps/draw/components/InfiniteCanvas.vue:151
@@ -13498,7 +13533,7 @@ msgstr ""
 msgid "Link password"
 msgstr ""
 
-#: suite/www/drive_link.py:42
+#: frontend/src/shell/GuestSurface.vue:34 suite/www/drive_link.py:43
 msgid "Link unavailable"
 msgstr ""
 
@@ -13792,7 +13827,9 @@ msgstr ""
 #: frontend/src/composition/admin/SiteStorageSummary.vue:23
 #: frontend/src/composition/admin/StorageUsage.vue:27
 #: frontend/src/composition/onboarding/suiteApps.ts:25
-#: frontend/src/platform/build/index.ts:21 suite/mail/desktop_icon/mail.json:9
+#: frontend/src/platform/build/index.ts:21
+#: frontend/src/shell/SuiteCommandPalette.vue:682
+#: suite/mail/desktop_icon/mail.json:9
 #: suite/mail/doctype/jmap_account/jmap_account.json:271
 msgid "Mail"
 msgstr ""
@@ -13998,7 +14035,7 @@ msgstr ""
 msgid "Mail could not find the folders of this account. If the account is new, try again in a few minutes."
 msgstr ""
 
-#: frontend/src/apps/mail/index.ts:107
+#: frontend/src/apps/mail/index.ts:108
 msgid "Mail could not open. Check your connection and try again."
 msgstr ""
 
@@ -14182,7 +14219,7 @@ msgstr ""
 msgid "Mail unavailable"
 msgstr ""
 
-#: suite/suite_core/storage.py:123
+#: suite/suite_core/storage.py:171
 msgid "Mail usage or the site allowance is unavailable; refresh storage before adding Drive files"
 msgstr ""
 
@@ -14361,24 +14398,11 @@ msgstr ""
 msgid "Mailroom URL"
 msgstr ""
 
-#: suite/mail/api/admin.py:1186
-msgid "Mailroom cannot change whether an address receives mail yet."
-msgstr ""
-
-#: suite/mail/account_lifecycle.py:50
-#: suite/mail/doctype/mail_account_request/mail_account_request.py:570
-msgid "Mailroom cannot create accounts with receiving disabled yet."
-msgstr ""
-
-#: suite/mail/api/admin.py:1386
-msgid "Mailroom cannot create groups with receiving disabled yet."
-msgstr ""
-
-#: suite/mail/mailroom/__init__.py:268
+#: suite/mail/mailroom/__init__.py:266
 msgid "Mailroom could not confirm this connection now. Check the JMAP URL once it can."
 msgstr ""
 
-#: suite/mail/mailroom/__init__.py:263
+#: suite/mail/mailroom/__init__.py:261
 msgid "Mailroom rejected these credentials, so they were not saved."
 msgstr ""
 
@@ -14443,7 +14467,7 @@ msgstr ""
 msgid "Manage password and account access."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:64
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:73
 #: frontend/src/composition/admin/OverviewView.vue:180
 msgid "Manage storage"
 msgstr ""
@@ -14789,12 +14813,12 @@ msgid "Medium"
 msgstr ""
 
 #: frontend/src/apps/meet/components/MeetingPictureInPicture.vue:437
-#: frontend/src/apps/meet/index.ts:17 frontend/src/apps/meet/pages/Home.vue:4
+#: frontend/src/apps/meet/index.ts:18 frontend/src/apps/meet/pages/Home.vue:4
+#: frontend/src/apps/meet/paletteSearch.ts:34
 #: frontend/src/apps/meet/settings.ts:4
 #: frontend/src/composition/home/HomePage.vue:121
 #: frontend/src/composition/onboarding/suiteApps.ts:27
 #: frontend/src/platform/build/index.ts:22
-#: frontend/src/shell/SuiteCommandPalette.vue:211
 msgid "Meet"
 msgstr ""
 
@@ -15502,7 +15526,7 @@ msgstr ""
 msgid "Move to Trash (Delete)"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1709
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1720
 msgid "Move to trash"
 msgstr ""
 
@@ -15517,7 +15541,7 @@ msgstr ""
 msgid "Move {0} conversations to Trash"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1707
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1718
 #, python-brace-format
 msgid "Move {0} items to trash?"
 msgstr ""
@@ -15717,7 +15741,7 @@ msgid "Namespace URI qualifying the property name (e.g. urn:schemas-microsoft-co
 msgstr ""
 
 #: frontend/src/shell/SuiteCommandPalette.vue:180
-#: frontend/src/shell/SuiteCommandPalette.vue:273
+#: frontend/src/shell/SuiteCommandPalette.vue:263
 msgid "Navigate"
 msgstr ""
 
@@ -16434,7 +16458,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/preview/FilePreviewSurface.vue:547
 #: frontend/src/apps/drive/files/features/preview/FilePreviewSurface.vue:562
 #: frontend/src/apps/drive/files/features/preview/TextPreview.vue:123
-#: frontend/src/composition/DocumentHost.vue:271
+#: frontend/src/composition/DocumentHost.vue:279
 msgid "No preview"
 msgstr ""
 
@@ -17166,7 +17190,7 @@ msgid "Only a failed recording may have a failure code"
 msgstr ""
 
 #: frontend/src/apps/slides/surface/SlidesSurface.vue:341
-#: suite/slides/doctype/presentation/presentation.py:355
+#: suite/slides/doctype/presentation/presentation.py:367
 msgid "Only a new, empty presentation can take a theme"
 msgstr ""
 
@@ -17322,7 +17346,7 @@ msgid "Opaque base64-encoded Y.Doc binary update. Written and read exclusively b
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/UnlockScreen.vue:32
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1333
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1344
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:366
 #: frontend/src/apps/mail/pages/dashboard/OverviewView.vue:379
 #: frontend/src/apps/sheets/surface/SheetsSurface.vue:310
@@ -17394,7 +17418,7 @@ msgstr ""
 msgid "Open email"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1331
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1342
 msgid "Open external link?"
 msgstr ""
 
@@ -17478,12 +17502,12 @@ msgstr ""
 msgid "Opened At"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1185
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1196
 #, python-brace-format
 msgid "Opened {0}. The item is further down."
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1186
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1197
 #, python-brace-format
 msgid "Opened {0}. The item is no longer in it."
 msgstr ""
@@ -18025,7 +18049,7 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:290
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:313
 msgid "Paused: storage is full"
 msgstr ""
 
@@ -18063,7 +18087,8 @@ msgstr ""
 #: frontend/src/apps/meet/components/MeetingToolbar.vue:320
 #: frontend/src/apps/meet/components/PeoplePanel.vue:19
 #: frontend/src/apps/people/components/AppSidebar.vue:2
-#: frontend/src/apps/people/index.ts:7 frontend/src/apps/people/index.ts:10
+#: frontend/src/apps/people/index.ts:8 frontend/src/apps/people/index.ts:11
+#: frontend/src/apps/people/paletteSearch.ts:49
 #: frontend/src/composition/admin/LocalUsersView.vue:850
 #: suite/composition/welcome.py:192
 msgid "People"
@@ -18191,8 +18216,8 @@ msgstr ""
 msgid "Pin participant"
 msgstr ""
 
-#: frontend/src/apps/mail/components/MailRowActions.vue:11
-#: frontend/src/apps/mail/components/MailRowActions.vue:15
+#: frontend/src/apps/mail/components/MailRowActions.vue:18
+#: frontend/src/apps/mail/components/MailRowActions.vue:23
 #: frontend/src/apps/mail/components/ThreadHeader.vue:114
 #: frontend/src/apps/mail/components/ThreadHeader.vue:115
 #: frontend/src/apps/mail/components/ThreadHeader.vue:389
@@ -18390,6 +18415,10 @@ msgstr ""
 #: suite/slides/doctype/presentation/presentation.json:95
 #: suite/slides/doctype/reference_presentation/reference_presentation.json:16
 msgid "Presentation"
+msgstr ""
+
+#: suite/www/suite.py:89
+msgid "Presentation in Slides"
 msgstr ""
 
 #: frontend/src/apps/slides/components/PresentButton.vue:24
@@ -18694,7 +18723,7 @@ msgstr ""
 msgid "Provider Mail deletion completed, but local credential cleanup failed. Retry deletion; address reuse and reactivation remain blocked."
 msgstr ""
 
-#: suite/composition/admin_onboarding.py:36
+#: suite/composition/admin_onboarding.py:35
 msgid "Provider readiness could not be confirmed. Retry business setup."
 msgstr ""
 
@@ -19095,7 +19124,7 @@ msgstr ""
 msgid "Read-only browser for the on-disk data store and blob store."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:184
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:202
 msgid "Reading folder…"
 msgstr ""
 
@@ -20091,7 +20120,7 @@ msgid "Remove this participant?"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/share/SharePicker.vue:52
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:133
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:142
 #: frontend/src/apps/mail/components/AttachmentCapsule.vue:71
 #: frontend/src/apps/mail/components/Controls/EmailListInput.vue:79
 #: frontend/src/apps/mail/components/Controls/NamedAddressList.vue:60
@@ -20612,7 +20641,7 @@ msgstr ""
 msgid "Restricted"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:114
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:123
 msgid "Resume"
 msgstr ""
 
@@ -20655,7 +20684,7 @@ msgstr ""
 #: frontend/src/apps/drive/files/features/side-panel/comments/CommentDraftRow.vue:63
 #: frontend/src/apps/drive/files/features/side-panel/comments/CommentList.vue:788
 #: frontend/src/apps/drive/files/features/trash/useTrashActions.ts:170
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:119
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:128
 #: frontend/src/apps/mail/components/LoadError.vue:13
 #: frontend/src/apps/mail/components/MailServerUnavailableView.vue:13
 #: frontend/src/apps/mail/pages/dashboard/FailedCreationActions.vue:4
@@ -20690,7 +20719,7 @@ msgid "Retry Mail setup"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:26
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:62
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:71
 msgid "Retry all"
 msgstr ""
 
@@ -21272,6 +21301,7 @@ msgstr ""
 #: frontend/src/composition/onboarding/PracticePalette.vue:86
 #: frontend/src/composition/onboarding/ShortcutStep.vue:20
 #: frontend/src/shell/SuiteCommandPalette.vue:7
+#: frontend/src/shell/SuiteCommandPalette.vue:688
 msgid "Search Suite"
 msgstr ""
 
@@ -21312,6 +21342,11 @@ msgstr ""
 
 #: frontend/src/apps/mail/components/mobile/PhoneSearchRecents.vue:4
 msgid "Search finds words in the subject, the people and the body of your mail."
+msgstr ""
+
+#: frontend/src/shell/SuiteCommandPalette.vue:689
+#, python-brace-format
+msgid "Search in {0}"
 msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/InvitesView.vue:8
@@ -21452,7 +21487,7 @@ msgid "Seen"
 msgstr ""
 
 #: frontend/src/apps/draw/components/DrawingToolbar.vue:29
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:941
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:952
 msgid "Select"
 msgstr ""
 
@@ -21538,7 +21573,7 @@ msgstr ""
 msgid "Select from contacts"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:743
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:752
 msgid "Select items"
 msgstr ""
 
@@ -22108,7 +22143,7 @@ msgstr ""
 msgid "Set password"
 msgstr ""
 
-#: suite/sheets/sync/starts.py:114
+#: suite/sheets/sync/starts.py:116
 msgid "Set sheets_new_sync to test or new in the site's config first"
 msgstr ""
 
@@ -22116,7 +22151,7 @@ msgstr ""
 msgid "Set storage limits"
 msgstr ""
 
-#: suite/mail/mailroom/__init__.py:235
+#: suite/mail/mailroom/__init__.py:233
 msgid "Set the Mailroom URL, Mail Tenant and Mail Tenant Secret together."
 msgstr ""
 
@@ -22177,7 +22212,7 @@ msgstr ""
 #: frontend/src/composition/admin/AdminLayout.vue:62
 #: frontend/src/shell/AccountSheet.vue:25 frontend/src/shell/Rail.vue:54
 #: frontend/src/shell/WorkspaceMenu.vue:74
-#: frontend/src/shell/settings/SettingsDrillIn.vue:15
+#: frontend/src/shell/settings/SettingsDrillIn.vue:23
 #: frontend/src/shell/settings/SettingsList.vue:58
 #: frontend/src/shell/settings/SuiteSettingsDialog.vue:4
 #: suite/writer/doctype/writer_document/writer_document.json:38
@@ -22470,7 +22505,7 @@ msgstr ""
 msgid "Show in Dark Theme"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1440
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1451
 msgid "Show in folder"
 msgstr ""
 
@@ -22607,7 +22642,7 @@ msgstr ""
 #: frontend/src/apps/writer/surface/collabMessages.ts:195
 #: frontend/src/composition/onboarding/SignInStep.vue:56
 #: frontend/src/shell/GuestSurface.vue:17
-#: frontend/src/shell/GuestSurface.vue:40
+#: frontend/src/shell/GuestSurface.vue:59
 msgid "Sign in"
 msgstr ""
 
@@ -22634,7 +22669,7 @@ msgstr ""
 msgid "Sign in to open drawings."
 msgstr ""
 
-#: frontend/src/shell/GuestSurface.vue:34
+#: frontend/src/shell/GuestSurface.vue:53
 msgid "Sign in to open this"
 msgstr ""
 
@@ -22765,7 +22800,7 @@ msgstr ""
 msgid "Skip"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:299
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:322
 msgid "Skipped"
 msgstr ""
 
@@ -22793,7 +22828,7 @@ msgstr ""
 msgid "Slide {0} in this call"
 msgstr ""
 
-#: suite/slides/doctype/presentation/presentation.py:92
+#: suite/slides/doctype/presentation/presentation.py:99
 #, python-brace-format
 msgid "Slide {0}: Advance After must be between 1 and 3600 seconds, not {1}"
 msgstr ""
@@ -23195,6 +23230,10 @@ msgstr ""
 msgid "Spreadsheet"
 msgstr ""
 
+#: suite/www/suite.py:87
+msgid "Spreadsheet in Sheets"
+msgstr ""
+
 #: frontend/src/apps/sheets/components/SheetEditor/SheetMenuBar.vue:2
 msgid "Spreadsheet menus"
 msgstr ""
@@ -23248,12 +23287,12 @@ msgid "Stalwart roles (one per line) assigned to the account on creation. Left b
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/document/header.ts:32
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1012
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1023
 #: frontend/src/apps/mail/components/MailActions.vue:165
 #: frontend/src/apps/mail/components/MailActions.vue:233
-#: frontend/src/apps/mail/components/MailRowActions.vue:31
-#: frontend/src/apps/mail/components/MailRowActions.vue:34
+#: frontend/src/apps/mail/components/MailRowActions.vue:44
 #: frontend/src/apps/mail/components/MailRowActions.vue:48
+#: frontend/src/apps/mail/components/MailRowActions.vue:65
 #: frontend/src/apps/mail/components/MailThread.vue:456
 #: frontend/src/apps/mail/components/MailThread.vue:457
 #: frontend/src/apps/mail/utils/selectActions.ts:204
@@ -23539,7 +23578,7 @@ msgstr ""
 msgid "Stopped answering mail on {0}."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:297
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:320
 #, python-brace-format
 msgid "Stopped at {0} of {1}"
 msgstr ""
@@ -23582,7 +23621,8 @@ msgstr ""
 msgid "Storage is almost full"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:60
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:69
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:233
 #: frontend/src/composition/admin/SiteStorageSummary.vue:70
 msgid "Storage is full"
 msgstr ""
@@ -23821,6 +23861,7 @@ msgid "Suggested"
 msgstr ""
 
 #: frontend/src/apps/mail/components/LoginLayout.vue:8
+#: frontend/src/shell/SuiteCommandPalette.vue:684
 msgid "Suite"
 msgstr ""
 
@@ -23856,15 +23897,7 @@ msgstr ""
 msgid "Suite Cloud config key '{0}' not found"
 msgstr ""
 
-#: frontend/src/composition/admin/OverviewView.vue:168
-msgid "Suite Cloud could not be reached"
-msgstr ""
-
-#: suite/mail/health.py:43
-msgid "Suite Cloud could not be reached. Existing access and last successful measurements are preserved."
-msgstr ""
-
-#: suite/mail/mailroom/__init__.py:157
+#: suite/mail/mailroom/__init__.py:155
 msgid "Suite Cloud gave incomplete mail settings."
 msgstr ""
 
@@ -23992,6 +24025,10 @@ msgstr ""
 
 #: frontend/src/components/MobileProfilePage.vue:23
 msgid "Switch account"
+msgstr ""
+
+#: frontend/src/shell/SuiteCommandPalette.vue:687
+msgid "Switch apps"
 msgstr ""
 
 #: frontend/src/apps/meet/components/MeetingPreview.vue:92
@@ -24331,7 +24368,7 @@ msgstr ""
 msgid "That Sheets address does not exist"
 msgstr ""
 
-#: suite/slides/http/routes.py:270
+#: suite/slides/http/routes.py:274
 msgid "That Slides address does not exist"
 msgstr ""
 
@@ -24339,7 +24376,7 @@ msgstr ""
 msgid "That Suite address does not exist"
 msgstr ""
 
-#: suite/writer/http/routes.py:172
+#: suite/writer/http/routes.py:176
 msgid "That Writer address does not exist"
 msgstr ""
 
@@ -24943,7 +24980,7 @@ msgstr ""
 msgid "The exact date and time when the alert should trigger."
 msgstr ""
 
-#: suite/composition/admin_onboarding.py:32
+#: suite/composition/admin_onboarding.py:31
 msgid "The first Admin's Personal Root is not ready"
 msgstr ""
 
@@ -25051,6 +25088,14 @@ msgstr ""
 
 #: suite/suite_core/administration.py:64
 msgid "The last active Admin cannot be demoted or disabled"
+msgstr ""
+
+#: frontend/src/composition/admin/OverviewView.vue:168
+msgid "The latest site status could not be loaded"
+msgstr ""
+
+#: suite/mail/health.py:43
+msgid "The latest site status could not be loaded. Existing access and last successful measurements are preserved."
 msgstr ""
 
 #: suite/calendar/doctype/booking_page/booking_page.py:110
@@ -25171,7 +25216,7 @@ msgstr ""
 msgid "The name of this Suite workspace, shown in the launcher and wherever a connected service names this site."
 msgstr ""
 
-#: suite/slides/doctype/presentation/presentation.py:281
+#: suite/slides/doctype/presentation/presentation.py:291
 msgid "The new presentation could not be found"
 msgstr ""
 
@@ -25423,7 +25468,7 @@ msgstr ""
 msgid "The server is busy. Try again in a moment."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:1108
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:1250
 msgid "The server refused this upload."
 msgstr ""
 
@@ -25440,6 +25485,18 @@ msgstr ""
 #. Event'
 #: suite/calendar/doctype/calendar_event/calendar_event.json:79
 msgid "The server-assigned unique identifier of the event."
+msgstr ""
+
+#: suite/mail/tenant_client.py:156
+msgid "The service is temporarily unavailable; try again shortly."
+msgstr ""
+
+#: suite/mail/tenant_client.py:123
+msgid "The service is unreachable; try again shortly."
+msgstr ""
+
+#: suite/mail/tenant_client.py:153
+msgid "The service refused the request."
 msgstr ""
 
 #. Description of the 'Address Books' (Table) field in DocType 'Contact Card'
@@ -25594,7 +25651,7 @@ msgstr ""
 msgid "The unique identifier of the calendar in which the event is stored."
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:294
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:317
 msgid "The upload failed."
 msgstr ""
 
@@ -26093,7 +26150,7 @@ msgid "This document now saves as you edit, so saving stopped in this tab."
 msgstr ""
 
 #: suite/slides/drive.py:122
-#: suite/writer/doctype/writer_document/writer_document.py:37
+#: suite/writer/doctype/writer_document/writer_document.py:42
 msgid "This document saves as you edit; reload it to keep editing"
 msgstr ""
 
@@ -26170,7 +26227,7 @@ msgstr ""
 msgid "This file is too large to import."
 msgstr ""
 
-#: frontend/src/composition/DocumentHost.vue:273
+#: frontend/src/composition/DocumentHost.vue:281
 msgid "This file type cannot be previewed here."
 msgstr ""
 
@@ -26231,7 +26288,11 @@ msgstr ""
 msgid "This link is reserved"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1332
+#: frontend/src/shell/GuestSurface.vue:37
+msgid "This link no longer works. Ask the person who shared it for a new one."
+msgstr ""
+
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1343
 #, python-brace-format
 msgid "This link opens {0} in a new tab."
 msgstr ""
@@ -26406,21 +26467,20 @@ msgstr ""
 msgid "This site ({0})"
 msgstr ""
 
-#: suite/mail/mailroom/__init__.py:126
+#: suite/mail/mailroom/__init__.py:124
 msgid "This site has no mail directory. Connect Mailroom in Mail Settings, or Suite Cloud."
 msgstr ""
 
-#: suite/mail/mailroom/__init__.py:299
-msgid "This site is not connected to its mail service. Try again shortly, or contact your provider."
+#: suite/mail/mailroom/__init__.py:297
+msgid "This site is not connected to its mail service. Try again shortly, or contact your administrator."
 msgstr ""
 
 #: frontend/src/composition/admin/OverviewView.vue:162
-#: suite/composition/access.py:89
-msgid "This site is suspended by Suite Cloud"
+msgid "This site is suspended"
 msgstr ""
 
-#: suite/composition/access.py:54
-msgid "This site is suspended by Suite Cloud. Contact your provider."
+#: suite/composition/access.py:53 suite/composition/access.py:87
+msgid "This site is suspended. Contact your administrator."
 msgstr ""
 
 #. Description of the 'Mail Tenant Secret' (Password) field in DocType 'Mail
@@ -26434,7 +26494,7 @@ msgstr ""
 msgid "This site's tenant id at Mailroom: the name of its Mail Tenant record."
 msgstr ""
 
-#: suite/slides/doctype/presentation/presentation.py:81
+#: suite/slides/doctype/presentation/presentation.py:88
 msgid "This slide belongs to another presentation"
 msgstr ""
 
@@ -26523,7 +26583,7 @@ msgid "This tenant has no mail."
 msgstr ""
 
 #: frontend/src/apps/slides/surface/SlidesSurface.vue:327
-#: suite/slides/doctype/presentation/presentation.py:359
+#: suite/slides/doctype/presentation/presentation.py:371
 msgid "This theme has no slides to start from"
 msgstr ""
 
@@ -26548,7 +26608,7 @@ msgstr ""
 msgid "This user is in use; disable and delete them from their account page instead"
 msgstr ""
 
-#: suite/suite_core/storage.py:134
+#: suite/suite_core/storage.py:182
 msgid "This user's Mail usage is unavailable; refresh storage before adding Drive files"
 msgstr ""
 
@@ -26911,7 +26971,7 @@ msgstr ""
 msgid "Too many attempts. Try again in {0}."
 msgstr ""
 
-#: suite/slides/api/recovery.py:24
+#: suite/slides/api/recovery.py:28
 msgid "Too many presentations"
 msgstr ""
 
@@ -27096,7 +27156,7 @@ msgstr ""
 #: frontend/src/apps/meet/pages/Meeting.vue:57
 #: frontend/src/apps/writer/surface/WriterSurface.vue:789
 #: frontend/src/apps/writer/surface/WriterSurface.vue:795
-#: frontend/src/composition/DocumentHost.vue:250
+#: frontend/src/composition/DocumentHost.vue:258
 #: frontend/src/composition/onboarding/JoinView.vue:448
 #: frontend/src/composition/onboarding/SetupView.vue:335
 msgid "Try again"
@@ -27231,8 +27291,17 @@ msgstr ""
 msgid "Type / for blocks, @ to mention…"
 msgstr ""
 
+#: frontend/src/shell/SuiteCommandPalette.vue:690
+msgid "Type a command"
+msgstr ""
+
 #: frontend/src/apps/meet/components/ChatComposer.vue:55
 msgid "Type a message"
+msgstr ""
+
+#: frontend/src/shell/SuiteCommandPalette.vue:884
+#, python-brace-format
+msgid "Type more to search {0}"
 msgstr ""
 
 #: frontend/src/apps/mail/components/Modals/AddMailingListModal.vue:31
@@ -27500,9 +27569,13 @@ msgstr ""
 msgid "Unmute"
 msgstr ""
 
-#: frontend/src/apps/mail/components/MailRowActions.vue:11
-#: frontend/src/apps/mail/components/MailRowActions.vue:15
-#: frontend/src/apps/mail/components/MailRowActions.vue:26
+#: frontend/src/apps/people/paletteSearch.ts:16
+msgid "Unnamed contact"
+msgstr ""
+
+#: frontend/src/apps/mail/components/MailRowActions.vue:18
+#: frontend/src/apps/mail/components/MailRowActions.vue:23
+#: frontend/src/apps/mail/components/MailRowActions.vue:37
 #: frontend/src/apps/mail/components/ThreadHeader.vue:114
 #: frontend/src/apps/mail/components/ThreadHeader.vue:115
 #: frontend/src/apps/mail/components/ThreadHeader.vue:389
@@ -27575,12 +27648,12 @@ msgid "Unsnooze"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/document/header.ts:32
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1011
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1022
 #: frontend/src/apps/mail/components/MailActions.vue:155
 #: frontend/src/apps/mail/components/MailActions.vue:224
-#: frontend/src/apps/mail/components/MailRowActions.vue:31
-#: frontend/src/apps/mail/components/MailRowActions.vue:34
+#: frontend/src/apps/mail/components/MailRowActions.vue:44
 #: frontend/src/apps/mail/components/MailRowActions.vue:48
+#: frontend/src/apps/mail/components/MailRowActions.vue:65
 #: frontend/src/apps/mail/components/MailThread.vue:456
 #: frontend/src/apps/mail/components/MailThread.vue:457
 #: frontend/src/apps/mail/utils/selectActions.ts:212
@@ -27643,6 +27716,7 @@ msgstr ""
 #: frontend/src/apps/calendar/components/EventDetail.vue:450
 #: frontend/src/apps/calendar/components/UpcomingEvents.vue:33
 #: frontend/src/apps/calendar/pages/CalendarView.vue:218
+#: frontend/src/apps/calendar/paletteSearch.ts:36
 #: frontend/src/apps/mail/components/CalendarInviteBanner.vue:20
 #: frontend/src/composition/home/HomePage.vue:255
 msgid "Untitled event"
@@ -27780,11 +27854,11 @@ msgstr ""
 
 #: frontend/src/apps/drive/files/features/shortcuts/useListingShortcuts.ts:159
 #: frontend/src/apps/drive/files/pages/FilesPage.vue:224
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1106
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1117
 msgid "Upload files"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1115
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1126
 msgid "Upload folder"
 msgstr ""
 
@@ -27804,7 +27878,7 @@ msgstr ""
 msgid "Upload new version?"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:187
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:205
 msgid "Upload paused"
 msgstr ""
 
@@ -27812,7 +27886,7 @@ msgstr ""
 msgid "Upload profile picture"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:53
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:62
 msgid "Upload progress"
 msgstr ""
 
@@ -27821,7 +27895,7 @@ msgstr ""
 msgid "Upload {0} files"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:292
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:315
 msgid "Uploaded"
 msgstr ""
 
@@ -27850,7 +27924,7 @@ msgstr ""
 msgid "Uploading ({0}/{1})…"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:189
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:207
 msgid "Uploading 1 file"
 msgstr ""
 
@@ -27863,7 +27937,7 @@ msgstr ""
 msgid "Uploading new version…"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:189
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:207
 #, python-brace-format
 msgid "Uploading {0} files"
 msgstr ""
@@ -27872,8 +27946,8 @@ msgstr ""
 msgid "Uploading…"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:7
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:197
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:5
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:215
 #: frontend/src/shell/ShellLayout.vue:8 frontend/src/shell/ShellLayout.vue:15
 msgid "Uploads"
 msgstr ""
@@ -28056,7 +28130,7 @@ msgstr ""
 msgid "User could not be reactivated. Check Mail setup and provider access, then retry."
 msgstr ""
 
-#: suite/suite_core/administration.py:57 suite/suite_core/storage.py:57
+#: suite/suite_core/administration.py:57 suite/suite_core/storage.py:105
 msgid "User does not exist"
 msgstr ""
 
@@ -28493,7 +28567,7 @@ msgid "Wait for attachments to finish uploading"
 msgstr ""
 
 #. Option for the 'Status' (Select) field in DocType 'Mail Reminder'
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:279
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:302
 #: suite/mail/doctype/mail_reminder/mail_reminder.json:37
 msgid "Waiting"
 msgstr ""
@@ -28503,12 +28577,12 @@ msgstr ""
 msgid "Waiting Room"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:188
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:206
 msgid "Waiting for connection"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/downloads.ts:85
-#: frontend/src/apps/drive/files/features/uploads/queue.ts:168
+#: frontend/src/apps/drive/files/features/uploads/queue.ts:189
 msgid "Waiting for connection…"
 msgstr ""
 
@@ -29005,7 +29079,7 @@ msgstr ""
 msgid "Writer Settings"
 msgstr ""
 
-#: suite/writer/api/embed.py:68
+#: suite/writer/api/embed.py:71
 msgid "Writer argument id is required"
 msgstr ""
 
@@ -29075,7 +29149,6 @@ msgstr ""
 #: frontend/src/apps/mail/utils/datetime.ts:35
 #: frontend/src/apps/mail/utils/index.ts:303
 #: frontend/src/apps/meet/utils/homeDates.ts:10
-#: frontend/src/shell/SuiteCommandPalette.vue:393
 msgid "Yesterday"
 msgstr ""
 
@@ -29171,7 +29244,7 @@ msgstr ""
 msgid "You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:1708
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:1719
 msgid "You can restore them from Trash."
 msgstr ""
 
@@ -29295,7 +29368,7 @@ msgstr ""
 msgid "You don't have permission."
 msgstr ""
 
-#: frontend/src/composition/DocumentHost.vue:255
+#: frontend/src/composition/DocumentHost.vue:263
 msgid "You don’t have access to this document."
 msgstr ""
 
@@ -30036,7 +30109,7 @@ msgstr ""
 msgid "eml"
 msgstr ""
 
-#: frontend/src/shell/SuiteCommandPalette.vue:303
+#: frontend/src/shell/SuiteCommandPalette.vue:293
 msgid "esc"
 msgstr ""
 
@@ -30327,7 +30400,7 @@ msgstr ""
 msgid "minutes"
 msgstr ""
 
-#: suite/slides/http/routes.py:232 suite/writer/http/routes.py:151
+#: suite/slides/http/routes.py:234 suite/writer/http/routes.py:153
 msgid "mode must be replace or append"
 msgstr ""
 
@@ -30751,7 +30824,7 @@ msgstr ""
 msgid "to"
 msgstr ""
 
-#: frontend/src/shell/SuiteCommandPalette.vue:305
+#: frontend/src/shell/SuiteCommandPalette.vue:295
 msgid "to close"
 msgstr ""
 
@@ -30760,7 +30833,7 @@ msgstr ""
 msgid "to keep editing."
 msgstr ""
 
-#: frontend/src/shell/SuiteCommandPalette.vue:298
+#: frontend/src/shell/SuiteCommandPalette.vue:288
 msgid "to navigate"
 msgstr ""
 
@@ -30769,7 +30842,7 @@ msgstr ""
 msgid "to save them."
 msgstr ""
 
-#: frontend/src/shell/SuiteCommandPalette.vue:312
+#: frontend/src/shell/SuiteCommandPalette.vue:302
 msgid "to switch apps"
 msgstr ""
 
@@ -30819,7 +30892,7 @@ msgstr ""
 msgid "unread"
 msgstr ""
 
-#: frontend/src/apps/calendar/index.ts:39
+#: frontend/src/apps/calendar/index.ts:40
 msgid "upcoming"
 msgstr ""
 
@@ -31172,12 +31245,12 @@ msgstr ""
 msgid "{0} files"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:206
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:224
 #, python-brace-format
 msgid "{0} files found"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:196
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:214
 #, python-brace-format
 msgid "{0} files uploaded"
 msgstr ""
@@ -31252,7 +31325,7 @@ msgstr ""
 msgid "{0} has no calendar to take bookings."
 msgstr ""
 
-#: suite/sheets/sync/starts.py:119
+#: suite/sheets/sync/starts.py:121
 #, python-brace-format
 msgid "{0} has no drive of their own"
 msgstr ""
@@ -31332,11 +31405,6 @@ msgstr ""
 #: frontend/src/apps/calendar/utils/eventTime.ts:88
 #, python-brace-format
 msgid "{0} hr"
-msgstr ""
-
-#: frontend/src/shell/SuiteCommandPalette.vue:391
-#, python-brace-format
-msgid "{0} hr ago"
 msgstr ""
 
 #: frontend/src/apps/calendar/utils/eventTime.ts:89
@@ -31484,19 +31552,9 @@ msgstr ""
 msgid "{0} is stopping"
 msgstr ""
 
-#: suite/mail/tenant_client.py:157
-#, python-brace-format
-msgid "{0} is temporarily unavailable; try again shortly."
-msgstr ""
-
 #: frontend/src/apps/mail/components/ComposeMailEditor.vue:459
 #, python-brace-format
 msgid "{0} is too large to attach."
-msgstr ""
-
-#: suite/mail/tenant_client.py:123
-#, python-brace-format
-msgid "{0} is unreachable; try again shortly."
 msgstr ""
 
 #: frontend/src/apps/mail/components/ComposeMailEditor.vue:447
@@ -31535,7 +31593,7 @@ msgstr ""
 msgid "{0} left the meeting"
 msgstr ""
 
-#: frontend/src/apps/drive/files/pages/FilesPage.vue:745
+#: frontend/src/apps/drive/files/pages/FilesPage.vue:754
 #, python-brace-format
 msgid "{0} loaded items selected"
 msgstr ""
@@ -31610,11 +31668,6 @@ msgstr ""
 msgid "{0} min"
 msgstr ""
 
-#: frontend/src/shell/SuiteCommandPalette.vue:390
-#, python-brace-format
-msgid "{0} min ago"
-msgstr ""
-
 #: frontend/src/apps/drive/files/features/unlockForm.ts:20
 #, python-brace-format
 msgid "{0} minutes"
@@ -31671,8 +31724,8 @@ msgstr ""
 msgid "{0} msgs"
 msgstr ""
 
-#: suite/sheets/http/routes.py:184 suite/slides/http/routes.py:207
-#: suite/writer/http/routes.py:130
+#: suite/sheets/http/routes.py:184 suite/slides/http/routes.py:209
+#: suite/writer/http/routes.py:132
 #, python-brace-format
 msgid "{0} must be a string"
 msgstr ""
@@ -31728,9 +31781,9 @@ msgid "{0} of all sessions"
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/preview/FilePreviewSurface.vue:443
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:207
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:211
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:284
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:225
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:232
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:307
 #: frontend/src/apps/mail/components/AttachmentViewer.vue:137
 #: frontend/src/apps/sheets/surface/SheetVersionBar.vue:31
 #: frontend/src/apps/slides/components/NavigationPanel.vue:6
@@ -31855,11 +31908,6 @@ msgstr ""
 #: frontend/src/apps/mail/utils/submissionActivity.ts:83
 #, python-brace-format
 msgid "{0} recipients"
-msgstr ""
-
-#: suite/mail/tenant_client.py:153
-#, python-brace-format
-msgid "{0} refused the request."
 msgstr ""
 
 #: suite/mail/tenant_client.py:143
@@ -31987,12 +32035,13 @@ msgstr ""
 msgid "{0} until {1}"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:193
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:211
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:234
 #, python-brace-format
 msgid "{0} uploads failed"
 msgstr ""
 
-#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:201
+#: frontend/src/apps/drive/files/features/uploads/UploadTracker.vue:219
 #, python-brace-format
 msgid "{0} uploads stopped"
 msgstr ""
