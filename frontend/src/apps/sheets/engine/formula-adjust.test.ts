@@ -29,6 +29,13 @@ describe('adjustFormula — in-bounds shifts', () => {
     expect(adjustFormula("='My Sheet'!B2:C3", -1, -1)).toBe("='My Sheet'!A1:B2")
   })
 
+  it.each(['Sheet2', 'जून', 'มิถุนายน'])(
+    'turns a ref on the tab %s pushed off the sheet into #REF!',
+    (name) => {
+      expect(adjustFormula(`=${name}!A1+${name}!B2`, -1, 0)).toBe(`=#REF!+${name}!B1`)
+    },
+  )
+
   it('does not treat a function name like LOG10 as a reference', () => {
     expect(adjustFormula('=LOG10(A20)', -15, 0)).toBe('=LOG10(A5)')
   })

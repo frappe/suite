@@ -11,8 +11,8 @@ export interface CellMove {
 
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`
 const REF = new RegExp(
-  String.raw`"(?:[^"]|"")*"|(?<![\p{L}\p{N}_.$'!])((?:'(?:[^']|'')+'|[\p{L}\p{N}_][\p{L}\p{N}_.]*)!)?` +
-    String.raw`(${CELL}:${CELL}|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+|${CELL})(?![\p{L}\p{N}_.(!])`,
+  String.raw`"(?:[^"]|"")*"|(?<![\p{Alphabetic}\p{N}_.$'!])((?:'(?:[^']|'')+'|[\p{Alphabetic}\p{N}_][\p{Alphabetic}\p{N}_.]*)!)?` +
+    String.raw`(${CELL}:${CELL}|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+|${CELL})(?![\p{Alphabetic}\p{N}_.(!])`,
   'gu',
 )
 

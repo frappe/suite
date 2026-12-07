@@ -20,12 +20,12 @@ function _shiftRef(
   return `${cDollar}${colLabel(newCol)}${rDollar}${newRow + 1}`
 }
 
-const SHEET_PREFIX = String.raw`(?:'(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_.]*)!`
+const SHEET_PREFIX = String.raw`(?:'(?:[^']|'')*'|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_.]*)!`
 const CELL = String.raw`(\$?)([A-Za-z]+)(\$?)(\d+)`
 const REF_UNIT = new RegExp(
-  String.raw`("(?:[^"]|"")*")|(?<![A-Za-z0-9_$'!])(?:${SHEET_PREFIX})?${CELL}` +
-    String.raw`(?:\s*:\s*(?:${SHEET_PREFIX})?${CELL})?(?![A-Za-z0-9_(!])`,
-  'g',
+  String.raw`("(?:[^"]|"")*")|(?<![\p{Alphabetic}\p{N}_$'!])(?:${SHEET_PREFIX})?${CELL}` +
+    String.raw`(?:\s*:\s*(?:${SHEET_PREFIX})?${CELL})?(?![\p{Alphabetic}\p{N}_(!])`,
+  'gu',
 )
 
 function _leavesSheet(
