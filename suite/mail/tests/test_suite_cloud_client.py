@@ -113,6 +113,7 @@ class TestSuiteCloudClient(UnitTestCase):
             (422, "ValidationError", frappe.ValidationError),
             (400, "InvalidInputError", frappe.ValidationError),
             (403, "TenantSuspendedError", frappe.PermissionError),
+            (403, "HostedObjectError", frappe.PermissionError),
         ]
         for status, exc_type, expected in cases:
             with self.subTest(exc_type=exc_type), self.assertRaisesRegex(expected, "^Refused by the cloud$"):

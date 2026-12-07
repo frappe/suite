@@ -55,6 +55,7 @@ _REFUSALS: dict[str, type[Exception]] = {
     "MailNotConfiguredError": MailNotConfiguredError,
     "ClusterRejectedError": frappe.ValidationError,
     "TenantSuspendedError": frappe.PermissionError,
+    "HostedObjectError": frappe.PermissionError,
     "PermissionError": frappe.PermissionError,
 }
 
