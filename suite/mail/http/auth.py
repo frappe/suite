@@ -35,6 +35,7 @@ class Branding(TypedDict):
 
 class SignupSettings(TypedDict):
     allow_signup: Flag
+    has_mail_directory: bool
 
 
 class EmailInput(TypedDict):

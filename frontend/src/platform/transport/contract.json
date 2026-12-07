@@ -2933,6 +2933,40 @@
       "bytes": false
     },
     {
+      "id": "signup_post",
+      "kind": "mutation",
+      "publicName": "signup.request",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "signup",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "SignupRequest",
+        "type": "object"
+      },
+      "output": {
+        "type": "null"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "people_get",
       "kind": "query",
       "publicName": "people.list",

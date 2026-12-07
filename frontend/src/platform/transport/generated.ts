@@ -946,6 +946,28 @@ const operationInvitationsPost: MutationRef<
   loadValidators: async () => (await import('./validators')).operationInvitationsPost,
 }
 
+export type SignupPostInput = { email: string }
+
+export type SignupPostOutput = null
+
+export type SignupPostError = 'BadRequest'
+
+const operationSignupPost: MutationRef<SignupPostInput, SignupPostOutput, SignupPostError> = {
+  id: 'signup_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'signup.request',
+  empty: true,
+  method: 'POST',
+  path: 'signup',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationSignupPost,
+}
+
 export type PeopleGetOutputPersonGroup = { kind: 'group'; name: string; member_count: number }
 
 export type PeopleGetOutputPersonUser = {
@@ -1322,6 +1344,9 @@ export const api = {
   invitations: {
     list: operationInvitationsGet,
     create: operationInvitationsPost,
+  },
+  signup: {
+    request: operationSignupPost,
   },
   people: {
     list: operationPeopleGet,

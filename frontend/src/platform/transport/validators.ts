@@ -47,6 +47,8 @@ import type {
   PeopleLookupOutput,
   SharedDrivesListInput,
   SharedDrivesListOutput,
+  SignupPostInput,
+  SignupPostOutput,
   SiteGetInput,
   SiteGetOutput,
   SitePatchCompleteOnboardingInput,
@@ -1482,6 +1484,25 @@ export const operationInvitationsPost: Validators<InvitationsPostInput, Invitati
       },
       'invitations_post output',
     )
+  },
+}
+
+export const operationSignupPost: Validators<SignupPostInput, SignupPostOutput> = {
+  validateInput(value: unknown): asserts value is SignupPostInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { email: { title: 'Email', type: 'string' } },
+        required: ['email'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'signup_post input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SignupPostOutput {
+    assertSchema(value, { type: 'null' }, 'signup_post output')
   },
 }
 

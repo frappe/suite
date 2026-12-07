@@ -20,7 +20,7 @@ class TestSignupSettings(IntegrationTestCase):
     def test_visitors_are_offered_the_domains_saved_in_suite_settings(self) -> None:
         with self.change_settings("Suite Settings", allow_signup=1, signup_domains=" Example.test \n"):
             with self.set_user("Guest"):
-                self.assertEqual(get_signup_settings(), {"allow_signup": 1})
+                self.assertEqual(get_signup_settings(), {"allow_signup": 1, "has_mail_directory": True})
                 self.assertEqual(get_signup_domains(), ["example.test"])
                 self.assertRaisesRegex(
                     frappe.ValidationError,
@@ -32,7 +32,7 @@ class TestSignupSettings(IntegrationTestCase):
                 )
 
         with self.set_user("Guest"):
-            self.assertEqual(get_signup_settings(), {"allow_signup": 0})
+            self.assertEqual(get_signup_settings(), {"allow_signup": 0, "has_mail_directory": True})
             self.assertEqual(get_signup_domains(), [])
             self.assertRaisesRegex(
                 frappe.ValidationError,

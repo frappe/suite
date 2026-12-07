@@ -6553,10 +6553,15 @@
             ],
             "title": "Allow Signup",
             "type": "integer"
+          },
+          "has_mail_directory": {
+            "title": "Has Mail Directory",
+            "type": "boolean"
           }
         },
         "required": [
-          "allow_signup"
+          "allow_signup",
+          "has_mail_directory"
         ],
         "title": "SignupSettings",
         "type": "object"

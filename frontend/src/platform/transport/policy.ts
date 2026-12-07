@@ -5,6 +5,7 @@ import type { Operation } from './index'
 export const mutationEffects = {
   temporary_password_post: { invalidates: ['account_get', 'users_get'] },
   users_post: { invalidates: ['users_get'] },
+  signup_post: 'none',
   mail_account_post: {
     invalidates: ['account_get', 'users_get', 'storage_get', 'mail.get_member'],
   },

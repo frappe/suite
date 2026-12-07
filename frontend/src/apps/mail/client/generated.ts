@@ -2189,7 +2189,7 @@ const operationGetBranding: QueryRef<GetBrandingInput, GetBrandingOutput, GetBra
 
 export type GetSignupSettingsInput = Record<string, never>
 
-export type GetSignupSettingsOutput = { allow_signup: 0 | 1 }
+export type GetSignupSettingsOutput = { allow_signup: 0 | 1; has_mail_directory: boolean }
 
 export type GetSignupSettingsError = 'PermissionError' | 'AuthenticationError' | 'ValidationError'
 
