@@ -833,7 +833,6 @@ const shortAccountLabel = (name?: string | null) =>
 const { hasSearchQuery } = useMobileSearch()
 
 const searchResultsLabel = computed(() => {
-  // A failed search says so below; "Searching…" would say it is still going.
   if (listState.value === 'error') return ''
   if (searchTotal.value === null) return __('Searching…')
   return searchTotal.value === 1 ? __('1 result') : __('{0} results', [String(searchTotal.value)])
@@ -849,7 +848,6 @@ const searchedText = computed(() =>
 const searchFilterCount = computed(
   () => Object.keys(route.query).filter((key) => !['text', 'all_accounts'].includes(key)).length,
 )
-// Keeps where the search looked: removing filters must not also narrow it to one account.
 const removeSearchFilters = () =>
   router.replace(
     mailSearchRoute(store.accountId, {
@@ -858,7 +856,6 @@ const removeSearchFilters = () =>
     }),
   )
 const searchAllAccounts = () => {
-  // A folder belongs to one account, so it cannot come along.
   const { inMailbox: _folder, ...query } = route.query
   void router.replace({ query: { ...query, all_accounts: '1' } })
 }

@@ -20,7 +20,6 @@ function render(props: Record<string, unknown>) {
   }
   return root
 }
-// frappe-ui's Button is stubbed under test, leaving its label on the element.
 const button = (root: Element, label: string) =>
   root.querySelector<HTMLButtonElement>(`button[label="${label}"]`)
 

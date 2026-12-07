@@ -112,7 +112,6 @@ export function hasMailSearchQuery(query: LocationQuery): boolean {
   return Object.keys(query).some((key) => key !== 'all_accounts')
 }
 
-/** The one account a search looked in, named only when there are others it could have. */
 export function searchedOnlyAccount(allAccounts: boolean): string | undefined {
   const store = userStore()
   const accounts = store.userResource.data?.accounts ?? []
@@ -120,14 +119,9 @@ export function searchedOnlyAccount(allAccounts: boolean): string | undefined {
   return accounts.find((account) => account.id === store.accountId)?._name ?? undefined
 }
 
-/**
- * What a mail search that found nothing says, and the ways on from it: each offered only when it
- * could change the answer.
- */
 export function mailSearchEmptyState(search: {
   text: string
   filtered: boolean
-  /** See searchedOnlyAccount. */
   account?: string
   removeFilters: () => void
   searchAllAccounts: () => void

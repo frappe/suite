@@ -921,7 +921,6 @@ const isSearching = computed(() => {
   )
 })
 
-// A mail search that has come back, empty or failed: it offers ways on rather than a bare line.
 const mailSearchSettled = computed(
   () =>
     mailSearchActive.value &&

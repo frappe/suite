@@ -155,7 +155,6 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
         searchResource.isFetching ||
         searchResource.status === 'pending'),
   )
-  // Asked and refused, which an empty list must not be taken for.
   const failed = computed(
     () => searchInput.value !== false && !pending.value && searchResource.status === 'error',
   )
