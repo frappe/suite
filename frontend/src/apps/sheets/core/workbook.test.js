@@ -366,6 +366,16 @@ describe('workbook — deleting rows or columns shrinks the ranges that span the
     expect(wb.getDisplayValue('Sheet1', 1, 2)).toBe('100')
   })
 
+  it.each(['क्या', 'ค่าใช้จ่าย'])('a range on the quoted tab %s shrinks like any other', (name) => {
+    const wb = createWorkbook()
+    wb.apply(cmd(CommandTypes.addSheet, { name }))
+    tens(wb, name)
+    setInput(wb, 'Sheet1', 1, 2, `=SUM('${name}'!A1:A5)`)
+    del(wb, 'deleteRows', name, 5)
+    expect(wb.getInput('Sheet1', 1, 2)).toBe(`=SUM('${name}'!A1:A4)`)
+    expect(wb.getDisplayValue('Sheet1', 1, 2)).toBe('100')
+  })
+
   it('keeps the rewritten cell’s format and counts as one version', () => {
     const wb = createWorkbook()
     tens(wb)
