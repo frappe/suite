@@ -7,8 +7,13 @@ import * as Y from 'yjs'
 
 import { convertSheetsData } from '../collab/conversion'
 import { axis, roots } from '../collab/schema'
+import { docSheets, writeStores } from '../collab/stores'
+import { createCommentsEngine } from '../engine/comments'
+import { createCondFormatEngine } from '../engine/cond-format'
 import { createMergeEngine } from '../engine/merge'
+import { createValidationEngine } from '../engine/validation'
 import { fromFiles, type CopyFile } from './copyFiles'
+import { writeObjects } from './editor/storeObjects'
 import { yjsCopy } from './fromYjs'
 import { SharedWorkbook } from './workbook'
 
@@ -34,6 +39,42 @@ function opened(files: string[]): SharedWorkbook {
 }
 
 const at = (n: number) => `0.${n + 1}`
+
+function oldStores() {
+  return {
+    comments: createCommentsEngine(),
+    validation: createValidationEngine(),
+    condFormat: createCondFormatEngine(),
+  }
+}
+
+type OldStores = ReturnType<typeof oldStores>
+
+async function oldSheet(fill: (stores: OldStores) => void) {
+  const doc = new Y.Doc()
+  Y.applyUpdate(
+    doc,
+    await yjsState({
+      sheet: { v: 2, sheets: { Budget: { rows: { '0': ['Item'] } }, Notes: { rows: {} } } },
+    }),
+  )
+  const stores = oldStores()
+  fill(stores)
+  writeStores(doc, stores, docSheets(doc))
+  return { state: Y.encodeStateAsUpdate(doc), stores }
+}
+
+function openedStores(files: string[]): OldStores {
+  const workbook = opened(files)
+  const stores = oldStores()
+  const tabs = workbook.lists.live().map((tab) => {
+    const { rows, cols } = workbook.looks(tab.id) ?? { rows: [], cols: [] }
+    return { tab, objects: workbook.objects(tab.id), rows, cols }
+  })
+  writeObjects(stores, workbook.lists, tabs)
+  workbook.free()
+  return stores
+}
 
 describe('yjsCopy', () => {
   it(
@@ -129,6 +170,104 @@ describe('yjsCopy', () => {
       expect(workbook.style(budget!.id, at(0), at(0))).toMatchObject({ fill: '#eeeeee' })
       expect(workbook.style(budget!.id, at(1), at(0))).toMatchObject({ fill: '#ffff00' })
       workbook.free()
+    },
+    TIMEOUT,
+  )
+
+  it(
+    'keeps the comments on every tab: the same cell, text and author',
+    async () => {
+      const old = await oldSheet((stores) => {
+        stores.comments.addReply(
+          'B2',
+          { author: 'a@x.in', name: 'Asha', text: 'Check', ts: 1 },
+          'Budget',
+        )
+        stores.comments.addReply(
+          'B2',
+          { author: 'b@x.in', name: 'Bo', text: 'Done', ts: 2 },
+          'Budget',
+        )
+        stores.comments.addReply(
+          'C5',
+          { author: 'b@x.in', name: 'Bo', text: 'Why?', ts: 3 },
+          'Notes',
+        )
+      })
+
+      const answer = yjsCopy([old.state])
+      const opened = openedStores(answer.files)
+
+      expect(opened.comments.snapshot()).toEqual(old.stores.comments.snapshot())
+      expect(answer.dropped).toEqual([])
+    },
+    TIMEOUT,
+  )
+
+  it(
+    'keeps the dropdown lists and number rules on the same cells',
+    async () => {
+      const old = await oldSheet((stores) => {
+        const list = { type: 'list', options: ['Yes', 'No'], colors: { Yes: '#16a34a' } }
+        for (const cell of ['B2', 'B3', 'B4']) stores.validation.set(cell, list, 'Budget')
+        const amount = { type: 'number', operator: 'between', min: 0, max: 100 } as const
+        stores.validation.set(
+          'C2',
+          { ...amount, severity: 'reject', message: '0 to 100' },
+          'Budget',
+        )
+        stores.validation.set('A1', { type: 'number', operator: 'gt', min: 5 }, 'Notes')
+      })
+
+      const answer = yjsCopy([old.state])
+      const opened = openedStores(answer.files)
+
+      expect(opened.validation.snapshot()).toEqual(old.stores.validation.snapshot())
+      expect(answer.dropped).toEqual([])
+    },
+    TIMEOUT,
+  )
+
+  it(
+    'keeps the conditional formats with their ranges, rules and colours, in the same order',
+    async () => {
+      const old = await oldSheet((stores) => {
+        stores.condFormat.addRule(
+          {
+            range: { r0: 1, c0: 1, r1: 9, c1: 2 },
+            condition: { type: 'gt', value: '100' },
+            format: { backgroundColor: '#fee2e2', color: '#991b1b' },
+          },
+          'Budget',
+        )
+        stores.condFormat.addRule(
+          {
+            range: { r0: 4, c0: 2, r1: 12, c1: 3 },
+            condition: { type: 'formula', value: '=$B5>$C5' },
+            format: { backgroundColor: '#dcfce7' },
+          },
+          'Budget',
+        )
+        stores.condFormat.addRule(
+          {
+            range: { r0: 0, c0: 0, r1: 20, c1: 0 },
+            kind: 'color-scale',
+            scale: { variant: '2color', minColor: '#ffffff', maxColor: '#2563eb' },
+          },
+          'Notes',
+        )
+      })
+
+      const answer = yjsCopy([old.state])
+      const opened = openedStores(answer.files)
+      const rules = (stores: Pick<OldStores, 'condFormat'>) =>
+        Object.entries(stores.condFormat.snapshot()).map(([tab, held]) => [
+          tab,
+          held.map(({ id: _id, ...rule }) => rule),
+        ])
+
+      expect(rules(opened)).toEqual(rules(old.stores))
+      expect(answer.dropped).toEqual([])
     },
     TIMEOUT,
   )
