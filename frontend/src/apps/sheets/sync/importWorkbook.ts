@@ -7,7 +7,7 @@ import { NEW_TAB, toRuns, type Run } from './ids'
 import type { CellEdit, ObjectType, ObjectValue, Size, Step, Style } from './steps'
 import { SharedWorkbook } from './workbook'
 
-interface ImportedView {
+export interface ImportedView {
   rowH?: Record<string, number>
   colW?: Record<string, number>
   manualRows?: number[]
@@ -36,11 +36,11 @@ interface ImportedTab {
   cols: number
 }
 
-const rowOf = (at: number) => `0.${at + 1}`
-const runsOf = (positions: Iterable<number>): Run[] =>
+export const rowOf = (at: number) => `0.${at + 1}`
+export const runsOf = (positions: Iterable<number>): Run[] =>
   toRuns(Array.from(positions, rowOf).toSorted((a, b) => Number(a.slice(2)) - Number(b.slice(2))))
 
-function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
+export function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
   const groups = new Map<string, { value: Value; at: number[] }>()
   for (const [at, value] of entries) {
     const key = JSON.stringify(value)
@@ -51,7 +51,7 @@ function grouped<Value>(entries: Iterable<[at: number, value: Value]>) {
   return groups.values()
 }
 
-function sizeSteps(sheet: string, view: ImportedView): Step[] {
+export function sizeSteps(sheet: string, view: ImportedView): Step[] {
   const rows = new Map<number, Size>()
   const cols = new Map<number, Size>()
   const add = (lines: Map<number, Size>, at: number, size: Size) =>
@@ -72,7 +72,7 @@ function sizeSteps(sheet: string, view: ImportedView): Step[] {
   )
 }
 
-function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
+export function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
   const columns = new Map<number, [row: number, style: Style][]>()
   for (const [cell, style] of Object.entries(cells)) {
     const at = parseCellId(cell)
@@ -91,7 +91,11 @@ function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
   )
 }
 
-function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['masterMap']): Step[] {
+export function objectSteps(
+  sheet: string,
+  view: ImportedView,
+  merges: MergeSlice['masterMap'],
+): Step[] {
   const steps: Step[] = []
   const put = (type: ObjectType, value: ObjectValue) =>
     steps.push({ op: 'put', sheet, type, id: `${sheet}/${steps.length}`, value, before: null })
