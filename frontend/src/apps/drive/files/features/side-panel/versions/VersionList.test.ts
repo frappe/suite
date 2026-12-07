@@ -229,6 +229,17 @@ describe('who took a version', () => {
 
     expect(bylines).toEqual(['gone@example.com', 'Guest', 'Ana Silva'])
   })
+
+  it('names the agent a version came through, then the person, and no path', () => {
+    const throughClaude = fromPartial<DocumentVersion>({
+      ...automatic,
+      agent: { via: 'MCP', name: 'Claude' },
+    })
+    const { host } = mountList({ versions: [throughClaude] })
+    const byline = host.querySelector('button[aria-pressed] p:last-child')
+
+    expect(byline?.textContent).toBe('Claude for Ana Silva')
+  })
 })
 
 describe("a version's actions", () => {
