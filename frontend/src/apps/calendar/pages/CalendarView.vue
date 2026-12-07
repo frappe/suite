@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
-import { Button, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
+import { Button, PageHeader, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
 import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
 import {
   computed,
@@ -1024,7 +1024,7 @@ const NOTIFY_MODAL_OPTIONS = {
               setCalendarDate,
             }"
           >
-            <div class="mb-4 flex items-center justify-between">
+            <PageHeader>
               <div class="flex items-center gap-x-1">
                 <Button
                   variant="ghost"
@@ -1069,7 +1069,7 @@ const NOTIFY_MODAL_OPTIONS = {
                   />
                 </AdaptiveDropdown>
               </div>
-            </div>
+            </PageHeader>
           </template>
 
           <template #event-description="{ calendarEvent, date }">

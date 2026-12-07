@@ -53,7 +53,7 @@
     </Button>
   </DefineLater>
   <div
-    class="bg-surface-base sticky top-0 flex items-center px-3.5 py-2.5 max-sm:min-h-14 max-sm:py-0 sm:border-b"
+    class="bg-surface-base sticky top-0 flex items-center max-sm:min-h-14 max-sm:px-3.5 sm:h-12 sm:border-b sm:px-3"
   >
     <Button
       variant="ghost"

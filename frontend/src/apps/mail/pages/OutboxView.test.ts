@@ -48,6 +48,7 @@ vi.mock('frappe-ui', async () => {
     Breadcrumbs: nothing,
     Dialog: nothing,
     LoadingIndicator: nothing,
+    PageHeader: nothing,
     Skeleton: nothing,
     Tooltip: nothing,
     Button: defineComponent({

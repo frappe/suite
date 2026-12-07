@@ -19,7 +19,7 @@
   </PhoneTitleHeader>
 
   <PageHeader class="hidden sm:flex">
-    <div class="flex h-12 min-w-0 flex-1 items-center space-x-2 py-2.5">
+    <div class="flex min-w-0 flex-1 items-center space-x-2">
       <Breadcrumbs
         v-if="!inboxTab"
         :items="[{ label: folderLabel, route: unifiedFolderRoute(folder) }]"
@@ -27,18 +27,18 @@
       />
       <InboxHeaderTabs
         v-else
-        class="-my-2.5 min-w-0 self-stretch"
+        class="-mb-px min-w-0"
         :tabs="byLatestMail(inboxTabs, categoryCards)"
         :active="inboxTab"
         :route-for="routeForTab"
       />
     </div>
-    <div class="flex h-12 shrink-0 items-center py-2.5">
+    <div class="flex shrink-0 items-center">
       <HeaderActions view-menu :inbox="folder === INBOX_FOLDER" />
     </div>
   </PageHeader>
 
-  <div class="relative flex h-[calc(100dvh-3.05rem)] max-sm:min-h-0 max-sm:flex-1 max-sm:!h-auto">
+  <div class="relative flex h-[calc(100dvh-3rem)] max-sm:min-h-0 max-sm:flex-1 max-sm:!h-auto">
     <template v-if="listFramed">
       <ThreadPane
         :thread-open="!!threadID"

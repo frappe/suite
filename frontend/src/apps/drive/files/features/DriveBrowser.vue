@@ -9,7 +9,7 @@
     />
     <div class="overflow-hidden rounded-6 border border-outline-gray-1">
       <div
-        class="flex h-11 items-center gap-1 border-b border-outline-gray-1 ps-1.5"
+        class="flex h-12 items-center gap-1 border-b border-outline-gray-1 ps-1.5"
         :class="canCreateFolder ? 'pe-1.5' : 'pe-3'"
       >
         <Button

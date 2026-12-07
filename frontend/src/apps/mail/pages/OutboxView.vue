@@ -1,10 +1,12 @@
 <template>
   <div class="flex h-full flex-col">
-    <header class="flex items-center justify-between border-b px-3 py-2.5 max-sm:p-0 sm:px-5">
-      <PhoneTitleHeader v-if="isMobile" class="min-w-0 flex-1" :title="__('Outbox')" />
-      <Breadcrumbs v-else :items="[{ label: __('Outbox') }]" class="-ml-0.5" />
-      <HeaderActions @reload-mails="refresh()" />
+    <header v-if="isMobile" class="flex items-center border-b">
+      <PhoneTitleHeader class="min-w-0 flex-1" :title="__('Outbox')" />
     </header>
+    <PageHeader v-else>
+      <Breadcrumbs :items="[{ label: __('Outbox') }]" class="-ml-0.5" />
+      <HeaderActions @reload-mails="refresh()" />
+    </PageHeader>
 
     <OutboxFilters :filters="filters" />
 
@@ -109,7 +111,15 @@
 
 <script setup lang="ts">
 import { refDebounced, useDebounceFn } from '@vueuse/core'
-import { Badge, Breadcrumbs, Button, LoadingIndicator, Tooltip, usePageMeta } from 'frappe-ui'
+import {
+  Badge,
+  Breadcrumbs,
+  Button,
+  LoadingIndicator,
+  PageHeader,
+  Tooltip,
+  usePageMeta,
+} from 'frappe-ui'
 import { ListHeader, ListRow, ListRowItem, ListRows, ListView } from 'frappe-ui/experimental'
 import { Ellipsis, Mail } from 'lucide-vue-next'
 import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue'
