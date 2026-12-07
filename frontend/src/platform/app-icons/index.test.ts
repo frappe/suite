@@ -6,8 +6,8 @@ import { createApp, defineComponent, h } from 'vue'
 
 import { withOverride } from '@/platform/theme'
 
-import { ESPRESSO, ESPRESSO_DARK } from './glyphs'
-import { APP_ICON_NAMES, appFaviconHref, AppIcon, appIconSvg, type AppIconName } from './index'
+import { APP_ICON_NAMES, appIconSvg, ESPRESSO, ESPRESSO_DARK } from './glyphs'
+import { appFaviconHref, AppIcon, type AppIconName } from './index'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -84,15 +84,19 @@ describe('content app icons', () => {
     )
   })
 
-  it('show the Suite logo while the app boots', () => {
+  it('keep every Suite logo copy in step with public/logo.svg', () => {
     const paths = (svg = '') =>
       [...svg.matchAll(/<path\s+d="([^"]+)"\s+fill="([^"]+)"/g)].map((match) => match.slice(1))
     const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8')
     const boot = html.match(/<svg\s+class="suite-boot-suite"[\s\S]*?<\/svg>/)?.[0]
     const logo = readFileSync(resolve(__dirname, '../../../public/logo.svg'), 'utf8')
     const brand = readFileSync(resolve(__dirname, '../brand/suite.svg'), 'utf8')
-    expect(paths(logo)).toHaveLength(2)
-    expect(paths(boot)).toEqual(paths(logo))
-    expect(paths(brand)).toEqual(paths(logo))
+    const mark = readFileSync(resolve(__dirname, '../../shell/SuiteMark.vue'), 'utf8')
+    const markGlyph = mark.match(/<path\s+fill="#fff"\s+d="([^"]+)"/)?.[1]
+    const logoPaths = paths(logo)
+    expect(logoPaths).toHaveLength(2)
+    expect(paths(boot)).toEqual(logoPaths)
+    expect(paths(brand)).toEqual(logoPaths)
+    expect(markGlyph).toBe(logoPaths[1]?.[0])
   })
 })
