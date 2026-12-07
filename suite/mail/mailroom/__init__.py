@@ -294,7 +294,9 @@ def _get_missing() -> Connection:
     connection = _ask()
     if connection is None:
         frappe.throw(
-            _("This site is not connected to its mail service. Try again shortly, or contact your administrator."),
+            _(
+                "This site is not connected to its mail service. Try again shortly, or contact your administrator."
+            ),
             MailroomUnavailableError,
         )
     _enqueue_refresh()
