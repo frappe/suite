@@ -53,10 +53,10 @@ def delete_sheet(doc_id: str) -> None:
     frappe.db.commit()
 
 
-def typed(**cells: str) -> dict:
-    """A step that types in cells of the first tab, named like `A1`."""
+def typed(sheet: str = "0.1", **cells: str) -> dict:
+    """A step that types in cells of tab `sheet`, the first tab when not given, named like `A1`."""
     edits = [[f"0.{name[1:]}", f"0.{ord(name[0]) - 64}", text, None, None] for name, text in cells.items()]
-    return {"op": "set", "sheet": "0.1", "cells": edits}
+    return {"op": "set", "sheet": sheet, "cells": edits}
 
 
 class OpenSheet:
@@ -104,3 +104,13 @@ class OpenSheet:
     def texts(self) -> dict[str, list]:
         """Answer the rows of the saved copy that a tab opens."""
         return {row[0]: row[1] for chunk in self.open()["sheet"]["chunks"].values() for row in chunk["rows"]}
+
+    def tab_texts(self) -> dict[str, dict[str, list]]:
+        """Answer the rows of each tab in the saved copy that a tab opens, by the tab's name."""
+        sheet = self.open()["sheet"]
+        return {
+            tab["name"]: {
+                row[0]: row[1] for name, *_ in tab["chunks"] for row in sheet["chunks"][name]["rows"]
+            }
+            for tab in sheet["head"]["tabs"]
+        }
