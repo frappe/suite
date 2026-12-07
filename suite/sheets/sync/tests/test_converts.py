@@ -130,6 +130,19 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual(system_of(sheet), "new")
         self.assertIn("Rent", self.html_of(sheet))
 
+    def test_a_sheet_whose_old_body_today_s_sync_refused_is_listed_with_that_reason(self):
+        sheet = self.old_sheet(logged_in=False)
+        refused = frappe._dict(outcome="check", reason="values differ")
+
+        with (
+            patch.object(converts.conversions, "convert_document", return_value=None),
+            patch.object(converts.conversions, "refused_attempt", return_value=refused),
+        ):
+            outcome = self.convert_all([sheet])
+
+        self.assertEqual(outcome["failed"], {sheet: "its old body did not convert (check: values differ)"})
+        self.assertEqual(system_of(sheet), "old")
+
     def test_a_sheet_of_20000_cells_gets_its_fast_file(self):
         body = {"sheet": {"v": 2, "sheets": {"Big": {"rows": {str(r): ["1"] * 10 for r in range(2_000)}}}}}
         sheet = self.old_sheet(json.dumps(body))

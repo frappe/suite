@@ -104,6 +104,9 @@ def first_log(node: str) -> frappe._dict:
     frappe.db.commit()
     made = log.find(APP, node)
     if not made:
+        refused = conversions.refused_attempt(APP, node)
+        if not outcome and refused:
+            outcome = f"{refused.outcome}: {refused.reason}" if refused.reason else refused.outcome
         raise ConvertFailed(f"its old body did not convert ({outcome or 'not now'})")
     return made
 
