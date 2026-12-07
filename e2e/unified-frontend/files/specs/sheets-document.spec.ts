@@ -278,7 +278,9 @@ test("a person who holds only an edit link opens and saves the sheet", async ({ 
 });
 
 test("a sheet whose room can't open keeps the rail", async ({ page }) => {
-	await page.route(/\/content\/[^/]+\/sessions$/, (route) => route.fulfill({ status: 500 }));
+	await page.route(/\/content\/[^/]+\/sessions$|\/api\/suite\/sheets\/[^/]+\/sync(\?|$)/, (route) =>
+		route.fulfill({ status: 500 }),
+	);
 	await page.goto(`/d/${sheet.name}`);
 
 	await expect(page.getByText("Couldn't open this sheet")).toBeVisible({ timeout: 20_000 });
