@@ -279,6 +279,19 @@ describe('clipboard — refs pasted off the sheet become #REF! (ISSUES #151)', (
     expect(sheet.getCell('F7')).toBe('=D5+$B5+E$2+$A$1+Sheet2!D5+SUM(D5:E6)')
   })
 
+  it.each([
+    ['=A1&"Q1"', '=A2&"Q1"'],
+    ['=LOG10(A1)', '=LOG10(A2)'],
+    ['=ATAN2(A1,B1)', '=ATAN2(A2,B2)'],
+    ["='Q1 Data'!A5", "='Q1 Data'!A6"],
+  ])('pasting %s one row down moves only real references (SHT-85)', async (from, to) => {
+    const sheet = makeSheet({ C1: from })
+    const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })
+    await cb.copy({ r0: 0, c0: 2, r1: 0, c1: 2 })
+    await cb.paste('C2', null, 'all')
+    expect(sheet.getCell('C2')).toBe(to)
+  })
+
   it('cut-paste near the top edge gives no #REF!', async () => {
     const sheet = makeSheet({ A6: '=SUM(A1:A5)' })
     const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })

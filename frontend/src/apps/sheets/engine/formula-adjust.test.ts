@@ -75,3 +75,25 @@ describe('adjustFormula — refs that move off the sheet become #REF! (ISSUES #1
     expect(adjustFormula('=I1*3', -3, 0, { keepOffSheet: true })).toBe('=I1*3')
   })
 })
+
+describe('adjustFormula — only real references move (SHT-85)', () => {
+  it('leaves text in quotes alone', () => {
+    expect(adjustFormula('=A1&"Q1"', 1, 0)).toBe('=A2&"Q1"')
+    expect(adjustFormula('=A1&"say ""B2"" here"', 0, 1)).toBe('=B1&"say ""B2"" here"')
+  })
+
+  it('leaves function names with digits alone', () => {
+    expect(adjustFormula('=LOG10(A1)', 0, 1)).toBe('=LOG10(B1)')
+    expect(adjustFormula('=ATAN2(A1,B1)', 1, 0)).toBe('=ATAN2(A2,B2)')
+  })
+
+  it('leaves the name inside a quoted sheet reference alone', () => {
+    expect(adjustFormula("='Q1 Data'!A5", 1, 0)).toBe("='Q1 Data'!A6")
+    expect(adjustFormula("=SUM('Q1 Data'!A5:B6)+A1", 1, 1)).toBe("=SUM('Q1 Data'!B6:C7)+B2")
+  })
+
+  it('leaves a quoted sheet name alone when its reference is a whole column', () => {
+    expect(adjustFormula("=SUM('Sales Q1'!A:A)+A1", 1, 0)).toBe("=SUM('Sales Q1'!A:A)+A2")
+    expect(adjustFormula("=SUM('Data Q1 x'!A:A)", -1, 0)).toBe("=SUM('Data Q1 x'!A:A)")
+  })
+})

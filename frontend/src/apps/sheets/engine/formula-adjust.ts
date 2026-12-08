@@ -23,8 +23,8 @@ function _shiftRef(
 const SHEET_PREFIX = String.raw`(?:'(?:[^']|'')*'|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_.]*)!`
 const CELL = String.raw`(\$?)([A-Za-z]+)(\$?)(\d+)`
 const REF_UNIT = new RegExp(
-  String.raw`("(?:[^"]|"")*")|(?<![\p{Alphabetic}\p{N}_$'!])(?:${SHEET_PREFIX})?${CELL}` +
-    String.raw`(?:\s*:\s*(?:${SHEET_PREFIX})?${CELL})?(?![\p{Alphabetic}\p{N}_(!])`,
+  String.raw`("(?:[^"]|"")*")|(?<![\p{Alphabetic}\p{N}_$'!])(${SHEET_PREFIX})?${CELL}` +
+    String.raw`(?:(\s*:\s*)(${SHEET_PREFIX})?${CELL})?(?![\p{Alphabetic}\p{N}_(!])|'(?:[^']|'')*'`,
   'gu',
 )
 
@@ -43,9 +43,9 @@ function _leavesSheet(
 }
 
 function _refErrorsOffSheet(formula: string, dr: number, dc: number): string {
-  return formula.replace(REF_UNIT, (match: string, str: string | undefined, ...g: string[]) => {
-    if (str !== undefined) return match
-    const [c1 = '', col1 = '', r1 = '', row1 = '', c2, col2, r2, row2] = g
+  return formula.replace(REF_UNIT, (match: string, _str: string | undefined, ...g: string[]) => {
+    const [, c1 = '', col1, r1 = '', row1 = '', , , c2, col2, r2, row2] = g
+    if (col1 === undefined) return match
     const off =
       _leavesSheet(c1, col1, r1, row1, dr, dc) ||
       (col2 !== undefined && _leavesSheet(c2 ?? '', col2, r2 ?? '', row2 ?? '', dr, dc))
@@ -62,11 +62,14 @@ export function adjustFormula<T>(
   if (!formula || typeof formula !== 'string' || !formula.startsWith('=')) return formula
   if (dr === 0 && dc === 0) return formula
   const src = keepOffSheet ? formula : _refErrorsOffSheet(formula, dr, dc)
-  return src.replace(
-    /(\$?)([A-Za-z]+)(\$?)(\d+)(?!!)/g,
-    (_: string, cDollar: string, colStr: string, rDollar: string, rowStr: string) =>
-      _shiftRef(cDollar, colStr.toUpperCase(), rDollar, rowStr, dr, dc),
-  )
+  return src.replace(REF_UNIT, (match: string, _str: string | undefined, ...g: string[]) => {
+    const [p1 = '', c1 = '', col1, r1 = '', row1 = '', sep = '', p2 = ''] = g
+    if (col1 === undefined) return match
+    const [c2 = '', col2, r2 = '', row2 = ''] = g.slice(7)
+    const start = p1 + _shiftRef(c1, col1.toUpperCase(), r1, row1, dr, dc)
+    if (col2 === undefined) return start
+    return start + sep + p2 + _shiftRef(c2, col2.toUpperCase(), r2, row2, dr, dc)
+  })
 }
 
 export function renameSheetInFormula<T>(
