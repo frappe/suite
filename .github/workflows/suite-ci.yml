@@ -718,7 +718,7 @@ jobs:
         run: |
           mkdir -p frontend/test-results
           cores=$(bash .github/scripts/effective-cpus.sh)
-          workers=$((cores <= 4 ? cores + cores / 2 : cores))
+          workers=$((cores <= 4 ? cores + cores / 2 : (cores > 8 ? 8 : cores)))
           VITEST_MAX_WORKERS="$workers" pnpm test:ci
           test -s frontend/test-results/coverage/cobertura-coverage.xml
 
