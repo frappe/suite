@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { TestWorkbook } from '../test-workbook'
 import { command, openEditor, settle, Sheet, shownIn, type } from './test-editors'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
@@ -224,5 +225,37 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     await ann.sync.commit()
     await settle()
     expect(await shownIn(ben)).toEqual({ A1: '50%' })
+  })
+
+  it('a duplicated tab shows what was typed, also in a second tab and after opening again', async () => {
+    const { sheet, ann, ben } = await two()
+    await type(ann, { A1: '$5', A2: '50%', A3: '12345678901234567', A4: '=A1*2' })
+    await settle()
+    const typed = {
+      A1: '5 $5',
+      A2: '0.5 50%',
+      A3: '12345678901234567 1.23457E+16',
+      A4: '=A1*2 $10',
+    }
+    ann.sync.dispatch(command('duplicateSheet', { sheet: 'Main', name: 'Main (2)' }))
+    await ann.sync.commit()
+    await settle()
+    expect(await shownIn(ann, 'Main (2)', true)).toEqual(typed)
+    expect(await shownIn(ben, 'Main (2)', true)).toEqual(typed)
+    await type(ann, { A1: '$7' }, 'Main (2)')
+    await settle()
+    const copied = { ...typed, A1: '7 $7', A4: '=A1*2 $14' }
+    expect(await shownIn(ann, 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(ben, 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(await openEditor(sheet, 'cas'), 'Main (2)', true)).toEqual(copied)
+    expect(await shownIn(ben, 'Main', true)).toEqual(typed)
+    const workbook = new TestWorkbook()
+    for (const { change } of sheet.server.changes(0)) workbook.do(...change.ops)
+    const copy = workbook.lists.live().find(({ name }) => name === 'Main (2)')?.id ?? ''
+    for (const opened of [workbook.reopened(), workbook.reopenedFast()]) {
+      const cells = ['A1', 'A2', 'A3', 'A4']
+      const seen = cells.map((cell) => `${opened.textAt(cell, copy)} ${opened.shownAt(cell, copy)}`)
+      expect(seen).toEqual(['$7 $7', '50% 50%', '12345678901234567 1.23457E+16', '=A1*2 $14'])
+    }
   })
 })
