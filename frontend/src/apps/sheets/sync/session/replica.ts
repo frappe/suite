@@ -4,7 +4,7 @@ import { Lists, type TabLines } from '../lists'
 import type { Change, Step } from '../steps'
 import { SharedWorkbook, type StepResult } from '../workbook'
 import { composeSteps, shownSteps } from './compose'
-import { cellKey, toForm } from './edits'
+import { cellKey, movedBack, movesIn, toForm, type Moved } from './edits'
 import {
   changesLists,
   follow,
@@ -68,6 +68,7 @@ interface Done {
   form: FormStep[]
   rev: number
   memo: unknown
+  moves: Moved[]
 }
 
 interface Shown {
@@ -236,11 +237,11 @@ export class Replica {
     return unsent
   }
 
-  private remember(unsent: Unsent): void {
+  private remember(unsent: Unsent, moves = movesIn(unsent.form, this.workbook)): void {
     if (!this.unsent.includes(unsent)) return
     if (unsent.kind === 'edit') this.undone = []
     const stack = unsent.kind === 'undo' ? this.undone : this.done
-    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo })
+    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo, moves })
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {
@@ -282,13 +283,19 @@ export class Replica {
       return { state: 'pending', unsent }
     }
     stack.splice(stack.indexOf(last), 1)
-    const form = unsent
+    const undo = unsent
       ? (shown ?? []).toReversed().flatMap(({ steps, results }) => this.undoOf(steps, results))
       : last.form
+    const { moves } = last
+    const form = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
+    if (!form) {
+      this.options.tell({ kind: 'cant-undo', action: '', cells: cellsOf(undo) })
+      return NOTHING
+    }
     if (!form.length) return wanted ? NOTHING : this.again(kind)
     const made = this.add(kind, form, unsent ? undefined : last.rev)
     made.memo = last.memo
-    this.remember(made)
+    this.remember(made, moves)
     this.tellShown(made)
     return this.stateOf(made)
   }
