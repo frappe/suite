@@ -34,6 +34,7 @@ class TestSyncTables(IntegrationTestCase):
         self.addCleanup(drop_tables)
         scratch = {SCRATCH[name]: columns for name, columns in tables.COLUMNS.items()}
         self.enterContext(patch.dict(tables.COLUMNS, scratch, clear=True))
+        self.enterContext(patch.object(tables, "CHANGE_TABLE", SCRATCH[tables.CHANGE_TABLE]))
 
     def test_turning_sheets_on_makes_the_tables_and_again_keeps_what_they_hold(self):
         self.assertEqual(existing(), set())
@@ -52,7 +53,7 @@ class TestSyncTables(IntegrationTestCase):
 
     def test_a_change_table_made_before_the_agent_columns_gets_them_and_keeps_its_rows(self):
         frappe.db.sql_ddl(
-            """CREATE TABLE `__sheets_sync_change` (
+            f"""CREATE TABLE `{SCRATCH["__sheets_sync_change"]}` (
                 `doc_id` varchar(20) NOT NULL, `rev` bigint unsigned NOT NULL, `sid` char(32) NULL,
                 `seq` bigint unsigned NULL, `user` varchar(140) NOT NULL, `created` datetime(6) NOT NULL,
                 `chain` binary(32) NOT NULL, `labels` json NOT NULL, `gz` longblob NOT NULL,
@@ -60,15 +61,15 @@ class TestSyncTables(IntegrationTestCase):
             )"""
         )
         frappe.db.sql(
-            """INSERT INTO `__sheets_sync_change` (`doc_id`, `rev`, `user`, `created`, `chain`, `labels`, `gz`)
-            VALUES ('d', 1, 'u', '2026-12-04', '', '{}', '')"""
+            f"""INSERT INTO `{SCRATCH["__sheets_sync_change"]}` (`doc_id`, `rev`, `user`, `created`, `chain`, `labels`, `gz`)
+            VALUES ('d', 1, 'u', '2026-12-04', '', '{{}}', '')"""
         )
 
         ensure_tables()
         ensure_tables()
 
         kept = frappe.db.sql(
-            "SELECT `doc_id`, `rev`, `user`, `agent_via`, `agent_name` FROM `__sheets_sync_change`"
+            f"SELECT `doc_id`, `rev`, `user`, `agent_via`, `agent_name` FROM `{SCRATCH['__sheets_sync_change']}`"
         )
         self.assertEqual([tuple(row) for row in kept], [("d", 1, "u", None, None)])
 
