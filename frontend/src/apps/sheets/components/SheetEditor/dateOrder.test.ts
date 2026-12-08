@@ -469,7 +469,7 @@ describe('an Excel file in a day-first sheet', () => {
       ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [id, { t: 'n', v: 0, f }])),
     })
     expect(docInputs(tab)).toMatchObject({
-      [`${SHEET}!A1`]: 'Dec/25/2026',
+      [`${SHEET}!A1`]: "'Dec/25/2026",
       ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [`${SHEET}!${id}`, `=${f}`])),
     })
     await writeBack()
@@ -498,6 +498,59 @@ describe('text from an Excel file that reads like a date', () => {
         { t: 's', v: 'Dec/25/2026' },
         { t: 's', v: '3/4/2026' },
       ])
+    },
+  )
+})
+
+describe('text from an Excel file that reads like a date, used in formulas', () => {
+  const texts = ['Dec/25/2026', '12/25/2026', '25/12/2026', '2026-12-25']
+  const imported = (order: 'dmy' | 'mdy') =>
+    exchanged(order, {
+      '!ref': 'A1:E5',
+      ...Object.fromEntries(texts.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
+      A5: { t: 'n', v: 46381, z: 'm/d/yyyy' },
+    })
+
+  it.each(['dmy', 'mdy'] as const)(
+    'is text to ISTEXT, LEN and &, and stays text in the file, in a %s sheet',
+    async (order) => {
+      const { book, type, exported } = await imported(order)
+      await type(
+        Object.fromEntries(
+          texts.flatMap((_, r) => [
+            [`B${r + 1}`, `=ISTEXT(A${r + 1})`],
+            [`C${r + 1}`, `=LEN(A${r + 1})`],
+            [`D${r + 1}`, `=A${r + 1}&"x"`],
+          ]),
+        ),
+      )
+      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 4, c1: 3 }, { numbers: true })
+      expect(read.displays.slice(0, 4)).toEqual(
+        texts.map((text) => [text, 'TRUE', String(text.length), `${text}x`]),
+      )
+      expect([...read.numbers!].filter((id) => id.startsWith('A'))).toEqual(['A5'])
+      const out = await exported()
+      expect(texts.map((_, r) => out[`A${r + 1}`])).toMatchObject(texts.map((v) => ({ t: 's', v })))
+      expect(out.A5).toMatchObject({ t: 'n', v: 46381 })
+    },
+  )
+
+  it.each([
+    ['mdy', 'Dec/25/2026', '46382'],
+    ['mdy', '12/25/2026', '46382'],
+    ['mdy', '25/12/2026', '#VALUE!'],
+    ['mdy', '2026-12-25', '46382'],
+    ['dmy', 'Dec/25/2026', '46382'],
+    ['dmy', '2026-12-25', '46382'],
+  ] as const)(
+    'adds 1 to it in a %s sheet as Excel reads %s as a date in that order, giving %s',
+    async (order, text, plusOne) => {
+      const { book, type } = await imported(order)
+      const row = texts.indexOf(text) + 1
+      await type({ E1: `=A${row}+1`, E2: '=A5+1' })
+      const read = await book.readRect(SHEET, { r0: 0, c0: 4, r1: 1, c1: 4 }, { numbers: true })
+      expect(read.displays[0]).toEqual([plusOne])
+      expect([...read.numbers!]).toContain('E2')
     },
   )
 })

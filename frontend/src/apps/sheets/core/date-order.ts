@@ -2,6 +2,7 @@ export type DateOrder = 'dmy' | 'mdy'
 
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
 const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/
 const SLASHED_NAME = /^(?:(\d{1,2})\/([a-z]+)|([a-z]+)\/(\d{1,2}))\/(\d{4}|\d{2})$/i
 const FORMULA_PART = /"(?:[^"]|"")*"|'(?:[^']|'')*'|([A-Za-z_][\w.]*)\s*\(|[(){},;]/g
 const CRITERION = /^(<=|>=|<>|<|>|=)?(.*)$/s
@@ -196,6 +197,16 @@ export function shownInput(text: string, order: DateOrder): string {
 
 export function importedInput(text: string, order: DateOrder): string {
   return order === 'dmy' ? valueFromDayFirst(text) : text
+}
+
+export function importedText(text: string, order: DateOrder): string {
+  const [, year = '', month = '', day = ''] = ISO_DATE.exec(text) ?? []
+  const asDate =
+    swapMonthFirst(text) ??
+    (order === 'dmy' ? monthFirst(text) : null) ??
+    slashedName(text) ??
+    (year && isDay(day, month, year) ? text : null)
+  return asDate ? `'${text}` : text
 }
 
 export function isOrderedDateCode(code: string): boolean {
