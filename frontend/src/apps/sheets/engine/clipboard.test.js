@@ -372,6 +372,48 @@ describe('clipboard — reading the source', () => {
     ])
   })
 
+  it('a cut moves the ranges that point at the cells and their whole format rules; a copy does not', async () => {
+    const sheet = makeSheet({ A1: '1', A2: '2' })
+    const followMove = vi.fn()
+    const condFormat = { addRulesForRange: vi.fn(), moveRules: vi.fn() }
+    const cb = createClipboard({
+      cells: sheet,
+      getCurrentSheet: () => 'Sheet1',
+      followMove,
+      condFormat,
+    })
+    await cb.copy({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D1', null, 'all')
+    expect(followMove).not.toHaveBeenCalled()
+    expect(condFormat.moveRules).not.toHaveBeenCalled()
+    await cb.cut({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D1', null, 'all')
+    const move = {
+      from: { sheet: 'Sheet1', rect: { r0: 0, c0: 0, r1: 1, c1: 0 } },
+      to: 'Sheet1',
+      dr: 0,
+      dc: 3,
+    }
+    expect(followMove).toHaveBeenCalledWith(move)
+    expect(condFormat.moveRules).toHaveBeenCalledWith(move, { r0: 0, c0: 3, r1: 1, c1: 3 })
+    expect(condFormat.addRulesForRange).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cut that the server moves still moves the ranges that point at it', async () => {
+    const sheet = makeSheet({ A1: '1' })
+    const followMove = vi.fn()
+    const cells = { ...sheet, move: () => true }
+    const cb = createClipboard({ cells, getCurrentSheet: () => 'Sheet1', followMove })
+    await cb.cut({ r0: 0, c0: 0, r1: 0, c1: 0 })
+    await cb.paste('B2', null, 'all')
+    expect(followMove).toHaveBeenCalledWith({
+      from: { sheet: 'Sheet1', rect: { r0: 0, c0: 0, r1: 0, c1: 0 } },
+      to: 'Sheet1',
+      dr: 1,
+      dc: 1,
+    })
+  })
+
   it('paste values writes what a formula showed when copied', async () => {
     const written = {}
     const cells = {

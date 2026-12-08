@@ -959,6 +959,10 @@ const clipboard = createClipboard({
   getCurrentSheet: () => currentSheet.value,
   formats,
   condFormat,
+  followMove: (move) => {
+    for (const e of [namedRanges, charts, pivot]) e.followMove(move)
+    _syncDefinedNames()
+  },
   validation,
   protection,
   isDayFirst: () => isDayFirst.value,

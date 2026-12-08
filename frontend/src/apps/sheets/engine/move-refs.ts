@@ -31,6 +31,20 @@ const shift = (ref: string, dr: number, dc: number) =>
     .replace(/[A-Za-z]+/g, (letters) => colLabel(colIndex(letters) + dc))
     .replace(/\d+/g, (n) => String(Number(n) + dr))
 
+export function movedRange(
+  sheet: string,
+  range: string,
+  move: CellMove,
+): { sheet: string; range: string } | null {
+  if (sheet.toLowerCase() !== move.from.sheet.toLowerCase() || !follows(range, move)) return null
+  return { sheet: move.to, range: shift(range, move.dr, move.dc) }
+}
+
+export function movedRect(rect: Rect, { from: { rect: cut }, dr, dc }: CellMove): Rect | null {
+  if (rect.r0 < cut.r0 || rect.r1 > cut.r1 || rect.c0 < cut.c0 || rect.c1 > cut.c1) return null
+  return { r0: rect.r0 + dr, c0: rect.c0 + dc, r1: rect.r1 + dr, c1: rect.c1 + dc }
+}
+
 export function moveRefs(
   formula: string,
   move: CellMove,

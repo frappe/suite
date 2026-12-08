@@ -2,6 +2,7 @@ import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { displayNumber } from '../utils/format-number.js'
 import { newItemId } from './item-id.js'
+import { movedRange, type CellMove } from './move-refs.js'
 import { remapRangeString } from './ref-remap.js'
 import type { IndexMap, Rect } from './types.js'
 
@@ -507,6 +508,17 @@ export function createPivotEngine() {
   function remapCols(mapCol: IndexMap, sheet: string) {
     _remap(sheet, mapCol, null)
   }
+  function followMove(move: CellMove) {
+    let changed = false
+    for (const p of Object.values(_pivots)) {
+      const next = movedRange(p.sourceSheet ?? '', p.sourceRange ?? '', move)
+      if (!next) continue
+      p.sourceSheet = next.sheet
+      p.sourceRange = next.range
+      changed = true
+    }
+    if (changed) _notify()
+  }
   function remapRows(mapRow: IndexMap, sheet: string) {
     _remap(sheet, null, mapRow)
   }
@@ -564,6 +576,7 @@ export function createPivotEngine() {
     affectsPivot,
     remapCols,
     remapRows,
+    followMove,
     renameSheet,
     deleteSheet,
     snapshot,
