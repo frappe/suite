@@ -127,6 +127,7 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     imported = frappe.get_last_doc(
                         "Contacts Exchange", {"account": self.account, "operation": "Import"}
                     )
+                    frappe.local.request_cache.clear()  # a worker imports in a request of its own
                     imported._import()
                     imported.reload()
                     self.assertEqual(imported.status, "Completed", f"{format} import failed")

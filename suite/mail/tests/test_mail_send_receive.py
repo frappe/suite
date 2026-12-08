@@ -188,14 +188,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
 
     def test_attachments(self):
         content = b"attachment payload %s" % unique_name("blob").encode()
-        file = frappe.get_doc(
-            {
-                "doctype": "File",
-                "file_name": "note.txt",
-                "content": content,
-                "is_private": 1,
-            }
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.sender, "note.txt", content)
 
         subject = f"Attachment {unique_name('subject')}"
         with self.set_user(self.sender.email):
