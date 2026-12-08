@@ -13,7 +13,6 @@ from frappe.utils import (
     flt,
     get_datetime,
     get_url,
-    get_user_by_email,
     get_user_display_id,
     now,
     now_datetime,
@@ -486,8 +485,8 @@ class MailAccountRequest(Document):
 
         self.validate_account()
         identity = self.suite_user or self.account
-        if not self.suite_user and (
-            get_user_by_email(identity, include_standard_users=True) or frappe.db.exists("User", identity)
+        if not self.suite_user and frappe.get_all(
+            "User", or_filters={"name": identity, "email": identity}, limit=1
         ):
             identity = f"suite-{self.name}@identity.test"
         existing = read(identity)
