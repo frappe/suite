@@ -68,7 +68,7 @@ interface Done {
   form: FormStep[]
   rev: number
   memo: unknown
-  moves?: Moved[]
+  moves: Moved[]
 }
 
 interface Shown {
@@ -237,11 +237,11 @@ export class Replica {
     return unsent
   }
 
-  private remember(unsent: Unsent): void {
+  private remember(unsent: Unsent, moves = movesIn(unsent.form, this.workbook)): void {
     if (!this.unsent.includes(unsent)) return
     if (unsent.kind === 'edit') this.undone = []
     const stack = unsent.kind === 'undo' ? this.undone : this.done
-    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo })
+    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo, moves })
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {
@@ -286,7 +286,7 @@ export class Replica {
     const undo = unsent
       ? (shown ?? []).toReversed().flatMap(({ steps, results }) => this.undoOf(steps, results))
       : last.form
-    const moves = unsent ? movesIn(unsent.form) : (last.moves ?? [])
+    const { moves } = last
     const form = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
     if (!form) {
       this.options.tell({ kind: 'cant-undo', action: '', cells: cellsOf(undo) })
@@ -295,7 +295,7 @@ export class Replica {
     if (!form.length) return wanted ? NOTHING : this.again(kind)
     const made = this.add(kind, form, unsent ? undefined : last.rev)
     made.memo = last.memo
-    this.remember(made)
+    this.remember(made, moves)
     this.tellShown(made)
     return this.stateOf(made)
   }
@@ -560,7 +560,6 @@ export class Replica {
     }
     const done = [...this.done, ...this.undone].find((one) => one.unsent === unsent)
     if (!done) return isWhole
-    if (unsent.kind === 'edit') done.moves = movesIn(unsent.form)
     done.unsent = null
     done.rev = rev
     done.form = this.undoOf(change.ops, results)

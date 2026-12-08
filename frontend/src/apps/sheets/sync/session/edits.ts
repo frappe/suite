@@ -132,35 +132,58 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
       if (!filled.has(cellKey(from.sheet, r, c)))
         emptied.push({ r, c, text: '', before: held, numFmt: null })
     }
-  const form: WriteForm[] = [
+  return [
     { op: 'paste', sheet: to.sheet, cells, cut: { sheet: from.sheet, cells: emptied } },
+    ...followersOf(
+      workbook,
+      (key) => filled.has(key) || places.has(key),
+      (ids, tab) => point(ids, tab, tab),
+    ),
   ]
+}
+
+function followersOf(
+  workbook: SharedWorkbook,
+  skips: (key: string, ids: CellText) => boolean,
+  point: (ids: CellText, tab: string) => CellText,
+): WriteForm[] {
   const followers = new Map<string, FormCell[]>()
   for (const { tab, r, c, ids } of workbook.formulas()) {
-    const key = cellKey(tab, r, c)
-    if (filled.has(key) || places.has(key)) continue
-    const text = point(ids, tab, tab)
+    if (skips(cellKey(tab, r, c), ids)) continue
+    const text = point(ids, tab)
     if (text === ids) continue
     const held = followers.get(tab) ?? []
     followers.set(tab, held)
     held.push({ r, c, text, before: ids, numFmt: null })
   }
-  for (const [sheet, held] of followers) form.push({ op: 'set', sheet, cells: held })
-  return form
+  return [...followers].map(([sheet, cells]) => ({ op: 'set', sheet, cells }))
 }
 
 export interface Moved {
   from: string
-  to: string
   places: Map<string, { r: string; c: string }>
+  readers: Map<string, string>
 }
 
-export function movesIn(form: readonly FormStep[]): Moved[] {
+export function movesIn(form: readonly FormStep[], workbook: SharedWorkbook): Moved[] {
+  const written = new Set(
+    form.flatMap((step) =>
+      isWrite(step) ? step.cells.map(({ r, c }) => cellKey(step.sheet, r, c)) : [],
+    ),
+  )
   return form.flatMap((step): Moved[] => {
     if (!isWrite(step) || !step.cut) return []
+    const { sheet } = step.cut
     const places = new Map<string, { r: string; c: string }>()
     for (const { r, c, from } of step.cells) if (from) places.set(cellKey(step.sheet, r, c), from)
-    return places.size ? [{ from: step.cut.sheet, to: step.sheet, places }] : []
+    if (!places.size) return []
+    const readers = new Map<string, string>()
+    for (const { tab, r, c, ids } of workbook.formulas()) {
+      const key = cellKey(tab, r, c)
+      if (!written.has(key) && pointAtMoved(ids, tab, tab, sheet, places) !== ids)
+        readers.set(key, JSON.stringify(ids))
+    }
+    return [{ from: sheet, places, readers }]
   })
 }
 
@@ -194,19 +217,16 @@ export function movedBack(
     }
     if (cells.length) form.push({ ...step, cells })
   }
-  const followers = new Map<string, FormCell[]>()
-  for (const { tab, r, c, ids } of workbook.formulas()) {
-    if (written.has(cellKey(tab, r, c))) continue
-    const text = moves.reduce(
-      (held, { from, places }) => pointAtMoved(held, tab, tab, from, places),
-      ids,
-    )
-    if (text === ids) continue
-    const held = followers.get(tab) ?? []
-    followers.set(tab, held)
-    held.push({ r, c, text, before: ids, numFmt: null })
-  }
-  for (const [sheet, cells] of followers) form.push({ op: 'set', sheet, cells })
+  const isReader = (key: string, ids: CellText) =>
+    moves.some(({ readers }) => readers.get(key) === JSON.stringify(ids))
+  form.push(
+    ...followersOf(
+      workbook,
+      (key, ids) => written.has(key) || isReader(key, ids),
+      (ids, tab) =>
+        moves.reduce((held, { from, places }) => pointAtMoved(held, tab, tab, from, places), ids),
+    ),
+  )
   return form
 }
 

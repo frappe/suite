@@ -110,10 +110,10 @@ describe(
   () => {
     beforeEach(() => toast.info.mockClear())
 
-    async function movedB5ToF5() {
+    async function movedB5ToF5(first: Record<string, string> = {}) {
       const sheet = new Sheet()
       const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
-      await type(ann, { B5: '50', B6: '7', H1: '=B6+1' })
+      await type(ann, { B5: '50', B6: '7', H1: '=B6+1', ...first })
       await settle()
       ann.sync.server?.moveCells(
         { sheet: 'Main', r0: 4, c0: 1, r1: 4, c1: 1 },
@@ -156,12 +156,31 @@ describe(
       expect(toast.info).toHaveBeenCalledWith("This can't be undone any more")
     })
 
-    it('undoes a move with no other edits as before', async () => {
-      const { ann, ben } = await movedB5ToF5()
+    it('leaves a formula that read the pasted cells before the move as it was', async () => {
+      const { ann, ben } = await movedB5ToF5({ D2: '=F5*2' })
+      expect((await shownIn(ben)).D2).toBe('100')
+
       await ann.sync.undo()
       await settle()
       for (const editor of [ann, ben])
-        expect(await shownIn(editor)).toEqual({ B5: '50', B6: '7', H1: '8' })
+        expect(await shownIn(editor, 'Main', true)).toMatchObject({ B5: '50 50', D2: '=F5*2 0' })
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it("moves the other person's formula back when the move was undone and redone first", async () => {
+      const { ann, ben } = await movedB5ToF5()
+      await ann.sync.undo()
+      await settle()
+      await ann.sync.redo()
+      await settle()
+      await type(ben, { D2: '=F5*2' })
+      await settle()
+      expect((await shownIn(ann)).D2).toBe('100')
+
+      await ann.sync.undo()
+      await settle()
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Main', true)).toMatchObject({ B5: '50 50', D2: '=B5*2 100' })
       expect(toast.info).not.toHaveBeenCalled()
     })
   },
