@@ -88,7 +88,6 @@ export function useCollabRoom({
     })
     if (conversion.value) conversion.value = null
     if (opened.state !== 'live') {
-      if (opened.state === 'failed') failedImport.value = { source: null }
       if (opened.state === 'unconverted') {
         conversion.value = { state: 'pending' }
         void waitForConversion()
@@ -268,8 +267,8 @@ export function useCollabRoom({
     await sync.value?.regainAccess(mayEdit)
   }
 
-  function nameFailedImport(source: string | null) {
-    if (failedImport.value) failedImport.value = { source }
+  function showFailedImport(source: string | null) {
+    failedImport.value = { source }
   }
 
   async function close() {
@@ -292,7 +291,7 @@ export function useCollabRoom({
     isDayFirst,
     setDayFirst,
     conversion,
-    nameFailedImport,
+    showFailedImport,
     dispatch,
     server,
     commit,

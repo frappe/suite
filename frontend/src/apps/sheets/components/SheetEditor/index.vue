@@ -2726,7 +2726,7 @@ async function _loadInitialData() {
   if (props.collabSession && props.id && (await _openCollab())) return
   if (props.id) {
     await loadSheet(props.id)
-    collab.nameFailedImport(importedFrom.value)
+    if (collabState.value === 'failed') collab.showFailedImport(importedFrom.value)
     if (props.title != null) currentTitle.value = props.title
     _afterWorkbookLoaded()
   } else {

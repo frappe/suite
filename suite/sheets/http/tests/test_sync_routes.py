@@ -167,10 +167,10 @@ class TestSyncRoutes(IntegrationTestCase):
             "Sheet", {"node": self.node}, ["name", "sheets_data", "modified"], as_dict=True
         )
 
-        for user in (OWNER, OTHER):
+        for user, refused in ((OWNER, (409, {"collab": "old"})), (OTHER, (403, {"collab": "forbidden"}))):
             tab = self.tab(user)
             self.assertEqual(tab.ask("GET"), (200, {"state": "failed"}))
-            self.assertEqual(tab.ask("POST", "/changes", tab.body(typed("lost"))), (409, {"collab": "old"}))
+            self.assertEqual(tab.ask("POST", "/changes", tab.body(typed("lost"))), refused)
             response = make_request(
                 target=tab.client.open,
                 args=(f"/api/method/suite.sheets.api.get_sheet?name={kept.name}",),
