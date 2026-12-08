@@ -33,6 +33,7 @@ export interface FormCell {
   text: CellText
   before: CellText
   numFmt: string | null
+  from?: { r: string; c: string }
 }
 
 export interface WriteForm {

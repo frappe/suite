@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CellMove } from '../../engine/move-refs'
 import { openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
@@ -103,3 +103,66 @@ describe('cut cells take what points at them along', { timeout: 20_000 }, () => 
     for (const editor of [ann, ben]) expect(ranges(editor)).toEqual(after)
   })
 })
+
+describe(
+  'undoing a cut and paste after someone else used the pasted cells',
+  { timeout: 20_000 },
+  () => {
+    beforeEach(() => toast.info.mockClear())
+
+    async function movedB5ToF5() {
+      const sheet = new Sheet()
+      const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+      await type(ann, { B5: '50', B6: '7', H1: '=B6+1' })
+      await settle()
+      ann.sync.server?.moveCells(
+        { sheet: 'Main', r0: 4, c0: 1, r1: 4, c1: 1 },
+        { sheet: 'Main', row: 4, col: 5 },
+      )
+      await ann.sync.commit()
+      await settle()
+      return { ann, ben }
+    }
+
+    it("moves the other person's formula back with the cells", async () => {
+      const { ann, ben } = await movedB5ToF5()
+      await type(ben, { D2: '=F5*2', E2: '=B6*3' })
+      await settle()
+      expect((await shownIn(ann)).D2).toBe('100')
+
+      await ann.sync.undo()
+      await settle()
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Main', true)).toMatchObject({
+          B5: '50 50',
+          D2: '=B5*2 100',
+          E2: '=B6*3 21',
+          H1: '=B6+1 8',
+        })
+      expect((await shownIn(ann)).F5).toBeUndefined()
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it('refuses the undo, and changes nothing, when the other person changed the moved cells', async () => {
+      const { ann, ben } = await movedB5ToF5()
+      await type(ben, { D2: '=F5*2', F5: '60' })
+      await settle()
+
+      await ann.sync.undo()
+      await settle()
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor, 'Main', true)).toMatchObject({ D2: '=F5*2 120', F5: '60 60' })
+      for (const editor of [ann, ben]) expect((await shownIn(editor)).B5).toBeUndefined()
+      expect(toast.info).toHaveBeenCalledWith("This can't be undone any more")
+    })
+
+    it('undoes a move with no other edits as before', async () => {
+      const { ann, ben } = await movedB5ToF5()
+      await ann.sync.undo()
+      await settle()
+      for (const editor of [ann, ben])
+        expect(await shownIn(editor)).toEqual({ B5: '50', B6: '7', H1: '8' })
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+  },
+)

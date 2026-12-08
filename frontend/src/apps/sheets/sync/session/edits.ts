@@ -1,9 +1,9 @@
 import { fromRuns } from '../ids'
 import type { Lists } from '../lists'
-import { isFormula, toIds, type CellText, type Formula } from '../refs'
+import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
 import type { ObjectValue } from '../steps'
 import type { SharedWorkbook } from '../workbook'
-import type { FormCell, FormStep, WriteForm } from './forms'
+import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
 import type { CellArea, CellPlace, Edit } from './types'
 
 function meantBy(text: string, sheet: string, lists: Lists): CellText {
@@ -122,7 +122,13 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
       const held = read(from.sheet, r, c)
       const numFmt = workbook.numFmt(from.sheet, r, c)
       const before = read(to.sheet, place.r, place.c)
-      cells.push({ ...place, text: point(held, from.sheet, to.sheet), before, numFmt })
+      cells.push({
+        ...place,
+        text: point(held, from.sheet, to.sheet),
+        before,
+        numFmt,
+        from: { r, c },
+      })
       if (!filled.has(cellKey(from.sheet, r, c)))
         emptied.push({ r, c, text: '', before: held, numFmt: null })
     }
@@ -140,6 +146,67 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
     held.push({ r, c, text, before: ids, numFmt: null })
   }
   for (const [sheet, held] of followers) form.push({ op: 'set', sheet, cells: held })
+  return form
+}
+
+export interface Moved {
+  from: string
+  to: string
+  places: Map<string, { r: string; c: string }>
+}
+
+export function movesIn(form: readonly FormStep[]): Moved[] {
+  return form.flatMap((step): Moved[] => {
+    if (!isWrite(step) || !step.cut) return []
+    const places = new Map<string, { r: string; c: string }>()
+    for (const { r, c, from } of step.cells) if (from) places.set(cellKey(step.sheet, r, c), from)
+    return places.size ? [{ from: step.cut.sheet, to: step.sheet, places }] : []
+  })
+}
+
+export function movedBack(
+  moves: readonly Moved[],
+  undo: readonly FormStep[],
+  workbook: SharedWorkbook,
+): FormStep[] | null {
+  const { lists } = workbook
+  const moved = new Set<string>()
+  for (const { from, places } of moves)
+    for (const [key, { r, c }] of places) moved.add(key).add(cellKey(from, r, c))
+  const isAsLeft = (sheet: string, { r, c, text, before }: FormCell) => {
+    const now = workbook.cellText(sheet, r, c) ?? ''
+    return [before, text].some((one) => fromIds(one, sheet, lists) === now)
+  }
+  const written = new Set(moved)
+  const form: FormStep[] = []
+  for (const step of undo) {
+    if (!isWrite(step)) {
+      form.push(step)
+      continue
+    }
+    const cells: FormCell[] = []
+    for (const cell of step.cells) {
+      const key = cellKey(step.sheet, cell.r, cell.c)
+      if (isAsLeft(step.sheet, cell)) {
+        cells.push(cell)
+        written.add(key)
+      } else if (moved.has(key)) return null
+    }
+    if (cells.length) form.push({ ...step, cells })
+  }
+  const followers = new Map<string, FormCell[]>()
+  for (const { tab, r, c, ids } of workbook.formulas()) {
+    if (written.has(cellKey(tab, r, c))) continue
+    const text = moves.reduce(
+      (held, { from, places }) => pointAtMoved(held, tab, tab, from, places),
+      ids,
+    )
+    if (text === ids) continue
+    const held = followers.get(tab) ?? []
+    followers.set(tab, held)
+    held.push({ r, c, text, before: ids, numFmt: null })
+  }
+  for (const [sheet, cells] of followers) form.push({ op: 'set', sheet, cells })
   return form
 }
 
