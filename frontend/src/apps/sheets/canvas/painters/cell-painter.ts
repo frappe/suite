@@ -79,7 +79,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
     for (const r of rows) {
-      const src = paneStart < c0 ? _spillSourceLeftOf(r, c0, paneStart, getVal, cells) : -1
+      const src =
+        paneStart < c0 && !_blocksOverflow(r, c0, getVal, cells)
+          ? _spillSourceLeftOf(r, c0, paneStart, getVal, cells)
+          : -1
       if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
         _paintTextAt(r, src, getVal, cells)
       for (let c = c0; c <= c1; c++) {
