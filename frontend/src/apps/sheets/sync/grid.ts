@@ -1,5 +1,5 @@
 import { TabContent, type PivotCell } from './contents'
-import { GENERAL, isPlain, type Cell, type Engine } from './engine'
+import { GENERAL, isPlain, losesDigits, type Cell, type Engine } from './engine'
 import type { Axis, Line } from './ids'
 import { Lists, type TabLines } from './lists'
 import { fromIds, hasDead, isFormula, toIds, type CellText } from './refs'
@@ -92,6 +92,9 @@ export class Grid {
     const typed = content.typed.get(place.r, place.c)
     if (typed !== undefined) return typed
     if (content.shownByPivot.has(place.r, place.c)) return ''
+    const lost = content.lost.get(place.r, place.c)
+    const kept = lost && fromIds(lost, place.tab.id, this.lists)
+    if (kept && losesDigits(kept)) return kept
     const text = this.engine.content(place)
     return text === '' || !this.engine.spilledFrom(place) ? text : ''
   }
@@ -241,10 +244,13 @@ export class Grid {
 
   private say(place: Place, text: CellText): string {
     const { tab, r, c } = place
-    if (typeof text !== 'string' && hasDead(text, tab.id, this.lists))
-      tab.content.lost.set(r, c, text)
+    const said = fromIds(text, tab.id, this.lists)
+    const isLong = isFormula(said) && losesDigits(said)
+    const ids = isLong && typeof text === 'string' ? toIds(said, tab.id, this.lists) : text
+    if (typeof ids !== 'string' && (isLong || hasDead(ids, tab.id, this.lists)))
+      tab.content.lost.set(r, c, ids)
     else tab.content.lost.delete(r, c)
-    return fromIds(text, tab.id, this.lists)
+    return said
   }
 
   private needsWatching(formula: string, tabId: string): boolean {

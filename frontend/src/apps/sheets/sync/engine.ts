@@ -30,6 +30,10 @@ function withKeptDigits(formula: string): string {
   })
 }
 
+export function losesDigits(formula: string): boolean {
+  return withKeptDigits(formula) !== formula
+}
+
 export function changesWhenShifted(text: string): boolean {
   return /^'|%/.test(text) || text.replace(/\D/g, '').length > 15
 }
