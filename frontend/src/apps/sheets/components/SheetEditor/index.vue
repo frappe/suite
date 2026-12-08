@@ -774,7 +774,7 @@ import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats, insertedLineFormat } from '../../engine/typed-formats.js'
-import { createValidationEngine } from '../../engine/validation.js'
+import { checkRule, createValidationEngine, shownRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
@@ -874,6 +874,7 @@ const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
 const currentSheet = ref('Sheet1')
 const isDayFirst = ref(false)
+const dateOrder = () => (isDayFirst.value ? 'dmy' : 'mdy')
 const {
   startEngine: _startEngine,
   stopEngine: _stopEngine,
@@ -2351,7 +2352,7 @@ function _setupGridInstance() {
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
       getMasterId: (id) => merge.getMasterId(id, currentSheet.value),
       getComment: (id) => comments.hasOpenComment(id, currentSheet.value),
-      getValidation: (id) => validation.get(id, currentSheet.value),
+      getValidation: (id) => shownRule(validation.get(id, currentSheet.value), dateOrder()),
       getCondFormat: (id, val) =>
         condFormat.getFormatOverride(id, val, currentSheet.value, (cid) => _displayValue(cid)),
       getSparkline: (id) => (showFormulas.value ? null : _sparklineAt(id)),
@@ -2406,7 +2407,7 @@ function _setupGridInstance() {
 
         const trimmed = String(value ?? '').trim()
         if (trimmed !== '') {
-          const v = validation.validate(id, value, writeSheet)
+          const v = checkRule(shownRule(validation.get(id, writeSheet), dateOrder()), value)
           if (!v.valid && v.severity !== 'warn') {
             toast.error(
               v.message
@@ -3380,9 +3381,12 @@ function fromContextMenu(action) {
 
 const validationDialogRef = ref(null)
 function openValidationDialog() {
-  validationDialogRef.value?.open(validation.get(activeCell.value, currentSheet.value))
+  validationDialogRef.value?.open(
+    shownRule(validation.get(activeCell.value, currentSheet.value), dateOrder()),
+  )
 }
-async function _applyValidation(rule) {
+async function _applyValidation(picked) {
+  const rule = picked.type === 'list' ? { ...picked, dateOrder: dateOrder() } : picked
   const ids = selectionIds()
   const sn = currentSheet.value
   if (rule.type !== 'checkbox') {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { checkRule, createValidationEngine } from './validation.js'
+import { checkRule, createValidationEngine, shownRule } from './validation.js'
 
 describe('ValidationEngine', () => {
   let v
@@ -112,5 +112,41 @@ describe('checkRule — severity', () => {
   })
   it('leaves severity undefined for a passing value', () => {
     expect(checkRule({ ...rule, severity: 'warn' }, 5).severity).toBeUndefined()
+  })
+})
+
+describe('shownRule — dates in a dropdown', () => {
+  const dayFirst = {
+    type: 'list',
+    options: ['3/4/2026', 'Later', '25/12/2026'],
+    colors: { '3/4/2026': '#f00', Later: '#0f0' },
+    dateOrder: 'dmy' as const,
+  }
+
+  it('shows the same days in the new order', () => {
+    const shown = shownRule(dayFirst, 'mdy')
+    expect(shown?.options).toEqual(['4/3/2026', 'Later', '12/25/2026'])
+    expect(shown?.colors).toEqual({ '4/3/2026': '#f00', Later: '#0f0' })
+    expect(shown?.dateOrder).toBe('mdy')
+    expect(checkRule(shown, '4/3/2026').valid).toBe(true)
+    expect(checkRule(shown, '3/4/2026').valid).toBe(false)
+  })
+
+  it('leaves a rule in the sheet order as it is', () => {
+    expect(shownRule(dayFirst, 'dmy')).toBe(dayFirst)
+  })
+
+  it('returns the same shown rule each time', () => {
+    expect(shownRule(dayFirst, 'mdy')).toBe(shownRule(dayFirst, 'mdy'))
+  })
+
+  it('leaves a rule saved before date orders as it is', () => {
+    const old = { type: 'list', options: ['3/4/2026'] }
+    expect(shownRule(old, 'dmy')).toBe(old)
+  })
+
+  it('keeps text that was not a date in its order', () => {
+    const rule = { type: 'list', options: ['25/12/2026', '12/25/2026'], dateOrder: 'mdy' as const }
+    expect(shownRule(rule, 'dmy')?.options).toEqual(['25/12/2026', '25/12/2026'])
   })
 })

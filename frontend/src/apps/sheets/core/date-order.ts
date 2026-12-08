@@ -230,6 +230,11 @@ export function swapDayMonth(text: string): string {
   return text.replace(SHOWN_DATE, '$3$2$1$2')
 }
 
+export function reorderedDate(text: string, from: DateOrder, to: DateOrder): string {
+  if (from === to) return text
+  return (from === 'dmy' ? swapDayFirst(text) : swapMonthFirst(text)) ?? text
+}
+
 export function copiedDayFirst(text: string): string {
   return swapMonthFirst(text) ?? text
 }
