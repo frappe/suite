@@ -39,7 +39,7 @@ const site = computed(() => {
 })
 const description = computed(() =>
   connectedAs.value
-    ? __('Connected as {0}. Your holidays and leave show in Calendar.', [connectedAs.value])
+    ? __('Connected as {0}', [connectedAs.value])
     : __('Connect your account on {0} to see your holidays and leave in Calendar.', [site.value]),
 )
 
