@@ -41,7 +41,12 @@ import {
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
-import { eventPeople, eventPlace, eventRowDescription } from '@/apps/calendar/utils/eventMeta'
+import {
+  eventPeople,
+  eventPlace,
+  eventRowDescription,
+  givesTimeBack,
+} from '@/apps/calendar/utils/eventMeta'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { gridEventFields, type GridEvent } from '@/apps/calendar/utils/eventWrite'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
@@ -233,9 +238,7 @@ const transformEvent = (event) => {
     isDraft: !!event.draft,
     venue: eventPlace(event),
     participant: eventPeople(event),
-    isDeclined: !!event.participants?.some(
-      (p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email),
-    ),
+    isDeclined: givesTimeBack(event, isOwnEmail),
   }
 }
 
