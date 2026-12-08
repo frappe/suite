@@ -13,7 +13,7 @@ The backend tests in `suite/mail/tests/` and `suite/calendar/tests/` come in two
 
 ## Live tests in CI
 
-The **Mail and Calendar Live** job of `suite-ci.yml` runs every live test on pull requests that
+The **Mail and Calendar** job of `suite-ci.yml` runs every live test on pull requests that
 change `suite/mail`, `suite/calendar` or `suite/suite_core`, and on every push to develop. It boots
 the standalone container below and turns on the local stand-in (`suite/mail/dev_suite_cloud.py`),
 which answers the directory calls and makes each account on the container. CI does not run
