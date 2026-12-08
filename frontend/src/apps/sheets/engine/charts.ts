@@ -205,6 +205,15 @@ export function createChartEngine() {
 
 export const DEFAULT_CHART_SIZE = { width: 480, height: 320 }
 
+export function chartBox(p: Partial<ChartPosition> = {}) {
+  return {
+    x: p.x || 0,
+    y: p.y || 0,
+    width: p.width || DEFAULT_CHART_SIZE.width,
+    height: p.height || DEFAULT_CHART_SIZE.height,
+  }
+}
+
 export const CHART_TYPES: ChartType[] = ['line', 'bar', 'pie', 'area', 'scatter']
 
 export const CHART_AGGREGATIONS = [
