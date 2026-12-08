@@ -254,6 +254,77 @@ describe('fitting rows from a tab', () => {
   })
 })
 
+describe('refitting rows after wrap is turned on', () => {
+  const FOUR_LINES = 4 * 16 + 6
+  const ROWS = Array.from({ length: 1000 }, (_, r) => r)
+
+  function grid(readDisplays: CellProvider['readDisplays']) {
+    const parent = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
+    parent.appendChild(canvas)
+    document.body.appendChild(parent)
+    const g = createGrid(canvas, {
+      cells: { getStyle: () => ({ textWrap: 'wrap' }), readDisplays },
+      host: { canEdit: () => true },
+    })
+    g.resize(800, 600)
+    g.batchSetCells(Object.fromEntries(ROWS.map((r) => [`A${r + 1}`, 'a'])))
+    g.setSelection({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
+    return g
+  }
+  const heights = (g: ReturnType<typeof grid>) => ROWS.map((r) => g.getRowHeight(r))
+  const lateRead = () => {
+    let answer: (shown: ReadonlyMap<string, CellValue>) => void = () => {}
+    const read = vi.fn(
+      (ids: readonly string[]) =>
+        new Promise<ReadonlyMap<string, CellValue>>((resolve) => {
+          answer = resolve
+          void ids
+        }),
+    )
+    const finish = () => answer(new Map(read.mock.calls[0][0].map((id) => [id, 'a\nb\nc\nd'])))
+    return { read, finish }
+  }
+
+  it('refits every row once the text is read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('keeps the heights an undo restored while the text was read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.cancelRefits()
+    g.viewRestore({ rowH: { 2: 50, 7: 60 }, manualRows: [] })
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+  })
+
+  it('measures the new text of a cell typed into while the text was read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.setCell('A5', 'b')
+    finish()
+    await refit
+    expect(heights(g).slice(3, 6)).toEqual([FOUR_LINES, 28, FOUR_LINES])
+  })
+
+  it('leaves every height as it was when the text cannot be read', async () => {
+    const g = grid(() => Promise.reject(new Error('read failed')))
+    const before = heights(g)
+    await expect(g.refitRows(0, 999)).resolves.toBeUndefined()
+    expect(heights(g)).toEqual(before)
+  })
+})
+
 describe('fitting columns from a tab', () => {
   const START = { 0: 200, 1: 90, 2: 300, 3: 150, 4: 70 }
   const COLS = [0, 1, 2, 3, 4]

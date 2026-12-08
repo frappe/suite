@@ -184,6 +184,7 @@ export interface Grid {
   autoFitCol(c: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   refitRows(r0: number, r1: number): Promise<void>
+  cancelRefits(): void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
   expandRows(by?: number): void

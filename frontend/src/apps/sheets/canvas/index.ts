@@ -333,6 +333,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
+  let refitsCancelled = 0
   async function readShown(ids: string[]): Promise<((id: string) => CellValue) | null> {
     const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
     return shown && ((id) => shown.get(id) ?? getValue(id))
@@ -547,9 +548,18 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     autoFitCol,
     autoFitRow,
     async refitRows(r0, r1) {
+      const asked = refitsCancelled
       const inRows = (r: number) => r >= r0 && r <= r1
-      const shownAt = await readShown(cellIds().filter((id) => inRows(parseCellId(id)?.row ?? -1)))
-      if (shownAt) refitWhere(inRows, undefined, shownAt)
+      const ids = cellIds().filter((id) => inRows(parseCellId(id)?.row ?? -1))
+      const was = new Map(ids.map((id) => [id, getValue(id)]))
+      const shownAt = await readShown(ids).catch(() => null)
+      if (!shownAt || asked !== refitsCancelled) return
+      const now = (id: string) =>
+        was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
+      refitWhere(inRows, undefined, now)
+    },
+    cancelRefits() {
+      refitsCancelled++
     },
     refitRowsFor(writes) {
       const rows = new Set<number>()

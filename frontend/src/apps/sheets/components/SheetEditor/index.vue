@@ -1128,6 +1128,7 @@ function redo() {
   void _collabStep('redo')
 }
 async function _collabStep(which) {
+  grid?.cancelRefits?.()
   const result = await collab[which]()
   syncFlags()
   if (!result?.done) return
