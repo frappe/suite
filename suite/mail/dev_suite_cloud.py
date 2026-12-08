@@ -2,7 +2,8 @@
 
 Turn it on with ``"suite_cloud_fake": 1`` in a developer-mode site's config. Every call to either
 then runs against ``FakeSuiteCloud`` instead of the network, so the admin pages work without the
-real ones. Delete the state file to start again.
+real ones. Delete the state file to start again. Calls take turns at the file, so a web worker and
+a background worker do not undo each other's changes.
 
 Mailboxes are real: creating, deleting or rotating the app password of a mail account does the same
 on the Stalwart in the site's `mail` config (suite.mail.dev_stalwart), as Mailroom does on its
@@ -15,11 +16,14 @@ import pickle
 from typing import Any
 
 import frappe
+from frappe.utils.synchronization import filelock
 
 from suite.mail.dev_stalwart import Stalwart
 from suite.mail.tests.fake_suite_cloud import FakeSuiteCloud
 
 STATE_FILE = "suite_cloud_fake.pickle"
+STATE_LOCK = "suite_cloud_fake"
+STATE_WAIT_SECONDS = 30
 SEED_DOMAIN = "example.com"
 
 
@@ -43,11 +47,12 @@ class DevSuiteCloud:
         return result
 
     def _call_fake(self, method: str, params: dict[str, Any]) -> Any:
-        fake = _load()
-        try:
-            return fake.call(self.service, method, **params)
-        finally:
-            _save(fake)
+        with filelock(STATE_LOCK, timeout=STATE_WAIT_SECONDS):
+            fake = _load()
+            try:
+                return fake.call(self.service, method, **params)
+            finally:
+                _save(fake)
 
 
 def _create_mailbox(email: str, password: str, display_name: str | None) -> None:
