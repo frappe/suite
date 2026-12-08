@@ -251,7 +251,7 @@ export class World {
     private readonly extras: readonly Extra[] = [],
   ) {
     this.copies = new Map([[0, script.start]])
-    this.server = new TestServer(script.start.head.tabs)
+    this.server = new TestServer(script.start.head.tabs, { maxChars: script.maxChars })
     this.job = this.openJob(script.start)
     this.judge = new Judge(this.job)
     this.job.judge = this.judge

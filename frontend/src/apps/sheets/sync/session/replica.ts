@@ -15,6 +15,7 @@ import {
   touch,
   undoForm,
   waitsForServer,
+  type FormCell,
   type FormStep,
   type SavedChange,
 } from './forms'
@@ -365,8 +366,21 @@ export class Replica {
 
   private drop(unsent: Unsent, kind: NoticeKind | null): void {
     const cells = cellsOf(unsent.form)
+    this.unwrite(unsent)
     this.remove(unsent)
     if (kind) this.options.tell({ kind, action: actionOf(unsent), cells, unsent })
+  }
+
+  private unwrite(unsent: Unsent): void {
+    const later = this.unsent.slice(this.unsent.indexOf(unsent) + 1)
+    for (const { sheet, cell } of writtenCells(unsent.form)) {
+      const key = `${sheet}|${cell.r}|${cell.c}`
+      const next = later
+        .flatMap(({ form }) => writtenCells(form))
+        .find((one) => `${one.sheet}|${one.cell.r}|${one.cell.c}` === key)
+      if (next && JSON.stringify(next.cell.before) === JSON.stringify(cell.text))
+        next.cell.before = cell.before
+    }
   }
 
   nextPush(most = PUSHED_CHANGES): { from: Sender; changes: PushedChange[] } | null {
@@ -648,6 +662,16 @@ export function cellsOf(form: readonly FormStep[]): CellPlace[] {
   return form.flatMap((step) =>
     isWrite(step) ? step.cells.map(({ r, c }) => ({ sheet: step.sheet, row: r, col: c })) : [],
   )
+}
+
+function writtenCells(form: readonly FormStep[]): { sheet: string; cell: FormCell }[] {
+  return form.flatMap((step) => {
+    if (!isWrite(step)) return []
+    const cut = step.cut
+      ? step.cut.cells.map((cell) => ({ sheet: step.cut?.sheet ?? '', cell }))
+      : []
+    return [...step.cells.map((cell) => ({ sheet: step.sheet, cell })), ...cut]
+  })
 }
 
 function skippedCells(steps: readonly Step[], results: readonly StepResult[]): CellPlace[] {
