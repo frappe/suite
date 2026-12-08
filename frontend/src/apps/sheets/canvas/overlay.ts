@@ -1,6 +1,6 @@
 import { getTextWrap, lineHeightFor, wrapLines } from '../utils/text-wrap.js'
 import { chipFont } from './chip-geometry.js'
-import { COLORS, FRAME_W, GRID_LINE, ROW_HEADER_W } from './constants.js'
+import { COLORS, DEFAULT_FONT_SIZE, FRAME_W, GRID_LINE, ROW_HEADER_W } from './constants.js'
 import type { EditorFormat, EditorOverlay } from './input/editor.js'
 import { inkFor, textAlignOf } from './painters/cell-text-style.js'
 import { cellMidY, centredBaseline, firstLineMid } from './painters/text-anchor.js'
@@ -39,7 +39,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     `border:${FRAME_W}px solid ${COLORS.selBorder}`,
     'background:var(--surface-base, #FFFFFF)',
     'padding:0 4px',
-    'font-size:13px',
+    `font-size:${DEFAULT_FONT_SIZE}px`,
     'font-family:InterVar,Inter,ui-sans-serif,system-ui,sans-serif',
     'font-feature-settings:inherit',
     'font-optical-sizing:inherit',
@@ -93,7 +93,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     el.style.paddingRight = (4 + (fmt.insetRight || 0)) * zoom - innerRight + 'px'
     el.style.fontWeight = fmt.bold ? 'bold' : 'normal'
     el.style.fontStyle = fmt.italic ? 'italic' : 'normal'
-    const size0 = Math.max(8, Math.min(72, fmt.fontSize || 13))
+    const size0 = Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
     const size = size0 * zoom
     el.style.fontSize = size + 'px'
     el.style.fontFamily = fmt.fontFamily || 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'

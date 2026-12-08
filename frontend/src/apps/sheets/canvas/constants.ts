@@ -8,6 +8,7 @@ export const SEL_ALPHA = 0.06
 export {
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
+  DEFAULT_FONT_SIZE,
   DEFAULT_TOTAL_ROWS,
   DEFAULT_TOTAL_COLS,
 } from '../core/view-model.js'

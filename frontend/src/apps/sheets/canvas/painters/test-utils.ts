@@ -32,25 +32,18 @@ export function createMockCtx() {
 interface MockGeoOptions {
   colWidths?: { [c: number]: number }
   rowHeights?: { [r: number]: number }
-  filterHidden?: Set<number>
 }
 
-export function createMockGeo({
-  colWidths = {},
-  rowHeights = {},
-  filterHidden = new Set<number>(),
-}: MockGeoOptions = {}) {
+export function createMockGeo({ colWidths = {}, rowHeights = {} }: MockGeoOptions = {}) {
   const cw = vi.fn((c: number) => colWidths[c] ?? 100)
   const rh = vi.fn((r: number) => rowHeights[r] ?? 24)
   const colX = vi.fn((c: number) => 50 + c * 100)
   const rowY = vi.fn((r: number) => 24 + r * 24)
-  const isFilterHidden = vi.fn((r: number) => filterHidden.has(r))
   return {
     cw,
     rh,
     colX,
     rowY,
-    isFilterHidden,
     firstVisCol: vi.fn(() => 0),
     firstVisRow: vi.fn(() => 0),
     lastVisCol: vi.fn(() => 5),

@@ -9,7 +9,6 @@ export interface Geometry {
   rowY(r: number): number
   frozenW(): number
   frozenH(): number
-  isFilterHidden(r: number): boolean
   firstVisCol(): number
   firstVisRow(): number
   lastVisCol(c0: number, cssW: number): number
@@ -68,7 +67,6 @@ export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm
   const cw = (c: number): number => (vm.hiddenCols.has(c) ? 0 : vm.colWidth(c))
   const rh = (r: number): number => (vm.hiddenRows.has(r) ? 0 : vm.rowHeight(r))
-  const isFilterHidden = (r: number): boolean => vm.filterHiddenRows.has(r)
   const _logical = (ex: number, ey: number, canvasRect: CanvasRect) => {
     const z = vm.zoom || 1
     return { x: (ex - canvasRect.left) / z, y: (ey - canvasRect.top) / z }
@@ -290,7 +288,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     rowY,
     frozenW,
     frozenH,
-    isFilterHidden,
     firstVisCol,
     firstVisRow,
     lastVisCol,

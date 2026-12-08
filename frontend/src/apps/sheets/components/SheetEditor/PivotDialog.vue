@@ -6,6 +6,9 @@
     :dismissible="pickerOpenCount === 0"
   >
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose the source range and the fields of the pivot table.')
+      }}</DialogDescription>
       <div class="pv-section">
         <p class="pv-label">{{ __('Source') }}</p>
         <div class="pv-range-row">
@@ -185,6 +188,7 @@
 <script setup>
 import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import { guessHasHeader } from '../../engine/data-shape.js'
