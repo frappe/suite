@@ -950,7 +950,13 @@ const operationSaveAiSettings: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSaveAiSettings,
 }
 
-export type AiAssistInput = { name: string; prompt: string; selection: string; cells?: string }
+export type AiAssistInput = {
+  name: string
+  prompt: string
+  selection: string
+  cells?: string
+  date_order?: string
+}
 
 export type AiAssistOutput = {
   actions: Array<{ [key: string]: unknown }>

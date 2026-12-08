@@ -127,14 +127,15 @@ MAX_CONTEXT_VALUE_LEN = 500
 
 
 @frappe.whitelist()
-def ai_assist(name: str, prompt: str, selection: str, cells: str = "") -> dict:
+def ai_assist(name: str, prompt: str, selection: str, cells: str = "", date_order: str = "mdy") -> dict:
     """Turn a plain-language request into a validated spreadsheet action plan.
 
     `selection` is a JSON string describing the active selection
     ({sheet, r0, c0, r1, c1, active}). `cells` is a JSON object of the
     selection's sheet as the editor shows it ({cellId: value}): the live room
     holds the sheet, and only the browser has formula results, so the server
-    never reads `sheets_data` for it. A compact context is assembled from it,
+    never reads `sheets_data` for it. `date_order` is the order the sheet
+    shows dates in: "dmy" or "mdy". A compact context is assembled from it,
     and the model is asked for actions — which are validated here before
     returning. We do NOT mutate the sheet: the
     frontend applies the actions through the engine, as one undoable edit
@@ -164,7 +165,8 @@ def ai_assist(name: str, prompt: str, selection: str, cells: str = "") -> dict:
     from suite.sheets.ai import heuristics as ai_heuristics
     from suite.sheets.ai import validate as ai_validate
 
-    ctx = ai_context.build_context(cell_map, sheet_name, sel)
+    order = "dmy" if date_order == "dmy" else "mdy"
+    ctx = ai_context.build_context(cell_map, sheet_name, sel, order)
 
     raw = ai_heuristics.resolve(prompt, ctx, sel)
     source = "heuristic"

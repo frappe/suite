@@ -46,12 +46,13 @@ class TestAiContext(IntegrationTestCase):
         frappe.db.set_single_value(api.AI_SETTINGS, {"enabled": enabled, "model": model})
         frappe.clear_document_cache(api.AI_SETTINGS, api.AI_SETTINGS)
 
-    def ask(self, cells) -> dict:
+    def ask(self, cells, **kwargs) -> dict:
         built = mock.patch.object(ai_context, "build_context", wraps=ai_context.build_context)
         stale = mock.patch.object(api, "decode_sheets_data", side_effect=AssertionError("read sheets_data"))
         with built as build, stale:
-            answer = api.ai_assist(self.name, "sum", SELECTION, cells)
+            answer = api.ai_assist(self.name, "sum", SELECTION, cells, **kwargs)
         self.context = build.call_args.args[0]
+        self.order = build.call_args.args[3]
         return answer
 
     def test_the_context_is_the_cells_the_editor_sent(self):
@@ -79,3 +80,19 @@ class TestAiContext(IntegrationTestCase):
         for cells in ("[1, 2]", "not json", json.dumps(too_many)):
             with self.subTest(cells=cells[:20]), self.assertRaises(frappe.ValidationError):
                 api.ai_assist(self.name, "sum", SELECTION, cells)
+
+    def test_the_editor_s_date_order_reaches_the_context(self):
+        cells = json.dumps({"A1": "25/12/2026"})
+        for sent, kept in (("dmy", "dmy"), ("mdy", "mdy"), ("", "mdy"), ("ymd", "mdy")):
+            with self.subTest(sent=sent):
+                self.ask(cells, date_order=sent)
+                self.assertEqual(self.order, kept)
+        self.ask(cells)
+        self.assertEqual(self.order, "mdy")
+
+    def test_the_context_names_the_date_order(self):
+        for order, named in (("dmy", "day/month/year"), ("mdy", "month/day/year")):
+            with self.subTest(order=order):
+                full = ai_context.build_context({"A1": "25/12/2026"}, "Sheet1", {}, order)
+                empty = ai_context.build_context({}, "Sheet1", {}, order)
+                self.assertEqual((full["date_order"], empty["date_order"]), (named, named))

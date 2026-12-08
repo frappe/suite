@@ -19,7 +19,7 @@ vi.mock('@/api', () => ({
 
 type Rect = { r0: number; c0: number; r1: number; c1: number }
 
-function assist(readRect: (sn: string, rect: Rect) => Promise<unknown>) {
+function assist(readRect: (sn: string, rect: Rect) => Promise<unknown>, dayFirst = false) {
   return useAiAssist({
     getGrid: () => ({
       getSelection: () => ({ r0: 1, c0: 1, r1: 2, c1: 1 }),
@@ -37,6 +37,7 @@ function assist(readRect: (sn: string, rect: Rect) => Promise<unknown>) {
     writeInputs: vi.fn(),
     cellSilentlyProtected: () => false,
     flashProtected: vi.fn(),
+    isDayFirst: () => dayFirst,
   })
 }
 
@@ -72,5 +73,21 @@ describe('AI Assist context', () => {
       B3: '10',
     })
     expect(asked[0]).toMatchObject({ name: 'sheet-1', prompt: 'sum' })
+  })
+})
+
+describe('AI Assist date order', () => {
+  const sheet = async () => ({ inputs: [['25/12/2026']], displays: [['25/12/2026']] })
+
+  it('tells the assistant a day-first sheet is day first', async () => {
+    asked.length = 0
+    await assist(sheet, true).onAskSubmit('next day')
+    expect(asked[0]).toMatchObject({ date_order: 'dmy' })
+  })
+
+  it('tells the assistant a month-first sheet is month first', async () => {
+    asked.length = 0
+    await assist(sheet).onAskSubmit('next day')
+    expect(asked[0]).toMatchObject({ date_order: 'mdy' })
   })
 })

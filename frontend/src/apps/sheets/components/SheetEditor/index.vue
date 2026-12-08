@@ -1440,6 +1440,7 @@ const {
   cellSilentlyProtected: (id, sn) => _cellSilentlyProtected(id, sn),
   flashProtected: (sn) => _flashProtected(sn),
   refitRowsFor: _refitRowsFor,
+  isDayFirst: () => isDayFirst.value,
 })
 
 function _refitRowsFor(sn, writes) {

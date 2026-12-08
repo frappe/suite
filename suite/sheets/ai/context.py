@@ -19,6 +19,7 @@ _CELL_RE = re.compile(r"^([A-Za-z]+)([0-9]+)$")
 MAX_SAMPLE_ROWS = 25
 MAX_COLS = 40
 MAX_CONTEXT_BYTES = 12_000
+DATE_ORDERS = {"dmy": "day/month/year", "mdy": "month/day/year"}
 
 
 def col_to_letters(c: int) -> str:
@@ -79,7 +80,7 @@ def _infer_type(values: list) -> str:
     return "number" if seen else "empty"
 
 
-def build_context(cell_map: dict, sheet_name: str, sel: dict) -> dict:
+def build_context(cell_map: dict, sheet_name: str, sel: dict, date_order: str = "mdy") -> dict:
     """Build the compact context dict sent to the model."""
     cells = {}
     max_r = max_c = -1
@@ -95,8 +96,9 @@ def build_context(cell_map: dict, sheet_name: str, sel: dict) -> dict:
             max_c = c
 
     selection = _selection_a1(sel or {})
+    order = DATE_ORDERS.get(date_order, DATE_ORDERS["mdy"])
     if max_r < 0:
-        return {"sheet_name": sheet_name, "empty": True, "selection": selection}
+        return {"sheet_name": sheet_name, "empty": True, "selection": selection, "date_order": order}
 
     ncols = min(max_c + 1, MAX_COLS)
     nrows = min(max_r + 1, MAX_SAMPLE_ROWS)
@@ -127,6 +129,7 @@ def build_context(cell_map: dict, sheet_name: str, sel: dict) -> dict:
     ctx = {
         "sheet_name": sheet_name,
         "selection": selection,
+        "date_order": order,
         "headers": headers,
         "column_types": column_types,
         "sample_rows": sample_rows,

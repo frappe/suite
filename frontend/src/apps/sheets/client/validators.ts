@@ -1324,6 +1324,7 @@ export const operationAiAssist: Validators<AiAssistInput, AiAssistOutput> = {
           prompt: { title: 'Prompt', type: 'string' },
           selection: { title: 'Selection', type: 'string' },
           cells: { title: 'Cells', type: 'string' },
+          date_order: { title: 'Date Order', type: 'string' },
         },
         required: ['name', 'prompt', 'selection'],
         additionalProperties: false,
