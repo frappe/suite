@@ -1132,7 +1132,7 @@ onBeforeUnmount(() => {
       :message="__('Guests can\'t edit this presentation yet.')"
     >
       <a
-        class="rounded px-2 py-1 text-base font-medium text-ink-gray-8 hover:bg-surface-gray-2"
+        class="rounded-4 px-2 py-1 text-base font-medium text-ink-gray-8 hover:bg-surface-gray-2"
         :href="signInHref()"
       >
         {{ __('Sign in to edit') }}

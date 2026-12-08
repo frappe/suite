@@ -18,7 +18,7 @@
             :key="column"
             type="button"
             tabindex="-1"
-            class="size-4 rounded-sm border"
+            class="size-4 rounded-1 border"
             :class="
               row <= rows && column <= columns
                 ? 'border-outline-gray-3 bg-surface-gray-4'

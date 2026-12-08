@@ -59,7 +59,7 @@ const validLimit = computed(
           ? __('Storage usage: Mail usage unavailable; total may be higher')
           : __('Storage usage')
       "
-      class="w-full min-w-0 space-y-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-3"
+      class="w-full min-w-0 space-y-1 rounded-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-3"
     >
       <span class="inline-flex items-center gap-1 text-p-sm tabular-nums">
         <span class="text-ink-gray-7">{{ amount }}</span>

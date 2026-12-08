@@ -14,7 +14,7 @@
       data-phone-header
       class="flex h-14 shrink-0 items-center px-4 sm:hidden"
     >
-      <Skeleton class="h-7 w-36 rounded" />
+      <Skeleton class="h-7 w-36 rounded-4" />
     </div>
 
     <div
@@ -24,13 +24,13 @@
     >
       <div class="mb-4 hidden h-8 shrink-0 items-center justify-between sm:flex">
         <div class="flex items-center gap-x-2">
-          <Skeleton class="h-7 w-28 rounded" />
+          <Skeleton class="h-7 w-28 rounded-4" />
           <Skeleton class="h-4 w-32 rounded-4" />
         </div>
-        <Skeleton class="h-8 w-48 rounded" />
+        <Skeleton class="h-8 w-48 rounded-4" />
       </div>
       <div
-        class="grid min-h-0 flex-1 grid-cols-7 grid-rows-5 overflow-hidden sm:rounded-lg sm:border sm:border-outline-gray-1"
+        class="grid min-h-0 flex-1 grid-cols-7 grid-rows-5 overflow-hidden sm:rounded-6 sm:border sm:border-outline-gray-1"
       >
         <div
           v-for="cell in CALENDAR_CELLS"
@@ -51,11 +51,11 @@
       <div v-if="skeleton.pane === 'page'" class="min-h-0 flex-1 overflow-hidden">
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-6">
           <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Skeleton v-for="tile in PAGE_TILES" :key="tile" class="h-20 rounded-lg" />
+            <Skeleton v-for="tile in PAGE_TILES" :key="tile" class="h-20 rounded-6" />
           </div>
           <div class="flex flex-col gap-3">
             <Skeleton class="h-4 w-24 rounded-4" />
-            <Skeleton v-for="row in PAGE_ROWS" :key="row" class="h-10 rounded-lg" />
+            <Skeleton v-for="row in PAGE_ROWS" :key="row" class="h-10 rounded-6" />
           </div>
         </div>
       </div>
