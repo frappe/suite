@@ -12,9 +12,9 @@ busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. T
 apart, first and with the time-off icon, as the writer being away rather than booked: "You're
 off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. Then the
 writer's own holidays and leave from their [Frappe account](../suite/002-frappe-account.md),
-each with its own mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave", and
-"You're on Casual Leave, awaiting approval" while it waits. The note changes as the time changes
-and never stops a save. Moving an event by dragging it says nothing.
+with the same mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave", and "You're on
+Casual Leave, awaiting approval" while it waits. The note changes as the time changes and never
+stops a save. Moving an event by dragging it says nothing.
 
 An invitation that waits for the reader's answer says the same, above **Going?**, for the time
 of the occurrence it shows, so they know before they say yes.
@@ -104,9 +104,9 @@ day, on their own days, on each of their holidays and on their leave, leave awai
 included: marked **Away** when someone invites them then, and never offered on their booking
 pages, read with that person's own sign-in.
 
-Each kind looks its own: time off as above; a holiday in its calendar's green with a flag; leave
-in its calendar's amber with a suitcase, outlined with dashes while it awaits approval. The days
-of a holiday and of approved leave are lined as a day off is.
+All three carry time off's palm, and the colour tells them apart: time off as above; a holiday
+in its calendar's green; leave in its calendar's amber, outlined with dashes while it awaits
+approval. The days of a holiday and of approved leave are lined as a day off is.
 
 ## Out of scope
 

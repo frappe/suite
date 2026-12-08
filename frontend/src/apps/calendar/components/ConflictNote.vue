@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarClock, Flag, Luggage, TreePalm } from 'lucide-vue-next'
+import { CalendarClock, TreePalm } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { conflictWhen } from '@/apps/calendar/composables/useAvailability'
@@ -42,6 +42,10 @@ const leaveText = computed(() => {
     : __("You're on {0}", [kind])
 })
 
+const awayTexts = computed(() =>
+  [timeOffText.value, holidayText.value, leaveText.value].filter(Boolean),
+)
+
 const text = computed(() => {
   const [first, ...rest] = conflicts.filter(
     (conflict) => !isTimeOff(conflict) && !isFromFrappe(conflict),
@@ -56,21 +60,13 @@ const text = computed(() => {
 
 <template>
   <div
-    v-if="timeOffText || holidayText || leaveText || text"
+    v-if="awayTexts.length || text"
     class="flex flex-col gap-1 text-p-sm text-ink-amber-7"
     role="status"
   >
-    <p v-if="timeOffText" class="flex items-start gap-1.5">
+    <p v-for="away in awayTexts" :key="away" class="flex items-start gap-1.5">
       <TreePalm class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
-      <span class="min-w-0">{{ timeOffText }}</span>
-    </p>
-    <p v-if="holidayText" class="flex items-start gap-1.5">
-      <Flag class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
-      <span class="min-w-0">{{ holidayText }}</span>
-    </p>
-    <p v-if="leaveText" class="flex items-start gap-1.5">
-      <Luggage class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
-      <span class="min-w-0">{{ leaveText }}</span>
+      <span class="min-w-0">{{ away }}</span>
     </p>
     <p v-if="text" class="flex items-start gap-1.5">
       <CalendarClock class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
