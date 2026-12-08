@@ -32,6 +32,7 @@ export interface LineChange {
 
 export interface ServerEdits {
   startTyping(cell: SheetCell | null): void
+  followTyping(text: string): string
   arrange(change: LineChange): Promise<boolean>
   sort(request: SortRequest): boolean
   moveCells(from: SheetRect, to: SheetCell): boolean

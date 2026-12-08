@@ -142,6 +142,7 @@ export interface Grid {
   getActiveCell(): string
   isEditingFormula(): boolean
   isEditing(): boolean
+  retype(text: string): void
   enterText(text: string): void
   getSelection(): SelRange
   setSelection(range?: Partial<SelRange>): void

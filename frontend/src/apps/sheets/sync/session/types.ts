@@ -1,4 +1,5 @@
 import type { Axis, Run } from '../ids'
+import type { CellText } from '../refs'
 import type {
   DateOrderStep,
   FormatStep,
@@ -14,6 +15,11 @@ export interface CellPlace {
   sheet: string
   row: string
   col: string
+}
+
+export interface DroppedCell extends CellPlace {
+  text: CellText
+  before: CellText
 }
 
 export interface TypedCell {
@@ -138,6 +144,7 @@ export interface SessionEvents {
   recalculated?(): void
   reopened?(): void
   noticed?(notice: Notice): void
+  dropped?(cells: readonly DroppedCell[]): void
   statusChanged?(status: SessionStatus): void
 }
 

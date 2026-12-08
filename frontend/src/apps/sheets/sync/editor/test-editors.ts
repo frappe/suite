@@ -32,10 +32,14 @@ export function allStores() {
 export type AllStores = ReturnType<typeof allStores>
 
 export class Sheet {
-  readonly server = new TestServer(emptyCopy.head.tabs)
+  readonly server: TestServer
   private readonly listeners = new Set<(event: LiveEvent) => void>()
   isOnline = true
   ready: PreparedRestore = { rev: 0 }
+
+  constructor({ maxChars }: { maxChars?: number } = {}) {
+    this.server = new TestServer(emptyCopy.head.tabs, { maxChars })
+  }
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')

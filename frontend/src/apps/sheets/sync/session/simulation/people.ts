@@ -58,6 +58,7 @@ export interface Script {
   start: SavedCopy
   newTab: { row: number; col: number }
   hasFaults: boolean
+  maxChars?: number
 }
 
 const WORDS = [

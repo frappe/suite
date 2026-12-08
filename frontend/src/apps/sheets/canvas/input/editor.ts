@@ -61,6 +61,7 @@ export interface Editor {
   commit(): void
   isOpen(): boolean
   value(): string
+  retype(value: string): void
   reposition(): void
 }
 
@@ -131,6 +132,12 @@ export function createEditor(o: EditorOptions): Editor {
     el.value = value
     el.setSelectionRange(caret, caret)
     el.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  function retype(value: string): void {
+    if (!open) return
+    const fromEnd = el.value.length - el.selectionEnd
+    setText(value, Math.max(0, value.length - fromEnd))
   }
 
   function setMode(m: EditMode): void {
@@ -230,6 +237,7 @@ export function createEditor(o: EditorOptions): Editor {
     commit,
     isOpen: () => open,
     value: () => o.overlay.getValue(),
+    retype,
     reposition,
   }
 }

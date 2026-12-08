@@ -1068,11 +1068,13 @@ function _withLocalZoom(snap) {
 }
 function _onRemoteChange(change) {
   const moved = change.cells ? collab.followSelection() : null
-  if (moved) {
-    const editing = grid?.isEditing?.()
-    const draft = formulaValue.value
-    grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
-    if (editing) formulaValue.value = draft
+  const editing = grid?.isEditing?.()
+  const draft = formulaValue.value
+  if (moved) grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
+  if (editing) {
+    const followed = collab.server()?.followTyping(draft) ?? draft
+    if (followed === draft) formulaValue.value = draft
+    else grid?.retype?.(followed)
   }
   if (change.stores.includes('namedRanges')) _syncDefinedNames()
   if (change.stores.length) {
