@@ -195,7 +195,17 @@ export function useExportImport({
     _download(new Blob([csv], { type: 'text/csv' }), 'csv')
   }
 
-  async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view }) {
+  async function _savedFormulas() {
+    if (!isDayFirst?.() || !cells.formulas) return new Map()
+    return new Map(
+      (await cells.formulas()).map(({ sheet, cells: saved }) => [
+        sheet,
+        new Map(saved.map((f) => [cellId(f.row - 1, f.col - 1), f.input])),
+      ]),
+    )
+  }
+
+  async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view, saved }) {
     const { inputs, displays, numFmts } = await cells.readSheet(sn, { numFmts: true })
     const layers = formats?.snapshot?.()?.[sn]
     for (const [c, fmt] of Object.entries(layers?.cols || {}))
@@ -207,6 +217,7 @@ export function useExportImport({
       row.forEach((raw, c) => {
         if (raw === '') return
         const id = cellId(r, c)
+        const input = saved?.get(id) ?? raw
         const computed = raw.startsWith('=') ? displays[r][c] : null
         const own = formats?.get(id, sn)
         const ours = own?.numberFormat
@@ -215,13 +226,13 @@ export function useExportImport({
         const serial = ours && !oursZ ? NaN : dateSerialFromShown(displays[r][c], engineCode)
         const cell = !isNaN(serial)
           ? {
-              ...(raw.startsWith('=') && { f: raw.slice(1) }),
+              ...(input.startsWith('=') && { f: input.slice(1) }),
               t: 'n',
               v: serial,
               z: oursZ || engineCode,
             }
           : toXlsxCell(
-              isDayFirst?.() && raw.startsWith("'") ? fromDayFirst(raw) : raw,
+              isDayFirst?.() && input.startsWith("'") ? fromDayFirst(input) : input,
               computed,
               ours || numFmtFromEngine(engineCode) || '',
             )
@@ -268,6 +279,7 @@ export function useExportImport({
     const wb = new ExcelJS.Workbook()
     const used = new Set()
     const fileNames = new Map()
+    const formulas = await _savedFormulas()
     for (const sn of sheetNames()) {
       const view = views[sn]
       const rows = view?.freezeRows || 0
@@ -286,7 +298,7 @@ export function useExportImport({
         },
         views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
       })
-      await _buildWorksheet(ws, sn, { formats, merge, condFormat, view })
+      await _buildWorksheet(ws, sn, { formats, merge, condFormat, view, saved: formulas.get(sn) })
     }
     const buf = await wb.xlsx.writeBuffer()
     return (await _withCharts(buf, fileNames, views)) ?? buf
@@ -414,7 +426,7 @@ export function useExportImport({
         if (++n % WRITE_CHUNK === 0) this.flush()
       },
       flush() {
-        if (Object.keys(map).length) cells.write(sn, map)
+        if (Object.keys(map).length) cells.write(sn, map, { imported: true })
         map = {}
       },
     }

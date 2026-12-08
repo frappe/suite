@@ -773,7 +773,7 @@ import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats } from '../../engine/typed-formats.js'
+import { clearTypedFormats, insertedLineFormat } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
@@ -1453,7 +1453,7 @@ async function _typedFormats(axis, line, sn) {
       : { r0: 0, c0: line, r1: Infinity, c1: line }
   const out = new Map()
   for (const [id, code] of Object.entries(await _readUsedFormats(rect, sn))) {
-    const numberFormat = numFmtFromEngine(code, { dates: true })
+    const numberFormat = insertedLineFormat(code)
     if (numberFormat && !formats.get(id, sn).numberFormat)
       out.set(parseCellId(id)[axis === 'row' ? 'col' : 'row'], numberFormat)
   }
@@ -1479,6 +1479,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   cells: {
     readSheet: _readWholeSheet,
     write: _writeInputs,
+    formulas: () => _readFormulas(),
     clear: _clearSheet,
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
     extent: _sheetExtent,

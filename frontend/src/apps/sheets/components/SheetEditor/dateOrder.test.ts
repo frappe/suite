@@ -11,11 +11,14 @@ import { displays, docInputs, makeStores, openTab, sync, type Tab } from '../../
 import { typedInputs } from '../../collab/typed-inputs'
 import { createUndo } from '../../collab/undo'
 import type { ClientOptions } from '../../core/client'
-import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { dateSerial, fromDayFirst, toDayFirst } from '../../core/date-order'
 import { createClipboard } from '../../engine/clipboard'
 import { createSortFilter } from '../../engine/sortFilter'
 import { applyNumberFmt } from '../../utils/format-number'
+import { useExportImport } from './useExportImport.js'
 import { useWorkbook } from './useWorkbook.js'
+
+vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 
 vi.mock('../../core/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../core/client')>()
@@ -262,5 +265,109 @@ describe('changing the date order', () => {
     setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
     await filter.refresh(SHEET)
     expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
+  })
+})
+
+describe('dates written as text in formulas', () => {
+  const april3 = String(dateSerial(2026, 4, 3))
+
+  it.each([
+    ['dmy', '3/4/2026', '2/4/2026', '=DATEVALUE("4/3/2026")'],
+    ['mdy', '4/3/2026', '4/2/2026', '=DATEVALUE("4/3/2026")'],
+  ] as const)('reads them in the order of a %s sheet', async (order, date, before, saved) => {
+    const { book, tab, type } = await editor(order)
+    await type({ A1: date, A2: '1/1/2026' })
+    const formulas = [
+      `=DATEVALUE("${date}")`,
+      `=COUNTIF(A1:A2,">${before}")`,
+      `=COUNTIFS(A1:A2,"<=${date}")`,
+      '="3/4/2026"',
+      '="Due "&"3/4/2026"',
+      '=IF(A1>0,"3/4/2026","")',
+      '=CONCATENATE("Due ","3/4/2026")',
+    ]
+    await type(Object.fromEntries(formulas.map((f, i) => [`B${i + 1}`, f])))
+    const read = await book.readRect(SHEET, { r0: 0, c0: 1, r1: 6, c1: 1 })
+    expect(read.displays.flat()).toEqual([
+      april3,
+      '1',
+      '2',
+      '3/4/2026',
+      'Due 3/4/2026',
+      '3/4/2026',
+      'Due 3/4/2026',
+    ])
+    expect(read.inputs.flat()).toEqual(formulas)
+    expect(docInputs(tab)[`${SHEET}!B1`]).toBe(saved)
+  })
+})
+
+describe('a month name between slashes', () => {
+  it.each(['dmy', 'mdy'] as const)('is a date in a %s sheet', async (order) => {
+    const { book, type } = await editor(order)
+    await type({ A1: '25/Dec/2026', A2: 'Dec/25/2026', B1: '=A1-DATE(2026,12,24)', B2: '=A2-A1' })
+    const read = await book.readRect(SHEET, { r0: 0, c0: 1, r1: 1, c1: 1 })
+    expect(read.displays.flat()).toEqual(['1', '0'])
+  })
+})
+
+describe('an Excel file in a day-first sheet', () => {
+  it('keeps the formulas and dates it brings in, and writes them back the same', async () => {
+    const { read, utils, write } = await import('xlsx')
+    const formulas = {
+      B1: 'DATEVALUE("3/4/2026")',
+      B2: 'COUNTIF(A:A,">12/25/2026")',
+      B3: 'DAY("12/25/2026")',
+    }
+    const wb = utils.book_new()
+    utils.book_append_sheet(
+      wb,
+      {
+        '!ref': 'A1:B3',
+        A1: { t: 's', v: 'Dec/25/2026' },
+        ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [id, { t: 'n', v: 0, f }])),
+      },
+      SHEET,
+    )
+    const { book, tab } = await editor('dmy')
+    let names: string[] = []
+    const exchange = useExportImport({
+      cells: {
+        readSheet: book.readWholeSheet,
+        write: (sn: string, map: Record<string, string>, opts?: { imported?: boolean }) =>
+          book.writeInputs(sn, map, opts),
+        formulas: book.readFormulas,
+        addSheet: vi.fn(),
+        idle: async () => {
+          await tab.glue.commit()
+          await tab.client.idle()
+        },
+      },
+      sheetNames: () => names,
+      currentSheet: { value: SHEET },
+      getCurrentTitle: () => 't',
+      getFormats: () => null,
+      getMerge: () => null,
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+      isDayFirst: () => true,
+    })
+    const buf = write(wb, { type: 'array', bookType: 'xlsx' })
+    await exchange.importXLSX({
+      target: { files: [{ name: 'book.xlsx', arrayBuffer: async () => buf }], value: '' },
+    })
+    await tab.glue.commit()
+    names = [SHEET]
+    expect(docInputs(tab)).toMatchObject({
+      [`${SHEET}!A1`]: 'Dec/25/2026',
+      ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [`${SHEET}!${id}`, `=${f}`])),
+    })
+    const out = read(await exchange.buildXLSX(), { type: 'array', cellFormula: true }).Sheets[SHEET]
+    expect(Object.fromEntries(Object.keys(formulas).map((id) => [id, out[id]?.f]))).toEqual(
+      formulas,
+    )
   })
 })

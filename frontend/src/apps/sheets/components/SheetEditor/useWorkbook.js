@@ -1,6 +1,6 @@
 import { createCellProvider } from '../../core/cell-provider'
 import { createWorkbookClient } from '../../core/client'
-import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
@@ -85,18 +85,21 @@ export function useWorkbook({
     route = next
     typedInputs = readTypedInputs
   }
-  function dispatch(typed) {
-    const cmd = isDayFirst() ? withEngineDates(typed) : typed
+  function dispatch(typed, toEngine = typedInput) {
+    const order = isDayFirst() ? 'dmy' : 'mdy'
+    const cmd = withEngineDates(typed, (text) => toEngine(text, order))
     if (route) route(cmd)
     else engine?.client.dispatch(cmd)
   }
 
-  function withEngineDates(cmd) {
+  function withEngineDates(cmd, toEngine) {
     const { type, payload } = cmd
-    if (type === 'batch')
-      return { ...cmd, payload: { ...payload, commands: payload.commands.map(withEngineDates) } }
+    if (type === 'batch') {
+      const commands = payload.commands.map((c) => withEngineDates(c, toEngine))
+      return { ...cmd, payload: { ...payload, commands } }
+    }
     if (type !== 'setInput') return cmd
-    return { ...cmd, payload: { ...payload, input: fromDayFirst(payload.input) } }
+    return { ...cmd, payload: { ...payload, input: toEngine(payload.input) } }
   }
 
   let commandSeq = 0
@@ -116,13 +119,14 @@ export function useWorkbook({
       : command('setInput', { sheet: sn, row, col, input })
   }
 
-  function writeInputs(sn, map) {
+  function writeInputs(sn, map, { imported = false } = {}) {
     if (!engine) return
     const commands = Object.entries(map)
       .map(([id, value]) => inputCommand(sn, id, value))
       .filter(Boolean)
-    if (commands.length === 1) dispatch(commands[0])
-    else if (commands.length > 1) dispatch(command('batch', { commands }))
+    const toEngine = imported ? importedInput : typedInput
+    if (commands.length === 1) dispatch(commands[0], toEngine)
+    else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
   }
 
   function typeInputs(sn, map, isTypedOver = false) {
