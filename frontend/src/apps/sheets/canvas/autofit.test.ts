@@ -300,11 +300,69 @@ describe('refitting rows after wrap is turned on', () => {
     const { read, finish } = lateRead()
     const g = grid(read)
     const refit = g.refitRows(0, 999)
-    g.cancelRefits()
+    const undone = g.holdRefits()
     g.viewRestore({ rowH: { 2: 50, 7: 60 }, manualRows: [] })
+    undone('undo')
     finish()
     await refit
     expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+  })
+
+  it('keeps the heights an undo restored when the text arrives during the undo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    const undone = g.holdRefits()
+    g.viewRestore({ rowH: { 2: 50, 7: 60 }, manualRows: [] })
+    finish()
+    await new Promise((settle) => setTimeout(settle))
+    undone('undo')
+    await refit
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+  })
+
+  it('refits every row when an undo had nothing to undo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.holdRefits()(null)
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row when an undo had nothing to undo and the text arrives during it', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    const nothing = g.holdRefits()
+    finish()
+    await new Promise((settle) => setTimeout(settle))
+    nothing(null)
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row after an undo and a redo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.holdRefits()('undo')
+    g.holdRefits()('redo')
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row when wrap is turned on while an earlier undo is still running', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const undone = g.holdRefits()
+    const refit = g.refitRows(0, 999)
+    undone('undo')
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
   })
 
   it('measures the new text of a cell typed into while the text was read', async () => {
