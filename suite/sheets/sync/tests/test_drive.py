@@ -13,6 +13,7 @@ from suite.api.test_people import token_for
 from suite.content import Refusal
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
+from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.drive import SPEC, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
@@ -257,7 +258,8 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.save(typed(C1="edited"))
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}))
 
-        frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", "{" * 10)
+        frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", encode_sheets_data("{" * 10))
+        frappe.db.commit()
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
 
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
