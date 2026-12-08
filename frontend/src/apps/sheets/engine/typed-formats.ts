@@ -1,6 +1,6 @@
 import { parseCellId } from '../utils/cells'
 import { displayNumber, parseNumberFmt } from '../utils/format-number'
-import { numFmtToZ, zToNumFmt } from './xlsx-io'
+import { numFmtFromEngine, numFmtToZ, zToNumFmt } from './xlsx-io'
 
 type Command = (type: string, payload: unknown) => unknown
 
@@ -34,6 +34,11 @@ export function withTypedFormat(input: string, shown: string): string {
 }
 
 const ENGINE_DIGITS = 15
+const ORDERED_DATE = /^(?:d{1,2}[-/.]m{1,2}|m{1,2}[-/.]d{1,2})[-/.]y/i
+
+export function insertedLineFormat(code: string): string {
+  return ORDERED_DATE.test(code) ? '' : numFmtFromEngine(code, { dates: true })
+}
 
 export function exactInput(input: string, typed: string | undefined): string {
   if (!typed || typed.replace(/\D/g, '').length <= ENGINE_DIGITS) return input

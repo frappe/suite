@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clearTypedFormats, type Rect } from './typed-formats'
+import { clearTypedFormats, insertedLineFormat, type Rect } from './typed-formats'
 
 interface Sent {
   type: string
@@ -56,4 +56,18 @@ describe('clearTypedFormats', () => {
     expect(t.sent).toEqual([])
     expect(t.reads).toEqual([])
   })
+})
+
+describe('insertedLineFormat', () => {
+  it.each(['dd/mm/yyyy', 'mm/dd/yyyy', 'm/d/yyyy', 'dd-mm-yy', 'mm/dd/yyyy hh:mm'])(
+    'leaves the typed date format %s to the engine, so it follows the date order',
+    (code) => expect(insertedLineFormat(code)).toBe(''),
+  )
+
+  it.each([
+    ['yyyy-mm-dd', 'date:ymd'],
+    ['d mmm yyyy', 'date:long'],
+    ['#,##0.00', 'number:2'],
+    ['0%', 'percentage:0'],
+  ])('copies %s', (code, numberFormat) => expect(insertedLineFormat(code)).toBe(numberFormat))
 })
