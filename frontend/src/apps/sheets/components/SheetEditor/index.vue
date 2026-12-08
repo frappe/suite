@@ -1132,8 +1132,13 @@ function redo() {
   void _collabStep('redo')
 }
 async function _collabStep(which) {
-  grid?.cancelRefits?.()
-  const result = await collab[which]()
+  const releaseRefits = grid?.holdRefits?.()
+  let result
+  try {
+    result = await collab[which]()
+  } finally {
+    releaseRefits?.(result?.done ? which : null)
+  }
   syncFlags()
   if (!result?.done) return
   const sel = result.selection

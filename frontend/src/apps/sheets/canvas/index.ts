@@ -333,7 +333,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
-  let refitsCancelled = 0
+  const pendingRefits = new Set<{ moved: number }>()
+  let historyHolds = 0
+  let onHistorySettled: (() => void)[] = []
+  function historySettled(): Promise<void> {
+    if (!historyHolds) return Promise.resolve()
+    return new Promise<void>((settle) => onHistorySettled.push(settle)).then(historySettled)
+  }
   async function readShown(ids: string[]): Promise<((id: string) => CellValue) | null> {
     const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
     return shown && ((id) => shown.get(id) ?? getValue(id))
@@ -548,18 +554,33 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     autoFitCol,
     autoFitRow,
     async refitRows(r0, r1) {
-      const asked = refitsCancelled
+      const history = { moved: 0 }
       const inRows = (r: number) => r >= r0 && r <= r1
       const ids = cellIds().filter((id) => inRows(parseCellId(id)?.row ?? -1))
       const was = new Map(ids.map((id) => [id, getValue(id)]))
+      pendingRefits.add(history)
       const shownAt = await readShown(ids).catch(() => null)
-      if (!shownAt || asked !== refitsCancelled) return
+      await historySettled()
+      pendingRefits.delete(history)
+      if (!shownAt || history.moved) return
       const now = (id: string) =>
         was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
       refitWhere(inRows, undefined, now)
     },
-    cancelRefits() {
-      refitsCancelled++
+    holdRefits() {
+      historyHolds++
+      const waiting = [...pendingRefits]
+      let released = false
+      return (step) => {
+        if (released) return
+        released = true
+        const moved = step === 'undo' ? -1 : step === 'redo' ? 1 : 0
+        for (const history of waiting) history.moved += moved
+        if (--historyHolds) return
+        const settled = onHistorySettled
+        onHistorySettled = []
+        for (const settle of settled) settle()
+      }
     },
     refitRowsFor(writes) {
       const rows = new Set<number>()
