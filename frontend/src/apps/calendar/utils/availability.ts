@@ -117,4 +117,17 @@ export function ownConflicts<T extends BusyCandidate>(
   return found.map(({ event }) => event)
 }
 
+export function daysAwayIn<T extends BusyCandidate>(
+  events: T[],
+  span: Span,
+  zone = userTimeZone(),
+): T[] {
+  const found = events.flatMap((event) => {
+    const at = eventSpan(event, zone)
+    return event.status !== 'Cancelled' && overlaps(at, span) ? [{ event, at }] : []
+  })
+  found.sort((a, b) => a.at.start.valueOf() - b.at.start.valueOf())
+  return found.map(({ event }) => event)
+}
+
 export const defaultFreeBusy = (isAllDay?: boolean) => (isAllDay ? 'Free' : 'Busy')

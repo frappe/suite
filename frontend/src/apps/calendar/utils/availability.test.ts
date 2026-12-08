@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  daysAwayIn,
   formSpan,
   ownConflicts,
   type BusyCandidate,
@@ -109,6 +110,27 @@ describe('ownConflicts', () => {
     const later = event({ start: '2026-11-24T14:45:00' })
     const earlier = event({ start: '2026-11-24T13:30:00' })
     expect(conflicts([later, earlier])).toEqual([earlier, later])
+  })
+})
+
+describe('daysAwayIn', () => {
+  const day = (start: string, overrides: Partial<BusyCandidate> = {}) =>
+    event({
+      account: 'frappe',
+      start: `${start}T00:00:00`,
+      duration: 'P1D',
+      time_zone: '',
+      show_without_time: 1,
+      calendars: [{ calendar: 'frappe|holidays' }],
+      ...overrides,
+    })
+
+  it('finds the writer’s holidays and leave on the form’s days, though no calendar of the account holds them', () => {
+    const holiday = day('2026-11-24')
+    const leave = day('2026-11-23', { duration: 'P3D', calendars: [{ calendar: 'frappe|leave' }] })
+
+    expect(daysAwayIn([day('2026-11-25'), leave, holiday], span, ZONE)).toEqual([leave, holiday])
+    expect(daysAwayIn([day('2026-11-24', { status: 'Cancelled' })], span, ZONE)).toEqual([])
   })
 })
 

@@ -7,12 +7,14 @@ that is already taken: their own, and that of the people they invite.
 
 ## Your own conflicts
 
-The event form, on the desktop and on the phone, says under the time when the writer is
-already busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off
-is said apart, first and with the time-off icon, as the writer being away rather than booked:
-"You're off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. The note
-changes as the time changes and never stops a save. Moving an event by dragging it says
-nothing.
+The event form, on the desktop and on the phone, says under the time when the writer is already
+busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off is said
+apart, first and with the time-off icon, as the writer being away rather than booked: "You're
+off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. Then the
+writer's own holidays and leave from their [Frappe account](../suite/002-frappe-account.md),
+each with its own mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave", and
+"You're on Casual Leave, awaiting approval" while it waits. The note changes as the time changes
+and never stops a save. Moving an event by dragging it says nothing.
 
 An invitation that waits for the reader's answer says the same, above **Going?**, for the time
 of the occurrence it shows, so they know before they say yes.

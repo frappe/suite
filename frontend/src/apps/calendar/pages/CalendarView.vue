@@ -347,8 +347,11 @@ const withCalendarColor = (event) => {
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
 
-const takesTheDay = (row) =>
-  isOwnTimeOff(row, store.accountId) || (isFromFrappe(row) && row.status !== 'Tentative')
+const takesTheDay = (row: {
+  account?: string
+  status?: string | null
+  keywords?: string[] | null
+}) => isOwnTimeOff(row, store.accountId) || (isFromFrappe(row) && row.status !== 'Tentative')
 
 const eventsPending = computed(() => events.isFetching || (!eventRows.value && !events.error))
 

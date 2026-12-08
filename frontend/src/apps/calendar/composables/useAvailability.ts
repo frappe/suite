@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { api, useQuery } from '@/api'
 import type { GetParticipantAvailabilityInput } from '@/apps/calendar/client/generated'
 import {
+  daysAwayIn,
   eventSpan,
   ownConflicts,
   type AvailabilityCalendar,
@@ -26,28 +27,41 @@ export interface AvailabilitySource {
 export function useAvailability(source: AvailabilitySource) {
   const span = computed(() => source.span())
 
-  const ownWindow = computed(() => {
-    const account = source.account()
-    if (!account || !span.value) return false
+  const days = computed(() => {
+    if (!source.account() || !span.value) return false
     const zone = userTimeZone()
     return {
+      from: span.value.start.tz(zone).format('YYYY-MM-DD'),
+      to: span.value.end.subtract(1, 'ms').tz(zone).format('YYYY-MM-DD'),
+    }
+  })
+  const ownWindow = computed(() => {
+    const account = source.account()
+    if (!account || !days.value) return false
+    return {
       account,
-      from_date: utcDayStart(span.value.start.tz(zone).format('YYYY-MM-DD')),
-      to_date: utcDayEnd(span.value.end.subtract(1, 'ms').tz(zone).format('YYYY-MM-DD')),
-      time_zone: zone,
+      from_date: utcDayStart(days.value.from),
+      to_date: utcDayEnd(days.value.to),
+      time_zone: userTimeZone(),
     }
   })
   const ownEvents = useQuery(api.calendar.events.window, () => ownWindow.value)
+  const daysAway = useQuery(api.calendar.frappeAccount.events, () => days.value)
 
   const conflicts = computed(() => {
     const account = source.account()
-    if (!account || !span.value || !ownEvents.data) return []
-    return ownConflicts(ownEvents.data, span.value, {
-      account,
-      ownEmails: source.ownEmails(),
-      calendars: source.calendars() ?? [],
-      uid: source.uid(),
-    })
+    if (!account || !span.value) return []
+    const away = daysAwayIn(daysAway.data ?? [], span.value)
+    if (!ownEvents.data) return away
+    return [
+      ...away,
+      ...ownConflicts(ownEvents.data, span.value, {
+        account,
+        ownEmails: source.ownEmails(),
+        calendars: source.calendars() ?? [],
+        uid: source.uid(),
+      }),
+    ]
   })
 
   return { conflicts }
