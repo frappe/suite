@@ -1,6 +1,6 @@
 import { createCellProvider } from '../../core/cell-provider'
 import { createWorkbookClient } from '../../core/client'
-import { fromDayFirst, toDayFirst, withNamedMonth } from '../../core/date-order'
+import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
@@ -85,8 +85,9 @@ export function useWorkbook({
     route = next
     typedInputs = readTypedInputs
   }
-  function dispatch(typed) {
-    const cmd = withEngineDates(typed, isDayFirst() ? fromDayFirst : withNamedMonth)
+  function dispatch(typed, toEngine = typedInput) {
+    const order = isDayFirst() ? 'dmy' : 'mdy'
+    const cmd = withEngineDates(typed, (text) => toEngine(text, order))
     if (route) route(cmd)
     else engine?.client.dispatch(cmd)
   }
@@ -118,13 +119,14 @@ export function useWorkbook({
       : command('setInput', { sheet: sn, row, col, input })
   }
 
-  function writeInputs(sn, map) {
+  function writeInputs(sn, map, { imported = false } = {}) {
     if (!engine) return
     const commands = Object.entries(map)
       .map(([id, value]) => inputCommand(sn, id, value))
       .filter(Boolean)
-    if (commands.length === 1) dispatch(commands[0])
-    else if (commands.length > 1) dispatch(command('batch', { commands }))
+    const toEngine = imported ? importedInput : typedInput
+    if (commands.length === 1) dispatch(commands[0], toEngine)
+    else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
   }
 
   function typeInputs(sn, map, isTypedOver = false) {

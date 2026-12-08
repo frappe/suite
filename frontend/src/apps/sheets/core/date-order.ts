@@ -1,10 +1,43 @@
 export type DateOrder = 'dmy' | 'mdy'
 
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
-const NAMED_DATE = /^(\d{1,2})([ /-])([a-z]+)\2(\d{4}|\d{2})$/i
-const NAMED_SLASHED = /^([a-z]+)\/(\d{1,2})\/(\d{4}|\d{2})$/i
-const FORMULA_TEXT = /"((?:[^"]|"")*)"/g
+const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
+const SLASHED_NAME = /^(?:(\d{1,2})\/([a-z]+)|([a-z]+)\/(\d{1,2}))\/(\d{4}|\d{2})$/i
+const FORMULA_PART = /"(?:[^"]|"")*"|'(?:[^']|'')*'|([A-Za-z_][\w.]*)\s*\(|[(){},;]/g
 const CRITERION = /^(<=|>=|<>|<|>|=)?(.*)$/s
+const ORDERED_DATE_CODE = /^(?:d{1,2}([-/.])m{1,2}\1|m{1,2}([-/.])d{1,2}\2)y/i
+const DATE_ARGS = new Set([
+  'DATEVALUE',
+  'DAY',
+  'MONTH',
+  'YEAR',
+  'WEEKDAY',
+  'WEEKNUM',
+  'ISOWEEKNUM',
+  'EDATE',
+  'EOMONTH',
+  'DAYS',
+  'DAYS360',
+  'DATEDIF',
+  'NETWORKDAYS',
+  'NETWORKDAYS.INTL',
+  'WORKDAY',
+  'WORKDAY.INTL',
+  'YEARFRAC',
+])
+const ODD_ARG = (arg: number) => arg % 2 === 1
+const EVEN_ARG = (arg: number) => arg > 0 && arg % 2 === 0
+const SECOND_ARG = (arg: number) => arg === 1
+const CRITERIA_AT = new Map([
+  ['COUNTIF', SECOND_ARG],
+  ['SUMIF', SECOND_ARG],
+  ['AVERAGEIF', SECOND_ARG],
+  ['COUNTIFS', ODD_ARG],
+  ['SUMIFS', EVEN_ARG],
+  ['AVERAGEIFS', EVEN_ARG],
+  ['MAXIFS', EVEN_ARG],
+  ['MINIFS', EVEN_ARG],
+])
 const NAMED_MONTH_FIRST = /^([a-z]+)\.? (\d{1,2})(,?) (\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
 const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=(?:\d{4}|\d{2})(?:$|[ ,T]))/
@@ -51,38 +84,84 @@ function swapMonthFirst(text: string): string | null {
   return sep && isDay(day, month, year) ? `${day}${sep}${month}${sep}${year}` : null
 }
 
-function monthFirst(text: string): string | null {
+function swapDayFirst(text: string): string | null {
   const [, day = '', sep, month = '', year = ''] = NUMERIC_DATE.exec(text) ?? []
-  if (sep) return isDay(day, month, year) ? `${month}${sep}${day}${sep}${year}` : null
+  return sep && isDay(day, month, year) ? `${month}${sep}${day}${sep}${year}` : null
+}
+
+function monthFirst(text: string): string | null {
+  if (NUMERIC_DATE.test(text)) return swapDayFirst(text)
   const [, d = '', , name = '', y = ''] = NAMED_DATE.exec(text) ?? []
   const at = monthAt(name)
   return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : slashedName(text)
 }
 
 function slashedName(text: string): string | null {
-  const [, name = '', day = '', year = ''] = NAMED_SLASHED.exec(text) ?? []
-  const at = monthAt(name)
+  const [, d1 = '', n1 = '', n2 = '', d2 = '', year = ''] = SLASHED_NAME.exec(text) ?? []
+  const at = monthAt(n1 || n2)
+  const day = d1 || d2
   return at >= 0 && isDay(day, String(at + 1), year) ? `${at + 1}/${day}/${year}` : null
 }
 
-export function withNamedMonth(text: string): string {
-  const slashed = NAMED_DATE.exec(text)?.[2] === '/' ? monthFirst(text) : slashedName(text)
-  return slashed ?? text
+type Swap = (date: string) => string | null
+type Role = 'date' | 'criterion'
+
+interface Call {
+  name: string
+  arg: number
+  from: number
 }
 
-function inFormula(formula: string, swap: (date: string) => string | null): string {
-  if (/^=\s*"(?:[^"]|"")*"\s*$/.test(formula)) return formula
-  return formula.replace(FORMULA_TEXT, (literal, inner: string, at: number) => {
-    const joined =
-      /&\s*$/.test(formula.slice(0, at)) || /^\s*&/.test(formula.slice(at + literal.length))
-    const [, op = '', date = ''] = CRITERION.exec(inner) ?? []
-    const swapped = joined ? null : swap(date)
-    return swapped ? `"${op}${swapped}"` : literal
-  })
+function readsDate(call: Call | undefined): Role | null {
+  const name = call?.name.replace(/^_XLFN\./, '') ?? ''
+  if (DATE_ARGS.has(name)) return 'date'
+  return call && CRITERIA_AT.get(name)?.(call.arg) ? 'criterion' : null
 }
 
-function dayFirstDate(date: string): string | null {
-  return NUMERIC_DATE.test(date) ? monthFirst(date) : null
+function swapLiteral(literal: string, role: Role, swap: Swap): string {
+  const inner = literal.slice(1, -1)
+  const [, op = '', date = ''] =
+    role === 'criterion' ? (CRITERION.exec(inner) ?? []) : [, '', inner]
+  const swapped = swap(date)
+  return swapped ? `"${op}${swapped}"` : literal
+}
+
+function inFormula(formula: string, swap: Swap): string {
+  const calls: Call[] = []
+  let out = ''
+  let last = 0
+  for (const part of formula.matchAll(FORMULA_PART)) {
+    const [token, name] = part
+    const end = part.index + token.length
+    const call = calls.at(-1)
+    if (token.startsWith('"')) {
+      const role = readsDate(call)
+      const whole =
+        !formula.slice(call?.from, part.index).trim() && /^\s*[,;)]/.test(formula.slice(end))
+      if (!role || !whole) continue
+      out += formula.slice(last, part.index) + swapLiteral(token, role, swap)
+      last = end
+    } else if (name) calls.push({ name: name.toUpperCase(), arg: 0, from: end })
+    else if (token === '(' || token === '{') calls.push({ name: '', arg: 0, from: end })
+    else if (token === ')' || token === '}') calls.pop()
+    else if (call && (token === ',' || token === ';')) {
+      call.arg += 1
+      call.from = end
+    }
+  }
+  return out + formula.slice(last)
+}
+
+export function typedInput(text: string, order: DateOrder): string {
+  return order === 'dmy' ? fromDayFirst(text) : (slashedName(text) ?? text)
+}
+
+export function importedInput(text: string, order: DateOrder): string {
+  return order === 'dmy' ? valueFromDayFirst(text) : text
+}
+
+export function isOrderedDateCode(code: string): boolean {
+  return ORDERED_DATE_CODE.test(code)
 }
 
 function monthAt(name: string): number {
@@ -124,7 +203,7 @@ export function namedDate(text: string): NamedDate | null {
 }
 
 export function fromDayFirst(text: string): string {
-  return text.startsWith('=') ? inFormula(text, dayFirstDate) : valueFromDayFirst(text)
+  return text.startsWith('=') ? inFormula(text, swapDayFirst) : valueFromDayFirst(text)
 }
 
 export function toDayFirst(text: string): string {

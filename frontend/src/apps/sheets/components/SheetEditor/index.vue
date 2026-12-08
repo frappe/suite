@@ -1479,6 +1479,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   cells: {
     readSheet: _readWholeSheet,
     write: _writeInputs,
+    formulas: () => _readFormulas(),
     clear: _clearSheet,
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
     extent: _sheetExtent,

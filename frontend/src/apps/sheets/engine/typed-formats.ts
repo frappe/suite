@@ -1,3 +1,4 @@
+import { isOrderedDateCode } from '../core/date-order'
 import { parseCellId } from '../utils/cells'
 import { displayNumber, parseNumberFmt } from '../utils/format-number'
 import { numFmtFromEngine, numFmtToZ, zToNumFmt } from './xlsx-io'
@@ -34,10 +35,9 @@ export function withTypedFormat(input: string, shown: string): string {
 }
 
 const ENGINE_DIGITS = 15
-const ORDERED_DATE = /^(?:d{1,2}[-/.]m{1,2}|m{1,2}[-/.]d{1,2})[-/.]y/i
 
 export function insertedLineFormat(code: string): string {
-  return ORDERED_DATE.test(code) ? '' : numFmtFromEngine(code, { dates: true })
+  return isOrderedDateCode(code) ? '' : numFmtFromEngine(code, { dates: true })
 }
 
 export function exactInput(input: string, typed: string | undefined): string {
