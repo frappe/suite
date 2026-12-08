@@ -7,6 +7,6 @@ export function useFrappeSite() {
   const account = useQuery(api.suite.frappeAccount.get)
   return computed(() => {
     const url = account.data?.site_url
-    return url ? new URL(url).host : __('Frappe')
+    return url ? new URL(url).host : __('ERPNext')
   })
 }

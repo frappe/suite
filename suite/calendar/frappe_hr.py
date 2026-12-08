@@ -225,7 +225,7 @@ def _leave(leave: dict, site_url: str, stamp: str) -> dict:
         lines.append(_("Half day on {0}").format(frappe.format(getdate(leave["half_day_date"]), "Date")))
     if reason := (leave.get("description") or "").strip():
         lines.append(reason)
-    lines.append(_("Open in Frappe: {0}").format(f"{site_url}/app/leave-application/{leave['name']}"))
+    lines.append(_("Open in ERPNext: {0}").format(f"{site_url}/app/leave-application/{leave['name']}"))
 
     status = "Tentative" if leave.get("status") == "Open" else "Confirmed"
     days = (last - first).days + 1

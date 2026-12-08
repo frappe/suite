@@ -282,7 +282,7 @@ def _revoke(token: str) -> None:
 
 def _account(user: str):
     if not frappe.db.exists(ACCOUNT, user):
-        frappe.throw(_("Connect your Frappe account first."))
+        frappe.throw(_("Connect your ERPNext account first."))
     return frappe.get_doc(ACCOUNT, user)
 
 

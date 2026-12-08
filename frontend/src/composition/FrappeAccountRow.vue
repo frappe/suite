@@ -1,5 +1,5 @@
 <template>
-  <SettingsRow :title="__('Frappe account')" :description>
+  <SettingsRow :title="__('ERPNext account')" :description>
     <Button
       v-if="connectedAs"
       :label="__('Disconnect')"

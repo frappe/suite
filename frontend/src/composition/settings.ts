@@ -18,8 +18,8 @@ const account = {
         ...profile.sections,
         {
           id: 'frappe-account',
-          label: () => __('Frappe account'),
-          keywords: () => __('erpnext, hr, holidays, leave, connect'),
+          label: () => __('ERPNext account'),
+          keywords: () => __('frappe, hr, holidays, leave, connect'),
         },
       ],
     },

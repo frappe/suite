@@ -22,7 +22,7 @@ and leave ([Holidays and leave](../calendar/004-holidays-and-leave.md)).
 
 ## Connecting
 
-- Suite's settings show a **Frappe account** row in Account → Profile, under Password, only
+- Suite's settings show an **ERPNext account** row in Account → Profile, under Password, only
   where a System Manager has turned this on. Not connected, it says "Connect your account on
   <site> to see your holidays and leave in Calendar" and has **Connect**.
 - **Connect** opens the Frappe site, where the person signs in and allows Suite. They then come
