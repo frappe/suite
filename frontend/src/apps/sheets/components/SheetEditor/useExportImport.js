@@ -3,7 +3,7 @@ import { toast } from 'frappe-ui'
 import { translate as __ } from '@/platform/translation'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants.js'
-import { fromDayFirst } from '../../core/date-order.js'
+import { fromDayFirst, importedText } from '../../core/date-order.js'
 import {
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
@@ -653,8 +653,11 @@ export function useExportImport({
     let n = 0
     for (const cell of all) {
       const id = cellId(cell.row - 1, cell.col - 1)
-      const { value, fmt } = fromXlsxCell({ ..._cellIn(cell), z: _shortDate(cell.numFmt) })
-      if (value !== '' && value != null) out.add(id, renameSheetsInFormula(value, renames))
+      const read = _cellIn(cell)
+      const { value, fmt } = fromXlsxCell({ ...read, z: _shortDate(cell.numFmt) })
+      if (read.t === 's' && !read.f && value)
+        out.add(id, importedText(value, isDayFirst?.() ? 'dmy' : 'mdy'))
+      else if (value !== '' && value != null) out.add(id, renameSheetsInFormula(value, renames))
       const f = _withNumFmt(styleFromXlsx(cell.style, opts), fmt)
       if (f) fmts.push([id, f])
       if (++n % CHUNK_ROWS === 0) await _yield()
