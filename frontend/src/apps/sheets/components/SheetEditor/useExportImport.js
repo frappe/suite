@@ -76,8 +76,10 @@ function _parseCSV(text) {
   return rows
 }
 
-function _dateZ(fmt) {
-  return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type) ? numFmtToZ(fmt) : null
+function _dateZ(fmt, dayFirst) {
+  return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type)
+    ? numFmtToZ(fmt, { dayFirst })
+    : null
 }
 
 async function _excel() {
@@ -127,9 +129,9 @@ async function _zip(buf) {
   }
 }
 
-function _xStyle(fmt) {
+function _xStyle(fmt, dayFirst) {
   const style = styleToXlsx(fmt)
-  const z = numFmtToZ(fmt?.numberFormat)
+  const z = numFmtToZ(fmt?.numberFormat, { dayFirst })
   if (z) style.numFmt = z
   return style
 }
@@ -231,9 +233,9 @@ export function useExportImport({
     const { inputs, displays, numFmts } = await cells.readSheet(sn, { numFmts: true })
     const layers = formats?.snapshot?.()?.[sn]
     for (const [c, fmt] of Object.entries(layers?.cols || {}))
-      ws.getColumn(Number(c) + 1).style = _xStyle(fmt)
+      ws.getColumn(Number(c) + 1).style = _xStyle(fmt, isDayFirst?.())
     for (const [r, fmt] of Object.entries(layers?.rows || {}))
-      ws.getRow(Number(r) + 1).style = _xStyle(fmt)
+      ws.getRow(Number(r) + 1).style = _xStyle(fmt, isDayFirst?.())
 
     inputs.forEach((row, r) =>
       row.forEach((raw, c) => {
@@ -244,7 +246,7 @@ export function useExportImport({
         const own = formats?.get(id, sn)
         const ours = own?.numberFormat
         const engineCode = numFmts?.[r]?.[c]
-        const oursZ = ours ? _dateZ(ours) : null
+        const oursZ = ours ? _dateZ(ours, isDayFirst?.()) : null
         const serial = ours && !oursZ ? NaN : dateSerialFromShown(displays[r][c], engineCode)
         const cell = !isNaN(serial)
           ? {
@@ -257,6 +259,7 @@ export function useExportImport({
               isDayFirst?.() && input.startsWith("'") ? fromDayFirst(input) : input,
               computed,
               ours || numFmtFromEngine(engineCode) || '',
+              { dayFirst: isDayFirst?.() },
             )
         if (!cell) return
         const x = ws.getCell(r + 1, c + 1)
@@ -267,7 +270,7 @@ export function useExportImport({
     for (const id of Object.keys(layers?.cells || {})) {
       const p = parseCellId(id)
       if (!p || inputs[p.row]?.[p.col]) continue
-      const style = _xStyle(formats.get(id, sn))
+      const style = _xStyle(formats.get(id, sn), isDayFirst?.())
       if (Object.keys(style).length) ws.getCell(p.row + 1, p.col + 1).style = style
     }
 

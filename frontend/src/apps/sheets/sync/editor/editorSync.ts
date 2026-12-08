@@ -18,7 +18,7 @@ import { STORE_NAMES } from '../../collab/stores'
 import type { UndoResult } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 import { validateCommand } from '../../core/commands'
-import { fromDayFirst } from '../../core/date-order'
+import { typedInput } from '../../core/date-order'
 import type { Format, FormatSheet } from '../../engine/formats'
 import type { NamedRangesSnapshot } from '../../engine/named-ranges'
 import type { CopiedArea, SheetCell, SheetRect, SortRequest } from '../../engine/types'
@@ -341,7 +341,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     }
     const typed = (value: unknown) => {
       const text = String(value ?? '')
-      return this.isDayFirst ? fromDayFirst(text) : text
+      return typedInput(text, this.isDayFirst ? 'dmy' : 'mdy')
     }
     this.options.post({ kind: 'pivot', id, table: table.map((row) => row.map(typed)) })
   }

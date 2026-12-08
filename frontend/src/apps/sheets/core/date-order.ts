@@ -25,6 +25,23 @@ const DATE_ARGS = new Set([
   'WORKDAY.INTL',
   'YEARFRAC',
 ])
+const READS_DATE = new Set([...DATE_ARGS, 'VALUE'])
+const PASSES_TEXT = new Set([
+  '',
+  'TRIM',
+  'CLEAN',
+  'UPPER',
+  'LOWER',
+  'PROPER',
+  'T',
+  'IF',
+  'IFS',
+  'IFERROR',
+  'IFNA',
+  'CHOOSE',
+  'SWITCH',
+])
+const ARITHMETIC = /^[-+*/^]$/
 const ODD_ARG = (arg: number) => arg % 2 === 1
 const EVEN_ARG = (arg: number) => arg > 0 && arg % 2 === 0
 const SECOND_ARG = (arg: number) => arg === 1
@@ -112,10 +129,26 @@ interface Call {
   from: number
 }
 
-function dateRole(call: Call | undefined): Role | null {
-  const name = call?.name.replace(/^_XLFN\./, '') ?? ''
-  if (DATE_ARGS.has(name)) return 'date'
-  return call && CRITERIA_AT.get(name)?.(call.arg) ? 'criterion' : null
+const nameOf = (call: Call) => call.name.replace(/^_XLFN\./, '')
+
+function readsDate(calls: Call[]): boolean {
+  for (const call of calls.toReversed()) {
+    if (READS_DATE.has(nameOf(call))) return true
+    if (!PASSES_TEXT.has(nameOf(call))) return false
+  }
+  return false
+}
+
+function dateRole(calls: Call[]): Role | null {
+  const call = calls.at(-1)
+  if (readsDate(calls)) return 'date'
+  return call && CRITERIA_AT.get(nameOf(call))?.(call.arg) ? 'criterion' : null
+}
+
+function isOperand(formula: string, from: number, to: number): boolean {
+  const before = formula.slice(0, from).trimEnd().at(-1) ?? ''
+  const after = formula.slice(to).trimStart().at(0) ?? ''
+  return ARITHMETIC.test(before) || ARITHMETIC.test(after)
 }
 
 function swapLiteral(literal: string, role: Role, swap: Swap): string {
@@ -135,10 +168,10 @@ function inFormula(formula: string, swap: Swap): string {
     const end = part.index + token.length
     const call = calls.at(-1)
     if (token.startsWith('"')) {
-      const role = dateRole(call)
       const whole =
         !formula.slice(call?.from, part.index).trim() && /^\s*[,;)]/.test(formula.slice(end))
-      if (!role || !whole) continue
+      const role = isOperand(formula, part.index, end) ? 'date' : whole && dateRole(calls)
+      if (!role) continue
       out += formula.slice(last, part.index) + swapLiteral(token, role, swap)
       last = end
     } else if (name) calls.push({ name: name.toUpperCase(), arg: 0, from: end })
@@ -154,6 +187,11 @@ function inFormula(formula: string, swap: Swap): string {
 
 export function typedInput(text: string, order: DateOrder): string {
   return slashedName(text) ?? (order === 'dmy' ? fromDayFirst(text) : text)
+}
+
+export function shownInput(text: string, order: DateOrder): string {
+  const shown = order === 'dmy' ? toDayFirst(text) : text
+  return slashedName(shown) ? `'${shown}` : shown
 }
 
 export function importedInput(text: string, order: DateOrder): string {

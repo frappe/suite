@@ -129,6 +129,14 @@ function _dtFmt(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTime
   return f
 }
 
+function _orderedDate(variant: string, d: Date, isDayFirst: boolean): string | null {
+  if (variant !== 'short' && variant !== 'padded') return null
+  const width = variant === 'padded' ? 2 : 1
+  const day = String(d.getDate()).padStart(width, '0')
+  const month = String(d.getMonth() + 1).padStart(width, '0')
+  return isDayFirst ? `${day}/${month}/${d.getFullYear()}` : `${month}/${day}/${d.getFullYear()}`
+}
+
 function _formatWith(map: DateTimeFormatters, variant: string | undefined, d: Date): string | null {
   const cfg = variant == null ? undefined : map[variant]
   if (!cfg) return null
@@ -240,6 +248,7 @@ export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false)
     const d = _toDate(value, isDayFirst)
     if (!d) return value
     return (
+      _orderedDate(variant, d, isDayFirst) ??
       _formatWith(DATE_FORMATTERS, variant || (isDayFirst ? 'dmy' : ''), d) ??
       d.toLocaleDateString()
     )
