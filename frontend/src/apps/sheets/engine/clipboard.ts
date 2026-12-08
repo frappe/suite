@@ -376,7 +376,10 @@ export function createClipboard({
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
       const rows = _srcSel.r1 - _srcSel.r0,
         cols = _srcSel.c1 - _srcSel.c0
-      const dest = { r0: anch.row, c0: anch.col, r1: anch.row + rows, c1: anch.col + cols }
+      const [r0, c0] = cutMove
+        ? [_srcSel.r0 + cutMove.dr, _srcSel.c0 + cutMove.dc]
+        : [anch.row, anch.col]
+      const dest = { r0, c0, r1: r0 + rows, c1: c0 + cols }
       if (cutMove && kind === 'all') condFormat.moveRules(cutMove, dest)
       else condFormat.addRulesForRange(_srcSel, dest, sh)
     }

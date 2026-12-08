@@ -372,6 +372,21 @@ describe('clipboard — reading the source', () => {
     ])
   })
 
+  it('a cut pasted over a target picked from the bottom moves its rules with its cells', async () => {
+    const sheet = makeSheet({ A1: '1', A2: '2' })
+    const condFormat = { addRulesForRange: vi.fn(), moveRules: vi.fn() }
+    const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1', condFormat })
+    await cb.cut({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D4', null, 'all', { r0: 0, c0: 3, r1: 3, c1: 3 })
+    expect(sheet.getCell('D1')).toBe('1')
+    expect(condFormat.moveRules).toHaveBeenCalledWith(expect.objectContaining({ dr: 0, dc: 3 }), {
+      r0: 0,
+      c0: 3,
+      r1: 1,
+      c1: 3,
+    })
+  })
+
   it('a cut moves the ranges that point at the cells and their whole format rules; a copy does not', async () => {
     const sheet = makeSheet({ A1: '1', A2: '2' })
     const followMove = vi.fn()
