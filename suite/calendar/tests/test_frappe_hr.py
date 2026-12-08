@@ -9,7 +9,7 @@ import frappe
 
 from suite.calendar import frappe_hr
 from suite.calendar.api import EventSearchFilters
-from suite.calendar.booking.busy import HostEvents, busy_spans
+from suite.calendar.booking.busy import HostEvents, taken_spans
 from suite.calendar.booking.slots import Host, Span
 from suite.suite_core.frappe_account import oauth
 from suite.suite_core.test_frappe_account import SITE, FakeFrappeSite, FrappeAccountTestCase
@@ -93,7 +93,7 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
         self.assertEqual((drawn["id"], drawn["status"]), ("leave-LV-1", "Tentative"))
         self.assertIn("Awaiting approval", drawn["description"])
 
-    def test_holidays_and_leave_awaiting_approval_make_the_person_busy_on_their_days(self):
+    def test_holidays_and_leave_awaiting_approval_make_the_person_away_on_their_days(self):
         self.holidays = [holiday("2026-10-02", "Gandhi Jayanti")]
         self.leave = [leave("LV-1", "2026-11-02", "2026-11-03", status="Open")]
         self.connect()
@@ -104,16 +104,16 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
             self.site.serving(),
             patch("suite.calendar.booking.busy.read_host_events", return_value=nothing_on_the_mail_server),
         ):
-            busy = busy_spans(
+            taken = taken_spans(
                 Host(self.user, "mail|"), datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
             )
 
         kolkata = ZoneInfo("Asia/Kolkata")
         self.assertEqual(
-            busy,
+            taken,
             [
-                Span(datetime(2026, 10, 2, tzinfo=kolkata), datetime(2026, 10, 3, tzinfo=kolkata)),
-                Span(datetime(2026, 11, 2, tzinfo=kolkata), datetime(2026, 11, 4, tzinfo=kolkata)),
+                (Span(datetime(2026, 10, 2, tzinfo=kolkata), datetime(2026, 10, 3, tzinfo=kolkata)), True),
+                (Span(datetime(2026, 11, 2, tzinfo=kolkata), datetime(2026, 11, 4, tzinfo=kolkata)), True),
             ],
         )
 

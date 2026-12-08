@@ -8,6 +8,7 @@ import {
   ownConflicts,
   type AvailabilityCalendar,
   type BusyCandidate,
+  type InviteeStatus,
   type Span,
 } from '@/apps/calendar/utils/availability'
 import { utcDayEnd, utcDayStart } from '@/apps/calendar/utils/datetime'
@@ -64,7 +65,7 @@ export interface InviteeSource {
   ownEmails: () => string[]
 }
 
-export function useInviteeBusy(source: InviteeSource) {
+export function useInviteeStatus(source: InviteeSource) {
   const lookup = computed(() => {
     const account = source.account()
     const span = source.span()
@@ -89,10 +90,14 @@ export function useInviteeBusy(source: InviteeSource) {
     settled.value && settled.value === lookup.value ? JSON.parse(settled.value) : false,
   )
 
-  return computed(() =>
+  return computed<Record<string, InviteeStatus>>(() =>
     settled.value && settled.value === lookup.value && answer.data
-      ? answer.data.filter((person) => person.busy).map((person) => person.email)
-      : [],
+      ? Object.fromEntries(
+          answer.data
+            .filter((person) => person.busy)
+            .map((person) => [person.email, person.away ? 'away' : 'busy']),
+        )
+      : {},
   )
 }
 

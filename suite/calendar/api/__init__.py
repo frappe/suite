@@ -751,18 +751,19 @@ AVAILABILITY_SLOT = timedelta(minutes=15)
 def get_participant_availability(
     account: str, emails: list[str], utc_start: str, utc_end: str, uid: str | None = None
 ) -> list[dict]:
-    """Which of the people invited are busy between the two instants (002 §Who is invited).
+    """Which of the people invited are busy between the two instants, and which of those are away
+    then (002 §Who is invited).
 
     Each one with a personal account on this site is read from their own events, as its owner,
     by the rules that make the writer busy, as a booking page reads its host. Only whether they
-    are busy leaves the server, never what they are doing. The window is widened to whole
+    are busy or away leaves the server, never what they are doing. The window is widened to whole
     15-minute slots, so repeated asks cannot place a colleague's meetings any finer than that.
     Anyone else is left out, so a missing person is not a free one; so is anyone whose calendar
     could not be read, which is logged and not told to the writer. `uid` is the event being
     planned, which every invitee already holds once asked.
     """
 
-    from suite.calendar.booking.busy import busy_spans
+    from suite.calendar.booking.busy import taken_spans
     from suite.calendar.booking.slots import Host
 
     start, end = _availability_window(utc_start, utc_end)
@@ -789,12 +790,12 @@ def get_participant_availability(
             continue
         told = len(frappe.local.message_log)
         try:
-            busy = busy_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+            taken = taken_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
         except Exception:
             del frappe.local.message_log[told:]
             log_error("calendar", title=f"Availability of {principal} could not be read")
             continue
-        answer.append({"email": email, "busy": bool(busy)})
+        answer.append({"email": email, "busy": bool(taken), "away": any(away for _span, away in taken)})
     return answer
 
 

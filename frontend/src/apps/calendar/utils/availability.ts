@@ -23,6 +23,8 @@ export interface BusyCandidate {
   calendars?: { calendar: string }[] | null
 }
 
+export type InviteeStatus = 'busy' | 'away'
+
 export interface AvailabilityCalendar {
   name: string
   include_in_availability?: 'All' | 'Attending' | 'None'

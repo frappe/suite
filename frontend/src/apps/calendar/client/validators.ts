@@ -1994,8 +1994,9 @@ export const operationGetParticipantAvailability: Validators<
             properties: {
               email: { title: 'Email', type: 'string' },
               busy: { title: 'Busy', type: 'boolean' },
+              away: { title: 'Away', type: 'boolean' },
             },
-            required: ['email', 'busy'],
+            required: ['email', 'busy', 'away'],
             title: 'PersonAvailability',
             type: 'object',
           },

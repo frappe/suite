@@ -441,6 +441,7 @@ class AvailabilityQuery(TypedDict):
 class PersonAvailability(TypedDict):
     email: str
     busy: bool
+    away: bool
 
 
 class DensityRow(TypedDict):

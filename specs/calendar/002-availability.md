@@ -44,15 +44,16 @@ one. An event already saved keeps what it has.
 
 In the event form, each person invited who has a personal account on this site is marked
 **Busy** when their own events make them busy at the event's time, by the rules above, read on
-the server from their own calendars, as the account's owner, as a booking page reads its
-host's. A team address, or someone the account is only shared with, is never what is read. The
-server answers for whole 15-minute slots: the time asked is widened out to the quarter hours
-around it. On the phone the Participants row says how many are busy. Only busy or not leaves
-the server, never what the person is doing. The event being edited does not count, though each
-invitee holds a copy of it. Nobody is ever marked free: someone without an account here,
-someone whose calendar cannot be read just then, or past 20 people or 14 days, is just not
-marked. The answer waits until the time and the people stop changing. Each person may look up
-30 times a minute.
+the server from their own calendars, as the account's owner, as a booking page reads its host's.
+A team address, or someone the account is only shared with, is never what is read. The server
+answers for whole 15-minute slots: the time asked is widened out to the quarter hours around it.
+A person whose time then falls on a holiday, on their leave or on whole-day time off is marked
+**Away** instead. On the phone the Participants row says how many are away and how many busy ("1
+away, 2 busy"). Only busy, away or neither leaves the server, never what the person is doing or
+why they are away. The event being edited does not count, though each invitee holds a copy of
+it. Nobody is ever marked free: someone without an account here, someone whose calendar cannot
+be read just then, or past 20 people or 14 days, is just not marked. The answer waits until the
+time and the people stop changing. Each person may look up 30 times a minute.
 
 Everyone on the site can see this of everyone else, as in other company calendars. Asked again
 and again for different times, it shows a colleague's busy blocks to the quarter hour, not only
@@ -96,10 +97,10 @@ Invitations that fall in time off are not declined on their own; that comes late
 
 ## Holidays and leave
 
-Someone who has connected their [Frappe account](../suite/002-frappe-account.md) is busy all
+Someone who has connected their [Frappe account](../suite/002-frappe-account.md) is away all
 day, on their own days, on each of their holidays and on their leave, leave awaiting approval
-included. Their **Busy** mark when someone invites them, and their booking pages, read these as
-they read time off, with that person's own sign-in.
+included: marked **Away** when someone invites them then, and never offered on their booking
+pages, read with that person's own sign-in.
 
 Each kind looks its own: time off as above; a holiday in its calendar's green with a flag; leave
 in its calendar's amber with a suitcase, outlined with dashes while it awaits approval. The days

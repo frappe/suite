@@ -24,6 +24,7 @@ from frappe.utils import get_system_timezone
 
 from suite.calendar import frappe_hr
 from suite.calendar.booking.slots import Host, Span
+from suite.calendar.doctype.calendar_event.fields import TIME_OFF
 
 QUERY_MARGIN = timedelta(days=1)
 
@@ -53,17 +54,36 @@ def busy_spans(
     carries, as the event an invitee is being asked to.
     """
 
+    return [
+        span for span, _away in taken_spans(host, start, end, ignoring=ignoring, ignoring_uid=ignoring_uid)
+    ]
+
+
+def taken_spans(
+    host: Host,
+    start: datetime,
+    end: datetime,
+    *,
+    ignoring: str | None = None,
+    ignoring_uid: str | None = None,
+) -> list[tuple[Span, bool]]:
+    """`busy_spans`, each with whether the host is away then rather than only busy: a holiday,
+    their leave, or whole-day time off (002 §Who is invited)."""
+
     zone = host_zone(host.user)
     held = read_host_events(host, start, end)
-    spans = [
-        event_span(event, zone)
+    taken = [
+        (event_span(event, zone), _is_day_off(event))
         for event in held.events
         if makes_busy(event, held)
         and not (ignoring and event.get("id") == ignoring)
         and not (ignoring_uid and event.get("uid") == ignoring_uid)
     ]
-    spans += [event_span(event, zone) for event in frappe_hr.events_in_window(host.user, start, end)]
-    return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
+    taken += [(event_span(event, zone), True) for event in frappe_hr.events_in_window(host.user, start, end)]
+    return sorted(
+        ((span, away) for span, away in taken if span.end > start and span.start < end),
+        key=lambda taken: taken[0].start,
+    )
 
 
 def host_zone(user: str) -> ZoneInfo:
@@ -156,6 +176,13 @@ def _is_on(event: Mapping, own_emails: frozenset[str]) -> bool:
     return _address(event.get("organizer")) in own_emails or any(
         _address(p.get("email")) in own_emails for p in event.get("participants") or []
     )
+
+
+def _is_day_off(event: Mapping) -> bool:
+    if TIME_OFF not in (event.get("keywords") or []):
+        return False
+    duration = isodate.parse_duration(event.get("duration") or "PT0S")
+    return _is_all_day(event, datetime.fromisoformat(event["start"]), duration)
 
 
 def event_span(event: Mapping, zone: ZoneInfo) -> Span:

@@ -4163,11 +4163,16 @@
               "busy": {
                 "title": "Busy",
                 "type": "boolean"
+              },
+              "away": {
+                "title": "Away",
+                "type": "boolean"
               }
             },
             "required": [
               "email",
-              "busy"
+              "busy",
+              "away"
             ],
             "title": "PersonAvailability",
             "type": "object"

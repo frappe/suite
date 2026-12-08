@@ -1007,7 +1007,11 @@ const operationCalendarGetCalendarEvents: QueryRef<
   loadValidators: async () => (await import('./validators')).operationCalendarGetCalendarEvents,
 }
 
-export type GetParticipantAvailabilityOutputPersonAvailability = { email: string; busy: boolean }
+export type GetParticipantAvailabilityOutputPersonAvailability = {
+  email: string
+  busy: boolean
+  away: boolean
+}
 
 export type GetParticipantAvailabilityInput = {
   account: string
