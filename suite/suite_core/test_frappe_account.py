@@ -29,9 +29,10 @@ class FakeFrappeSite:
 
     def __init__(self, pages: dict | None = None):
         self.pages = dict(pages or {})
-        self.signed_in = "akash@erpnext.com"
+        self.signed_in = "employee@erp.example.com"
         self.registers = True
-        self.refuses_refresh = False
+        self.down = False
+        self.refresh_status = 200
         self.issued = 0
         self.asked: list[str] = []
         self.posted: list[tuple[str, dict]] = []
@@ -39,6 +40,8 @@ class FakeFrappeSite:
     def get(self, url, params=None, headers=None, **kwargs):
         path = urlparse(url).path
         self.asked.append(path)
+        if self.down:
+            raise site.requests.ConnectionError
         if path == oauth.USERINFO:
             return answer({"email": self.signed_in, "sub": "abc"})
         if path in self.pages:
@@ -53,8 +56,8 @@ class FakeFrappeSite:
                 return answer({}, 404)
             return answer({"client_id": "REGISTERED", "client_secret": "REGISTERED-SECRET"}, 201)
         if path == oauth.TOKEN:
-            if self.refuses_refresh and (data or {}).get("grant_type") == "refresh_token":
-                return answer({"error": "invalid_grant"}, 400)
+            if self.refresh_status != 200 and (data or {}).get("grant_type") == "refresh_token":
+                return answer({"error": "invalid_grant"}, self.refresh_status)
             self.issued += 1
             return answer(
                 {
@@ -112,7 +115,9 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
     def test_connecting_keeps_who_signed_in_and_their_sign_in(self):
         self.connect()
 
-        self.assertEqual(frappe.db.get_value(oauth.ACCOUNT, self.user, "site_user"), "akash@erpnext.com")
+        self.assertEqual(
+            frappe.db.get_value(oauth.ACCOUNT, self.user, "site_user"), "employee@erp.example.com"
+        )
         self.assertEqual(oauth.access_token(self.user), "ACCESS-1")
         self.assertEqual(frappe.local.response["location"], "/?frappe=connected")
 
@@ -171,19 +176,31 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
         self.assertEqual(frappe.get_doc(oauth.SETTINGS).get_password("client_secret"), "REGISTERED-SECRET")
 
     def test_a_client_this_site_registered_is_registered_again_once_this_sites_address_changes(self):
+        """Only the address in the site's config counts, not another name a request came in on."""
+
+        no_address = patch.dict(frappe.local.conf, {"host_name": None})
+        no_address.start()
+        self.addCleanup(no_address.stop)
         frappe.db.set_single_value(oauth.SETTINGS, "client_id", None)
         with self.site.serving():
             oauth.authorize_url(self.user)
         self.connect()
         self.site.posted.clear()
 
+        alias = "https://another-name-for-this-site.example.com"
+        with self.site.serving(), patch("frappe.utils.data.get_host_name_from_request", return_value=alias):
+            oauth.authorize_url(self.user)
+        self.assertEqual(self.site.posted, [])
+        self.assertTrue(frappe.db.exists(oauth.ACCOUNT, self.user))
+
         moved = "https://suite.moved.example.com"
-        with self.site.serving(), patch.object(oauth, "get_url", lambda path="": moved + path):
+        with self.site.serving(), patch.dict(frappe.local.conf, {"host_name": moved}):
             url = oauth.authorize_url(self.user)
 
         [(_path, registered)] = [(path, data) for path, data in self.site.posted if path == site.REGISTER]
-        self.assertEqual(registered["redirect_uris"], [moved + oauth.CALLBACK])
-        self.assertEqual(parse_qs(urlparse(url).query)["redirect_uri"], [moved + oauth.CALLBACK])
+        [sent_back_to] = registered["redirect_uris"]
+        self.assertTrue(sent_back_to.startswith(moved) and sent_back_to.endswith(oauth.CALLBACK))
+        self.assertEqual(parse_qs(urlparse(url).query)["redirect_uri"], [sent_back_to])
         self.assertFalse(frappe.db.exists(oauth.ACCOUNT, self.user))
 
     def test_a_client_entered_by_hand_in_place_of_a_registered_one_is_never_registered_again(self):
@@ -196,7 +213,7 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
         self.site.posted.clear()
 
         moved = "https://suite.moved.example.com"
-        with self.site.serving(), patch.object(oauth, "get_url", lambda path="": moved + path):
+        with self.site.serving(), patch.dict(frappe.local.conf, {"host_name": moved}):
             url = oauth.authorize_url(self.user)
 
         self.assertEqual(parse_qs(urlparse(url).query)["client_id"], ["made-by-hand"])
@@ -222,16 +239,20 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
         self.assertEqual(refresh[0]["refresh_token"], "REFRESH-1")
         self.assertEqual(frappe.get_doc(oauth.ACCOUNT, self.user).get_password("refresh_token"), "REFRESH-2")
 
-    def test_a_refresh_the_site_refuses_ends_the_connection(self):
+    def test_a_refresh_the_site_refuses_ends_the_connection_and_one_it_fails_keeps_it(self):
         self.connect()
         frappe.db.set_value(
             oauth.ACCOUNT, self.user, "token_expires_at", add_to_date(now_datetime(), minutes=1)
         )
-        self.site.refuses_refresh = True
 
+        self.site.refresh_status = 503
+        with self.site.serving():
+            self.assertRaises(frappe.ValidationError, oauth.access_token, self.user)
+        self.assertTrue(frappe.db.exists(oauth.ACCOUNT, self.user))
+
+        self.site.refresh_status = 400
         with self.site.serving():
             self.assertRaises(site.SiteRefused, oauth.access_token, self.user)
-
         self.assertFalse(frappe.db.exists(oauth.ACCOUNT, self.user))
 
     def test_disconnecting_signs_out_there(self):

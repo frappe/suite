@@ -473,7 +473,7 @@ def account_get() -> Account | None:
         ),
         "needs_welcome": needs_welcome(row["name"]),
         "get_started_hidden": get_started_hidden(row["name"]),
-        "frappe_account": frappe_account.status(row["name"])["available"],
+        "frappe_account": frappe_account.available(),
         "roles": {
             "system_manager": "System Manager" in row.get("roles", []),
             "suite_admin": row["name"] == "Administrator" or "Suite Admin" in row.get("roles", []),

@@ -42,7 +42,7 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.employee = {"name": "HR-EMP-0001", "user_id": "akash@erpnext.com"}
+        self.employee = {"name": "HR-EMP-0001", "user_id": "employee@erp.example.com"}
         self.holidays = []
         self.leave = []
         self.addCleanup(frappe.cache.delete_keys, frappe_hr.CACHE_PREFIX)
@@ -145,6 +145,15 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
         self.site.pages = {}
 
         self.assertEqual(self.drawn(), [])
+        self.assertTrue(frappe.db.exists(oauth.ACCOUNT, self.user))
+
+    def test_a_site_that_cannot_be_reached_is_not_asked_again_at_every_look(self):
+        self.connect()
+        self.site.down = True
+
+        self.assertEqual(self.drawn(), [])
+        self.assertEqual(self.drawn(), [])
+        self.assertEqual(self.site.asked.count(frappe_hr.EMPLOYEE_INFO), 1)
         self.assertTrue(frappe.db.exists(oauth.ACCOUNT, self.user))
 
     def test_someone_who_has_not_connected_has_no_calendars_and_the_site_is_not_asked(self):

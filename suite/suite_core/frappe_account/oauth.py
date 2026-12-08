@@ -25,7 +25,7 @@ from frappe import _
 from frappe.utils import add_to_date, get_datetime, get_url, now_datetime
 from frappe.utils.synchronization import filelock
 
-from suite.suite_core.frappe_account.site import REGISTER, SiteRefused, call_site
+from suite.suite_core.frappe_account.site import REGISTER, SiteRefused, SiteRejected, call_site
 
 SETTINGS = "Frappe Account Settings"
 ACCOUNT = "Frappe Account"
@@ -45,7 +45,15 @@ EARLY_REFRESH = timedelta(minutes=2)
 
 
 def redirect_uri() -> str:
-    return get_url(CALLBACK)
+    """Where the Frappe site sends people back: this site's own address from its config, never the
+    one a request came in on. A site reached at more than one address would otherwise be
+    registered again for each, and every connection would go each time."""
+
+    return site_address() + CALLBACK
+
+
+def site_address() -> str:
+    return get_url(allow_header_override=False).rstrip("/")
 
 
 def settings():
@@ -114,7 +122,6 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
         frappe.throw(_("{0} is already connected to someone else here.").format(site_user))
 
     _keep(frappe.session.user, token, site_user=site_user)
-    frappe.db.commit()
     _redirect(flow["return_to"], "connected")
 
 
@@ -197,7 +204,7 @@ def _register_if_needed() -> None:
         "POST",
         REGISTER,
         json_body={
-            "client_name": _("Suite at {0}").format(get_url()),
+            "client_name": _("Suite at {0}").format(site_address()),
             "redirect_uris": [redirect_uri()],
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
@@ -220,6 +227,9 @@ def _register_if_needed() -> None:
 
 
 def _post_token(body: dict) -> dict:
+    """The site's token for `body`. Only a grant it turns down is a refusal: a site that cannot be
+    reached, or fails, keeps the sign-in for the next try."""
+
     site = settings()
     try:
         token = call_site(
@@ -232,7 +242,7 @@ def _post_token(body: dict) -> dict:
                 "client_secret": site.get_password("client_secret", raise_exception=False) or "",
             },
         )
-    except frappe.ValidationError as e:
+    except SiteRejected as e:
         raise SiteRefused(_("The Frappe site refused the sign-in. Connect your account again.")) from e
     if not isinstance(token, dict) or not token.get("access_token") or not token.get("refresh_token"):
         raise SiteRefused(_("The Frappe site did not hand back a sign-in. Connect your account again."))

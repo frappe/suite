@@ -12,7 +12,7 @@ import frappe
 from suite.suite_core.frappe_account import oauth
 from suite.suite_core.frappe_account.site import SiteNotFound, SiteRefused, call_site
 
-__all__ = ["SiteNotFound", "SiteRefused", "Status", "connection", "get", "status"]
+__all__ = ["SiteNotFound", "SiteRefused", "Status", "available", "connection", "get", "status"]
 
 
 class Status(TypedDict):
@@ -21,15 +21,22 @@ class Status(TypedDict):
     site_user: str | None
 
 
+def available() -> bool:
+    """Whether people here may connect: the settings are on, with a site to connect to."""
+
+    doc = frappe.get_cached_doc(oauth.SETTINGS)
+    return bool(doc.enabled and doc.site_url)
+
+
 def status(user: str) -> Status:
     """Whether `user` may connect, where to, and who they signed in there as."""
 
-    doc = frappe.get_cached_doc(oauth.SETTINGS)
-    available = bool(doc.enabled and doc.site_url)
+    if not available():
+        return {"available": False, "site_url": None, "site_user": None}
     return {
-        "available": available,
-        "site_url": doc.site_url if available else None,
-        "site_user": frappe.db.get_value(oauth.ACCOUNT, user, "site_user") if available else None,
+        "available": True,
+        "site_url": frappe.get_cached_doc(oauth.SETTINGS).site_url,
+        "site_user": frappe.db.get_value(oauth.ACCOUNT, user, "site_user"),
     }
 
 
@@ -37,7 +44,7 @@ def connection(user: str) -> str | None:
     """Names `user`'s connection while they have one. It changes each time they sign in again, so
     what an app keeps from reading the site as them can be keyed by it and outlives no connection."""
 
-    if not status(user)["available"]:
+    if not available():
         return None
     row = frappe.db.get_value(oauth.ACCOUNT, user, ["site_user", "connected_on"], as_dict=True)
     return f"{row.site_user}|{row.connected_on}" if row else None

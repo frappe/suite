@@ -36,6 +36,7 @@ LEAVE = "leave"
 COLORS = {HOLIDAYS: "#30a66d", LEAVE: "#db7706"}
 
 CACHE_SECONDS = 3600
+FAILED_CACHE_SECONDS = 300
 CACHE_PREFIX = "frappe_hr_calendar:"
 
 LEAVE_SHOWN = ("Open", "Approved")
@@ -83,11 +84,12 @@ def calendar_rows(user: str) -> list[dict]:
 def events_in_window(user: str, from_date: str | datetime, to_date: str | datetime) -> list[dict]:
     """The holidays and leave that reach into the window."""
 
-    if not _shown(user):
+    read = _read(user)
+    if read is None:
         return []
     start = getdate(get_datetime(from_date)) - timedelta(days=1)
     end = getdate(get_datetime(to_date)) + timedelta(days=1)
-    return [event for event in _events(user) if _reaches(event, start, end)]
+    return [event for event in _events(read) if _reaches(event, start, end)]
 
 
 def search(
@@ -104,7 +106,10 @@ def search(
     end is read back as the reader's wall clock first.
     """
 
-    if not _shown(user) or filters.attendee.strip() or filters.organizer.strip():
+    if filters.attendee.strip() or filters.organizer.strip():
+        return []
+    read = _read(user)
+    if read is None:
         return []
     try:
         zone = ZoneInfo(time_zone or "UTC")
@@ -115,7 +120,7 @@ def search(
 
     words = (text or "").lower().split()
     found = []
-    for event in _events(user):
+    for event in _events(read):
         if calendar and event["calendars"][0]["calendar_id"] != calendar:
             continue
         written = event["title"] if filters.scope == "title" else f"{event['title']} {event['description']}"
@@ -138,8 +143,7 @@ def _shown(user: str) -> bool:
     return frappe_account.connection(user) is not None
 
 
-def _events(user: str) -> list[dict]:
-    read = _read(user)
+def _events(read: dict) -> list[dict]:
     stamp = utcnow()
     site_url = read["site_url"]
     return [_holiday(holiday, stamp) for holiday in read["holidays"]] + [
@@ -147,27 +151,32 @@ def _events(user: str) -> list[dict]:
     ]
 
 
-def _read(user: str) -> dict:
-    """What the Frappe site holds for `user`, from the cache, or from the site and then kept.
+def _read(user: str) -> dict | None:
+    """What the Frappe site holds for `user` while they are connected, from the cache, or from the
+    site and then kept. Kept per connection: signing in again, as anyone, reads the site afresh.
 
-    A site that cannot be read now answers nothing and is not kept, so the next look asks again.
-    A sign-in the site has ended takes the connection with it (see `frappe_account.get`).
+    A site that cannot be read now answers nothing, kept for a few minutes, so the calendar and
+    booking pages do not wait on it again at every look. A sign-in the site has ended takes the
+    connection with it (see `frappe_account.get`).
     """
 
-    key = _cache_key(user)
+    connection = frappe_account.connection(user)
+    if connection is None:
+        return None
+    key = f"{CACHE_PREFIX}{user}|{connection}"
     if cached := frappe.cache.get_value(key):
         return cached
     try:
-        read = _ask(user)
+        read, keep = _ask(user), CACHE_SECONDS
     except frappe_account.SiteRefused:
-        return {"site_url": "", "holidays": [], "leave": []}
+        read, keep = {"site_url": "", "holidays": [], "leave": []}, FAILED_CACHE_SECONDS
     except frappe.ValidationError:
         frappe.clear_last_message()
         frappe.log_error(
             title="Frappe account: could not read the site", message=frappe.get_traceback(with_context=False)
         )
-        return {"site_url": "", "holidays": [], "leave": []}
-    frappe.cache.set_value(key, read, expires_in_sec=CACHE_SECONDS)
+        read, keep = {"site_url": "", "holidays": [], "leave": []}, FAILED_CACHE_SECONDS
+    frappe.cache.set_value(key, read, expires_in_sec=keep)
     return read
 
 
@@ -303,9 +312,3 @@ def _reaches(event: dict, start: date, end: date) -> bool:
 
 def _name(key: str) -> str:
     return _("Holidays") if key == HOLIDAYS else _("Leave")
-
-
-def _cache_key(user: str) -> str:
-    """Kept per connection: signing in again, as anyone, reads the site afresh."""
-
-    return f"{CACHE_PREFIX}{user}|{frappe_account.connection(user)}"

@@ -28,6 +28,11 @@ class SiteNotFound(frappe.ValidationError):
     """The Frappe site has no such method or record, such as an HR method on a site without HR."""
 
 
+class SiteRejected(frappe.ValidationError):
+    """The Frappe site called the request a bad one (400), as its OAuth server answers a grant it
+    will not take: a refresh token it revoked, or a code already used."""
+
+
 def call_site(
     site_url: str,
     method: str,
@@ -66,6 +71,8 @@ def call_site(
         )
     if response.status_code == 404:
         raise SiteNotFound(_("The Frappe site has nothing at {0}.").format(path))
+    if response.status_code == 400:
+        frappe.throw(_("The Frappe site answered 400 for {0}.").format(path), SiteRejected)
     if response.status_code not in (200, 201):
         frappe.throw(_("The Frappe site answered {0} for {1}.").format(response.status_code, path))
     if len(body) > MAX_RESPONSE_BYTES:
