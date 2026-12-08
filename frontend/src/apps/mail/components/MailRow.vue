@@ -89,7 +89,7 @@
           />
           <span
             v-if="isSelected"
-            class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-[18px] items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
+            class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-4.5 items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
           >
             <Check class="text-ink-base size-3 stroke-[3.5px]" />
           </span>
@@ -116,7 +116,7 @@
             class="mr-2 flex items-center space-x-1.5 truncate"
             :class="{ 'mt-0.5': !isFullWidth }"
           >
-            <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-blue-500" />
+            <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-surface-blue-6" />
             <h3
               class="truncate text-[15px] !font-medium sm:text-base"
               :class="{ '!font-semibold': unread }"
@@ -145,7 +145,7 @@
         >
           <span
             v-if="unread && !showSender"
-            class="bg-blue-500 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
+            class="bg-surface-blue-6 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
           />
           <slot name="subject" />
         </h4>
