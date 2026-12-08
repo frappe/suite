@@ -438,7 +438,7 @@ jobs:
     if: ${{ github.event_name != 'schedule' && !inputs.sqlite_backend_only && !inputs.mariadb_backend_only }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'suite-e2e-drive' || 'ubuntu-24.04-arm' }}
     name: Mail and Calendar
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       DB_ENGINE: mariadb
 
@@ -559,6 +559,11 @@ jobs:
                   "sites/$site/site_config.json" > "$RUNNER_TEMP/site_config.json"
                 mv "$RUNNER_TEMP/site_config.json" "sites/$site/site_config.json"
               done
+
+              # The sieve compile test validates scripts on the container as its admin.
+              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}' \
+                sites/mail_site/site_config.json > "$RUNNER_TEMP/site_config.json"
+              mv "$RUNNER_TEMP/site_config.json" sites/mail_site/site_config.json
 
       - name: Connect the sites
         if: steps.changes.outputs.mail == '1'
