@@ -1,7 +1,7 @@
 import { dateOrderIn, fromDayFirst } from '../core/date-order'
 import type { MergeSlice } from '../engine/merge'
-import { parseCellId } from '../utils/cells'
-import { planLegacySheet } from '../utils/legacy-sheet'
+import { colLabel, parseCellId } from '../utils/cells'
+import { planLegacySheet, type LegacyPlan } from '../utils/legacy-sheet'
 import type { SavedCopy } from './copy'
 import { NEW_TAB, toRuns, type Run } from './ids'
 import type { CellEdit, ObjectType, ObjectValue, Size, Step, Style } from './steps'
@@ -25,7 +25,23 @@ export interface ImportedWorkbook {
   merge?: Record<string, Pick<MergeSlice, 'masterMap'>> | null
   view?: Record<string, ImportedView> | null
   time_zone?: string
+  imported_from?: string
 }
+
+export interface Imported {
+  workbook: SharedWorkbook
+  notes: () => ImportNotes | null
+}
+
+export interface ImportNotes {
+  source: string
+  renamed: [from: string, to: string][]
+  unknown: string[]
+  unknownCount: number
+  skipped: number
+}
+
+const LISTED = 5
 
 export interface TabContent {
   name: string
@@ -120,12 +136,13 @@ function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['mast
   return steps
 }
 
-export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
+export function importWorkbook(saved: ImportedWorkbook): Imported {
   const order = dateOrderIn(saved.time_zone ?? '')
   const plan = planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
-  const tabs = Object.keys(saved.sheet.sheets).map((from): TabContent => ({
-    name: plan.renamed[from] ?? from,
+  const names = tabNames(saved, plan)
+  const tabs = Object.keys(saved.sheet.sheets).map((from, i): TabContent => ({
+    name: names[i]!,
     cells: [],
     rows: NEW_TAB.row,
     cols: NEW_TAB.col,
@@ -145,7 +162,46 @@ export function importWorkbook(saved: ImportedWorkbook): SharedWorkbook {
       tab.cols = Math.max(tab.cols, col)
     }
 
-  return workbookOf(tabs, order === 'dmy')
+  const workbook = workbookOf(tabs, order === 'dmy')
+  return { workbook, notes: () => notesOf(saved.imported_from, workbook, plan, names) }
+}
+
+function notesOf(
+  source: string | undefined,
+  workbook: SharedWorkbook,
+  plan: LegacyPlan,
+  names: string[],
+): ImportNotes | null {
+  if (!source) return null
+  const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
+  const renamed = Object.entries(plan.renamed)
+  if (!unknown.length && !renamed.length && !plan.skipped) return null
+  return {
+    source,
+    renamed,
+    unknown: unknown
+      .slice(0, LISTED)
+      .map(({ sheet, row, col }) => `${sheet}!${colLabel(col - 1)}${row}`),
+    unknownCount: unknown.length,
+    skipped: plan.skipped,
+  }
+}
+
+function unknownFormulas(workbook: SharedWorkbook, plan: LegacyPlan, names: string[]) {
+  const ids = new Map(names.map((name, i) => [name, rowOf(i)]))
+  try {
+    workbook.evaluate()
+  } catch {
+    return []
+  }
+  return plan.formulas.filter(({ sheet, row, col }) => {
+    const id = ids.get(sheet)
+    return id !== undefined && workbook.shown(id, rowOf(row - 1), rowOf(col - 1)) === '#NAME?'
+  })
+}
+
+function tabNames(saved: ImportedWorkbook, plan: LegacyPlan): string[] {
+  return Object.keys(saved.sheet.sheets).map((from) => plan.renamed[from] ?? from)
 }
 
 export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): SharedWorkbook {

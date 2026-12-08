@@ -30,9 +30,10 @@ const stdinChunks: Buffer[] = []
 
 function importedCopy([file]: readonly Buffer[]) {
   if (!file) throw new Error('An import needs its workbook')
-  const workbook = importWorkbook(unpacked(file))
+  const { workbook, notes } = importWorkbook(unpacked(file))
   const copy = workbook.save(0)
-  return { files: packedFiles(copy), html: textIn(workbook, copy) }
+  const answer = { files: packedFiles(copy), html: textIn(workbook, copy) }
+  return { ...answer, notes: notes() }
 }
 
 async function convertInput() {

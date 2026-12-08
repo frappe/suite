@@ -12,7 +12,7 @@ from suite import drive
 from suite.content import Refusal
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
-from suite.sheets.drive import SPEC, _workbook_from_xlsx, docname_for_node
+from suite.sheets.drive import SPEC, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
 from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
@@ -211,6 +211,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         self.run_asked()
         self.assertEqual(tab.ask("GET")[1]["state"], "live")
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "nothing to tell")
         self.use(imported)
         self.start_session()
         self.save(typed(A9="=D2+1"))
@@ -228,6 +229,35 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         objects = {kind: value for _, kind, value in first_tab["objects"]}
         self.assertEqual(objects["merge"], {"range": ["0.4", "0.1", "0.5", "0.2"]})
         self.assertEqual(objects["freeze"], {"rows": 1, "cols": 0})
+
+    def test_an_imported_file_tells_what_did_not_come_across_until_it_is_first_edited(self):
+        packed = {"Q1:Q2": {"rows": {"0": ["=NOSUCHFN(1)", 5], "1048576": ["far"]}}}
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, _workbook_json(packed, {}, {}, "Forecast.xlsx"))
+        frappe.db.commit()
+        self.run_asked()
+        copied = drive.copy(imported, self.home, title=f"Copy {uuid.uuid4().hex[:8]}")
+        frappe.db.commit()
+
+        tab, copy_tab = Tab(imported, OWNER, session_for(OWNER)), Tab(copied, OWNER, session_for(OWNER))
+        notes = {
+            "source": "Forecast.xlsx",
+            "renamed": [["Q1:Q2", "Q1_Q2"]],
+            "unknown": ["Q1_Q2!A1"],
+            "unknownCount": 1,
+            "skipped": 1,
+        }
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": notes}))
+        self.assertEqual(
+            copy_tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a copy wasn't imported"
+        )
+        self.use(imported)
+        self.start_session()
+        self.save(typed(C1="edited"))
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}))
+
+        frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", "{" * 10)
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
 
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
         node = drive.create_document(self.home, f"Failed {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
