@@ -21,6 +21,7 @@ import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
+import FrappeConnectDialog from '@/apps/calendar/components/FrappeConnectDialog.vue'
 import EventDetailSheet from '@/apps/calendar/components/mobile/EventDetailSheet.vue'
 import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue'
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
@@ -1176,4 +1177,5 @@ const NOTIFY_MODAL_OPTIONS = {
     v-bind="NOTIFY_MODAL_OPTIONS"
     :actions="notifyActions(submitEvent, isMobile)"
   />
+  <FrappeConnectDialog />
 </template>

@@ -8,6 +8,10 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 
 ## What Calendar shows
 
+- Someone who could connect and has not is asked once, when Calendar opens: "Connect your ERPNext
+  account. See your holidays and leave in Calendar." with **Connect** and **Not now**, as a
+  dialog on the desktop and a sheet on the phone. **Not now**, or closing it, puts it away for
+  good in that browser; the row in Account → Profile still connects.
 - Two read-only calendars, **Holidays** and **Leave**, in a group of their own named after the
   site, such as "frappe.io", in the sidebar and in Calendar settings. They are shown to start
   with, and can be hidden like any other.
@@ -16,7 +20,7 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 - **Leave**: one all-day span for each of the person's leave applications, titled with the
   leave type, with "(half day)" for a single half day. Approved leave is drawn as it is; leave
   awaiting approval is tentative and says "Awaiting approval"; rejected and cancelled leave is
-  not drawn. Opening one shows the reason and a link to the application in Frappe.
+  not drawn. Opening one shows the reason and a link to the application in ERPNext.
 - Search finds both by title or description; a search by attendee or organizer finds neither.
 - A site without HR, or a person who is no employee there, shows nothing, and stays connected.
 - They have no reminders and nobody else is on them.
