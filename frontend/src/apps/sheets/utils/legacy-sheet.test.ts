@@ -163,6 +163,20 @@ describe('legacy sheet: the develop editor body → IronCalc', () => {
     expect(await shown(client, 'Report', ['A1'])).toEqual(['12'])
   })
 
+  it('leaves text in quotes alone when it renames a sheet (SHT-86)', () => {
+    const plan = planLegacySheet({
+      v: 2,
+      sheets: {
+        'Q1/Q2': { rows: { '0': ['5'] } },
+        Report: { rows: { '0': ['="Q1/Q2!A1"', `='Q1/Q2'!A1&" from Q1/Q2!A1"`] } },
+      },
+    })
+    expect(plan?.formulas.map((f) => f.input)).toEqual([
+      '="Q1/Q2!A1"',
+      `=Q1_Q2!A1&" from Q1/Q2!A1"`,
+    ])
+  })
+
   it('gives each refused name a valid, unique replacement', () => {
     const names = ironcalcSheetNames([
       'Sales: 2026',

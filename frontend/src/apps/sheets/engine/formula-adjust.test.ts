@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { adjustFormula } from './formula-adjust.js'
+import { adjustFormula, renameSheetInFormula } from './formula-adjust.js'
 
 describe('adjustFormula — in-bounds shifts', () => {
   it('shifts relative refs down and right by several cells', () => {
@@ -95,5 +95,20 @@ describe('adjustFormula — only real references move (SHT-85)', () => {
   it('leaves a quoted sheet name alone when its reference is a whole column', () => {
     expect(adjustFormula("=SUM('Sales Q1'!A:A)+A1", 1, 0)).toBe("=SUM('Sales Q1'!A:A)+A2")
     expect(adjustFormula("=SUM('Data Q1 x'!A:A)", -1, 0)).toBe("=SUM('Data Q1 x'!A:A)")
+  })
+})
+
+describe('renameSheetInFormula (SHT-86)', () => {
+  it('leaves text in quotes alone', () => {
+    expect(renameSheetInFormula('="Sheet1!A1"', 'Sheet1', 'Data')).toBe('="Sheet1!A1"')
+    expect(renameSheetInFormula(`="'Sheet1'!A1"`, 'Sheet1', 'Data')).toBe(`="'Sheet1'!A1"`)
+  })
+
+  it('renames real references, quoted or not', () => {
+    expect(renameSheetInFormula('=Sheet1!A1', 'Sheet1', 'Data')).toBe('=Data!A1')
+    expect(renameSheetInFormula("='Sheet1'!A1", 'Sheet1', 'Data')).toBe('=Data!A1')
+    expect(renameSheetInFormula('=Sheet1!A1&"Sheet1!A1"', 'Sheet1', 'My Data')).toBe(
+      `='My Data'!A1&"Sheet1!A1"`,
+    )
   })
 })

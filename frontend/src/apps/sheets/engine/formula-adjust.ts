@@ -85,8 +85,15 @@ export function renameSheetInFormula<T>(
   const replacement = needsQuotes ? `'${newName.replace(/'/g, "''")}'!` : `${newName}!`
 
   return formula
-    .replace(new RegExp(`'${esc}'!`, 'g'), replacement)
-    .replace(new RegExp(`(?<![A-Za-z0-9_'])${esc}!`, 'g'), replacement)
+    .split(/("(?:[^"]|"")*")/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(new RegExp(`'${esc}'!`, 'g'), replacement)
+            .replace(new RegExp(`(?<![A-Za-z0-9_'])${esc}!`, 'g'), replacement),
+    )
+    .join('')
 }
 
 export function renameSheetsInFormula<T>(formula: T, renames: Record<string, string>): T | string {
