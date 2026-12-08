@@ -11,7 +11,7 @@ import { displays, docInputs, makeStores, openTab, sync, type Tab } from '../../
 import { typedInputs } from '../../collab/typed-inputs'
 import { createUndo } from '../../collab/undo'
 import type { ClientOptions } from '../../core/client'
-import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { dateSerial, fromDayFirst, toDayFirst } from '../../core/date-order'
 import { createClipboard } from '../../engine/clipboard'
 import { createSortFilter } from '../../engine/sortFilter'
 import { applyNumberFmt } from '../../utils/format-number'
@@ -262,5 +262,38 @@ describe('changing the date order', () => {
     setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
     await filter.refresh(SHEET)
     expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
+  })
+})
+
+describe('dates written as text in formulas', () => {
+  const april3 = String(dateSerial(2026, 4, 3))
+
+  it.each([
+    ['dmy', '3/4/2026', '2/4/2026', '=DATEVALUE("4/3/2026")'],
+    ['mdy', '4/3/2026', '4/2/2026', '=DATEVALUE("4/3/2026")'],
+  ] as const)('reads them in the order of a %s sheet', async (order, date, before, saved) => {
+    const { book, tab, type } = await editor(order)
+    await type({ A1: date, A2: '1/1/2026' })
+    const formulas = [
+      `=DATEVALUE("${date}")`,
+      `=COUNTIF(A1:A2,">${before}")`,
+      `=COUNTIFS(A1:A2,"<=${date}")`,
+      '="3/4/2026"',
+      '="Due "&"3/4/2026"',
+    ]
+    await type(Object.fromEntries(formulas.map((f, i) => [`B${i + 1}`, f])))
+    const read = await book.readRect(SHEET, { r0: 0, c0: 1, r1: 4, c1: 1 })
+    expect(read.displays.flat()).toEqual([april3, '1', '2', '3/4/2026', 'Due 3/4/2026'])
+    expect(read.inputs.flat()).toEqual(formulas)
+    expect(docInputs(tab)[`${SHEET}!B1`]).toBe(saved)
+  })
+})
+
+describe('a month name between slashes', () => {
+  it.each(['dmy', 'mdy'] as const)('is a date in a %s sheet', async (order) => {
+    const { book, type } = await editor(order)
+    await type({ A1: '25/Dec/2026', A2: 'Dec/25/2026', B1: '=A1-DATE(2026,12,24)', B2: '=A2-A1' })
+    const read = await book.readRect(SHEET, { r0: 0, c0: 1, r1: 1, c1: 1 })
+    expect(read.displays.flat()).toEqual(['1', '0'])
   })
 })

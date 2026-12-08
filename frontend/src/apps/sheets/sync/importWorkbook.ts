@@ -1,4 +1,4 @@
-import { dateOrderIn, fromDayFirst } from '../core/date-order'
+import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
 import type { MergeSlice } from '../engine/merge'
 import { colLabel, parseCellId } from '../utils/cells'
 import { planLegacySheet, type LegacyPlan } from '../utils/legacy-sheet'
@@ -138,7 +138,7 @@ function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['mast
 
 export function importWorkbook(saved: ImportedWorkbook): Imported {
   const order = dateOrderIn(saved.time_zone ?? '')
-  const plan = planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
+  const plan = planLegacySheet(saved.sheet, order === 'dmy' ? valueFromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
   const names = tabNames(saved, plan)
   const tabs = Object.keys(saved.sheet.sheets).map((from, i): TabContent => ({

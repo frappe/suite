@@ -1,7 +1,10 @@
 export type DateOrder = 'dmy' | 'mdy'
 
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
-const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
+const NAMED_DATE = /^(\d{1,2})([ /-])([a-z]+)\2(\d{4}|\d{2})$/i
+const NAMED_SLASHED = /^([a-z]+)\/(\d{1,2})\/(\d{4}|\d{2})$/i
+const FORMULA_TEXT = /"((?:[^"]|"")*)"/g
+const CRITERION = /^(<=|>=|<>|<|>|=)?(.*)$/s
 const NAMED_MONTH_FIRST = /^([a-z]+)\.? (\d{1,2})(,?) (\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
 const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=(?:\d{4}|\d{2})(?:$|[ ,T]))/
@@ -53,7 +56,33 @@ function monthFirst(text: string): string | null {
   if (sep) return isDay(day, month, year) ? `${month}${sep}${day}${sep}${year}` : null
   const [, d = '', , name = '', y = ''] = NAMED_DATE.exec(text) ?? []
   const at = monthAt(name)
-  return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : null
+  return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : slashedName(text)
+}
+
+function slashedName(text: string): string | null {
+  const [, name = '', day = '', year = ''] = NAMED_SLASHED.exec(text) ?? []
+  const at = monthAt(name)
+  return at >= 0 && isDay(day, String(at + 1), year) ? `${at + 1}/${day}/${year}` : null
+}
+
+export function withNamedMonth(text: string): string {
+  const slashed = NAMED_DATE.exec(text)?.[2] === '/' ? monthFirst(text) : slashedName(text)
+  return slashed ?? text
+}
+
+function inFormula(formula: string, swap: (date: string) => string | null): string {
+  if (/^=\s*"(?:[^"]|"")*"\s*$/.test(formula)) return formula
+  return formula.replace(FORMULA_TEXT, (literal, inner: string, at: number) => {
+    const joined =
+      /&\s*$/.test(formula.slice(0, at)) || /^\s*&/.test(formula.slice(at + literal.length))
+    const [, op = '', date = ''] = CRITERION.exec(inner) ?? []
+    const swapped = joined ? null : swap(date)
+    return swapped ? `"${op}${swapped}"` : literal
+  })
+}
+
+function dayFirstDate(date: string): string | null {
+  return NUMERIC_DATE.test(date) ? monthFirst(date) : null
 }
 
 function monthAt(name: string): number {
@@ -95,6 +124,14 @@ export function namedDate(text: string): NamedDate | null {
 }
 
 export function fromDayFirst(text: string): string {
+  return text.startsWith('=') ? inFormula(text, dayFirstDate) : valueFromDayFirst(text)
+}
+
+export function toDayFirst(text: string): string {
+  return text.startsWith('=') ? inFormula(text, swapMonthFirst) : valueToDayFirst(text)
+}
+
+export function valueFromDayFirst(text: string): string {
   if (text.startsWith("'")) {
     const rest = text.slice(1)
     return monthFirst(rest) && !swapMonthFirst(rest) ? rest : text
@@ -102,7 +139,7 @@ export function fromDayFirst(text: string): string {
   return monthFirst(text) ?? (swapMonthFirst(text) ? `'${text}` : text)
 }
 
-export function toDayFirst(text: string): string {
+function valueToDayFirst(text: string): string {
   if (text.startsWith("'")) {
     const rest = text.slice(1)
     return swapMonthFirst(rest) && !monthFirst(rest) ? rest : text
