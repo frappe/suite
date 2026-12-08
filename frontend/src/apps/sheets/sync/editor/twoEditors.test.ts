@@ -166,6 +166,64 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(await shownIn(ben)).toEqual({ A2: '5', A4: 'mine' })
   })
 
+  describe('a formula still open in the editor follows lines someone else changes', () => {
+    const columns = async () => {
+      const { ann, ben } = await two()
+      const rows = Array.from({ length: 10 }, (_, i) => i + 1)
+      await type(ann, {
+        ...Object.fromEntries(rows.map((n) => [`A${n}`, `row${n}`])),
+        ...Object.fromEntries(rows.map((n) => [`B${n}`, String(n * 10)])),
+        D2: '=B5*2',
+      })
+      await settle()
+      ann.sync.server?.startTyping({ sheet: 'Main', row: 0, col: 3 })
+      return { ann, ben }
+    }
+
+    it.each([
+      { change: 'insertRows', at: 2, cell: 'D1', entered: 'D2', shown: '=B6*2 100' },
+      { change: 'deleteRows', at: 4, cell: 'D1', entered: 'D2', shown: '=#REF!*2 #REF!' },
+      { change: 'insertColumns', at: 0, cell: 'E1', entered: 'E2', shown: '=C5*2 100' },
+      { change: 'deleteColumns', at: 1, cell: 'C1', entered: 'C2', shown: '=#REF!*2 #REF!' },
+    ] as const)('$change', async ({ change, at, cell, entered, shown }) => {
+      const { ann, ben } = await columns()
+      await ben.sync.server?.arrange({ type: change, sheet: 'Main', at, count: 1 })
+      await settle()
+      const text = ann.sync.server?.followTyping('=B5*2') ?? ''
+      await type(ann, { [cell]: text })
+      await settle()
+      for (const editor of [ann, ben]) {
+        const inputs = await shownIn(editor, 'Main', true)
+        expect([inputs[cell], inputs[entered]]).toEqual([shown, shown])
+      }
+    })
+
+    it('leaves a formula typed after the change as it is typed', async () => {
+      const { ann, ben } = await columns()
+      await ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 2, count: 1 })
+      await settle()
+      const server = ann.sync.server
+      expect(server?.followTyping('')).toBe('')
+      expect(server?.followTyping('=B5*2')).toBe('=B5*2')
+      await type(ann, { D1: '=B5*2' })
+      await settle()
+      expect((await shownIn(ben, 'Main', true)).D1).toBe('=B5*2 80')
+    })
+
+    it('leaves plain text as it is, in the cell that moved', async () => {
+      const { ann, ben } = await two()
+      await type(ann, { B5: '50' })
+      await settle()
+      ann.sync.server?.startTyping({ sheet: 'Main', row: 4, col: 1 })
+      await ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 2, count: 1 })
+      await settle()
+      const text = ann.sync.server?.followTyping('B5') ?? ''
+      await type(ann, { B6: text })
+      await settle()
+      expect(await shownIn(ben)).toEqual({ B6: 'B5' })
+    })
+  })
+
   it('keeps your own format when someone else inserts a row meanwhile', async () => {
     const { ann, ben } = await two()
     ann.delay(settle(150))

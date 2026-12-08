@@ -417,6 +417,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getActiveCell: act.activeId,
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
+    retype: (text) => editor.retype(text),
     enterText(text) {
       editor.open(text)
       editor.commit()
