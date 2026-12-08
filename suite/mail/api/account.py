@@ -46,8 +46,13 @@ _SRV_SERVICE_MAP = {
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def validate_email_assigned(email: str) -> None:
-    """Checks if email is already assigned"""
+    """Checks if an address a visitor may sign up for is already assigned.
 
+    Only addresses on the open signup domains are answered, so the check cannot be used to learn
+    which other addresses have accounts.
+    """
+
+    _require_signup_domain(email.rpartition("@")[2])
     if frappe.db.exists("User", {"email": email}):
         frappe.throw(_("Username already taken."))
 
@@ -62,11 +67,7 @@ def signup(username: str, domain: str, email: str) -> str:
     key creates the account.
     """
 
-    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
-        frappe.throw(_("Signup is disabled."))
-
-    if domain not in get_signup_domains():
-        frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
+    _require_signup_domain(domain)
 
     with user_context("Administrator"):
         account_request = frappe.new_doc("Mail Account Request")
@@ -79,6 +80,14 @@ def signup(username: str, domain: str, email: str) -> str:
     account_request.set_otp()
     account_request.send_verification_email()
     return account_request.name
+
+
+def _require_signup_domain(domain: str) -> None:
+    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
+        frappe.throw(_("Signup is disabled."))
+
+    if domain not in get_signup_domains():
+        frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])

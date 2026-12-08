@@ -14,7 +14,39 @@ def after_migrate() -> None:
     pass
 
 
+TARGET_RATE_LIMITS = [
+    {
+        "method_path": "suite.mail.api.account.signup",
+        "key": "email",
+        "ip_based": False,
+        "limit": 3,
+        "seconds": 60 * 60,
+    },
+    {
+        "method_path": "suite.mail.api.account.resend_otp",
+        "key": "account_request",
+        "ip_based": False,
+        "limit": 3,
+        "seconds": 60 * 60,
+    },
+    {
+        "method_path": "suite.mail.api.account.verify_otp",
+        "key": "account_request",
+        "ip_based": False,
+        "limit": 5,
+        "seconds": 60 * 60,
+    },
+    {
+        "method_path": "suite.mail.api.account.send_reset_password_link",
+        "key": "user",
+        "ip_based": False,
+        "limit": 3,
+        "seconds": 60 * 60,
+    },
+]
+
 RATE_LIMITS = [
+    *TARGET_RATE_LIMITS,
     {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
     {
         "method_path": "suite.mail.api.account.validate_email_assigned",
