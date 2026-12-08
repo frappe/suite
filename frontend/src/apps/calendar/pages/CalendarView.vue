@@ -238,7 +238,6 @@ const transformEvent = (event) => {
     isDraft: !!event.draft,
     venue: eventPlace(event),
     participant: eventPeople(event),
-    // frappe-ui strikes these through and lays the rest out around them
     isDeclined: givesTimeBack(event, isOwnEmail),
   }
 }

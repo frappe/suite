@@ -28,9 +28,6 @@ const eventRepeat = (event: MetaEvent): string => {
 
 const people = (event: MetaEvent) => event.participants ?? []
 
-/** An event that no longer takes the viewer's time: cancelled, or declined by one of the
- * viewer's own addresses. The grid strikes it through and lays the others out as if it were
- * not there. A cancelled booking leaves its event on the host's calendar this way. */
 export const givesTimeBack = (event: MetaEvent, isOwnEmail: (email: string) => boolean) =>
   event.status === 'Cancelled' ||
   people(event).some((p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email ?? ''))
