@@ -522,7 +522,7 @@ jobs:
           - name: Start Stalwart mail server
             if: steps.changes.outputs.mail == '1'
             env:
-              STALWART_VERSION: v0.16.20
+              STALWART_VERSION: v0.16.27
               STALWART_CLI_VERSION: v1.0.12
               STALWART_ADMIN_USER: admin
               STALWART_ADMIN_PASSWORD: admin
