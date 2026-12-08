@@ -773,7 +773,11 @@ import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats, insertedLineFormat } from '../../engine/typed-formats.js'
+import {
+  clearTypedFormats,
+  insertedLineCopy,
+  insertedLineFormats,
+} from '../../engine/typed-formats.js'
 import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
@@ -1449,18 +1453,11 @@ function _refitRowsFor(sn, writes) {
   return grid?.refitRowsFor?.(writes) ?? null
 }
 
-async function _typedFormats(axis, line, sn) {
-  const rect =
-    axis === 'row'
-      ? { r0: line, c0: 0, r1: line, c1: Infinity }
-      : { r0: 0, c0: line, r1: Infinity, c1: line }
-  const out = new Map()
-  for (const [id, code] of Object.entries(await _readUsedFormats(rect, sn))) {
-    const numberFormat = insertedLineFormat(code)
-    if (numberFormat && !formats.get(id, sn).numberFormat)
-      out.set(parseCellId(id)[axis === 'row' ? 'col' : 'row'], numberFormat)
-  }
-  return out
+function _typedFormats(axis, line, sn) {
+  return insertedLineFormats(axis, line, sn, {
+    readUsedFormats: _readUsedFormats,
+    numberFormatOf: (id, sheet) => formats.get(id, sheet).numberFormat,
+  })
 }
 
 function _clearEngineFormats(ids, sn) {
@@ -3658,14 +3655,9 @@ async function _insertLines(axis, at, source, count) {
   const sheet = currentSheet.value
   const typed = await _typedFormats(axis, source, sheet)
   if (sheet !== currentSheet.value) return
-  const from = source < at ? source : source + count
   const payload = axis === 'row' ? { row: at + 1, count } : { col: at + 1, count }
   const type = axis === 'row' ? 'insertRows' : 'insertColumns'
-  const copyFormats = (sn) => {
-    if (axis === 'row') formats.copyRow(from, at, count, sn)
-    else formats.copyCol(from, at, count, sn)
-    formats.setNumberFormats(axis, at, count, typed, sn)
-  }
+  const copyFormats = insertedLineCopy(axis, at, source, count, typed, formats)
   const change = { copyFormats, like: source, numberFormats: typed }
   _structural(axis, insertMap(at, count), { type, payload }, change)
 }

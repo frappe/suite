@@ -13,7 +13,10 @@ import { createUndo } from '../../collab/undo'
 import type { ClientOptions } from '../../core/client'
 import { dateSerial, fromDayFirst, toDayFirst } from '../../core/date-order'
 import { createClipboard } from '../../engine/clipboard'
+import { insertMap } from '../../engine/ref-remap'
 import { createSortFilter } from '../../engine/sortFilter'
+import { insertedLineCopy, insertedLineFormats } from '../../engine/typed-formats'
+import { cellId } from '../../utils/cells'
 import { applyNumberFmt } from '../../utils/format-number'
 import { useExportImport } from './useExportImport.js'
 import { useWorkbook } from './useWorkbook.js'
@@ -299,6 +302,32 @@ describe('dates written as text in formulas', () => {
     ])
     expect(read.inputs.flat()).toEqual(formulas)
     expect(docInputs(tab)[`${SHEET}!B1`]).toBe(saved)
+  })
+})
+
+describe('a row inserted among short dates', () => {
+  it.each([
+    ['dmy', ['9/12/2025', '09/12/2025']],
+    ['mdy', ['12/9/2025', '12/09/2025']],
+  ] as const)('shows a number typed in it as a date in a %s sheet', async (order, shown) => {
+    const { book, tab, type, isDayFirst } = await editor(order)
+    await type({ A1: '3/4/2026', B1: '03/04/2026', A2: '5/6/2026', B2: '05/06/2026' })
+    const { formats } = tab.stores
+    const typed = await insertedLineFormats('row', 0, SHEET, {
+      readUsedFormats: book.readUsedFormats,
+      numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
+    })
+    book.dispatch(book.command('insertRows', { sheet: SHEET, row: 2, count: 1 }))
+    formats.remapRows(insertMap(1, 1), SHEET)
+    insertedLineCopy('row', 1, 0, 1, typed, formats)(SHEET)
+    await type({ A2: '46000', B2: '46000' })
+    const read = await book.readRect(SHEET, { r0: 1, c0: 0, r1: 1, c1: 1 })
+    const look = (text: string, c: number) =>
+      applyNumberFmt(text, formats.get(cellId(1, c), SHEET).numberFormat, isDayFirst())
+    expect(read.displays[0]!.map(look)).toEqual(shown)
+    expect((await book.readRect(SHEET, { r0: 2, c0: 0, r1: 2, c1: 0 })).displays).toEqual([
+      ['5/6/2026'],
+    ])
   })
 })
 

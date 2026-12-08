@@ -71,6 +71,18 @@ describe('format round-trips (our → z → our) are lossless', () => {
   })
 })
 
+describe('numFmtToZ for short dates in the sheet order', () => {
+  it.each([
+    ['date:short', false, 'm/d/yyyy'],
+    ['date:short', true, 'd/m/yyyy'],
+    ['date:padded', false, 'mm/dd/yyyy'],
+    ['date:padded', true, 'dd/mm/yyyy'],
+    ['date:mdy', true, 'mm/dd/yyyy'],
+  ])('writes %s (day first: %s) as %s', (fmt, dayFirst, z) =>
+    expect(numFmtToZ(fmt, { dayFirst })).toBe(z),
+  )
+})
+
 describe('toXlsxCell — engine → SheetJS', () => {
   it('numeric string exports as a number', () => {
     expect(toXlsxCell('42', null, '')).toEqual({ t: 'n', v: 42 })
