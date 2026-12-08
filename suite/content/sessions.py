@@ -67,7 +67,7 @@ def locked_start_clocks(app: str, doc_id: str) -> dict[int, int]:
 
 
 def insert_session(
-    app: str, doc_id: str, sid: str, client_id: int, user: str, agent: drive.Agent | None = None
+    app: str, doc_id: str, sid: str, client_id: int, user: str, agent: drive.Agent | None
 ) -> bool:
     """Commit a new session row under the doc lock; False when a session or the start already has the ids."""
     if client_id in locked_start_clocks(app, doc_id):
@@ -97,7 +97,7 @@ def insert_session(
     return True
 
 
-def issue_session(app: str, doc_id: str, sid: str, user: str, agent: drive.Agent | None = None) -> int:
+def issue_session(app: str, doc_id: str, sid: str, user: str, agent: drive.Agent | None) -> int:
     """Bind a fresh clientID to `sid` before the tab reveals or uses it. Idempotent per sid."""
     existing = load_session(app, doc_id, sid, user)
     if existing:
@@ -131,9 +131,7 @@ def parsed_claim(claim: object) -> tuple[int, str]:
     return client_id, lineage
 
 
-def claim_session(
-    app: str, doc: dict, sid: str, claim: object, user: str, agent: drive.Agent | None = None
-) -> str:
+def claim_session(app: str, doc: dict, sid: str, claim: object, user: str, agent: drive.Agent | None) -> str:
     """Bind the clientID a tab opened offline chose itself: `ok`, `clash` or `lineage`. Mints nothing."""
     client_id, lineage = parsed_claim(claim)
     if lineage != doc["lineage"]:

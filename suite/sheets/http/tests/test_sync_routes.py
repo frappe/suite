@@ -189,7 +189,7 @@ class TestSyncRoutes(IntegrationTestCase):
         push = saves.read_push(tab.body(typed("one"), typed("=A1", frame=9)))
         with patch.object(live, "time", wraps=live.time) as clock, patch("frappe.publish_realtime", hear):
             clock.time.return_value = 150 * 1000
-            saves.push_changes(doc_id, push, OWNER)
+            saves.push_changes(doc_id, push, OWNER, None)
             [room, _] = live.rooms(sheets_content.APP, doc_id, doc.lineage)["keys"]
 
         entry = {"rev": 1, "session": tab.browser, "seq": 1, "change": typed("one")}
@@ -232,7 +232,7 @@ class TestSyncRoutes(IntegrationTestCase):
         before = self.stored(doc_id)
 
         with patch.object(saves.Save, "move_head", side_effect=RuntimeError), self.assertRaises(RuntimeError):
-            saves.push_changes(doc_id, saves.read_push(body), OWNER)
+            saves.push_changes(doc_id, saves.read_push(body), OWNER, None)
 
         self.assertEqual(self.stored(doc_id), before)
         self.assertEqual(tab.push(body)[1]["answers"], [{"seq": 1, "rev": 1}, {"seq": 2, "rev": 2}])
@@ -257,7 +257,7 @@ class TestSyncRoutes(IntegrationTestCase):
             tab.browser, tab.lineage = browser, rows.find_doc(f"size-{len(runs)}").lineage
             push = saves.read_push(tab.body(typed("one", row=3)))
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as statements:
-                saves.push_changes(doc_id, push, OWNER)
+                saves.push_changes(doc_id, push, OWNER, None)
 
             counts.append(sum("sheets_sync" in str(call.args[0]) for call in statements.call_args_list))
 
@@ -267,7 +267,7 @@ class TestSyncRoutes(IntegrationTestCase):
     def saved_within_seconds(self, doc_id: str, body: bytes) -> list[dict]:
         push = saves.read_push(body)
         started = time.monotonic()
-        answers = saves.push_changes(doc_id, push, OWNER)["answers"]
+        answers = saves.push_changes(doc_id, push, OWNER, None)["answers"]
         self.assertLess(time.monotonic() - started, 10)
         return answers
 
@@ -296,7 +296,10 @@ class TestSyncRoutes(IntegrationTestCase):
         for row in range(2, 502, 2):
             sort = {"op": "sort", "sheet": "0.1", "rows": [[0, row, 1]], "cols": None, "order": [0]}
             saves.push_changes(
-                doc_id, saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})), OWNER
+                doc_id,
+                saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})),
+                OWNER,
+                None,
             )
 
         ranges = [[[[0, 9, 1]], [[0, 1, 1]]]] * 5000

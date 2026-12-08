@@ -149,11 +149,11 @@ def start_session(doc_id: str, sid: str, user: str) -> int:
     return browser
 
 
-def push_changes(doc_id: str, push: Push, user: str, agent: Agent | None = None) -> dict:
+def push_changes(doc_id: str, push: Push, user: str, agent: Agent | None) -> dict:
     """Save what can land of a push and answer each change's rev, or why it was refused."""
     doc = rows.lock_doc(doc_id, push.session)
     try:
-        save = Save(doc, push, agent=agent)
+        save = Save(doc, push, agent)
         refused = refused_whole(doc, push, user)
         if refused:
             answers: list[dict] = [{"seq": sent.seq, "refused": refused} for sent in push.changes]
@@ -195,8 +195,8 @@ class Save:
 
     doc: frappe._dict
     push: Push
+    agent: Agent | None
     landed: list[StoredChange] = field(default_factory=list)
-    agent: Agent | None = None
 
     def __post_init__(self) -> None:
         self.head_rev = int(self.doc.head_rev)
