@@ -130,7 +130,6 @@ describe('daysAwayIn', () => {
     const leave = day('2026-11-23', { duration: 'P3D', calendars: [{ calendar: 'frappe|leave' }] })
 
     expect(daysAwayIn([day('2026-11-25'), leave, holiday], span, ZONE)).toEqual([leave, holiday])
-    expect(daysAwayIn([day('2026-11-24', { status: 'Cancelled' })], span, ZONE)).toEqual([])
   })
 })
 

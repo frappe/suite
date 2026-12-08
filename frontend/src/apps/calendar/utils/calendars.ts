@@ -31,6 +31,12 @@ export const FRAPPE_LEAVE = 'leave'
 
 export const isFromFrappe = (row: { account?: string }) => row.account === FRAPPE_ACCOUNT
 
+export const drawnAsDraft = (event: {
+  account?: string
+  draft?: unknown
+  status?: string | null
+}) => !!event.draft || (isFromFrappe(event) && event.status === 'Tentative')
+
 const isSourceAccount = (account: string) =>
   account === EXTERNAL_ACCOUNT || account === FRAPPE_ACCOUNT
 

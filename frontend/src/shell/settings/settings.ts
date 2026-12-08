@@ -5,6 +5,7 @@ export interface SettingsSection {
   readonly label: () => string
   readonly description?: () => string
   readonly keywords?: () => string
+  readonly condition?: () => boolean
 }
 
 export interface SettingsTab {

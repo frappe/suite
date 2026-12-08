@@ -38,6 +38,7 @@ import { raiseToast } from '@/apps/calendar/utils'
 import {
   canEditEvent,
   calendarColor as colorOf,
+  drawnAsDraft,
   isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
@@ -68,6 +69,7 @@ import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { useFrappeAccount } from '@/platform/frappe-account'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
@@ -232,7 +234,7 @@ const transformEvent = (event) => {
     role: getEventRole(event),
     isAllDay,
     isFullDay: isAllDay,
-    isDraft: !!event.draft || event.status === 'Tentative',
+    isDraft: drawnAsDraft(event),
     venue: eventPlace(event),
     participant: eventPeople(event),
     isDeclined: !!event.participants?.some(
@@ -316,14 +318,24 @@ watch(
   () => store.accountId,
   () => (heldRows.value = undefined),
 )
+const { connectedAs: frappeConnectedAs } = useFrappeAccount()
 const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
-  if (!store.accountId) return false
+  if (!store.accountId || !frappeConnectedAs.value) return false
   const { from, to } = windowFor(anchorMonth.value)
   return { from: from.format('YYYY-MM-DD'), to: to.format('YYYY-MM-DD') }
 })
-const eventRows = computed(
-  () => heldRows.value && [...heldRows.value, ...(frappeEvents.data?.map(transformEvent) ?? [])],
+const heldFrappeRows = shallowRef<ReturnType<typeof transformEvent>[]>([])
+watch(
+  () => frappeEvents.data,
+  (data) => {
+    if (data) heldFrappeRows.value = data.map(transformEvent)
+  },
+  { immediate: true },
 )
+watch(frappeConnectedAs, (connected) => {
+  if (!connected) heldFrappeRows.value = []
+})
+const eventRows = computed(() => heldRows.value && [...heldRows.value, ...heldFrappeRows.value])
 const todayEvents = useQuery(api.calendar.events.sharedWindow, () => {
   if (!store.accountId) return false
   const start = dayjs(now.value).startOf('day')

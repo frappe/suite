@@ -124,7 +124,7 @@ export function daysAwayIn<T extends BusyCandidate>(
 ): T[] {
   const found = events.flatMap((event) => {
     const at = eventSpan(event, zone)
-    return event.status !== 'Cancelled' && overlaps(at, span) ? [{ event, at }] : []
+    return overlaps(at, span) ? [{ event, at }] : []
   })
   found.sort((a, b) => a.at.start.valueOf() - b.at.start.valueOf())
   return found.map(({ event }) => event)

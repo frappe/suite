@@ -20,6 +20,7 @@ export const mutationEffects = {
     invalidates: [
       'users_get',
       'storage_get',
+      'account_get',
       'mail.get_member',
       'mail.get_members',
       'mail.get_overview',

@@ -3,27 +3,26 @@ import { useStorage } from '@vueuse/core'
 import { Button } from 'frappe-ui'
 import { computed } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useFrappeAccount, useFrappeConnect } from '@/platform/frappe-account'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
-const account = useQuery(api.suite.frappeAccount.get)
-const connect = useMutation(api.suite.frappeAccount.connect)
+const { account, connectedAs } = useFrappeAccount()
+const { connect, connecting } = useFrappeConnect()
 const dismissed = useStorage('calendar-frappe-connect-dismissed', false)
 const { isMobile } = useScreenSize()
 
 const open = computed({
-  get: () => !dismissed.value && !!account.data?.available && !account.data.site_user,
+  get: () => !dismissed.value && !!account.data?.available && !connectedAs.value,
   set: (value) => {
     if (!value) dismissed.value = true
   },
 })
 
-async function onConnect() {
-  const { pathname, search } = window.location
-  const { authorize_url } = await connect.run({ return_to: pathname + search })
-  window.location.assign(authorize_url)
+function onConnect() {
+  dismissed.value = true
+  return connect()
 }
 </script>
 
@@ -41,7 +40,7 @@ async function onConnect() {
           :size="isMobile ? 'lg' : 'md'"
           :class="isMobile && 'w-full'"
           :label="__('Connect')"
-          :loading="connect.isPending"
+          :loading="connecting.isPending"
           @click="onConnect"
         />
         <Button

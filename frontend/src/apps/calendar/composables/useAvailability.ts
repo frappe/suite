@@ -14,6 +14,7 @@ import {
 } from '@/apps/calendar/utils/availability'
 import { utcDayEnd, utcDayStart } from '@/apps/calendar/utils/datetime'
 import { isAllDayEvent } from '@/apps/calendar/utils/eventTime'
+import { useFrappeAccount } from '@/platform/frappe-account'
 import { userTimeZone } from '@/platform/time-zone'
 
 export interface AvailabilitySource {
@@ -46,7 +47,11 @@ export function useAvailability(source: AvailabilitySource) {
     }
   })
   const ownEvents = useQuery(api.calendar.events.window, () => ownWindow.value)
-  const daysAway = useQuery(api.calendar.frappeAccount.events, () => days.value)
+  const { connectedAs } = useFrappeAccount()
+  const daysAway = useQuery(
+    api.calendar.frappeAccount.events,
+    () => !!connectedAs.value && days.value,
+  )
 
   const conflicts = computed(() => {
     const account = source.account()

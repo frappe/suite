@@ -1,6 +1,7 @@
 import { calendarSettings } from '@/apps/calendar'
 import { driveSettings } from '@/apps/drive'
 import { mailSettings } from '@/apps/mail'
+import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { accountSettings } from '@/shell/settings/accountSettings'
 import type { SettingsGroup, SettingsSectionIdsOf } from '@/shell/settings/settings'
@@ -20,6 +21,7 @@ const account = {
           id: 'frappe-account',
           label: () => __('ERPNext account'),
           keywords: () => __('frappe, hr, holidays, leave, connect'),
+          condition: () => !!useSession().capabilities.value.frappeAccount,
         },
       ],
     },

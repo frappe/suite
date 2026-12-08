@@ -1,12 +1,9 @@
 import { computed } from 'vue'
 
-import { api, useQuery } from '@/api'
+import { useFrappeAccount } from '@/platform/frappe-account'
 import { translate as __ } from '@/platform/translation'
 
 export function useFrappeSite() {
-  const account = useQuery(api.suite.frappeAccount.get)
-  return computed(() => {
-    const url = account.data?.site_url
-    return url ? new URL(url).host : __('ERPNext')
-  })
+  const { site } = useFrappeAccount()
+  return computed(() => site.value ?? __('ERPNext'))
 }

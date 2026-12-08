@@ -14,11 +14,11 @@ interface AccountQuery {
 }
 
 const account = vi.hoisted((): AccountQuery => ({}))
+const connect = vi.hoisted(() => vi.fn())
 
-vi.mock('@/api', () => ({
-  api: { suite: { frappeAccount: { get: {}, connect: {} } } },
-  useQuery: () => account,
-  useMutation: () => ({ isPending: false, run: vi.fn() }),
+vi.mock('@/platform/frappe-account', () => ({
+  useFrappeAccount: () => ({ account, connectedAs: { value: account.data?.site_user ?? null } }),
+  useFrappeConnect: () => ({ connect, connecting: { isPending: false } }),
 }))
 vi.mock('frappe-ui', () => ({
   Button: defineComponent({
@@ -65,7 +65,7 @@ const press = (root: HTMLElement, label: string) =>
 const notConnected = { available: true, site_url: 'https://frappe.io', site_user: null }
 
 describe('FrappeConnectDialog', () => {
-  it('asks someone who could connect and has not, once in a browser', async () => {
+  it('asks someone who could connect and has not, once in a browser, whatever they answer', async () => {
     account.data = notConnected
     const first = prompt()
     expect(first.textContent).toContain('See your holidays and leave in Calendar.')
@@ -79,6 +79,12 @@ describe('FrappeConnectDialog', () => {
     const closed = prompt()
     press(closed, 'Close')
     await nextTick()
+    expect(prompt().textContent).toBe('')
+
+    localStorage.clear()
+    press(prompt(), 'Connect')
+    await nextTick()
+    expect(connect).toHaveBeenCalledOnce()
     expect(prompt().textContent).toBe('')
   })
 

@@ -10,10 +10,10 @@
     <Button
       v-else
       :label="__('Connect')"
-      :loading="connect.isPending"
+      :loading="connecting.isPending"
       :disabled="!account.data"
       :size="buttonSize"
-      @click="onConnect"
+      @click="connect"
     />
   </SettingsRow>
 </template>
@@ -22,30 +22,24 @@
 import { Button, SettingsRow } from 'frappe-ui'
 import { computed } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
+import { api, useMutation } from '@/api'
+import { useFrappeAccount, useFrappeConnect } from '@/platform/frappe-account'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
-const account = useQuery(api.suite.frappeAccount.get)
-const connect = useMutation(api.suite.frappeAccount.connect)
+const { account, site, connectedAs } = useFrappeAccount()
+const { connect, connecting } = useFrappeConnect()
 const disconnect = useMutation(api.suite.frappeAccount.disconnect)
 const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
 
-const connectedAs = computed(() => account.data?.site_user ?? null)
-const site = computed(() => {
-  const url = account.data?.site_url
-  return url ? new URL(url).host : ''
+const description = computed(() => {
+  if (connectedAs.value) return __('Connected as {0}', [connectedAs.value])
+  if (site.value)
+    return __('Connect your account on {0} to see your holidays and leave in Calendar.', [
+      site.value,
+    ])
+  if (account.error) return __('Could not check your ERPNext account. Try again later.')
+  return undefined
 })
-const description = computed(() =>
-  connectedAs.value
-    ? __('Connected as {0}', [connectedAs.value])
-    : __('Connect your account on {0} to see your holidays and leave in Calendar.', [site.value]),
-)
-
-async function onConnect() {
-  const { pathname, search } = window.location
-  const { authorize_url } = await connect.run({ return_to: pathname + search })
-  window.location.assign(authorize_url)
-}
 </script>
