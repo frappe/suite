@@ -327,7 +327,7 @@ export function rowsShownByDefault(
   const shown = new Set<number>()
   let listed = 0
   let previous = 0
-  for (const [row] of sheetXml.matchAll(/<row\b[^>]*>/g)) {
+  for (const [row] of sheetXml.matchAll(/<(?:\w+:)?row\b[^>]*>/g)) {
     const r = Number(row.match(/\br="(\d+)"/)?.[1]) || previous + 1
     previous = r
     listed = Math.max(listed, r)

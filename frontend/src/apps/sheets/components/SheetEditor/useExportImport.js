@@ -293,7 +293,8 @@ export function useExportImport({
     for (const [r, px] of Object.entries(rowH))
       ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
     if (below == null) return false
-    for (let r = 1; r <= below.start; r++) ws.getRow(r).height ||= rowHeightToXlsx(defaultH)
+    for (let r = 1; r <= Math.max(below.start, ws.rowCount); r++)
+      if (r <= below.start || r > below.last + 1) ws.getRow(r).height ||= rowHeightToXlsx(defaultH)
     ws.eachRow({ includeEmpty: true }, (row) => {
       if (row.number > below.start && row.number <= below.last + 1) row.hidden = true
     })

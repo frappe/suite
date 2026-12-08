@@ -545,10 +545,10 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
   const rowsBut = (end: number, shown: number[]) =>
     Array.from({ length: end }, (_, r) => r).filter((r) => !shown.includes(r))
 
-  async function exported(view: Record<string, unknown>) {
+  async function exported(view: Record<string, unknown>, inputs: string[][] = [['x']]) {
     const exporter = useExportImport({
       cells: {
-        readSheet: async () => ({ inputs: [['x']], displays: [['x']], numFmts: [[]] }),
+        readSheet: async () => ({ inputs, displays: inputs, numFmts: [] }),
         write: vi.fn(),
         addSheet: vi.fn(),
         idle: async () => {},
@@ -597,6 +597,13 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
     expect(out.listed).toEqual([1, 2, 3, 4, 5])
     expect(out.hidden).toEqual([2])
     expect(out.back).toMatchObject({ hiddenRows, rowH: { 2: 40 } })
+  })
+
+  it('keeps the rows after the last grid row as they were when hiding rows through it', async () => {
+    const inputs = Array.from({ length: 1200 }, (_, r) => (r === 0 || r === 1199 ? ['x'] : []))
+    const hiddenRows = Array.from({ length: 991 }, (_, r) => r + 9)
+    const out = await exported({ hiddenRows }, inputs)
+    expect(out.back.hiddenRows).toEqual(hiddenRows)
   })
 
   it('exports hidden rows that stop before the last row one by one, as before', async () => {

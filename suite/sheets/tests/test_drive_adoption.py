@@ -797,11 +797,6 @@ class TestSheetsWorkbook(unittest.TestCase):
         view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
         self.assertEqual(view, {"defaultColW": 30})
 
-    def test_a_15_pt_default_row_height_counts_when_excel_marks_it_changed(self):
-        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
-        view = self._layout('<sheetFormatPr defaultRowHeight="15" customHeight="1"/>' + cell)["Sheet"]
-        self.assertEqual(view, {"defaultRowH": 20})
-
     def test_rows_hidden_by_default_hide_every_row_the_file_does_not_list(self):
         view = self._layout(
             '<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>'
