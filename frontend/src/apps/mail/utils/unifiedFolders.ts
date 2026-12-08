@@ -73,6 +73,9 @@ const VIRTUAL_MAILBOXES = [STARRED_FOLDER, 'search']
 
 let opened: { accountId: string; param: string; id: string } | null = null
 
+export const namesList = (id: string, mailboxes?: MailboxData[] | null): boolean =>
+  isMailbox(id, mailboxes) || VIRTUAL_MAILBOXES.includes(id)
+
 export const openedMailboxId = (
   accountId: unknown,
   param: unknown,

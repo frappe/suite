@@ -46,8 +46,13 @@ _SRV_SERVICE_MAP = {
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def validate_email_assigned(email: str) -> None:
-    """Checks if email is already assigned"""
+    """Checks if an address a visitor may sign up for is already assigned.
 
+    Only addresses on the open signup domains are answered, so the check cannot be used to learn
+    which other addresses have accounts.
+    """
+
+    _require_signup_domain(email.rpartition("@")[2])
     if frappe.db.exists("User", {"email": email}):
         frappe.throw(_("Username already taken."))
 
@@ -62,11 +67,7 @@ def signup(username: str, domain: str, email: str) -> str:
     key creates the account.
     """
 
-    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
-        frappe.throw(_("Signup is disabled."))
-
-    if domain not in get_signup_domains():
-        frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
+    _require_signup_domain(domain)
 
     with user_context("Administrator"):
         account_request = frappe.new_doc("Mail Account Request")
@@ -79,6 +80,14 @@ def signup(username: str, domain: str, email: str) -> str:
     account_request.set_otp()
     account_request.send_verification_email()
     return account_request.name
+
+
+def _require_signup_domain(domain: str) -> None:
+    if not frappe.db.get_single_value("Suite Settings", "allow_signup"):
+        frappe.throw(_("Signup is disabled."))
+
+    if domain not in get_signup_domains():
+        frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -472,7 +481,7 @@ def get_user_for_reset_password_key(key: str) -> str:
     return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "name")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_mail_import(
     account: str,
@@ -495,7 +504,7 @@ def create_mail_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_mail_export(
     account: str,
@@ -523,7 +532,7 @@ def create_mail_export(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_calendar_import(
     account: str,
@@ -545,7 +554,7 @@ def create_calendar_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_calendar_export(
     account: str,
@@ -590,7 +599,7 @@ def normalize_calendar_filter(filter: dict) -> dict:
     return normalized
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_contacts_import(
     account: str,
@@ -612,7 +621,7 @@ def create_contacts_import(
     doc.submit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def create_contacts_export(
     account: str,
@@ -699,7 +708,7 @@ def get_participant_identities(account: str) -> list[dict]:
     return fetch_participant_identities(account, page=1, limit=100)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_signature(identity: str, signature: str) -> None:
     """Set the email signature for an identity"""
 

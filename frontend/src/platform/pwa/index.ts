@@ -8,6 +8,8 @@ import type { PushApp } from './frappe-push-notification'
 import { notificationPathIn, notificationTargetIn } from './notification'
 import SPLASH_DEVICES from './splash-devices.json'
 
+export type { PushApp } from './frappe-push-notification'
+
 declare global {
   interface Window {
     push_relay_server_url?: string
@@ -41,7 +43,7 @@ export function installPwa(
   session.onLogout(
     async () => {
       for (const push of (await pushClients) ?? []) await push.disableNotification()
-      pushEnabled.value = false
+      enabledApps.value = []
       localStorage.removeItem(PUSH_OWNER_KEY)
       localStorage.removeItem(PUSH_RESUME_KEY)
     },
@@ -100,7 +102,8 @@ async function notificationsShown(): Promise<Notification[]> {
 
 let pushClients: Promise<PushClient[]> | null = null
 let signedInUser: () => string | null = () => null
-const pushEnabled = ref(false)
+const startedApps = ref<readonly string[]>([])
+const enabledApps = ref<readonly string[]>([])
 
 function pushApps(): string[] {
   const app = launchedApp()
@@ -108,14 +111,20 @@ function pushApps(): string[] {
   return installableApps.map((app) => app.id)
 }
 
-function chosenClients(clients: readonly PushClient[]): PushClient[] {
-  const apps = pushApps()
+function chosenApps(app?: PushApp): string[] {
+  return app ? [app] : pushApps()
+}
+
+function chosenClients(clients: readonly PushClient[], app?: PushApp): PushClient[] {
+  const apps = chosenApps(app)
   return clients.filter((client) => apps.includes(client.projectName))
 }
 
 function noteEnabled(clients: readonly PushClient[]): void {
-  const chosen = chosenClients(clients)
-  pushEnabled.value = chosen.length > 0 && chosen.every((client) => client.isNotificationEnabled())
+  startedApps.value = clients.map((client) => client.projectName)
+  enabledApps.value = clients.flatMap((client) =>
+    client.isNotificationEnabled() ? [client.projectName] : [],
+  )
 }
 
 const LAUNCHED_KEY = 'suite_launched_app'
@@ -130,15 +139,19 @@ function launchedApp(): string {
   return loaded
 }
 
-export function useDevicePush() {
+export function useDevicePush(app?: PushApp) {
   const available = computed(
     () => !!pushRelayURL() && 'Notification' in window && 'serviceWorker' in navigator,
   )
+  const enabled = computed(() => {
+    const chosen = chosenApps(app).filter((each) => startedApps.value.includes(each))
+    return chosen.length > 0 && chosen.every((each) => enabledApps.value.includes(each))
+  })
   const enable = async (): Promise<boolean> => {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') return false
     const clients = (await pushClients) ?? []
-    const chosen = chosenClients(clients)
+    const chosen = chosenClients(clients, app)
     if (!chosen.length)
       throw new Error(translate('Notifications could not be set up on this device.'))
     let granted = true
@@ -151,16 +164,16 @@ export function useDevicePush() {
   }
   const disable = async () => {
     const clients = (await pushClients) ?? []
-    const chosen = chosenClients(clients)
+    const chosen = chosenClients(clients, app)
     for (const push of chosen) await push.disableNotification()
-    stopResuming(pushApps())
+    stopResuming(chosenApps(app))
     noteEnabled(clients)
   }
-  return { available, enabled: readonly(pushEnabled), enable, disable }
+  return { available, enabled, enable, disable }
 }
 
-export function useDevicePushSwitch() {
-  const push = useDevicePush()
+export function useDevicePushSwitch(app?: PushApp) {
+  const push = useDevicePush(app)
   const switching = ref(false)
   const toggle = async () => {
     if (switching.value) return

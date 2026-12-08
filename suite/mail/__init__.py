@@ -47,6 +47,20 @@ def personal_account(user: str) -> str | None:
     return get_user_personal_jmap_account(user)
 
 
+def account_owner(account: str) -> str | None:
+    """The enabled user who owns a personal mail account, or None when there is none to act as.
+
+    A team account has no owner, and someone the account is only shared with is not it.
+    """
+    import frappe
+
+    from suite.mail.doctype.user_account.user_account import get_enabled_account_user
+
+    if not frappe.db.get_value("JMAP Account", account, "is_personal"):
+        return None
+    return get_enabled_account_user(account)
+
+
 def send_email(email_type: str, recipient: str, params: Mapping[str, Any], request_key: str) -> None:
     """Ask Suite Cloud to send one first-party email from its named template."""
     import frappe
@@ -180,3 +194,64 @@ def resolve_business_user(address: str) -> str | None:
     if not is_directory_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")
+
+
+def account_client(account: str):
+    """A JMAP client for the session user's view of `account`."""
+    from suite.mail.jmap import get_account_client
+
+    return get_account_client(account)
+
+
+def default_identity(account: str) -> str | None:
+    """The address the session user sends from in `account`, or None without one."""
+    from suite.mail.jmap import get_default_participant_identity
+
+    return get_default_participant_identity(account)
+
+
+def set_error_message(error) -> str:
+    """A readable reason for a JMAP set error."""
+    from suite.mail.jmap import format_set_error
+
+    return format_set_error(error)
+
+
+def queue_raw_message(
+    *, user: str, account: str, from_name: str | None, from_email: str, to: str, raw_message: str
+) -> None:
+    """Queue a ready-made RFC 5322 message from `account` to one address, sent in the background."""
+    from suite.mail.doctype.mail_queue.mail_queue import MailQueue
+
+    MailQueue._create(
+        user=user,
+        account=account,
+        from_name=from_name,
+        from_email=from_email,
+        recipients=[{"display_name": None, "email": to, "type": "To"}],
+        raw_message=raw_message,
+        via_api=True,
+        delivery_mode="Enqueue",
+        destroy_after_submit=True,
+    )
+
+
+def ask_suite_cloud(method: str) -> tuple[Any, str]:
+    """Call one ``tenant.*`` method of Suite Cloud for another product, such as Meet's settings.
+
+    Returns the answer, or None when Suite Cloud says the tenant does not have that product yet,
+    and the Suite Cloud tenant the answer belongs to. Raises Suite Cloud's other errors.
+    """
+    import frappe
+
+    from suite.mail import suite_cloud
+    from suite.mail.tenant_client import MeetNotConfiguredError
+
+    client = suite_cloud.get_client()
+    source = f"{client.tenant or ''} at {(client.base_url or '').strip().rstrip('/')}"
+    messages = list(frappe.local.message_log)
+    try:
+        return client.call(method), source
+    except MeetNotConfiguredError:
+        frappe.local.message_log = messages
+        return None, source

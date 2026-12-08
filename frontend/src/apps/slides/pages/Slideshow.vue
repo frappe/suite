@@ -43,7 +43,7 @@
 </template>
 
 <script setup>
-import { useKeyboardShortcut, usePageMeta } from 'frappe-ui'
+import { useKeyboardShortcut } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue'
 
 import SlideElement from '@/apps/slides/components/SlideElement.vue'
@@ -78,7 +78,7 @@ import {
   transitionNames,
 } from '@/apps/slides/stores/slideshow'
 import { getTransitionKey } from '@/apps/slides/stores/transition'
-import { appPageMeta, usePageTitle } from '@/platform/page-meta'
+import { usePageTitle } from '@/platform/page-meta'
 
 const props = defineProps({
   activeSlideId: {
@@ -292,7 +292,6 @@ const updateWindowSize = () => {
 }
 
 usePageTitle(pageTitle)
-usePageMeta(() => ({ icon: appPageMeta(pageTitle(), 'Slides').icon }))
 useBrowserZoomGuard()
 
 onMounted(() => {

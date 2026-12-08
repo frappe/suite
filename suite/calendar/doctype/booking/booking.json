@@ -1,0 +1,162 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-02 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "booking_page",
+  "host",
+  "calendar",
+  "status",
+  "column_break_booker",
+  "booker_name",
+  "booker_email",
+  "when_section",
+  "start",
+  "end",
+  "column_break_when",
+  "time_zone",
+  "event_section",
+  "event_id",
+  "meet_room",
+  "answers_section",
+  "answers",
+  "cancel_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "booking_page",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Booking Page",
+   "options": "Booking Page",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "host",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Host",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "description": "The calendar the event is on, as account|calendar id.",
+   "fieldname": "calendar",
+   "fieldtype": "Data",
+   "label": "Calendar"
+  },
+  {
+   "default": "Booked",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Booked\nCancelled"
+  },
+  {
+   "fieldname": "column_break_booker",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "booker_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "booker_email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "options": "Email",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "when_section",
+   "fieldtype": "Section Break",
+   "label": "When"
+  },
+  {
+   "description": "In UTC.",
+   "fieldname": "start",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Start",
+   "reqd": 1
+  },
+  {
+   "description": "In UTC.",
+   "fieldname": "end",
+   "fieldtype": "Datetime",
+   "label": "End",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_when",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The zone the booker booked in. Their emails use it.",
+   "fieldname": "time_zone",
+   "fieldtype": "Data",
+   "label": "Booker's time zone"
+  },
+  {
+   "fieldname": "event_section",
+   "fieldtype": "Section Break",
+   "label": "Event"
+  },
+  {
+   "fieldname": "event_id",
+   "fieldtype": "Data",
+   "label": "Event"
+  },
+  {
+   "fieldname": "meet_room",
+   "fieldtype": "Link",
+   "label": "Meet room",
+   "options": "Meet Room"
+  },
+  {
+   "fieldname": "answers_section",
+   "fieldtype": "Section Break",
+   "label": "Answers"
+  },
+  {
+   "fieldname": "answers",
+   "fieldtype": "JSON",
+   "label": "Answers"
+  },
+  {
+   "fieldname": "cancel_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancel reason"
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-02 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Calendar",
+ "name": "Booking",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "booker_name",
+ "track_changes": 0
+}

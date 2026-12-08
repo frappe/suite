@@ -82,6 +82,10 @@ export interface Mail {
   reactions?: MailReaction[]
   cannot_react?: string | null
   user_image?: string
+  in_reply_to?: string | null
+  mailing_list?: 0 | 1
+  has_body?: 0 | 1
+  clipped?: 0 | 1
   collapsed?: boolean
   show?: boolean
 }
@@ -165,7 +169,22 @@ export interface Thread {
   remind_at?: string | null
   attachments: Attachment[]
   user_image?: string
-  messages: Mail[]
+  participants: Omit<ThreadParticipant, 'is_self'>[]
+  participant_count: number
+  message_count: number
+  latest_received_at: string | null
+  lone_sender: string | null
+  filed_in: Mailbox[]
+  folder_ids: string[]
+  sole_folder_ids: string[]
+  holds_received: 0 | 1
+  can_archive: 0 | 1
+  can_unarchive: 0 | 1
+  draft_ids: string[]
+  before_draft?: Pick<Thread, 'from_name' | 'from_email' | 'preview' | 'recipients'> | null
+  draft_message?: Mail | null
+  match_copies?: MailCopy[]
+  acting?: import('../client/generated').GetThreadsOutputActing | null
 }
 export type MailboxData = import('../client/generated').GetMailboxesOutput[number]
 

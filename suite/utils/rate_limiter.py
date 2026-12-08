@@ -8,7 +8,11 @@ from suite.suite_core.doctype.rate_limit.rate_limit import get_rate_limits
 
 
 def dynamic_rate_limit() -> callable:
-    """A decorator to apply rate limits dynamically based on the method path."""
+    """A decorator to apply rate limits dynamically based on the method path.
+
+    A Rate Limit row counts per client IP, per value of its key, or both; a row with neither
+    counts per signed-in user, and per IP for a guest.
+    """
 
     def decorator(fn):
         declared_method_path = f"{fn.__module__}.{fn.__qualname__}"
@@ -50,6 +54,7 @@ def dynamic_rate_limit() -> callable:
                     seconds=rl["seconds"],
                     methods=rl["methods"],
                     ip_based=rl["ip_based"],
+                    user_based=not rl["key"] and not rl["ip_based"],
                 )(wrapped_fn)
 
             previous_cmd = frappe.form_dict.cmd

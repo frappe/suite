@@ -179,7 +179,7 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
                 message="Custom invite email did not reach the attendee.",
             )
 
-            message = invite_thread["messages"][-1]
+            message = self.row_message(self.attendee, invite_thread)
             ics_attachments = [a for a in message["attachments"] if a["filename"].endswith(".ics")]
             self.assertTrue(ics_attachments, "Invite email carries no ICS attachment.")
             self.assertEqual(message["html_body"].count("token="), 3)

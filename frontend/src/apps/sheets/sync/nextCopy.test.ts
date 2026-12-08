@@ -70,6 +70,17 @@ describe('a background job', () => {
     expect(JSON.stringify(fast.save(9))).toBe(JSON.stringify(slow.save(9)))
   })
 
+  it('restores the saved copy that it starts from', () => {
+    const answer = run(
+      [[set({ A1: 'changed' })], [{ op: 'load', rev: 0 }], [set({ A3: 'after restore' })]],
+      { onlyTry: false },
+    )
+    if (!('files' in answer)) throw new Error(`Change ${answer.failed} failed`)
+    const copy = fromFiles(answer.files.map((file) => unpacked(Buffer.from(file, 'base64'))))
+    const restored = new TestWorkbook(copy).do()
+    expect([restored.textAt('A1'), restored.textAt('A3')]).toEqual(['', 'after restore'])
+  })
+
   it('leaves out the fast file of a small sheet', () => {
     const answer = run([[set({ A1: 'small' })]], { onlyTry: false })
     expect(answer).toMatchObject({ fast: null })

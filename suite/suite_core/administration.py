@@ -1,7 +1,12 @@
 """Business administration, independent of Mail availability (§2 and §4 of the admin spec)."""
 
+import secrets
+
 import frappe
 from frappe import _
+from frappe.sessions import clear_sessions
+from frappe.utils import add_to_date, now_datetime, validate_email_address
+from frappe.utils.password import remove_encrypted_password, update_password
 
 from suite.suite_core import account_state
 from suite.utils.user import is_suite_admin, is_user_enabled
@@ -11,6 +16,7 @@ SELECT parent FROM `tabHas Role`
 WHERE role = 'Suite Admin' AND parenttype = 'User'
 FOR UPDATE
 """
+TEMPORARY_PASSWORD_DAYS = 7
 
 
 def require_admin() -> str:
@@ -92,3 +98,77 @@ def update_user(
     if user == frappe.session.user and is_admin is False:
         return []
     return list_users()
+
+
+def create_user(email: str, first_name: str, last_name: str | None = None, *, roles: list[str]) -> dict:
+    """Creates a Suite user who signs in with their email and a temporary password.
+
+    For a site without a mail directory, where a user is no more than this. The password is
+    returned once and saved nowhere else.
+    """
+    require_admin()
+    email = email.strip().lower()
+    validate_email_address(email, throw=True)
+    if not first_name.strip():
+        frappe.throw(_("A first name is required"))
+    if frappe.db.exists("User", email):
+        frappe.throw(_("A user with this email already exists"))
+    user = frappe.get_doc(
+        doctype="User",
+        email=email,
+        first_name=first_name.strip(),
+        last_name=(last_name or "").strip() or None,
+        send_welcome_email=0,
+    )
+    user.append_roles(*roles)
+    user.insert(ignore_permissions=True)
+    credential = issue_temporary_password(user.name)
+    from suite.suite_core.audit import record
+
+    record("users.create", user.name, "completed")
+    return credential
+
+
+def replace_temporary_password(user: str) -> dict:
+    """Gives a user of a site without a mail directory a new temporary password."""
+    require_credential_authority(user)
+    if not frappe.db.get_value("User", user, "name", for_update=True):
+        frappe.throw(_("User does not exist"), frappe.DoesNotExistError)
+    credential = issue_temporary_password(user)
+    from suite.suite_core.audit import record
+
+    record("replace_temporary", user, "completed")
+    return credential
+
+
+def require_credential_authority(user: str) -> str:
+    """Only an Admin issues credentials, never their own nor those of someone who outranks them."""
+    caller = require_admin()
+    if user in ("Guest", "Administrator"):
+        frappe.throw(_("Recovery identities cannot receive temporary passwords"), frappe.PermissionError)
+    if user == caller:
+        frappe.throw(_("Change your own password from account settings"), frappe.PermissionError)
+    if (
+        "System Manager" in frappe.get_roles(user)
+        and caller != "Administrator"
+        and "System Manager" not in frappe.get_roles(caller)
+    ):
+        frappe.throw(
+            _("A business Admin cannot replace a technical manager's credentials"), frappe.PermissionError
+        )
+    return caller
+
+
+def issue_temporary_password(user: str) -> dict:
+    """Replaces the user's password with one they must change, and revokes what the old one opened."""
+    temporary = secrets.token_urlsafe(32)
+    update_password(user, temporary)
+    clear_sessions(user=user, force=True)
+    frappe.db.set_value("User", user, "api_key", None)
+    remove_encrypted_password("User", user, "api_secret")
+    frappe.db.delete("OAuth Bearer Token", {"user": user})
+    expiry = add_to_date(now_datetime(), days=TEMPORARY_PASSWORD_DAYS)
+    account_state.write(
+        user, must_change_password=1, temporary_expires_at=expiry, status="Password change required"
+    )
+    return {"user": user, "temporary_password": temporary, "expires_at": expiry.isoformat()}

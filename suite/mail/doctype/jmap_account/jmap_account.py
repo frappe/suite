@@ -64,7 +64,6 @@ class JMAPAccount(Document):
         is_personal: DF.Check
         is_readonly: DF.Check
         keep_forwarded_email_in_thread: DF.Check
-        last_active_sieve_script_id: DF.Data | None
         message_cache_quota_mb: DF.Int
     # end: auto-generated types
 
@@ -159,6 +158,11 @@ class JMAPAccount(Document):
         if self.has_value_changed("enable_screening"):
             maybe_build_automation_sieve(self.name, activate=self.enable_screening)
 
+    def on_trash(self) -> None:
+        """Delete the account's auto-reply, which links to the account, so the account can go."""
+
+        frappe.db.delete("Vacation Response", {"account": self.name})
+
     def after_delete(self) -> None:
         """Clear all caches related to the account when the settings are deleted."""
 
@@ -169,21 +173,21 @@ class JMAPAccount(Document):
         self.clear_cached_blobs()
         self.clear_search_indexes()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_cached_jmap_identities(self) -> None:
         """Clear all cached JMAP identities for the current account."""
 
         if self.has_clear_cache_permission():
             invalidate_jmap_identities_cache(self.name)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_cached_jmap_mailboxes(self) -> None:
         """Clear all cached JMAP mailboxes for the current account."""
 
         if self.has_clear_cache_permission():
             invalidate_jmap_mailboxes_cache(self.name)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_cached_blobs(self) -> None:
         """Clear all cached JMAP blobs for the current account."""
 
@@ -192,7 +196,7 @@ class JMAPAccount(Document):
 
         get_blob_store(self.name).delete_all()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_cached_mail_messages(self) -> None:
         """Clear all cached mail messages for the current account."""
 
@@ -201,7 +205,7 @@ class JMAPAccount(Document):
 
         get_data_store(self.name).delete_all(Entity.EMAIL)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_cached_contact_cards(self) -> None:
         """Clear all cached contact cards for the current account."""
 
@@ -210,7 +214,7 @@ class JMAPAccount(Document):
 
         get_data_store(self.name).delete_all(Entity.CONTACT_CARD)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_search_indexes(self) -> None:
         """Delete all search indexes belonging to the current account.
 
@@ -222,7 +226,7 @@ class JMAPAccount(Document):
 
         destroy_namespace(get_search_base_path(), get_account_namespace(self.name))
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def rebuild_search_index(self) -> None:
         """Rebuild the account's email-address index from its cached messages and contact cards."""
 

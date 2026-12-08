@@ -203,15 +203,18 @@ describe('suite route table', () => {
     expect(router.resolve('/drive/favourites').name).toBe('not-found')
   })
 
-  it.each(['/meet/demo', '/mail/login', '/join/request-key'])(
-    'lets a guest reach %s without a login redirect',
-    async (path) => {
-      state.status = 'guest'
-      const settled = await settle(path)
-      expect(settled?.path).toBe(path)
-      expect(settled?.meta.allowGuest).toBe(true)
-    },
-  )
+  it.each([
+    '/meet/demo',
+    '/mail/login',
+    '/join/request-key',
+    '/book/onboarding-call',
+    '/book/onboarding-call/eyJiIjoiYWJjIn0.c2lnbmF0dXJl',
+  ])('lets a guest reach %s without a login redirect', async (path) => {
+    state.status = 'guest'
+    const settled = await settle(path)
+    expect(settled?.path).toBe(path)
+    expect(settled?.meta.allowGuest).toBe(true)
+  })
 
   it.each(['suite-start', 'suite-root', 'suite-launcher'])('sends %s to Home', (name) => {
     expect(redirectOf(router, name)).toBe('/home')

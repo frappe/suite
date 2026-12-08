@@ -32,7 +32,8 @@ test.afterEach(async () => {
 	await api.dispose();
 });
 
-const PUSH = /^POST .*\/content\/[^/]+\/updates/;
+const SAVES = /\/content\/[^/]+\/updates|\/api\/suite\/sheets\/[^/]+\/sync\/changes/;
+const PUSH = new RegExp(`^POST .*(${SAVES.source})`);
 
 function watchPage(page: Page) {
 	const requests: string[] = [];
@@ -96,14 +97,19 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	expect(order[0]).toMatch(PUSH);
 	expect(order.at(-1)).toContain("/versions");
 
+	const listed = versions.locator("button[aria-pressed]");
+	const journey = versions.getByRole("button", { name: /^Journey version/ });
 	const before = versions.getByRole("button", { name: /^Before restoring “Journey version”/ });
+	await expect(journey).toHaveCount(1);
 	await expect(before).toHaveCount(0);
-	await versions.getByRole("button", { name: /^Journey version/ }).hover();
+	const listedBefore = await listed.count();
+	await journey.hover();
 	await versions.getByRole("button", { name: "Restore this version" }).click();
 	await page.getByRole("dialog", { name: "Restore this version?" }).getByRole("button", { name: "Restore" }).click();
 	await expect(page.getByText("Version restored")).toBeVisible();
+	await expect(listed).toHaveCount(listedBefore + 1);
 	await expect(before).toHaveCount(1);
-	await expect(versions.locator("button[aria-pressed]").nth(1)).toContainText("Before restoring “Journey version”");
+	await expect(listed.nth(1)).toContainText("Before restoring “Journey version”");
 	await expect(page.getByRole("textbox", { name: "Spreadsheet title" })).toHaveValue("Renamed sheet");
 
 	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
@@ -128,7 +134,7 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	await page.clock.install();
 	await openSheet(page);
 
-	await page.route(/\/content\/[^/]+\/updates/, (route) =>
+	await page.route(SAVES, (route) =>
 		route.request().method() === "POST" ? route.abort("failed") : route.continue(),
 	);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });
@@ -275,7 +281,9 @@ test("a person who holds only an edit link opens and saves the sheet", async ({ 
 });
 
 test("a sheet whose room can't open keeps the rail", async ({ page }) => {
-	await page.route(/\/content\/[^/]+\/sessions$/, (route) => route.fulfill({ status: 500 }));
+	await page.route(/\/content\/[^/]+\/sessions$|\/api\/suite\/sheets\/[^/]+\/sync(\?|$)/, (route) =>
+		route.fulfill({ status: 500 }),
+	);
 	await page.goto(`/d/${sheet.name}`);
 
 	await expect(page.getByText("Couldn't open this sheet")).toBeVisible({ timeout: 20_000 });

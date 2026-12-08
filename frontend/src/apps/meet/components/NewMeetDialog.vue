@@ -9,6 +9,8 @@ import { translate as __ } from '@/platform/translation'
 import { useConnectionState } from '../composables/useConnectionState'
 
 const open = defineModel<boolean>('open', { required: true })
+const { join = true, initialTitle = '' } = defineProps<{ join?: boolean; initialTitle?: string }>()
+const emit = defineEmits<{ created: [room: { code: string; url: string }] }>()
 const router = useRouter()
 const connection = useConnectionState()
 const create = useMutation(api.meet.rooms.create)
@@ -38,7 +40,7 @@ watch(
   open,
   (shown) => {
     if (!shown) return
-    title.value = ''
+    title.value = initialTitle
     restricted.value = false
     custom.value = false
     editedLink.value = undefined
@@ -114,6 +116,8 @@ const submit = async () => {
     }
 
     open.value = false
+    emit('created', meet)
+    if (!join) return
     connection.justCreated = true
     await router.push({
       name: 'meet-meeting',
@@ -197,7 +201,12 @@ const submit = async () => {
     </form>
     <template #actions>
       <div class="flex justify-end">
-        <Button variant="solid" :label="__('Start')" :disabled="disabled" @click="submit" />
+        <Button
+          variant="solid"
+          :label="join ? __('Start') : __('Create')"
+          :disabled="disabled"
+          @click="submit"
+        />
       </div>
     </template>
   </Dialog>

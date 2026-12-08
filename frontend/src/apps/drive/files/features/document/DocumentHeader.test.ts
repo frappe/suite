@@ -196,7 +196,7 @@ describe('DocumentHeader', () => {
 
   it('shows the spreadsheet icon, the title and when it was last edited', () => {
     const { root, title } = mount(session(40), { saveState: 'clean' })
-    expect(root.querySelector('.file-icon-sheet.text-ink-green-6')).not.toBeNull()
+    expect(root.querySelector('.file-icon-sheet')).not.toBeNull()
     expect(title.value).toBe('Budget')
     expect(root.textContent).toContain('Edited 3h ago')
     expect(root.textContent).not.toContain('Saved')

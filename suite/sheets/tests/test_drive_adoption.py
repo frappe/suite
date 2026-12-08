@@ -61,6 +61,7 @@ from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.sheets.time_zone import user_time_zone
 from suite.tests.utils import begin_mcp_call, delete_error_logs, end_mcp_call, ensure_user
 
@@ -882,6 +883,7 @@ class TestSheetsInDrive(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
+        keep_new_sheets_on_todays_sync(self)
         activation = activated()
         activation.__enter__()
         self.addCleanup(activation.__exit__, None, None, None)

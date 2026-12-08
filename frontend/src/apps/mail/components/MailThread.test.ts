@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   computed,
   createApp,
@@ -17,11 +17,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import type { Mail } from '@/apps/mail/types'
+import { contents } from '@/apps/mail/utils/conversationContent'
 import type { PrintedMessage } from '@/apps/mail/utils/printMail'
 import { applyRouteMeta } from '@/platform/page-meta'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
+const rereads = vi.hoisted(() => new Array<{ thread_id?: string; contents?: boolean }>())
+const writes = vi.hoisted(() => ({ settled: Promise.resolve() }))
 const query = vi.hoisted(() => ({
   current: {
     data: fromPartial<Partial<Mail>[] | undefined>(undefined),
@@ -29,24 +32,46 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-const threadReads = vi.hoisted(() => new Array<unknown>())
+const threadReads = vi.hoisted(() => new Array<{ thread_id: string }>())
+// SAFETY: widens the empty start; each test sets what the server holds.
+const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   const { watch } = await import('vue')
+  const { conversationQuery, conversationReread } =
+    await import('@/apps/mail/utils/conversation.test-support')
+  const reread = conversationReread(() => query.current)
   return {
     ...actual,
-    useQuery: (reference: unknown, input: () => unknown) => {
-      if (reference === actual.api.mail.threads.get)
-        watch(
-          () => JSON.stringify(input()),
-          (asked) => {
-            if (asked !== 'false') threadReads.push(JSON.parse(asked))
-          },
-          { immediate: true, flush: 'sync' },
-        )
-      return query.current
+    client: {
+      ...actual.client,
+      query: (reference: unknown, input: { thread_id?: string; contents?: boolean }) => {
+        if (reference !== actual.api.mail.threads.open)
+          // SAFETY: any other read goes to the real client as it was asked, reference and input alike.
+          return actual.client.query(reference as never, input as never)
+        rereads.push(input)
+        return reread(input)
+      },
+    },
+    useQuery: (reference: unknown, input: () => { thread_id?: string } | false) => {
+      if (reference !== actual.api.mail.threads.open) return query.current
+      watch(
+        () => JSON.stringify(input()),
+        (asked) => {
+          if (asked !== 'false') threadReads.push(JSON.parse(asked))
+        },
+        { immediate: true, flush: 'sync' },
+      )
+      return conversationQuery(
+        () =>
+          query.current.data !== undefined || !Array.isArray(listed.messages)
+            ? query.current
+            : { data: listed.messages, status: 'success', refetch: async () => {} },
+        input,
+      )
     },
     useMutation: () => ({ run: vi.fn() }),
+    writesSettled: () => writes.settled,
   }
 })
 const printing = vi.hoisted(() => ({
@@ -102,6 +127,8 @@ vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
 let app: App | undefined
 const root = document.createElement('div')
 afterEach(() => {
+  contents.clear()
+  listed.messages = undefined
   app?.unmount()
   root.remove()
   document.querySelectorAll('[role="dialog"]').forEach((dialog) => dialog.remove())
@@ -135,11 +162,22 @@ const mount = async (draw: (reader: Component) => VNode, path = '/') => {
     history: createMemoryHistory(),
     routes: [
       { path: '/mailbox/:mailbox', name: 'mail-mailbox', component: { render: () => null } },
+      {
+        path: '/account/:accountId/print/:threadID',
+        name: 'mail-print',
+        component: { render: () => null },
+      },
       { path: '/:pathMatch(.*)*', name: 'mail-thread', component: { render: () => null } },
     ],
   })
   await router.push(path)
-  const Reader = { ...MailThread, render: () => null }
+  const Reader = {
+    ...MailThread,
+    render: () => null,
+    setup: (props: unknown, context: never) =>
+      // SAFETY: the props are MailThread's own, handed on as Vue handed them in.
+      MailThread.setup?.(props as never, context),
+  }
   app = createApp({ setup: () => () => draw(Reader) })
   app.use(router)
   app.provide('$user', { data: {} })
@@ -191,20 +229,15 @@ it('names a directly fetched conversation after async arrival and when the reuse
 it('opens a thread from Spam whose mail was filed there without the junk mark', async () => {
   folders.ids = { junk: 'spam', trash: 'bin' }
   query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-  const router = await mount((reader) =>
-    h(reader, {
-      mailbox: 'spam',
-      threadID: 'one',
-      threads: [],
-      marksSeen: false,
-      messages: [
-        mail('one', {
-          subject: 'You have won',
-          junk: 0,
-          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
-        }),
-      ],
+  listed.messages = [
+    mail('one', {
+      subject: 'You have won',
+      junk: 0,
+      mailboxes: [fromPartial({ mailbox_id: 'spam' })],
     }),
+  ]
+  const router = await mount((reader) =>
+    h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
   await new Promise((resolve) => setTimeout(resolve))
@@ -216,20 +249,15 @@ it('opens a thread from Spam when the folders land after the pane has mounted', 
   folders.ids = { junk: 'spam', trash: 'bin' }
   folders.landed = false
   query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-  const router = await mount((reader) =>
-    h(reader, {
-      mailbox: 'spam',
-      threadID: 'one',
-      threads: [],
-      marksSeen: false,
-      messages: [
-        mail('one', {
-          subject: 'You have won',
-          junk: 1,
-          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
-        }),
-      ],
+  listed.messages = [
+    mail('one', {
+      subject: 'You have won',
+      junk: 1,
+      mailboxes: [fromPartial({ mailbox_id: 'spam' })],
     }),
+  ]
+  const router = await mount((reader) =>
+    h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
   await new Promise((resolve) => setTimeout(resolve))
@@ -241,15 +269,18 @@ it('opens a thread from Spam when the folders land after the pane has mounted', 
 
 describe('a thread the list may not hold', () => {
   const PROPS_CHANGED = 8
-  const list = reactive<{ threadID: string; loading: boolean; messages?: Partial<Mail>[] }>({
+  const list = reactive<{ threadID: string; loading: boolean; row?: { thread_id: string } }>({
     threadID: 'one',
     loading: true,
   })
-  const open = async (start: Omit<typeof list, 'threadID'> = { loading: true }) => {
+  const open = async (
+    start: { loading: boolean; messages?: Partial<Mail>[] } = { loading: true },
+  ) => {
     window.__ = (text: string) => text
     list.threadID = 'one'
     list.loading = start.loading
-    list.messages = start.messages
+    listed.messages = start.messages
+    list.row = start.messages && { thread_id: 'one' }
     query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
     await mount(
       (reader) => (
@@ -261,56 +292,69 @@ describe('a thread the list may not hold', () => {
             threadID: list.threadID,
             threads: [],
             threadsLoading: list.loading,
-            messages: list.messages,
+            listed: list.row,
             marksSeen: false,
           },
           null,
           PROPS_CHANGED,
-          ['threadID', 'threadsLoading', 'messages'],
+          ['threadID', 'threadsLoading', 'listed'],
         )
       ),
     )
     await nextTick()
   }
 
-  it('waits for the list, then asks for the thread when the list came without it', async () => {
+  it('opens the conversation at once, from the folder it is opened in, list or no list', async () => {
     await open()
-    expect(threadReads).toEqual([])
-
-    list.loading = false
-    await nextTick()
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+    expect(threadReads).toEqual([{ account: 'alice@example.com', thread_id: 'one', view: 'inbox' }])
   })
 
-  it('never asks for the thread when the list lands holding it', async () => {
-    await open()
-    list.loading = false
-    list.messages = [mail('one', { subject: 'Friday planning' })]
-    await nextTick()
-    await nextTick()
-    expect(threadReads).toEqual([])
-  })
-
-  it('never asks for the thread when the list it came from starts loading again', async () => {
-    await open({
-      loading: false,
-      messages: [mail('one', { subject: 'Friday planning' })],
-    })
-    list.loading = true
-    list.messages = undefined
-    await nextTick()
-    await nextTick()
-    expect(threadReads).toEqual([])
-  })
-  it('asks for no thread but the one it opens on when stepping to one the list holds', async () => {
-    await open({ loading: false })
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+  it('opens no conversation but the one it steps to', async () => {
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
 
     list.threadID = 'two'
-    list.messages = [mail('two', { subject: 'Travel confirmation' })]
+    listed.messages = [mail('two', { subject: 'Travel confirmation' })]
+    list.row = { thread_id: 'two' }
     await nextTick()
     await nextTick()
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+    expect(threadReads.map((read) => read.thread_id)).toEqual(['one', 'two'])
+  })
+
+  it('reads the conversation again when the list reads its rows again', async () => {
+    const refetch = vi.fn(async () => {})
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
+    query.current = reactive({
+      data: [mail('one', { subject: 'Friday planning' })],
+      status: 'success',
+      refetch,
+    })
+
+    rereads.length = 0
+    list.row = { thread_id: 'one' }
+    await vi.waitFor(() =>
+      expect(rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })]),
+    )
+  })
+
+  it('reads the conversation again only once the writes on their way are in', async () => {
+    const refetch = vi.fn(async () => {})
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
+    query.current = reactive({
+      data: [mail('one', { subject: 'Friday planning' })],
+      status: 'success',
+      refetch,
+    })
+    let land!: () => void
+    writes.settled = new Promise<void>((resolve) => (land = resolve))
+
+    rereads.length = 0
+    list.row = { thread_id: 'one' }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(rereads).toEqual([])
+
+    land()
+    await vi.waitFor(() => expect(rereads).toHaveLength(1))
+    writes.settled = Promise.resolve()
   })
 })
 
@@ -360,42 +404,15 @@ describe('printing the conversation', () => {
     window.dispatchEvent(event)
     return event.defaultPrevented
   }
-  const printedMessages = () => printing.printMessages.mock.calls[0]?.[1]
+  const opened = () => vi.mocked(window.open).mock.calls.map((call) => String(call[0]))
+  beforeEach(() => vi.spyOn(window, 'open').mockReturnValue(null))
+  afterEach(() => vi.mocked(window.open).mockRestore())
 
-  it('prints every sent and received message, not the draft, when Ctrl+P is pressed', async () => {
+  it('opens the print page of the conversation, as its folder lists it, on Ctrl+P', async () => {
     await open()
 
     expect(press({ ctrlKey: true })).toBe(true)
-    expect(printing.printMessages).toHaveBeenCalledTimes(1)
-    expect(printing.printMessages.mock.calls[0][0]).toBe('Invoice for October')
-    expect(printedMessages()).toEqual([
-      expect.objectContaining({
-        from: 'Bob Lee <bob@example.com>',
-        to: 'Alice <alice@example.com>',
-        bcc: '',
-        receivedAt: '2026-10-30T08:00:00Z',
-      }),
-      expect.objectContaining({
-        from: 'Alice <alice@example.com>',
-        to: 'Bob Lee <bob@example.com>',
-        bcc: 'Cy <cy@example.com>',
-      }),
-    ])
-  })
-
-  it('keeps a reply to yourself as one message when its delivered copy lands', async () => {
-    await open()
-    const sent = conversation[1]
-
-    query.current.data = [
-      conversation[0],
-      { ...sent, id: 'delivered', name: 'delivered', seen: 0, duplicates: [fromPartial(sent)] },
-    ]
-    await nextTick()
-    await nextTick()
-
-    press({ ctrlKey: true })
-    expect(printedMessages()).toHaveLength(2)
+    expect(opened()).toEqual(['/account/alice@example.com/print/invoice?view=inbox'])
   })
 
   it('prints on ⌘P on a Mac, where Ctrl+P is left to the browser', async () => {
@@ -403,17 +420,9 @@ describe('printing the conversation', () => {
     await open()
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
     expect(press({ metaKey: true })).toBe(true)
-    expect(printing.printMessages).toHaveBeenCalledTimes(1)
-  })
-
-  it("holds back remote content in a stranger's message, and not in the reader's own", async () => {
-    own.identities = [{ email: 'alice@example.com' }]
-    await open()
-
-    press({ ctrlKey: true })
-    expect(printedMessages()?.map((message) => message.blockRemote)).toEqual([true, false])
+    expect(opened()).toHaveLength(1)
   })
 
   it('passes over a keydown with no key, and still prints on the next Ctrl+P', async () => {
@@ -435,7 +444,7 @@ describe('printing the conversation', () => {
     await open({ readonly: true })
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
   })
 
   it('leaves Ctrl+P to the browser while a dialog is open over the thread', async () => {
@@ -445,6 +454,6 @@ describe('printing the conversation', () => {
     document.body.appendChild(dialog)
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
   })
 })

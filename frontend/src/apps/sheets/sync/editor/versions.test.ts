@@ -29,14 +29,14 @@ beforeEach(() => vi.mocked(client.mutation).mockClear())
 afterEach(() => vi.useRealTimers())
 
 it('asks the server for the version and keeps the current sheet before handing back its rev', async () => {
-  const { page: sheet, sent } = page(json({ rev: 9 }))
+  const { page: sheet, sent } = page(json({ rev: 9, label: 'Before restoring “Draft”' }))
 
   expect(await prepareRestore(sheet, 3)).toEqual({ rev: 9 })
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('node1/sync/versions/3')
   expect(client.mutation).toHaveBeenCalledWith(
     'drive.versions.create',
-    { node: 'node1', kind: 'auto' },
+    { node: 'node1', kind: 'milestone', label: 'Before restoring “Draft”' },
     { silent: true },
   )
 })

@@ -54,7 +54,7 @@ class SuiteSettings(Document):
     @frappe.whitelist()
     def validate_suite_cloud_credentials(self) -> dict:
         """Checks the site config's Suite Cloud credentials, then reads and saves the site's mail
-        connection again. Suite Cloud calls this after it sets up a site or changes one of its secrets.
+        and Meet connections again. Suite Cloud calls this after it sets up a site or changes one of its secrets.
         """
 
         frappe.only_for("System Manager")
@@ -69,5 +69,8 @@ class SuiteSettings(Document):
         else:
             message += "<br>" + _("This tenant has no mail.")
             indicator = "orange"
+        if not uses_suite_cloud_fake():
+            for path in frappe.get_hooks("suite_cloud_credentials_validated", app_name="suite"):
+                message += "<br>" + frappe.get_attr(path)()
         frappe.msgprint(message, title=_("Suite Cloud"), indicator=indicator)
         return site

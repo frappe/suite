@@ -42,6 +42,10 @@ export interface InfiniteQueryState<Row> {
   readonly status: 'pending' | 'success' | 'error'
   readonly isFetching: boolean
   refetch(): Promise<void>
+  refreshFirst?(
+    keyOf: (row: Row) => string,
+    sortsAfter?: (row: Row, last: Row) => boolean,
+  ): Promise<void>
   readonly rows: readonly Row[]
   readonly total: number | undefined
   readonly hasNext: boolean

@@ -22,6 +22,7 @@ from suite.sheets.http.sync_routes import (
     sync_copied_version_post,
     sync_copy_get,
     sync_get,
+    sync_import_notes_get,
     sync_session_post,
     sync_version_post,
 )

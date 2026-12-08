@@ -210,6 +210,7 @@
               @click="reloadPage"
             />
           </div>
+          <SheetImportBanner v-if="importNotes" :notes="importNotes" @close="_closeImportNotes" />
           <slot name="banner" />
 
           <div
@@ -775,6 +776,7 @@ import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
@@ -797,6 +799,7 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
+import SheetImportBanner from './SheetImportBanner.vue'
 import SheetMenuBar from './SheetMenuBar.vue'
 import SheetTabMenu from './SheetTabMenu.vue'
 import SheetTabsBar from './SheetTabsBar.vue'
@@ -1009,6 +1012,7 @@ async function runSmartFill() {
 
 const collabState = ref(props.collabSession ? 'pending' : 'disabled')
 const collabOn = computed(() => collabState.value === 'live')
+const importNotes = ref(null)
 const collab = useCollabRoom({
   session: props.collabSession,
   getStores: _glueStores,
@@ -2603,6 +2607,15 @@ watch(currentSheet, (sn) => {
   } catch {}
 })
 
+async function _readImportNotes() {
+  importNotes.value = await readImportNotes(props.collabSession)
+}
+
+function _closeImportNotes() {
+  closeImportNotes(props.collabSession.nodeId)
+  importNotes.value = null
+}
+
 async function _openCollab() {
   await _startEngine()
   let state
@@ -2626,6 +2639,7 @@ async function _openCollab() {
     return true
   }
   if (state !== 'live') return false
+  if (collab.server()) void _readImportNotes()
   isDayFirst.value = collab.isDayFirst.value
   _refreshShown()
   _resyncDefinedNames()

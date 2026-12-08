@@ -6,7 +6,6 @@ The device fetches the picture without the user's session, so the link alone mus
 site sealed for a sender, not yet expired, shows that sender's picture; anything else shows nothing.
 """
 
-import base64
 import io
 import time
 from unittest import mock
@@ -28,10 +27,25 @@ PRIVATE = "notification-picture-private@example.com"
 PLAIN = "notification-picture-plain@example.com"
 OUTSIDER = "notification-picture-outsider@example.org"
 MAIL_ICON = "/assets/suite/mail/frontend/manifest/manifest-icon-192.maskable.png"
-PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-)
+RED, GREEN, BLUE = (255, 0, 0, 255), (0, 128, 0, 255), (0, 0, 255, 255)
+
+
+def _wide_photo() -> bytes:
+    """A photo twice as wide as it is tall: a red quarter, a green half, a blue quarter."""
+    photo = Image.new("RGB", (400, 200), GREEN[:3])
+    photo.paste(RED[:3], (0, 0, 100, 200))
+    photo.paste(BLUE[:3], (300, 0, 400, 200))
+    content = io.BytesIO()
+    photo.save(content, "PNG")
+    return content.getvalue()
+
+
+PNG = _wide_photo()
 WEEK = 7 * 24 * 60 * 60
+
+
+def _shows_the_photo(content: bytes) -> bool:
+    return Image.open(io.BytesIO(content)).convert("RGBA").getpixel((96, 96)) == GREEN
 
 
 def _gravatar(on: bool):
@@ -83,7 +97,19 @@ class TestNotificationPictures(IntegrationTestCase):
         answer = self._fetch(link)
         self.assertEqual(answer.status_code, 200)
         self.assertEqual(answer.mimetype, "image/png")
-        self.assertEqual(answer.data, PNG)
+        self.assertTrue(_shows_the_photo(answer.data))
+
+    def test_a_photo_that_is_not_square_is_cropped_to_a_circle_not_squeezed(self):
+        with _gravatar(False):
+            token = urlsplit(notification_icon(SENDER)).path.rsplit("/", 1)[1]
+
+        picture = Image.open(io.BytesIO(read_picture(token).content)).convert("RGBA")
+
+        self.assertEqual(picture.size, (192, 192))
+        for corner in ((0, 0), (191, 0), (0, 191), (191, 191)):
+            self.assertEqual(picture.getpixel(corner)[3], 0)
+        for inside in ((4, 96), (96, 96), (187, 96), (96, 4), (96, 187)):
+            self.assertEqual(picture.getpixel(inside), GREEN)
 
     def test_a_link_this_site_did_not_seal_shows_nothing(self):
         with _gravatar(False):
@@ -98,7 +124,7 @@ class TestNotificationPictures(IntegrationTestCase):
             with self.subTest(case):
                 answer = self._fetch(f"/api/suite/mail/notification-pictures/{token}")
                 self.assertEqual(answer.status_code, 404)
-                self.assertNotEqual(answer.data, PNG)
+                self.assertFalse(answer.mimetype.startswith("image/"))
 
     def test_a_push_delivered_days_late_still_shows_the_picture_but_an_expired_link_does_not(self):
         with _gravatar(False):
@@ -107,7 +133,7 @@ class TestNotificationPictures(IntegrationTestCase):
         clock = mock.Mock()
         with mock.patch("cryptography.fernet.time", clock):
             clock.time.return_value = sealed_at + 6 * 24 * 60 * 60
-            self.assertEqual(read_picture(token).content, PNG)
+            self.assertTrue(_shows_the_photo(read_picture(token).content))
 
             clock.time.return_value = sealed_at + WEEK + 60
             with self.assertRaises(frappe.DoesNotExistError):
@@ -148,7 +174,7 @@ class TestNotificationPictures(IntegrationTestCase):
 
     def test_with_gravatar_on_an_outside_sender_shows_their_gravatar(self):
         outsider = f"notification-picture-{frappe.generate_hash(length=10)}@example.org"
-        gravatar = mock.Mock(ok=True, content=b"gravatar image")
+        gravatar = mock.Mock(ok=True, content=PNG)
         with (
             _gravatar(True),
             mock.patch("suite.mail.api.mail.get_config", return_value=True),
@@ -158,4 +184,12 @@ class TestNotificationPictures(IntegrationTestCase):
             picture = read_picture(urlsplit(link).path.rsplit("/", 1)[1])
 
         self.assertNotIn(outsider.split("@")[0], link)
-        self.assertEqual(picture.content, b"gravatar image")
+        self.assertTrue(_shows_the_photo(picture.content))
+
+    def test_a_picture_file_that_is_not_an_image_falls_back_to_the_initial(self):
+        with _gravatar(False):
+            token = urlsplit(notification_icon(SENDER, "Quinn Example")).path.rsplit("/", 1)[1]
+            with mock.patch.object(notification_pictures.File, "get_content", return_value=b"not an image"):
+                avatar = Image.open(io.BytesIO(read_picture(token).content)).convert("RGBA")
+
+        self.assertEqual(avatar.getpixel((8, 96)), (0xF3, 0xF3, 0xF3, 0xFF))

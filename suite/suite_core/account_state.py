@@ -56,3 +56,10 @@ def require_temporary_valid(user: str) -> None:
             _("Your temporary password has expired. Ask an Admin for a replacement."),
             frappe.AuthenticationError,
         )
+
+
+def end_temporary_password(user: str, *, allow_expired: bool = False) -> None:
+    """The user has chosen their own password. A reset link may end an expired temporary one."""
+    if not allow_expired:
+        require_temporary_valid(user)
+    write(user, must_change_password=0, temporary_expires_at=None, status="Active")

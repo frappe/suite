@@ -53,6 +53,7 @@ def event(**overrides):
         "modified": "2026-09-01 00:00:00",
         "sequence": 0,
         "links": [],
+        "keywords": [],
         "participants": [],
         **overrides,
     }

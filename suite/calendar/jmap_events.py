@@ -70,6 +70,7 @@ def create_events(
             "participants": participants_map(event.get("participants")),
             "alerts": alerts_map(event.get("alerts")),
             "useDefaultAlerts": bool(event.get("use_default_alerts") or False),
+            "keywords": keywords_map(event.get("keywords")),
             "created": timestamp,
             "updated": timestamp,
         }
@@ -125,6 +126,8 @@ def update_events(
 
         if (sequence := event.get("sequence")) is not None:
             payload[event["id"]]["sequence"] = int(sequence)
+        if (keywords := event.get("keywords")) is not None:
+            payload[event["id"]]["keywords"] = keywords_map(keywords)
 
     return chunked_set(
         client,
@@ -149,6 +152,20 @@ def get_events(client: SuiteJMAPClient, ids: list[str] | None = None) -> list[di
         events = chunked_get(client, lambda b, chunk: b.calendars.calendar_event.get(ids=chunk), ids)
 
     return [e.to_wire() for e in events]
+
+
+def principal_ids_by_email(client: SuiteJMAPClient, emails: list[str]) -> dict[str, str]:
+    """The principal on this mail server that each address belongs to, by address.
+
+    An address the server does not know (another company's, a Gmail one) is left out. An alias
+    finds the principal it is an alias of.
+    """
+
+    if not emails:
+        return {}
+    with client.batch() as b:
+        handles = {email: b.add("Principal/query", {"filter": {"email": email}}) for email in emails}
+    return {email: h.result.ids[0] for email, h in handles.items() if h.result.ids}
 
 
 def get_calendars(client: SuiteJMAPClient, ids: list[str] | None = None) -> list[dict]:
@@ -422,6 +439,7 @@ def update_instance(
         "links": ("links", links_map),
         "participants": ("participants", participants_map),
         "use_default_alerts": ("useDefaultAlerts", lambda v: bool(v)),
+        "keywords": ("keywords", keywords_map),
     }
 
     out = {}
@@ -622,6 +640,10 @@ def links_map(links: list[dict] | None = None) -> dict[str, dict] | None:
             }
 
         return result
+
+
+def keywords_map(keywords: list[str] | None = None) -> dict[str, bool] | None:
+    return {keyword: True for keyword in keywords} if keywords else None
 
 
 def alerts_map(alerts: list[dict] | None = None) -> dict[str, dict] | None:

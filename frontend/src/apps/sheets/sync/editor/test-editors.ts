@@ -173,14 +173,21 @@ export async function type(editor: Editor, cells: Record<string, string>, sheet 
   await editor.sync.commit()
 }
 
-export async function shownIn({ client }: Editor, sheet = 'Main'): Promise<Record<string, string>> {
+export async function shownIn(
+  { client }: Editor,
+  sheet = 'Main',
+  withInput = false,
+): Promise<Record<string, string>> {
   const { cells } = await client.usedCells({ sheet })
   const places = []
   for (let i = 0; i < cells.length; i += 2)
     places.push({ row: cells[i] ?? 0, col: cells[i + 1] ?? 0 })
-  const read = await client.readCells({ sheet, cells: places, what: ['display'] })
+  const read = await client.readCells({ sheet, cells: places, what: ['input', 'display'] })
   return Object.fromEntries(
-    read.cells.map(({ row, col, display }) => [cellId(row - 1, col - 1), display ?? '']),
+    read.cells.map(({ row, col, input, display }) => [
+      cellId(row - 1, col - 1),
+      withInput ? `${input} ${display}` : (display ?? ''),
+    ]),
   )
 }
 

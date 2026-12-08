@@ -58,6 +58,7 @@ import {
   useMobileSearch,
   useScreenSize,
 } from '@/apps/mail/utils/composables'
+import { resumeRunningActs } from '@/apps/mail/utils/conversationActs'
 import { resumeRemovals } from '@/apps/mail/utils/pendingRemovals'
 import { useShellPhoneChrome } from '@/platform/phone-chrome'
 
@@ -69,6 +70,7 @@ useQuota()
 const { requestListReload } = useListReload()
 const { holdDraft, releaseDraft } = useDiscardingDrafts()
 void resumeRemovals(requestListReload, { hold: holdDraft, release: releaseDraft })
+resumeRunningActs()
 
 const router = useRouter()
 const route = useRoute()

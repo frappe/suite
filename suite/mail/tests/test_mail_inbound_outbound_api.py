@@ -79,9 +79,7 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
 
     def test_fetch_blob(self):
         content = b"blob payload %s" % unique_name("blob").encode()
-        file = frappe.get_doc(
-            {"doctype": "File", "file_name": "blob.txt", "content": content, "is_private": 1}
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.peer, "blob.txt", content)
 
         subject = f"Blob {unique_name('subject')}"
         with self.set_user(self.peer.email):
@@ -112,7 +110,7 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
             timeout=60,
             message="Blob mail did not arrive.",
         )
-        blob_id = thread["messages"][-1]["attachments"][0]["blob_id"]
+        blob_id = self.row_message(self.client, thread)["attachments"][0]["blob_id"]
 
         with self.set_user(self.client.email), fake_request():
             self.assertEqual(bytes(fetch_blob(blob_id, as_bytes=True)), content)

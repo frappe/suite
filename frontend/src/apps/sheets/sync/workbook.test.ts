@@ -76,6 +76,11 @@ describe('cell text', () => {
     }
   })
 
+  it('keeps the digits of a tab name in a formula', () => {
+    const text = '=SUM(जू12345678901234567!A1:A5)'
+    expect(new TestWorkbook().do(set({ A1: text })).textAt('A1')).toBe(text)
+  })
+
   it('gives a copied long number every digit', () => {
     const workbook = new TestWorkbook().do(set({ A1: '1234567890123456' }), insertRow('0.1', 1))
     for (const copy of [workbook, workbook.reopened()]) {

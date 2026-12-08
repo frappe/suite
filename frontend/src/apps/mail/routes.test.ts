@@ -30,13 +30,14 @@ describe('mail route matching', () => {
     expect(String(landed.name)).toBe('mail-root-shortcut')
   })
 
-  it('sign-in and mime-message pages stay outside the shell', () => {
+  it('sign-in, mime-message and print pages stay outside the shell', () => {
     const router = makeRouter()
     for (const path of [
       '/mail/login',
       '/mail/signup',
       '/mail/reset-password',
       '/mail/mime-message/m1',
+      '/mail/account/a/print/t1',
     ])
       expect(router.resolve(path).meta.frame, path).toBe('none')
     expect(router.resolve('/mail/account/a/mailbox/inbox').meta.frame).toBeUndefined()

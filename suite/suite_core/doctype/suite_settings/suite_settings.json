@@ -59,7 +59,7 @@
   },
   {
    "default": "0",
-   "description": "Let visitors create their own account with a username of their choice on one of the signup domains.",
+   "description": "Let visitors create their own account on one of the signup domains.",
    "fieldname": "allow_signup",
    "fieldtype": "Check",
    "label": "Allow Signup"
@@ -70,7 +70,7 @@
   },
   {
    "depends_on": "eval: doc.allow_signup",
-   "description": "One domain per line. Each must be one of this site's mail domains.",
+   "description": "One domain per line. With a mail directory, each must be one of this site's mail domains. Without one, visitors sign up with their own email at these domains.",
    "fieldname": "signup_domains",
    "fieldtype": "Small Text",
    "label": "Signup Domains",
@@ -98,7 +98,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Suite Settings",

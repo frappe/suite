@@ -82,9 +82,9 @@ const mountRow = async () => {
       }),
     ),
     received_at: '2026-11-06T10:00:00Z',
-    messages: [
-      fromPartial({ from_name: 'Dana Scully', from_email: 'dana@example.com', mailboxes: [] }),
-    ],
+    participants: [{ name: 'Dana Scully', email: 'dana@example.com' }],
+    message_count: 1,
+    filed_in: [],
     from_name: 'Dana Scully',
     from_email: 'dana@example.com',
   })

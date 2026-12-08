@@ -23,6 +23,7 @@ from suite.sheets.content.tests.support import (
     require_converter,
 )
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user
 
 OWNER = "sheets-collab-owner@example.com"
@@ -71,6 +72,7 @@ class TestPushes(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()
             frappe.db.commit()

@@ -758,7 +758,7 @@ const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCo
 
 export type SyncVersionPostInput = { node: string; seq: string; chunk: unknown } & { chunk: Blob }
 
-export type SyncVersionPostOutput = { [key: string]: number | null }
+export type SyncVersionPostOutput = { [key: string]: number | string | null }
 
 export type SyncVersionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
 
@@ -811,6 +811,32 @@ const operationSyncCopiedVersionPost: MutationRef<
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
   loadValidators: async () => (await import('./validators')).operationSyncCopiedVersionPost,
+}
+
+export type SyncImportNotesGetInput = { node: string }
+
+export type SyncImportNotesGetOutput = Blob
+
+export type SyncImportNotesGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncImportNotesGet: QueryRef<
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput,
+  SyncImportNotesGetError
+> = {
+  id: 'sync_import_notes_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.importNotes',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync/import-notes',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncImportNotesGet,
 }
 
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
@@ -1006,6 +1032,7 @@ export const api = {
     copyFile: operationSyncCopyGet,
     prepareVersion: operationSyncVersionPost,
     startFromVersion: operationSyncCopiedVersionPost,
+    importNotes: operationSyncImportNotesGet,
   },
   documents: {
     get: operationGetSheet,

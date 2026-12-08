@@ -1,4 +1,4 @@
-import type { SavedCopy } from '../copy'
+import type { OpenedCopy, SavedCopy } from '../copy'
 import type { Run } from '../ids'
 import { Lists, type TabLines } from '../lists'
 import type { Change, Step } from '../steps'
@@ -77,6 +77,7 @@ interface Shown {
 
 export interface ReplicaOptions {
   copy: SavedCopy
+  opened?: OpenedCopy
   copies: ReadonlyMap<number, SavedCopy>
   apply: number
   own: Sender
@@ -130,7 +131,7 @@ export class Replica {
   constructor(private readonly options: ReplicaOptions) {
     const { copy, copies } = options
     this.senders = [options.own]
-    this.workbook = new SharedWorkbook(copy, (rev) => {
+    this.workbook = new SharedWorkbook(options.opened ?? copy, (rev) => {
       const found = copies.get(rev)
       if (!found) throw new Error(`No saved copy at ${rev}`)
       return found

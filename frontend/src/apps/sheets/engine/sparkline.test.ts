@@ -82,6 +82,11 @@ describe('sparkGeometry — nothing to draw', () => {
 })
 
 describe('parseSparkline', () => {
+  it('reads a range on a tab with a Hindi or Thai name', () => {
+    expect(parseSparkline('=SPARKLINE(जून!A1:A5)')).toMatchObject({ sheet: 'जून', r1: 4 })
+    expect(parseSparkline('=SPARKLINE(มิถุนายน!B2:B9)')).toMatchObject({ sheet: 'มิถุนายน', r1: 8 })
+  })
+
   it('reads the range and options', () => {
     expect(parseSparkline('=SPARKLINE(A1:A10)')).toEqual({
       sheet: null,

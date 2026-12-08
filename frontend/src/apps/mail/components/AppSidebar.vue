@@ -55,13 +55,13 @@
               <Dropdown v-if="item.menuOptions && !isMobile" :options="item.menuOptions">
                 <Button
                   variant="ghost"
-                  class="touch-target !bg-transparent [@media(pointer:coarse)]:after:!h-7"
+                  class="touch-target [&:not([data-state=open])]:!bg-transparent data-[state=open]:!bg-surface-gray-3 [@media(pointer:coarse)]:after:!h-7"
                   :aria-label="__('{0} options', [item.label])"
                   @click.stop
                 >
                   <template #icon>
                     <Ellipsis
-                      class="text-ink-gray-6 invisible h-4 w-4 group-hover:visible group-has-[button:focus-visible]:visible [@media(hover:none)]:visible"
+                      class="text-ink-gray-6 invisible h-4 w-4 group-hover:visible group-has-[button:focus-visible]:visible group-has-[button[data-state=open]]:visible [@media(hover:none)]:visible"
                     />
                   </template>
                 </Button>
@@ -69,7 +69,7 @@
               <span
                 class="text-ink-gray-4 mr-2 text-sm"
                 :class="{
-                  'group-hover:hidden group-has-[button:focus-visible]:hidden':
+                  'group-hover:hidden group-has-[button:focus-visible]:hidden group-has-[button[data-state=open]]:hidden':
                     item.menuOptions && !isMobile,
                 }"
               >
@@ -350,7 +350,10 @@ const unreadSuffix = (role: string | null | undefined, unread?: number | null) =
 const mailboxItems = computed(
   () =>
     mailboxes.data
-      ?.filter((mailbox: MailboxData) => mailbox.subscribed && !isHiddenFolder(mailbox))
+      ?.filter(
+        (mailbox: MailboxData) =>
+          (mailbox.subscribed || !!mailbox.role) && !isHiddenFolder(mailbox),
+      )
       ?.map((mailbox: MailboxData) => {
         return {
           mailboxId: mailbox.id,

@@ -144,7 +144,7 @@ The browser gets the changes it missed, adjusts its own and sends them again in 
 
 - A sheet is on server sync if it has a live row in `__sheets_sync_doc`. The server decides, never the browser (`suite/sheets/sync/systems.py`).
 - Its row in the old table then has the mode `moved`. Both are written in one transaction.
-- The site setting `sheets_new_sync` says which sheets may start using it: `off` (the default), `test` (chosen sheets) or `new` (new sheets too). Turning it off does not change a sheet that already moved.
+- The site setting `sheets_new_sync` says which sheets may start using it: `off`, `test` (chosen sheets) or `new` (new sheets too, the default where the site sets nothing). Turning it off does not change a sheet that already moved. On update, a site on `new` queues the convert of its other sheets once.
 - Creating, copying and importing a sheet on server sync also writes its old row as `moved`. Otherwise the background converter would turn it into a Yjs sheet.
 
 ### Drive

@@ -242,6 +242,25 @@ describe('Suite PWA', () => {
     expect(fcm.calls).toEqual(['subscribe token-mail to mail'])
   })
 
+  it('turns on and off only the app whose switch is used, even in a tab that serves both', async () => {
+    await install('authenticated')
+    const { useDevicePush } = await import('@/platform/pwa')
+    const mail = useDevicePush('mail')
+    const calendar = useDevicePush('calendar')
+
+    expect(await calendar.enable()).toBe(true)
+    expect([mail.enabled.value, calendar.enabled.value]).toEqual([false, true])
+
+    await mail.enable()
+    await calendar.disable()
+    expect([mail.enabled.value, calendar.enabled.value]).toEqual([true, false])
+    expect(fcm.calls).toEqual([
+      'subscribe token-calendar to calendar',
+      'subscribe token-mail to mail',
+      'unsubscribe token-calendar from calendar',
+    ])
+  })
+
   it('starts no second app on a Firebase app another app holds, which would revoke its token', async () => {
     fcm.config = () => firebaseConfig('shared')
     await install('authenticated')

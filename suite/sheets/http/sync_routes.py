@@ -89,7 +89,7 @@ SYNC_ROUTES = (
         "sync_version_post",
         allow_guest=True,
         errors=DRIVE_ERRORS,
-        output=dict[str, int | None],
+        output=dict[str, int | str | None],
         stream=True,
         kind="mutation",
         public_name="sync.prepareVersion",
@@ -104,6 +104,16 @@ SYNC_ROUTES = (
         stream=True,
         kind="mutation",
         public_name="sync.startFromVersion",
+    ),
+    Route(
+        "GET",
+        "{node}/sync/import-notes",
+        "sync_import_notes_get",
+        allow_guest=True,
+        errors=DRIVE_ERRORS,
+        stream=True,
+        kind="query",
+        public_name="sync.importNotes",
     ),
 )
 
@@ -121,6 +131,17 @@ def sync_get(node: str) -> Response:
 
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)
         return Response(reads.opened(doc, can_write=can_write), mimetype="application/json")
+    except Refusal as refusal:
+        return json_response(refusal.status, refusal.body)
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
+def sync_import_notes_get(node: str) -> Response:
+    """Answer what the import changed or left out, until the sheet is first edited, or null."""
+    try:
+        doc = authorized_doc(node, drive.READ)
+        return json_response(200, {"notes": imports.notes_of(doc)})
     except Refusal as refusal:
         return json_response(refusal.status, refusal.body)
 
@@ -199,10 +220,10 @@ def sync_copy_get(node: str, rev: str, file: str) -> Response:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @write_limit
 def sync_version_post(node: str, seq: str) -> Response:
-    """Answer the rev to load version `seq` by, or null while it is made ready: ask again in a moment."""
+    """Answer the rev to load version `seq` by and the label to keep the sheet under first; a null rev: ask again."""
     try:
         authorized_doc(node, drive.EDIT)
-        return json_response(200, {"rev": versions.loadable_rev(node, version_number(seq))})
+        return json_response(200, versions.prepared(node, version_number(seq)))
     except Refusal as refusal:
         return json_response(refusal.status, refusal.body)
 
