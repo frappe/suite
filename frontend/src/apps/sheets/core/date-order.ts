@@ -202,8 +202,7 @@ export function importedInput(text: string, order: DateOrder): string {
 export function importedText(text: string, order: DateOrder): string {
   const [, year = '', month = '', day = ''] = ISO_DATE.exec(text) ?? []
   const asDate =
-    swapMonthFirst(text) ??
-    (order === 'dmy' ? monthFirst(text) : null) ??
+    (order === 'mdy' ? swapMonthFirst(text) : null) ??
     slashedName(text) ??
     (year && isDay(day, month, year) ? text : null)
   return asDate ? `'${text}` : text

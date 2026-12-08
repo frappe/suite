@@ -510,27 +510,38 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
       ...Object.fromEntries(texts.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
       A5: { t: 'n', v: 46381, z: 'm/d/yyyy' },
     })
+  const plusOne = async (order: 'dmy' | 'mdy', text: string) => {
+    const { book, type } = await imported(order)
+    await type({ E1: `=A${texts.indexOf(text) + 1}+1`, E2: '=A5+1' })
+    const read = await book.readRect(SHEET, { r0: 0, c0: 4, r1: 1, c1: 4 }, { numbers: true })
+    expect([...read.numbers!]).toContain('E2')
+    return read.displays[0]![0]
+  }
 
-  it.each(['dmy', 'mdy'] as const)(
-    'is text to ISTEXT, LEN and &, and stays text in the file, in a %s sheet',
-    async (order) => {
+  it.each([
+    ['mdy', texts, ['A5']],
+    ['dmy', texts.filter((text) => text !== '25/12/2026'), ['A3', 'A5']],
+  ] as const)(
+    'is text to ISTEXT, LEN and &, and stays text in the file, in a %s sheet: %j',
+    async (order, stays, numbers) => {
       const { book, type, exported } = await imported(order)
+      const rows = stays.map((text) => texts.indexOf(text) + 1)
       await type(
         Object.fromEntries(
-          texts.flatMap((_, r) => [
-            [`B${r + 1}`, `=ISTEXT(A${r + 1})`],
-            [`C${r + 1}`, `=LEN(A${r + 1})`],
-            [`D${r + 1}`, `=A${r + 1}&"x"`],
+          rows.flatMap((r) => [
+            [`B${r}`, `=ISTEXT(A${r})`],
+            [`C${r}`, `=LEN(A${r})`],
+            [`D${r}`, `=A${r}&"x"`],
           ]),
         ),
       )
       const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 4, c1: 3 }, { numbers: true })
-      expect(read.displays.slice(0, 4)).toEqual(
-        texts.map((text) => [text, 'TRUE', String(text.length), `${text}x`]),
+      expect(rows.map((r) => read.displays[r - 1])).toEqual(
+        stays.map((text) => [text, 'TRUE', String(text.length), `${text}x`]),
       )
-      expect([...read.numbers!].filter((id) => id.startsWith('A'))).toEqual(['A5'])
+      expect([...read.numbers!].filter((id) => id.startsWith('A')).sort()).toEqual(numbers)
       const out = await exported()
-      expect(texts.map((_, r) => out[`A${r + 1}`])).toMatchObject(texts.map((v) => ({ t: 's', v })))
+      expect(rows.map((r) => out[`A${r}`])).toMatchObject(stays.map((v) => ({ t: 's', v })))
       expect(out.A5).toMatchObject({ t: 'n', v: 46381 })
     },
   )
@@ -540,17 +551,32 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
     ['mdy', '12/25/2026', '46382'],
     ['mdy', '25/12/2026', '#VALUE!'],
     ['mdy', '2026-12-25', '46382'],
-    ['dmy', 'Dec/25/2026', '46382'],
+    ['dmy', '25/12/2026', '26/12/2026'],
     ['dmy', '2026-12-25', '46382'],
   ] as const)(
-    'adds 1 to it in a %s sheet as Excel reads %s as a date in that order, giving %s',
-    async (order, text, plusOne) => {
-      const { book, type } = await imported(order)
-      const row = texts.indexOf(text) + 1
-      await type({ E1: `=A${row}+1`, E2: '=A5+1' })
-      const read = await book.readRect(SHEET, { r0: 0, c0: 4, r1: 1, c1: 4 }, { numbers: true })
-      expect(read.displays[0]).toEqual([plusOne])
-      expect([...read.numbers!]).toContain('E2')
+    'adds 1 to it in a %s sheet as Excel does: %s + 1 = %s',
+    async (order, text, want) => {
+      expect(await plusOne(order, text)).toBe(want)
+    },
+  )
+
+  it.fails.each([
+    ['dmy', 'Dec/25/2026', '#VALUE!'],
+    ['dmy', '12/25/2026', '#VALUE!'],
+  ] as const)(
+    'adds 1 to it in a %s sheet as Excel does: %s + 1 = %s (SHT-96: the engine reads text month first)',
+    async (order, text, want) => {
+      expect(await plusOne(order, text)).toBe(want)
+    },
+  )
+
+  it.fails(
+    'is text to ISTEXT in a dmy sheet as in Excel: 25/12/2026 (SHT-96: kept as a date until the engine reads text day first)',
+    async () => {
+      const { book, type } = await imported('dmy')
+      await type({ B3: '=ISTEXT(A3)' })
+      const read = await book.readRect(SHEET, { r0: 2, c0: 1, r1: 2, c1: 1 })
+      expect(read.displays[0]).toEqual(['TRUE'])
     },
   )
 })
