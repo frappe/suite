@@ -293,7 +293,32 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
       },
     })
     expect(await collab.open(await newClient())).toBe('failed')
+    expect(collab.banner.value?.text).not.toContain('being upgraded')
+  })
+
+  it('shows an import whose cells could not be typed in read-only, naming its file', async () => {
+    const { collab } = editor(fakeServer(), { open: async () => ({ state: 'failed' as const }) })
+    expect(await collab.open(await newClient())).toBe('failed')
+    expect(collab.editingState.value).toBe('closed')
+
+    collab.nameFailedImport('Forecast.xlsx')
+    expect(collab.banner.value?.text).toBe(
+      "Forecast.xlsx couldn't be converted to a sheet. It's shown read-only and nothing was changed.",
+    )
+    collab.nameFailedImport(null)
+    expect(collab.banner.value?.text).toBe(
+      "This spreadsheet couldn't be converted to a sheet. It's shown read-only and nothing was changed.",
+    )
+    expect(collab.editingState.value).toBe('closed')
+  })
+
+  it('names no failed import for a sheet that opened', async () => {
+    const { collab } = editor(await seeded())
+    expect(await collab.open(await newClient())).toBe('live')
+    collab.nameFailedImport('Forecast.xlsx')
     expect(collab.banner.value).toBeNull()
+    expect(collab.editingState.value).toBe('editing')
+    await collab.close()
   })
 
   it('stops waiting for an imported sheet when the editor closes', async () => {

@@ -180,6 +180,17 @@ export function upgradingBanner(): Banner {
   }
 }
 
+export function notConvertedBanner(source: string | null): Banner {
+  const text = source
+    ? __("{0} couldn't be converted to a sheet. It's shown read-only and nothing was changed.", [
+        source,
+      ])
+    : __(
+        "This spreadsheet couldn't be converted to a sheet. It's shown read-only and nothing was changed.",
+      )
+  return { text }
+}
+
 export function notUpgradedBanner(outcome: string | null, reason: string | null): Banner {
   const text =
     outcome === 'too_large'

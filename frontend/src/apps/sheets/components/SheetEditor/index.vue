@@ -1939,33 +1939,34 @@ const formatMenuOptions = computed(
 
 let _sheetTabs = null
 const saveError = ref('')
-const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersistence({
-  engine: {
-    start: _startEngine,
-    toBytes: _engineBytes,
-    client: _client,
-    syncDefinedNames: _syncDefinedNames,
-  },
-  formats,
-  merge,
-  comments,
-  validation,
-  protection,
-  condFormat,
-  sortFilter,
-  slicers,
-  pivot,
-  charts,
-  namedRanges,
-  getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
-  applyViewState: (s) => {
-    if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
-    else grid?.viewRestore?.(s)
-  },
-  currentTitle,
-  requestContext: props.requestContext,
-  isDayFirst: () => isDayFirst.value,
-})
+const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJson } =
+  usePersistence({
+    engine: {
+      start: _startEngine,
+      toBytes: _engineBytes,
+      client: _client,
+      syncDefinedNames: _syncDefinedNames,
+    },
+    formats,
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    slicers,
+    pivot,
+    charts,
+    namedRanges,
+    getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
+    applyViewState: (s) => {
+      if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
+      else grid?.viewRestore?.(s)
+    },
+    currentTitle,
+    requestContext: props.requestContext,
+    isDayFirst: () => isDayFirst.value,
+  })
 
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
@@ -2646,13 +2647,6 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
-  if (state === 'failed') {
-    loadError.value = {
-      kind: 'collab',
-      message: __('Something went wrong while getting it ready. Reload to try again.'),
-    }
-    return true
-  }
   if (state !== 'live') return false
   if (collab.server()) void _readImportNotes()
   isDayFirst.value = collab.isDayFirst.value
@@ -2732,6 +2726,7 @@ async function _loadInitialData() {
   if (props.collabSession && props.id && (await _openCollab())) return
   if (props.id) {
     await loadSheet(props.id)
+    collab.nameFailedImport(importedFrom.value)
     if (props.title != null) currentTitle.value = props.title
     _afterWorkbookLoaded()
   } else {
