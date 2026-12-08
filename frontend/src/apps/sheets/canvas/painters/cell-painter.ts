@@ -1,5 +1,5 @@
 import { checkRule } from '../../engine/validation.js'
-import { cellId } from '../../utils/cells.js'
+import { cellId, parseCellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
 import { visibleRows, type Geometry } from '../geometry.js'
@@ -28,6 +28,7 @@ export interface CellPainter {
     getDiffFor: ((id: string) => boolean) | null,
     hideText?: Cell | null,
     paneStart?: number,
+    paneEnd?: number,
   ): void
   drawRegionBorders(r0: number, c0: number, r1: number, c1: number, cells: CellProvider): void
 }
@@ -46,8 +47,8 @@ interface CellGeom {
 
 type Point = [x: number, y: number]
 
-const SPILL_LOOK_BACK_PX = 1000
-const SPILL_LOOK_BACK_COLS = 50
+const SPILL_SCAN_PX = 1000
+const SPILL_SCAN_COLS = 50
 
 const BORDER_DASH = new Map([
   ['dashed', [4, 2]],
@@ -60,6 +61,8 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   const { cw, rh, colX, rowY, totalCols } = geo
   const deco = createCellDecorations(ctx)
   const capHeight = createCapHeight(ctx)
+  let usedIds: string[] | null = null
+  let usedColsByRow = new Map<number, number[]>()
 
   function drawRegionCells(
     r0: number,
@@ -71,6 +74,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getDiffFor: ((id: string) => boolean) | null,
     hideText: Cell | null = null,
     paneStart = c0,
+    paneEnd = c1,
   ): void {
     ctx.textBaseline = 'middle'
     const isGridHidden = !!cells.hidesGridlines?.()
@@ -79,12 +83,18 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
     for (const r of rows) {
-      const src =
+      const fromLeft =
         paneStart < c0 && !_blocksOverflow(r, c0, getVal, cells)
-          ? _spillSourceLeftOf(r, c0, paneStart, getVal, cells)
+          ? _spillSource(r, c0 - 1, -1, paneStart, getVal, cells)
           : -1
-      if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
-        _paintTextAt(r, src, getVal, cells)
+      const fromRight =
+        paneEnd > c1 && !_blocksOverflow(r, c1, getVal, cells)
+          ? _spillSource(r, c1 + 1, 1, Math.min(paneEnd, totalCols() - 1), getVal, cells)
+          : -1
+      for (const src of [fromLeft, _spillsLeft(r, fromRight, getVal, cells) ? fromRight : -1]) {
+        if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
+          _paintTextAt(r, src, getVal, cells)
+      }
       for (let c = c0; c <= c1; c++) {
         if (hideText && hideText.r === r && hideText.c === c) continue
         _paintTextAt(r, c, getVal, cells)
@@ -92,25 +102,89 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     }
   }
 
-  function _spillSourceLeftOf(
+  function _spillSource(
     r: number,
-    c0: number,
+    from: number,
+    step: 1 | -1,
     stop: number,
     getVal: (id: string) => CellValue,
     cells: CellProvider,
   ): number {
     let width = 0
-    for (let c = c0 - 1; c >= stop && c0 - c <= SPILL_LOOK_BACK_COLS; c--) {
+    for (let c = from; step < 0 ? c >= stop : c <= stop; c += step) {
+      if (width >= SPILL_SCAN_PX || Math.abs(c - from) >= SPILL_SCAN_COLS)
+        return _usedSpillSource(r, c, step, stop, getVal, cells)
       const id = cellId(r, c)
       const v = getVal(id)
       if (v == null || v === '') {
         width += cw(c)
-        if (width >= SPILL_LOOK_BACK_PX) return -1
         continue
       }
-      return cells.isSlave?.(id) || cells.getMergeInfo?.(id) ? -1 : c
+      return _spillSourceAt(id, c, cells)
     }
     return -1
+  }
+
+  function _usedSpillSource(
+    r: number,
+    from: number,
+    step: 1 | -1,
+    stop: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): number {
+    const cols = _usedColsOf(r, cells)
+    if (!cols) return -1
+    let lo = 0
+    let hi = cols.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (cols[mid]! < from) lo = mid + 1
+      else hi = mid
+    }
+    let i = step > 0 ? lo : cols[lo] === from ? lo : lo - 1
+    for (; i >= 0 && i < cols.length; i += step) {
+      const c = cols[i]!
+      if (step < 0 ? c < stop : c > stop) return -1
+      const id = cellId(r, c)
+      const v = getVal(id)
+      if (v != null && v !== '') return _spillSourceAt(id, c, cells)
+    }
+    return -1
+  }
+
+  function _spillsLeft(
+    r: number,
+    c: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): boolean {
+    if (c < 0) return false
+    const id = cellId(r, c)
+    const align = cells.getCondFormat?.(id, getVal(id) ?? '')?.align || cells.getStyle?.(id)?.align
+    return align === 'right' || align === 'center'
+  }
+
+  function _spillSourceAt(id: string, c: number, cells: CellProvider): number {
+    return cells.isSlave?.(id) || cells.getMergeInfo?.(id) ? -1 : c
+  }
+
+  function _usedColsOf(r: number, cells: CellProvider): number[] | undefined {
+    const ids = cells.getCellIds?.()
+    if (!ids) return undefined
+    if (ids !== usedIds) {
+      usedIds = ids
+      usedColsByRow = new Map()
+      for (const id of ids) {
+        const at = parseCellId(id)
+        if (!at) continue
+        const cols = usedColsByRow.get(at.row)
+        if (cols) cols.push(at.col)
+        else usedColsByRow.set(at.row, [at.col])
+      }
+      for (const cols of usedColsByRow.values()) cols.sort((a, b) => a - b)
+    }
+    return usedColsByRow.get(r)
   }
 
   function drawRegionBorders(

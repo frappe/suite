@@ -209,6 +209,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       getDiffFor,
       editing ? sel : null,
       paneStart,
+      c1 < state.frozenCols ? c1 : Infinity,
     )
     cellPainter.drawRegionBorders(r0, c0, r1, c1, cells)
     if (filterRect) selPainter.drawFilterOutline(filterRect)
