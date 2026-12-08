@@ -10,7 +10,7 @@ import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 import type { RemoteChange } from '../../collab/glue'
-import { notUpgradedBanner, upgradingBanner } from '../../collab/messages'
+import { notConvertedBanner, notUpgradedBanner, upgradingBanner } from '../../collab/messages'
 import { openSheetSync } from '../../collab/open-sync'
 import type { RestoreNotice } from '../../collab/restore'
 import type { Selection } from '../../collab/selection'
@@ -53,6 +53,7 @@ export function useCollabRoom({
   const sync = shallowRef<SheetSync | null>(null)
   const status = shallowRef<SyncStatus | null>(null)
   const conversion = shallowRef<SheetConversion | null>(null)
+  const failedImport = shallowRef<{ source: string | null } | null>(null)
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
@@ -201,10 +202,11 @@ export function useCollabRoom({
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
-    if (conversion.value) return 'closed'
+    if (conversion.value || failedImport.value) return 'closed'
     return status.value?.editingState ?? 'editing'
   })
   const banner = computed(() => {
+    if (failedImport.value) return notConvertedBanner(failedImport.value.source)
     if (conversion.value?.state === 'refused')
       return notUpgradedBanner(conversion.value.outcome ?? null, conversion.value.reason ?? null)
     if (conversion.value) return upgradingBanner()
@@ -265,6 +267,10 @@ export function useCollabRoom({
     await sync.value?.regainAccess(mayEdit)
   }
 
+  function showFailedImport(source: string | null) {
+    failedImport.value = { source }
+  }
+
   async function close() {
     closed = true
     clearTimeout(retry)
@@ -285,6 +291,7 @@ export function useCollabRoom({
     isDayFirst,
     setDayFirst,
     conversion,
+    showFailedImport,
     dispatch,
     server,
     commit,
