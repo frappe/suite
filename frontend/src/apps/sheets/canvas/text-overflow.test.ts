@@ -17,9 +17,20 @@ interface PaintOptions {
   styles?: Record<string, CellFormat>
   cells?: Partial<CellProvider>
   textW?: number
+  from?: number
+  paneStart?: number
+  texts?: string[]
 }
 
-function paintLong({ values = { A1: LONG }, styles = {}, cells = {}, textW = 180 }: PaintOptions) {
+function paintLong({
+  values = { A1: LONG },
+  styles = {},
+  cells = {},
+  textW = 180,
+  from = 0,
+  paneStart,
+  texts = [LONG],
+}: PaintOptions) {
   const ctx = Object.assign(createMockCtx(), { arcTo: () => {} })
   ctx.measureText.mockImplementation(() => ({ width: textW }))
   let clipX: [number, number] = [-Infinity, Infinity]
@@ -31,22 +42,27 @@ function paintLong({ values = { A1: LONG }, styles = {}, cells = {}, textW = 180
   ctx.clip.mockImplementation(() => {
     if (pending) clipX = [Math.max(clipX[0], pending[0]), Math.min(clipX[1], pending[1])]
   })
-  const draws: { ink: string; x0: number; x1: number }[] = []
+  const draws: { text: string; ink: string; x0: number; x1: number }[] = []
   ctx.fillText.mockImplementation((text: string) => {
-    if (text === LONG) draws.push({ ink: String(ctx.fillStyle), x0: clipX[0], x1: clipX[1] })
+    if (!texts.length || texts.includes(text))
+      draws.push({ text, ink: String(ctx.fillStyle), x0: clipX[0], x1: clipX[1] })
   })
   createCellPainter(ctx, createMockGeo()).drawRegionCells(
     0,
+    from,
     0,
-    0,
-    5,
+    from + 5,
     (id) => values[id] ?? '',
     { getStyle: (id) => styles[id] ?? {}, ...cells },
     null,
+    null,
+    paneStart,
   )
   return {
+    drawn: draws.length > 0,
     left: Math.min(...draws.map((d) => d.x0)),
     right: Math.max(...draws.map((d) => d.x1)),
+    rightOf: (text: string) => Math.max(...draws.flatMap((d) => (d.text === text ? [d.x1] : []))),
     inkAt: (x: number) => draws.flatMap((d) => (d.x0 <= x && x < d.x1 ? [d.ink] : [])),
   }
 }
@@ -117,5 +133,72 @@ describe('long text beside filled cells', () => {
     const getCondFormat = (id: string): CondFormat | null =>
       id === 'B1' ? { backgroundColor: '#262626' } : null
     expect(paintLong({ cells: { getCondFormat } }).inkAt(200)).toEqual([INK_ON_DARK])
+  })
+})
+
+describe('long text whose own column is scrolled out of view', () => {
+  beforeEach(() => setInk(INK))
+
+  it('still runs over the visible empty cells', () => {
+    const { right } = paintLong({ textW: 280, from: 1, paneStart: 0 })
+    expect(right).toBeGreaterThanOrEqual(340)
+  })
+
+  it('is drawn where it was before scrolling', () => {
+    const atStart = paintLong({ textW: 280 })
+    const scrolled = paintLong({ textW: 280, from: 2, paneStart: 0 })
+    expect([scrolled.left, scrolled.right]).toEqual([atStart.left, atStart.right])
+  })
+
+  it('stays hidden when a cell with a value is in between', () => {
+    const values = { A1: LONG, B1: 'x' }
+    expect(paintLong({ values, textW: 280, from: 2, paneStart: 0 }).drawn).toBe(false)
+  })
+
+  it('does not reach back past the first column of its pane', () => {
+    expect(paintLong({ textW: 280, from: 1, paneStart: 1 }).drawn).toBe(false)
+    expect(paintLong({ textW: 280, from: 1 }).drawn).toBe(false)
+  })
+})
+
+describe('long text on several lines', () => {
+  const ONE = 'first line'
+  const TWO = 'second line'
+  const texts = [ONE, TWO]
+  beforeEach(() => setInk(INK))
+
+  it('runs each line over the empty cells beside it', () => {
+    const { rightOf } = paintLong({
+      values: {
+        A1: `${ONE}
+${TWO}`,
+      },
+      texts,
+    })
+    expect(rightOf(ONE)).toBeGreaterThanOrEqual(230)
+    expect(rightOf(TWO)).toBeGreaterThanOrEqual(230)
+  })
+
+  it('stops each line at the first cell with a value', () => {
+    const values = {
+      A1: `${ONE}
+${TWO}`,
+      C1: 'x',
+    }
+    const { rightOf } = paintLong({ values, texts, textW: 280 })
+    expect(rightOf(ONE)).toBeGreaterThanOrEqual(230)
+    expect(rightOf(ONE)).toBeLessThanOrEqual(250)
+    expect(rightOf(TWO)).toBeLessThanOrEqual(250)
+  })
+
+  it.each(['clip', 'wrap'] as const)('stays inside a cell set to %s', (textWrap) => {
+    const values = {
+      A1: `${ONE}
+${TWO}`,
+    }
+    const styles = { A1: { textWrap } }
+    const painted = paintLong({ values, styles, texts: [] })
+    expect(painted.drawn).toBe(true)
+    expect(painted.right).toBeLessThanOrEqual(150)
   })
 })
