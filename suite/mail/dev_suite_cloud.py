@@ -64,7 +64,7 @@ def _create_mailbox(email: str, password: str, display_name: str | None) -> None
                 "description": display_name or email,
                 "credentials": {"0": {"@type": "Password", "secret": password}},
                 "roles": {"@type": "User"},
-                "locale": "en_US",
+                "locale": "en-US",
             }
             stalwart.create("Account", account)
 
