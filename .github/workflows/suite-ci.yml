@@ -510,6 +510,15 @@ jobs:
           path: /home/runner/pilot
           key: ${{ steps.cache-keys.outputs.bench_key }}
 
+      # The tests run against the real Suite Cloud and Mailroom, each on its own site. The web
+      # server imports only the apps the bench had when it started, so they come before it.
+      - name: Get Mailroom and Suite Cloud
+        if: steps.changes.outputs.mail == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          CI=Yes pilot get-app https://github.com/frappe/mailroom --branch develop --skip-assets
+          CI=Yes pilot get-app https://github.com/frappe/suite_cloud --branch develop --skip-assets
+
       - name: Start Pilot
         id: start-pilot
         if: steps.changes.outputs.mail == '1'
@@ -517,6 +526,10 @@ jobs:
           pilot -b frappe-bench start > "$RUNNER_TEMP/pilot.log" 2>&1 &
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:7000/api/v1/health
+
+      - name: Name the mail server and the sites
+        if: steps.changes.outputs.mail == '1'
+        run: echo "127.0.0.1 mail.example.test mailroom.test suite-cloud.test" | sudo tee -a /etc/hosts
 
       - parallel:
           - name: Start Stalwart mail server
@@ -527,26 +540,47 @@ jobs:
               STALWART_ADMIN_USER: admin
               STALWART_ADMIN_PASSWORD: admin
             run: |
-              echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
               if ! docker compose version >/dev/null 2>&1; then
                 sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends docker-compose-v2
               fi
               bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh"
 
-          - name: Create the mail site
+          - name: Create the sites
             if: steps.changes.outputs.mail == '1'
             working-directory: /home/runner/pilot/benches/frappe-bench
             run: |
               pilot new-site mail_site --admin-password admin --apps frappe suite --skip-assets
+              pilot new-site mailroom.test --admin-password admin --apps frappe mailroom --skip-assets
+              pilot new-site suite-cloud.test --admin-password admin --apps frappe suite_cloud --skip-assets
 
-              # The local stand-in for Suite Cloud and Mailroom makes each account on Stalwart, as
-              # the admin in `mail`. The site's own JMAP URL is Mail Settings', whose verify_ssl
-              # checkbox defaults to on and would shadow the verify_ssl: 0 here (the container's
-              # cert is self-signed).
-              jq '. + {allow_tests: true, developer_mode: 1, suite_cloud_fake: 1, mute_emails: 1, mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}' \
-                sites/mail_site/site_config.json > "$RUNNER_TEMP/mail_site_config.json"
-              mv "$RUNNER_TEMP/mail_site_config.json" sites/mail_site/site_config.json
-              (cd sites && ../env/bin/python -c 'import frappe; frappe.init("mail_site"); frappe.connect(); frappe.db.set_single_value("Mail Settings", {"server_url": "http://127.0.0.1:8080", "verify_ssl": 0}); frappe.db.commit(); frappe.clear_cache()')
+              # Developer mode lets a site reach the next one at an http address.
+              for site in mail_site mailroom.test suite-cloud.test; do
+                jq '. + {allow_tests: true, developer_mode: 1, mute_emails: 1}' \
+                  "sites/$site/site_config.json" > "$RUNNER_TEMP/site_config.json"
+                mv "$RUNNER_TEMP/site_config.json" "sites/$site/site_config.json"
+              done
+
+              # The sieve compile test validates scripts on the container as its admin.
+              jq '. + {mail: {server_url: "http://127.0.0.1:8080", username: "admin", password: "admin", verify_ssl: 0}}' \
+                sites/mail_site/site_config.json > "$RUNNER_TEMP/site_config.json"
+              mv "$RUNNER_TEMP/site_config.json" sites/mail_site/site_config.json
+
+      - name: Connect the sites
+        if: steps.changes.outputs.mail == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench/sites
+        run: |
+          for site in mailroom.test suite-cloud.test; do
+            curl --fail --silent --show-error --output /dev/null --retry 30 --retry-all-errors --retry-delay 2 \
+              "http://$site:8000/api/method/ping"
+          done
+          ../env/bin/python "$GITHUB_WORKSPACE/.github/scripts/connect_mail_live_sites.py" \
+            --suite-site mail_site \
+            --suite-cloud-url http://suite-cloud.test:8000 \
+            --mailroom-url http://mailroom.test:8000 \
+            --stalwart-url http://127.0.0.1:8080 \
+            --stalwart-user admin \
+            --stalwart-password admin \
+            --relay-port 5870
 
       - name: Run live mail and calendar tests
         if: steps.changes.outputs.mail == '1'
