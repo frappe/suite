@@ -17,3 +17,12 @@ export function selectedLines(
   }
   return { start: target, count: 1 }
 }
+
+export function linesToHide(
+  axis: 'row' | 'col',
+  sel: (Rect & { mode: SelMode }) | null | undefined,
+  target: number,
+): number[] {
+  const { start, count } = selectedLines(axis, sel, target)
+  return Array.from({ length: count }, (_, i) => start + i)
+}

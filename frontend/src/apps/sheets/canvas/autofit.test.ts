@@ -227,8 +227,14 @@ describe('fitting rows from a tab', () => {
 
   it('fits every row with data in the selected columns', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
-    await g.autoFitRow(3, 3)
+    await g.autoFitRow(3, 3, { dataInSelection: true })
     expect(heights(g, [1, 2, 3, 5, 6])).toEqual([TWO_LINES, 28, ONE_LINE, TWO_LINES, 80])
+  })
+
+  it('fits only the row whose border was double-clicked while whole columns are selected', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
+    await g.autoFitRow(3)
+    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([100, 28, ONE_LINE, 90, 80])
   })
 
   it('refits wrapped rows to text the grid has not loaded yet', async () => {
@@ -319,8 +325,14 @@ describe('fitting columns from a tab', () => {
 
   it('fits every column with data in the selected rows', async () => {
     const g = grid({ r0: 1, c0: 0, r1: 1, c1: 25, mode: 'row' })
-    await g.autoFitCol(4, 4)
+    await g.autoFitCol(4, 4, { dataInSelection: true })
     expect(widths(g)).toEqual([200, 212, 300, 150, 70])
+  })
+
+  it('fits only the column whose border was double-clicked while whole rows are selected', async () => {
+    const g = grid({ r0: 1, c0: 0, r1: 1, c1: 25, mode: 'row' })
+    await g.autoFitCol(4)
+    expect(widths(g)).toEqual([200, 90, 300, 150, 70])
   })
 
   it('changes nothing when the sheet was switched while its text was read', async () => {

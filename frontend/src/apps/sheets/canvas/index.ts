@@ -347,14 +347,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     }
     return lines
   }
-  async function autoFitCol(c: number, last = c): Promise<void> {
+  async function autoFitCol(c: number, last = c, { dataInSelection = false } = {}): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
     const [lo, hi] =
       last > c
         ? [c, last]
         : resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
-    const ofRows = last === c && S.mode === 'row' ? linesWithData('row', range.r0, range.r1) : null
+    const ofRows =
+      dataInSelection && S.mode === 'row' ? linesWithData('row', range.r0, range.r1) : null
     const fits = ofRows
       ? (col: number) => col === c || ofRows.has(col)
       : (col: number) => col >= lo && col <= hi
@@ -365,14 +366,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     refitForCols(new Set(widths.keys()))
     relayout()
   }
-  async function autoFitRow(r: number, last = r): Promise<void> {
+  async function autoFitRow(r: number, last = r, { dataInSelection = false } = {}): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
     const [lo, hi] =
       last > r
         ? [r, last]
         : resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
-    const ofCols = last === r && S.mode === 'col' ? linesWithData('col', range.c0, range.c1) : null
+    const ofCols =
+      dataInSelection && S.mode === 'col' ? linesWithData('col', range.c0, range.c1) : null
     const fits = ofCols
       ? (row: number) => row === r || ofCols.has(row)
       : (row: number) => row >= lo && row <= hi

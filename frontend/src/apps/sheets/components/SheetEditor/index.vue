@@ -768,7 +768,7 @@ import { createNamedRanges } from '../../engine/named-ranges.js'
 import { createPivotEngine } from '../../engine/pivot.js'
 import { createProtectionEngine } from '../../engine/protection.js'
 import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
-import { selectedLines } from '../../engine/selected-lines.js'
+import { linesToHide, selectedLines } from '../../engine/selected-lines.js'
 import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
@@ -3901,14 +3901,14 @@ function doMoveColRight() {
 async function doAutoFitCol() {
   contextMenu.open = false
   const { start, count } = _targetCols()
-  await grid?.autoFitCol(start, start + count - 1)
+  await grid?.autoFitCol(start, start + count - 1, { dataInSelection: true })
   history.push()
   isDirty.value = true
 }
 async function doAutoFitRow() {
   contextMenu.open = false
   const { start, count } = _targetRows()
-  await grid?.autoFitRow(start, start + count - 1)
+  await grid?.autoFitRow(start, start + count - 1, { dataInSelection: true })
   history.push()
   isDirty.value = true
 }
@@ -3990,8 +3990,8 @@ function _applyHiddenCols() {
 function doHideRows() {
   contextMenu.open = false
   if (!grid) return
-  const { start, count } = _targetRows()
-  for (let r = start; r < start + count; r++) manualHiddenRows.add(r)
+  for (const r of linesToHide('row', grid.getSelection(), contextMenu.targetRow))
+    manualHiddenRows.add(r)
   _applyHiddenRows()
   history.push()
   isDirty.value = true
@@ -3999,8 +3999,8 @@ function doHideRows() {
 function doHideCols() {
   contextMenu.open = false
   if (!grid) return
-  const { start, count } = _targetCols()
-  for (let c = start; c < start + count; c++) manualHiddenCols.add(c)
+  for (const c of linesToHide('col', grid.getSelection(), contextMenu.targetCol))
+    manualHiddenCols.add(c)
   _applyHiddenCols()
   history.push()
   isDirty.value = true
