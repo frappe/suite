@@ -2,7 +2,7 @@
 
 import frappe
 
-from suite.content.tables import TABLE_OPTIONS
+from suite.content.tables import TABLE_OPTIONS, add_columns
 
 DOC_TABLE = "__sheets_sync_doc"
 CHANGE_TABLE = "__sheets_sync_change"
@@ -38,8 +38,6 @@ COLUMNS = {
         `chain` binary(32) NOT NULL,
         `labels` json NOT NULL,
         `gz` longblob NOT NULL,
-        `agent_via` varchar(20) NULL,
-        `agent_name` varchar(140) NULL,
         PRIMARY KEY (`doc_id`, `rev`),
         CONSTRAINT `session_seq` UNIQUE (`doc_id`, `sid`, `seq`)
     """,
@@ -72,11 +70,11 @@ COLUMNS = {
         PRIMARY KEY (`doc_id`, `rev`, `chunk`)
     """,
 }
-AGENT_COLUMNS = {"agent_via": "varchar(20) NULL", "agent_name": "varchar(140) NULL"}
+AGENT_COLUMNS = ("`agent_via` varchar(20) NULL", "`agent_name` varchar(140) NULL")
 
 
 def ensure_tables() -> None:
-    """Create the tables that are missing, and add the agent columns to a change table made before them."""
+    """Create the tables that are missing, and add the agent columns the change table lacks."""
     for name, columns in COLUMNS.items():
         if frappe.db.db_type == "sqlite":
             columns = columns.replace("datetime(6)", "timestamp")
@@ -86,9 +84,4 @@ def ensure_tables() -> None:
 
         frappe.db.sql_ddl(f"CREATE TABLE IF NOT EXISTS `{name}` ({columns}) {options}")
 
-    for column, definition in AGENT_COLUMNS.items():
-        add = f"ALTER TABLE `{CHANGE_TABLE}` ADD COLUMN"
-        if frappe.db.db_type != "sqlite":
-            frappe.db.sql_ddl(f"{add} IF NOT EXISTS `{column}` {definition}")
-        elif column not in frappe.db.get_db_table_columns(CHANGE_TABLE):
-            frappe.db.sql_ddl(f"{add} `{column}` {definition}")
+    add_columns(CHANGE_TABLE, AGENT_COLUMNS)
