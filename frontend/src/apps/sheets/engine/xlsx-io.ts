@@ -179,19 +179,28 @@ function _iso(d: Date) {
   return base
 }
 
-export function toXlsxCell(raw: unknown, computed: unknown, fmt: unknown): XlsxCell | null {
+export function toXlsxCell(
+  raw: unknown,
+  computed: unknown,
+  fmt: unknown,
+  { dayFirst = false }: { dayFirst?: boolean } = {},
+): XlsxCell | null {
   const isFormula = typeof raw === 'string' && raw.startsWith('=')
   let src = isFormula ? computed : raw
   if (!isFormula && (src === '' || src == null)) return null
+  const quoted = !isFormula && typeof src === 'string' && src.startsWith("'")
   if (isFormula && !_isNumeric(src) && !isNaN(displayNumber(src))) src = displayNumber(src)
 
-  const z = numFmtToZ(fmt)
+  const z = numFmtToZ(fmt, { dayFirst })
   const cell: Partial<XlsxCell> = {}
   if (isFormula) cell.f = raw.slice(1)
 
   const { type } = parseNumberFmt(fmt || '')
-  const asDate = DATE_TYPES.has(type) && !_isNumeric(src) ? _toSerial(src) : null
-  if (asDate != null) {
+  const asDate = DATE_TYPES.has(type) && !_isNumeric(src) && !quoted ? _toSerial(src) : null
+  if (quoted) {
+    cell.t = 's'
+    cell.v = String(src).slice(1)
+  } else if (asDate != null) {
     cell.t = 'n'
     cell.v = asDate
   } else if (src === true || src === false || src === 'TRUE' || src === 'FALSE') {

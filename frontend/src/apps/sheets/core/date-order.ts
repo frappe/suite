@@ -189,6 +189,11 @@ export function typedInput(text: string, order: DateOrder): string {
   return slashedName(text) ?? (order === 'dmy' ? fromDayFirst(text) : text)
 }
 
+export function shownInput(text: string, order: DateOrder): string {
+  const shown = order === 'dmy' ? toDayFirst(text) : text
+  return slashedName(shown) ? `'${shown}` : shown
+}
+
 export function importedInput(text: string, order: DateOrder): string {
   return order === 'dmy' ? valueFromDayFirst(text) : text
 }

@@ -90,6 +90,12 @@ describe('toXlsxCell — engine → SheetJS', () => {
   it('text stays text', () => {
     expect(toXlsxCell('hello', null, '')).toEqual({ t: 's', v: 'hello' })
   })
+  it('writes quoted text without its quote', () => {
+    expect(toXlsxCell("'Dec/25/2026", null, '')).toEqual({ t: 's', v: 'Dec/25/2026' })
+    expect(toXlsxCell("'007", null, 'number')).toEqual({ t: 's', v: '007' })
+    expect(toXlsxCell("'3/4/2026", null, 'date:mdy')).toMatchObject({ t: 's', v: '3/4/2026' })
+  })
+
   it('leading-zero string stays text (not 007 → 7)', () => {
     expect(toXlsxCell('007', null, '')).toEqual({ t: 's', v: '007' })
   })

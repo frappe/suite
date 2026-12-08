@@ -259,6 +259,7 @@ export function useExportImport({
               isDayFirst?.() && input.startsWith("'") ? fromDayFirst(input) : input,
               computed,
               ours || numFmtFromEngine(engineCode) || '',
+              { dayFirst: isDayFirst?.() },
             )
         if (!cell) return
         const x = ws.getCell(r + 1, c + 1)
