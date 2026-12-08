@@ -429,6 +429,7 @@ import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
+import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
 import ColorPicker from './ColorPicker.vue'
 
 type ActiveFormat = {
@@ -487,7 +488,7 @@ const tools = computed(() => ({ 'sn-tools--readonly': props.readOnly }))
 const FONT_MIN = 8
 const FONT_MAX = 72
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
-const fontSize = computed(() => props.activeFormat.fontSize || 13)
+const fontSize = computed(() => props.activeFormat.fontSize || DEFAULT_FONT_SIZE)
 const sizesOpen = ref(false)
 const hoveredSize = ref<number | null>(null)
 const typedSize = ref<string | null>(null)
