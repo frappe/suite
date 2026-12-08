@@ -337,6 +337,16 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
     return shown && ((id) => shown.get(id) ?? getValue(id))
   }
+  function linesWithData(axis: 'row' | 'col', lo: number, hi: number): Set<number> {
+    const lines = new Set<number>()
+    for (const id of cellIds()) {
+      const p = parseCellId(id)
+      if (!p) continue
+      const [along, across] = axis === 'row' ? [p.row, p.col] : [p.col, p.row]
+      if (along >= lo && along <= hi) lines.add(across)
+    }
+    return lines
+  }
   async function autoFitCol(c: number, last = c): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
@@ -344,7 +354,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       last > c
         ? [c, last]
         : resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
-    const fits = (col: number) => col >= lo && col <= hi
+    const ofRows = last === c && S.mode === 'row' ? linesWithData('row', range.r0, range.r1) : null
+    const fits = ofRows
+      ? (col: number) => col === c || ofRows.has(col)
+      : (col: number) => col >= lo && col <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1)))
     if (!shownAt) return
     const widths = fit.fitColWidths(fits, shownAt)
@@ -359,7 +372,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       last > r
         ? [r, last]
         : resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
-    const fits = (row: number) => row >= lo && row <= hi
+    const ofCols = last === r && S.mode === 'col' ? linesWithData('col', range.c0, range.c1) : null
+    const fits = ofCols
+      ? (row: number) => row === r || ofCols.has(row)
+      : (row: number) => row >= lo && row <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.row ?? -1)))
     if (!shownAt) return
     const measured = fit.measureRows(fits, {}, shownAt)
@@ -374,8 +390,9 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
+    valueAt?: (id: string) => CellValue,
   ): RowHeightChange | null {
-    const measured = fit.measureRows(match, writes)
+    const measured = fit.measureRows(match, writes, valueAt)
     const rows = new Set(measured.keys())
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
     const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
@@ -527,8 +544,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
     autoFitCol,
     autoFitRow,
-    refitRows(r0, r1) {
-      refitWhere((r) => r >= r0 && r <= r1)
+    async refitRows(r0, r1) {
+      const inRows = (r: number) => r >= r0 && r <= r1
+      const shownAt = await readShown(cellIds().filter((id) => inRows(parseCellId(id)?.row ?? -1)))
+      if (shownAt) refitWhere(inRows, undefined, shownAt)
     },
     refitRowsFor(writes) {
       const rows = new Set<number>()

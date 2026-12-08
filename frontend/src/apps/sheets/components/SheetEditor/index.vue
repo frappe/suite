@@ -1767,7 +1767,7 @@ function repeatLast() {
   handlers[last.kind]?.(...last.args)
 }
 
-function setTextWrap(mode) {
+async function setTextWrap(mode) {
   formats.applyToRange(
     selectionIds(),
     {
@@ -1776,12 +1776,15 @@ function setTextWrap(mode) {
     currentSheet.value,
   )
   refreshActiveFormat()
-  isDirty.value = true
-  if (grid) {
-    const { r0, r1 } = grid.getSelection()
-    grid.refitRows(r0, r1)
-  }
   recordAction?.('setTextWrap', [mode])
+  try {
+    if (grid) {
+      const { r0, r1 } = grid.getSelection()
+      await grid.refitRows(r0, r1)
+    }
+  } finally {
+    isDirty.value = true
+  }
 }
 
 function toggleWrap() {
@@ -1871,7 +1874,7 @@ const menuBar = computed(() =>
     unfreezeCols: doUnfreezeCols,
     frozenRows: freezeRows.value,
     frozenCols: freezeCols.value,
-    hideRows: doHideRows,
+    hideRows: _atActiveCell(doHideRows),
     hideCols: _atActiveCell(doHideCols),
     hasHiddenRows: manualHiddenRows.size > 0,
     hasHiddenCols: manualHiddenCols.size > 0,
@@ -3093,7 +3096,7 @@ const { onGlobalKey } = useShortcuts({
   applyNumberFormat: onNumberFormatChange,
   pasteValues: () => doPasteSpecial('values'),
   clearFormatting,
-  hideRows: doHideRows,
+  hideRows: _atActiveCell(doHideRows),
   hideCols: _atActiveCell(doHideCols),
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
@@ -3204,7 +3207,7 @@ async function _applyPaintedFormat() {
   _copiedFormat = null
   const { r0, r1 } = grid.getSelection()
   await paintFormat(source)
-  if (source.textWrap) grid.refitRows(r0, r1)
+  if (source.textWrap) await grid.refitRows(r0, r1)
   grid.render()
   _syncNumberFormat(grid.getActiveCell())
 }
@@ -3987,8 +3990,8 @@ function _applyHiddenCols() {
 function doHideRows() {
   contextMenu.open = false
   if (!grid) return
-  const { r0, r1 } = grid.getSelection()
-  for (let r = r0; r <= r1; r++) manualHiddenRows.add(r)
+  const { start, count } = _targetRows()
+  for (let r = start; r < start + count; r++) manualHiddenRows.add(r)
   _applyHiddenRows()
   history.push()
   isDirty.value = true

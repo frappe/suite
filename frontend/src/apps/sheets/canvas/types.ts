@@ -183,7 +183,7 @@ export interface Grid {
 
   autoFitCol(c: number, last?: number): Promise<void>
   autoFitRow(r: number, last?: number): Promise<void>
-  refitRows(r0: number, r1: number): void
+  refitRows(r0: number, r1: number): Promise<void>
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
   expandRows(by?: number): void
