@@ -254,6 +254,7 @@ type GroupData = {
     id: string
     name?: string
     email?: string
+    user?: string | null
   }[]
   quota: QuotaUsage
 }
