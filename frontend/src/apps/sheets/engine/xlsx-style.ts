@@ -319,6 +319,36 @@ export function customDefaultHeight(sheetXml: string): boolean {
   return /\bcustomHeight="(1|true)"/.test(tag)
 }
 
+export function rowsShownByDefault(
+  sheetXml: string,
+): { shown: Set<number>; listed: number } | null {
+  const tag = sheetXml.match(/<(?:\w+:)?sheetFormatPr\b[^>]*>/)?.[0] ?? ''
+  if (!/\bzeroHeight="(1|true)"/.test(tag)) return null
+  const shown = new Set<number>()
+  let listed = 0
+  let previous = 0
+  for (const [row] of sheetXml.matchAll(/<row\b[^>]*>/g)) {
+    const r = Number(row.match(/\br="(\d+)"/)?.[1]) || previous + 1
+    previous = r
+    listed = Math.max(listed, r)
+    if (!/\bhidden="(1|true)"/.test(row)) shown.add(r - 1)
+  }
+  return { shown, listed }
+}
+
+export function withSheetFormat(
+  sheetXml: string,
+  { zeroHeight, customHeight }: { zeroHeight?: boolean; customHeight?: boolean },
+): string {
+  return sheetXml.replace(/<sheetFormatPr\b[^>]*?(\/?)>/, (tag, end: string) => {
+    const add = [
+      zeroHeight && !/\bzeroHeight=/.test(tag) ? ' zeroHeight="1"' : '',
+      customHeight && !/\bcustomHeight=/.test(tag) ? ' customHeight="1"' : '',
+    ].join('')
+    return `${tag.slice(0, tag.length - end.length - 1)}${add}${end}>`
+  })
+}
+
 const OPERATOR = new Map<string, string>(
   Object.entries({
     gt: 'greaterThan',

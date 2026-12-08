@@ -4,7 +4,13 @@ import { translate as __ } from '@/platform/translation'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants.js'
 import { fromDayFirst } from '../../core/date-order.js'
-import { DEFAULT_COL_W, DEFAULT_ROW_H, MIN_COL_W, MIN_ROW_H } from '../../core/view-model.js'
+import {
+  DEFAULT_COL_W,
+  DEFAULT_ROW_H,
+  DEFAULT_TOTAL_ROWS,
+  MIN_COL_W,
+  MIN_ROW_H,
+} from '../../core/view-model.js'
 import { renameSheetsInFormula } from '../../engine/formula-adjust.js'
 import { readCharts, sheetPaths, writeCharts } from '../../engine/xlsx-charts.js'
 import { fromXlsxCell, numFmtFromEngine, numFmtToZ, toXlsxCell } from '../../engine/xlsx-io.js'
@@ -19,11 +25,13 @@ import {
   refToRects,
   rowHeightFromXlsx,
   rowHeightToXlsx,
+  rowsShownByDefault,
   styleFromXlsx,
   styleToXlsx,
   tabColorFromXlsx,
   tabColorToXlsx,
   themePalette,
+  withSheetFormat,
 } from '../../engine/xlsx-style.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
@@ -88,12 +96,26 @@ async function _customHeights(zip) {
     const out = new Map()
     for (const [name, path] of await sheetPaths(zip)) {
       const xml = (await zip.file(path)?.async('string')) ?? ''
-      out.set(name, { rows: customHeightRows(xml), sheet: customDefaultHeight(xml) })
+      out.set(name, {
+        rows: customHeightRows(xml),
+        sheet: customDefaultHeight(xml),
+        byDefault: rowsShownByDefault(xml),
+      })
     }
     return out
   } catch {
     return null
   }
+}
+
+function _hiddenBelow(hidden, totalRows) {
+  const set = new Set(hidden)
+  let last = -1
+  for (const r of set) if (r > last) last = r
+  if (last < totalRows - 1) return null
+  let start = last
+  while (set.has(start - 1)) start--
+  return { start, last }
 }
 
 async function _zip(buf) {
@@ -258,16 +280,24 @@ export function useExportImport({
 
     const colW = view?.colW || {}
     const rowH = view?.rowH || {}
+    const below = _hiddenBelow(view?.hiddenRows || [], view?.totalRows ?? DEFAULT_TOTAL_ROWS)
+    const hidden = (view?.hiddenRows || []).filter((r) => below == null || r < below.start)
     for (const c of view?.hiddenCols || []) ws.getColumn(c + 1).hidden = true
-    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).hidden = true
+    for (const r of hidden) ws.getRow(r + 1).hidden = true
     const defaultW = view?.defaultColW ?? DEFAULT_COL_W
     const defaultH = view?.defaultRowH ?? DEFAULT_ROW_H
     ws.columns?.forEach((col, c) => (col.width = colWidthToXlsx(colW[c] ?? defaultW)))
     for (const [c, px] of Object.entries(colW))
       ws.getColumn(Number(c) + 1).width = colWidthToXlsx(px)
-    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
+    for (const r of hidden) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
     for (const [r, px] of Object.entries(rowH))
       ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
+    if (below == null) return false
+    for (let r = 1; r <= below.start; r++) ws.getRow(r).height ||= rowHeightToXlsx(defaultH)
+    ws.eachRow({ includeEmpty: true }, (row) => {
+      if (row.number > below.start && row.number <= below.last + 1) row.hidden = true
+    })
+    return true
   }
 
   async function buildXLSX() {
@@ -279,6 +309,7 @@ export function useExportImport({
     const wb = new ExcelJS.Workbook()
     const used = new Set()
     const fileNames = new Map()
+    const sheetFormats = new Map()
     const formulas = await _savedFormulas()
     for (const sn of sheetNames()) {
       const view = views[sn]
@@ -298,10 +329,32 @@ export function useExportImport({
         },
         views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
       })
-      await _buildWorksheet(ws, sn, { formats, merge, condFormat, view, saved: formulas.get(sn) })
+      const zeroHeight = await _buildWorksheet(ws, sn, {
+        formats,
+        merge,
+        condFormat,
+        view,
+        saved: formulas.get(sn),
+      })
+      const customHeight = !!view?.defaultRowH && rowHeightToXlsx(view.defaultRowH) === 15
+      if (zeroHeight || customHeight)
+        sheetFormats.set(fileNames.get(sn), { zeroHeight, customHeight })
     }
-    const buf = await wb.xlsx.writeBuffer()
+    const written = await wb.xlsx.writeBuffer()
+    const buf = (await _withSheetFormats(written, sheetFormats)) ?? written
     return (await _withCharts(buf, fileNames, views)) ?? buf
+  }
+
+  async function _withSheetFormats(buf, sheets) {
+    if (!sheets.size) return null
+    const zip = await _zip(buf)
+    if (!zip) return null
+    for (const [name, path] of await sheetPaths(zip)) {
+      const format = sheets.get(name)
+      const xml = format && (await zip.file(path)?.async('string'))
+      if (xml) zip.file(path, withSheetFormat(xml, format))
+    }
+    return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
   }
 
   async function _withCharts(buf, fileNames, views) {
@@ -579,11 +632,16 @@ export function useExportImport({
         view.rowH[r] = Math.max(MIN_ROW_H, h)
         if (!custom || custom.rows.has(r)) view.manualRows.push(r)
       }
-      if (row.hidden) view.hiddenRows.push(r)
+      if (row.hidden && !custom?.byDefault) view.hiddenRows.push(r)
       row.eachCell({ includeEmpty: true }, (cell) => {
         if (!cell.isMerged || cell.master === cell) all.push(cell)
       })
     })
+    if (custom?.byDefault) {
+      const { shown, listed } = custom.byDefault
+      for (let r = 0; r < Math.max(DEFAULT_TOTAL_ROWS, listed); r++)
+        if (!shown.has(r)) view.hiddenRows.push(r)
+    }
     const opts = { theme, font: commonFont(all.map((c) => c.style)) }
 
     const out = _writer(name)

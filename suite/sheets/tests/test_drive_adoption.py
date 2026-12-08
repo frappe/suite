@@ -797,6 +797,28 @@ class TestSheetsWorkbook(unittest.TestCase):
         view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
         self.assertEqual(view, {"defaultColW": 30})
 
+    def test_a_15_pt_default_row_height_counts_when_excel_marks_it_changed(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        view = self._layout('<sheetFormatPr defaultRowHeight="15" customHeight="1"/>' + cell)["Sheet"]
+        self.assertEqual(view, {"defaultRowH": 20})
+
+    def test_rows_hidden_by_default_hide_every_row_the_file_does_not_list(self):
+        view = self._layout(
+            '<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="3" ht="30" customHeight="1"/><row r="4" hidden="1"/><row r="6"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenRows"], [r for r in range(1000) if r not in (0, 2, 5)])
+        self.assertEqual(view["rowH"], {"2": 40})
+
+    def test_rows_hidden_by_default_reach_the_last_row_the_file_lists(self):
+        view = self._layout(
+            '<sheetFormatPr defaultRowHeight="15" zeroHeight="true"/>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="1500"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenRows"], [r for r in range(1500) if r not in (0, 1499)])
+
     def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
         fixture = json.loads(
             (

@@ -116,6 +116,7 @@ MAX_IMPORT_COLUMNS = 16_384
 MAX_IMPORT_SIZED_ROWS = 1_048_576
 
 DEFAULT_ROW_PX = 28
+DEFAULT_TOTAL_ROWS = 1000
 DEFAULT_COL_PX = 120
 MIN_ROW_PX = 16
 MIN_COL_PX = 30
@@ -901,6 +902,8 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                 ranges = []
                 heights: dict[int, tuple[int, bool]] = {}
                 hidden_rows: set[int] = set()
+                shown_rows: set[int] = set()
+                last_row = 0
                 columns = []
                 layout = _SheetLayout()
                 row = 0
@@ -916,10 +919,14 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                                     sized += 1
                                 heights[row - 1] = height
                             if row <= MAX_IMPORT_ROWS:
+                                last_row = max(last_row, row)
                                 if _flag(element.get("hidden")):
                                     hidden_rows.add(row - 1)
+                                    shown_rows.discard(row - 1)
                                 else:
                                     hidden_rows.discard(row - 1)
+                                    if layout.zero_height:
+                                        shown_rows.add(row - 1)
                         elif tag == "col" and len(columns) < MAX_IMPORT_COLUMNS:
                             column = _column_size(element, layout.col_px)
                             if column:
@@ -949,6 +956,8 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                         element.clear()
                 if ranges:
                     merges[name] = tuple(ranges)
+                if layout.zero_height:
+                    hidden_rows = set(range(max(DEFAULT_TOTAL_ROWS, last_row))) - shown_rows
                 view = _sheet_view(heights, columns, hidden_rows, layout)
                 if view:
                     views[name] = view
@@ -980,6 +989,7 @@ class _SheetLayout:
     default_col: int | None = None
     freeze: tuple[int, int] | None = None
     in_data: bool = False
+    zero_height: bool = False
 
     def read_defaults(self, element) -> None:
         """Mirrors `_sheetDefaults` in `useExportImport.js`.
@@ -989,6 +999,7 @@ class _SheetLayout:
         default was changed. `defaultColWidth` is written only when a default
         is set, so it counts whenever it is present.
         """
+        self.zero_height = _flag(element.get("zeroHeight"))
         if _flag(element.get("customHeight")):
             pixels = _round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
             if pixels and pixels != DEFAULT_ROW_PX:

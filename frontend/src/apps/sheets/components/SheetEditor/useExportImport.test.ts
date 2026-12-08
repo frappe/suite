@@ -541,6 +541,79 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       defaultColWidth: 20,
     })
   })
+
+  const rowsBut = (end: number, shown: number[]) =>
+    Array.from({ length: end }, (_, r) => r).filter((r) => !shown.includes(r))
+
+  async function exported(view: Record<string, unknown>) {
+    const exporter = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [['x']], displays: [['x']], numFmts: [[]] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => ['Sheet1'],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getViews: () => ({ Sheet1: view }),
+    })
+    const buf = await exporter.buildXLSX()
+    const zip = await JSZip.loadAsync(buf)
+    const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
+    const rows = [...xml.matchAll(/<row\b[^>]*>/g)].map(([tag]) => tag)
+    const back = editor()
+    await back.importXLSX(file(buf))
+    return {
+      format: xml.match(/<sheetFormatPr\b[^>]*>/)?.[0] ?? '',
+      listed: rows.map((tag) => Number(tag.match(/\br="(\d+)"/)?.[1])),
+      hidden: rows.flatMap((tag) =>
+        / hidden="1"/.test(tag) ? [Number(tag.match(/\br="(\d+)"/)?.[1])] : [],
+      ),
+      back: back.state.views.Sheet1,
+    }
+  }
+
+  it('hides every row the file does not list when Excel hides rows by default', async () => {
+    const view = await imported(
+      '<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/><sheetData>' +
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>' +
+        '<row r="3" ht="30" customHeight="1"/><row r="4" hidden="1"/><row r="6"/></sheetData>',
+    )
+    expect(view).toMatchObject({ hiddenRows: rowsBut(1000, [0, 2, 5]), rowH: { 2: 40 } })
+  })
+
+  it('hides rows by default through the last row the file lists', async () => {
+    const view = await imported(
+      `<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>${cell.replace('</sheetData>', '<row r="1500"/></sheetData>')}`,
+    )
+    expect(view).toMatchObject({ hiddenRows: rowsBut(1500, [0, 1499]) })
+  })
+
+  it('exports rows hidden through the last row as hidden by default, and imports them back', async () => {
+    const hiddenRows = rowsBut(1000, [0, 2, 3, 4])
+    const out = await exported({ hiddenRows, rowH: { 2: 40 }, manualRows: [2] })
+    expect(out.format).toContain('zeroHeight="1"')
+    expect(out.listed).toEqual([1, 2, 3, 4, 5])
+    expect(out.hidden).toEqual([2])
+    expect(out.back).toMatchObject({ hiddenRows, rowH: { 2: 40 } })
+  })
+
+  it('exports hidden rows that stop before the last row one by one, as before', async () => {
+    const out = await exported({ hiddenRows: [1, 2] })
+    expect(out.format).not.toContain('zeroHeight')
+    expect(out.hidden).toEqual([2, 3])
+    expect(out.back).toMatchObject({ hiddenRows: [1, 2] })
+  })
+
+  it('keeps every default row height through an export and an import, 15 pt too', async () => {
+    for (const defaultRowH of [20, 40]) {
+      const out = await exported({ defaultRowH })
+      expect(out.format).toContain('customHeight="1"')
+      expect(out.back).toMatchObject({ defaultRowH })
+    }
+    expect((await exported({})).back).not.toHaveProperty('defaultRowH')
+  })
 })
 
 describe('xlsx charts, and importing into a new file', () => {
