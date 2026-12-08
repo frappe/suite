@@ -465,9 +465,8 @@ describe('unsent changes', () => {
     const again = await net.open(undefined, {}, device)
     await settle(100)
 
-    expect([again.text('A3'), again.session.status.unsent]).toEqual(['mine', 0])
+    expect([again.text('A3'), again.session.status.unsent, again.notices]).toEqual(['mine', 0, []])
     expect(net.server.changes(0)).toHaveLength(1)
-    expect(again.notices).not.toContain('changed')
   })
 
   it('in an unfinished action survive opening the sheet again', async () => {

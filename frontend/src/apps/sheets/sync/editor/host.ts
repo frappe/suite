@@ -228,16 +228,17 @@ export class SyncHost {
 
   private unsee({ workbook }: SheetSession, cells: readonly DroppedCell[]): void {
     const { typing } = this
-    const one = cells.find(
+    if (!typing) return
+    const refused = cells.find(
       ({ sheet, row, col, text }) =>
-        sheet === typing?.sheet &&
+        sheet === typing.sheet &&
         row === typing.row &&
         col === typing.col &&
         JSON.stringify(text) === typing.meaning,
     )
-    if (!typing || !one) return
-    const text = fromIds(one.before, one.sheet, workbook.lists)
-    this.typing = { ...typing, text, meaning: JSON.stringify(one.before) }
+    if (!refused) return
+    const text = fromIds(refused.before, refused.sheet, workbook.lists)
+    this.typing = { ...typing, text, meaning: JSON.stringify(refused.before) }
   }
 
   private asSeen(session: SheetSession, sheet: string, cell: TypedCell): TypedCell {

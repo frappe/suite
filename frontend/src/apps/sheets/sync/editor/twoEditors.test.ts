@@ -167,13 +167,14 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
   })
 
   async function tooLargeWhileTypingA3() {
-    const sheet = new Sheet({ maxChars: 4000 })
+    const maxChars = 4000
+    const sheet = new Sheet({ maxChars })
     const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
     const answer = sheet.request.bind(sheet)
     let reply = () => {}
     const held = new Promise<void>((resolve) => (reply = resolve))
     sheet.request = async (request) => {
-      if (request.address === 'push' && (request.body?.length ?? 0) > 4000) await held
+      if (request.address === 'push' && (request.body?.length ?? 0) > maxChars) await held
       return answer(request)
     }
     const rows = Array.from({ length: 10 }, (_, i) => i + 1)
