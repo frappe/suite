@@ -47,8 +47,8 @@ interface CellGeom {
 
 type Point = [x: number, y: number]
 
-const SPILL_LOOK_BACK_PX = 1000
-const SPILL_LOOK_BACK_COLS = 50
+const SPILL_SCAN_PX = 1000
+const SPILL_SCAN_COLS = 50
 
 const BORDER_DASH = new Map([
   ['dashed', [4, 2]],
@@ -91,7 +91,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
         paneEnd > c1 && !_blocksOverflow(r, c1, getVal, cells)
           ? _spillSource(r, c1 + 1, 1, Math.min(paneEnd, totalCols() - 1), getVal, cells)
           : -1
-      for (const src of [fromLeft, fromRight]) {
+      for (const src of [fromLeft, _spillsLeft(r, fromRight, getVal, cells) ? fromRight : -1]) {
         if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
           _paintTextAt(r, src, getVal, cells)
       }
@@ -112,7 +112,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   ): number {
     let width = 0
     for (let c = from; step < 0 ? c >= stop : c <= stop; c += step) {
-      if (width >= SPILL_LOOK_BACK_PX || Math.abs(c - from) >= SPILL_LOOK_BACK_COLS)
+      if (width >= SPILL_SCAN_PX || Math.abs(c - from) >= SPILL_SCAN_COLS)
         return _usedSpillSource(r, c, step, stop, getVal, cells)
       const id = cellId(r, c)
       const v = getVal(id)
@@ -151,6 +151,18 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       if (v != null && v !== '') return _spillSourceAt(id, c, cells)
     }
     return -1
+  }
+
+  function _spillsLeft(
+    r: number,
+    c: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): boolean {
+    if (c < 0) return false
+    const id = cellId(r, c)
+    const align = cells.getCondFormat?.(id, getVal(id) ?? '')?.align || cells.getStyle?.(id)?.align
+    return align === 'right' || align === 'center'
   }
 
   function _spillSourceAt(id: string, c: number, cells: CellProvider): number {
