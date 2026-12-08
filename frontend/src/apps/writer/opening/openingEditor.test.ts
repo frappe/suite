@@ -9,6 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 
 import { client } from '@/api'
+import { writerSlashItems } from '@/apps/writer/extensions/slash-commands'
 
 import {
   closeOpeningEditor,
@@ -161,6 +162,27 @@ it('refuses a pasted file while the document opens, and says to try again', () =
   expect(info).toHaveBeenCalledOnce()
   expect(info).toHaveBeenCalledWith('Wait a moment for the document to open, then try again')
   expect(editor.isEmpty).toBe(true)
+})
+
+it('refuses Image, Video and Attachment from the slash menu while the document opens', () => {
+  const info = vi.mocked(toast.info)
+  const pick = vi.spyOn(HTMLInputElement.prototype, 'click')
+  const where = place()
+  placeOpeningEditor('doc-8', where)
+  const editor = where.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')!.editor!
+
+  for (const title of ['Image', 'Video', 'Attachment']) {
+    const item = writerSlashItems(editor, [], title).find((entry) => entry.title === title)
+    item!.command({ editor, range: { from: 1, to: 1 } })
+  }
+
+  expect(pick).not.toHaveBeenCalled()
+  expect(info.mock.calls).toEqual([
+    ['Wait a moment for the document to open, then try again'],
+    ['Wait a moment for the document to open, then try again'],
+    ['Wait a moment for the document to open, then try again'],
+  ])
+  pick.mockRestore()
 })
 
 it('still takes pasted text while the document opens', () => {

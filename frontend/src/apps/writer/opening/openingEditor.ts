@@ -99,12 +99,20 @@ const NoFilesWhileOpening = Extension.create({
   name: 'noFilesWhileOpening',
   priority: 100,
 
+  addCommands() {
+    const refuse = () => () => askToWait()
+    return {
+      selectAndUploadImage: refuse,
+      selectAndUploadVideo: refuse,
+      selectAndUploadFile: refuse,
+    }
+  },
+
   addProseMirrorPlugins() {
     const refuse = (event: Event, files: FileList | undefined) => {
       if (!files?.length) return false
       event.preventDefault()
-      toast.info(__('Wait a moment for the document to open, then try again'))
-      return true
+      return askToWait()
     }
     return [
       new Plugin({
@@ -118,6 +126,11 @@ const NoFilesWhileOpening = Extension.create({
     ]
   },
 })
+
+function askToWait() {
+  toast.info(__('Wait a moment for the document to open, then try again'))
+  return true
+}
 
 function styleText(style: Record<string, string | number | undefined>): string {
   return Object.entries(style)
