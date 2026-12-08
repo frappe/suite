@@ -1,5 +1,6 @@
 import io
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from threading import Barrier
 from unittest.mock import patch
@@ -18,7 +19,7 @@ from suite.drive._core.errors import (
     DriveOverQuota,
 )
 from suite.drive._core.nodes import create_file, update
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Agent, Principals
 from suite.drive._core.quota import admit
 from suite.drive._core.roles import EDIT, READ
 from suite.drive._core.roots import create_root
@@ -295,6 +296,26 @@ class TestVersionWorkflows(IntegrationTestCase):
         )
         single = shapes.version_shape(get_version(reader, node, ported))
         self.assertEqual(single["deleted_author"], "gone@example.com")
+
+    def test_a_version_keeps_the_agent_its_author_worked_through(self):
+        node = self._file(b"head")
+        through_claude = replace(self.admin, agent=Agent("API", "Claude"))
+        by_agent = take_version(through_claude, node)
+        by_person = take_version(self.admin, node)
+        swept_for_an_agent = take_version(self.admin, node, actor=OTHER, agent=Agent("MCP"))
+        swept_for_a_person = take_version(through_claude, node, actor=OTHER)
+
+        rows = shapes.version_shapes(list_versions(self.admin, node)["rows"])
+
+        self.assertEqual(
+            {row["seq"]: (row["actor"], row["agent"]) for row in rows},
+            {
+                by_agent: ("Administrator", {"via": "API", "name": "Claude"}),
+                by_person: ("Administrator", None),
+                swept_for_an_agent: (OTHER, {"via": "MCP", "name": None}),
+                swept_for_a_person: (OTHER, None),
+            },
+        )
 
     def test_a_sequence_that_was_never_taken_is_refused(self):
         node = self._file(b"head")

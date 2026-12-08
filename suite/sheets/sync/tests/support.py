@@ -88,9 +88,9 @@ class OpenSheet:
             "session": self.session,
             "changes": [{"seq": self.seq, "change": change}],
         }
-        [answer] = saves.push_changes(self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user)[
-            "answers"
-        ]
+        [answer] = saves.push_changes(
+            self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user, None
+        )["answers"]
         return answer
 
     def open(self) -> dict:

@@ -2,6 +2,7 @@ import itertools
 import json
 import pathlib
 from contextlib import contextmanager
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -30,7 +31,7 @@ from suite.drive._core.comments import (
 )
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
 from suite.drive._core.nodes import update
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Agent, Principals
 from suite.drive._core.roles import COMMENT, EDIT, NONE, READ
 from suite.drive._core.roots import create_root
 from suite.drive._core.versions import list_versions
@@ -120,6 +121,17 @@ class TestCommentWorkflows(IntegrationTestCase):
             frappe.db.count("Drive Activity", {"node": self.document.name, "action": "comment"}),
             3,
         )
+
+    def test_a_comment_is_recorded_with_the_agent_its_author_worked_through(self):
+        through_claude = replace(self.owner, agent=Agent("MCP", "Claude"))
+        opened = create_thread(through_claude, self.document.name, 'sheet-1:{"cell":"A1"}', "From an agent")
+        reply(self.owner, opened.name, "From the person")
+
+        told = {"node": self.document.name, "action": "comment", "actor": OWNER}
+        self.assertEqual(
+            frappe.db.count("Drive Activity", {**told, "agent_via": "MCP", "agent_name": "Claude"}), 1
+        )
+        self.assertEqual(frappe.db.count("Drive Activity", {**told, "agent_via": ["is", "not set"]}), 1)
 
     def test_a_resent_thread_or_reply_answers_the_first_and_writes_nothing(self):
         first = create_thread(self.commenter, self.document.name, "anchor", "Hello", client_id="t-1")

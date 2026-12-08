@@ -9,6 +9,8 @@ from frappe.tests import IntegrationTestCase
 from suite.mail.api import get_signup_domains, get_signup_settings
 from suite.mail.api.account import signup, validate_email_assigned
 
+EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
+
 
 class TestSignupSettings(IntegrationTestCase):
     """Suite Settings holds the signup choice; mail checks its domains and serves it to visitors."""

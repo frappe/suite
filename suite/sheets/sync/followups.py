@@ -58,15 +58,21 @@ def take_version(doc_id: str, node: str) -> bool:
     if since and now_datetime() - since < EVERY:
         return False
 
-    drive.take_version(node, kind="auto", actor=main_author(doc_id, since) or None)
+    actor, agent = main_author(doc_id, since)
+    drive.take_version(node, kind="auto", actor=actor, agent=agent)
     return True
 
 
-def main_author(doc_id: str, since: object) -> str | None:
-    """Answer who saved the most changes since then."""
+def main_author(doc_id: str, since: object) -> tuple[str | None, drive.Agent | None]:
+    """Answer who saved the most changes since then and through which agent; an agent's changes count apart."""
     change = Table(CHANGE_TABLE)
     count = Count(change.rev)
-    query = frappe.qb.from_(change).select(change.user, count).where(change.doc_id == doc_id)
-    query = query.where(change.sid.isnotnull()).groupby(change.user).orderby(count, order=Order.desc)
+    author = (change.user, change.agent_via, change.agent_name)
+    query = frappe.qb.from_(change).select(*author).where(change.doc_id == doc_id)
+    query = query.where(change.sid.isnotnull()).groupby(*author).orderby(count, order=Order.desc)
     found = (query.where(change.created > since) if since else query).limit(1).run()
-    return found[0][0] if found else None
+    if not found:
+        return None, None
+
+    user, via, name = found[0]
+    return user, drive.stored_agent(via, name)

@@ -185,6 +185,22 @@ doc_events = {
     "DocShare": {
         "validate": ["suite.drive.framework.refuse_governed_share"],
     },
+    "Sheet Op Log": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Cell": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Seq": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Collab State": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
     "User": {
         "before_save": ["suite.composition.users.before_save"],
         "before_insert": [

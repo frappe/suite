@@ -121,6 +121,7 @@ vi.mock('@/api', async () => ({
       downloadNotification('notice-4', 'Ready'),
       downloadNotification('notice-5', 'Failed'),
       downloadNotification('notice-6', 'Expired'),
+      agentNotification(),
       {
         name: 'recording-ready',
         read: 0,
@@ -161,6 +162,15 @@ describe('Notifications bell', () => {
     for (const row of rows) {
       expect(row.textContent).not.toMatch(/share_add|share add|theo@northwind\.test/)
     }
+  })
+  it('names the agent a change came through, then the person, and no path', () => {
+    const row = notificationRows(mount()).find((button) =>
+      button.textContent?.includes('Budget notes'),
+    )
+
+    expect(row?.textContent).toContain('Claude for Theo Williams edited Budget notes')
+    expect(row?.textContent).not.toMatch(/\bvia\b/)
+    expect(row?.querySelector('[data-avatar]')?.getAttribute('data-avatar')).toBe('Theo Williams')
   })
   it('marks only unread rows, with a dot, and sets just the person and the item apart', () => {
     const rows = notificationRows(mount())
@@ -407,6 +417,10 @@ function commentNotification() {
     excerpt: 'The dates moved, @Theo Williams',
     mentions: ['theo@northwind.test'],
   })
+}
+function agentNotification() {
+  const edit = notification('notice-7', 'edit', 'Budget notes', {})
+  return { ...edit, activity: { ...edit.activity, agent: { via: 'MCP', name: 'Claude' } } }
 }
 function readNotification(...args: Parameters<typeof notification>) {
   return { ...notification(...args), read: 1 }

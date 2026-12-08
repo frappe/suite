@@ -134,7 +134,7 @@ The browser gets the changes it missed, adjusts its own and sends them again in 
 | Table | Holds |
 |---|---|
 | `__sheets_sync_doc` | One row per sheet: node, lineage, newest rev and chain, `last_layout_rev`, last trimmed rev, epoch, apply version, newest saved copy, next browser number, state |
-| `__sheets_sync_change` | Rev, session, sequence, user, time, chain, labels, the change (gzipped) |
+| `__sheets_sync_change` | Rev, session, sequence, user, time, chain, labels, the change (gzipped), the agent it was made through |
 | `__sheets_sync_session` | Browser number, user, last sequence, last id counter |
 | `__sheets_sync_lines` | Per tab: its name, whether it is alive, the row runs and the column runs |
 | `__sheets_sync_copy` | Saved copies: rev, chunk number, checksum, the gzipped chunk |

@@ -43,8 +43,10 @@ from suite.www import drive_link
 OWNER = "drive-http-owner@example.com"
 STRANGER = "drive-http-stranger@example.com"
 MEMBER = "drive-http-member@example.com"
+MCP_CALLER = "drive-mcp-caller@example.com"
 PREFIX = "/api/suite/drive"
 V2 = "/api/v2/method/suite.drive.http.routes"
+FAKED_AGENT = {"agent": {"via": "MCP", "name": "Faked"}, "agent_via": "MCP", "agent_name": "Faked"}
 
 NODE_SHAPE_FIELDS = {
     "name",
@@ -85,6 +87,7 @@ COMMENT_SHAPE_FIELDS = {
     "content",
     "author",
     "author_name",
+    "agent",
     "person",
     "mentions",
     "creation",
@@ -110,6 +113,7 @@ VERSION_SHAPE_FIELDS = {
     "label",
     "pinned",
     "actor",
+    "agent",
     "size",
     "creation",
     "person",
@@ -124,6 +128,7 @@ ACTIVITY_SHAPE_FIELDS = {
     "at",
     "via_link",
     "client",
+    "agent",
     "detail",
 }
 
@@ -3014,6 +3019,65 @@ class TestRecordRoutes(DriveHTTPCase):
                 response = self.drive(method, path, body=body)
                 self.assertEqual(response.status_code, 403)
                 self.assertEqual(response.json["errors"][0]["type"], "PermissionError")
+
+
+class TestAgentMark(DriveHTTPCase):
+    """A change keeps the agent of the request that made it, and nothing the request sends sets it."""
+
+    def setUp(self):
+        super().setUp()
+        self.node = self.make_file(self.folder, "marked.bin", b"marked bytes")
+        self.doc = self.make_document("Marked")
+        frappe.db.commit()
+        self.addCleanup(self.drop_nodes)
+
+    def drop_nodes(self):
+        frappe.db.rollback()
+        drop_record_rows([self.doc])
+        drop_node_rows([self.node, self.doc])
+        frappe.db.commit()
+
+    def stored_agents(self, **sign_in):
+        node = f"{PREFIX}/nodes/{self.node}"
+        threads = f"{PREFIX}/nodes/{self.doc}/threads"
+        note = {"anchor": "block-1", "text": "Note"}
+        self.data(self.drive("PATCH", node, body={"title": "renamed.bin", **FAKED_AGENT}, **sign_in))
+        self.data(self.drive("POST", f"{node}/versions", body={"kind": "named", **FAKED_AGENT}, **sign_in))
+        self.data(self.drive("POST", threads, body={**note, **FAKED_AGENT}, **sign_in))
+        activity = self.data(self.as_owner("GET", f"{node}/activity"))["rows"]
+        renamed = next(row for row in activity if row["action"] == "rename")
+        version = self.data(self.as_owner("GET", f"{node}/versions"))["rows"][0]
+        comment = self.data(self.as_owner("GET", threads))["threads"][0]["comments"][0]
+        return [renamed["agent"], version["agent"], comment["agent"]]
+
+    def test_a_key_call_stores_the_agent_its_header_names(self):
+        stored = self.stored_agents(token=self.api_key_for(OWNER), headers={"X-Frappe-Agent": "Claude"})
+        self.assertEqual(stored, [{"via": "API", "name": "Claude"}] * 3)
+
+    def test_a_browser_session_stores_no_agent_whatever_it_sends(self):
+        stored = self.stored_agents(sid=self.owner_sid, headers={"X-Frappe-Agent": "Claude"})
+        self.assertEqual(stored, [None, None, None])
+
+    def test_a_version_taken_through_mcp_names_the_person_and_mcp(self):
+        ensure_user(MCP_CALLER)
+        frappe.get_doc("User", MCP_CALLER).add_roles("System Manager")
+        grant(self.node, MCP_CALLER, EDIT, self.owner)
+        frappe.db.commit()
+        take = {"node": self.node, "kind": "named", "label": "By MCP"}
+        arguments = {"method": "suite.drive.http.routes.node_version_create", "args": take}
+        call = {"name": "call_method", "arguments": arguments}
+        response = self.drive(
+            "POST",
+            "/api/v2/mcp",
+            body={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call},
+            token=self.api_key_for(MCP_CALLER),
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertFalse(response.json["result"]["isError"], response.json)
+        version = self.data(self.as_owner("GET", f"{PREFIX}/nodes/{self.node}/versions"))["rows"][0]
+        self.assertEqual((version["label"], version["actor"]), ("By MCP", MCP_CALLER))
+        self.assertEqual(version["agent"], {"via": "MCP", "name": None})
 
 
 class TestNotificationRoutes(DriveHTTPCase):

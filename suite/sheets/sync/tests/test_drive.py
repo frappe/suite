@@ -9,6 +9,7 @@ from frappe.utils import now_datetime
 from openpyxl import Workbook
 
 from suite import drive
+from suite.api.test_people import token_for
 from suite.content import Refusal
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
@@ -326,6 +327,26 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         copy_jobs.make_copy(self.doc_id)
         followups.take_owed_versions()
         self.assertEqual(len(drive.list_versions(self.node)["rows"]), 1, "ten minutes apart")
+
+    def test_an_automatic_version_names_the_agent_that_saved_the_most(self):
+        self.addCleanup(frappe.cache.delete_value, followups.OWED_KEY)
+        frappe.set_user("Administrator")
+        key = token_for(OWNER)
+        frappe.db.commit()
+        frappe.set_user(OWNER)
+        tab = Tab(self.node, OWNER, None)
+        tab.cookie = {"Authorization": key, "X-Frappe-Agent": "Claude"}
+        edits = [changed("by an agent", row=row, frame=row - 2) for row in (4, 5, 6)]
+        status, _ = tab.start().push(tab.body(*edits))
+        self.assertEqual(status, 200)
+        copy_jobs.make_copy(self.doc_id)
+        followups.take_owed_versions()
+
+        frappe.db.rollback()
+        [version] = drive.list_versions(self.node)["rows"]
+        self.assertEqual(
+            (version["owner"], version["agent_via"], version["agent_name"]), (OWNER, "API", "Claude")
+        )
 
     def test_purging_a_sheet_deletes_everything_it_had(self):
         with patch.object(frappe, "enqueue") as queued:

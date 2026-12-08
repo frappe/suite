@@ -56,7 +56,8 @@ def version_body(node: str, kind: str, label: str | None) -> None:
 
 def version_edits(app: str, doc_id: str, claim: Claim) -> None:
     """Store the edits `claim` follows as an automatic version, credited to who made most of them."""
-    drive.take_version(claim.node, kind="auto", actor=main_author(app, doc_id, claim))
+    actor, agent = main_author(app, doc_id, claim)
+    drive.take_version(claim.node, kind="auto", actor=actor, agent=agent)
 
 
 TOUCH = Follower(
@@ -129,21 +130,28 @@ def claimed(app: str, doc_id: str, follower: Follower) -> Claim | None:
     return Claim(node=node, at=now, rev=claimed_rev, previous_rev=previous_rev)
 
 
-def main_author(app: str, doc_id: str, claim: Claim) -> str:
-    """The person whose tabs sent the most of the rows `claim` follows, the latest on a tie.
+def main_author(app: str, doc_id: str, claim: Claim) -> tuple[str, drive.Agent | None]:
+    """Name the person and agent that sent the most of the rows `claim` follows, the latest on a tie.
 
     A sweep runs as the system user and a push as whoever sent it, so neither is who made the
     changes. The document's owner when no row names a person, as for a copy's start.
     """
+    rows = table(app, "update")
+    sessions = table(app, "session")
     authors = frappe.db.sql(
-        f"""SELECT `session`.`user` FROM `{table(app, "update")}` AS `row`
-        JOIN `{table(app, "session")}` AS `session`
+        f"""SELECT `session`.`user`, `session`.`agent_via`, `session`.`agent_name` FROM `{rows}` AS `row`
+        JOIN `{sessions}` AS `session`
             ON `session`.`doc_id` = `row`.`doc_id` AND `session`.`client_id` = `row`.`client_id`
         WHERE `row`.`doc_id` = %s AND `row`.`rev` > %s AND `row`.`rev` <= %s
-        GROUP BY `session`.`user` ORDER BY COUNT(*) DESC, MAX(`row`.`rev`) DESC LIMIT 1""",
+        GROUP BY `session`.`user`, `session`.`agent_via`, `session`.`agent_name`
+        ORDER BY COUNT(*) DESC, MAX(`row`.`rev`) DESC LIMIT 1""",
         (doc_id, claim.previous_rev, claim.rev),
     )
-    return authors[0][0] if authors else frappe.db.get_value("Drive Node", claim.node, "owner")
+    if not authors:
+        return frappe.db.get_value("Drive Node", claim.node, "owner"), None
+
+    user, via, name = authors[0]
+    return user, drive.stored_agent(via, name)
 
 
 def give_back(app: str, doc_id: str, follower: Follower, claim: Claim) -> None:

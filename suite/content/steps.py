@@ -13,6 +13,7 @@ from frappe import _
 from frappe.query_builder import Table
 from frappe.query_builder.functions import Coalesce
 
+from suite import drive
 from suite.content import (
     copies,
     jobs,
@@ -162,7 +163,7 @@ def write(app: str, node: str, change: Callable[[pycrdt.Doc], None]) -> int:
         raise log.Refusal(404, "not_found")
 
     sid = uuid.uuid4().hex
-    client_id = sessions.issue_session(app, doc.id, sid, frappe.session.user)
+    client_id = sessions.issue_session(app, doc.id, sid, frappe.session.user, drive.agent_for_request())
     payload = own_update(log_read, client_id, change)
     header = PushHeader(
         lineage=log_read.lineage,
@@ -337,11 +338,12 @@ def start_session(app: str, node: str, body: dict) -> tuple[int, dict]:
     if not isinstance(sid, str) or len(sid) != stage.ID_LENGTH or not sid.isalnum():
         raise log.Refusal(400, "malformed")
 
+    agent = drive.agent_for_request()
     if claim is not None:
-        claimed = sessions.claim_session(app, doc, sid, claim, frappe.session.user)
+        claimed = sessions.claim_session(app, doc, sid, claim, frappe.session.user, agent)
         return 200, {"claim": claimed}
 
-    client_id = sessions.issue_session(app, doc.id, sid, frappe.session.user)
+    client_id = sessions.issue_session(app, doc.id, sid, frappe.session.user, agent)
     return 200, {"client_id": client_id}
 
 
