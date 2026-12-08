@@ -305,6 +305,39 @@ describe('dates written as text in formulas', () => {
   })
 })
 
+describe('a date written as text inside a formula', () => {
+  const christmas = String(dateSerial(2026, 12, 25))
+
+  it.each([
+    ['dmy', '25/12/2026'],
+    ['mdy', '12/25/2026'],
+  ] as const)('is read in the order of a %s sheet', async (order, date) => {
+    const { book, tab, type } = await editor(order)
+    const formulas = [
+      `=VALUE("${date}")`,
+      `=--"${date}"`,
+      `=DAY(TRIM("${date}"))`,
+      `="${date}"+0`,
+      '=VALUE("not a date")',
+      `=LEN(TRIM("${date}"))`,
+      `="${date}"`,
+    ]
+    await type(Object.fromEntries(formulas.map((f, i) => [`A${i + 1}`, f])))
+    const read = await book.readRect(SHEET, { ...A1, r1: 6 })
+    expect(read.displays.flat()).toEqual([
+      christmas,
+      christmas,
+      '25',
+      christmas,
+      '#VALUE!',
+      '10',
+      date,
+    ])
+    expect(read.inputs.flat()).toEqual(formulas)
+    expect(docInputs(tab)[`${SHEET}!A1`]).toBe('=VALUE("12/25/2026")')
+  })
+})
+
 describe('a row inserted among short dates', () => {
   it.each([
     ['dmy', ['9/12/2025', '09/12/2025']],
