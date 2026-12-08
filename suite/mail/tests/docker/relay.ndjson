@@ -1,0 +1,4 @@
+{"@type": "upsert", "object": "NetworkListener", "matchOn": ["name"], "value": {"relay": {"name": "relay", "protocol": "smtp", "bind": {"0.0.0.0:5870": true}, "useTls": false, "tlsImplicit": false}}}
+{"@type": "update", "object": "MtaStageAuth", "id": "singleton", "value": {"require": {"match": {"0": {"if": "local_port == 5870", "then": "false"}}, "else": "local_port != 25"}}}
+{"@type": "update", "object": "MtaStageRcpt", "id": "singleton", "value": {"allowRelaying": {"match": {"0": {"if": "local_port == 5870", "then": "true"}}, "else": "!is_empty(authenticated_as)"}}}
+{"@type": "update", "object": "MtaStageData", "id": "singleton", "value": {"enableSpamFilter": {"match": {"0": {"if": "local_port == 5870", "then": "false"}}, "else": "is_empty(authenticated_as)"}}}
