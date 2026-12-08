@@ -45,6 +45,7 @@ class TestSystems(IntegrationTestCase):
         )
 
     def test_every_sheet_is_on_todays_system_where_the_tables_are_missing(self):
+        self.add_sheet("any-sheet", "live")
         missing = "__sheets_sync_doc_missing"
         self.assertNotIn(missing, frappe.db.get_tables(cached=False))
 
