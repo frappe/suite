@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from suite.calendar import booking
 from suite.calendar.api import (
-    _declined_by_viewer,
+    _gives_time_back,
     _own_emails,
     create_calendar,
     delete_calendar,
@@ -930,9 +930,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
         own_emails = _own_emails(account)
         upcoming = 0
         for event in get_calendar_events(account, from_value, to_value, get_system_timezone()):
-            if (event.get("status") or "").lower() == "cancelled":
-                continue
-            if _declined_by_viewer(event, own_emails):
+            if _gives_time_back(event, own_emails):
                 continue
             if TIME_OFF in event.get("keywords", ()):
                 continue
