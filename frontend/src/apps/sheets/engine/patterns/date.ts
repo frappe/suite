@@ -1,4 +1,4 @@
-import type { DateOrder } from '../../core/date-order.js'
+import { isDay, type DateOrder } from '../../core/date-order.js'
 import type { Detector } from './types.js'
 
 interface ParsedDate {
@@ -21,8 +21,7 @@ type StepKind = 'day' | 'week' | 'month' | 'year'
 const _PAD2 = (n: number) => String(n).padStart(2, '0')
 
 function _real(p: ParsedDate): ParsedDate | null {
-  const last = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate()
-  return p.m >= 1 && p.m <= 12 && p.d >= 1 && p.d <= last ? p : null
+  return isDay(String(p.d), String(p.m), String(p.y)) ? p : null
 }
 
 const DMY: DateParser = {
@@ -80,10 +79,10 @@ const YMD: DateParser = {
   },
 }
 
-const PARSERS = new Map<DateOrder, DateParser[]>([
-  ['dmy', [YMD, DMY, MDY]],
-  ['mdy', [YMD, MDY, DMY]],
-])
+const PARSERS: Record<DateOrder, DateParser[]> = {
+  dmy: [YMD, DMY, MDY],
+  mdy: [YMD, MDY, DMY],
+}
 
 function _parseAll(vals: readonly string[], parser: DateParser): ParsedDate[] | null {
   const parsed: ParsedDate[] = []
@@ -159,7 +158,7 @@ function _stepDate(base: ParsedDate, kind: StepKind, n: number): ParsedDate {
 
 export const dateDetector: Detector = {
   detect(values, order = 'mdy') {
-    for (const parser of PARSERS.get(order) ?? []) {
+    for (const parser of PARSERS[order]) {
       const dates = _parseAll(values, parser)
       if (!dates) continue
       const step = _classifyStep(dates)

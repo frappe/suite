@@ -77,6 +77,10 @@ export function shownRule(
   return shown
 }
 
+export function typedRule(rule: ValidationRule, order: DateOrder): ValidationRule {
+  return rule.type === 'list' ? { ...rule, dateOrder: order } : rule
+}
+
 export function checkRule(rule: ValidationRule | null | undefined, value: unknown): RuleResult {
   if (!rule) return { valid: true }
   const res = _evalRule(rule, value)
@@ -153,8 +157,12 @@ export function createValidationEngine() {
     return store[sheet] || {}
   }
 
-  function validate(id: string, value: unknown, sheet = 'Sheet1') {
-    return checkRule(get(id, sheet), value)
+  function shown(id: string, sheet: string, order: DateOrder) {
+    return shownRule(get(id, sheet), order)
+  }
+
+  function validate(id: string, value: unknown, sheet = 'Sheet1', order: DateOrder = 'mdy') {
+    return checkRule(shown(id, sheet, order), value)
   }
 
   function _shift(
@@ -252,6 +260,7 @@ export function createValidationEngine() {
 
   return {
     get,
+    shown,
     set,
     clear,
     getAll,

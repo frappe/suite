@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { checkRule, createValidationEngine, shownRule } from './validation.js'
+import { checkRule, createValidationEngine, shownRule, typedRule } from './validation.js'
 
 describe('ValidationEngine', () => {
   let v
@@ -148,5 +148,13 @@ describe('shownRule — dates in a dropdown', () => {
   it('keeps text that was not a date in its order', () => {
     const rule = { type: 'list', options: ['25/12/2026', '12/25/2026'], dateOrder: 'mdy' as const }
     expect(shownRule(rule, 'dmy')?.options).toEqual(['25/12/2026', '25/12/2026'])
+  })
+
+  it('keeps the day of an option typed before the date order changed', () => {
+    const v = createValidationEngine()
+    v.set('A1', typedRule({ type: 'list', options: ['3/4/2026'] }, 'mdy'), 'Sheet1')
+    expect(v.shown('A1', 'Sheet1', 'dmy')?.options).toEqual(['4/3/2026'])
+    expect(v.validate('A1', '4/3/2026', 'Sheet1', 'dmy').valid).toBe(true)
+    expect(v.validate('A1', '3/4/2026', 'Sheet1', 'dmy').valid).toBe(false)
   })
 })

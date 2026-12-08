@@ -1,3 +1,5 @@
+from typing import Literal
+
 import frappe
 from frappe import _
 
@@ -127,7 +129,9 @@ MAX_CONTEXT_VALUE_LEN = 500
 
 
 @frappe.whitelist()
-def ai_assist(name: str, prompt: str, selection: str, cells: str = "", date_order: str = "mdy") -> dict:
+def ai_assist(
+    name: str, prompt: str, selection: str, cells: str = "", date_order: Literal["dmy", "mdy"] = "mdy"
+) -> dict:
     """Turn a plain-language request into a validated spreadsheet action plan.
 
     `selection` is a JSON string describing the active selection
@@ -148,6 +152,8 @@ def ai_assist(name: str, prompt: str, selection: str, cells: str = "", date_orde
         frappe.throw("Type what you'd like to do first.")
     if len(prompt) > MAX_PROMPT_LEN:
         frappe.throw("That request is too long.")
+    if date_order not in ("dmy", "mdy"):
+        frappe.throw(_("The date order must be dmy or mdy."))
 
     cfg = frappe.get_cached_doc(AI_SETTINGS)
     if not cfg.enabled:
@@ -165,8 +171,7 @@ def ai_assist(name: str, prompt: str, selection: str, cells: str = "", date_orde
     from suite.sheets.ai import heuristics as ai_heuristics
     from suite.sheets.ai import validate as ai_validate
 
-    order = "dmy" if date_order == "dmy" else "mdy"
-    ctx = ai_context.build_context(cell_map, sheet_name, sel, order)
+    ctx = ai_context.build_context(cell_map, sheet_name, sel, date_order)
 
     raw = ai_heuristics.resolve(prompt, ctx, sel)
     source = "heuristic"

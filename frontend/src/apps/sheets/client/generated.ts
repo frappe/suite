@@ -955,7 +955,7 @@ export type AiAssistInput = {
   prompt: string
   selection: string
   cells?: string
-  date_order?: string
+  date_order?: 'dmy' | 'mdy'
 }
 
 export type AiAssistOutput = {

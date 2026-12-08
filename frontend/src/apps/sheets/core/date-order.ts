@@ -71,7 +71,7 @@ export function dateOrderIn(timeZone: string): DateOrder {
   return PLACE.test(timeZone) && !MONTH_FIRST_ZONES.test(timeZone) ? 'dmy' : 'mdy'
 }
 
-function isDay(day: string, month: string, year: string): boolean {
+export function isDay(day: string, month: string, year: string): boolean {
   const y = Number(year.length === 2 ? `20${year}` : year)
   const m = Number(month)
   const d = Number(day)

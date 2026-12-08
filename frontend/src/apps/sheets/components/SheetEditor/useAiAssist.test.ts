@@ -37,7 +37,7 @@ function assist(readRect: (sn: string, rect: Rect) => Promise<unknown>, dayFirst
     writeInputs: vi.fn(),
     cellSilentlyProtected: () => false,
     flashProtected: vi.fn(),
-    isDayFirst: () => dayFirst,
+    dateOrder: () => (dayFirst ? 'dmy' : 'mdy'),
   })
 }
 

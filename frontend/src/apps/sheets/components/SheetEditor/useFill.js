@@ -22,9 +22,8 @@ export function useFill({
   rectBlocked: _rectBlocked,
   refitRowsFor,
   readEngineFormats,
-  isDayFirst = () => false,
+  dateOrder = () => 'mdy',
 }) {
-  const _order = () => (isDayFirst() ? 'dmy' : 'mdy')
   function _fillValidation(src, total, sn) {
     const srcRows = src.r1 - src.r0 + 1,
       srcCols = src.c1 - src.c0 + 1
@@ -47,7 +46,7 @@ export function useFill({
     const beforeVal = _captureValidationRange(total, sheetName)
     const beforeMergeSnap = merge.snapshot?.()
     const cfBefore = condFormat?.getRules?.(sheetName)?.length ?? 0
-    const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, _order())
+    const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, dateOrder())
     _writeInputs(sheetName, writes)
     _fillFormats(src, total, sheetName, engineFmts)
     _fillValidation(src, total, sheetName)
@@ -189,7 +188,7 @@ export function useFill({
     }
     const series = detectSeries(
       vals.map((v) => (v == null ? '' : String(v))),
-      _order(),
+      dateOrder(),
     )
     return series ? series.kind : null
   }

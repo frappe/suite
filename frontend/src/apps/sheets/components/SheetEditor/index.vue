@@ -774,7 +774,7 @@ import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
 import { clearTypedFormats, insertedLineFormat } from '../../engine/typed-formats.js'
-import { checkRule, createValidationEngine, shownRule } from '../../engine/validation.js'
+import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
@@ -1440,7 +1440,7 @@ const {
   cellSilentlyProtected: (id, sn) => _cellSilentlyProtected(id, sn),
   flashProtected: (sn) => _flashProtected(sn),
   refitRowsFor: _refitRowsFor,
-  isDayFirst: () => isDayFirst.value,
+  dateOrder,
 })
 
 function _refitRowsFor(sn, writes) {
@@ -2353,7 +2353,7 @@ function _setupGridInstance() {
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
       getMasterId: (id) => merge.getMasterId(id, currentSheet.value),
       getComment: (id) => comments.hasOpenComment(id, currentSheet.value),
-      getValidation: (id) => shownRule(validation.get(id, currentSheet.value), dateOrder()),
+      getValidation: (id) => validation.shown(id, currentSheet.value, dateOrder()),
       getCondFormat: (id, val) =>
         condFormat.getFormatOverride(id, val, currentSheet.value, (cid) => _displayValue(cid)),
       getSparkline: (id) => (showFormulas.value ? null : _sparklineAt(id)),
@@ -2408,7 +2408,7 @@ function _setupGridInstance() {
 
         const trimmed = String(value ?? '').trim()
         if (trimmed !== '') {
-          const v = checkRule(shownRule(validation.get(id, writeSheet), dateOrder()), value)
+          const v = validation.validate(id, value, writeSheet, dateOrder())
           if (!v.valid && v.severity !== 'warn') {
             toast.error(
               v.message
@@ -3033,7 +3033,7 @@ const {
   rectBlocked: _rectBlocked,
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
-  isDayFirst: () => isDayFirst.value,
+  dateOrder,
 })
 
 const clipboardHas = ref(false)
@@ -3383,11 +3383,11 @@ function fromContextMenu(action) {
 const validationDialogRef = ref(null)
 function openValidationDialog() {
   validationDialogRef.value?.open(
-    shownRule(validation.get(activeCell.value, currentSheet.value), dateOrder()),
+    validation.shown(activeCell.value, currentSheet.value, dateOrder()),
   )
 }
 async function _applyValidation(picked) {
-  const rule = picked.type === 'list' ? { ...picked, dateOrder: dateOrder() } : picked
+  const rule = typedRule(picked, dateOrder())
   const ids = selectionIds()
   const sn = currentSheet.value
   if (rule.type !== 'checkbox') {

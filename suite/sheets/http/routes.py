@@ -70,7 +70,7 @@ class AssistInput(TypedDict):
     prompt: str
     selection: str
     cells: NotRequired[str]
-    date_order: NotRequired[str]
+    date_order: NotRequired[Literal["dmy", "mdy"]]
 
 
 class AssistResult(TypedDict):

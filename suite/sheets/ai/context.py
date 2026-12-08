@@ -13,6 +13,7 @@ formula is just a string beginning with ``=``.
 """
 
 import re
+from typing import Literal
 
 _CELL_RE = re.compile(r"^([A-Za-z]+)([0-9]+)$")
 
@@ -80,7 +81,9 @@ def _infer_type(values: list) -> str:
     return "number" if seen else "empty"
 
 
-def build_context(cell_map: dict, sheet_name: str, sel: dict, date_order: str = "mdy") -> dict:
+def build_context(
+    cell_map: dict, sheet_name: str, sel: dict, date_order: Literal["dmy", "mdy"] = "mdy"
+) -> dict:
     """Build the compact context dict sent to the model."""
     cells = {}
     max_r = max_c = -1
@@ -96,7 +99,7 @@ def build_context(cell_map: dict, sheet_name: str, sel: dict, date_order: str = 
             max_c = c
 
     selection = _selection_a1(sel or {})
-    order = DATE_ORDERS.get(date_order, DATE_ORDERS["mdy"])
+    order = DATE_ORDERS[date_order]
     if max_r < 0:
         return {"sheet_name": sheet_name, "empty": True, "selection": selection, "date_order": order}
 

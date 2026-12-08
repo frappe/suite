@@ -83,12 +83,15 @@ class TestAiContext(IntegrationTestCase):
 
     def test_the_editor_s_date_order_reaches_the_context(self):
         cells = json.dumps({"A1": "25/12/2026"})
-        for sent, kept in (("dmy", "dmy"), ("mdy", "mdy"), ("", "mdy"), ("ymd", "mdy")):
+        for sent in ("dmy", "mdy"):
             with self.subTest(sent=sent):
                 self.ask(cells, date_order=sent)
-                self.assertEqual(self.order, kept)
+                self.assertEqual(self.order, sent)
         self.ask(cells)
         self.assertEqual(self.order, "mdy")
+        for sent in ("", "ymd"):
+            with self.subTest(sent=sent), self.assertRaises(frappe.ValidationError):
+                api.ai_assist(self.name, "sum", SELECTION, cells, sent)
 
     def test_the_context_names_the_date_order(self):
         for order, named in (("dmy", "day/month/year"), ("mdy", "month/day/year")):

@@ -53,7 +53,7 @@ function setup(
       [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => a[id] !== b[id]),
     rectBlocked: () => false,
     refitRowsFor,
-    isDayFirst: () => dayFirst,
+    dateOrder: () => (dayFirst ? 'dmy' : 'mdy'),
     readEngineFormats: async (rect: Rect) => {
       const out: Record<string, string> = {}
       for (const id of Object.keys(readRect(rect))) if (engineFmts[id]) out[id] = engineFmts[id]

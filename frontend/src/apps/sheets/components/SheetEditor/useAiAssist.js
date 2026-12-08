@@ -20,7 +20,7 @@ export function useAiAssist({
   cellSilentlyProtected: _cellSilentlyProtected,
   flashProtected: _flashProtected,
   refitRowsFor,
-  isDayFirst = () => false,
+  dateOrder = () => 'mdy',
 }) {
   const aiEnabled = ref(!!window.frappe?.boot?.ai_assist_enabled)
   const askOpen = ref(false)
@@ -93,7 +93,7 @@ export function useAiAssist({
         prompt: promptText,
         selection,
         cells: JSON.stringify(await _contextCells(currentSheet.value)),
-        date_order: isDayFirst() ? 'dmy' : 'mdy',
+        date_order: dateOrder(),
       })
       const actions = Array.isArray(res?.actions) ? res.actions : []
       const answers = actions.filter((a) => a.type === 'answer')
