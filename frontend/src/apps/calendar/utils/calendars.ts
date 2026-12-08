@@ -15,7 +15,8 @@ export const calendarsByOwner = <T extends Pick<CalendarRow, 'account'>>(
   account: string,
 ) => ({
   own: calendars.filter((calendar) => calendar.account === account),
-  shared: calendars.filter((calendar) => calendar.account !== account),
+  shared: calendars.filter((calendar) => calendar.account !== account && !isFromFrappe(calendar)),
+  frappe: calendars.filter(isFromFrappe),
 })
 
 export const calendarLabel = (calendar: { _name?: string }) => {
@@ -24,6 +25,14 @@ export const calendarLabel = (calendar: { _name?: string }) => {
 }
 
 export const EXTERNAL_ACCOUNT = 'external'
+export const FRAPPE_ACCOUNT = 'frappe'
+export const FRAPPE_HOLIDAYS = 'holidays'
+export const FRAPPE_LEAVE = 'leave'
+
+export const isFromFrappe = (row: { account?: string }) => row.account === FRAPPE_ACCOUNT
+
+const isSourceAccount = (account: string) =>
+  account === EXTERNAL_ACCOUNT || account === FRAPPE_ACCOUNT
 
 export type SharedVisibility = Record<string, 0 | 1>
 
@@ -34,7 +43,7 @@ export const carriedVisibility = (
 ) => ({
   ...Object.fromEntries(
     calendars.flatMap((cal) =>
-      cal.may_write_all || cal.account === EXTERNAL_ACCOUNT
+      cal.may_write_all || isSourceAccount(cal.account)
         ? []
         : [[cal.name, hidden.includes(cal.name) ? (0 as const) : (1 as const)]],
     ),

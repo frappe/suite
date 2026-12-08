@@ -34,6 +34,7 @@ describe('session', () => {
       jmap: true,
       systemManager: true,
       suiteAdmin: false,
+      frappeAccount: false,
     })
     expect(hasCapabilities(['jmap'], session)).toBe(true)
     expect(missingCapabilities(['jmap', 'systemManager'], session)).toEqual([])
@@ -52,6 +53,7 @@ describe('session', () => {
       jmap: false,
       systemManager: false,
       suiteAdmin: false,
+      frappeAccount: false,
     })
   })
 

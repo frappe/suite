@@ -1,0 +1,168 @@
+# Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
+# For license information, please see license.txt
+
+from datetime import UTC, datetime
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+import frappe
+
+from suite.calendar import frappe_hr
+from suite.calendar.api import EventSearchFilters
+from suite.calendar.booking.busy import HostEvents, busy_spans
+from suite.calendar.booking.slots import Host, Span
+from suite.suite_core.frappe_account import oauth
+from suite.suite_core.test_frappe_account import SITE, FakeFrappeSite, FrappeAccountTestCase
+
+
+def holiday(day: str, description: str) -> dict:
+    return {"name": f"H-{day}", "holiday_date": day, "description": description}
+
+
+def leave(name: str, first: str, last: str, status: str = "Approved", **fields) -> dict:
+    return {
+        "name": name,
+        "leave_type": "Privilege Leave",
+        "from_date": first,
+        "to_date": last,
+        "half_day": 0,
+        "half_day_date": None,
+        "status": status,
+        "description": "",
+        **fields,
+    }
+
+
+def search_filters(**fields) -> EventSearchFilters:
+    return EventSearchFilters(**fields)
+
+
+class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
+    """What the calendar draws from a connected account."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.employee = {"name": "HR-EMP-0001", "user_id": "akash@erpnext.com"}
+        self.holidays = []
+        self.leave = []
+        self.addCleanup(frappe.cache.delete_keys, frappe_hr.CACHE_PREFIX)
+
+    def connect(self, user: str | None = None) -> None:
+        self.site.pages = {
+            frappe_hr.EMPLOYEE_INFO: {"message": self.employee},
+            frappe_hr.EMPLOYEE_HOLIDAYS: {"message": self.holidays},
+            frappe_hr.LEAVE_APPLICATIONS: {"data": self.leave},
+        }
+        super().connect(user)
+
+    def drawn(self, start: str = "2026-01-01", end: str = "2026-12-31") -> list[dict]:
+        with self.site.serving():
+            return frappe_hr.events_in_window(self.user, start, end)
+
+    def test_holidays_and_leave_are_drawn_as_whole_days(self):
+        self.holidays = [holiday("2026-10-02", "<p>Gandhi Jayanti</p>")]
+        self.leave = [
+            leave("LV-1", "2026-11-02", "2026-11-04"),
+            leave("LV-2", "2026-11-20", "2026-11-20", half_day=1, half_day_date="2026-11-20"),
+        ]
+        self.connect()
+
+        drawn = {event["title"]: event for event in self.drawn()}
+
+        self.assertEqual(set(drawn), {"Gandhi Jayanti", "Privilege Leave", "Privilege Leave (half day)"})
+        self.assertEqual(
+            (drawn["Gandhi Jayanti"]["start"], drawn["Gandhi Jayanti"]["duration"]),
+            ("2026-10-02T00:00:00", "P1D"),
+        )
+        self.assertEqual(
+            (drawn["Privilege Leave"]["start"], drawn["Privilege Leave"]["duration"]),
+            ("2026-11-02T00:00:00", "P3D"),
+        )
+        self.assertIn(f"{SITE}/app/leave-application/LV-1", drawn["Privilege Leave"]["description"])
+
+    def test_leave_awaiting_approval_is_tentative_and_refused_leave_is_not_drawn(self):
+        self.leave = [
+            leave("LV-1", "2026-11-02", "2026-11-02", status="Open"),
+            leave("LV-2", "2026-11-09", "2026-11-09", status="Rejected"),
+            leave("LV-3", "2026-11-16", "2026-11-16", status="Cancelled"),
+        ]
+        self.connect()
+
+        [drawn] = self.drawn()
+
+        self.assertEqual((drawn["id"], drawn["status"]), ("leave-LV-1", "Tentative"))
+        self.assertIn("Awaiting approval", drawn["description"])
+
+    def test_holidays_and_leave_awaiting_approval_make_the_person_busy_on_their_days(self):
+        self.holidays = [holiday("2026-10-02", "Gandhi Jayanti")]
+        self.leave = [leave("LV-1", "2026-11-02", "2026-11-03", status="Open")]
+        self.connect()
+        frappe.db.set_value("User", self.user, "time_zone", "Asia/Kolkata")
+        nothing_on_the_mail_server = HostEvents("mail", [], {}, frozenset())
+
+        with (
+            self.site.serving(),
+            patch("suite.calendar.booking.busy.read_host_events", return_value=nothing_on_the_mail_server),
+        ):
+            busy = busy_spans(
+                Host(self.user, "mail|"), datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
+            )
+
+        kolkata = ZoneInfo("Asia/Kolkata")
+        self.assertEqual(
+            busy,
+            [
+                Span(datetime(2026, 10, 2, tzinfo=kolkata), datetime(2026, 10, 3, tzinfo=kolkata)),
+                Span(datetime(2026, 11, 2, tzinfo=kolkata), datetime(2026, 11, 4, tzinfo=kolkata)),
+            ],
+        )
+
+    def test_only_what_reaches_into_the_window_is_drawn(self):
+        self.leave = [
+            leave("LV-1", "2026-10-30", "2026-11-02"),
+            leave("LV-2", "2026-12-20", "2026-12-21"),
+        ]
+        self.connect()
+
+        self.assertEqual([event["id"] for event in self.drawn("2026-11-01", "2026-11-30")], ["leave-LV-1"])
+
+    def test_the_site_is_asked_once_an_hour_and_again_after_reconnecting(self):
+        self.holidays = [holiday("2026-10-02", "Gandhi Jayanti")]
+        self.connect()
+
+        self.drawn()
+        self.drawn()
+        self.assertEqual(self.site.asked.count(frappe_hr.EMPLOYEE_HOLIDAYS), 1)
+
+        with self.site.serving():
+            oauth.disconnect(self.user)
+        self.connect()
+        self.drawn()
+        self.assertEqual(self.site.asked.count(frappe_hr.EMPLOYEE_HOLIDAYS), 2)
+
+    def test_a_site_without_hr_draws_nothing_and_keeps_the_connection(self):
+        self.connect()
+        self.site.pages = {}
+
+        self.assertEqual(self.drawn(), [])
+        self.assertTrue(frappe.db.exists(oauth.ACCOUNT, self.user))
+
+    def test_someone_who_has_not_connected_has_no_calendars_and_the_site_is_not_asked(self):
+        with self.site.serving():
+            self.assertEqual(frappe_hr.calendar_rows(self.user), [])
+            self.assertEqual(frappe_hr.events_in_window(self.user, "2026-01-01", "2026-12-31"), [])
+        self.assertEqual(self.site.asked, [])
+
+    def test_search_matches_every_word_on_the_calendar_named(self):
+        self.holidays = [holiday("2026-10-02", "Gandhi Jayanti"), holiday("2026-12-25", "Christmas")]
+        self.leave = [leave("LV-1", "2026-11-02", "2026-11-02", description="Gandhi trip")]
+        self.connect()
+
+        with self.site.serving():
+            everywhere = frappe_hr.search(self.user, "gandhi", search_filters(), "UTC")
+            holidays_only = frappe_hr.search(self.user, "gandhi", search_filters(), "UTC", frappe_hr.HOLIDAYS)
+            by_title = frappe_hr.search(self.user, "gandhi", search_filters(scope="title"), "UTC")
+
+        self.assertEqual({event["id"] for event in everywhere}, {"holiday-20261002", "leave-LV-1"})
+        self.assertEqual([event["id"] for event in holidays_only], ["holiday-20261002"])
+        self.assertEqual([event["id"] for event in by_title], ["holiday-20261002"])

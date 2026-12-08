@@ -12,7 +12,7 @@ from icalendar.prop import vRecur
 from jmap import MethodError
 from pydantic import BaseModel
 
-from suite.calendar import external_search, jmap_events
+from suite.calendar import external_search, frappe_hr, jmap_events
 from suite.calendar.api.rsvp import record_rsvp
 from suite.calendar.doctype.calendar.calendar import (
     add_calendar,
@@ -155,7 +155,8 @@ def get_calendars_with_shared(account: str) -> list[dict]:
             row for row in _calendar_rows(each) if calendar_ids is None or row["id"] in calendar_ids
         ],
     )
-    return rows + external_calendar_rows(frappe.session.user)
+    user = frappe.session.user
+    return rows + external_calendar_rows(user) + frappe_hr.calendar_rows(user)
 
 
 @frappe.whitelist()
@@ -353,6 +354,9 @@ def search_calendar_events_with_shared(
     if calendar_account == EXTERNAL_ACCOUNT:
         events = []
         external = external_search.search(user, text, limit, filters, time_zone, [calendar_id])
+    elif calendar_account == frappe_hr.ACCOUNT:
+        events = []
+        external = frappe_hr.search(user, text, filters, time_zone, calendar_id)
     elif filters.calendar:
         events = _search_calendar_events(calendar_account, text, limit, time_zone, [calendar_id], filters)
         external = []
@@ -364,6 +368,7 @@ def search_calendar_events_with_shared(
             ),
         )
         external = external_search.search(user, text, limit, filters, time_zone)
+        external += frappe_hr.search(user, text, filters, time_zone)
 
     if not (filters.after and filters.before):
         events = _expanded_upcoming(events, limit, time_zone)

@@ -94,6 +94,17 @@ dragging on the grid, and E, still start an event.
 
 Invitations that fall in time off are not declined on their own; that comes later.
 
+## Holidays and leave
+
+Someone who has connected their [Frappe account](../suite/002-frappe-account.md) is busy all
+day, on their own days, on each of their holidays and on their leave, leave awaiting approval
+included. Their **Busy** mark when someone invites them, and their booking pages, read these as
+they read time off, with that person's own sign-in.
+
+Each kind looks its own: time off as above; a holiday in its calendar's green with a flag; leave
+in its calendar's amber with a suitcase, outlined with dashes while it awaits approval. The days
+of a holiday and of approved leave are lined as a day off is.
+
 ## Out of scope
 
 - Whether people outside this site are free.

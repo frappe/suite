@@ -6,6 +6,9 @@ set to count only what its owner attends, and runs an all-day event on UTC days 
 host's. So Suite reads the host's events and applies the 002 rules itself, as the event form does
 (`frontend/src/apps/calendar/utils/availability.ts`).
 
+Holidays and leave from the host's connected Frappe account take their time too, whole days
+on the host's days, leave awaiting approval included.
+
 Only start and end leave this module: what the host is doing stays here (003 §Free time).
 """
 
@@ -19,6 +22,7 @@ import frappe
 import isodate
 from frappe.utils import get_system_timezone
 
+from suite.calendar import frappe_hr
 from suite.calendar.booking.slots import Host, Span
 
 QUERY_MARGIN = timedelta(days=1)
@@ -58,6 +62,7 @@ def busy_spans(
         and not (ignoring and event.get("id") == ignoring)
         and not (ignoring_uid and event.get("uid") == ignoring_uid)
     ]
+    spans += [event_span(event, zone) for event in frappe_hr.events_in_window(host.user, start, end)]
     return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
 
 

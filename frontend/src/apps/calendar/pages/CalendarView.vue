@@ -37,6 +37,7 @@ import { raiseToast } from '@/apps/calendar/utils'
 import {
   canEditEvent,
   calendarColor as colorOf,
+  isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
@@ -230,7 +231,7 @@ const transformEvent = (event) => {
     role: getEventRole(event),
     isAllDay,
     isFullDay: isAllDay,
-    isDraft: !!event.draft,
+    isDraft: !!event.draft || event.status === 'Tentative',
     venue: eventPlace(event),
     participant: eventPeople(event),
     isDeclined: !!event.participants?.some(
@@ -314,7 +315,14 @@ watch(
   () => store.accountId,
   () => (heldRows.value = undefined),
 )
-const eventRows = computed(() => heldRows.value)
+const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
+  if (!store.accountId) return false
+  const { from, to } = windowFor(anchorMonth.value)
+  return { from: from.format('YYYY-MM-DD'), to: to.format('YYYY-MM-DD') }
+})
+const eventRows = computed(
+  () => heldRows.value && [...heldRows.value, ...(frappeEvents.data?.map(transformEvent) ?? [])],
+)
 const todayEvents = useQuery(api.calendar.events.sharedWindow, () => {
   if (!store.accountId) return false
   const start = dayjs(now.value).startOf('day')
@@ -334,9 +342,13 @@ const reloadEvents = () => {
 
 const withCalendarColor = (event) => {
   const row = { ...event, color: calendarColor(event.calendars[0]?.calendar) }
+  if (isFromFrappe(event)) return { ...row, type: event.calendars[0]?.calendar_id }
   if (!isTimeOff(event)) return row
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
+
+const takesTheDay = (row) =>
+  isOwnTimeOff(row, store.accountId) || (isFromFrappe(row) && row.status !== 'Tentative')
 
 const eventsPending = computed(() => events.isFetching || (!eventRows.value && !events.error))
 
@@ -1142,7 +1154,7 @@ const NOTIFY_MODAL_OPTIONS = {
   />
   <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
   <TimeOffGround
-    :rows="visibleEvents.filter((row) => isOwnTimeOff(row, store.accountId))"
+    :rows="visibleEvents.filter(takesTheDay)"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
   <TimeOffDialog

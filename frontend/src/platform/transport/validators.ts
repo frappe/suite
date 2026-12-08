@@ -11,6 +11,12 @@ import type {
   AdminHealthGetOutput,
   ErrorsPostInput,
   ErrorsPostOutput,
+  FrappeAccountConnectInput,
+  FrappeAccountConnectOutput,
+  FrappeAccountDeleteInput,
+  FrappeAccountDeleteOutput,
+  FrappeAccountGetInput,
+  FrappeAccountGetOutput,
   FrappeLoginInput,
   FrappeLoginOutput,
   FrappeLogoutInput,
@@ -907,6 +913,89 @@ export const operationErrorsPost: Validators<ErrorsPostInput, ErrorsPostOutput> 
   },
 }
 
+export const operationFrappeAccountGet: Validators<FrappeAccountGetInput, FrappeAccountGetOutput> =
+  {
+    validateInput(value: unknown): asserts value is FrappeAccountGetInput {
+      assertSchema(
+        value,
+        { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+        'frappe_account_get input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is FrappeAccountGetOutput {
+      assertSchema(
+        value,
+        {
+          properties: {
+            available: { title: 'Available', type: 'boolean' },
+            site_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Site Url' },
+            site_user: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Site User' },
+          },
+          required: ['available', 'site_url', 'site_user'],
+          title: 'Status',
+          type: 'object',
+        },
+        'frappe_account_get output',
+      )
+    },
+  }
+
+export const operationFrappeAccountConnect: Validators<
+  FrappeAccountConnectInput,
+  FrappeAccountConnectOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountConnectInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { return_to: { title: 'Return To', type: 'string' } },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_connect input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountConnectOutput {
+    assertSchema(
+      value,
+      {
+        properties: { authorize_url: { title: 'Authorize Url', type: 'string' } },
+        required: ['authorize_url'],
+        title: 'FrappeAccountConnect',
+        type: 'object',
+      },
+      'frappe_account_connect output',
+    )
+  },
+}
+
+export const operationFrappeAccountDelete: Validators<
+  FrappeAccountDeleteInput,
+  FrappeAccountDeleteOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountDeleteInput {
+    assertSchema(
+      value,
+      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      'frappe_account_delete input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountDeleteOutput {
+    assertSchema(
+      value,
+      {
+        properties: { count: { title: 'Count', type: 'integer' } },
+        required: ['count'],
+        title: 'Disconnected',
+        type: 'object',
+      },
+      'frappe_account_delete output',
+    )
+  },
+}
+
 export const operationGetPreferences: Validators<GetPreferencesInput, GetPreferencesOutput> = {
   validateInput(value: unknown): asserts value is GetPreferencesInput {
     assertSchema(
@@ -1060,6 +1149,7 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
               setup_required: { title: 'Setup Required', type: 'boolean' },
               needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
               get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
+              frappe_account: { title: 'Frappe Account', type: 'boolean' },
             },
             required: [
               'name',
@@ -1074,6 +1164,7 @@ export const operationAccountGet: Validators<AccountGetInput, AccountGetOutput> 
               'setup_required',
               'needs_welcome',
               'get_started_hidden',
+              'frappe_account',
             ],
             title: 'Account',
             type: 'object',
@@ -1140,6 +1231,7 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           setup_required: { title: 'Setup Required', type: 'boolean' },
           needs_welcome: { title: 'Needs Welcome', type: 'boolean' },
           get_started_hidden: { title: 'Get Started Hidden', type: 'boolean' },
+          frappe_account: { title: 'Frappe Account', type: 'boolean' },
         },
         required: [
           'name',
@@ -1154,6 +1246,7 @@ export const operationAccountPatch: Validators<AccountPatchInput, AccountPatchOu
           'setup_required',
           'needs_welcome',
           'get_started_hidden',
+          'frappe_account',
         ],
         title: 'Account',
         type: 'object',

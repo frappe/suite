@@ -6,11 +6,23 @@ import { accountSettings } from '@/shell/settings/accountSettings'
 import type { SettingsGroup, SettingsSectionIdsOf } from '@/shell/settings/settings'
 
 const [profile, preferences] = accountSettings.tabs
+profile.id satisfies 'account.profile'
 preferences.id satisfies 'account.preferences'
 const account = {
   ...accountSettings,
   tabs: [
-    profile,
+    {
+      ...profile,
+      body: () => import('@/composition/ProfileSettings.vue'),
+      sections: [
+        ...profile.sections,
+        {
+          id: 'frappe-account',
+          label: () => __('Frappe account'),
+          keywords: () => __('erpnext, hr, holidays, leave, connect'),
+        },
+      ],
+    },
     {
       ...preferences,
       body: () => import('@/composition/PreferencesSettings.vue'),

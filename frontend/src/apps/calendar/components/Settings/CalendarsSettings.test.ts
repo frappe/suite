@@ -77,7 +77,11 @@ vi.mock('@/apps/calendar/components/Modals/DeleteCalendarModal.vue', () => ({
     },
   }),
 }))
-vi.mock('@/api', () => ({ api: {}, client: {} }))
+vi.mock('@/api', () => ({
+  api: { suite: { frappeAccount: { get: {} } } },
+  client: {},
+  useQuery: () => ({ data: undefined }),
+}))
 vi.mock('frappe-ui', () => ({
   toast: { create: vi.fn() },
   Badge: { render: () => null },
