@@ -20,6 +20,7 @@ class FrappeAccountSettings(Document):
         client_secret: DF.Password | None
         enabled: DF.Check
         redirect_uri: DF.Data | None
+        registered_redirect_uri: DF.Data | None
         site_url: DF.Data | None
     # end: auto-generated types
 
@@ -36,6 +37,8 @@ class FrappeAccountSettings(Document):
         if self.has_value_changed("site_url") and not self.has_value_changed("client_id"):
             self.client_id = None
             self.client_secret = None
+        if self.has_value_changed("client_id"):
+            self.registered_redirect_uri = None
 
     def on_update(self) -> None:
         """Every connection was made with one site and one OAuth Client, and its tokens are good

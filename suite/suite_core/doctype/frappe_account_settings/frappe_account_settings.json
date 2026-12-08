@@ -10,7 +10,8 @@
   "oauth_section",
   "client_id",
   "client_secret",
-  "redirect_uri"
+  "redirect_uri",
+  "registered_redirect_uri"
  ],
  "fields": [
   {
@@ -49,12 +50,20 @@
    "read_only": 1,
    "is_virtual": 1,
    "description": "The OAuth Client's redirect URI on the Frappe site."
+  },
+  {
+   "fieldname": "registered_redirect_uri",
+   "fieldtype": "Data",
+   "label": "Registered Redirect URI",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "The redirect URI this site registered its OAuth Client with. Empty for a client entered by hand."
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Frappe Account Settings",

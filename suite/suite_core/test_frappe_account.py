@@ -76,7 +76,13 @@ class FrappeAccountTestCase(IntegrationTestCase):
         ensure_user(self.user)
         settings = frappe.get_doc(oauth.SETTINGS)
         settings.update(
-            {"enabled": 1, "site_url": SITE, "client_id": "suite-client", "client_secret": "SECRET"}
+            {
+                "enabled": 1,
+                "site_url": SITE,
+                "client_id": "suite-client",
+                "client_secret": "SECRET",
+                "registered_redirect_uri": None,
+            }
         )
         settings.flags.registering = True
         settings.save(ignore_permissions=True)
@@ -163,6 +169,38 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
         [(_path, registered)] = self.site.posted
         self.assertEqual(registered["redirect_uris"], [oauth.redirect_uri()])
         self.assertEqual(frappe.get_doc(oauth.SETTINGS).get_password("client_secret"), "REGISTERED-SECRET")
+
+    def test_a_client_this_site_registered_is_registered_again_once_this_sites_address_changes(self):
+        frappe.db.set_single_value(oauth.SETTINGS, "client_id", None)
+        with self.site.serving():
+            oauth.authorize_url(self.user)
+        self.connect()
+        self.site.posted.clear()
+
+        moved = "https://suite.moved.example.com"
+        with self.site.serving(), patch.object(oauth, "get_url", lambda path="": moved + path):
+            url = oauth.authorize_url(self.user)
+
+        [(_path, registered)] = [(path, data) for path, data in self.site.posted if path == site.REGISTER]
+        self.assertEqual(registered["redirect_uris"], [moved + oauth.CALLBACK])
+        self.assertEqual(parse_qs(urlparse(url).query)["redirect_uri"], [moved + oauth.CALLBACK])
+        self.assertFalse(frappe.db.exists(oauth.ACCOUNT, self.user))
+
+    def test_a_client_entered_by_hand_in_place_of_a_registered_one_is_never_registered_again(self):
+        frappe.db.set_single_value(oauth.SETTINGS, "client_id", None)
+        with self.site.serving():
+            oauth.authorize_url(self.user)
+        settings = frappe.get_doc(oauth.SETTINGS)
+        settings.update({"client_id": "made-by-hand", "client_secret": "HAND-SECRET"})
+        settings.save(ignore_permissions=True)
+        self.site.posted.clear()
+
+        moved = "https://suite.moved.example.com"
+        with self.site.serving(), patch.object(oauth, "get_url", lambda path="": moved + path):
+            url = oauth.authorize_url(self.user)
+
+        self.assertEqual(parse_qs(urlparse(url).query)["client_id"], ["made-by-hand"])
+        self.assertEqual(self.site.posted, [])
 
     def test_a_site_that_does_not_let_apps_register_asks_for_a_client(self):
         frappe.db.set_single_value(oauth.SETTINGS, "client_id", None)

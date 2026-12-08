@@ -15,6 +15,10 @@ and leave ([Holidays and leave](../calendar/004-holidays-and-leave.md)).
   Client made there by hand; its ID and secret go in the settings, and the settings show the
   redirect URI to give it.
 - Pointing the settings at another site, or at another client, forgets every connection.
+- The Frappe site sends people back only to the address a client was made with. If this site's
+  address changes, a client Suite registered itself is registered again at the next **Connect**,
+  and every connection goes with the old one. A client made by hand is left alone: its redirect
+  URI must be changed there.
 
 ## Connecting
 

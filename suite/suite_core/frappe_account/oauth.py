@@ -179,11 +179,18 @@ def revoke_quietly(account) -> None:
 
 
 def _register_if_needed() -> None:
-    """Registers this site as an OAuth Client on the Frappe site, unless one is already entered."""
+    """Registers this site as an OAuth Client on the Frappe site, unless one is already entered.
+
+    A client this site registered itself is registered again once this site's address has
+    changed, since the Frappe site sends people back only to the address it was registered with.
+    Every connection made through the old client goes with it; a client entered by hand is left
+    to the administrator who made it.
+    """
 
     site = settings()
-    if site.client_id:
+    if site.client_id and site.registered_redirect_uri in (None, "", redirect_uri()):
         return
+    replacing = bool(site.client_id)
 
     client = call_site(
         site.site_url,
@@ -201,10 +208,13 @@ def _register_if_needed() -> None:
     if not isinstance(client, dict) or not client.get("client_id") or not client.get("client_secret"):
         frappe.throw(_("The Frappe site did not register this site as an OAuth Client."))
 
+    if replacing:
+        forget_all_connections()
     doc = frappe.get_doc(SETTINGS)
     doc.flags.registering = True
     doc.client_id = client["client_id"]
     doc.client_secret = client["client_secret"]
+    doc.registered_redirect_uri = redirect_uri()
     doc.save(ignore_permissions=True)
     frappe.db.commit()
 
