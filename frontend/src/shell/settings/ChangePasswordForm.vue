@@ -64,7 +64,8 @@ import { SETTINGS_PHONE_PAGE } from '@/shell/settings/settings'
 const emit = defineEmits<{ saved: [] }>()
 
 const phonePage = inject(SETTINGS_PHONE_PAGE, false)
-const email = useSession().user.value?.email ?? ''
+const session = useSession()
+const email = computed(() => session.user.value?.email ?? '')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
