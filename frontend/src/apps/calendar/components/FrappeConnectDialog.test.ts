@@ -3,10 +3,17 @@ import { createApp, defineComponent, h, nextTick } from 'vue'
 
 import FrappeConnectDialog from './FrappeConnectDialog.vue'
 
-const account = vi.hoisted(() => ({
-  data: undefined as
-    { available: boolean; site_url: string | null; site_user: string | null } | undefined,
-}))
+interface Account {
+  available: boolean
+  site_url: string | null
+  site_user: string | null
+}
+
+interface AccountQuery {
+  data?: Account
+}
+
+const account = vi.hoisted((): AccountQuery => ({}))
 
 vi.mock('@/api', () => ({
   api: { suite: { frappeAccount: { get: {}, connect: {} } } },
