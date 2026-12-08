@@ -17,6 +17,7 @@ class TestBounces(StalwartIntegrationTestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.require_mailroom()
         super().setUpClass()
         cls.sender = cls.create_member()
         cls.send_only = cls.create_member(disable_receiving=True)

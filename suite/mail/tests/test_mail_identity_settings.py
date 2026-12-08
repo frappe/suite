@@ -80,6 +80,7 @@ class TestMailIdentitySettings(StalwartIntegrationTestCase):
             )
 
     def test_delete_participant_identity(self):
+        self.require_mailroom()
         from suite.mail.api.admin import add_member_email
         from suite.mail.doctype.participant_identity.participant_identity import (
             delete_participant_identities,

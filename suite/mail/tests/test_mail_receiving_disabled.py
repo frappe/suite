@@ -10,6 +10,7 @@ from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
 class TestReceivingDisabled(StalwartIntegrationTestCase):
     @classmethod
     def setUpClass(cls):
+        cls.require_mailroom()
         super().setUpClass()
         cls.send_only = cls.create_member(disable_receiving=True)
         cls.member = cls.create_member()

@@ -10,11 +10,12 @@ from urllib.parse import urljoin
 
 import frappe
 import requests
+from frappe.core.doctype.file.file import File
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.jmap import SuiteJMAPClient
 from suite.mail.utils import get_config, is_jmap_server_configured
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.suite_core.utils import is_suite_cloud_configured, uses_suite_cloud_fake
 
 _RUN_ID = secrets.token_hex(3)
 _counter = itertools.count(1)
@@ -91,6 +92,14 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             except Exception:
                 pass
         clear_mail_caches()
+
+    @staticmethod
+    def require_mailroom() -> None:
+        """Skips what only Mailroom does on the mail server: the local stand-in keeps aliases,
+        groups, mailing lists and whether an address receives to itself."""
+
+        if uses_suite_cloud_fake():
+            raise unittest.SkipTest("Needs a real Mailroom.")
 
     @staticmethod
     def wait_until(condition, timeout: float = 30, interval: float = 0.5, message: str | None = None):
@@ -247,14 +256,24 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             )
 
     @classmethod
+    def create_file(cls, owner: frappe._dict, file_name: str, content: str | bytes) -> File:
+        """Saves a private file as ``owner``, the only user who may then attach it."""
+
+        with cls.set_user(owner.email):
+            return frappe.get_doc(
+                {"doctype": "File", "file_name": file_name, "content": content, "is_private": 1}
+            ).insert(ignore_permissions=True)
+
+    @classmethod
     def create_domain(cls, name: str | None = None) -> str:
         """Creates a domain on Stalwart and returns its name."""
 
-        from suite.mail.api.admin import add_domain
+        from suite.mail.api.admin import add_domain, verify_domain
 
         name = name or f"{unique_name('dom')}.example.test"
         with cls.set_user("Administrator"):
             domain_id = add_domain(name, description="Integration test domain")
+            verify_domain(domain_id)
 
         def cleanup(domain_id=domain_id):
             from suite.mail.api.admin import delete_domain

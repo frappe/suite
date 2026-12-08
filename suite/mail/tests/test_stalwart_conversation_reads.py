@@ -16,6 +16,7 @@ import httpx
 from suite.mail.conversations import TOO_LARGE
 from suite.mail.jmap import account_view
 from suite.mail.tests.base import StalwartIntegrationTestCase
+from suite.mail.utils import get_config
 
 NEWEST_FIRST = [{"property": "receivedAt", "isAscending": False}]
 
@@ -49,6 +50,7 @@ class StalwartConversationReads(StalwartIntegrationTestCase):
             content=raw.encode(),
             headers={"Content-Type": "message/rfc822"},
             auth=(cls.member.email, cls.get_app_password(cls.member.email)),
+            verify=bool(get_config("verify_ssl")),
         ).json()["blobId"]
         ids = []
         for start in range(0, count, 400):
