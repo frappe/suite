@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants'
-import { DEFAULT_CHART_SIZE } from '../../engine/charts.js'
+import { chartBox } from '../../engine/charts.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { placeBeside } from '../../utils/place-floating.js'
 
@@ -146,17 +146,18 @@ export function useSlicers({
     }
     const range = sortFilter.getRange(sn)
     if (!range || col < range.c0 || col > range.c1) return
-    const { x, y } = _newSlicerPosition(range, slicers.list(sn).length * 28)
+    const { x, y } = _newSlicerPosition(range)
     slicers.add(col, x, y, sn)
     applyHiddenRows()
     getGrid()?.render?.()
     history.push()
     markDirty()
   }
-  function _newSlicerPosition(range, offset) {
+  function _newSlicerPosition(range) {
     const grid = getGrid()
     const origin = getGridOrigin()
-    if (!grid?.getCellRect || !origin) return { x: 96 + offset, y: 96 }
+    if (!grid?.getCellRect || !origin)
+      return { x: 96 + slicers.list(currentSheet.value).length * 28, y: 96 }
     const used = new Set(usedCellIds())
     const at = placeBeside({
       source: range,
@@ -172,12 +173,7 @@ export function useSlicers({
   function _boxesOn(sn, origin) {
     const chartBoxes = charts()
       .filter((c) => c.position?.sheet === sn)
-      .map(({ position: p }) => ({
-        x: p.x || 0,
-        y: p.y || 0,
-        width: p.width || DEFAULT_CHART_SIZE.width,
-        height: p.height || DEFAULT_CHART_SIZE.height,
-      }))
+      .map((c) => chartBox(c.position))
     const slicerBoxes = slicers.list(sn).map((sl) => ({
       x: sl.x - origin.left,
       y: sl.y - origin.top,

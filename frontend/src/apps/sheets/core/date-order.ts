@@ -52,8 +52,13 @@ function monthFirst(text: string): string | null {
   const [, day = '', sep, month = '', year = ''] = NUMERIC_DATE.exec(text) ?? []
   if (sep) return isDay(day, month, year) ? `${month}${sep}${day}${sep}${year}` : null
   const [, d = '', , name = '', y = ''] = NAMED_DATE.exec(text) ?? []
-  const at = name.length < 3 ? -1 : MONTHS.findIndex((m) => isMonth(m, name.toLowerCase()))
+  const at = monthAt(name)
   return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : null
+}
+
+function monthAt(name: string): number {
+  const typed = name.toLowerCase()
+  return name.length < 3 ? -1 : MONTHS.findIndex((m) => isMonth(m, typed))
 }
 
 function isMonth(month: string, typed: string): boolean {
@@ -61,34 +66,31 @@ function isMonth(month: string, typed: string): boolean {
 }
 
 export interface NamedDate {
-  year: number
-  month: number
-  day: number
+  serial: number
   code: string
+}
+
+export function dateSerial(year: number, month: number, day: number): number {
+  return Date.UTC(year, month - 1, day) / 86400000 + 25569
 }
 
 export function namedDate(text: string): NamedDate | null {
   const t = text.trim()
   const dayFirst = NAMED_DATE.exec(t)
   const nameFirst = dayFirst ? null : NAMED_MONTH_FIRST.exec(t)
-  const [day = '', name = '', year = ''] = dayFirst
-    ? [dayFirst[1], dayFirst[3], dayFirst[4]]
+  const [day = '', sep = '', name = '', year = ''] = dayFirst
+    ? [dayFirst[1], dayFirst[2], dayFirst[3], dayFirst[4]]
     : nameFirst
-      ? [nameFirst[2], nameFirst[1], nameFirst[4]]
+      ? [nameFirst[2], nameFirst[3], nameFirst[1], nameFirst[4]]
       : []
-  const typed = name.toLowerCase()
-  const at = name.length < 3 ? -1 : MONTHS.findIndex((m) => isMonth(m, typed))
+  const at = monthAt(name)
   if (at < 0 || !isDay(day, String(at + 1), year)) return null
+  const typed = name.toLowerCase()
   const mon = typed.length > 3 && typed !== 'sept' ? 'mmmm' : 'mmm'
   const yr = year.length === 2 ? 'yy' : 'yyyy'
-  const code = dayFirst
-    ? `d${dayFirst[2]}${mon}${dayFirst[2]}${yr}`
-    : `${mon} d${nameFirst?.[3] ?? ''} ${yr}`
   return {
-    year: Number(year.length === 2 ? `20${year}` : year),
-    month: at + 1,
-    day: Number(day),
-    code,
+    serial: dateSerial(Number(year.length === 2 ? `20${year}` : year), at + 1, Number(day)),
+    code: dayFirst ? `d${sep}${mon}${sep}${yr}` : `${mon} d${sep} ${yr}`,
   }
 }
 

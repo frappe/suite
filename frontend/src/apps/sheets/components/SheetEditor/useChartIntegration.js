@@ -15,7 +15,7 @@ import { placeBeside } from '../../utils/place-floating.js'
  *
  * @param {{
  *   chart:          object,                       // createChartEngine()
- *   readRange:      (sheetName: string, rect: object, opts: { numFmts: boolean })
+ *   readRange:      (sheetName: string, rect: object)
  *                     => Promise<{ displays: string[][], numFmts?: string[][] }>,
  *   currentSheet:   import('vue').Ref<string>,
  *   contextMenu:    { open: boolean },
@@ -185,7 +185,7 @@ export function useChartIntegration({
       r1: Math.max(a.row, b.row),
       c1: Math.max(a.col, b.col),
     }
-    readRange(sheetName, rect, { numFmts: true })
+    readRange(sheetName, rect)
       .then((read) => {
         entry.source = { matrix: read.displays, numFmts: read.numFmts ?? null }
         matrixVersion.value++

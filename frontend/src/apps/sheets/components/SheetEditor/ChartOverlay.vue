@@ -17,8 +17,8 @@
         :config="chart"
         :matrix="_sourceFor(chart).matrix"
         :num-fmts="_sourceFor(chart).numFmts"
-        :width="chart.position?.width || 480"
-        :height="chart.position?.height || 320"
+        :width="chartBox(chart.position).width"
+        :height="chartBox(chart.position).height"
       />
 
       <div v-if="selectedId === chart.id" class="co-actions" @mousedown.stop>
@@ -50,6 +50,8 @@
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, ref } from 'vue'
 
+import { chartBox } from '../../engine/charts.js'
+
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const props = defineProps({
@@ -67,11 +69,11 @@ const chartsForSheet = computed(() =>
 )
 
 function _hostStyle(chart) {
-  const p = chart.position || {}
+  const p = chartBox(chart.position)
   return {
-    transform: `translate(${p.x || 0}px, ${p.y || 0}px)`,
-    width: (p.width || 480) + 'px',
-    height: (p.height || 320) + 'px',
+    transform: `translate(${p.x}px, ${p.y}px)`,
+    width: p.width + 'px',
+    height: p.height + 'px',
   }
 }
 
@@ -121,8 +123,8 @@ function _startResize(chart, e) {
     id: chart.id,
     startX: e.clientX,
     startY: e.clientY,
-    origW: chart.position?.width || 480,
-    origH: chart.position?.height || 320,
+    origW: chartBox(chart.position).width,
+    origH: chartBox(chart.position).height,
   }
   document.addEventListener('mousemove', _onResizeMove)
   document.addEventListener('mouseup', _onResizeEnd)

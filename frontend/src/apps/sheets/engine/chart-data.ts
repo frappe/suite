@@ -365,12 +365,12 @@ function _datesToSerials(dataRows: Row[], xCol: number, codes: Codes | null): Da
   const rows = dataRows.map((r, i) => {
     const code = codes?.[i]?.[xCol]
     if (!isNaN(displayNumber(r[xCol]))) return r
-    const serial = dateSerialFromShown(r[xCol], code)
-    const named = isNaN(serial) ? namedDate(String(r[xCol] ?? '')) : null
-    if (isNaN(serial) && !named) return r
-    dateCode ??= named?.code ?? code ?? undefined
+    const shown = dateSerialFromShown(r[xCol], code)
+    const date = isNaN(shown) ? namedDate(String(r[xCol] ?? '')) : { serial: shown, code }
+    if (!date) return r
+    dateCode ??= date.code ?? undefined
     const out = r.slice()
-    out[xCol] = named ? Date.UTC(named.year, named.month - 1, named.day) / 86400000 + 25569 : serial
+    out[xCol] = date.serial
     return out
   })
   return { rows, dateCode }

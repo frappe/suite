@@ -73,9 +73,9 @@ describe('a new chart', () => {
 
 describe('a chart source', () => {
   it('reads the data with its number formats once, for every chart type', async () => {
-    const readRange = vi.fn(async (_sn: string, _rect: Rect, opts: { numFmts: boolean }) => ({
+    const readRange = vi.fn(async (_sn: string, _rect: Rect) => ({
       displays: [['Day'], ['12/9/2025']],
-      ...(opts.numFmts && { numFmts: [['general'], ['m/d/yyyy']] }),
+      numFmts: [['general'], ['m/d/yyyy']],
     }))
     const { ui } = setup({ readRange })
     expect(ui.getSource('Sheet1', 'A1:A2')).toEqual({ matrix: [], numFmts: null })
@@ -86,10 +86,6 @@ describe('a chart source', () => {
       }),
     )
     expect(readRange).toHaveBeenCalledOnce()
-    expect(readRange).toHaveBeenLastCalledWith(
-      'Sheet1',
-      { r0: 0, c0: 0, r1: 1, c1: 0 },
-      { numFmts: true },
-    )
+    expect(readRange).toHaveBeenLastCalledWith('Sheet1', { r0: 0, c0: 0, r1: 1, c1: 0 })
   })
 })

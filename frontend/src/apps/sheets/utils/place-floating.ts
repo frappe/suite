@@ -31,7 +31,18 @@ export function placeBeside(o: PlaceOptions): Spot {
   if (right.x + o.size.width <= o.view.w) return right
   const below = _placeBelow(o)
   if (below.y + o.size.height <= o.view.h) return below
-  return { x: Math.max(o.min.x, o.view.w - o.size.width), y: right.y }
+  return _placeInView(o, right.y)
+}
+
+function _placeInView(o: PlaceOptions, top: number) {
+  const x = Math.max(o.min.x, o.view.w - o.size.width)
+  let y = top
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const box = _boxUnder(o, x, y)
+    if (!box) break
+    y = box.y + box.height + (o.gap ?? 16)
+  }
+  return { x, y }
 }
 
 function _placeRight(o: PlaceOptions) {

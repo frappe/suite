@@ -2096,7 +2096,7 @@ const {
   getSource: getChartSource,
 } = useChartIntegration({
   chart: charts,
-  readRange: (sn, rect, opts) => _readRect(sn, rect, opts),
+  readRange: (sn, rect) => _readRect(sn, rect, { numFmts: true }),
   currentSheet,
   contextMenu,
   history,

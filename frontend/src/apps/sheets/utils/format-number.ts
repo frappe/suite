@@ -1,4 +1,4 @@
-import { swapDayMonth } from '../core/date-order.js'
+import { dateSerial, swapDayMonth } from '../core/date-order.js'
 
 export interface NumberFmt {
   type: string
@@ -183,7 +183,7 @@ export function dateSerialFromShown(shown: unknown, code: string | null | undefi
   let h = Number(m[4] ?? 0)
   if (m[7]) h = (h % 12) + (/p/i.test(m[7]) ? 12 : 0)
   const secs = h * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0)
-  return Date.UTC(y, mo - 1, day) / 86400000 + 25569 + secs / 86400
+  return dateSerial(y, mo, day) + secs / 86400
 }
 
 export function dateShownFromSerial(serial: number, code: string | null | undefined): string {

@@ -54,6 +54,12 @@ describe('placeBeside', () => {
     expect(place([], { avoid })).toEqual({ x: 322 + 480 + 16, y: 24 })
   })
 
+  it('stays inside the view past a box when neither side fits', () => {
+    const chart = { x: 180, y: 24, width: 220, height: 300 }
+    const view = { w: 400, h: 300 }
+    expect(place([], { avoid: [chart], view })).toEqual({ x: 180, y: 24 + 300 + 16 })
+  })
+
   it('goes below a box when the right side does not fit', () => {
     const chart = { x: 266, y: 24, width: 480, height: 320 }
     const view = { w: 800, h: 2000 }
