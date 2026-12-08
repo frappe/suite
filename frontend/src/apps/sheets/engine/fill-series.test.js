@@ -25,6 +25,37 @@ describe('planFill', () => {
     expect(writes).toEqual({ A3: '1', A4: '2' })
   })
 
+  it('moves only real references in a formula (SHT-85)', () => {
+    expect(
+      planFill(
+        { r0: 0, c0: 1, r1: 0, c1: 1 },
+        { r0: 0, c0: 1, r1: 1, c1: 1 },
+        from({ B1: '=A1&"Q1"' }),
+      ),
+    ).toEqual({ B2: '=A2&"Q1"' })
+    expect(
+      planFill(
+        { r0: 0, c0: 1, r1: 0, c1: 1 },
+        { r0: 0, c0: 1, r1: 0, c1: 2 },
+        from({ B1: '=LOG10(A1)' }),
+      ),
+    ).toEqual({ C1: '=LOG10(B1)' })
+    expect(
+      planFill(
+        { r0: 0, c0: 2, r1: 0, c1: 2 },
+        { r0: 0, c0: 2, r1: 1, c1: 2 },
+        from({ C1: '=ATAN2(A1,B1)' }),
+      ),
+    ).toEqual({ C2: '=ATAN2(A2,B2)' })
+    expect(
+      planFill(
+        { r0: 4, c0: 1, r1: 4, c1: 1 },
+        { r0: 4, c0: 1, r1: 5, c1: 1 },
+        from({ B5: "='Q1 Data'!A5" }),
+      ),
+    ).toEqual({ B6: "='Q1 Data'!A6" })
+  })
+
   it('shifts formula references by how far they moved', () => {
     const writes = planFill(
       { r0: 0, c0: 1, r1: 0, c1: 1 },
