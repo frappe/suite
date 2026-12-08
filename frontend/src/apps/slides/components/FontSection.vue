@@ -86,9 +86,9 @@ const decorOptions = [
 ]
 
 const caseOptions = [
-  { value: 'none', tooltip: 'As typed', icon: 'lucide-ban' },
-  { value: 'uppercase', tooltip: 'Uppercase', icon: 'lucide-case-upper' },
-  { value: 'lowercase', tooltip: 'Lowercase', icon: 'lucide-case-lower' },
+  { value: 'none', label: 'As typed', icon: 'lucide-ban' },
+  { value: 'uppercase', label: 'Uppercase', icon: 'lucide-case-upper' },
+  { value: 'lowercase', label: 'Lowercase', icon: 'lucide-case-lower' },
 ]
 
 const displayFont = computed(() => editorStyles.fontFamily?.replace(/['"]/g, ''))

@@ -49,16 +49,16 @@ import { activeElement, activeElements, focusElementId } from '@/apps/slides/sto
 const { editorStyles, updateProperty } = useTextEditor()
 
 const alignOptions = [
-  { value: 'left', tooltip: 'Align left', icon: 'lucide-align-left' },
-  { value: 'center', tooltip: 'Align center', icon: 'lucide-align-center' },
-  { value: 'right', tooltip: 'Align right', icon: 'lucide-align-right' },
-  { value: 'justify', tooltip: 'Justify', icon: 'lucide-align-justify' },
+  { value: 'left', label: 'Align left', icon: 'lucide-align-left' },
+  { value: 'center', label: 'Align center', icon: 'lucide-align-center' },
+  { value: 'right', label: 'Align right', icon: 'lucide-align-right' },
+  { value: 'justify', label: 'Justify', icon: 'lucide-align-justify' },
 ]
 
 const listStyleOptions = [
-  { value: 'none', tooltip: 'None', icon: 'lucide-ban' },
-  { value: 'bullet', tooltip: 'Bulleted', icon: 'lucide-list' },
-  { value: 'ordered', tooltip: 'Numbered', icon: 'lucide-list-ordered' },
+  { value: 'none', label: 'None', icon: 'lucide-ban' },
+  { value: 'bullet', label: 'Bulleted', icon: 'lucide-list' },
+  { value: 'ordered', label: 'Numbered', icon: 'lucide-list-ordered' },
 ]
 
 const listStyle = computed(() =>
