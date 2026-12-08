@@ -175,3 +175,42 @@ describe('CondFormatEngine rules that compare a range', () => {
     expect(cf.getFormatOverride('A1', '10')?.dataBar?.value).toBe(0.5)
   })
 })
+
+describe('moveRules', () => {
+  const cut = (to: string) => ({
+    from: { sheet: 'Main', rect: { r0: 0, c0: 0, r1: 4, c1: 0 } },
+    to,
+    dr: 0,
+    dc: 3,
+  })
+  const dest = { r0: 0, c0: 3, r1: 4, c1: 3 }
+
+  it('moves a rule the cut covers whole and copies one it covers in part', async () => {
+    const cf = await freshEngine()
+    cf.addRule(
+      { range: { r0: 1, c0: 0, r1: 4, c1: 0 }, condition: { type: 'gt', value: '1' } },
+      'Main',
+    )
+    cf.addRule(
+      { range: { r0: 0, c0: 0, r1: 9, c1: 0 }, condition: { type: 'lt', value: '0' } },
+      'Main',
+    )
+    cf.moveRules(cut('Main'), dest)
+    expect(cf.getRules('Main').map(({ range, condition }) => [condition?.type, range])).toEqual([
+      ['gt', { r0: 1, c0: 3, r1: 4, c1: 3 }],
+      ['lt', { r0: 0, c0: 0, r1: 9, c1: 0 }],
+      ['lt', dest],
+    ])
+  })
+
+  it('takes a whole rule to the tab the cells were pasted on', async () => {
+    const cf = await freshEngine()
+    cf.addRule(
+      { range: { r0: 1, c0: 0, r1: 4, c1: 0 }, condition: { type: 'gt', value: '1' } },
+      'Main',
+    )
+    cf.moveRules(cut('Data'), dest)
+    expect(cf.getRules('Main')).toEqual([])
+    expect(cf.getRules('Data').map(({ range }) => range)).toEqual([{ r0: 1, c0: 3, r1: 4, c1: 3 }])
+  })
+})

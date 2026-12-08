@@ -294,3 +294,12 @@ describe('a name fits a collab doc key', () => {
     expect(nr.add({ name: 'b'.repeat(129), sheet: 'Sheet1', range: 'A1' })).toHaveProperty('error')
   })
 })
+
+describe('named ranges opened from the server', () => {
+  it('finds a name whatever case its key was stored under', () => {
+    const nr = createNamedRanges()
+    nr.restore({ entries: { sales: { name: 'Sales', sheet: 'Main', range: 'A1:A5' } } })
+    expect(nr.get('Sales')?.range).toBe('A1:A5')
+    expect(nr.add({ name: 'SALES', sheet: 'Main', range: 'B1' })).toHaveProperty('error')
+  })
+})
