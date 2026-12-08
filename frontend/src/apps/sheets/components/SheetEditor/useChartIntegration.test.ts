@@ -72,32 +72,24 @@ describe('a new chart', () => {
 })
 
 describe('a chart source', () => {
-  it('reads the number formats only when asked', async () => {
+  it('reads the data with its number formats once, for every chart type', async () => {
     const readRange = vi.fn(async (_sn: string, _rect: Rect, opts: { numFmts: boolean }) => ({
       displays: [['Day'], ['12/9/2025']],
       ...(opts.numFmts && { numFmts: [['general'], ['m/d/yyyy']] }),
     }))
     const { ui } = setup({ readRange })
-    expect(ui.getSource('Sheet1', 'A1:A2', { numFmts: true })).toEqual({
-      matrix: [],
-      numFmts: null,
-    })
+    expect(ui.getSource('Sheet1', 'A1:A2')).toEqual({ matrix: [], numFmts: null })
     await vi.waitFor(() =>
-      expect(ui.getSource('Sheet1', 'A1:A2', { numFmts: true })).toEqual({
+      expect(ui.getSource('Sheet1', 'A1:A2')).toEqual({
         matrix: [['Day'], ['12/9/2025']],
         numFmts: [['general'], ['m/d/yyyy']],
       }),
     )
+    expect(readRange).toHaveBeenCalledOnce()
     expect(readRange).toHaveBeenLastCalledWith(
       'Sheet1',
       { r0: 0, c0: 0, r1: 1, c1: 0 },
       { numFmts: true },
-    )
-    ui.getSource('Sheet1', 'A1:A2')
-    expect(readRange).toHaveBeenLastCalledWith(
-      'Sheet1',
-      { r0: 0, c0: 0, r1: 1, c1: 0 },
-      { numFmts: false },
     )
   })
 })

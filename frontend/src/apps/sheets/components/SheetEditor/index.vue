@@ -3506,6 +3506,7 @@ const {
   getGrid: () => grid,
   getGridOrigin: () => canvasRef.value?.getBoundingClientRect() ?? null,
   usedCellIds: () => _usedCellIds(),
+  charts: () => chartList.value,
   detectContiguousBlock: _detectContiguousBlock,
   repopulateGrid: () => _repopulateGrid(),
   applyHiddenRows: () => _applyHiddenRows(),

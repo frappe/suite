@@ -2,6 +2,7 @@ export type DateOrder = 'dmy' | 'mdy'
 
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
 const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
+const NAMED_MONTH_FIRST = /^([a-z]+)\.? (\d{1,2})(,?) (\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
 const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=(?:\d{4}|\d{2})(?:$|[ ,T]))/
 const MONTHS = [
@@ -57,6 +58,38 @@ function monthFirst(text: string): string | null {
 
 function isMonth(month: string, typed: string): boolean {
   return typed === month || typed === month.slice(0, 3) || (typed === 'sept' && month[0] === 's')
+}
+
+export interface NamedDate {
+  year: number
+  month: number
+  day: number
+  code: string
+}
+
+export function namedDate(text: string): NamedDate | null {
+  const t = text.trim()
+  const dayFirst = NAMED_DATE.exec(t)
+  const nameFirst = dayFirst ? null : NAMED_MONTH_FIRST.exec(t)
+  const [day = '', name = '', year = ''] = dayFirst
+    ? [dayFirst[1], dayFirst[3], dayFirst[4]]
+    : nameFirst
+      ? [nameFirst[2], nameFirst[1], nameFirst[4]]
+      : []
+  const typed = name.toLowerCase()
+  const at = name.length < 3 ? -1 : MONTHS.findIndex((m) => isMonth(m, typed))
+  if (at < 0 || !isDay(day, String(at + 1), year)) return null
+  const mon = typed.length > 3 && typed !== 'sept' ? 'mmmm' : 'mmm'
+  const yr = year.length === 2 ? 'yy' : 'yyyy'
+  const code = dayFirst
+    ? `d${dayFirst[2]}${mon}${dayFirst[2]}${yr}`
+    : `${mon} d${nameFirst?.[3] ?? ''} ${yr}`
+  return {
+    year: Number(year.length === 2 ? `20${year}` : year),
+    month: at + 1,
+    day: Number(day),
+    code,
+  }
 }
 
 export function fromDayFirst(text: string): string {

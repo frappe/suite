@@ -77,11 +77,10 @@ function _hostStyle(chart) {
 
 const _sourceCache = new Map()
 function _sourceFor(chart) {
-  const numFmts = chart.chartType === 'scatter'
-  const key = `${chart.sourceSheet}\x00${chart.sourceRange}\x00${numFmts}\x00${props.dataVersion}`
+  const key = `${chart.sourceSheet}\x00${chart.sourceRange}\x00${props.dataVersion}`
   const hit = _sourceCache.get(chart.id)
   if (hit && hit.key === key) return hit.source
-  const source = props.getSource(chart.sourceSheet, chart.sourceRange, { numFmts })
+  const source = props.getSource(chart.sourceSheet, chart.sourceRange)
   _sourceCache.set(chart.id, { key, source })
   return source
 }

@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants'
+import { DEFAULT_CHART_SIZE } from '../../engine/charts.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { placeBeside } from '../../utils/place-floating.js'
 
@@ -16,6 +17,7 @@ export function useSlicers({
   getGrid,
   getGridOrigin = () => null,
   usedCellIds = () => [],
+  charts = () => [],
   detectContiguousBlock,
   repopulateGrid,
   applyHiddenRows,
@@ -163,9 +165,25 @@ export function useSlicers({
       hasValue: (r, c) => used.has(cellId(r, c)),
       view: grid.getViewportSize?.() ?? { w: Infinity, h: Infinity },
       min: { x: ROW_HEADER_W, y: COL_HEADER_H },
-      offset,
+      avoid: _boxesOn(currentSheet.value, origin),
     })
     return { x: Math.round(origin.left + at.x), y: Math.round(origin.top + at.y) }
+  }
+  function _boxesOn(sn, origin) {
+    const chartBoxes = charts()
+      .filter((c) => c.position?.sheet === sn)
+      .map(({ position: p }) => ({
+        x: p.x || 0,
+        y: p.y || 0,
+        width: p.width || DEFAULT_CHART_SIZE.width,
+        height: p.height || DEFAULT_CHART_SIZE.height,
+      }))
+    const slicerBoxes = slicers.list(sn).map((sl) => ({
+      x: sl.x - origin.left,
+      y: sl.y - origin.top,
+      ...SLICER_SIZE,
+    }))
+    return [...chartBoxes, ...slicerBoxes]
   }
   function removeSlicer(sl) {
     const sn = currentSheet.value

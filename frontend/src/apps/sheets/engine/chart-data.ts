@@ -1,3 +1,6 @@
+import { format } from 'echarts/core'
+
+import { namedDate } from '../core/date-order.js'
 import { dateSerialFromShown, dateShownFromSerial, displayNumber } from '../utils/format-number.js'
 import { ESPRESSO_PALETTE, type ChartEncoding, type ChartSpec } from './charts.js'
 
@@ -185,6 +188,9 @@ function _cartesianOption(
       backgroundColor: tooltipBg,
       borderColor: tooltipBorder,
       textStyle: { color: tooltipText, fontFamily: ESPRESSO_FONT, fontSize: 12 },
+      ...(dateCode && {
+        formatter: (params: TooltipParam | TooltipParam[]) => _dateTooltip(params, dateCode),
+      }),
     },
     grid: {
       top: 56,
@@ -355,19 +361,39 @@ interface DatesToSerialsResult {
 }
 
 function _datesToSerials(dataRows: Row[], xCol: number, codes: Codes | null): DatesToSerialsResult {
-  if (!codes) return { rows: dataRows }
   let dateCode: string | undefined
   const rows = dataRows.map((r, i) => {
-    const code = codes[i]?.[xCol]
+    const code = codes?.[i]?.[xCol]
     if (!isNaN(displayNumber(r[xCol]))) return r
     const serial = dateSerialFromShown(r[xCol], code)
-    if (isNaN(serial)) return r
-    dateCode ??= code ?? undefined
+    const named = isNaN(serial) ? namedDate(String(r[xCol] ?? '')) : null
+    if (isNaN(serial) && !named) return r
+    dateCode ??= named?.code ?? code ?? undefined
     const out = r.slice()
-    out[xCol] = serial
+    out[xCol] = named ? Date.UTC(named.year, named.month - 1, named.day) / 86400000 + 25569 : serial
     return out
   })
   return { rows, dateCode }
+}
+
+interface TooltipParam {
+  marker?: string
+  seriesName?: string
+  value?: unknown
+  axisValue?: unknown
+}
+
+function _dateTooltip(params: TooltipParam | TooltipParam[], dateCode: string) {
+  const list = Array.isArray(params) ? params : [params]
+  const first = list[0]
+  const x = Array.isArray(first?.value) ? first.value[0] : first?.axisValue
+  const head = dateShownFromSerial(Number(x), dateCode)
+  const lines = list.map((p) => {
+    const y = Array.isArray(p.value) ? Number(p.value[1]) : NaN
+    const shown = isNaN(y) ? '' : y.toLocaleString('en')
+    return `${p.marker ?? ''}${format.encodeHTML(String(p.seriesName ?? ''))} ${shown}`
+  })
+  return [format.encodeHTML(head), ...lines].join('<br/>')
 }
 
 function _toLabel(v: unknown) {
