@@ -93,7 +93,7 @@ function monthFirst(text: string): string | null {
   if (NUMERIC_DATE.test(text)) return swapDayFirst(text)
   const [, d = '', , name = '', y = ''] = NAMED_DATE.exec(text) ?? []
   const at = monthAt(name)
-  return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : slashedName(text)
+  return at >= 0 && isDay(d, String(at + 1), y) ? `${at + 1}/${d}/${y}` : null
 }
 
 function slashedName(text: string): string | null {
@@ -112,7 +112,7 @@ interface Call {
   from: number
 }
 
-function readsDate(call: Call | undefined): Role | null {
+function dateRole(call: Call | undefined): Role | null {
   const name = call?.name.replace(/^_XLFN\./, '') ?? ''
   if (DATE_ARGS.has(name)) return 'date'
   return call && CRITERIA_AT.get(name)?.(call.arg) ? 'criterion' : null
@@ -135,7 +135,7 @@ function inFormula(formula: string, swap: Swap): string {
     const end = part.index + token.length
     const call = calls.at(-1)
     if (token.startsWith('"')) {
-      const role = readsDate(call)
+      const role = dateRole(call)
       const whole =
         !formula.slice(call?.from, part.index).trim() && /^\s*[,;)]/.test(formula.slice(end))
       if (!role || !whole) continue
@@ -153,7 +153,7 @@ function inFormula(formula: string, swap: Swap): string {
 }
 
 export function typedInput(text: string, order: DateOrder): string {
-  return order === 'dmy' ? fromDayFirst(text) : (slashedName(text) ?? text)
+  return slashedName(text) ?? (order === 'dmy' ? fromDayFirst(text) : text)
 }
 
 export function importedInput(text: string, order: DateOrder): string {

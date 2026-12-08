@@ -361,9 +361,10 @@ describe('an Excel file in a day-first sheet', () => {
     })
     await tab.glue.commit()
     names = [SHEET]
-    expect(docInputs(tab)).toMatchObject(
-      Object.fromEntries(Object.entries(formulas).map(([id, f]) => [`${SHEET}!${id}`, `=${f}`])),
-    )
+    expect(docInputs(tab)).toMatchObject({
+      [`${SHEET}!A1`]: 'Dec/25/2026',
+      ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [`${SHEET}!${id}`, `=${f}`])),
+    })
     const out = read(await exchange.buildXLSX(), { type: 'array', cellFormula: true }).Sheets[SHEET]
     expect(Object.fromEntries(Object.keys(formulas).map((id) => [id, out[id]?.f]))).toEqual(
       formulas,
