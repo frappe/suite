@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="validationDialog.open" :title="__('Data validation')" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose which values the selected cells accept.')
+      }}</DialogDescription>
       <div class="sn-form-stack">
         <FormControl
           v-model="validationDialog.type"
@@ -129,6 +132,7 @@
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, reactive, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

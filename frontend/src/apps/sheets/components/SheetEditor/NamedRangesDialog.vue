@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="__('Named ranges')" size="lg">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Add, edit or remove names for cell ranges.')
+      }}</DialogDescription>
       <div class="nr-section">
         <p class="nr-label">{{ editing ? __('Edit named range') : __('Add named range') }}</p>
         <div class="nr-form">
@@ -95,6 +98,7 @@
 
 <script setup>
 import { Button, Dialog, dialog, FormControl } from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
