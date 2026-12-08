@@ -104,7 +104,6 @@ class IntegrationTestRateLimit(IntegrationTestCase):
                 frappe.local.request = previous_request
 
     def test_creating_an_existing_limit_again_keeps_one_row(self):
-        # An install retried after a failure runs the default limits a second time.
         frappe.db.delete("Rate Limit", {"method_path": OUTER_PATH, "seconds": 3600})
         create_rate_limit(method_path=OUTER_PATH, key="priority", value="Low", limit=10, seconds=3600)
         create_rate_limit(method_path=OUTER_PATH, key="priority", value="Low", limit=10, seconds=3600)

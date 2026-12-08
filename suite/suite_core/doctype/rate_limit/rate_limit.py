@@ -88,13 +88,13 @@ def create_rate_limit(
     Install hooks call this for their default limits, and an install that failed after they ran
     leaves those rows behind: creating them again would trip the `unique_rate_limit` index and
     fail every retry. An existing row is returned as it is, so limits a System Manager has since
-    tuned are kept."""
+    tuned are kept. The lookup matches the columns of that index, where an empty key or value is
+    stored as NULL."""
 
     if existing := frappe.db.get_value(
         "Rate Limit",
         {
             "method_path": method_path,
-            # The unique index covers these columns; empty key/value are stored as NULL.
             "key_": key or ["is", "not set"],
             "value": value or ["is", "not set"],
             "ip_based": cint(ip_based),
