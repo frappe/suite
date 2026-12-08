@@ -446,6 +446,30 @@ describe('unsent changes', () => {
     expect((await device.leftovers())[0]?.work.unsent).toHaveLength(2)
   })
 
+  it('typed over a refused too-large change are stored without it, and land after a reload', async () => {
+    const net = new Net()
+    const device = new MemoryDevice()
+    const tab = await net.open(undefined, {}, device)
+    net.answer = ({ address, body }) => {
+      if (address !== 'push') return undefined
+      if ((body?.length ?? 0) > 2000) return jsonAnswer(413, {})
+      return jsonAnswer(423, { collab: 'busy', retry_ms: 60_000 })
+    }
+    tab.type('A3', 'x'.repeat(3000))
+    tab.type('A3', 'mine')
+    await settle(100)
+    expect(tab.text('A3')).toBe('mine')
+
+    net.crash(tab)
+    net.answer = () => undefined
+    const again = await net.open(undefined, {}, device)
+    await settle(100)
+
+    expect([again.text('A3'), again.session.status.unsent]).toEqual(['mine', 0])
+    expect(net.server.changes(0)).toHaveLength(1)
+    expect(again.notices).not.toContain('changed')
+  })
+
   it('in an unfinished action survive opening the sheet again', async () => {
     const net = new Net()
     const tab = await net.open()

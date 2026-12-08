@@ -45,6 +45,7 @@ import {
 import type {
   CellArea,
   CopiedCells,
+  DroppedCell,
   Edit,
   EditResult,
   KeptEdits,
@@ -221,6 +222,7 @@ export class Session implements SheetSession {
       apply: APPLY_VERSION,
       own: this.own,
       tell: (told: Told) => this.tell(told),
+      dropped: (cells, rewritten) => this.dropped(cells, rewritten),
       updated: (update: SheetUpdate) => this.updated(update),
       ...extra,
     })
@@ -371,6 +373,11 @@ export class Session implements SheetSession {
     const notice: Notice = { kind, action, cells }
     if (!this.listeners.size) this.unheard.push(notice)
     this.each((events) => events.noticed?.(notice))
+  }
+
+  private dropped(cells: readonly DroppedCell[], rewritten: readonly Unsent[]): void {
+    for (const unsent of rewritten) this.stored.delete(actionOf(unsent))
+    this.each((events) => events.dropped?.(cells))
   }
 
   private setAside(unsent: readonly Unsent[], reason: KeptEdits['reason']): void {

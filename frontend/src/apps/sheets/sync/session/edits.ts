@@ -13,7 +13,7 @@ function meantBy(text: string, sheet: string, lists: Lists): CellText {
   return hasRefs ? formula : text
 }
 
-const cellKey = (sheet: string, r: string, c: string) => `${sheet}|${r}|${c}`
+export const cellKey = (sheet: string, r: string, c: string) => `${sheet}|${r}|${c}`
 
 function wellFormed<One extends Edit>(edit: One): One {
   const clean = (_: string, value: unknown) =>

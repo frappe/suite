@@ -166,8 +166,48 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(await shownIn(ben)).toEqual({ A2: '5', A4: 'mine' })
   })
 
+  async function tooLargeWhileTypingA3() {
+    const sheet = new Sheet({ maxChars: 4000 })
+    const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+    const answer = sheet.request.bind(sheet)
+    let reply = () => {}
+    const held = new Promise<void>((resolve) => (reply = resolve))
+    sheet.request = async (request) => {
+      if (request.address === 'push' && (request.body?.length ?? 0) > 4000) await held
+      return answer(request)
+    }
+    const rows = Array.from({ length: 10 }, (_, i) => i + 1)
+    await type(ann, Object.fromEntries(rows.map((n) => [`A${n}`, 'x'.repeat(500)])))
+    ann.sync.server?.startTyping({ sheet: 'Main', row: 2, col: 0 })
+    await settle()
+    toast.info.mockClear()
+    return { ann, ben, reply }
+  }
+
+  it('keeps text typed in a cell of a too-large change refused while the editor was open', async () => {
+    const { ann, ben, reply } = await tooLargeWhileTypingA3()
+    reply()
+    await settle()
+    await type(ann, { A3: 'mine' })
+    await settle()
+    for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A3: 'mine' })
+    expect(toast.info.mock.calls).toEqual([[expect.stringContaining('too large')]])
+  })
+
+  it('still warns when someone else wrote that cell before the too-large change was refused', async () => {
+    const { ann, ben, reply } = await tooLargeWhileTypingA3()
+    await type(ben, { A3: 'theirs' })
+    await settle()
+    reply()
+    await settle()
+    await type(ann, { A3: 'mine' })
+    await settle()
+    for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A3: 'theirs' })
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+  })
+
   describe('a formula still open in the editor follows lines someone else changes', () => {
-    const columns = async () => {
+    const typingInD1 = async () => {
       const { ann, ben } = await two()
       const rows = Array.from({ length: 10 }, (_, i) => i + 1)
       await type(ann, {
@@ -186,7 +226,7 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
       { change: 'insertColumns', at: 0, cell: 'E1', entered: 'E2', shown: '=C5*2 100' },
       { change: 'deleteColumns', at: 1, cell: 'C1', entered: 'C2', shown: '=#REF!*2 #REF!' },
     ] as const)('$change', async ({ change, at, cell, entered, shown }) => {
-      const { ann, ben } = await columns()
+      const { ann, ben } = await typingInD1()
       await ben.sync.server?.arrange({ type: change, sheet: 'Main', at, count: 1 })
       await settle()
       const text = ann.sync.server?.followTyping('=B5*2') ?? ''
@@ -199,7 +239,7 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     })
 
     it('leaves a formula typed after the change as it is typed', async () => {
-      const { ann, ben } = await columns()
+      const { ann, ben } = await typingInD1()
       await ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 2, count: 1 })
       await settle()
       const server = ann.sync.server
