@@ -1071,9 +1071,11 @@ function _onRemoteChange(change) {
   const editing = grid?.isEditing?.()
   const draft = formulaValue.value
   if (moved) grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
-  const followed = editing ? (collab.server()?.followTyping(draft) ?? draft) : draft
-  if (followed !== draft) grid?.retype?.(followed)
-  else if (editing) formulaValue.value = draft
+  if (editing) {
+    const followed = collab.server()?.followTyping(draft) ?? draft
+    if (followed === draft) formulaValue.value = draft
+    else grid?.retype?.(followed)
+  }
   if (change.stores.includes('namedRanges')) _syncDefinedNames()
   if (change.stores.length) {
     _syncViewMirrors()

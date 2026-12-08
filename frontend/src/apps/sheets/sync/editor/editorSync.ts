@@ -271,7 +271,8 @@ export class EditorSync implements SheetSync, ServerEdits {
     if (!isFormula(text)) return text
     const meant = toIds(text, typing.tab, typing.lists)
     const followed = fromIds(meant, typing.tab, lists)
-    return followed === fromIds(meant, typing.tab, typing.lists) ? text : followed
+    const asTyped = fromIds(meant, typing.tab, typing.lists)
+    return followed === asTyped ? text : followed
   }
 
   async arrange(change: LineChange): Promise<boolean> {
