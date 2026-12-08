@@ -89,6 +89,7 @@
           <ChangePasswordForm @saved="close" />
         </template>
       </SettingsDialogRow>
+      <slot />
     </div>
   </SettingsTabContent>
 </template>
