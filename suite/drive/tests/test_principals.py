@@ -147,6 +147,12 @@ class TestRequestAgent(UnitTestCase):
         self.request(headers={"Authorization": "token key:secret", "X-Frappe-Agent": "n" * 141})
         self.assertEqual(agent_for_request(), Agent(via="API", name="n" * 140))
 
+    def test_key_session_left_behind_with_no_request_is_the_person(self):
+        self.request()
+        del frappe.local.request
+        self.addCleanup(setattr, frappe.local, "request", None)
+        self.assertIsNone(agent_for_request())
+
     def test_key_call_without_the_header_is_the_person(self):
         self.request(headers={"Authorization": "token key:secret"})
         self.assertIsNone(agent_for_request())

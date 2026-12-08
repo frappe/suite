@@ -119,7 +119,7 @@ def agent_for_request() -> Agent | None:
     session = getattr(frappe.local, "session_obj", None)
     by_key = session and session.sid == "Guest" and frappe.session.user != "Guest"
     name = ""
-    if by_key and frappe.get_request_header("Authorization"):
+    if by_key and getattr(frappe.local, "request", None) and frappe.get_request_header("Authorization"):
         name = frappe.get_request_header(AGENT_HEADER, "").strip()[:AGENT_NAME_LENGTH]
 
     if getattr(frappe.local, "mcp_request", None):

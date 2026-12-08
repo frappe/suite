@@ -984,7 +984,7 @@ class TestSheetsInDrive(IntegrationTestCase):
         begin_mcp_call("delete_document", {"doctype": OP_LOG, "name": kept.name})
         self.assertRaises(DriveForbidden, kept.delete, ignore_permissions=True)
 
-        begin_mcp_call("call_method", {"method": "suite.drive.http.routes.node_purge", "args": {}})
+        begin_mcp_call("call_method", {"method": "suite.sheets.http.routes.spreadsheet_create", "args": {}})
         kept.delete(ignore_permissions=True)
         self.assertFalse(frappe.db.exists(OP_LOG, kept.name))
 
