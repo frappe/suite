@@ -3,7 +3,7 @@ import { cellId } from '../../utils/cells'
 import type { SavedCopy } from '../copy'
 import type { EditResult, SessionStatus, SheetSession } from '../session/types'
 import type { Style } from '../steps'
-import { readVersion } from '../versionFile'
+import { readVersion, type StoredVersion } from '../versionFile'
 import { SharedWorkbook } from '../workbook'
 
 const STATUS: SessionStatus = {
@@ -24,17 +24,43 @@ export async function workbookOf(bytes: Uint8Array<ArrayBuffer>): Promise<Shared
   if (!version) throw new Error('This is not a version of a spreadsheet on the new sync')
   const left = new Set<number>()
   for (;;) {
+    const kept = version.changes.filter(({ rev }) => !left.has(rev))
     const workbook = new SharedWorkbook(version.copy, version.oldCopy)
-    const failed = version.changes.find(
-      ({ rev, ops }) => !left.has(rev) && fails(() => workbook.apply({ ops })),
-    )
+    const failed = kept.find(({ ops }) => fails(() => workbook.apply({ ops })))
     if (!failed) {
-      workbook.evaluate()
+      if (!kept.length) workbook.evaluate()
+      else if (fails(() => workbook.evaluate())) {
+        workbook.free()
+        left.add(uncalculated(version, kept))
+        continue
+      }
       return workbook
     }
     workbook.free()
     left.add(failed.rev)
   }
+}
+
+function calculates(version: StoredVersion, changes: StoredVersion['changes']): boolean {
+  const workbook = new SharedWorkbook(version.copy, version.oldCopy)
+  try {
+    return !fails(() => {
+      for (const { ops } of changes) workbook.apply({ ops })
+      workbook.evaluate()
+    })
+  } finally {
+    workbook.free()
+  }
+}
+
+function uncalculated(version: StoredVersion, kept: StoredVersion['changes']): number {
+  let [works, failsAt] = [0, kept.length]
+  while (failsAt - works > 1) {
+    const middle = Math.floor((works + failsAt) / 2)
+    if (calculates(version, kept.slice(0, middle))) works = middle
+    else failsAt = middle
+  }
+  return kept[works]!.rev
 }
 
 function fails(work: () => void): boolean {
