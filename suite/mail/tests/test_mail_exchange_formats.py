@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe.model.document import Document
 
 from suite.mail.api.account import (
     create_contacts_export,
@@ -38,6 +39,14 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
         )
         self.assertTrue(url, f"{doctype} {name} produced no export file.")
         return url
+
+    @staticmethod
+    def _import_as_worker(exchange: Document) -> None:
+        """Runs the import as its worker does: in a request of its own, with nothing cached."""
+
+        frappe.local.request_cache.clear()
+        exchange._import()
+        exchange.reload()
 
     def _run_mail_round_trip(self, format: str, archive_type: str) -> None:
         subjects = {f"Format seed {unique_name('subject')}" for _ in range(2)}
@@ -127,9 +136,7 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     imported = frappe.get_last_doc(
                         "Contacts Exchange", {"account": self.account, "operation": "Import"}
                     )
-                    frappe.local.request_cache.clear()  # a worker imports in a request of its own
-                    imported._import()
-                    imported.reload()
+                    self._import_as_worker(imported)
                     self.assertEqual(imported.status, "Completed", f"{format} import failed")
 
                     self.wait_until(
