@@ -141,7 +141,6 @@ function createGeometry() {
     lastVisRow: () => 6,
     frozenW: () => 0,
     frozenH: () => 0,
-    isFilterHidden: () => false,
     totalRows: () => 1000,
     totalCols: () => 26,
   }
