@@ -19,11 +19,13 @@ class IntegrationTestAssignSuiteRole(IntegrationTestCase):
         give_broken_a_contact_with_two_primary_emails()
 
     def test_a_user_that_cannot_be_saved_does_not_stop_the_others(self):
+        logs_before = error_logs_naming(BROKEN)
+
         assign_suite_role_to_all_users()
 
         self.assertIn(SUITE_USER_ROLE, frappe.get_roles(HEALTHY))
         self.assertNotIn(SUITE_USER_ROLE, frappe.get_roles(BROKEN))
-        self.assertTrue(frappe.db.exists("Error Log", {"method": ["like", f"%{BROKEN}%"]}))
+        self.assertEqual(len(error_logs_naming(BROKEN)), len(logs_before) + 1)
 
     def test_an_error_that_is_not_a_validation_error_still_fails(self):
         with patch.object(User, "on_update", side_effect=RuntimeError):
@@ -44,8 +46,6 @@ def reset_users() -> None:
 
         frappe.db.delete("Has Role", {"parent": email, "role": SUITE_USER_ROLE})
         frappe.clear_cache(user=email)
-
-    frappe.db.delete("Error Log", {"method": ["like", f"%{BROKEN}%"]})
 
 
 def give_broken_a_contact_with_two_primary_emails() -> None:
@@ -70,3 +70,7 @@ def give_broken_a_contact_with_two_primary_emails() -> None:
                 "is_primary": 1,
             }
         ).db_insert()
+
+
+def error_logs_naming(user: str) -> list[str]:
+    return frappe.get_all("Error Log", filters={"method": ["like", f"%{user}%"]}, pluck="name")
