@@ -3031,6 +3031,7 @@ const {
   rectBlocked: _rectBlocked,
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
+  isDayFirst: () => isDayFirst.value,
 })
 
 const clipboardHas = ref(false)
