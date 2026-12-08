@@ -258,4 +258,23 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
       expect(seen).toEqual(['$7 $7', '50% 50%', '12345678901234567 1.23457E+16', '=A1*2 $14'])
     }
   })
+
+  it('shows every digit of a long number in a formula, also after rows and columns move', async () => {
+    const { sheet, ann, ben } = await two()
+    const long = '=1234567890123456-1234567890123000'
+    await type(ann, { A5: long, B5: '=A5+1234567890123456', C5: '=0.1+2' })
+    await settle()
+    const typed = { A5: `${long} 460`, B5: '=A5+1234567890123456 1.23457E+15', C5: '=0.1+2 2.1' }
+    for (const editor of [ann, ben]) expect(await shownIn(editor, 'Main', true)).toEqual(typed)
+    const steps = [
+      { type: 'insertRows' as const, sheet: 'Main', at: 0, count: 1 },
+      { type: 'deleteRows' as const, sheet: 'Main', at: 0, count: 1 },
+      { type: 'insertColumns' as const, sheet: 'Main', at: 0, count: 1 },
+    ]
+    for (const step of steps) expect(await ann.sync.server?.arrange(step)).toBe(true)
+    await settle()
+    const moved = { B5: `${long} 460`, C5: '=B5+1234567890123456 1.23457E+15', D5: '=0.1+2 2.1' }
+    for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+      expect(await shownIn(editor, 'Main', true)).toEqual(moved)
+  })
 })
