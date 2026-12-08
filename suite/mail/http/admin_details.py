@@ -91,9 +91,13 @@ class Member(TypedDict):
     disable_receiving: bool
 
 
+class GroupMember(AddressRef):
+    user: str | None
+
+
 class Group(GroupRow):
     email_addresses: list[Address]
-    members: list[AddressRef]
+    members: list[GroupMember]
     quota: Quota
 
 

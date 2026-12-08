@@ -18,6 +18,7 @@ from suite.mail.http.admin import MemberPage
 from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudUnavailableError, is_suite_cloud_configured
 from suite.mail.tests.fake_suite_cloud import FakeSuiteCloud, fake_suite_cloud
+from suite.tests.utils import ensure_user
 
 DOMAIN = "acme.test"
 
@@ -195,6 +196,16 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         super().setUp()
         self.fake.accounts__create_account(f"alice@{DOMAIN}", "secret-pw", display_name="Alice")
         self.fake.accounts__create_account(f"bob@{DOMAIN}", "secret-pw", display_name="Bob")
+
+    def test_a_group_member_with_an_account_names_their_user(self) -> None:
+        ensure_user("alice-account@example.test")
+        user = frappe.db.get_value("User", {"email": "alice-account@example.test"})
+        frappe.db.set_value("User Settings", {"user": user}, "username", f"alice@{DOMAIN}")
+        group = admin.add_group("sales", DOMAIN, members=[f"alice@{DOMAIN}", f"bob@{DOMAIN}"])
+
+        members = {m["email"]: m["user"] for m in admin.get_group(group)["members"]}
+
+        self.assertEqual(members, {f"alice@{DOMAIN}": user, f"bob@{DOMAIN}": None})
 
     def test_group_crud_and_membership(self) -> None:
         group = admin.add_group("sales", DOMAIN, description="Sales", members=[f"alice@{DOMAIN}"])

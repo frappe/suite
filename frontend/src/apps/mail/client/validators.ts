@@ -5252,14 +5252,15 @@ export const operationGetGroup: Validators<GetGroupInput, GetGroupOutput> = {
             title: 'Address',
             type: 'object',
           },
-          AddressRef: {
+          GroupMember: {
             properties: {
               id: { title: 'Id', type: 'string' },
               name: { title: 'Name', type: 'string' },
               email: { title: 'Email', type: 'string' },
+              user: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User' },
             },
-            required: ['id', 'name', 'email'],
-            title: 'AddressRef',
+            required: ['id', 'name', 'email', 'user'],
+            title: 'GroupMember',
             type: 'object',
           },
           Quota: {
@@ -5297,7 +5298,7 @@ export const operationGetGroup: Validators<GetGroupInput, GetGroupOutput> = {
             title: 'Email Addresses',
             type: 'array',
           },
-          members: { items: { $ref: '#/$defs/AddressRef' }, title: 'Members', type: 'array' },
+          members: { items: { $ref: '#/$defs/GroupMember' }, title: 'Members', type: 'array' },
           quota: { $ref: '#/$defs/Quota' },
         },
         required: [

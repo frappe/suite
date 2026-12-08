@@ -3944,7 +3944,12 @@ export type GetGroupOutputAddress = {
   enabled: boolean
 }
 
-export type GetGroupOutputAddressRef = { id: string; name: string; email: string }
+export type GetGroupOutputGroupMember = {
+  id: string
+  name: string
+  email: string
+  user: string | null
+}
 
 export type GetGroupOutputQuota = {
   total: number
@@ -3967,7 +3972,7 @@ export type GetGroupOutput = {
   used_bytes: number | null
   created_at: string | null
   email_addresses: Array<GetGroupOutputAddress>
-  members: Array<GetGroupOutputAddressRef>
+  members: Array<GetGroupOutputGroupMember>
   quota: GetGroupOutputQuota
 }
 

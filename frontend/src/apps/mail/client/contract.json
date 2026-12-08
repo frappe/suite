@@ -10466,7 +10466,7 @@
             "title": "Address",
             "type": "object"
           },
-          "AddressRef": {
+          "GroupMember": {
             "properties": {
               "id": {
                 "title": "Id",
@@ -10479,14 +10479,26 @@
               "email": {
                 "title": "Email",
                 "type": "string"
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User"
               }
             },
             "required": [
               "id",
               "name",
-              "email"
+              "email",
+              "user"
             ],
-            "title": "AddressRef",
+            "title": "GroupMember",
             "type": "object"
           },
           "Quota": {
@@ -10591,7 +10603,7 @@
           },
           "members": {
             "items": {
-              "$ref": "#/$defs/AddressRef"
+              "$ref": "#/$defs/GroupMember"
             },
             "title": "Members",
             "type": "array"

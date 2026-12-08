@@ -158,9 +158,10 @@
               <div
                 v-for="m in filteredMembers"
                 :key="m.id"
-                class="group hover:bg-surface-gray-2 flex cursor-pointer items-center border-b px-5 py-3 text-base last:border-b-0"
+                class="group hover:bg-surface-gray-2 flex items-center border-b px-5 py-3 text-base last:border-b-0"
+                :class="{ 'cursor-pointer': m.user }"
                 @click="
-                  m.email && router.push({ name: 'mail-account', params: { accountId: m.email } })
+                  m.user && router.push({ name: 'mail-account', params: { accountId: m.user } })
                 "
               >
                 <span class="flex-1 truncate">{{ m.email || m.name }}</span>

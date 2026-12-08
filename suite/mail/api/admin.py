@@ -1363,12 +1363,20 @@ def get_groups(search: str | None = None, start: int = 0, page_length: int = DEF
 def get_group(group_id: str) -> dict:
     check_admin_permission("view groups")
     group = get_client().call("mail.groups.get_group", email=group_id)
+    members = group.get("members") or []
+    users = dict(
+        frappe.get_all(
+            "User Settings", filters={"username": ("in", members)}, fields=["username", "user"], as_list=True
+        )
+        if members
+        else ()
+    )
     return {
         **_group_row(group),
         "email_addresses": _email_addresses(
             group["email"], group.get("description"), group.get("aliases") or []
         ),
-        "members": [_address_ref(m) for m in group.get("members") or []],
+        "members": [{**_address_ref(m), "user": users.get(m)} for m in members],
         "quota": _quota_usage(group),
     }
 
