@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Count, IfNull, Max
+from frappe.query_builder.functions import Coalesce, Count, IfNull, Max, NullIf
 from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 from pypika import Case, Order
 
@@ -1005,15 +1005,21 @@ def get_account_requests(
     start, page_length = _paging(start, page_length)
 
     ACC_REQ = frappe.qb.DocType("Mail Account Request")
+    USER = frappe.qb.DocType("User")
     failed = (ACC_REQ.is_verified == 0) & (ACC_REQ.send_invite == 0) & (IfNull(ACC_REQ.invited_by, "") != "")
     query = (
         frappe.qb.from_(ACC_REQ)
+        .left_join(USER)
+        .on(USER.name == ACC_REQ.invited_by)
         .select(
             ACC_REQ.name,
             ACC_REQ.account,
             ACC_REQ.is_admin,
             ACC_REQ.backup_email,
-            ACC_REQ.invited_by,
+            Case()
+            .when(ACC_REQ.invited_by.isin(frappe.STANDARD_USERS), ACC_REQ.invited_by)
+            .else_(Coalesce(NullIf(USER.email, ""), ACC_REQ.invited_by))
+            .as_("invited_by"),
             ACC_REQ.is_verified,
             Case()
             .when(ACC_REQ.is_verified == 1, "Accepted")
@@ -1035,10 +1041,7 @@ def get_account_requests(
     elif status == "Expired":
         query = query.where(~failed & (ACC_REQ.is_verified == 0) & (ACC_REQ.expires_at <= frappe.utils.now()))
     total = frappe.qb.from_(query.as_("requests")).select(Count("*")).run()[0][0]
-    items = query.limit(page_length).offset(start).run(as_dict=True)
-    for item in items:
-        item.invited_by = item.invited_by and get_user_display_id(item.invited_by)
-    return {"items": items, "total": total}
+    return {"items": query.limit(page_length).offset(start).run(as_dict=True), "total": total}
 
 
 @frappe.whitelist(methods=["POST"])
