@@ -71,7 +71,7 @@ export function dateOrderIn(timeZone: string): DateOrder {
   return PLACE.test(timeZone) && !MONTH_FIRST_ZONES.test(timeZone) ? 'dmy' : 'mdy'
 }
 
-function isDay(day: string, month: string, year: string): boolean {
+export function isDay(day: string, month: string, year: string): boolean {
   const y = Number(year.length === 2 ? `20${year}` : year)
   const m = Number(month)
   const d = Number(day)
@@ -228,6 +228,11 @@ function valueToDayFirst(text: string): string {
 
 export function swapDayMonth(text: string): string {
   return text.replace(SHOWN_DATE, '$3$2$1$2')
+}
+
+export function reorderedDate(text: string, from: DateOrder, to: DateOrder): string {
+  if (from === to) return text
+  return (from === 'dmy' ? swapDayFirst(text) : swapMonthFirst(text)) ?? text
 }
 
 export function copiedDayFirst(text: string): string {

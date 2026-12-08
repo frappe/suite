@@ -1,3 +1,4 @@
+import { reorderedDate, type DateOrder } from '../core/date-order.js'
 import { colLabel, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { remapCellKeys } from './ref-remap.js'
@@ -14,6 +15,7 @@ export interface ValidationRule {
   max?: number
   message?: string
   severity?: 'reject' | 'warn'
+  dateOrder?: DateOrder
 }
 
 export interface RuleResult {
@@ -54,6 +56,29 @@ function _checkNumOp(
     default:
       return true
   }
+}
+
+const _shown = new WeakMap<ValidationRule, ValidationRule>()
+
+export function shownRule(
+  rule: ValidationRule | null | undefined,
+  order: DateOrder,
+): ValidationRule | null | undefined {
+  const from = rule?.dateOrder
+  if (!rule || rule.type !== 'list' || !from || from === order) return rule
+  const cached = _shown.get(rule)
+  if (cached?.dateOrder === order) return cached
+  const swap = (text: string) => reorderedDate(text, from, order)
+  const shown: ValidationRule = { ...rule, dateOrder: order }
+  if (rule.options) shown.options = rule.options.map(swap)
+  if (rule.colors)
+    shown.colors = Object.fromEntries(Object.entries(rule.colors).map(([k, v]) => [swap(k), v]))
+  _shown.set(rule, shown)
+  return shown
+}
+
+export function typedRule(rule: ValidationRule, order: DateOrder): ValidationRule {
+  return rule.type === 'list' ? { ...rule, dateOrder: order } : rule
 }
 
 export function checkRule(rule: ValidationRule | null | undefined, value: unknown): RuleResult {
@@ -132,8 +157,12 @@ export function createValidationEngine() {
     return store[sheet] || {}
   }
 
-  function validate(id: string, value: unknown, sheet = 'Sheet1') {
-    return checkRule(get(id, sheet), value)
+  function shown(id: string, sheet: string, order: DateOrder) {
+    return shownRule(get(id, sheet), order)
+  }
+
+  function validate(id: string, value: unknown, sheet = 'Sheet1', order: DateOrder = 'mdy') {
+    return checkRule(shown(id, sheet, order), value)
   }
 
   function _shift(
@@ -231,6 +260,7 @@ export function createValidationEngine() {
 
   return {
     get,
+    shown,
     set,
     clear,
     getAll,

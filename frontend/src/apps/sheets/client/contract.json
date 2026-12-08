@@ -2808,6 +2808,14 @@
           "cells": {
             "title": "Cells",
             "type": "string"
+          },
+          "date_order": {
+            "enum": [
+              "dmy",
+              "mdy"
+            ],
+            "title": "Date Order",
+            "type": "string"
           }
         },
         "required": [
