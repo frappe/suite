@@ -1081,6 +1081,7 @@ def edit_calendar_event(account: str, id: str, send_scheduling_messages: bool = 
         _with_name(resolve("participants")),
         resolve("alerts"),
         resolve("use_default_alerts"),
+        resolve("keywords"),
         send_scheduling_messages,
     )
 
