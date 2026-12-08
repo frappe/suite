@@ -48,6 +48,7 @@ export interface DrivePerson {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export interface DriveNode {
@@ -94,7 +95,7 @@ export interface DriveBatchResult {
 }
 
 export interface DriveRoots {
-  personal: { node: string; title: string }
+  personal: { node: string; title: string } | null
   organization: { node: string; title: string } | null
 }
 

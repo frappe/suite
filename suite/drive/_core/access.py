@@ -24,7 +24,7 @@ from suite.drive._core.errors import (
     rollback_savepoint,
 )
 from suite.drive._core.people import PersonOnNode, enabled_people
-from suite.drive._core.principals import TICKET_TTL, Principals, make_ticket, ticket_ok
+from suite.drive._core.principals import TICKET_TTL, Principals, is_guest, make_ticket, ticket_ok
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
@@ -285,7 +285,7 @@ def _resolve_rows(
     for row in rows:
         if not unlock and not _grant_is_unlocked(row, principals, ticket_results):
             continue
-        acc.offer(row.principal, row.role, depth[row.node], principals)
+        acc.offer(row.principal, principals.limit(row.node, row.role), depth[row.node], principals)
     return acc.answer()
 
 
@@ -397,7 +397,7 @@ def _authorizing_link(
     acc = Acc()
     for row in rows:
         if _grant_is_unlocked(row, principals, ticket_results):
-            acc.offer(row.principal, row.role, depth[row.node], principals)
+            acc.offer(row.principal, principals.limit(row.node, row.role), depth[row.node], principals)
 
     own_role = acc.own or NONE
     open_role = acc.open or NONE
@@ -543,7 +543,7 @@ def _describe_rows(
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
     acc = Acc()
     for row in unlocked:
-        acc.offer(row.principal, row.role, depth[row.node], principals)
+        acc.offer(row.principal, principals.limit(row.node, row.role), depth[row.node], principals)
     role = acc.answer()
 
     winners = sorted(
@@ -645,7 +645,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
     ticket_results = {}
     for row in rows:
         if row.principal in subject.all() and _grant_is_unlocked(row, subject, ticket_results):
-            acc.offer(row.principal, row.role, depth[row.node], subject)
+            acc.offer(row.principal, subject.limit(row.node, row.role), depth[row.node], subject)
 
     answer = acc.answer()
     out = []
@@ -724,7 +724,7 @@ def is_blocked(node: Mapping, principals: Principals) -> bool:
     acc = Acc()
     for row in rows:
         if own_tier(row.principal, principals.user) < SITE_TIER:
-            acc.offer(row.principal, row.role, depth[row.node], principals)
+            acc.offer(row.principal, principals.limit(row.node, row.role), depth[row.node], principals)
     return role == NONE and acc.own == NONE
 
 
@@ -860,20 +860,21 @@ def resolve_link(token: str) -> dict:
 
 
 def _is_winner(row, acc: Acc, depth: Mapping[str, int], principals: Principals) -> bool:
+    role = principals.limit(row.node, row.role)
     if row.principal in principals.own:
         tier = own_tier(row.principal, principals.user)
         return (
             acc.answer() == (acc.own or 0)
             and depth[row.node] == acc.own_depth
             and tier == acc.own_tier
-            and row.role == acc.own
+            and role == acc.own
         )
     if row.principal in principals.open:
         return (
             (acc.own != NONE or acc.answer() > NONE)
             and acc.answer() == (acc.open or 0)
             and depth[row.node] == acc.open_depth
-            and row.role == acc.open
+            and role == acc.open
         )
     return False
 
@@ -911,6 +912,10 @@ def grant(
         frappe.throw(_("Drive grant principal is invalid"), frappe.ValidationError)
     _validate_principal_target(principal, principal_kind)
 
+    if principals.is_guest:
+        raise DriveForbidden(_("A Guest cannot share Drive items"))
+    if principal_kind == "user" and role > EDIT and is_guest(principal):
+        raise DriveForbidden(_("A Guest can be given Edit access at most"))
     if principal == "$PUBLIC" and role > READ:
         raise DriveForbidden(_("Public Drive access cannot exceed Read"))
     if principal == "$PUBLIC" and node.kind == "root":

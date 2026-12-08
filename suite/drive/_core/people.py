@@ -18,7 +18,7 @@ IN_DIRECTORY_SQL = """
     enabled = 1
     AND EXISTS (
         SELECT 1 FROM `tabHas Role`
-        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = 'Suite User'
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role IN ('Suite User', 'Suite Guest')
     )
     AND name NOT IN ('Administrator', 'Guest')
 """
@@ -30,10 +30,21 @@ _ENABLED_PEOPLE = f"""
 """
 
 
+_PEOPLE = """
+    SELECT name, full_name, user_image, EXISTS (
+        SELECT 1 FROM `tabHas Role`
+        WHERE parenttype = 'User' AND parent = `tabUser`.name AND role = 'Suite Guest'
+    ) AS is_guest
+    FROM `tabUser`
+    WHERE name IN %(ids)s
+"""
+
+
 class Person(TypedDict):
     id: str
     full_name: str
     user_image: str | None
+    is_guest: bool
 
 
 class PersonOnNode(TypedDict):
@@ -50,12 +61,8 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     wanted = sorted({user for user in ids if user})
     if not wanted:
         return {}
-    rows = frappe.get_all(
-        "User",
-        filters={"name": ["in", wanted]},
-        fields=["name", "full_name", "user_image"],
-    )
-    found = {row.name: person(row.name, row.full_name, row.user_image) for row in rows}
+    rows = frappe.db.sql(_PEOPLE, {"ids": wanted}, as_dict=True)
+    found = {row.name: person(row.name, row.full_name, row.user_image, bool(row.is_guest)) for row in rows}
     return {user: found.get(user) or person(user, None, None) for user in wanted}
 
 
@@ -71,5 +78,24 @@ def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
     return {row.name: bool(row.in_directory) for row in rows}
 
 
-def person(user: str, full_name: str | None, user_image: str | None) -> Person:
-    return {"id": user, "full_name": full_name or user, "user_image": user_image or None}
+def person(user: str, full_name: str | None, user_image: str | None, is_guest: bool = False) -> Person:
+    return {
+        "id": user,
+        "full_name": full_name or user,
+        "user_image": user_image or None,
+        "is_guest": is_guest,
+    }
+
+
+def guests(ids: Iterable[str]) -> set[str]:
+    """Answer which of `ids` are Guests, people from outside the company, in one query."""
+    wanted = list(set(ids))
+    if not wanted:
+        return set()
+    return set(
+        frappe.get_all(
+            "Has Role",
+            filters={"parenttype": "User", "role": "Suite Guest", "parent": ["in", wanted]},
+            pluck="parent",
+        )
+    )

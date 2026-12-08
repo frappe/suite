@@ -375,7 +375,7 @@ function node(name: string, title: string, extra: Partial<DriveNode> = {}): Driv
     content_doctype: null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null },
+    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, is_guest: false },
     creation: null,
     modified: null,
     content_modified: null,

@@ -13,6 +13,7 @@ const state = vi.hoisted(() => {
     status: fromPartial<'guest' | 'authenticated'>('authenticated'),
     user: fromPartial<SessionUser | null>(null),
     jmap: true,
+    member: true,
     remembered: fromPartial<[token: string, node: string][]>([]),
   }
 })
@@ -32,7 +33,7 @@ vi.mock('@/platform/session', async (importOriginal) => {
     },
     capabilities: {
       get value() {
-        return { jmap: state.jmap, systemManager: true }
+        return { jmap: state.jmap, systemManager: true, member: state.member }
       },
     },
     login: async () => {},
@@ -73,6 +74,7 @@ describe('first page preload', () => {
   afterEach(() => {
     state.status = 'authenticated'
     state.jmap = true
+    state.member = true
     vi.restoreAllMocks()
   })
 
@@ -177,6 +179,7 @@ describe('suite route table', () => {
     state.status = 'authenticated'
     state.user = null
     state.jmap = true
+    state.member = true
   })
 
   it.each([
@@ -214,6 +217,13 @@ describe('suite route table', () => {
     const settled = await settle(path)
     expect(settled?.path).toBe(path)
     expect(settled?.meta.allowGuest).toBe(true)
+  })
+
+  it('lets a Suite Guest join a meeting by link but not open Meet itself', async () => {
+    state.member = false
+    const cold = await startCold()
+    expect((await settle('/meet', cold))?.name).toBe('area-placeholder-meet')
+    expect((await settle('/meet/demo', cold))?.name).toBe('meet-meeting')
   })
 
   it.each(['suite-start', 'suite-root', 'suite-launcher'])('sends %s to Home', (name) => {

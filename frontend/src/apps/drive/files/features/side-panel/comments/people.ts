@@ -13,6 +13,7 @@ export interface MentionUser extends MentionSuggestionItem {
   label: string
   has_access?: boolean
   is_blocked?: boolean
+  is_guest?: boolean
 }
 
 function mentionUser(person: PeopleLookupOutputPersonUser): MentionUser {
@@ -25,6 +26,7 @@ function mentionUser(person: PeopleLookupOutputPersonUser): MentionUser {
     label: (person.full_name || person.email).trimEnd(),
     ...(person.has_access !== undefined && { has_access: person.has_access }),
     ...(person.is_blocked && { is_blocked: true }),
+    ...(person.is_guest && { is_guest: true }),
   }
 }
 

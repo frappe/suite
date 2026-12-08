@@ -10,6 +10,8 @@ import frappe
 from frappe import _
 from frappe.utils.password import get_encryption_key
 
+from suite.drive._core.roles import EDIT
+
 LINK_HEADER_LIMIT = 20
 LINK_TOKEN_LENGTH = 22
 TICKET_CONTEXT = b"suite-drive-link-ticket"
@@ -39,6 +41,20 @@ class Principals:
     is_admin: bool = False
     link_tickets: tuple[tuple[str, str, str], ...] = ()
     is_system: bool = False
+    is_guest: bool = False
+    home: str | None = None
+
+    def limit(self, node: str, role: int) -> int:
+        """Cap what a grant on `node` gives a Guest at Edit, outside their own Personal root.
+
+        A Guest is a person from outside the company. They never hold Manage on
+        what is shared with them, whatever the grant says, so they cannot share
+        it onward. `home` is the root node of their own Personal root, if they
+        have one: what they keep there is theirs.
+        """
+        if not self.is_guest or node == self.home:
+            return role
+        return min(role, EDIT)
 
     def all(self) -> tuple[str, ...]:
         """Return principals in their structural own/open order."""
@@ -57,6 +73,14 @@ class Principals:
         if kept == self.open:
             return self
         return replace(self, open=kept, link_tickets=())
+
+
+def is_guest(user: str) -> bool:
+    """A Guest is a person from outside the company: no `$GENERAL`, and never more than Edit.
+
+    Frappe's anonymous `Guest` user is a different thing: a visitor who is not signed in.
+    """
+    return user not in ("Guest", "Administrator") and "Suite Guest" in frappe.get_roles(user)
 
 
 def parse_link_header(header: str | None) -> tuple[LinkCredential, ...]:

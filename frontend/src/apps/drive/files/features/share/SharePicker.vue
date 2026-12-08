@@ -32,7 +32,17 @@
             <span :class="[item.kind === 'email' ? 'lucide-mail' : 'lucide-users', 'size-4']" />
           </span>
           <span class="min-w-0">
-            <span class="block truncate text-ink-gray-8">{{ item.label }}</span>
+            <span class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-ink-gray-8">{{ item.label }}</span>
+              <Badge
+                v-if="item.isGuest"
+                :label="__('Guest')"
+                theme="gray"
+                variant="subtle"
+                size="sm"
+                class="shrink-0"
+              />
+            </span>
             <span class="block truncate text-p-sm text-ink-gray-5">{{ item.description }}</span>
           </span>
         </div>
@@ -96,7 +106,7 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
-import { Avatar, Button, Checkbox, Combobox, Dropdown } from 'frappe-ui'
+import { Avatar, Badge, Button, Checkbox, Combobox, Dropdown } from 'frappe-ui'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { api, client } from '@/api'
@@ -126,6 +136,8 @@ const loading = ref(false)
 const role = ref<number>(DRIVE_ROLES.read)
 const notify = ref(true)
 const staged = ref<PickedPerson[]>([])
+// Suite Guests picked from the directory; a Guest can be given Edit at most.
+const guests = new Set<string>()
 let request = 0
 watch(
   () => staged.value.length,
@@ -137,14 +149,18 @@ onUnmounted(() => {
 })
 
 const inviting = computed(() => staged.value.some((person) => person.kind === 'email'))
+const addingGuest = computed(() => staged.value.some((person) => guests.has(person.principal)))
 const roleChoices = computed(() => [
   roleMenu(
-    inviting.value ? 'link' : 'user',
+    inviting.value ? 'link' : addingGuest.value ? 'guest' : 'user',
     props.nodeKind,
     role.value,
     (next) => (role.value = next),
   ),
 ])
+watch(addingGuest, (capped) => {
+  if (capped && role.value > DRIVE_ROLES.edit) role.value = DRIVE_ROLES.edit
+})
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const fieldLabel = computed(() =>
@@ -168,6 +184,7 @@ const options = computed(() => [
       label: person.kind === 'user' ? person.full_name || person.email : person.name,
       kind: person.kind,
       image: person.kind === 'user' ? person.user_image : null,
+      isGuest: person.kind === 'user' && person.is_guest,
       description:
         person.kind === 'user'
           ? person.email
@@ -251,6 +268,7 @@ function pick(value: string | number | null | undefined) {
           name: person?.kind === 'user' ? person.full_name : null,
         }
       : { principal: groupPrincipal(id), kind: 'group', label: id, name: null }
+  if (person?.kind === 'user' && person.is_guest) guests.add(picked.principal)
   if (!staged.value.some((entry) => entry.principal === picked.principal)) {
     staged.value = [...staged.value, picked]
   }

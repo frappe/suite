@@ -171,6 +171,8 @@ def get_invite_roles() -> list[str]:
     for role, granted in allowed_roles.items():
         if role in user_roles:
             roles.update(granted)
+    # A Guest is invited on purpose, through `suite.composition.guests.invite`.
+    roles.discard("Suite Guest")
     return list(roles)
 
 
@@ -188,11 +190,26 @@ def get_pending_invites() -> list[dict]:
     invites = frappe.get_all(
         "User Invitation",
         filters={"status": "Pending", "app_name": "suite"},
-        fields=["name", "email", "creation", "invited_by"],
+        fields=["name", "email", "creation", "invited_by", "suite_drive_bytes"],
         order_by="creation desc",
+    )
+    guests = set(
+        frappe.get_all(
+            "User Role",
+            filters={
+                "parenttype": "User Invitation",
+                "parent": ["in", [invite.name for invite in invites]],
+                "role": "Suite Guest",
+            },
+            pluck="parent",
+        )
+        if invites
+        else ()
     )
     for invite in invites:
         invite["invited_by_name"] = frappe.db.get_value("User", invite["invited_by"], "full_name")
+        invite["is_guest"] = invite.name in guests
+        invite["drive_bytes"] = (invite.pop("suite_drive_bytes") or None) if invite["is_guest"] else None
     return invites
 
 

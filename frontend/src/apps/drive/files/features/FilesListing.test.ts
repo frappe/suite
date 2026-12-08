@@ -71,7 +71,12 @@ function file(name: string, title: string, extra: Partial<DriveNode> = {}): Driv
     content_doctype: null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'someone@example.com', full_name: 'Someone Else', user_image: null },
+    owner: {
+      id: 'someone@example.com',
+      full_name: 'Someone Else',
+      user_image: null,
+      is_guest: false,
+    },
     creation: null,
     modified: null,
     content_modified: null,
@@ -357,7 +362,12 @@ describe('FilesListing columns', () => {
       file('s', 'Plan', {
         kind: 'document',
         content_doctype: 'Sheet',
-        owner: { id: 'leo@example.com', full_name: 'Leo Fernandes', user_image: null },
+        owner: {
+          id: 'leo@example.com',
+          full_name: 'Leo Fernandes',
+          user_image: null,
+          is_guest: false,
+        },
       }),
     ]
 

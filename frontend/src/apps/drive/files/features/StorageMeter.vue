@@ -49,7 +49,7 @@ const FILL: Record<StorageLevel, string> = {
 
 const discovered = useQuery(api.drive.roots.list, {})
 const usage = useQuery(api.drive.roots.usage, () => {
-  const personal = discovered.data?.personal.node
+  const personal = discovered.data?.personal?.node
   return personal ? { root: personal } : false
 })
 async function retry() {

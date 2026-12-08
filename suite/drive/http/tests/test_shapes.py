@@ -194,7 +194,12 @@ class TestNodeShape(UnitTestCase):
         answer = shapes.node_shape(STORED, {"a@example.com": ADA})
         self.assertEqual(
             answer["owner"],
-            {"id": "a@example.com", "full_name": "Ada Lovelace", "user_image": "/files/ada.png"},
+            {
+                "id": "a@example.com",
+                "full_name": "Ada Lovelace",
+                "user_image": "/files/ada.png",
+                "is_guest": False,
+            },
         )
 
     def test_a_single_row_looks_its_own_owner_up(self):

@@ -54,6 +54,7 @@ Given = str | int | float | bool | list | dict | None
 class AccountRoles(TypedDict):
     system_manager: bool
     suite_admin: bool
+    suite_guest: bool
 
 
 class Account(TypedDict):
@@ -104,6 +105,7 @@ class User(TypedDict):
     full_name: str
     user_image: str | None
     is_admin: bool
+    is_guest: bool
     enabled: bool
     account: str | None
     setup_status: str
@@ -113,6 +115,7 @@ class User(TypedDict):
 class UserChanges(TypedDict):
     user: str
     is_admin: NotRequired[bool]
+    is_guest: NotRequired[bool]
     enabled: NotRequired[bool]
     full_name: NotRequired[str]
 
@@ -123,10 +126,14 @@ class Invitation(TypedDict):
     creation: str
     invited_by: str
     invited_by_name: str | None
+    is_guest: bool
+    drive_bytes: int | None
 
 
 class InviteUsers(TypedDict):
     emails: str
+    guest: NotRequired[bool]
+    drive_bytes: NotRequired[int | None]
 
 
 class SignupRequest(TypedDict):
@@ -455,7 +462,8 @@ def account_get() -> Account | None:
     from suite.suite_core.account_state import read
 
     lifecycle = read(row["name"])
-    configured = mail.is_directory_configured() and row["name"] != "Administrator"
+    suite_guest = "Suite Guest" in row.get("roles", [])
+    configured = mail.is_directory_configured() and row["name"] != "Administrator" and not suite_guest
     return {
         **row,
         "must_change_password": bool(lifecycle.get("must_change_password")),
@@ -471,6 +479,7 @@ def account_get() -> Account | None:
         "roles": {
             "system_manager": "System Manager" in row.get("roles", []),
             "suite_admin": row["name"] == "Administrator" or "Suite Admin" in row.get("roles", []),
+            "suite_guest": suite_guest,
         },
     }
 
@@ -536,10 +545,22 @@ def users_get() -> list[User]:
 @frappe.whitelist(methods=["PATCH"])
 @refusals_as_bad_request
 def users_patch(
-    user: Given = None, is_admin: Given = None, enabled: Given = None, full_name: Given = None
+    user: Given = None,
+    is_admin: Given = None,
+    is_guest: Given = None,
+    enabled: Given = None,
+    full_name: Given = None,
 ) -> list[User]:
     from suite.suite_core.administration import update_user
 
+    if is_guest is not None:
+        if not isinstance(is_guest, bool) or any(
+            value is not None for value in (is_admin, enabled, full_name)
+        ):
+            frappe.throw(_("Change a person to Guest or Member on its own"), BadRequest)
+        from suite.composition.guests import set_guest
+
+        return set_guest(_required_text(user, "user"), is_guest)
     if (is_admin is None and enabled is None and full_name is None) or any(
         value is not None and not isinstance(value, bool) for value in (is_admin, enabled)
     ):
@@ -558,7 +579,20 @@ def invitations_get() -> list[Invitation]:
 
 
 @frappe.whitelist(methods=["POST"])
-def invitations_post(emails: Given = None) -> InvitationResult:
+@refusals_as_bad_request
+def invitations_post(
+    emails: Given = None, guest: Given = None, drive_bytes: Given = None
+) -> InvitationResult:
+    if guest is not None and not isinstance(guest, bool):
+        frappe.throw(_("Suite argument guest is invalid"), BadRequest)
+    if drive_bytes is not None and (
+        not guest or isinstance(drive_bytes, bool) or not isinstance(drive_bytes, int)
+    ):
+        frappe.throw(_("Only a Guest invitation takes a My Drive storage limit"), BadRequest)
+    if guest:
+        from suite.composition.guests import invite
+
+        return invite(_required_text(emails, "emails"), drive_bytes)
     return account.invite_users(_required_text(emails, "emails"))
 
 

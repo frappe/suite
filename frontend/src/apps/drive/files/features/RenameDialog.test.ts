@@ -165,7 +165,7 @@ describe('Rename dialog', () => {
             content_doctype: null,
             content_docname: null,
             is_template: 0,
-            owner: { id: 'alice', full_name: 'Alice', user_image: null },
+            owner: { id: 'alice', full_name: 'Alice', user_image: null, is_guest: false },
             creation: null,
             modified: null,
             content_modified: null,

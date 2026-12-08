@@ -47,7 +47,7 @@ const node = (kind: string, role = 50) => ({
   content_doctype: kind === 'document' ? 'Writer Document' : null,
   content_docname: kind === 'document' ? 'w1' : null,
   is_template: 0,
-  owner: { id: 'asha@example.com', full_name: 'Asha', user_image: null },
+  owner: { id: 'asha@example.com', full_name: 'Asha', user_image: null, is_guest: false },
   creation: null,
   modified: null,
   content_modified: null,
@@ -201,7 +201,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
   })
 
   it('lists the owner once, first, with nothing to deny or remove', () => {
-    const owner = { id: 'faris@example.com', full_name: 'Faris', user_image: null }
+    const owner = { id: 'faris@example.com', full_name: 'Faris', user_image: null, is_guest: false }
     const ownGrant = (node: string) => grant(owner.id, 50, { node })
     const inFolder = shareSections(
       {
@@ -373,14 +373,24 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
   })
 
   it('names the owner, the people the grants name, and the organization in its words', async () => {
-    const asha = { id: 'asha@example.com', full_name: 'Asha Rao', user_image: '/files/asha.png' }
+    const asha = {
+      id: 'asha@example.com',
+      full_name: 'Asha Rao',
+      user_image: '/files/asha.png',
+      is_guest: false,
+    }
     const server = fakeServer((call) =>
       call.id === 'node_get'
         ? node('document')
         : {
             grants: [grant(asha.id, 40, { person: asha })],
             inherited: [],
-            owner: { id: 'faris@example.com', full_name: 'Faris Ansari', user_image: null },
+            owner: {
+              id: 'faris@example.com',
+              full_name: 'Faris Ansari',
+              user_image: null,
+              is_guest: false,
+            },
           },
     )
     const share = useShare('doc', { client: testClient(server.transport), workspace: 'Frappe' })

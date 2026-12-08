@@ -19,6 +19,7 @@ export const meetArea: AreaDefinition = {
   label: () => __('Meet'),
   icon: MeetIcon,
   to: '/meet',
+  requires: ['member'],
   skeleton: { pane: 'page' },
   loadRoutes: () => import('@/apps/meet/routes'),
   paletteSearch: meetPaletteSearch,

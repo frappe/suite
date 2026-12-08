@@ -407,7 +407,7 @@ describe('renaming a version in the Versions panel', () => {
     kind: 'auto',
     pinned: 0,
     creation: null,
-    person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
+    person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null, is_guest: false },
   })
 
   async function openViewingPanel(canSaveVersion: boolean, update = async () => {}) {

@@ -68,7 +68,7 @@ const drive = vi.hoisted(() => {
     content_doctype: null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'owner@example.com', full_name: 'Owner', user_image: null },
+    owner: { id: 'owner@example.com', full_name: 'Owner', user_image: null, is_guest: false },
     creation: null,
     modified: new Date(Date.now() + state.nextId++).toISOString(),
     content_modified: null,

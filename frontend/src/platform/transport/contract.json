@@ -2211,11 +2211,16 @@
               "suite_admin": {
                 "title": "Suite Admin",
                 "type": "boolean"
+              },
+              "suite_guest": {
+                "title": "Suite Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "system_manager",
-              "suite_admin"
+              "suite_admin",
+              "suite_guest"
             ],
             "title": "AccountRoles",
             "type": "object"
@@ -2272,11 +2277,16 @@
               "suite_admin": {
                 "title": "Suite Admin",
                 "type": "boolean"
+              },
+              "suite_guest": {
+                "title": "Suite Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "system_manager",
-              "suite_admin"
+              "suite_admin",
+              "suite_guest"
             ],
             "title": "AccountRoles",
             "type": "object"
@@ -2621,6 +2631,10 @@
                 "title": "Is Admin",
                 "type": "boolean"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "enabled": {
                 "title": "Enabled",
                 "type": "boolean"
@@ -2651,6 +2665,7 @@
               "full_name",
               "user_image",
               "is_admin",
+              "is_guest",
               "enabled",
               "account",
               "setup_status",
@@ -2714,6 +2729,21 @@
                   }
                 ],
                 "title": "Invited By Name"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
+              "drive_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Drive Bytes"
               }
             },
             "required": [
@@ -2721,7 +2751,9 @@
               "email",
               "creation",
               "invited_by",
-              "invited_by_name"
+              "invited_by_name",
+              "is_guest",
+              "drive_bytes"
             ],
             "title": "Invitation",
             "type": "object"
@@ -2758,6 +2790,10 @@
           },
           "is_admin": {
             "title": "Is Admin",
+            "type": "boolean"
+          },
+          "is_guest": {
+            "title": "Is Guest",
             "type": "boolean"
           },
           "enabled": {
@@ -2806,6 +2842,10 @@
                 "title": "Is Admin",
                 "type": "boolean"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "enabled": {
                 "title": "Enabled",
                 "type": "boolean"
@@ -2836,6 +2876,7 @@
               "full_name",
               "user_image",
               "is_admin",
+              "is_guest",
               "enabled",
               "account",
               "setup_status",
@@ -2875,6 +2916,21 @@
           "emails": {
             "title": "Emails",
             "type": "string"
+          },
+          "guest": {
+            "title": "Guest",
+            "type": "boolean"
+          },
+          "drive_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drive Bytes"
           }
         },
         "required": [
@@ -3061,6 +3117,10 @@
                 ],
                 "title": "User Image"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "has_access": {
                 "title": "Has Access",
                 "type": "boolean"
@@ -3075,7 +3135,8 @@
               "name",
               "email",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "PersonUser",
             "type": "object"
@@ -3197,6 +3258,10 @@
                 ],
                 "title": "User Image"
               },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
+              },
               "has_access": {
                 "title": "Has Access",
                 "type": "boolean"
@@ -3211,7 +3276,8 @@
               "name",
               "email",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "PersonUser",
             "type": "object"

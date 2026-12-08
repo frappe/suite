@@ -201,12 +201,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -628,12 +633,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -1051,12 +1061,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -1473,12 +1488,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"
@@ -1889,12 +1909,17 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "is_guest": {
+                "title": "Is Guest",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "is_guest"
             ],
             "title": "Person",
             "type": "object"

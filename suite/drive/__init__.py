@@ -266,7 +266,7 @@ from suite.drive._core.errors import (
     DriveStorageUnmeasured,
     rollback_savepoint,
 )
-from suite.drive._core.people import IN_DIRECTORY_SQL, MAX_MENTIONS, PersonOnNode
+from suite.drive._core.people import IN_DIRECTORY_SQL, MAX_MENTIONS, PersonOnNode, guests
 from suite.drive._core.quota import (
     bind_legacy_storage_reservation,
     create_storage_reservation,
@@ -745,6 +745,7 @@ __all__ = (
     "get_storage_usage",
     "get_version",
     "grow_storage_reservation",
+    "guests",
     "has_blank_old_comment",
     "import_document",
     "install_threads",

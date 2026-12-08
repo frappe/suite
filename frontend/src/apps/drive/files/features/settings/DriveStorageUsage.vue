@@ -89,7 +89,7 @@ import { storageTypeIcon, storageTypeTint } from './storageTypes'
 
 const discovered = useQuery(api.drive.roots.list, {})
 const usage = useQuery(api.drive.roots.usage, () => {
-  const personal = discovered.data?.personal.node
+  const personal = discovered.data?.personal?.node
   return personal ? { root: personal, expand: 'breakdown' } : false
 })
 

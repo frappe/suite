@@ -161,7 +161,7 @@ router.beforeEach(async (to, from) => {
   const areaId = areaPlaceholderId(to)
   if (areaId) {
     const area = findArea(areaId)
-    if (area && !areaIsAvailable(area, session) && !isMailPathWithoutAccount(to.path)) return true
+    if (area && !areaIsAvailable(area, session) && !opensWithoutCapability(to.path)) return true
     if (from === START_LOCATION) {
       await ensureAreaRoutesLoaded(areaId)
       return resumeAfterLoad(to)
@@ -201,7 +201,7 @@ export function preloadPage(path: string): void {
   if (
     session.status.value === 'authenticated' &&
     !areaIsAvailable(area, session) &&
-    !isMailPathWithoutAccount(path)
+    !opensWithoutCapability(path)
   ) {
     return
   }
@@ -296,8 +296,17 @@ function isMailGuestPath(path: string): boolean {
   return /^\/mail\/(?:login|signup(?:\/|$)|reset-password(?:\/|$)|mime-message\/)/.test(path)
 }
 
+/** Pages anyone with the link may open, even without the area's capabilities. */
+function opensWithoutCapability(path: string): boolean {
+  return isMailPathWithoutAccount(path) || isMeetingPath(path)
+}
+
 function isMailPathWithoutAccount(path: string): boolean {
   return /^\/mail\/mime-message\//.test(path)
+}
+
+function isMeetingPath(path: string): boolean {
+  return /^\/meet\/(?!scheduled(?:\/|$)|recordings(?:\/|$))[^/]+\/?$/.test(path)
 }
 
 /** @deprecated Page metadata is installed through @/platform/page-meta. */

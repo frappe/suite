@@ -30,6 +30,7 @@ export type SpreadsheetCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCreateOutputPreviewShape = { url: string; expires: number }
@@ -134,6 +135,7 @@ export type SpreadsheetCellsWriteOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetCellsWriteOutputPreviewShape = { url: string; expires: number }
@@ -237,6 +239,7 @@ export type SpreadsheetRowsAppendOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: number }
@@ -339,6 +342,7 @@ export type SpreadsheetSheetAddOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: number }
@@ -441,6 +445,7 @@ export type SpreadsheetRowHeightsSetOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  is_guest: boolean
 }
 
 export type SpreadsheetRowHeightsSetOutputPreviewShape = { url: string; expires: number }

@@ -68,6 +68,7 @@ class PersonUser(TypedDict):
     email: str
     full_name: str | None
     user_image: str | None
+    is_guest: bool
     has_access: NotRequired[bool]
     is_blocked: NotRequired[bool]
 
@@ -180,6 +181,7 @@ def _users(names: list[str]) -> dict[str, PersonUser]:
         filters={"name": ["in", names]},
         fields=["name", "email", "full_name", "user_image"],
     )
+    outside = drive.guests(row.name for row in rows)
     return {
         row.name: {
             "kind": "user",
@@ -187,6 +189,7 @@ def _users(names: list[str]) -> dict[str, PersonUser]:
             "email": row.email,
             "full_name": row.full_name,
             "user_image": row.user_image,
+            "is_guest": row.name in outside,
         }
         for row in rows
     }

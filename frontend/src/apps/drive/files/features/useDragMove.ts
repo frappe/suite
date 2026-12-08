@@ -95,7 +95,7 @@ export function useDragMove(options: {
     if (row)
       return { kind: 'folder', node: key, title: row.title, role: row.access?.role, ancestors }
     const roots = options.roots()
-    if (key === roots?.personal.node) {
+    if (key === roots?.personal?.node) {
       const title = LOCATION_LABELS.personal
       return { kind: 'folder', node: key, title, role: DRIVE_ROLES.manage, ancestors: [] }
     }
