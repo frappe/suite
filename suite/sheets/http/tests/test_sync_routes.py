@@ -68,7 +68,13 @@ class Tab:
             self.seq += 1
             sent.append({"seq": self.seq, "tries": 0, "change": change})
 
-        push = {"lineage": self.lineage, "epoch": 1, "apply": upgrades.APPLY_VERSION, "session": self.browser, "changes": sent}
+        push = {
+            "lineage": self.lineage,
+            "epoch": 1,
+            "apply": upgrades.APPLY_VERSION,
+            "session": self.browser,
+            "changes": sent,
+        }
         return gzip.compress(json.dumps(push).encode())
 
     def push(self, body: bytes) -> tuple[int, dict]:

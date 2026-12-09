@@ -27,7 +27,9 @@ def tabs_from(recorded: list[dict]) -> Tabs:
     }
 
 
-def add_sheet(node: str, tabs: list[dict] | None = None, lineage: str = "") -> str:
+def add_sheet(
+    node: str, tabs: list[dict] | None = None, lineage: str = "", apply: int = APPLY_VERSION
+) -> str:
     """Put a sheet on the new sync, at rev 0, and answer its id."""
     doc_id = frappe.generate_hash(length=20)
     lineage = lineage or secrets.token_hex(16)
@@ -37,7 +39,7 @@ def add_sheet(node: str, tabs: list[dict] | None = None, lineage: str = "") -> s
         "lineage": lineage,
         "head_chain": Unhex(chain_seed(lineage).hex()),
         "epoch": 1,
-        "apply_version": APPLY_VERSION,
+        "apply_version": apply,
         "copy_rev": 0,
         "state": "live",
         "created": now_datetime(),
