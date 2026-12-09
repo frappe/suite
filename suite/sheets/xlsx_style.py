@@ -35,6 +35,7 @@ MAX_THEME_BYTES = 4 * 1024 * 1024
 MAX_COLUMN = 16_384
 MAX_ROW = 1_048_576
 CELL_ENTRY_BYTES = len('"XFD1048576": , ')
+LINE_ENTRY_BYTES = len('"1048575": , ')
 
 OFFICE_THEME = (
     "FFFFFF",
@@ -495,10 +496,11 @@ class SheetStyles:
         """The sheet's `{cells, cols, rows}` formats, the styled cells they cost and their JSON size.
 
         None when the sheet lists more than `limit` cells, styles more than
-        `budget`, or its cell formats would take more than `max_bytes` of JSON.
-        The cells are walked twice, once to count fonts for `common_font` and
-        the bytes of each style, and once to map them, so no list of them is
-        kept and nothing is built for a sheet that would not fit.
+        `budget`, or its cell, row and column formats would take more than
+        `max_bytes` of JSON. The cells are walked twice, once to count fonts
+        for `common_font` and the bytes of each style, and once to map them, so
+        no list of them is kept and nothing is built for a sheet that would not
+        fit. A row or column format is mapped once per style id and shared.
         """
         if self.overflow:
             return None, 0, 0
@@ -525,11 +527,21 @@ class SheetStyles:
             return fmt or None
 
         mapped = {key: format_of(style) for key, style in styles.items()}
+        lines: dict[int, tuple[dict | None, int]] = {}
+
+        def line_format(style_id: int) -> tuple[dict | None, int]:
+            if style_id not in lines:
+                fmt = format_of(book.model(style_id)) if style_id else None
+                lines[style_id] = (fmt, len(json.dumps(fmt)) + LINE_ENTRY_BYTES if fmt else 0)
+            return lines[style_id]
+
         cost = sum(
             count * (len(json.dumps(mapped[key])) + CELL_ENTRY_BYTES)
             for key, count in counts.items()
             if mapped[key]
         )
+        cost += sum(line_format(style_id)[1] for style_id in column_styles.values())
+        cost += sum(line_format(self.row_styles[index])[1] for _number, index in self._row_order({}))
         if cost > max_bytes:
             return None, 0, 0
         cells: dict[str, dict] = {}
@@ -538,13 +550,12 @@ class SheetStyles:
                 cells[f"{column_label(column - 1)}{number}"] = mapped[key]
         cols = {}
         for column, style_id in column_styles.items():
-            fmt = format_of(book.model(style_id)) if style_id else None
+            fmt = line_format(style_id)[0]
             if fmt:
                 cols[str(column - 1)] = fmt
         rows = {}
         for number, index in self._row_order({}):
-            style_id = self.row_styles[index]
-            fmt = format_of(book.model(style_id)) if style_id else None
+            fmt = line_format(self.row_styles[index])[0]
             if fmt:
                 rows[str(number - 1)] = fmt
         return {"cells": cells, "cols": cols, "rows": rows}, visited, cost

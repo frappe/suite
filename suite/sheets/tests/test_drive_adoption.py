@@ -902,6 +902,23 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(written.call_count, 1)
         self.assertEqual(imported["formats"], {})
 
+    def test_row_styles_whose_json_would_not_fit_are_never_built(self):
+        """A styled row with no cells costs nothing in the cell bound, but its row format still takes JSON."""
+        rows = "".join(f'<row r="{r}" s="7" customFormat="1"/>' for r in range(1, 2001))
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": self._style_fixture()["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>"),
+            }
+        )
+        with (
+            mock.patch.object(sheets, "MAX_SHEETS_DATA_BYTES", 20_000),
+            mock.patch.object(sheets, "_workbook_json", wraps=sheets._workbook_json) as written,
+        ):
+            imported = self._import(raw)
+        self.assertEqual(written.call_count, 1)
+        self.assertEqual(imported["formats"], {})
+
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         from suite.sheets import xlsx_style
 
