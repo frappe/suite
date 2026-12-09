@@ -9,6 +9,7 @@ import {
   type Change,
   type DateOrderStep,
   type FormatStep,
+  type Json,
   type LineStep,
   type ObjectValue,
   type PutStep,
@@ -33,6 +34,7 @@ export interface FormCell {
   text: CellText
   before: CellText
   numFmt: string | null
+  numFmtNow?: string
   from?: { r: string; c: string }
 }
 
@@ -78,12 +80,16 @@ export interface NameForm {
   before: CellText | null
 }
 
+export interface FormatForm extends FormatStep {
+  expect?: { prop: string; value?: Json }
+}
+
 export type FormStep =
   | WriteForm
   | SortForm
   | UnsortForm
   | NameForm
-  | FormatStep
+  | FormatForm
   | SizeStep
   | LineStep
   | RestoreTabStep
@@ -155,6 +161,56 @@ export function touch(form: FormStep[], sheet: string, wrote: readonly { r: stri
     const places = new Set(wrote.map(({ r, c }) => `${r}|${c}`))
     for (const cell of step.cells) if (places.has(`${cell.r}|${cell.c}`)) cell.isTouched = true
   }
+}
+
+export function touchLooks(
+  form: FormStep[],
+  step: Step,
+  wrote: readonly { r: string; c: string }[],
+): boolean {
+  let isCut = false
+  if (step.op === 'set' || step.op === 'paste') {
+    const places = new Set(wrote.map(({ r, c }) => `${r}|${c}`))
+    for (const held of form) {
+      if (!isWrite(held) || held.sheet !== step.sheet) continue
+      for (const cell of held.cells) {
+        if (cell.numFmtNow === undefined || !places.has(`${cell.r}|${cell.c}`)) continue
+        delete cell.numFmtNow
+        cell.numFmt = null
+        isCut = true
+      }
+    }
+    return isCut
+  }
+  if (step.op !== 'format') return false
+  const props = new Set([...Object.keys(step.set ?? {}), ...(step.unset ?? [])])
+  const meets = (r: string | null, c: string | null) =>
+    step.ranges.some(
+      ([rows, cols]) =>
+        (r === null || !rows || runsHave(rows, r)) && (c === null || !cols || runsHave(cols, c)),
+    )
+  for (const held of form) {
+    if (held.op !== 'format' || !held.expect || held.sheet !== step.sheet) continue
+    if (!props.has(held.expect.prop)) continue
+    held.ranges = held.ranges.flatMap(([rows, cols]): FormatStep['ranges'] => {
+      if (rows && cols) {
+        const rowIds = fromRuns(rows)
+        const columns = fromRuns(cols).map((c) => ({ c, ids: rowIds.filter((r) => !meets(r, c)) }))
+        if (columns.every(({ ids }) => ids.length === rowIds.length)) return [[rows, cols]]
+        isCut = true
+        return columns.flatMap(({ c, ids }): FormatStep['ranges'] =>
+          ids.length ? [[toRuns(ids), toRuns([c])]] : [],
+        )
+      }
+      const all = fromRuns(rows ?? cols ?? [])
+      const ids = all.filter((id) => !(rows ? meets(id, null) : meets(null, id)))
+      if (ids.length === all.length) return [[rows, cols]]
+      isCut = true
+      if (!ids.length) return []
+      return [rows ? [toRuns(ids), null] : [null, toRuns(ids)]]
+    })
+  }
+  return isCut
 }
 
 export function movesForms(step: Step): boolean {
@@ -232,11 +288,11 @@ export function follow(form: FormStep[], step: Step, before: Lists, after: Lists
 type Wrote = NonNullable<StepResult['cells']>
 
 function undoneCells(cells: Wrote): FormCell[] {
-  return cells.flatMap(({ status, r, c, was, now, numFmtWas }) =>
-    status === 'write'
-      ? [{ r, c, text: was ?? '', before: now ?? '', numFmt: numFmtWas ?? null }]
-      : [],
-  )
+  return cells.flatMap(({ status, r, c, was, now, numFmtWas, numFmtNow }): FormCell[] => {
+    if (status !== 'write') return []
+    const cell = { r, c, text: was ?? '', before: now ?? '', numFmt: numFmtWas ?? null }
+    return [numFmtNow === undefined ? cell : { ...cell, numFmtNow }]
+  })
 }
 
 export function undoForm(
@@ -311,9 +367,20 @@ export function undoForm(
           ? { op: 'name', name: step.name, formula: was, before: now }
           : { op: 'name', name: step.to, to: step.name, formula: was, before: now },
       )
-    } else for (const undo of result.undo ?? []) if (isFormStep(undo)) form.push(undo)
+    } else if (step.op === 'format')
+      for (const undo of result.undo ?? []) {
+        if (undo.op === 'format') form.push(expecting(undo, step))
+      }
+    else for (const undo of result.undo ?? []) if (isFormStep(undo)) form.push(undo)
   }
   return structuredClone(form)
+}
+
+function expecting(undo: FormatStep, done: FormatStep): FormatForm {
+  const prop = Object.keys(undo.set ?? {})[0] ?? undo.unset?.[0]
+  if (prop === undefined) return undo
+  const value = done.set?.[prop]
+  return { ...undo, expect: value === undefined ? { prop } : { prop, value } }
 }
 
 function objectIn({ was }: StepResult): ObjectValue | null {

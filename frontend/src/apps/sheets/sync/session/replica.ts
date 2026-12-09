@@ -4,7 +4,7 @@ import { Lists, type TabLines } from '../lists'
 import type { Change, Step } from '../steps'
 import { SharedWorkbook, type StepResult } from '../workbook'
 import { composeSteps, shownSteps } from './compose'
-import { cellKey, movedBack, movesIn, toForm, type Moved } from './edits'
+import { cellKey, movedBack, movesIn, stillOwn, toForm, type Moved } from './edits'
 import {
   changesLists,
   follow,
@@ -13,6 +13,7 @@ import {
   movesForms,
   sheetsOf,
   touch,
+  touchLooks,
   undoForm,
   waitsForServer,
   type FormCell,
@@ -287,12 +288,14 @@ export class Replica {
       ? (shown ?? []).toReversed().flatMap(({ steps, results }) => this.undoOf(steps, results))
       : last.form
     const { moves } = last
-    const form = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
-    if (!form) {
+    const back = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
+    if (!back) {
       this.options.tell({ kind: 'cant-undo', action: '', cells: cellsOf(undo) })
       return NOTHING
     }
-    if (!form.length) return wanted ? NOTHING : this.again(kind)
+    const { form, isCut } = stillOwn(back, this.workbook)
+    if (isCut) this.options.tell({ kind: 'cant-undo', action: '', cells: [] })
+    if (!form.length) return wanted || isCut ? NOTHING : this.again(kind)
     const made = this.add(kind, form, unsent ? undefined : last.rev)
     made.memo = last.memo
     this.remember(made, moves)
@@ -542,6 +545,13 @@ export class Replica {
       const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
       if (wrote.length && 'sheet' in step && step.sheet !== null)
         for (const form of forms) touch(form, step.sheet, wrote)
+      for (const unsent of this.unsent)
+        if (
+          unsent.kind !== 'edit' &&
+          (unsent.after ?? 0) < rev &&
+          touchLooks(unsent.form, step, wrote)
+        )
+          this.options.tell({ kind: 'cant-undo', action: actionOf(unsent), cells: [] })
     }
     if (!movesForms(step) || result.status === 'skip' || result.status === 'stopped') return
     this.landed.follow(step)
