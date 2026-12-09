@@ -50,6 +50,7 @@ function paint(editing: boolean) {
     frozenH: () => 0,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   })
   const values = new Map([
     [cellId(2, 2), 'a long value that spills well past its own column'],

@@ -52,5 +52,6 @@ export function createMockGeo({ colWidths = {}, rowHeights = {} }: MockGeoOption
     frozenH: vi.fn(() => 0),
     totalRows: vi.fn(() => 1000),
     totalCols: vi.fn(() => 26),
+    hiddenByHandFrom: vi.fn((r: number) => rh(r) === 0),
   }
 }

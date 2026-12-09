@@ -15,6 +15,7 @@ export interface Geometry {
   lastVisRow(r0: number, cssH: number): number
   totalRows(): number
   totalCols(): number
+  hiddenByHandFrom(r: number): boolean
   hitTest(ex: number, ey: number, rect: CanvasRect): Cell | null
   clamp(r: number, c: number): Cell
   hitTestCorner(ex: number, ey: number, rect: CanvasRect): boolean
@@ -76,6 +77,17 @@ export function createGeometry(vm: ViewModel): Geometry {
 
   const colStart = runningTotal(cw, () => vm.sizesRevision)
   const rowStart = runningTotal(rh, () => vm.sizesRevision)
+  let handRows: number[] = []
+  let handFor = -1
+  function hiddenByHandFrom(r: number): boolean {
+    if (handFor !== vm.sizesRevision) {
+      handRows = [...vm.hiddenRows].filter((h) => !vm.filterHiddenRows.has(h)).sort((a, b) => a - b)
+      handFor = vm.sizesRevision
+    }
+    const i = firstWhere(0, handRows.length, (k) => handRows[k]! >= r)
+    return i < handRows.length && rowStart(handRows[i]!) === rowStart(r)
+  }
+
   const frozenW = (): number => colStart(freeze.cols || 0)
   const frozenH = (): number => rowStart(freeze.rows || 0)
 
@@ -294,6 +306,7 @@ export function createGeometry(vm: ViewModel): Geometry {
     lastVisRow,
     totalRows,
     totalCols,
+    hiddenByHandFrom,
     hitTest,
     clamp,
     hitTestColResize,

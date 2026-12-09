@@ -49,6 +49,7 @@ function createGeometry() {
     frozenH: () => 0,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   }
 }
 
