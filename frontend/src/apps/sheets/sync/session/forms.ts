@@ -163,35 +163,45 @@ export function touch(form: FormStep[], sheet: string, wrote: readonly { r: stri
   }
 }
 
-export function touchLooks(
-  form: FormStep[],
-  step: Step,
-  wrote: readonly { r: string; c: string }[],
-): boolean {
+export function touchLooks(form: FormStep[], step: Step, wrote: Wrote): boolean {
+  if (step.op === 'set' || step.op === 'paste') return touchNumFmts(form, step.sheet, wrote)
+  return step.op === 'format' ? touchFormats(form, step) : false
+}
+
+const sameText = (a: CellText | undefined, b: CellText) =>
+  JSON.stringify(a ?? '') === JSON.stringify(b)
+
+function touchNumFmts(form: FormStep[], sheet: string, wrote: Wrote): boolean {
+  const byPlace = new Map(wrote.map((cell) => [`${cell.r}|${cell.c}`, cell]))
   let isCut = false
-  if (step.op === 'set' || step.op === 'paste') {
-    const places = new Set(wrote.map(({ r, c }) => `${r}|${c}`))
-    for (const held of form) {
-      if (!isWrite(held) || held.sheet !== step.sheet) continue
-      for (const cell of held.cells) {
-        if (cell.numFmtNow === undefined || !places.has(`${cell.r}|${cell.c}`)) continue
-        delete cell.numFmtNow
-        cell.numFmt = null
-        isCut = true
-      }
-    }
-    return isCut
+  for (const [i, held] of [...form.entries()].reverse()) {
+    if (!isWrite(held) || held.sheet !== sheet) continue
+    held.cells = held.cells.flatMap((cell): FormCell[] => {
+      const other = byPlace.get(`${cell.r}|${cell.c}`)
+      if (cell.numFmtNow === undefined || !other || other.numFmtNow === cell.numFmtNow)
+        return [cell]
+      if (!sameText(other.now, cell.before)) return [cell]
+      isCut = true
+      if (sameText(cell.text, cell.before)) return []
+      const { numFmtNow: _numFmtNow, ...rest } = cell
+      return [{ ...rest, numFmt: other.numFmtNow ?? null }]
+    })
+    if (!held.cells.length) form.splice(i, 1)
   }
-  if (step.op !== 'format') return false
+  return isCut
+}
+
+function touchFormats(form: FormStep[], step: FormatStep): boolean {
   const props = new Set([...Object.keys(step.set ?? {}), ...(step.unset ?? [])])
-  const meets = (r: string | null, c: string | null) =>
-    step.ranges.some(
-      ([rows, cols]) =>
-        (r === null || !rows || runsHave(rows, r)) && (c === null || !cols || runsHave(cols, c)),
-    )
+  const meets = (r: string, c: string) =>
+    step.ranges.some(([rows, cols]) => (!rows || runsHave(rows, r)) && (!cols || runsHave(cols, c)))
+  let isCut = false
+  const kept: FormatForm[] = []
   for (const held of form) {
     if (held.op !== 'format' || !held.expect || held.sheet !== step.sheet) continue
-    if (!props.has(held.expect.prop)) continue
+    const { prop } = held.expect
+    if (!props.has(prop)) continue
+    const value = step.set?.[prop]
     held.ranges = held.ranges.flatMap(([rows, cols]): FormatStep['ranges'] => {
       if (rows && cols) {
         const rowIds = fromRuns(rows)
@@ -202,14 +212,38 @@ export function touchLooks(
           ids.length ? [[toRuns(ids), toRuns([c])]] : [],
         )
       }
+      const axis: Axis = rows ? 'row' : 'col'
       const all = fromRuns(rows ?? cols ?? [])
-      const ids = all.filter((id) => !(rows ? meets(id, null) : meets(null, id)))
+      const ids = all.filter((id) => {
+        const crossed: Run[][] = []
+        for (const [otherRows, otherCols] of step.ranges) {
+          const [along, across] = axis === 'row' ? [otherRows, otherCols] : [otherCols, otherRows]
+          if (along && !runsHave(along, id)) continue
+          if (!across) return false
+          crossed.push(across)
+        }
+        if (value !== undefined)
+          for (const across of crossed) {
+            const at: [Run[], Run[]] =
+              axis === 'row' ? [toRuns([id]), across] : [across, toRuns([id])]
+            const set = { [prop]: value }
+            kept.push({
+              op: 'format',
+              sheet: held.sheet,
+              ranges: [at],
+              set,
+              expect: { prop, value },
+            })
+          }
+        return true
+      })
       if (ids.length === all.length) return [[rows, cols]]
       isCut = true
       if (!ids.length) return []
       return [rows ? [toRuns(ids), null] : [null, toRuns(ids)]]
     })
   }
+  form.push(...kept)
   return isCut
 }
 

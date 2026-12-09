@@ -263,7 +263,7 @@ function ownNumFmt(sheet: string, cell: FormCell, workbook: SharedWorkbook): For
   const now = workbook.cellText(sheet, cell.r, cell.c) ?? ''
   if (fromIds(cell.text, sheet, workbook.lists) === now) return []
   const { numFmtNow: _numFmtNow, ...rest } = cell
-  return [{ ...rest, numFmt: null }]
+  return [{ ...rest, numFmt: workbook.numFmt(sheet, cell.r, cell.c) }]
 }
 
 type Ref = Exclude<Formula[number], string | { ghost: unknown }>

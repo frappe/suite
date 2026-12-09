@@ -112,8 +112,37 @@ export const RACES = {
       }),
       person([edit(3000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
     ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!A1']?.backgroundColor === undefined,
+  },
+  'formats: undo of a whole-column fill pressed offline before a colleague fills one cell in it': {
+    people: [
+      person([edit(1000, format(null, [6, 6], { backgroundColor: '#f00' })), did(3500, 'undo')], {
+        offline: [[2500, 5000]],
+      }),
+      person([edit(3000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!G2']?.backgroundColor === undefined,
+  },
+  'formats: undo of a number format pressed offline before a colleague changes it': {
+    people: [
+      person([edit(1000, numberFormat('0.00%')), did(3500, 'undo')], { offline: [[2500, 5000]] }),
+      person([type(500, 0, 6, '5'), edit(3000, numberFormat('#,##0.00'))]),
+    ],
     check: (result) =>
-      result.styles['Main!G1']?.backgroundColor === '#00f' && isTold(result, 0, 'cant-undo'),
+      result.styles['Main!G1']?.num_fmt === '#,##0.00' && isTold(result, 0, 'cant-undo'),
+  },
+  'undo: typed value undone offline while a colleague types over it gives one notice': {
+    people: [
+      person([type(1000, 0, 6, '5'), did(3500, 'undo')], { offline: [[2500, 5000]] }),
+      person([type(3000, 0, 6, '7')]),
+    ],
+    check: (result) =>
+      result.texts['Main!G1'] === '7' &&
+      result.notices.filter(({ who, kind }) => who === 0 && kind === 'cant-undo').length === 1,
   },
   'formats: undo of bold after a colleague turned bold off on the same cell': {
     people: [
