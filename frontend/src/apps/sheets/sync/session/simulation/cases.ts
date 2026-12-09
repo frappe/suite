@@ -73,7 +73,7 @@ const deleteRows =
 const addRows =
   (count: number) =>
   (session: Session, tab: Tab): Edit => {
-    const { rows, cols } = session.workbook.extent(tab.id)
+    const { rows, cols } = session.workbook.shownExtent(tab.id)
     return {
       op: 'put',
       sheet: tab.id,

@@ -58,6 +58,7 @@ const ONE_PER_TAB: ReadonlySet<ObjectType> = new Set<ObjectType>([
   'lock',
   'tabColor',
 ])
+const ONE_PER_CELL: ReadonlySet<ObjectType> = new Set<ObjectType>(['comment', 'validation'])
 const EXTENT_FIELD = { row: 'rows', col: 'cols' } as const
 const NEW_EXTENT: Record<Axis, number> = { row: DEFAULT_TOTAL_ROWS, col: DEFAULT_TOTAL_COLS }
 
@@ -65,8 +66,6 @@ function extentIn(value: ObjectValue | null | undefined, axis: Axis): number {
   const held = value?.[EXTENT_FIELD[axis]]
   return typeof held === 'number' && held > 0 ? held : NEW_EXTENT[axis]
 }
-
-const ONE_PER_CELL: ReadonlySet<ObjectType> = new Set<ObjectType>(['comment', 'validation'])
 
 export function canonical(value: unknown): string {
   return JSON.stringify(value, (_, part: unknown) =>
@@ -123,7 +122,7 @@ export class Objects {
 
   resize(sheet: string, axis: Axis, by: number): void {
     const now = this.extent(sheet)
-    if (by) this.setExtent(sheet, { ...now, [axis]: now[axis] + by })
+    this.setExtent(sheet, { ...now, [axis]: now[axis] + by })
   }
 
   putExtent({ sheet, value, before }: PutStep): PutResult {

@@ -14,7 +14,7 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import type { DateOrder, Step, Style } from '../steps'
+import type { DateOrder, HeldObject, Step, Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
 import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
@@ -313,8 +313,6 @@ export class SyncHost {
       }
       case 'put':
         return edit.type === 'extent' ? this.grown(workbook, edit) : [edit]
-      case 'delete':
-        return [edit]
       default:
         return [edit]
     }
@@ -323,7 +321,7 @@ export class SyncHost {
   private grown(workbook: SharedWorkbook, edit: Edit & { op: 'put' }): Edit[] {
     const { sheet, value } = edit
     if (!workbook.lists.tab(sheet) || !value) return []
-    const [shown, saved] = [workbook.extent(sheet), workbook.savedExtent(sheet)]
+    const [shown, saved] = [workbook.shownExtent(sheet), workbook.savedExtent(sheet)]
     const wanted = { rows: Number(value.rows), cols: Number(value.cols) }
     const isWider = (axis: 'rows' | 'cols') => wanted[axis] > shown[axis]
     if (!isWider('rows') && !isWider('cols')) return []
@@ -335,7 +333,7 @@ export class SyncHost {
     const tab = workbook.lists.tab(edit.sheet)
     if (!tab) return true
     const line = edit.axis === 'row' ? tab.rows : tab.cols
-    const end = workbook.extent(edit.sheet)[edit.axis === 'row' ? 'rows' : 'cols']
+    const end = workbook.shownExtent(edit.sheet)[edit.axis === 'row' ? 'rows' : 'cols']
     let inside = 0
     for (const id of fromRuns(edit.ids)) {
       const at = line.pos(id)
@@ -445,8 +443,8 @@ export class SyncHost {
       if (!look) return []
       const { cells, rows, cols } = look
       const isRestyled = looks.includes(id)
-      const objects = workbook.objects(id).filter(([, type]) => type !== 'extent')
-      objects.push([`${id}/extent`, 'extent', workbook.extent(id)])
+      const extent: HeldObject = [`${id}/extent`, 'extent', workbook.shownExtent(id)]
+      const objects = [...workbook.objects(id).filter(([, type]) => type !== 'extent'), extent]
       return [{ id, objects, rows, cols, looks: isRestyled ? [...cells] : null }]
     })
     return {

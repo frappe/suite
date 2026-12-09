@@ -571,14 +571,14 @@ class Acting {
 
   private grow(): void {
     const { u, tab } = this
-    const { rows, cols } = this.session.workbook.extent(tab.id)
+    const { rows, cols } = this.session.workbook.shownExtent(tab.id)
     const value = { rows: rows + 1 + pick(u(5), 5), cols: cols + (u(6) < 0.3 ? 1 : 0) }
     this.edit({ op: 'put', sheet: tab.id, type: 'extent', id: `${tab.id}/extent`, value })
   }
 
   private shrink(): void {
     const { u, tab, row, col } = this
-    const { rows, cols } = this.session.workbook.extent(tab.id)
+    const { rows, cols } = this.session.workbook.shownExtent(tab.id)
     const isCol = u(5) < 0.3
     const [line, end, from] = isCol ? [tab.cols, cols, col] : [tab.rows, rows, row]
     const start = u(6) < 0.5 ? Math.max(1, from) : Math.max(1, end - 1 - pick(u(7), 2))

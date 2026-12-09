@@ -119,7 +119,7 @@ export class SharedWorkbook {
     return used
   }
 
-  extent(tab: string): TabSize {
+  shownExtent(tab: string): TabSize {
     const { row, col } = this.parts.objects.extent(tab)
     let [rows, cols] = [row, col]
     const view = this.grid.view(tab)

@@ -529,7 +529,7 @@ describe('the size of a tab', () => {
     value: { rows, cols },
     before,
   })
-  const sizeOf = (workbook: TestWorkbook) => workbook.extent(MAIN)
+  const sizeOf = (workbook: TestWorkbook) => workbook.shownExtent(MAIN)
 
   it('gets smaller by the rows and columns deleted, also below 1000 by 26', () => {
     const workbook = new TestWorkbook().do(deleteLines('row', 1, 3), deleteLines('col', 1, 2))
