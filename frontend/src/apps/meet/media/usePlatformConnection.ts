@@ -70,6 +70,7 @@ export function usePlatformConnection(
     'preview',
   )
   const error = ref('')
+  const closeCode = ref('')
   const guestName = ref('')
   const storageKey = `meet-connection:${meetingId}`
   const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
@@ -113,11 +114,14 @@ export function usePlatformConnection(
       },
     )) as T
 
+  function codeOf(cause: unknown) {
+    return cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+      ? cause.code
+      : ''
+  }
+
   function describeError(cause: unknown) {
-    const errorCode =
-      cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-        ? cause.code
-        : undefined
+    const errorCode = codeOf(cause)
     return (
       Object.entries(messages()).find(([code]) => code === errorCode)?.[1] ||
       (cause instanceof TransportError && cause.message) ||
@@ -206,6 +210,7 @@ export function usePlatformConnection(
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
+        closeCode.value = codeOf(latest.error)
         state.value = 'closed'
         error.value = describeError(latest.error)
         clearTimeout(poll)
@@ -232,6 +237,7 @@ export function usePlatformConnection(
     state.value = 'connecting'
     pollDelay = 1100
     error.value = ''
+    closeCode.value = ''
     if (options.name) guestName.value = options.name
     if (options.onJoined) onAdmitted = options.onJoined
     const switchFrom = options.switchHere ? conflict : undefined
@@ -264,8 +270,9 @@ export function usePlatformConnection(
         return
       }
       if (response.status === 'denied') {
+        closeCode.value = 'denied'
         state.value = 'closed'
-        error.value = 'Your request to join was declined.'
+        error.value = __('Your request to join was declined.')
         return
       }
       sessionStorage.setItem(storageKey, connectionId.value)
@@ -307,6 +314,7 @@ export function usePlatformConnection(
           result.status === 'ended' ||
           result.status === 'denied'
         ) {
+          closeCode.value = result.status
           state.value = 'closed'
           error.value =
             result.status === 'denied'
@@ -354,11 +362,7 @@ export function usePlatformConnection(
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
-    try {
-      await client.value?.leave()
-    } catch {
-      // The SDK stops local media even if its signaling request fails.
-    }
+    await client.value?.leave().catch(() => undefined)
     try {
       if (leaving.call_id) await api('leave', leaving)
     } finally {
@@ -386,6 +390,7 @@ export function usePlatformConnection(
     snapshot,
     state,
     error,
+    closeCode,
     route,
     callState,
     chatAccess,

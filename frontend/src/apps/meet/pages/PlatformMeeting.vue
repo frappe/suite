@@ -8,24 +8,7 @@
         @click="recordingStopOpen = true"
       />
     </template>
-    <p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-      {{
-        __(
-          'This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.',
-        )
-      }}
-    </p>
-    <p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-      {{ __('Reconnecting…') }}
-    </p>
-    <p v-if="error" class="shrink-0 px-4 pb-2 text-sm text-ink-red-4" role="alert">
-      {{ error }}
-    </p>
-
     <template v-if="state === 'joined' || state === 'waiting'">
-      <div v-if="remoteAudioBlocked" class="shrink-0 px-4 pb-2" role="status">
-        <Button :label="__('Enable audio')" @click="resumeRemoteAudio" />
-      </div>
       <MeetingStageFrame
         :panel-width="panelOpen && !isMobile ? '24rem' : '0px'"
         :panel-open="panelOpen"
@@ -126,9 +109,27 @@
       />
     </template>
 
-    <div v-else-if="state === 'closed'" class="grid flex-1 place-items-center p-5">
-      <Button :label="__('Back to meeting preview')" @click="$emit('reload-route')" />
-    </div>
+    <MeetStatusScreen
+      v-else-if="state === 'closed' && closeCode === 'attachment_replaced'"
+      icon="lucide-monitor-smartphone"
+      :title="__('Meeting moved to another device')"
+      :description="
+        __('Your audio and video have stopped here because you joined from another device.')
+      "
+      :action-label="__('Back to Meet')"
+      action-icon="lucide-arrow-left"
+      @action="router.push({ name: 'meet-home' })"
+    />
+
+    <MeetStatusScreen
+      v-else-if="state === 'closed'"
+      icon="lucide-circle-alert"
+      tone="danger"
+      :title="__('Could not join the meeting')"
+      :description="error || __('Something stopped the call from starting. Try again in a moment.')"
+      :action-label="__('Try again')"
+      @action="$emit('reload-route')"
+    />
 
     <template v-else>
       <MeetingPreview
@@ -142,7 +143,7 @@
         :microphone-permission-granted="micPermission"
         :media-stream="previewStream"
         :is-connecting="state === 'connecting'"
-        :current-user-name="local.full_name"
+        :current-user-name="guestName || session.user.value?.fullName || undefined"
         :set-local-video-ref="
           (element) => {
             previewElement = element
@@ -213,7 +214,7 @@ import {
   watch,
   watchEffect,
 } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
@@ -230,6 +231,7 @@ import MeetingPreview from '../components/MeetingPreview.vue'
 import MeetingShell from '../components/MeetingShell.vue'
 import MeetingStageFrame from '../components/MeetingStageFrame.vue'
 import MeetingToolbar from '../components/MeetingToolbar.vue'
+import MeetStatusScreen from '../components/MeetStatusScreen.vue'
 import PeoplePanel from '../components/PeoplePanel.vue'
 import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
@@ -260,6 +262,7 @@ import { usePlatformStage } from '../media/usePlatformStage'
 import audioNotificationManager from '../utils/audioNotifications'
 
 const session = useSession()
+const router = useRouter()
 
 const props = defineProps<{ meetingId: string; route: AlternateMediaRoute }>()
 const emit = defineEmits<{ 'reload-route': [] }>()
@@ -269,6 +272,7 @@ const {
   snapshot,
   state,
   error,
+  closeCode,
   route,
   callState,
   chatAccess,
@@ -433,9 +437,62 @@ async function toggleFullscreen() {
 }
 
 const departureOpen = ref(false)
-function confirmDeparture() {
-  departureOpen.value = true
+async function confirmDeparture() {
+  if (canManage.value) {
+    departureOpen.value = true
+    return
+  }
+  if (
+    await confirm({
+      title: __('Leave meeting?'),
+      message: __('You will be disconnected from the meeting.'),
+      confirmLabel: __('Leave meeting'),
+      cancelLabel: __('Stay'),
+      destructive: true,
+    })
+  )
+    await leave()
 }
+
+const RECONNECTING_TOAST_ID = 'meet-reconnecting'
+const AUDIO_BLOCKED_TOAST_ID = 'meet-audio-blocked'
+const ENDED_BY_MEETING = new Set([
+  'removed',
+  'banned',
+  'ended',
+  'denied',
+  'session_ended',
+  'room_ended',
+])
+
+watch(error, (message) => {
+  if (!message || state.value === 'closed') return
+  toast.error(message)
+  error.value = ''
+})
+watch(state, (current) => {
+  if (current !== 'closed' || !ENDED_BY_MEETING.has(closeCode.value)) return
+  toast.dismiss()
+  if (error.value) toast.error(error.value)
+  void router.push({ name: 'meet-home' })
+})
+watch(isRecovering, (recovering) => {
+  if (recovering)
+    toast.loading(__('Reconnecting…'), {
+      id: RECONNECTING_TOAST_ID,
+      duration: Number.POSITIVE_INFINITY,
+    })
+  else toast.dismiss(RECONNECTING_TOAST_ID)
+})
+watch(remoteAudioBlocked, (blocked) => {
+  if (blocked)
+    toast(__('Your browser paused meeting audio.'), {
+      id: AUDIO_BLOCKED_TOAST_ID,
+      duration: Number.POSITIVE_INFINITY,
+      action: { label: __('Enable audio'), onClick: resumeRemoteAudio },
+    })
+  else toast.dismiss(AUDIO_BLOCKED_TOAST_ID)
+})
 
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
   if (currentState !== 'joined' || previousState !== 'joined' || isRecovering.value) return
@@ -539,8 +596,9 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
     ;(source === 'mic' ? micPermission : cameraPermission).value = true
   } catch {
     if (previewGeneration[source] === generation) {
-      error.value =
-        source === 'mic' ? __('Could not open the microphone.') : __('Could not open the camera.')
+      toast.error(
+        source === 'mic' ? __('Could not open the microphone.') : __('Could not open the camera.'),
+      )
     }
   }
 }
@@ -565,12 +623,13 @@ async function toggleSource(source: Source) {
       })
     }
   } catch {
-    error.value =
+    toast.error(
       source === 'mic'
         ? __('Could not change the microphone.')
         : source === 'camera'
           ? __('Could not change the camera.')
-          : __('Could not change screen sharing.')
+          : __('Could not change screen sharing.'),
+    )
   }
 }
 
@@ -582,7 +641,7 @@ async function changeDevice(event: unknown) {
   if (change.type === 'speaker') {
     if (state.value === 'joined' && client.value?.speakerSupported) {
       await client.value.selectSpeaker(id).catch(() => {
-        error.value = __('Could not change the speaker.')
+        toast.error(__('Could not change the speaker.'))
       })
     }
     return
@@ -591,7 +650,7 @@ async function changeDevice(event: unknown) {
   const source = change.type === 'microphone' ? 'mic' : 'camera'
   if (state.value === 'joined' && localTracks.value[source]) {
     await client.value?.selectDevice(source, id).catch(() => {
-      error.value = __('Could not change the input device.')
+      toast.error(__('Could not change the input device.'))
     })
   } else if (previewTrack(source).value) {
     await setPreview(source, true)
@@ -619,11 +678,23 @@ function join(name?: string) {
 async function leave() {
   departureOpen.value = false
   peopleOpen.value = false
+  const leftMeetingId = props.meetingId
   try {
     await disconnect()
   } catch {
-    error.value = __('Could not confirm your departure with the meeting service.')
+    console.error('Could not confirm departure with the meeting service')
   }
+  toast.dismiss()
+  if (session.status.value === 'authenticated')
+    toast.success(__('You left the meeting'), {
+      duration: 8000,
+      action: {
+        label: __('Rejoin'),
+        onClick: () =>
+          void router.push({ name: 'meet-meeting', params: { meetingId: leftMeetingId } }),
+      },
+    })
+  await router.push({ name: 'meet-home' })
 }
 
 onMounted(() => {
@@ -655,6 +726,8 @@ watchEffect(() => {
   )
 })
 onScopeDispose(() => {
+  toast.dismiss(RECONNECTING_TOAST_ID)
+  toast.dismiss(AUDIO_BLOCKED_TOAST_ID)
   document.removeEventListener('fullscreenchange', syncFullscreen)
   if (meetingControls.toggleMicrophone === toggleMicrophone) {
     meetingControls.toggleMicrophone = async () => {}
