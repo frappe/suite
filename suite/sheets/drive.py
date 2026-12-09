@@ -187,13 +187,14 @@ def import_from_file(file_node: str, node: str) -> str:
     italic, underline, strike, colour, size, family), horizontal and vertical
     alignment, and wrap. So do hidden gridlines and tab colours. Conditional
     formats and charts are not read. Styles are decoration: a sheet whose
-    styles would pass what is left of `MAX_IMPORT_CELLS` styled cells or of
-    the size limit keeps only its number formats, and the sheets before it
-    keep theirs. Hidden gridlines and tab colours are always kept. Losing
-    decoration is recoverable; losing a formula or a merge is not, and neither
-    is dropped here. A CSV becomes one sub-sheet of its values, as the
-    browser's CSV import types them in. The body names the file it came from,
-    for the editor's notice after the first open.
+    styles would pass what is left of `MAX_IMPORT_CELLS` styled cells or of the
+    size limit keeps only its number formats, and the sheets before it keep
+    theirs. If the styles fit but the whole workbook then passes the size
+    limit, every sheet keeps only its number formats. Hidden gridlines and tab
+    colours are always kept. Losing decoration is recoverable; losing a formula
+    or a merge is not, and neither is dropped here. A CSV becomes one sub-sheet
+    of its values, as the browser's CSV import types them in. The body names
+    the file it came from, for the editor's notice after the first open.
     """
     stream, _mime = drive.read_file(file_node)
     try:
@@ -614,7 +615,9 @@ def _styled_formats(
     A value cell's number format from `_read_worksheet` wins over its style's.
     Styled cells are bounded by `MAX_IMPORT_CELLS` across the workbook, and
     their JSON by `MAX_SHEETS_DATA_BYTES`: a sheet past either bound keeps only
-    its number formats, as every sheet did before, and is never built.
+    its number formats, as every sheet did before, and its styles are never
+    built. The values' JSON is not counted here, so `_workbook_json` can still
+    drop styles that fit on their own.
     """
     styled: dict[str, dict] = {}
     hidden: dict[str, bool] = {}
