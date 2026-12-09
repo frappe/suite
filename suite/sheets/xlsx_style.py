@@ -22,8 +22,6 @@ so no worksheet part is read twice.
 """
 
 import bisect
-import functools
-import heapq
 import json
 import math
 import re
@@ -661,17 +659,10 @@ class SheetStyles:
 
         A row listed twice keeps its last listing, as ExcelJS does.
         """
-        numbers = self.row_numbers
-        count = len(numbers)
-        if all(numbers[i] < numbers[i + 1] for i in range(count - 1)):
-            listed = [(numbers[i], i) for i in range(count)]
-            has = functools.partial(_sorted_has, numbers)
-        else:
-            last = {numbers[i]: i for i in range(count)}
-            listed = sorted(last.items())
-            has = last.__contains__
-        made = [(number, -1) for number in sorted(covers) if not has(number)]
-        return heapq.merge(listed, made) if made else listed
+        last = {number: index for index, number in enumerate(self.row_numbers)}
+        for number in covers:
+            last.setdefault(number, -1)
+        return sorted(last.items())
 
     def _present(self, index: int) -> dict[int, int]:
         if index < 0:
@@ -699,11 +690,6 @@ class SheetStyles:
                 styles[count] = style
                 count += 1
         return styles
-
-
-def _sorted_has(numbers, number: int) -> bool:
-    position = bisect.bisect_left(numbers, number)
-    return position < len(numbers) and numbers[position] == number
 
 
 def _merge_covers(merges) -> dict[int, list[tuple[int, int, int]]]:
