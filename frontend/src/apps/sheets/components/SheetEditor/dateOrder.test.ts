@@ -582,6 +582,22 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
       expect(read.displays[0]).toEqual(['TRUE'])
     },
   )
+
+  it.each(['dmy', 'mdy'] as const)(
+    'keeps text with a month name as text in a %s sheet',
+    async (order) => {
+      const named = ['25 Dec 2026', '25-Dec-2026']
+      const { book, type, exported } = await exchanged(order, {
+        '!ref': 'A1:B2',
+        ...Object.fromEntries(named.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
+      })
+      await type({ B1: '=ISTEXT(A1)', B2: '=ISTEXT(A2)' })
+      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 1, c1: 1 })
+      expect(read.displays).toEqual(named.map((text) => [text, 'TRUE']))
+      const out = await exported()
+      expect([out.A1, out.A2]).toMatchObject(named.map((v) => ({ t: 's', v })))
+    },
+  )
 })
 
 describe('text from an Excel file that reads like a number', () => {
@@ -599,16 +615,18 @@ describe('text from an Excel file that reads like a number', () => {
     '#N/A',
     '- note',
     '+44 20 7946 0000',
+    '₹500',
+    '£9.99',
   ]
 
   it.each(['dmy', 'mdy'] as const)(
     'stays text with the same characters, also in the file, in a %s sheet',
     async (order) => {
       const { book, type, exported } = await exchanged(order, {
-        '!ref': 'A1:D15',
+        '!ref': 'A1:D17',
         ...Object.fromEntries(texts.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
-        A14: { t: 'n', v: 7 },
-        A15: { t: 'e', v: 0x2a },
+        A16: { t: 'n', v: 7 },
+        A17: { t: 'e', v: 0x2a },
       })
       const rows = texts.map((_, r) => r + 1)
       await type(
@@ -619,15 +637,15 @@ describe('text from an Excel file that reads like a number', () => {
           ]),
         ),
       )
-      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 14, c1: 2 }, { numbers: true })
+      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 16, c1: 2 }, { numbers: true })
       expect(read.displays.slice(0, texts.length)).toEqual(
         texts.map((text) => [text, 'TRUE', String(text.length)]),
       )
-      expect([...read.numbers!].filter((id) => id.startsWith('A'))).toEqual(['A14'])
-      expect(read.displays.slice(13).map((row) => row[0])).toEqual(['7', '#N/A'])
+      expect([...read.numbers!].filter((id) => id.startsWith('A'))).toEqual(['A16'])
+      expect(read.displays.slice(15).map((row) => row[0])).toEqual(['7', '#N/A'])
       const out = await exported()
       expect(rows.map((r) => out[`A${r}`])).toMatchObject(texts.map((v) => ({ t: 's', v })))
-      expect(out.A14).toMatchObject({ t: 'n', v: 7 })
+      expect(out.A16).toMatchObject({ t: 'n', v: 7 })
     },
   )
 })
