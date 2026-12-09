@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 import { useSheetTabs } from './useSheetTabs.js'
 
-function setup(initial = ['Sheet1']) {
+function setup(initial = ['Sheet1'], grid: Record<string, unknown> | null = null) {
   const list = [...initial]
   const sent: Array<[string, Record<string, unknown>]> = []
   const run = (type: string, payload: Record<string, unknown>) => sent.push([type, payload])
@@ -15,7 +15,7 @@ function setup(initial = ['Sheet1']) {
     run,
     currentSheet,
     formats: null,
-    getGrid: () => null,
+    getGrid: () => grid,
     activeCell,
     showInput,
     refreshActiveFormat: () => {},
@@ -79,5 +79,51 @@ describe('sheet tabs', () => {
     tabs.syncNames()
     expect(tabs.sheetNames.value).toEqual(['A', 'Renamed'])
     expect(currentSheet.value).toBe('A')
+  })
+
+  it('clicking the open tab keeps the selection and the scroll', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({ scrollTop: 400 })),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs, activeCell, showInput } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet1')
+    expect(activeCell.value).toBe('C3')
+    expect(showInput).not.toHaveBeenCalled()
+    expect(grid.clearAll).not.toHaveBeenCalled()
+    expect(grid.moveTo).not.toHaveBeenCalled()
+    expect(grid.viewRestore).not.toHaveBeenCalled()
+  })
+
+  it('double-clicking the open tab to rename it keeps the selection, before and after', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs, activeCell, currentSheet } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet1')
+    tabs.switchSheet('Sheet1')
+    expect(tabs.renameSheet('Sheet1', 'Totals')).toBe(true)
+    expect(currentSheet.value).toBe('Totals')
+    expect(activeCell.value).toBe('C3')
+    expect(grid.moveTo).not.toHaveBeenCalled()
+  })
+
+  it('switching to another tab still opens it at A1', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs, activeCell, currentSheet } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet2')
+    expect(currentSheet.value).toBe('Sheet2')
+    expect(activeCell.value).toBe('A1')
+    expect(grid.moveTo).toHaveBeenCalledWith(0, 0)
   })
 })
