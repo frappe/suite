@@ -38,6 +38,8 @@ import inspect
 import io
 import json
 import pathlib
+import random
+import time
 import unittest
 import zipfile
 from contextlib import contextmanager
@@ -908,6 +910,44 @@ class TestSheetsWorkbook(unittest.TestCase):
             imported = self._import(raw)
         self.assertEqual(written.call_count, 1)
         self.assertEqual(imported["formats"], {})
+
+    def test_a_styled_sheet_with_a_merge_per_column_imports_quickly(self):
+        """Each cell's merge check costs a log of the row's merges, not a scan of all 16,384."""
+        merges = "".join(
+            f'<mergeCell ref="{xlsx_style.column_label(c)}1:{xlsx_style.column_label(c)}30"/>'
+            for c in range(xlsx_style.MAX_COLUMN)
+        )
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="1" max="16384" width="9" style="8"/></cols>'
+                    '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>'
+                    f'<mergeCells count="{xlsx_style.MAX_COLUMN}">{merges}</mergeCells>'
+                ),
+            }
+        )
+        started = time.perf_counter()
+        cells = self._import(raw)["formats"]["Sheet"]["cells"]
+        self.assertLess(time.perf_counter() - started, 30)
+        self.assertIn("XFD1", cells)
+        self.assertEqual({ref.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ") for ref in cells}, {"1"})
+
+    def test_the_merge_sweep_agrees_with_a_scan_of_every_merge(self):
+        chance = random.Random(101)
+        for _ in range(300):
+            row = chance.randint(1, 4)
+            spans = []
+            for _ in range(chance.randint(0, 6)):
+                left = chance.randint(1, 12)
+                spans.append((left, chance.randint(left, 14), chance.randint(1, 4)))
+            is_slave = xlsx_style._slave_check(spans, row)
+            for column in range(1, 16):
+                expected = any(
+                    left <= column <= right and (row, column) != (top, left) for left, right, top in spans
+                )
+                with self.subTest(spans=spans, row=row, column=column):
+                    self.assertEqual(is_slave(column), expected)
 
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):

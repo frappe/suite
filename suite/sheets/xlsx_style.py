@@ -22,6 +22,7 @@ so no worksheet part is read twice.
 """
 
 import bisect
+import heapq
 import json
 import math
 import re
@@ -636,6 +637,7 @@ class SheetStyles:
             present = self._present(index)
             spans = covers.get(number, ())
             length = max(max(present, default=0), max((right for _, right, _ in spans), default=0))
+            is_slave = _slave_check(spans, number)
             if row_style:
                 columns = range(1, length + 1)
             elif styled_columns:
@@ -644,7 +646,7 @@ class SheetStyles:
             else:
                 columns = sorted(present)
             for column in columns:
-                if spans and _is_slave(spans, number, column):
+                if spans and is_slave(column):
                     continue
                 if column in present:
                     if present[column]:
@@ -701,8 +703,31 @@ def _merge_covers(merges) -> dict[int, list[tuple[int, int, int]]]:
     return covers
 
 
-def _is_slave(spans, row: int, column: int) -> bool:
-    return any(left <= column <= right and (row, column) != (top, left) for left, right, top in spans)
+def _slave_check(spans, row: int):
+    """`is_slave(column)` for one row: a merge covers the cell and it is not that merge's top-left.
+
+    Columns must be asked in ascending order. The spans are swept by their left
+    edge with a heap of the open spans' right edges, so each ask costs a log of
+    the row's merges, not a scan of them.
+    """
+    ordered = sorted(spans)
+    masters: dict[int, int] = {}
+    for left, _right, top in spans:
+        if top == row:
+            masters[left] = masters.get(left, 0) + 1
+    open_rights: list[int] = []
+    position = 0
+
+    def is_slave(column: int) -> bool:
+        nonlocal position
+        while position < len(ordered) and ordered[position][0] <= column:
+            heapq.heappush(open_rights, ordered[position][1])
+            position += 1
+        while open_rights and open_rights[0] < column:
+            heapq.heappop(open_rights)
+        return len(open_rights) > masters.get(column, 0)
+
+    return is_slave
 
 
 def column_label(index: int) -> str:
