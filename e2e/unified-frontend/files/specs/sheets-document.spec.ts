@@ -309,6 +309,75 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 	}
 });
 
+function topAreaLayout(page: Page) {
+	return page.evaluate(() => {
+		const width = document.documentElement.clientWidth;
+		const clip = (element: Element) => {
+			const box = element.getBoundingClientRect();
+			let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom];
+			for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+				const style = getComputedStyle(parent);
+				if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+				const edge = parent.getBoundingClientRect();
+				[left, right, top, bottom] = [
+					Math.max(left, edge.left),
+					Math.min(right, edge.right),
+					Math.max(top, edge.top),
+					Math.min(bottom, edge.bottom),
+				];
+			}
+			return { left, right, top, bottom };
+		};
+		const controls = [...document.querySelectorAll(".sheets-header, .sn-toolbar")]
+			.flatMap((row) => [...row.querySelectorAll("button, input, [role='menuitem'], .document-title")])
+			.filter(
+				(element) =>
+					!element.parentElement?.closest(".document-title") &&
+					element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+			)
+			.map((element) => ({
+				element,
+				name: element.getAttribute("aria-label") || element.textContent!.trim(),
+				box: clip(element),
+				raw: element.getBoundingClientRect(),
+			}))
+			.filter(({ box }) => box.right - box.left >= 1 && box.bottom - box.top >= 1);
+		const overlaps: string[] = [];
+		for (const [index, a] of controls.entries()) {
+			for (const b of controls.slice(index + 1)) {
+				if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+				const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+				const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+				if (x > 0.5 && y > 0.5) overlaps.push(`${a.name} / ${b.name}`);
+			}
+		}
+		const tools = document.querySelector(".sn-tools-scroll");
+		return {
+			overlaps,
+			offscreen: controls.filter(({ raw }) => raw.left < -0.5 || raw.right > width + 0.5).map(({ name }) => name),
+			pageScrolls: document.documentElement.scrollWidth > width,
+			toolbarScrollbar:
+				!tools || (tools.scrollWidth > tools.clientWidth && getComputedStyle(tools).scrollbarWidth !== "none"),
+		};
+	});
+}
+
+test("the top area doesn't overlap itself or leave the screen in narrow windows", async ({ page }) => {
+	await openSheet(page);
+	const toolbar = page.locator(".sn-toolbar");
+	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
+	for (const width of [320, 768, 800, 850]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect
+			.poll(() => topAreaLayout(page), { message: `${width} px` })
+			.toEqual({ overlaps: [], offscreen: [], pageScrolls: false, toolbarScrollbar: false });
+	}
+	await page.setViewportSize({ width: 800, height: 800 });
+	for (const name of ["Sort", "Filter", "Format"]) {
+		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+	}
+});
+
 test("desktop controls are 28 px tall and the name box keeps the formula bar in place", async ({ page }) => {
 	await openSheet(page);
 	const header = page.locator(".sheets-header");
