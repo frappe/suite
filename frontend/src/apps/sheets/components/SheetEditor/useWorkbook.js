@@ -355,6 +355,7 @@ export function useWorkbook({
         usedIds = ids
         usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
+        getGrid()?.render?.()
       })
       .catch((e) => {
         if (engine && currentSheet.value === sn)
