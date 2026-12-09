@@ -328,20 +328,25 @@ function topAreaLayout(page: Page) {
 			}
 			return { left, right, top, bottom };
 		};
-		const controls = [...document.querySelectorAll(".sheets-header, .sn-toolbar")]
-			.flatMap((row) => [...row.querySelectorAll("button, input, [role='menuitem'], .document-title")])
-			.filter(
-				(element) =>
-					!element.parentElement?.closest(".document-title") &&
-					element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-			)
-			.map((element) => ({
-				element,
-				name: element.getAttribute("aria-label") || element.textContent!.trim(),
-				box: clip(element),
-				raw: element.getBoundingClientRect(),
-			}))
-			.filter(({ box }) => box.right - box.left >= 1 && box.bottom - box.top >= 1);
+		const controls = [...document.querySelectorAll(".sheets-header, .sn-toolbar")].flatMap((row) =>
+			[...row.querySelectorAll("button, input, [role='menuitem'], .document-title")].flatMap((element) => {
+				if (
+					element.parentElement?.closest(".document-title") ||
+					!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+				)
+					return [];
+				const box = clip(element);
+				if (box.right - box.left < 1 || box.bottom - box.top < 1) return [];
+				return [
+					{
+						element,
+						name: element.getAttribute("aria-label") || element.textContent!.trim(),
+						box,
+						raw: element.getBoundingClientRect(),
+					},
+				];
+			}),
+		);
 		const overlaps: string[] = [];
 		for (const [index, a] of controls.entries()) {
 			for (const b of controls.slice(index + 1)) {
@@ -354,7 +359,7 @@ function topAreaLayout(page: Page) {
 		const tools = document.querySelector(".sn-tools-scroll");
 		return {
 			overlaps,
-			offscreen: controls.filter(({ raw }) => raw.left < -0.5 || raw.right > width + 0.5).map(({ name }) => name),
+			offscreen: controls.flatMap(({ raw, name }) => (raw.left < -0.5 || raw.right > width + 0.5 ? [name] : [])),
 			pageScrolls: document.documentElement.scrollWidth > width,
 			toolbarScrollbar:
 				!tools || (tools.scrollWidth > tools.clientWidth && getComputedStyle(tools).scrollbarWidth !== "none"),
