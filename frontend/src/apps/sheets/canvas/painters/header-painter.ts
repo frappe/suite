@@ -1,6 +1,6 @@
 import { colLabel } from '../../utils/cells.js'
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from '../constants.js'
-import { visibleRows, type Geometry } from '../geometry.js'
+import { visibleCols, visibleRows, type Geometry } from '../geometry.js'
 import type { SelMode } from '../selection.js'
 import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
@@ -64,11 +64,11 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H)
     ctx.clip()
-    for (let c = Math.max(c0Scroll, fc); c <= c1Scroll; c++) _drawOneColHeader(c, range, full)
+    for (const c of _headerCols(Math.max(c0Scroll, fc), c1Scroll)) _drawOneColHeader(c, range, full)
     _drawColMarkers(Math.max(c0Scroll, fc), c1Scroll, fc === 0)
     ctx.restore()
 
-    for (let c = 0; c < fc; c++) _drawOneColHeader(c, range, full)
+    for (const c of _headerCols(0, fc - 1)) _drawOneColHeader(c, range, full)
     _drawColMarkers(0, fc - 1, fc > 0)
 
     ctx.strokeStyle = COLORS.headerEdge
@@ -77,6 +77,16 @@ export function createHeaderPainter(
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
     ctx.lineTo(cssW, COL_HEADER_H + 0.5)
     ctx.stroke()
+  }
+
+  function _headerCols(c0: number, c1: number): number[] {
+    const out: number[] = []
+    for (const c of visibleCols({ colX, cw }, c0, c1)) {
+      if (c > c0 && cw(c - 1) === 0) out.push(c - 1)
+      out.push(c)
+    }
+    if (c1 >= c0 && cw(c1) === 0) out.push(c1)
+    return out
   }
 
   function _drawOneColHeader(c: number, range: CellBlock, full: boolean): void {
@@ -105,10 +115,9 @@ export function createHeaderPainter(
 
   function _drawColMarkers(c0: number, c1: number, withFirst: boolean): void {
     if (withFirst && cw(0) === 0) _drawHiddenChevronsV(colX(0), COL_HEADER_H / 2)
-    for (let c = c0; c <= c1; c++) {
-      const w = cw(c)
-      if (w > 0 && c + 1 < totalCols() && cw(c + 1) === 0)
-        _drawHiddenChevronsV(colX(c) + w, COL_HEADER_H / 2)
+    for (const c of visibleCols({ colX, cw }, c0, c1)) {
+      if (c + 1 < totalCols() && cw(c + 1) === 0)
+        _drawHiddenChevronsV(colX(c) + cw(c), COL_HEADER_H / 2)
     }
   }
 
