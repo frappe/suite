@@ -38,6 +38,8 @@ import inspect
 import io
 import json
 import pathlib
+import random
+import time
 import unittest
 import zipfile
 from contextlib import contextmanager
@@ -59,6 +61,7 @@ from suite.drive._core.versions import restore_version
 from suite.drive.framework import satellite_has_permission, satellite_query_conditions
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
+from suite.sheets import xlsx_style
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
@@ -124,6 +127,12 @@ def simple_workbook() -> bytes:
         sheet["B3"] = "=SUM(B2:B2)"
 
     return workbook_bytes(build)
+
+
+def engine_fixture(name: str) -> dict:
+    """A JSON fixture the editor's xlsx tests also read, from frontend/src/apps/sheets/engine."""
+    root = pathlib.Path(__file__).resolve().parents[3]
+    return json.loads((root / "frontend/src/apps/sheets/engine" / name).read_text())
 
 
 def respliced_workbook(**parts: bytes) -> bytes:
@@ -505,11 +514,11 @@ class TestSheetsWorkbook(unittest.TestCase):
         }
         for code, expected in cases.items():
             with self.subTest(code=code):
-                self.assertEqual(sheets._number_format(code), expected)
+                self.assertEqual(xlsx_style.number_format(code), expected)
 
     def test_a_quoted_or_escaped_percent_does_not_scale_the_value(self):
-        self.assertTrue(sheets._number_format('#,##0"%"').startswith("custom:"))
-        self.assertTrue(sheets._number_format("#,##0\\%").startswith("custom:"))
+        self.assertTrue(xlsx_style.number_format('#,##0"%"').startswith("custom:"))
+        self.assertTrue(xlsx_style.number_format("#,##0\\%").startswith("custom:"))
 
     def test_one_merge_range_cannot_expand_into_the_whole_grid(self):
         """`A1:XFD1048576` is legal, is 4 KB on the wire, and covers 17e9 cells.
@@ -815,21 +824,204 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(view["hiddenRows"], [r for r in range(1500) if r not in (0, 1499)])
 
     def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
-        fixture = json.loads(
-            (
-                pathlib.Path(__file__).resolve().parents[3]
-                / "frontend/src/apps/sheets/engine/xlsx-layout.fixture.json"
-            ).read_text()
-        )
+        fixture = engine_fixture("xlsx-layout.fixture.json")
         self.assertEqual(self._layout(fixture["worksheet"])["Sheet"], fixture["view"])
+
+    def test_the_style_fixture_imports_as_the_editor_imports_it(self):
+        fixture = engine_fixture("xlsx-style.fixture.json")
+        imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            {
+                "formats": imported["formats"]["Sheet"],
+                "hiddenGridlines": imported.get("hiddenGridlines"),
+                "tabColors": imported.get("tabColors"),
+            },
+            fixture["imported"],
+        )
+
+    def _style_fixture_workbook(self) -> bytes:
+        fixture = engine_fixture("xlsx-style.fixture.json")
+        return respliced_workbook(
+            **{
+                "xl/styles.xml": fixture["styles"].encode(),
+                "xl/theme/theme1.xml": fixture["theme"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(fixture["worksheet"]),
+            }
+        )
+
+    def test_a_file_with_no_styles_imports_no_formats(self):
+        imported = self._import(simple_workbook())
+        self.assertNotIn("hiddenGridlines", imported)
+        self.assertNotIn("tabColors", imported)
+        self.assertEqual(imported["formats"], {})
+
+    def test_styles_that_put_the_workbook_over_the_limit_are_dropped(self):
+        styled = sheets._workbook_from_xlsx(self._style_fixture_workbook())
+        with mock.patch.object(sheets, "MAX_SHEETS_DATA_BYTES", len(styled.encode()) - 1):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+        self.assertEqual(imported["hiddenGridlines"], {"Sheet": True})
+        self.assertEqual(imported["tabColors"], {"Sheet": "#00b050"})
+
+    def test_styles_past_the_cell_bound_are_dropped(self):
+        with mock.patch.object(sheets, "MAX_IMPORT_CELLS", 10):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+
+    def test_styles_whose_json_would_not_fit_are_never_built(self):
+        """A styled row reaches every column up to its last cell, so a small file can style many cells."""
+        rows = "".join(
+            f'<row r="{r}" s="7" customFormat="1"><c r="CV{r}" t="inlineStr"><is><t>v</t></is></c></row>'
+            for r in range(1, 1001)
+        )
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>"),
+            }
+        )
+        with (
+            mock.patch.object(sheets, "MAX_SHEETS_DATA_BYTES", 2_000_000),
+            mock.patch.object(sheets, "_workbook_json", wraps=sheets._workbook_json) as written,
+        ):
+            imported = self._import(raw)
+        self.assertEqual(written.call_count, 1)
+        self.assertEqual(imported["formats"], {})
+
+    def test_row_styles_whose_json_would_not_fit_are_never_built(self):
+        """A styled row with no cells costs nothing in the cell bound, but its row format still takes JSON."""
+        rows = "".join(f'<row r="{r}" s="7" customFormat="1"/>' for r in range(1, 2001))
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>"),
+            }
+        )
+        with (
+            mock.patch.object(sheets, "MAX_SHEETS_DATA_BYTES", 20_000),
+            mock.patch.object(sheets, "_workbook_json", wraps=sheets._workbook_json) as written,
+        ):
+            imported = self._import(raw)
+        self.assertEqual(written.call_count, 1)
+        self.assertEqual(imported["formats"], {})
+
+    def test_a_styled_sheet_with_a_merge_per_column_imports_quickly(self):
+        """Each cell's merge check costs a log of the row's merges, not a scan of all 16,384."""
+        merges = "".join(
+            f'<mergeCell ref="{xlsx_style.column_label(c)}1:{xlsx_style.column_label(c)}30"/>'
+            for c in range(xlsx_style.MAX_COLUMN)
+        )
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="1" max="16384" width="9" style="8"/></cols>'
+                    '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>'
+                    f'<mergeCells count="{xlsx_style.MAX_COLUMN}">{merges}</mergeCells>'
+                ),
+            }
+        )
+        started = time.perf_counter()
+        cells = self._import(raw)["formats"]["Sheet"]["cells"]
+        self.assertLess(time.perf_counter() - started, 30)
+        self.assertIn("XFD1", cells)
+        self.assertEqual({ref.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ") for ref in cells}, {"1"})
+
+    def test_the_merge_sweep_agrees_with_a_scan_of_every_merge(self):
+        chance = random.Random(101)
+        for _ in range(300):
+            row = chance.randint(1, 4)
+            spans = []
+            for _ in range(chance.randint(0, 6)):
+                left = chance.randint(1, 12)
+                spans.append((left, chance.randint(left, 14), chance.randint(1, 4)))
+            is_slave = xlsx_style._slave_check(spans, row)
+            for column in range(1, 16):
+                expected = any(
+                    left <= column <= right and (row, column) != (top, left) for left, right, top in spans
+                )
+                with self.subTest(spans=spans, row=row, column=column):
+                    self.assertEqual(is_slave(column), expected)
+
+    def _styled_sheet(self, body: str) -> dict | None:
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(body),
+            }
+        )
+        return self._import(raw)["formats"].get("Sheet")
+
+    def test_an_empty_unstyled_cell_is_not_a_cell(self):
+        """ExcelJS drops a `<c>` with no value, no formula and style 0, so its row ends earlier."""
+        formats = self._styled_sheet(
+            '<sheetData><row r="2" s="7" customFormat="1">'
+            '<c r="A2"><v>1</v></c><c r="D2"/><c r="E2"><v/></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(formats["cells"], {})
+
+    def test_a_column_style_reaches_an_empty_unstyled_cell(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="8"/></cols>'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1" s="0"/><c r="C1"><v>2</v></c></row>'
+            "</sheetData>"
+        )
+        self.assertIn("B1", formats["cells"])
+
+    def test_a_cell_with_only_a_formula_is_still_a_cell(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="8"/></cols>'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>A1</f></c></row></sheetData>'
+        )
+        self.assertNotIn("B1", formats["cells"])
+
+    def test_a_row_numbered_zero_keeps_no_styles(self):
+        formats = self._styled_sheet(
+            '<sheetData><row r="0" s="7" customFormat="1"><c r="A0" s="1"/></row></sheetData>'
+        )
+        self.assertIsNone(formats)
+
+    def test_a_style_id_past_32_bits_imports_as_an_unknown_style(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="-99999999999"/></cols>'
+            '<sheetData><row r="1" s="99999999999" customFormat="1">'
+            '<c r="A1"><v>1</v></c><c r="C1" s="1"><v>2</v></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(sorted(formats["cells"]), ["C1"])
+
+    def test_an_empty_rich_text_run_is_still_a_cell(self):
+        formats = self._styled_sheet(
+            '<sheetData><row r="1" s="7" customFormat="1">'
+            '<c r="A1"><v>1</v></c><c r="D1" t="inlineStr"><is><r><rPr><b/></rPr></r></is></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(sorted(formats["cells"]), ["B1", "C1"])
+
+    def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
+        with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+        self.assertEqual(imported["hiddenGridlines"], {"Sheet": True})
+        self.assertEqual(imported["tabColors"], {"Sheet": "#00b050"})
 
     def test_column_labels_match_the_client_and_the_cell_codec(self):
         from suite.sheets.doctype.sheet.cell_codec import _col_label
 
         for index in (0, 1, 25, 26, 27, 51, 52, 701, 702):
             with self.subTest(index=index):
-                self.assertEqual(sheets._column_label(index), _col_label(index))
-                self.assertEqual(sheets._column_index(sheets._column_label(index)), index)
+                self.assertEqual(xlsx_style.column_label(index), _col_label(index))
+                self.assertEqual(xlsx_style.column_index(xlsx_style.column_label(index)), index)
 
 
 class TestSheetsAfterActivation(IntegrationTestCase):
