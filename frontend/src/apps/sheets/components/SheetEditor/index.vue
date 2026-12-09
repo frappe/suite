@@ -750,6 +750,7 @@ import { ShortcutsDialog } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { chipColor } from '../../canvas/chip-geometry'
+import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
@@ -3706,7 +3707,7 @@ function adjustFontSize(delta) {
 }
 
 function setFontSize(px) {
-  const n = _clampFont(parseInt(px, 10) || 13)
+  const n = _clampFont(parseInt(px, 10) || DEFAULT_FONT_SIZE)
   formatOp(
     'setFontSize',
     [n],
