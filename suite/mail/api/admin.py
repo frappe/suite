@@ -843,7 +843,7 @@ def get_members(
         .run(as_dict=True)
     )
     for user in users:
-        user["full_name"] = user.get("full_name") or user["name"]
+        user["full_name"] = _display_name(user)
         if not user.get("user_image"):
             user["user_image"] = get_avatar_url(user["email"])
         user["is_admin"] = bool(user.get("is_admin"))
@@ -954,7 +954,7 @@ def get_member(member_id: str) -> dict:
         frappe.throw(_("Account not found"), frappe.DoesNotExistError)
 
     is_admin = bool(frappe.db.exists("Has Role", {"parent": member_id, "role": "Suite Admin"}))
-    full_name = user.full_name or user.name
+    full_name = _display_name(user)
     result = {
         "name": user.name,
         "email": user.email,
@@ -1738,8 +1738,13 @@ def _disabled_accounts() -> list[dict]:
         .orderby(USER.name, order=Order.asc)
     ).run(as_dict=True)
     for row in rows:
-        row["full_name"] = row["full_name"] or row["name"]
+        row["full_name"] = _display_name(row)
     return rows
+
+
+def _display_name(user: dict) -> str:
+    """A member's full name, else their email, else their user ID."""
+    return user.get("full_name") or user.get("email") or user["name"]
 
 
 def _recent_accounts(limit: int) -> list[dict]:
@@ -1757,7 +1762,7 @@ def _recent_accounts(limit: int) -> list[dict]:
         .limit(limit)
     ).run(as_dict=True)
     for row in rows:
-        row["full_name"] = row.get("full_name") or row["name"]
+        row["full_name"] = _display_name(row)
         row["user_image"] = row.get("user_image") or get_avatar_url(row["email"])
         row["enabled"] = bool(row["enabled"])
         row["joined_on"] = to_utc_z(row.pop("creation"))

@@ -468,7 +468,7 @@ def send_reset_password_link(user: str) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def get_user_for_reset_password_key(key: str) -> str:
-    """Return the user for a reset password key"""
+    """Return the email of the user a reset password key belongs to."""
 
     hashed_key = sha256_hash(key)
     return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "email")
