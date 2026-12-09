@@ -25,10 +25,13 @@ class Network:
         self.suspended: set[str] = set()
         self.down: set[str] = set()
         self.requests: list[str] = []
+        self.webhooks: list[tuple[str, dict]] = []
 
     def request(self, session, verb=None, url=None, method=None, **kwargs) -> requests.Response:
         verb = verb or method
         if url.startswith(FLOCK):
+            if url == f"{FLOCK}/v1/webhooks":
+                self.webhooks.append((verb, kwargs["json"]))
             return self.flock(url.removeprefix(FLOCK), kwargs["headers"]["Authorization"])
         base, method = url.split("/api/v2/method/")
         self.requests.append(method)
@@ -201,3 +204,31 @@ class TestRotation(FlockTestCase):
         for _attempt in range(2):
             self.assertRaises(FlockUnavailableError, flock.get_client)
         self.assertEqual(self.network.requests, ["suite_cloud.api.tenant.get_meet_settings"])
+
+
+class TestRecordingWebhook(FlockTestCase):
+    def test_each_refresh_points_recording_events_at_the_site_with_one_stored_key(self) -> None:
+        secret = flock.webhook_secret()
+        self.assertGreaterEqual(len(secret), 32)
+        self.assertNotIn(secret, frappe.as_json(frappe.db.get_singles_dict("Meet Settings")))
+        flock.refresh()
+        self.assertEqual(flock.webhook_secret(), secret)
+        url = frappe.utils.get_url("/api/method/suite.meet.api.media.platform_event")
+        self.assertEqual(self.network.webhooks, [("POST", {"url": url, "secret": secret})] * 2)
+
+    def test_the_form_keeps_the_key(self) -> None:
+        secret = flock.webhook_secret()
+        frappe.get_doc("Meet Settings").save()
+        self.start_request()
+        self.assertEqual(flock.webhook_secret(), secret)
+
+    def test_a_refused_registration_keeps_the_connection(self) -> None:
+        self.network.down.add(FLOCK)
+        flock.refresh()
+        self.assertEqual(self.saved(), (FLOCK, "p-acme", "flock-secret"))
+
+    def test_a_call_without_a_payload_is_a_get(self) -> None:
+        with patch("requests.request", wraps=requests.request) as request:
+            flock.get_client().call("operations/abc")
+        self.assertEqual(request.call_args.args[0], "GET")
+        self.assertEqual(self.network.requests, ["flock/v1/operations/abc"])

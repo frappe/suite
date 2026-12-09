@@ -4,8 +4,11 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from suite.meet import flock, media_route
 from suite.meet.api.media import route
 from suite.meet.api.meeting import create, get_sfu_connection_details
+
+PLATFORM = {"sdk_url": "/assets/finch.mjs", "meet_sfu_url": "https://sfu.example.test"}
 
 
 class TestMeetingMediaRoute(IntegrationTestCase):
@@ -102,5 +105,47 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         meeting_id = create()
         room = frappe.get_doc("Meet Room", meeting_id)
         room.enable_e2ee()
-        with patch.dict(frappe.conf, {"meet_media_platform": {"rooms": [meeting_id]}}):
+        with (
+            patch.dict(frappe.conf, {"meet_media_platform": PLATFORM}),
+            patch("suite.meet.media_route.flock_rooms", return_value={meeting_id}),
+        ):
             self.assertEqual(route(meeting_id), {"backend": "meet"})
+
+    def test_rooms_listed_in_meet_settings_call_flock_where_suite_cloud_points(self):
+        meeting_id = create()
+        room = frappe.get_doc("Meet Room", meeting_id)
+        client = flock.FlockClient(
+            {
+                "flock_url": "https://flock.example.test",
+                "flock_project": "p-acme",
+                "flock_secret": "flock-secret",
+                "flock_connection_source": "acme at https://cloud.example.test",
+            }
+        )
+        with (
+            patch.dict(frappe.conf, {"meet_media_platform": PLATFORM}),
+            patch("suite.meet.flock.get_client", return_value=client),
+        ):
+            self.assertIsNone(media_route.configuration(room))
+            settings = frappe.get_doc("Meet Settings")
+            settings.append("flock_rooms", {"room": meeting_id})
+            settings.save()
+            self.addCleanup(self.clear_flock_rooms)
+            self.assertEqual(
+                media_route.configuration(frappe.get_doc("Meet Room", meeting_id)),
+                {
+                    "project": "p-acme",
+                    "api_url": "https://flock.example.test",
+                    "signaling_url": "wss://flock.example.test/signal",
+                    "exclusion_url": "https://sfu.example.test",
+                    "sdk_url": "/assets/finch.mjs",
+                    "transport": "direct-or-relay",
+                    "grant_ttl": 300,
+                },
+            )
+            self.assertTrue(media_route.enabled())
+
+    def clear_flock_rooms(self):
+        settings = frappe.get_doc("Meet Settings")
+        settings.flock_rooms = []
+        settings.save()

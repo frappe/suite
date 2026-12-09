@@ -2,9 +2,7 @@
 
 import hashlib
 import json
-import os
 import re
-import stat
 import time
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -13,7 +11,7 @@ import frappe
 import requests
 from frappe import _
 
-from suite.meet import chat_history
+from suite.meet import chat_history, flock
 
 MEET = {"backend": "meet"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
@@ -58,25 +56,39 @@ def endpoint(value, *, websocket=False):
         return value.rstrip("/")
 
 
+def flock_rooms() -> set[str]:
+    return {row.room for row in frappe.get_cached_doc("Meet Settings").get("flock_rooms") or []}
+
+
+def enabled() -> bool:
+    return bool(frappe.conf.get("meet_media_platform")) and bool(flock_rooms())
+
+
+def signaling_endpoint(api_url):
+    url = urlsplit(api_url)
+    return f"{'wss' if url.scheme == 'https' else 'ws'}://{url.netloc}{url.path}/signal"
+
+
 def configuration(room):
     config = frappe.conf.get("meet_media_platform") or {}
-    if not isinstance(config, dict) or room.e2ee_enabled or room.name not in config.get("rooms", []):
+    if not isinstance(config, dict) or room.e2ee_enabled or room.name not in flock_rooms():
         return None
-    api_url = endpoint(config.get("api_url"))
-    signaling_url = endpoint(config.get("signaling_url"), websocket=True)
+    try:
+        connection = flock.get_client().connection
+    except frappe.ValidationError:
+        return None
+    api_url = endpoint(connection["flock_url"])
     exclusion_url = endpoint(config.get("meet_sfu_url"))
     sdk_url = config.get("sdk_url", "")
-    project = config.get("project", "")
+    project = connection["flock_project"]
     transport = config.get("transport", "direct-or-relay")
     grant_ttl = config.get("grant_ttl", 300)
     if not (
         api_url
-        and signaling_url
         and exclusion_url
         and re.fullmatch(r"/(?:files|assets)/[a-zA-Z0-9/_\-.]+\.m?js", sdk_url)
         and ".." not in sdk_url
         and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)
-        and config.get("credential_file")
         and transport in ("direct-or-relay", "relay-udp", "relay-tcp")
         and type(grant_ttl) is int
         and 15 <= grant_ttl <= 300
@@ -85,7 +97,7 @@ def configuration(room):
     return {
         "project": project,
         "api_url": api_url,
-        "signaling_url": signaling_url,
+        "signaling_url": signaling_endpoint(api_url),
         "exclusion_url": exclusion_url,
         "sdk_url": sdk_url,
         "transport": transport,
@@ -141,28 +153,18 @@ def exclusion(room, call, action):
     ).get("status")
 
 
-def read_credential(project):
-    config = frappe.conf.get("meet_media_platform") or {}
-    try:
-        fd = os.open(config.get("credential_file", ""), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd) as stream:
-            info = os.fstat(stream.fileno())
-            if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
-                credential = json.load(stream)
-                if credential["id"] == project and isinstance(credential["secret"], str):
-                    return credential["secret"]
-    except (OSError, KeyError, TypeError, ValueError):
-        pass
-    credential = None
-    unavailable()
-
-
 def platform(call, operation, **payload):
-    return authority_request(
-        f"{call['api_url']}/v1/{operation}",
-        read_credential(call["project"]),
-        {"room": call["room"], **payload},
-    )
+    return flock_call(call["project"], operation, {"room": call["room"], **payload})
+
+
+def flock_call(project, operation, payload=None):
+    client = flock.get_client()
+    if client.connection["flock_project"] != project:
+        unavailable()
+    try:
+        return client.call(operation, payload)
+    except flock.FlockRefusedError:
+        unavailable()
 
 
 def describe(room):
@@ -310,9 +312,7 @@ def close_endpoint(call, user, endpoint_id):
         return
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
-        receipt = authority_request(
-            f"{call['api_url']}/v1/operations/{endpoint_id}", read_credential(call["project"])
-        )
+        receipt = flock_call(call["project"], f"operations/{endpoint_id}")
         if (receipt.get("enforcement") or {}).get("delivered_at"):
             return
         time.sleep(0.1)

@@ -8,7 +8,7 @@ from frappe import _
 
 from suite.meet import media_route
 from suite.meet.api.call_admission import admit
-from suite.meet.api.chat import JS_WHITESPACE, ChatResult
+from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult
 from suite.meet.chat_history import Poll
 
 MAX_ACTIVE_POLLS = 10
@@ -89,13 +89,16 @@ def create_poll(
         frappe.throw(_("Only hosts can create polls"), frappe.PermissionError)
     if not question:
         frappe.throw(_("Invalid poll data"))
-    if not question.strip(JS_WHITESPACE) or len(question.encode("utf-16-le", errors="surrogatepass")) > 1000:
+    if (
+        not question.strip(JS_STRING_TRIM_WHITESPACE)
+        or len(question.encode("utf-16-le", errors="surrogatepass")) > 1000
+    ):
         frappe.throw(_("Question must be between 1 and 500 characters."))
     if not isinstance(options, list) or not 2 <= len(options) <= 10:
         frappe.throw(_("Poll must have between 2 and 10 options"))
     if any(
         not isinstance(option, str)
-        or not option.strip(JS_WHITESPACE)
+        or not option.strip(JS_STRING_TRIM_WHITESPACE)
         or len(option.encode("utf-16-le", errors="surrogatepass")) > 400
         for option in options
     ):
@@ -110,7 +113,8 @@ def create_poll(
         "createdByName": admitted.name,
         "question": question,
         "options": [
-            {"id": f"opt-{uuid4()}", "text": option.strip(JS_WHITESPACE), "votes": 0} for option in options
+            {"id": f"opt-{uuid4()}", "text": option.strip(JS_STRING_TRIM_WHITESPACE), "votes": 0}
+            for option in options
         ],
         "isActive": True,
         "createdAt": _timestamp(),

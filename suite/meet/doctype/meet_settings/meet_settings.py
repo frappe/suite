@@ -15,13 +15,17 @@ class MeetSettings(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        from suite.meet.doctype.meet_flock_room.meet_flock_room import MeetFlockRoom
+
         allow_guest: DF.Check
         codec_strategy: DF.Literal["svc", "simulcast"]
         enable_recording: DF.Check
         flock_connection_source: DF.Data | None
         flock_project: DF.Data | None
+        flock_rooms: DF.TableMultiSelect[MeetFlockRoom]
         flock_secret: DF.Password | None
         flock_url: DF.Data | None
+        flock_webhook_secret: DF.Password | None
     # end: auto-generated types
 
     def validate(self) -> None:

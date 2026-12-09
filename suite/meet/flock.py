@@ -10,6 +10,7 @@ Flock refuses a replaced secret with ``invalid_credentials``. The call is then m
 the secret Suite Cloud gives now, so a rotation never reaches the person in the call.
 """
 
+import secrets
 from typing import Any, TypedDict
 
 import frappe
@@ -28,6 +29,7 @@ from suite.suite_core.utils import (
 
 SETTINGS = "Meet Settings"
 SECRET = "flock_secret"
+WEBHOOK_SECRET = "flock_webhook_secret"
 CONNECTION_FIELDS = ("flock_url", "flock_project", SECRET, "flock_connection_source")
 RETRY_KEY = "suite:flock_connection_attempt"
 RETRY_SECONDS = 60
@@ -58,9 +60,9 @@ class FlockClient:
     def __init__(self, connection: Connection) -> None:
         self.connection = connection
 
-    def call(self, operation: str, payload: dict[str, Any]) -> dict:
-        """``POST /v1/<operation>`` with the site's secret. Asks Suite Cloud once for a new secret
-        when Flock refuses this one, and makes the same call again with it."""
+    def call(self, operation: str, payload: dict[str, Any] | None = None) -> dict:
+        """``POST /v1/<operation>`` with the site's secret, or ``GET`` without a payload. Asks Suite
+        Cloud once for a new secret when Flock refuses this one, and makes the same call again."""
 
         status, body = self.send(operation, payload)
         if status == 403 and body.get("code") == "invalid_credentials":
@@ -75,9 +77,10 @@ class FlockClient:
             raise FlockUnavailableError(_("The meeting media service is unavailable. Try again shortly."))
         raise FlockRefusedError(code, status)
 
-    def send(self, operation: str, payload: dict[str, Any]) -> tuple[int, dict]:
+    def send(self, operation: str, payload: dict[str, Any] | None) -> tuple[int, dict]:
         try:
-            response = requests.post(
+            response = requests.request(
+                "GET" if payload is None else "POST",
                 f"{self.connection['flock_url']}/v1/{operation}",
                 json=payload,
                 headers={"Authorization": f"Bearer {self.connection[SECRET]}"},
@@ -126,6 +129,8 @@ def refresh() -> Connection | None:
     connection = fetch()
     _save(connection)
     frappe.cache.delete_value(RETRY_KEY)
+    if connection:
+        _register_webhook(connection)
     return connection
 
 
@@ -159,8 +164,9 @@ def refresh_job() -> None:
 def keep_connection(settings) -> None:
     """Runs before Meet Settings is saved: the connection stays as Suite Cloud gave it."""
 
-    saved = frappe.db.get_value(SETTINGS, None, CONNECTION_FIELDS, as_dict=True) or {}
-    settings.update({field: saved.get(field) for field in CONNECTION_FIELDS})
+    fields = (*CONNECTION_FIELDS, WEBHOOK_SECRET)
+    saved = frappe.db.get_value(SETTINGS, None, fields, as_dict=True) or {}
+    settings.update({field: saved.get(field) for field in fields})
 
 
 def _get_stored() -> Connection | None:
@@ -244,6 +250,27 @@ def _save(connection: Connection | None) -> None:
         if value and field == SECRET:
             value = "*" * len(value)
         frappe.db.set_single_value(SETTINGS, field, value, update_modified=False)
+
+
+def webhook_secret() -> str | None:
+    return read_stored_secret(frappe.get_cached_doc(SETTINGS), WEBHOOK_SECRET)
+
+
+def _register_webhook(connection: Connection) -> None:
+    """Points the project's recording events at this site, signed with a key only the two share. A
+    failure is logged; the next refresh registers it again."""
+
+    secret = webhook_secret()
+    if not secret:
+        secret = secrets.token_urlsafe(48)
+        set_encrypted_password(SETTINGS, SETTINGS, secret, WEBHOOK_SECRET)
+        frappe.db.set_single_value(SETTINGS, WEBHOOK_SECRET, "*" * len(secret), update_modified=False)
+        frappe.clear_document_cache(SETTINGS, SETTINGS)
+    url = frappe.utils.get_url("/api/method/suite.meet.api.media.platform_event")
+    try:
+        FlockClient(connection).call("webhooks", {"url": url, "secret": secret})
+    except (frappe.ValidationError, frappe.PermissionError):
+        _log("The Meet recording webhook could not be registered")
 
 
 def _get_source(url: str | None, tenant: str | None) -> str:

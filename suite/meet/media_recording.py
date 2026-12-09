@@ -27,7 +27,7 @@ from frappe import _
 
 from suite import drive
 from suite.drive.framework import begin_drive_write
-from suite.meet import media_route
+from suite.meet import flock, media_route
 
 MAX_EVENT_BYTES = 16 * 1024
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
@@ -60,10 +60,10 @@ def receive(body: bytes, header) -> dict:
     if not output:
         return {"ok": True}
     begin_drive_write()
-    config = frappe.conf.get("meet_media_platform") or {}
+    platform = _Platform()
     capture = event.get("capture")
     if (
-        event.get("project") != config.get("project")
+        event.get("project") != platform.project
         or not isinstance(capture, str)
         or not re.fullmatch(r"[a-f0-9]{32}", capture)
         or event.get("outcome") not in OUTCOMES
@@ -73,7 +73,6 @@ def receive(body: bytes, header) -> dict:
         _invalid()
     room = frappe.get_doc("Meet Room", event["room"])
     room.lock_for_update()
-    platform = _Platform(config)
     if not _receipt(output, capture):
         _deliver(output, platform, room, event)
     frappe.db.commit()
@@ -81,18 +80,10 @@ def receive(body: bytes, header) -> dict:
     return {"ok": True}
 
 
-def configure_webhook(url: str) -> dict:
-    """Point the project's platform events at `url`, signed with the configured key."""
-    config = frappe.conf.get("meet_media_platform") or {}
-    platform = _Platform(config)
-    return platform.call("webhooks", {"url": url, "secret": _webhook_secret(config).decode()})
-
-
 def _verified_event(body: bytes, header) -> dict:
-    config = frappe.conf.get("meet_media_platform") or {}
     if len(body) > MAX_EVENT_BYTES:
         _invalid()
-    secret = _webhook_secret(config)
+    secret = _webhook_secret()
     prefix = next((p for p in HEADER_PREFIXES if header(f"{p}-Signature")), None)
     if not prefix:
         _invalid()
@@ -115,11 +106,8 @@ def _verified_event(body: bytes, header) -> dict:
     return event
 
 
-def _webhook_secret(config) -> bytes:
-    try:
-        secret = Path(config.get("webhook_secret_file", "")).read_bytes().strip()
-    except OSError:
-        secret = b""
+def _webhook_secret() -> bytes:
+    secret = (flock.webhook_secret() or "").encode()
     if len(secret) < 32:
         frappe.throw(_("Meet media events are not configured"), frappe.PermissionError)
     return secret
@@ -255,19 +243,18 @@ OUTPUTS = {
 class _Platform:
     """Project-scoped calls to the media platform's recording API."""
 
-    def __init__(self, config):
-        self.url = media_route.endpoint(config.get("api_url"))
-        self.project = config.get("project", "")
-        if not self.url or not self.project:
+    def __init__(self):
+        self.client = flock.get_client()
+        self.project = self.client.connection["flock_project"]
+        self.url = media_route.endpoint(self.client.connection["flock_url"])
+        if not self.url:
             media_route.unavailable()
 
     def call(self, operation, payload):
-        return media_route.authority_request(
-            f"{self.url}/v1/{operation}", media_route.read_credential(self.project), payload
-        )
+        return media_route.flock_call(self.project, operation, payload)
 
     def download(self, capture, outcome, path: Path) -> int:
-        credential = media_route.read_credential(self.project)
+        credential = self.client.connection[flock.SECRET]
         try:
             with requests.post(
                 f"{self.url}/v1/recording/artifact",
