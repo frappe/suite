@@ -178,7 +178,7 @@ export function createEditor(o: EditorOptions): Editor {
     if (e.key === 'Enter') {
       e.preventDefault()
       if (o.picker.isKeyPicking()) o.picker.keyCommit()
-      if (e.metaKey || e.ctrlKey || e.altKey) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
         const { selectionStart: s0, selectionEnd: s1, value } = el
         setText(value.slice(0, s0) + '\n' + value.slice(s1), s0 + 1)
         return
