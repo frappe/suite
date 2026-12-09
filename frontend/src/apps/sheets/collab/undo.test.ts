@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as Y from 'yjs'
 
 import { clearTypedFormats } from '../engine/typed-formats'
 import { roots } from './schema'
@@ -208,6 +209,34 @@ describe('undo: own steps', () => {
     const redone = await ua.redo()
     expect(a.client.sheets).toEqual(['Sheet1', 'Three'])
     expect(redone.selection).toEqual(onThree)
+  })
+
+  it('stays put when a collaborator adds a sheet while an undo settles', async () => {
+    const [a, b] = await twoTabs()
+    const { undo: ua, select } = withUndo(a)
+    const onSheet1 = { sheet: 'Sheet1', r0: 0, c0: 0, r1: 0, c1: 0 }
+    select(onSheet1)
+    await type(a, 'Sheet1', 'A1', 'mine')
+    await sync(a, b)
+    let undone = false
+    a.doc.on('afterTransaction', (tr: Y.Transaction) => {
+      if (tr.origin instanceof Y.UndoManager) undone = true
+    })
+    const settled = a.glue.settled.bind(a.glue)
+    let added = false
+    a.glue.settled = async () => {
+      if (undone && !added) {
+        added = true
+        b.glue.dispatch(cmd('addSheet', { name: 'Remote' }))
+        await b.glue.commit()
+        for (const m of b.outbox.splice(0)) a.glue.receive(m)
+      }
+      return settled()
+    }
+    const result = await ua.undo()
+    expect(added).toBe(true)
+    expect(a.client.sheets).toEqual(['Sheet1', 'Remote'])
+    expect(result.selection).toEqual(onSheet1)
   })
 
   it("never undoes the other tab's steps", async () => {

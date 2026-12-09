@@ -270,8 +270,10 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     const sheetsBefore = new Set(docSheets(doc).map(({ id }) => id))
     carry = saved
     let done: boolean
+    let back: string | undefined
     try {
       done = (which === 'undo' ? um.undo() : um.redo()) !== null
+      back = docSheets(doc).find(({ id }) => !sheetsBefore.has(id))?.name
     } finally {
       carry = undefined
       stack.unshift(...older)
@@ -282,10 +284,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     return {
       done,
       ...(blocked > 0 && { refused: 'partial' as const }),
-      selection: landOn(
-        resolveSelection(saved),
-        docSheets(doc).find(({ id }) => !sheetsBefore.has(id))?.name,
-      ),
+      selection: landOn(resolveSelection(saved), back),
     }
   }
 
