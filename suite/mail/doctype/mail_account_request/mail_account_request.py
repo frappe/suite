@@ -110,12 +110,6 @@ class MailAccountRequest(Document):
 
         return _lines(self.mailing_lists)
 
-    @property
-    def _quota_gb(self) -> float | None:
-        """Mail is unlimited regardless of historical quota settings (§6.3)."""
-
-        return 0
-
     def before_insert(self) -> None:
         mailroom.is_configured(raise_exception=True)
         if not self.flags.self_signup:
@@ -556,7 +550,6 @@ class MailAccountRequest(Document):
                     aliases=self._aliases,
                     groups=groups,
                     mailing_lists=mailing_lists,
-                    disk_quota_gb=self._quota_gb,
                     locale=locale,
                     time_zone=time_zone,
                     disable_receiving=bool(self.disable_receiving),
