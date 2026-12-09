@@ -24,7 +24,30 @@ async function numFmt(editor: Editor, id: string, num_fmt: string) {
   await settle()
 }
 
-describe('on the new sync, a typed formula takes the format of the first cell it uses', () => {
+describe('on the new sync, a number format stored with a typed formula', () => {
+  it('reaches the other editor and a new open, and Clear formatting removes it for good', async () => {
+    const sheet = new Sheet()
+    const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+    const input = command('setInput', { sheet: 'Main', row: 1, col: 2, input: '=A1*2' })
+    await type(ann, { A1: '5' })
+    ann.sync.dispatch(command('batch', { commands: [input] }))
+    ann.stores.formats.set('B1', { numberFormat: 'currency:USD:2' }, 'Main')
+    await ann.sync.commit()
+    await settle()
+    const formatIn = (editor: Editor) => editor.stores.formats.get('B1', 'Main').numberFormat
+    expect([ann, ben, await openEditor(sheet, 'cas')].map(formatIn)).toEqual(
+      Array(3).fill('currency:USD:2'),
+    )
+    ann.stores.formats.clear('B1', 'Main')
+    await ann.sync.commit()
+    await settle()
+    expect([ann, ben, await openEditor(sheet, 'dan')].map(formatIn)).toEqual(
+      Array(3).fill(undefined),
+    )
+  })
+})
+
+describe('on the new sync, a typed formula takes the format IronCalc gives it from a typed value', () => {
   it('once: two opens show the same, and a later change to the source does not change it', async () => {
     const sheet = new Sheet()
     const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]

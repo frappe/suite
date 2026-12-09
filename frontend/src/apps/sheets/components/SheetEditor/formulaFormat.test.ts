@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import { createGlue } from '../../collab/glue'
 import { displays, makeStores, openTab, sync, type Tab } from '../../collab/test-tabs'
 import { typedInputs } from '../../collab/typed-inputs'
+import { createUndo } from '../../collab/undo'
 import type { ClientOptions } from '../../core/client'
 import { applyNumberFmt } from '../../utils/format-number'
 import { useWorkbook } from './useWorkbook.js'
@@ -117,6 +118,19 @@ describe('a typed formula takes the number format of the first cell it uses that
     expect(numberFormat(tab, 'B1')).toBe('percentage:0')
     await format('B1', null)
     expect(await everywhere(tab, 'B1')).toEqual(['10', '10', '10'])
+  })
+
+  it('goes away with the formula on undo, and comes back on redo', async () => {
+    const { tab, type, format } = await editor()
+    await type({ A1: '5' })
+    await format('A1', 'currency:USD:2')
+    const undo = createUndo({ doc: tab.doc, glue: tab.glue })
+    await type({ B1: '=A1*2' })
+    expect(numberFormat(tab, 'B1')).toBe('currency:USD:2')
+    await undo.undo()
+    expect(numberFormat(tab, 'B1')).toBeUndefined()
+    await undo.redo()
+    expect(numberFormat(tab, 'B1')).toBe('currency:USD:2')
   })
 
   it('takes the first cell with a format, from another sheet too', async () => {

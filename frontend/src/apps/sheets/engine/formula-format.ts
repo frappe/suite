@@ -1,4 +1,4 @@
-import { cellId } from '../utils/cells.js'
+import { cellId, parseCellId } from '../utils/cells.js'
 import { parseNumberFmt } from '../utils/format-number.js'
 
 export type NumberFormatOf = (id: string, sheet: string) => unknown
@@ -29,11 +29,7 @@ const RANGE_CELLS = 1000
 const LAST_ROW = 1048575
 const LAST_COL = 16383
 
-function colNumber(letters: string): number {
-  let n = 0
-  for (const letter of letters.toUpperCase()) n = n * 26 + letter.charCodeAt(0) - 64
-  return n - 1
-}
+const colNumber = (letters: string) => parseCellId(`${letters.toUpperCase()}1`)?.col ?? 0
 
 function placeOf(prefix: string, ref: string): Place {
   const tab = !prefix
@@ -99,4 +95,22 @@ export function inheritedNumberFormat(
     if (format) return format
   }
   return null
+}
+
+export interface InheritDeps {
+  numberFormatOf: NumberFormatOf
+  setNumberFormat: (id: string, sheet: string, numberFormat: string) => void
+  sheetNamed?: (name: string) => string | null
+}
+
+export function inheritFormats(
+  writes: Record<string, string>,
+  sheet: string,
+  { numberFormatOf, setNumberFormat, sheetNamed }: InheritDeps,
+): void {
+  for (const [id, input] of Object.entries(writes)) {
+    if (numberFormatOf(id, sheet)) continue
+    const numberFormat = inheritedNumberFormat(input, sheet, numberFormatOf, sheetNamed)
+    if (numberFormat) setNumberFormat(id, sheet, numberFormat)
+  }
 }

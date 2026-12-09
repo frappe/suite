@@ -3,7 +3,7 @@ import { createWorkbookClient } from '../../core/client'
 import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
-import { inheritedNumberFormat } from '../../engine/formula-format.js'
+import { inheritFormats } from '../../engine/formula-format.js'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
 import {
@@ -144,18 +144,13 @@ export function useWorkbook({
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
     writeInputs(sn, writes)
-    inheritFormats(sn, writes)
+    if (setNumberFormat && numberFormatOf)
+      inheritFormats(writes, sn, { numberFormatOf, setNumberFormat, sheetNamed })
   }
 
-  function inheritFormats(sn, writes) {
-    if (!setNumberFormat || !numberFormatOf) return
-    const lower = (name) => name.toLowerCase()
-    const named = (name) => sheetNames().find((s) => lower(s) === lower(name)) ?? null
-    for (const [id, input] of Object.entries(writes)) {
-      if (numberFormatOf(id, sn)) continue
-      const numberFormat = inheritedNumberFormat(input, sn, numberFormatOf, named)
-      if (numberFormat) setNumberFormat(id, sn, numberFormat)
-    }
+  function sheetNamed(name) {
+    const lower = name.toLowerCase()
+    return sheetNames().find((sheet) => sheet.toLowerCase() === lower) ?? null
   }
 
   async function overwriteInputs(sn, map) {
