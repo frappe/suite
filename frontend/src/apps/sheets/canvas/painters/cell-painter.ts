@@ -1,5 +1,5 @@
 import { checkRule } from '../../engine/validation.js'
-import { cellId, parseCellId } from '../../utils/cells.js'
+import { cellId, cellKey } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
 import { visibleRows, type Geometry } from '../geometry.js'
@@ -61,8 +61,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   const { cw, rh, colX, rowY, totalCols } = geo
   const deco = createCellDecorations(ctx)
   const capHeight = createCapHeight(ctx)
-  let usedIds: string[] | null = null
-  let usedColsByRow = new Map<number, number[]>()
 
   function drawRegionCells(
     r0: number,
@@ -133,18 +131,19 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getVal: (id: string) => CellValue,
     cells: CellProvider,
   ): number {
-    const cols = _usedColsOf(r, cells)
-    if (!cols) return -1
+    const keys = cells.getUsedKeys?.()
+    if (!keys) return -1
+    const base = cellKey(r, 0)
     let lo = 0
-    let hi = cols.length
+    let hi = keys.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (cols[mid]! < from) lo = mid + 1
+      if (keys[mid]! < base + from) lo = mid + 1
       else hi = mid
     }
-    let i = step > 0 ? lo : cols[lo] === from ? lo : lo - 1
-    for (; i >= 0 && i < cols.length; i += step) {
-      const c = cols[i]!
+    let i = step > 0 ? lo : keys[lo] === base + from ? lo : lo - 1
+    for (; i >= 0 && i < keys.length; i += step) {
+      const c = keys[i]! - base
       if (step < 0 ? c < stop : c > stop) return -1
       const id = cellId(r, c)
       const v = getVal(id)
@@ -167,24 +166,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
 
   function _spillSourceAt(id: string, c: number, cells: CellProvider): number {
     return cells.isSlave?.(id) || cells.getMergeInfo?.(id) ? -1 : c
-  }
-
-  function _usedColsOf(r: number, cells: CellProvider): number[] | undefined {
-    const ids = cells.getCellIds?.()
-    if (!ids) return undefined
-    if (ids !== usedIds) {
-      usedIds = ids
-      usedColsByRow = new Map()
-      for (const id of ids) {
-        const at = parseCellId(id)
-        if (!at) continue
-        const cols = usedColsByRow.get(at.row)
-        if (cols) cols.push(at.col)
-        else usedColsByRow.set(at.row, [at.col])
-      }
-      for (const cols of usedColsByRow.values()) cols.sort((a, b) => a - b)
-    }
-    return usedColsByRow.get(r)
   }
 
   function drawRegionBorders(

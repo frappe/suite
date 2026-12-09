@@ -11,7 +11,7 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
-import { cellId, parseCellId } from '../../utils/cells.js'
+import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 
 const MAX_FORMAT_CELLS = 10000
 
@@ -327,6 +327,7 @@ export function useWorkbook({
   }
 
   let usedIds = []
+  let usedKeys = new Float64Array(0)
   let usedMax = null
   let usedReading = false
   let usedStale = false
@@ -343,16 +344,23 @@ export function useWorkbook({
       .then(({ cells }) => {
         if (currentSheet.value !== sn) return
         const ids = []
+        const keys = new Float64Array(cells.length >> 1)
+        let sorted = true
         let maxRow = -1,
           maxCol = -1
         for (let i = 0; i < cells.length; i += 2) {
           const r = cells[i] - 1,
             c = cells[i + 1] - 1
           ids.push(cellId(r, c))
+          const key = cellKey(r, c)
+          if (i && keys[(i >> 1) - 1] > key) sorted = false
+          keys[i >> 1] = key
           if (r > maxRow) maxRow = r
           if (c > maxCol) maxCol = c
         }
+        if (!sorted) keys.sort()
         usedIds = ids
+        usedKeys = keys
         usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
         getGrid()?.render?.()
@@ -372,6 +380,10 @@ export function useWorkbook({
 
   function usedCellIds() {
     return usedIds
+  }
+
+  function usedCellKeys() {
+    return usedKeys
   }
 
   function usedExtent() {
@@ -476,6 +488,7 @@ export function useWorkbook({
     isNumberAt,
     refreshUsedCells,
     usedCellIds,
+    usedCellKeys,
     usedExtent,
     sheetExtent,
     usedCells,

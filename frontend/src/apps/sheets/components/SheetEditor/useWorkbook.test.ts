@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { createNamedRanges } from '../../engine/named-ranges.js'
+import { cellKey } from '../../utils/cells.js'
 import { useWorkbook } from './useWorkbook.js'
 
 interface Sent {
@@ -127,5 +128,28 @@ describe('the used-cell list', () => {
     wb.refreshUsedCells()
     await vi.waitFor(() => expect(wb.usedCellIds()).toEqual(['A1', 'A5']))
     expect(render).toHaveBeenCalled()
+  })
+
+  it('keeps the used-cell keys in row then column order', async () => {
+    client.sheets = ['Sheet1']
+    client.cells = [2, 3, 1, 2, 2, 1, 1, 5]
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    await vi.waitFor(() => expect(wb.usedCellIds()).toHaveLength(4))
+    expect([...wb.usedCellKeys()]).toEqual([
+      cellKey(0, 1),
+      cellKey(0, 4),
+      cellKey(1, 0),
+      cellKey(1, 2),
+    ])
   })
 })

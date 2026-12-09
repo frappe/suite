@@ -77,6 +77,7 @@ export interface CellProvider {
   getDisplay?(id: string): CellValue
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
+  getUsedKeys?(): Float64Array
   readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
