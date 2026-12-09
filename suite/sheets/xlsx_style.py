@@ -523,14 +523,14 @@ class SheetStyles:
         self._pending: list[tuple[int, int]] = []
         self._previous_column = 0
 
-    def cell(self, ref: str | None, style: str | None) -> None:
+    def add_cell(self, ref: str | None, style: str | None) -> None:
         match = _COLUMN_LETTERS.match(ref or "")
         column = column_index(match.group(1).upper()) + 1 if match else self._previous_column + 1
         self._previous_column = column
         if not self.overflow and column <= MAX_COLUMN:
             self._pending.append((column, parse_int(style) or 0))
 
-    def row(self, number: int, style: str | None) -> None:
+    def end_row(self, number: int, style: str | None) -> None:
         pending, self._pending, self._previous_column = self._pending, [], 0
         style_id = parse_int(style) or 0
         if self.overflow or number > MAX_ROW or (not pending and not style_id):
@@ -545,18 +545,18 @@ class SheetStyles:
             self.cell_columns.append(column)
             self.cell_styles.append(cell_style)
 
-    def column(self, low: str | None, high: str | None, style: str | None) -> None:
+    def add_column(self, low: str | None, high: str | None, style: str | None) -> None:
         start = parse_int(low)
         if not start or start < 1 or start > MAX_COLUMN:
             return
         end = min(max(start, parse_int(high) or start), MAX_COLUMN)
         self.columns.append((start, end, parse_int(style) or 0))
 
-    def view(self, show_gridlines: str | None) -> None:
+    def read_view(self, show_gridlines: str | None) -> None:
         if show_gridlines == "0":
             self.gridlines_hidden = True
 
-    def tab(self, element) -> None:
+    def read_tab_color(self, element) -> None:
         self.tab_color = _color(element)
 
     def tab_hex(self, book: BookStyles) -> str | None:

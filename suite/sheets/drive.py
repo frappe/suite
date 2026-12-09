@@ -1008,10 +1008,10 @@ def _worksheet_layout(
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
                         tag = element.tag.rpartition("}")[2]
                         if tag == "c":
-                            sheet.cell(element.get("r"), element.get("s"))
+                            sheet.add_cell(element.get("r"), element.get("s"))
                         elif tag == "row":
                             row = _row_number(element.get("r"), row)
-                            sheet.row(row, element.get("s"))
+                            sheet.end_row(row, element.get("s"))
                             layout.in_data = True
                             height = _row_height(element, layout.row_px)
                             if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
@@ -1031,11 +1031,11 @@ def _worksheet_layout(
                             column = _column_size(element, layout.col_px)
                             if column:
                                 columns.append(column)
-                            sheet.column(element.get("min"), element.get("max"), element.get("style"))
+                            sheet.add_column(element.get("min"), element.get("max"), element.get("style"))
                         elif tag == "sheetView":
-                            sheet.view(element.get("showGridLines"))
+                            sheet.read_view(element.get("showGridLines"))
                         elif tag == "tabColor":
-                            sheet.tab(element)
+                            sheet.read_tab_color(element)
                         elif tag == "sheetData":
                             layout.in_data = True
                         elif tag == "pane" and not layout.in_data and layout.freeze is None:
