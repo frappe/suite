@@ -507,7 +507,7 @@ class TestMembers(SuiteCloudTestCase):
 
     def test_an_account_and_a_group_take_the_default_disk_quota_of_the_tenant(self) -> None:
         self.fake.default_disk_quota_gb = 1
-        admin.add_member(
+        member = admin.add_member(
             "dave",
             DOMAIN,
             is_admin=False,
@@ -517,7 +517,7 @@ class TestMembers(SuiteCloudTestCase):
             last_name="Doe",
             password="a-strong-password-9",
         )
-        admin.update_member(f"dave@{DOMAIN}", description="Dave D", quota_gb=0)
+        admin.update_member(member["user"], description="Dave D", quota_gb=0)
         self.assertEqual(self.fake.accounts[f"dave@{DOMAIN}"]["disk_quota_gb"], 1)
 
         group = admin.add_group("support", DOMAIN, quota_gb=0)
