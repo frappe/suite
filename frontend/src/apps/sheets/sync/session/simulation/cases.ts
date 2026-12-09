@@ -36,6 +36,14 @@ export const insertAt =
     const ids: Run = session.newIds(count) ?? [0, 0, count]
     return { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
   }
+export const insertTyped =
+  (before: string, text: string) =>
+  (session: Session, tab: Tab): Edit[] => {
+    const insert = insertAt(before)(session, tab)
+    const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
+    return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text }] }]
+  }
+
 export const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
 const fillColumnA = (_: Session, tab: Tab): Edit => ({
   op: 'set',
@@ -249,14 +257,7 @@ const CASES = {
   },
   'undo of "insert a row and type" after a colleague changed the text': {
     people: [
-      person([
-        edit(1000, (session, tab) => {
-          const insert = insertAt('0.3')(session, tab)
-          const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
-          return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text: 'a' }] }]
-        }),
-        did(2500, 'undo'),
-      ]),
+      person([edit(1000, insertTyped('0.3', 'a')), did(2500, 'undo')]),
       person([type(1800, 2, 0, 'b')]),
     ],
     check: (result) => result.texts['Main!A3'] === 'b' && isTold(result, 0, 'cant-undo'),

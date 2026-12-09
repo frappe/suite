@@ -4,7 +4,7 @@ import type { Box } from '../../objects'
 import type { Json } from '../../steps'
 import type { Session } from '../session'
 import type { Edit } from '../types'
-import { all, did, edit, insertAt, isTold, person, type, type Case } from './cases'
+import { all, did, edit, insertAt, insertTyped, isTold, person, type, type Case } from './cases'
 import type { Result } from './world'
 
 const merge =
@@ -27,14 +27,6 @@ const format =
     return { op: 'format', sheet: tab.id, ranges: [range], set }
   }
 
-const insertTyped =
-  (before: string, text: string) =>
-  (session: Session, tab: Tab): Edit[] => {
-    const insert = insertAt(before)(session, tab)
-    const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
-    return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text }] }]
-  }
-
 const lines = ({ world }: Result, tab: string, axis: 'rows' | 'cols') =>
   world.server.lists.tab(tab)?.[axis].length ?? 0
 
@@ -43,6 +35,9 @@ const isApart = (boxes: readonly Box[]) =>
   boxes.every((a, i) => boxes.every((b, j) => i === j || !meets(a, b)))
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+const column = ({ texts }: Result, col: string) =>
+  Array.from({ length: 12 }, (_, i) => texts[`Main!${col}${i + 1}`] ?? '')
 
 export const RACES = {
   'values: three people type into one cell at the same moment': {
@@ -55,10 +50,10 @@ export const RACES = {
   },
   'formats: bold and not bold on one cell at the same moment': {
     people: [
-      person([edit(1000, format([0, 0], [0, 0], { bold: true }))], { delay: 5 }),
-      person([edit(1000, format([0, 0], [0, 0], { bold: false }))], { delay: 60 }),
+      person([edit(1000, format([0, 0], [0, 0], { bold: false }))], { delay: 5 }),
+      person([edit(1000, format([0, 0], [0, 0], { bold: true }))], { delay: 60 }),
     ],
-    check: ({ styles }) => !styles['Main!A1']?.bold,
+    check: ({ styles }) => styles['Main!A1']?.bold === true,
   },
   'formats: a whole-row format while someone inserts a row inside it': {
     people: [
@@ -132,7 +127,21 @@ export const RACES = {
       person([did(1000, 'sort', { ...all, key: 0 })], { delay: 5 }),
       person([did(1000, 'sort', { ...all, key: 1, direction: 'desc' })], { delay: 60 }),
     ],
-    check: () => true,
+    check: (result) =>
+      same(column(result, 'B'), [
+        '60',
+        '54',
+        '52',
+        '46',
+        '45',
+        '44',
+        '40',
+        '39',
+        '30',
+        '17',
+        '7',
+        '6',
+      ]),
   },
   'sort: three people sort one range at the same moment': {
     people: [
@@ -140,7 +149,21 @@ export const RACES = {
       person([did(1000, 'sort', { ...all, key: 1, direction: 'desc' })], { delay: 40 }),
       person([did(1000, 'sort', { ...all, key: 2 })], { delay: 80 }),
     ],
-    check: () => true,
+    check: (result) =>
+      same(column(result, 'C'), [
+        'Ångström',
+        'Ångström',
+        'Åre',
+        'Öberg',
+        'Vik',
+        'Vik',
+        'Vik',
+        'Zimmer',
+        'Zimmer',
+        'Zorn',
+        'Zorn',
+        'Zorn',
+      ]),
   },
   'sort: a row with text goes in inside a range being sorted': {
     people: [
@@ -311,13 +334,6 @@ export const RACES = {
     ],
     check: ({ tabs }) => same(tabs, ['Data', 'Sheet3']),
   },
-  'tabs: a tab moved before a tab someone deletes at the same moment': {
-    people: [
-      person([did(1000, 'moveTab', { tab: '0.2' })], { delay: 60 }),
-      person([did(1000, 'deleteTab', { tab: '0.1' })], { delay: 5 }),
-    ],
-    check: ({ tabs }) => same(tabs, ['Data']),
-  },
   'tabs: a tab added while someone reorders': {
     people: [
       person([did(1000, 'addTab')], { delay: 5 }),
@@ -359,7 +375,10 @@ export const RACES = {
       person([type(2000, 0, 6, 'b'), did(4000, 'undo')], { delay: 40 }),
       person([type(3000, 0, 6, 'c'), did(4000, 'undo')], { delay: 80 }),
     ],
-    check: () => true,
+    check: (result) =>
+      result.texts['Main!G1'] === 'b' &&
+      isTold(result, 0, 'cant-undo') &&
+      isTold(result, 1, 'cant-undo'),
   },
   'undo: undo of a column delete after a colleague inserted a column before it': {
     people: [

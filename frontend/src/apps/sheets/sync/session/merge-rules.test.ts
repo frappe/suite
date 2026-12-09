@@ -61,7 +61,7 @@ const MIXES: [string, Mix][] = [
     }),
   ],
   [
-    'merges',
+    'merges and other sheet objects',
     only({
       text: 10,
       put: 14,
