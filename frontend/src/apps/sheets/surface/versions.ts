@@ -67,27 +67,27 @@ export async function copyFromVersion(
   version: number,
   write: typeof writeVersionToCopy = writeVersionToCopy,
 ): Promise<{ name: string; title: string }> {
-  if (isOnNewSync(bytes)) {
-    const copy = await session.copy(folder, title)
-    const { fillCopy } = await import('../sync/editor/versions')
-    await fillCopy(session, copy.name, version).catch(() => discardCopy(copy.name))
-    return { name: copy.name, title: copy.title }
-  }
-  const stored = await readStoredVersion(bytes)
-  if (!stored || !('state' in stored)) {
+  const isNew = isOnNewSync(bytes)
+  const stored = isNew ? null : await readStoredVersion(bytes)
+  const state = stored && 'state' in stored ? stored.state : null
+  if (!isNew && !state) {
     throw new Error(
       __("This version is from before editing together, so a copy can't be made from it."),
     )
   }
   const copy = await session.copy(folder, title)
+  const made = { name: copy.name, title: copy.title }
+  const { fillCopy } = await import('../sync/editor/versions')
+  const filled = await fillCopy(session, copy.name, version).catch(() => 'failed' as const)
+  if (filled === 'filled') return made
   const target = {
     nodeId: copy.name,
     credentials: session.credentials,
     title: { value: copy.title },
   }
-  const isWritten = await write(target, stored.state).catch(() => false)
+  const isWritten = state !== null && (await write(target, state).catch(() => false))
   if (!isWritten) await discardCopy(copy.name)
-  return { name: copy.name, title: copy.title }
+  return made
 }
 
 async function discardCopy(node: string): Promise<never> {

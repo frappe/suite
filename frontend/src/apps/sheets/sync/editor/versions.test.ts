@@ -78,13 +78,26 @@ it('fails without keeping a version when the server refuses', async () => {
   expect(client.mutation).not.toHaveBeenCalled()
 })
 
-it('fills the copy from the version of the sheet it was made from', async () => {
-  const { page: sheet, sent } = page(json({ rev: 2 }))
+it('says a version from before the sheet moved cannot be restored', async () => {
+  const { page: sheet } = page(json({ collab: 'old_version' }, 409))
 
-  await fillCopy(sheet, 'node-copy', 3)
+  expect(await prepareRestore(sheet, 3)).toEqual({ refused: 'old' })
+  expect(client.mutation).not.toHaveBeenCalled()
+})
+
+it('fills the copy from the version of the sheet it was made from', async () => {
+  const { page: sheet, sent } = page(json({ started: true }))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toBe('filled')
 
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('node-copy/sync/versions/node1/3')
+})
+
+it('says when the copy is on the old sync, which the old way fills', async () => {
+  const { page: sheet } = page(json({ collab: 'old' }, 409))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toBe('old-sync')
 })
 
 it('tells the caller when the server could not fill the copy', async () => {

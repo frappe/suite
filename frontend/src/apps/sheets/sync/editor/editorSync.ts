@@ -43,7 +43,8 @@ import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
-export type PreparedRestore = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
+export type PreparedRestore =
+  { rev: number } | { refused: 'offline' | 'preparing' | 'old' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {
@@ -76,6 +77,10 @@ function refusedText(refused: Refused): string {
     return __("You're offline, so the version was not restored. Try again when you're back online.")
   if (refused === 'preparing')
     return __('This version is still being prepared. Try again in a minute.')
+  if (refused === 'old')
+    return __(
+      "This version is from before the sheet moved to the new format, so it can't be restored. Make a copy of it instead.",
+    )
   return __('The version was not restored')
 }
 

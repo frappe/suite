@@ -72,10 +72,13 @@ export async function showVersion(
   return { isDayFirst: opened.sync.isDayFirst }
 }
 
-async function ask(page: Page, request: SyncRequest): Promise<Record<string, unknown> | null> {
+async function ask(
+  page: Page,
+  request: SyncRequest,
+): Promise<{ isOk: boolean; answer: Record<string, unknown> }> {
   const { status, bytes } = await syncRequester(page)(request)
   const answer: unknown = JSON.parse(new TextDecoder().decode(bytes))
-  return status === 200 && isRecord(answer) ? answer : null
+  return { isOk: status === 200 && isRecord(answer), answer: isRecord(answer) ? answer : {} }
 }
 
 function isOffline(error: unknown): boolean {
@@ -86,21 +89,24 @@ function isOffline(error: unknown): boolean {
   )
 }
 
-async function prepared(page: Page, seq: number): Promise<{ rev: number; label?: string } | null> {
+type Ready = { rev: number; label?: string } | { refused: 'preparing' | 'old' }
+
+async function prepared(page: Page, seq: number): Promise<Ready> {
   for (let tries = 0; tries < PREPARE_TRIES; tries++) {
-    const answer = await ask(page, { address: 'version', seq })
-    if (!answer) throw new Error('The server refused the version')
+    const { isOk, answer } = await ask(page, { address: 'version', seq })
+    if (!isOk && answer.collab === 'old_version') return { refused: 'old' }
+    if (!isOk) throw new Error('The server refused the version')
     const label = typeof answer.label === 'string' ? answer.label : undefined
     if (typeof answer.rev === 'number') return { rev: answer.rev, label }
     await new Promise((resolve) => setTimeout(resolve, PREPARE_MS))
   }
-  return null
+  return { refused: 'preparing' }
 }
 
 export async function prepareRestore(page: Page, version: number): Promise<PreparedRestore> {
   try {
     const ready = await prepared(page, version)
-    if (ready === null) return { refused: 'preparing' }
+    if ('refused' in ready) return ready
     const keep = { node: page.nodeId, kind: 'milestone' as const, label: ready.label }
     await driveClient.mutation(driveApi.drive.versions.create, keep, { silent: true })
     return { rev: ready.rev }
@@ -109,8 +115,14 @@ export async function prepareRestore(page: Page, version: number): Promise<Prepa
   }
 }
 
-export async function fillCopy(page: Page, copy: string, version: number): Promise<void> {
+export async function fillCopy(
+  page: Page,
+  copy: string,
+  version: number,
+): Promise<'filled' | 'old-sync'> {
   const request: SyncRequest = { address: 'copyVersion', source: page.nodeId, seq: version }
-  if (!(await ask({ ...page, nodeId: copy }, request)))
-    throw new Error('The server refused the copy')
+  const { isOk, answer } = await ask({ ...page, nodeId: copy }, request)
+  if (isOk) return 'filled'
+  if (answer.collab === 'old') return 'old-sync'
+  throw new Error('The server refused the copy')
 }
