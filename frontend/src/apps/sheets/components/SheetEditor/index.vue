@@ -3390,7 +3390,12 @@ function fromContextMenu(action) {
 const validationDialogRef = ref(null)
 function _selectionHasRule() {
   const sn = currentSheet.value
-  return selectionIds().some((id) => validation.get(id, sn))
+  if (!grid) return !!validation.get(activeCell.value, sn)
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  return Object.keys(validation.getAll(sn)).some((id) => {
+    const p = parseCellId(id)
+    return !!p && p.row >= r0 && p.row <= r1 && p.col >= c0 && p.col <= c1
+  })
 }
 function openValidationDialog() {
   validationDialogRef.value?.open(
