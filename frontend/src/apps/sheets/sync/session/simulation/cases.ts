@@ -7,14 +7,21 @@ import { World, type Extra, type Result } from './world'
 
 const LUCK = Array.from({ length: 14 }, () => 0)
 
-const did = (at: number, kind: string, spec: Spec = {}): Act => ({ at, kind, luck: LUCK, spec })
+export const did = (at: number, kind: string, spec: Spec = {}): Act => ({
+  at,
+  kind,
+  luck: LUCK,
+  spec,
+})
 const doing = (at: number, work: (session: Session, tab: Tab) => EditResult | null): Act =>
   did(at, 'work', { work })
-const type = (at: number, row: number, col: number, text: string, tab?: string): Act =>
+export const type = (at: number, row: number, col: number, text: string, tab?: string): Act =>
   did(at, 'text', tab ? { row, col, text, tab } : { row, col, text })
-const edit = (at: number, make: (session: Session, tab: Tab) => Edit | readonly Edit[]): Act =>
-  doing(at, (session, tab) => session.edit(make(session, tab)))
-const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => ({
+export const edit = (
+  at: number,
+  make: (session: Session, tab: Tab) => Edit | readonly Edit[],
+): Act => doing(at, (session, tab) => session.edit(make(session, tab)))
+export const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => ({
   delay: 20,
   isSure: true,
   offline: [],
@@ -23,13 +30,13 @@ const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => 
   acts,
 })
 
-const insertAt =
+export const insertAt =
   (before: string | null, count = 1) =>
   (session: Session, tab: Tab): Edit => {
     const ids: Run = session.newIds(count) ?? [0, 0, count]
     return { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
   }
-const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
+export const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
 const fillColumnA = (_: Session, tab: Tab): Edit => ({
   op: 'set',
   sheet: tab.id,
@@ -39,10 +46,10 @@ const fillColumnA = (_: Session, tab: Tab): Edit => ({
     text: 'x'.repeat(500),
   })),
 })
-const isTold = ({ notices }: Result, who: number, kind: string) =>
+export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
 
-interface Case {
+export interface Case {
   people: PersonScript[]
   extras?: Extra[]
   hasFaults?: boolean
