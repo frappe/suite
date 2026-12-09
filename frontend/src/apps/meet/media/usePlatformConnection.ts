@@ -362,7 +362,9 @@ export function usePlatformConnection(
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
-    await client.value?.leave().catch(() => undefined)
+    await Promise.resolve()
+      .then(() => client.value?.leave())
+      .catch(() => undefined)
     try {
       if (leaving.call_id) await api('leave', leaving)
     } finally {
