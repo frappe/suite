@@ -266,6 +266,8 @@ export class Judge {
     const undone = this.undone
     const was = undone === undefined ? undefined : this.sortedCells.get(undone)
     for (const [key, cell] of this.cells) {
+      const [sheet, , c] = partsOf(key)
+      if (sheet !== step.sheet || (step.cols && !runsHave(step.cols, c))) continue
       const held = was?.get(key)
       const isOwn = cell.rev === held?.rev || cell.by === author.who
       if (held?.token === cell.token && isOwn) cell.truth = held.truth

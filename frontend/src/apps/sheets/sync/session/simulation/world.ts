@@ -1,7 +1,8 @@
 import type { SavedCopy } from '../../copy'
 import { Engine } from '../../engine'
 import { NEW_TAB } from '../../ids'
-import type { Step } from '../../steps'
+import type { Box } from '../../objects'
+import type { Step, Style } from '../../steps'
 import { SharedWorkbook, type StepResult } from '../../workbook'
 import type { SavedChange } from '../forms'
 import { actionOf } from '../replica'
@@ -50,6 +51,8 @@ export interface Result {
   trace: string[]
   texts: Record<string, string>
   shown: Record<string, string>
+  styles: Record<string, Style>
+  merges: Record<string, Box[]>
   tabs: string[]
   refusals: string[]
   notices: { who: number; kind: Notice['kind'] }[]
@@ -58,6 +61,7 @@ export interface Result {
 function shownIn(workbook: SharedWorkbook) {
   const texts: Record<string, string> = {}
   const shown: Record<string, string> = {}
+  const styles: Record<string, Style> = {}
   for (const { id, name, rows, cols } of workbook.lists.live())
     for (let row = 0; row < Math.min(rows.length, 90); row++)
       for (let col = 0; col < Math.min(cols.length, 14); col++) {
@@ -65,15 +69,18 @@ function shownIn(workbook: SharedWorkbook) {
         const cell = `${name}!${String.fromCharCode(65 + col)}${row + 1}`
         const text = workbook.cellText(...at)
         const value = workbook.shown(...at)
+        const style = workbook.style(...at)
         if (text) texts[cell] = text
         if (value) shown[cell] = value
+        if (Object.keys(style).length) styles[cell] = style
       }
-  return { texts, shown }
+  return { texts, shown, styles }
 }
 
 function dump(workbook: SharedWorkbook) {
   workbook.evaluate()
-  return JSON.stringify([workbook.save(0), shownIn(workbook)])
+  const { texts, shown } = shownIn(workbook)
+  return JSON.stringify([workbook.save(0), { texts, shown }])
 }
 
 function difference(a: string, b: string): string | null {
@@ -442,13 +449,18 @@ export class World {
       if (different) judge.fail('DIFFERENT', `${who} has another sheet`, different)
     }
     fresh.free()
-    const { texts, shown } = shownIn(job)
+    const { texts, shown, styles } = shownIn(job)
+    const merges = Object.fromEntries(
+      job.lists.live().map(({ id, name }) => [name, job.merges(id)]),
+    )
     return {
       failures: judge.failures,
       world: this,
       trace: this.trace,
       texts,
       shown,
+      styles,
+      merges,
       tabs: job.lists.live().map(({ name }) => name),
       refusals: this.refusals,
       notices: people.flatMap(({ notices }, who) => notices.map(({ kind }) => ({ who, kind }))),

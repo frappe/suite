@@ -7,14 +7,21 @@ import { World, type Extra, type Result } from './world'
 
 const LUCK = Array.from({ length: 14 }, () => 0)
 
-const did = (at: number, kind: string, spec: Spec = {}): Act => ({ at, kind, luck: LUCK, spec })
+export const did = (at: number, kind: string, spec: Spec = {}): Act => ({
+  at,
+  kind,
+  luck: LUCK,
+  spec,
+})
 const doing = (at: number, work: (session: Session, tab: Tab) => EditResult | null): Act =>
   did(at, 'work', { work })
-const type = (at: number, row: number, col: number, text: string, tab?: string): Act =>
+export const type = (at: number, row: number, col: number, text: string, tab?: string): Act =>
   did(at, 'text', tab ? { row, col, text, tab } : { row, col, text })
-const edit = (at: number, make: (session: Session, tab: Tab) => Edit | readonly Edit[]): Act =>
-  doing(at, (session, tab) => session.edit(make(session, tab)))
-const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => ({
+export const edit = (
+  at: number,
+  make: (session: Session, tab: Tab) => Edit | readonly Edit[],
+): Act => doing(at, (session, tab) => session.edit(make(session, tab)))
+export const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => ({
   delay: 20,
   isSure: true,
   offline: [],
@@ -23,13 +30,21 @@ const person = (acts: Act[], more: Partial<PersonScript> = {}): PersonScript => 
   acts,
 })
 
-const insertAt =
+export const insertAt =
   (before: string | null, count = 1) =>
   (session: Session, tab: Tab): Edit => {
     const ids: Run = session.newIds(count) ?? [0, 0, count]
     return { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
   }
-const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
+export const insertTyped =
+  (before: string, text: string) =>
+  (session: Session, tab: Tab): Edit[] => {
+    const insert = insertAt(before)(session, tab)
+    const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
+    return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text }] }]
+  }
+
+export const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
 const fillColumnA = (_: Session, tab: Tab): Edit => ({
   op: 'set',
   sheet: tab.id,
@@ -39,10 +54,10 @@ const fillColumnA = (_: Session, tab: Tab): Edit => ({
     text: 'x'.repeat(500),
   })),
 })
-const isTold = ({ notices }: Result, who: number, kind: string) =>
+export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
 
-interface Case {
+export interface Case {
   people: PersonScript[]
   extras?: Extra[]
   hasFaults?: boolean
@@ -242,14 +257,7 @@ const CASES = {
   },
   'undo of "insert a row and type" after a colleague changed the text': {
     people: [
-      person([
-        edit(1000, (session, tab) => {
-          const insert = insertAt('0.3')(session, tab)
-          const row = 'ids' in insert ? `${insert.ids[0]}.${insert.ids[1]}` : ''
-          return [insert, { op: 'set', sheet: tab.id, cells: [{ row, col: '0.1', text: 'a' }] }]
-        }),
-        did(2500, 'undo'),
-      ]),
+      person([edit(1000, insertTyped('0.3', 'a')), did(2500, 'undo')]),
       person([type(1800, 2, 0, 'b')]),
     ],
     check: (result) => result.texts['Main!A3'] === 'b' && isTold(result, 0, 'cant-undo'),
