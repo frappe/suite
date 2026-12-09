@@ -78,6 +78,7 @@ export function createViewport(o: ViewportOptions): Viewport {
     viewH = 0
   let rightBar = 0,
     bottomBar = 0
+  let pending: { r: number; c: number } | null = null
 
   function recomputeExtent(): void {
     let w = 0
@@ -115,6 +116,11 @@ export function createViewport(o: ViewportOptions): Viewport {
     const styleH = cssH * zoom
     const dpr = pixelRatio()
     clampScroll()
+    if (pending && cssW > 0 && cssH > 0) {
+      const { r, c } = pending
+      pending = null
+      ensureVisible(r, c)
+    }
     return {
       cssW,
       cssH,
@@ -126,6 +132,11 @@ export function createViewport(o: ViewportOptions): Viewport {
   }
 
   function ensureVisible(r: number, c: number): void {
+    if (cssW <= 0 || cssH <= 0) {
+      pending = { r, c }
+      return
+    }
+    pending = null
     const freeze = o.getFreeze()
     if (c >= (freeze.cols || 0)) {
       const minX = o.rowHeaderW + (o.geo.frozenW?.() ?? 0)
@@ -153,6 +164,7 @@ export function createViewport(o: ViewportOptions): Viewport {
     },
     layout,
     scrollTo(x, y) {
+      pending = null
       o.scroll.x = x
       o.scroll.y = y
       clampScroll()
