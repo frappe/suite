@@ -236,7 +236,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     const g = _cellGeom(r, c, getVal, cells)
-    if (!g) return
+    if (!g || g.w === 0) return
     const { id, val, fmt, condFmt, x, y, w, h } = g
     const spark = cells.getSparkline?.(id)
     if (spark) {
