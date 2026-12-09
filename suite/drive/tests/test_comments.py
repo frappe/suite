@@ -717,7 +717,6 @@ class TestCommentWorkflows(IntegrationTestCase):
                 frappe.db.set_value, "User", user, "email", frappe.db.get_value("User", user, "email")
             )
             frappe.db.set_value("User", user, "email", address)
-        grant(self.document.name, "Administrator", READ, self.admin)
 
         thread = create_thread(
             self.commenter, self.document.name, "anchor", f"Ask @{email.lower()} and @{admin_email}"
