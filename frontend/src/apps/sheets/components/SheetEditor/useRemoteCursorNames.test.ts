@@ -189,17 +189,23 @@ describe('a remote cursor name', () => {
       })
     })
 
-    it('moves inward by its capped width when the name is longer than the cap', () => {
+    it('moves inward by its full width when the name is long', () => {
       const { names, shown } = setup({ '7': solo('A1') }, { x: 750, y: 50 }, () => 400)
       expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({
-        '--rc-label-left': '-111px',
+        '--rc-label-left': '-363px',
       })
     })
 
-    it('stops at the left edge of a grid narrower than the name', () => {
+    it('shows a long name in full in a middle column', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 300, y: 50 }, () => 400)
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('starts at the left edge and is cut at the grid width when the name is wider than the grid', () => {
       const { names, shown } = setup({ '7': solo('A1') }, { x: 50, y: 50 })
       expect(names.labelStyle(shown.value[0]!, gridOf(100))).toEqual({
         '--rc-label-left': '-51px',
+        '--rc-label-max': '100px',
       })
     })
 

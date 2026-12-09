@@ -411,7 +411,7 @@
   border-radius: 6px 6px 6px 1px;
   white-space: nowrap;
   line-height: 16px;
-  max-width: 160px;
+  max-width: var(--rc-label-max, none);
   overflow: hidden;
   text-overflow: ellipsis;
 }
