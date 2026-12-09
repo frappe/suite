@@ -949,6 +949,39 @@ class TestSheetsWorkbook(unittest.TestCase):
                 with self.subTest(spans=spans, row=row, column=column):
                     self.assertEqual(is_slave(column), expected)
 
+    def _styled_sheet(self, body: str) -> dict | None:
+        raw = respliced_workbook(
+            **{
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(body),
+            }
+        )
+        return self._import(raw)["formats"].get("Sheet")
+
+    def test_an_empty_unstyled_cell_is_not_a_cell(self):
+        """ExcelJS drops a `<c>` with no value, no formula and style 0, so its row ends earlier."""
+        formats = self._styled_sheet(
+            '<sheetData><row r="2" s="7" customFormat="1">'
+            '<c r="A2"><v>1</v></c><c r="D2"/><c r="E2"><v/></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(formats["cells"], {})
+
+    def test_a_column_style_reaches_an_empty_unstyled_cell(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="8"/></cols>'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1" s="0"/><c r="C1"><v>2</v></c></row>'
+            "</sheetData>"
+        )
+        self.assertIn("B1", formats["cells"])
+
+    def test_a_cell_with_only_a_formula_is_still_a_cell(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="8"/></cols>'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>A1</f></c></row></sheetData>'
+        )
+        self.assertNotIn("B1", formats["cells"])
+
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
             imported = self._import(self._style_fixture_workbook())

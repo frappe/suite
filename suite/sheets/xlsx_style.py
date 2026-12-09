@@ -521,13 +521,22 @@ class SheetStyles:
         self.tab_color: dict | None = None
         self._pending: list[tuple[int, int]] = []
         self._previous_column = 0
+        self._has_value = False
+
+    def note_value(self, element) -> None:
+        """A `<v>`, `<t>` or `<f>` of the cell being read: text in one, or a shared formula, is a value."""
+        if element.text or element.get("t"):
+            self._has_value = True
 
     def add_cell(self, ref: str | None, style: str | None) -> None:
+        """A `<c>`. One with no value and style 0 is not a cell, as ExcelJS reads it."""
         match = _COLUMN_LETTERS.match(ref or "")
         column = column_index(match.group(1).upper()) + 1 if match else self._previous_column + 1
         self._previous_column = column
-        if not self.overflow and column <= MAX_COLUMN:
-            self._pending.append((column, parse_int(style) or 0))
+        style_id = parse_int(style) or 0
+        has_value, self._has_value = self._has_value, False
+        if not self.overflow and column <= MAX_COLUMN and (has_value or style_id):
+            self._pending.append((column, style_id))
 
     def end_row(self, number: int, style: str | None) -> None:
         pending, self._pending, self._previous_column = self._pending, [], 0

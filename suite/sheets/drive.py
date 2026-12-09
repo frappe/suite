@@ -1009,6 +1009,8 @@ def _worksheet_layout(
                         tag = element.tag.rpartition("}")[2]
                         if tag == "c":
                             sheet.add_cell(element.get("r"), element.get("s"))
+                        elif tag in ("v", "t", "f"):
+                            sheet.note_value(element)
                         elif tag == "row":
                             row = _row_number(element.get("r"), row)
                             sheet.end_row(row, element.get("s"))
