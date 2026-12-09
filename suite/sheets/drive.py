@@ -73,6 +73,7 @@ from frappe import _
 
 from suite import drive
 from suite.content import logged, with_content
+from suite.sheets import xlsx_style
 from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import (
     MAX_SHEETS_DATA_BYTES,
@@ -181,9 +182,13 @@ def import_from_file(file_node: str, node: str) -> str:
     (`frontend/src/apps/sheets/components/SheetEditor/useExportImport.js`): every
     worksheet becomes a sub-sheet, each cell carries its value or formula and its
     number format, and the worksheet's merges, row heights, and column widths
-    come across. What the browser gets
-    from SheetJS and this does not is a workbook-level style sheet, so borders,
-    fills, and fonts are dropped. Losing decoration is recoverable; losing a
+    come across. Cell, row, and column styles come across as the browser maps
+    them (`suite/sheets/xlsx_style.py`): borders, pattern fills, fonts (bold,
+    italic, underline, strike, colour, size, family), horizontal and vertical
+    alignment, and wrap. So do hidden gridlines and tab colours. Conditional
+    formats and charts are not read. Styles are decoration: a workbook whose
+    styles pass `MAX_IMPORT_CELLS` styled cells or put it over the size limit
+    keeps only its number formats. Losing decoration is recoverable; losing a
     formula or a merge is not, and neither is dropped here. A CSV becomes one
     sub-sheet of its values, as the browser's CSV import types them in. The body
     names the file it came from, for the editor's notice after the first open.
@@ -554,7 +559,8 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     openpyxl is loaded read-only, so the whole workbook is never materialised in
     memory. Read-only worksheets carry no merge ranges and no row or column
     sizes, so those are read from the package XML directly — the same place
-    openpyxl reads them from.
+    openpyxl reads them from. Styles come from the same pass and from
+    `xl/styles.xml`, through `xlsx_style`.
     """
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
@@ -568,7 +574,7 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
 
     try:
         names = list(book.sheetnames)[:MAX_IMPORT_SHEETS]
-        merges, views = _worksheet_layout(raw, _worksheet_parts(book, names))
+        merges, views, sheet_styles, book_styles = _worksheet_layout(raw, _worksheet_parts(book, names))
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
@@ -586,7 +592,57 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     finally:
         book.close()
 
-    return _workbook_json(packed, formats, merged, source_title, views)
+    styled, settings = _styled_formats(names, formats, merges, sheet_styles, book_styles)
+    return _workbook_json(packed, styled, merged, source_title, views, settings, formats)
+
+
+def _styled_formats(
+    names: list[str],
+    formats: dict[str, dict],
+    merges: dict[str, tuple],
+    sheet_styles: dict[str, xlsx_style.SheetStyles],
+    book_styles: xlsx_style.BookStyles | None,
+) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Each sheet's formats with its cell, row and column styles, and its gridlines and tab colour.
+
+    A value cell's number format from `_read_worksheet` wins over its style's.
+    Styled cells are bounded by `MAX_IMPORT_CELLS` across the workbook: a sheet
+    past the bound keeps only its number formats, as every sheet did before.
+    """
+    styled: dict[str, dict] = {}
+    hidden: dict[str, bool] = {}
+    tab_colors: dict[str, str] = {}
+    theme = book_styles.theme if book_styles else list(xlsx_style.OFFICE_THEME)
+    budget = MAX_IMPORT_CELLS
+    for name in names:
+        sheet = sheet_styles.get(name)
+        sheet_formats = None
+        if sheet is not None:
+            if sheet.gridlines_hidden:
+                hidden[name] = True
+            color = xlsx_style.hex_color(sheet.tab_color, theme)
+            if color:
+                tab_colors[name] = color
+            if book_styles is not None:
+                sheet_formats, used = sheet.formats(
+                    merges.get(name) or (), book_styles, _number_format, _column_label, budget
+                )
+                budget -= used
+        if sheet_formats is None:
+            if name in formats:
+                styled[name] = formats[name]
+            continue
+        cells = sheet_formats["cells"]
+        for cell, fmt in formats.get(name, {}).get("cells", {}).items():
+            cells[cell] = {**cells.get(cell, {}), **fmt}
+        if cells or sheet_formats["cols"] or sheet_formats["rows"]:
+            styled[name] = sheet_formats
+    settings: dict[str, dict] = {}
+    if hidden:
+        settings["hiddenGridlines"] = hidden
+    if tab_colors:
+        settings["tabColors"] = tab_colors
+    return styled, settings
 
 
 def _workbook_from_csv(raw: bytes, source_title: str = "") -> str:
@@ -653,8 +709,15 @@ def _workbook_json(
     merged: dict[str, dict],
     source_title: str = "",
     views: dict[str, dict] | None = None,
+    settings: dict[str, dict] | None = None,
+    plain_formats: dict[str, dict] | None = None,
 ) -> str:
-    """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit."""
+    """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit.
+
+    `settings` adds `hiddenGridlines` and `tabColors`, each `{sheet name: value}`.
+    When the styled `formats` put the workbook over the limit and
+    `plain_formats` is given, the workbook is written with those instead.
+    """
     workbook = {
         "sheet": {
             "v": PACK_VERSION,
@@ -666,9 +729,13 @@ def _workbook_json(
         "view": views or {},
         "imported_from": source_title,
         "time_zone": user_time_zone(),
+        **(settings or {}),
     }
     plain = json.dumps(workbook)
-    if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:
+    too_big = len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES
+    if too_big and plain_formats is not None and plain_formats is not formats:
+        return _workbook_json(packed, plain_formats, merged, source_title, views, settings)
+    if too_big:
         frappe.throw(
             _("That spreadsheet is over the {0} MB workbook limit").format(
                 MAX_SHEETS_DATA_BYTES // (1024 * 1024)
@@ -942,7 +1009,11 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
     return parts
 
 
-def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tuple], dict[str, dict]]:
+def _worksheet_layout(
+    raw: bytes, parts: dict[str, str]
+) -> tuple[
+    dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles], xlsx_style.BookStyles | None
+]:
     """Read every worksheet's merge ranges and layout out of the xlsx package.
 
     openpyxl's read-only worksheet carries none of it, and loading the workbook
@@ -962,6 +1033,11 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
     `MAX_IMPORT_SIZED_ROWS` rows keeps the first ones and imports the rest at
     the default height instead of being refused.
 
+    The same pass collects each part's cell, row, and column style ids, its
+    `<sheetView showGridLines>` and its `<tabColor>` into an
+    `xlsx_style.SheetStyles`, and the workbook's style sheet is read once as an
+    `xlsx_style.BookStyles` (None when it cannot be read).
+
     The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
     `<sheetData>`, so the default sizes are known before the first row or
     column is measured against them. A `<pane>` after `<sheetData>` belongs to
@@ -971,10 +1047,12 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
 
     merges: dict[str, tuple] = {}
     views: dict[str, dict] = {}
+    styles: dict[str, xlsx_style.SheetStyles] = {}
     sized = 0
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
             members = set(package.namelist())
+            book_styles = xlsx_style.read_book_styles(package)
             for name, part in parts.items():
                 if part not in members:
                     continue
@@ -985,12 +1063,16 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                 last_row = 0
                 columns = []
                 layout = _SheetLayout()
+                sheet = styles[name] = xlsx_style.SheetStyles(MAX_IMPORT_SLOTS)
                 row = 0
                 with package.open(part) as handle:
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
                         tag = element.tag.rpartition("}")[2]
-                        if tag == "row":
+                        if tag == "c":
+                            sheet.cell(element.get("r"), element.get("s"))
+                        elif tag == "row":
                             row = _row_number(element.get("r"), row)
+                            sheet.row(row, element.get("s"))
                             layout.in_data = True
                             height = _row_height(element, layout.row_px)
                             if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
@@ -1010,6 +1092,11 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                             column = _column_size(element, layout.col_px)
                             if column:
                                 columns.append(column)
+                            sheet.column(element.get("min"), element.get("max"), element.get("style"))
+                        elif tag == "sheetView":
+                            sheet.view(element.get("showGridLines"))
+                        elif tag == "tabColor":
+                            sheet.tab(element)
                         elif tag == "sheetData":
                             layout.in_data = True
                         elif tag == "pane" and not layout.in_data and layout.freeze is None:
@@ -1041,8 +1128,8 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                 if view:
                     views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
-        return {}, {}
-    return merges, views
+        return {}, {}, {}, None
+    return merges, views, styles, book_styles
 
 
 def _row_number(ref: str | None, previous: int) -> int:

@@ -823,6 +823,77 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
         self.assertEqual(self._layout(fixture["worksheet"])["Sheet"], fixture["view"])
 
+    def _style_fixture(self) -> dict:
+        return json.loads(
+            (
+                pathlib.Path(__file__).resolve().parents[3]
+                / "frontend/src/apps/sheets/engine/xlsx-style.fixture.json"
+            ).read_text()
+        )
+
+    def test_the_style_fixture_imports_as_the_editor_imports_it(self):
+        fixture = self._style_fixture()
+        imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            {
+                "formats": imported["formats"]["Sheet"],
+                "hiddenGridlines": imported.get("hiddenGridlines"),
+                "tabColors": imported.get("tabColors"),
+            },
+            fixture["imported"],
+        )
+
+    def _style_fixture_workbook(self) -> bytes:
+        fixture = self._style_fixture()
+        return respliced_workbook(
+            **{
+                "xl/styles.xml": fixture["styles"].encode(),
+                "xl/theme/theme1.xml": fixture["theme"].encode(),
+                "xl/worksheets/sheet1.xml": worksheet_xml(fixture["worksheet"]),
+            }
+        )
+
+    def test_a_file_with_no_styles_keeps_only_its_number_formats(self):
+        imported = self._import(simple_workbook())
+        self.assertNotIn("hiddenGridlines", imported)
+        self.assertNotIn("tabColors", imported)
+        formats = imported["formats"].get("Data", {"cells": {}, "cols": {}, "rows": {}})
+        self.assertEqual((formats["cols"], formats["rows"]), ({}, {}))
+        for cell, fmt in formats["cells"].items():
+            with self.subTest(cell=cell):
+                self.assertEqual(set(fmt), {"numberFormat"})
+
+    def test_styles_that_put_the_workbook_over_the_limit_are_dropped(self):
+        styled = sheets._workbook_from_xlsx(self._style_fixture_workbook())
+        with mock.patch.object(sheets, "MAX_SHEETS_DATA_BYTES", len(styled.encode()) - 1):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+        self.assertEqual(imported["hiddenGridlines"], {"Sheet": True})
+        self.assertEqual(imported["tabColors"], {"Sheet": "#00b050"})
+
+    def test_styles_past_the_cell_bound_are_dropped(self):
+        with mock.patch.object(sheets, "MAX_IMPORT_CELLS", 10):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+
+    def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
+        from suite.sheets import xlsx_style
+
+        with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
+            imported = self._import(self._style_fixture_workbook())
+        self.assertEqual(
+            imported["formats"]["Sheet"],
+            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+        )
+        self.assertEqual(imported["hiddenGridlines"], {"Sheet": True})
+        self.assertEqual(imported["tabColors"], {"Sheet": "#00b050"})
+
     def test_column_labels_match_the_client_and_the_cell_codec(self):
         from suite.sheets.doctype.sheet.cell_codec import _col_label
 

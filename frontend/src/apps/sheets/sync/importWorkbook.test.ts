@@ -59,3 +59,30 @@ describe('the notes of an import', () => {
     expect(notes).toMatchObject({ renamed: [['Q1:Q2', 'Q1_Q2']], unknown: [], unknownCount: 0 })
   })
 })
+
+describe('the styles of an import', () => {
+  it('keep the row and column styles, hidden gridlines and the tab colour', () => {
+    const { workbook } = importWorkbook({
+      ...file({ Sheet: { rows: { '0': ['a'] } }, Plain: { rows: { '0': ['b'] } } }),
+      formats: {
+        Sheet: {
+          cells: { A1: { italic: true } },
+          rows: { '2': { bold: true } },
+          cols: { '3': { bg: '#ffff00' } },
+        },
+      },
+      hiddenGridlines: { Sheet: true },
+      tabColors: { Sheet: '#00b050' },
+    })
+
+    expect(workbook.style('0.1', '0.1', '0.1')).toEqual({ italic: true })
+    expect(workbook.style('0.1', '0.3', '0.1')).toEqual({ bold: true })
+    expect(workbook.style('0.1', '0.3', '0.4')).toEqual({ bg: '#ffff00', bold: true })
+    expect(workbook.style('0.1', '0.2', '0.4')).toEqual({ bg: '#ffff00' })
+    expect(workbook.objects('0.1')).toEqual([
+      ['0.1/gridlines', 'gridlines', { hidden: true }],
+      ['0.1/tabColor', 'tabColor', { color: '#00b050' }],
+    ])
+    expect(workbook.objects('0.2')).toEqual([])
+  })
+})
