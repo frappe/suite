@@ -126,6 +126,23 @@ describe('SheetTabsBar', () => {
     expect(events.tabClick).toHaveBeenCalledWith('Sheet2')
   })
 
+  it('does not switch when the tab you are on is clicked', async () => {
+    const { root, events } = mountBar()
+    await settle()
+    tab(root, 'Sheet1').click()
+    expect(events.tabClick).not.toHaveBeenCalled()
+  })
+
+  it('renames the tab you are on without switching to it', async () => {
+    const { root, events } = mountBar()
+    await settle()
+    tab(root, 'Sheet1').click()
+    tab(root, 'Sheet1').click()
+    await dblclick(tab(root, 'Sheet1'))
+    expect(field(root)!.value).toBe('Sheet1')
+    expect(events.tabClick).not.toHaveBeenCalled()
+  })
+
   it('opens the tab menu on right-click', async () => {
     const { root, events } = mountBar()
     await settle()

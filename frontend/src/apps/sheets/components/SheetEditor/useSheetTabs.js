@@ -30,7 +30,6 @@ export function useSheetTabs({
   }
 
   function switchSheet(name, { preserveEdit = false } = {}) {
-    if (name === currentSheet.value) return
     _captureCurrentView()
     getGrid()?.clearAll()
     currentSheet.value = name
