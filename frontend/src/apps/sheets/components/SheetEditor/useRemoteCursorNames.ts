@@ -5,7 +5,6 @@ import type { RemoteCursor } from '../../collab/presence'
 const NAME_SHOWN_MS = 3000
 const DOT_REACH = 6
 const LABEL_PADDING = 12
-const LABEL_MAX_WIDTH = 160
 const LABEL_LEFT = -1
 
 let nameRuler: CanvasRenderingContext2D | null = null
@@ -116,9 +115,13 @@ export function useRemoteCursorNames(
 
   function labelStyle(cursor: DrawnCursor, grid: HTMLElement | null | undefined) {
     if (!cursor.label || !grid || isFolded(cursor) || cursor.x >= grid.clientWidth) return {}
-    const width = Math.min(measure(cursor.label, grid) + LABEL_PADDING, LABEL_MAX_WIDTH)
-    const shift = Math.max(grid.clientWidth - cursor.x - width, -cursor.x)
-    return shift < 0 ? { '--rc-label-left': `${shift + LABEL_LEFT}px` } : {}
+    const room = grid.clientWidth
+    const full = measure(cursor.label, grid) + LABEL_PADDING
+    const shift = Math.max(room - cursor.x - Math.min(full, room), -cursor.x)
+    const style: Record<string, string> = {}
+    if (shift < 0) style['--rc-label-left'] = `${shift + LABEL_LEFT}px`
+    if (full > room) style['--rc-label-max'] = `${room}px`
+    return style
   }
 
   return { isFolded, isIdle, isLabelIdle, trackPointer, clearPointer, labelStyle }
