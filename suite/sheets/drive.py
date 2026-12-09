@@ -102,6 +102,10 @@ DEFAULT_SUB_SHEET = "Sheet1"
 
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
 NUMERIC_DATE = re.compile(r"(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})")
+VALUE_WORDS = frozenset(
+    "jan january feb february mar march apr april may jun june jul july aug august "
+    "sep sept september oct october nov november dec december am pm a p e t".split()
+)
 
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_IMPORT_CELLS = 2_000_000
@@ -722,12 +726,17 @@ def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tup
 def _text_input(text: str, order: str) -> str:
     """The input that reads back as this text cell's text in a sheet with this date order.
 
-    Text the engine would read as something else (a number, a date, a logical,
-    an error, a formula, or a leading `'`) gets the `'` that typed text carries.
-    A day-first numeric date in a day-first sheet stays as it is, as File >
-    Import leaves it (`importedText` in `frontend/src/apps/sheets/core/date-order.ts`).
+    Text the engine would read as something else (a number, a date, a time, a
+    logical, an error, a formula, or a leading `'`) gets the `'` that typed text
+    carries. Text with a digit counts only when its words are all date or number
+    words, so `Room 101` stays as it is. A day-first numeric date in a day-first
+    sheet stays as it is, as File > Import leaves it (`importedText` in
+    `frontend/src/apps/sheets/core/date-order.ts`).
     """
-    if not (text[0] in "='#" or text.upper() in ("TRUE", "FALSE") or re.search(r"\d", text)):
+    value_like = re.search(r"\d", text) and all(
+        word.lower() in VALUE_WORDS for word in re.findall(r"[^\W\d_]+", text)
+    )
+    if not (text[0] in "='#+-" or text.upper() in ("TRUE", "FALSE") or value_like):
         return text
     if order == "dmy" and _is_day_first(text):
         return text
