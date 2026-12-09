@@ -35,7 +35,7 @@ class Person(TypedDict):
     id: str
     full_name: str
     user_image: str | None
-    email: NotRequired[str | None]
+    email: str | None
 
 
 class PersonOnNode(TypedDict):
@@ -68,7 +68,7 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
         )
         for row in rows
     }
-    return {user: found.get(user) or person(user, _("Unknown"), None) for user in wanted}
+    return {user: found.get(user) or person(user, _("Unknown"), None, None) for user in wanted}
 
 
 def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
@@ -83,7 +83,7 @@ def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
     return {row.name: bool(row.in_directory) for row in rows}
 
 
-def person(user: str, full_name: str | None, user_image: str | None, email: str | None = None) -> Person:
+def person(user: str, full_name: str | None, user_image: str | None, email: str | None) -> Person:
     return {
         "id": user,
         "full_name": full_name or user,

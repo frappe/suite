@@ -42,7 +42,7 @@ class TestPeople(IntegrationTestCase):
 
     def test_a_blank_name_or_image_is_the_id_and_null(self):
         self.assertEqual(
-            person("x@example.com", "", ""),
+            person("x@example.com", "", "", ""),
             {"id": "x@example.com", "full_name": "x@example.com", "user_image": None, "email": None},
         )
 

@@ -131,7 +131,12 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
             author: me?.id ?? 'Guest',
             author_name: authorName ?? null,
             person: me
-              ? { id: me.id, full_name: me.fullName, user_image: me.avatar ?? null }
+              ? {
+                  id: me.id,
+                  full_name: me.fullName,
+                  user_image: me.avatar ?? null,
+                  email: me.email ?? null,
+                }
               : undefined,
             mentions: mentionedIn(text),
             creation: now,

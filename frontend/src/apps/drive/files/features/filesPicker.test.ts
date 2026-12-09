@@ -28,7 +28,7 @@ vi.hoisted(() => {
     content_doctype: kind === 'document' ? 'Writer Document' : null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null },
+    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
     creation: null,
     modified: null,
     content_modified: null,

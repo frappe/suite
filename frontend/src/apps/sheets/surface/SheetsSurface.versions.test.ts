@@ -188,7 +188,7 @@ const version = fromPartial<DocumentVersion>({
   label: 'Before import',
   pinned: 0,
   actor: 'ann@example.com',
-  person: { id: 'ann@example.com', full_name: 'Ann Lee', user_image: null },
+  person: { id: 'ann@example.com', full_name: 'Ann Lee', user_image: null, email: null },
   creation: null,
 })
 

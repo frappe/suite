@@ -174,7 +174,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -600,7 +601,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -1011,7 +1013,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -1435,7 +1438,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -2027,7 +2031,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -2426,7 +2431,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -2834,7 +2840,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -3239,7 +3246,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -3648,7 +3656,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4052,7 +4061,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4377,7 +4387,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4844,7 +4855,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -5079,7 +5091,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -5490,7 +5503,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -6347,7 +6361,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7115,7 +7130,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7308,7 +7324,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7526,7 +7543,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7697,7 +7715,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8296,7 +8315,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8435,7 +8455,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8633,7 +8654,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8801,7 +8823,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9031,7 +9054,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9283,7 +9307,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9546,7 +9571,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9784,7 +9810,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -10034,7 +10061,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -10192,7 +10220,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -10350,7 +10379,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -10899,7 +10929,8 @@
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
