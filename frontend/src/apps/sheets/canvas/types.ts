@@ -198,7 +198,7 @@ export interface Grid {
   getZoom(): number
 
   viewSnapshot(): ViewSnapshot
-  viewRestore(snap: Partial<ViewSnapshot> | null | undefined): void
+  viewRestore(snap: Partial<ViewSnapshot> | null | undefined, opts?: { sameSheet?: boolean }): void
   setLazyValues(on: boolean): void
   isLazyValues(): boolean
   destroy(): void

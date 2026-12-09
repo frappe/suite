@@ -23,7 +23,7 @@ import { planRowRefit } from './row-refit.js'
 import { createScrollbars } from './scrollbars.js'
 import { createSelection } from './selection.js'
 import { watchTheme } from './theme-watch.js'
-import type { CellBlock, CellValue, Grid, GridOptions, RowHeightChange } from './types.js'
+import type { Cell, CellBlock, CellValue, Grid, GridOptions, RowHeightChange } from './types.js'
 import { createViewport, watchPixelRatio } from './viewport.js'
 
 export type * from './types.js'
@@ -247,6 +247,21 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     canvas.style.width = size.styleW + 'px'
     canvas.style.height = size.styleH + 'px'
     editor.reposition()
+  }
+
+  function keepSelectionOnSheet(): boolean {
+    const last = { r: vm.totalRows - 1, c: vm.totalCols - 1 }
+    const isGone = (p: Cell) => p.r > last.r || p.c > last.c
+    const onSheet = (p: Cell): Cell => ({ r: Math.min(p.r, last.r), c: Math.min(p.c, last.c) })
+    if (!isGone(S.anchor) && !isGone(S.head)) return false
+    if (isGone(S.anchor) && isGone(S.head)) {
+      const { r, c } = onSheet(S.anchor)
+      S.moveTo(r, c)
+    } else {
+      S.anchor = onSheet(S.anchor)
+      S.head = onSheet(S.head)
+    }
+    return true
   }
 
   function isWhollyShown(r: number, c: number): boolean {
@@ -663,11 +678,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getZoom: () => vm.zoom,
 
     viewSnapshot: () => vm.serialize(),
-    viewRestore(snap) {
+    viewRestore(snap, opts = {}) {
       if (!snap) return
       viewRestores++
+      const before = { rows: vm.totalRows, cols: vm.totalCols }
       vm.restore(snap)
+      const hasShrunk = vm.totalRows < before.rows || vm.totalCols < before.cols
+      const isMoved = !!opts.sameSheet && hasShrunk && keepSelectionOnSheet()
       relayout()
+      if (isMoved) host.onSelect?.(act.activeId())
     },
     setLazyValues(on) {
       lazy = !!on && typeof cells.getDisplay === 'function'
