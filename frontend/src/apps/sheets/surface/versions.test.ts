@@ -5,6 +5,7 @@ import * as Y from 'yjs'
 import type { DocumentSession, DocumentVersion } from '@/apps/drive'
 
 import { addSheet, axis, cellKey, initDoc, roots } from '../collab/schema'
+import type { CopyFill } from '../sync/editor/versions'
 import { copyFromVersion, nextStep, readPreview } from './versions'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
@@ -15,7 +16,7 @@ vi.mock('@/api', () => ({
   client: { mutation: api.mutation },
 }))
 
-const filled = vi.hoisted(() => ({ fillCopy: vi.fn(async () => 'old-sync') }))
+const filled = vi.hoisted(() => ({ fillCopy: vi.fn(async (): Promise<CopyFill> => 'old-sync') }))
 vi.mock('../sync/editor/versions', () => filled)
 
 const version = fromPartial<DocumentVersion>({
@@ -180,6 +181,33 @@ describe('copyFromVersion', () => {
     expect(made).toEqual(copied)
     expect(write).toHaveBeenCalledOnce()
     expect(api.mutation).not.toHaveBeenCalled()
+  })
+
+  it('says a version the server cannot convert cannot be copied, without writing it the old way', async () => {
+    const { doc } = sheetDoc({ '0,0': 'then' })
+    const write = vi.fn(async () => true)
+    filled.fillCopy.mockResolvedValueOnce({ refused: 'old_version' })
+
+    await expect(
+      copyFromVersion(session(), 'folder-1', storedBytes(doc), 'Copy', 3, write),
+    ).rejects.toThrow("This version can't be copied.")
+    expect(write).not.toHaveBeenCalled()
+    expect(api.mutation).toHaveBeenCalledWith(
+      'drive.nodes.trash',
+      { node: 'node-copy', state: 'Trashed' },
+      { silent: true },
+    )
+  })
+
+  it('asks to try again when the server is too busy to fill the copy', async () => {
+    const { doc } = sheetDoc({ '0,0': 'then' })
+    const write = vi.fn(async () => true)
+    filled.fillCopy.mockResolvedValueOnce({ refused: 'busy' })
+
+    await expect(
+      copyFromVersion(session(), 'folder-1', storedBytes(doc), 'Copy', 3, write),
+    ).rejects.toThrow('Try again in a moment.')
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('makes no copy of a version from before editing together', async () => {

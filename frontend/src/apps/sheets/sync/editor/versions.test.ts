@@ -100,8 +100,21 @@ it('says when the copy is on the old sync, which the old way fills', async () =>
   expect(await fillCopy(sheet, 'node-copy', 3)).toBe('old-sync')
 })
 
-it('tells the caller when the server could not fill the copy', async () => {
-  const { page: sheet } = page(json({ error: 'busy' }, 409))
+it('names the reason when the server refuses to fill the copy', async () => {
+  const { page: sheet } = page(json({ collab: 'old_version' }, 409), json({ collab: 'busy' }, 409))
 
-  await expect(fillCopy(sheet, 'node-copy', 3)).rejects.toThrow('The server refused the copy')
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'old_version' })
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'busy' })
+})
+
+it('counts a refusal without a reason as a failure', async () => {
+  const { page: sheet } = page(json({ error: 'forbidden' }, 403))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'failed' })
+})
+
+it('lets a failure to reach the server through to the caller', async () => {
+  const { page: sheet } = page(new TypeError('Failed to fetch'))
+
+  await expect(fillCopy(sheet, 'node-copy', 3)).rejects.toThrow('Failed to fetch')
 })

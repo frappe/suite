@@ -115,14 +115,12 @@ export async function prepareRestore(page: Page, version: number): Promise<Prepa
   }
 }
 
-export async function fillCopy(
-  page: Page,
-  copy: string,
-  version: number,
-): Promise<'filled' | 'old-sync'> {
+export type CopyFill = 'filled' | 'old-sync' | { refused: string }
+
+export async function fillCopy(page: Page, copy: string, version: number): Promise<CopyFill> {
   const request: SyncRequest = { address: 'copyVersion', source: page.nodeId, seq: version }
   const { isOk, answer } = await ask({ ...page, nodeId: copy }, request)
   if (isOk) return 'filled'
   if (answer.collab === 'old') return 'old-sync'
-  throw new Error('The server refused the copy')
+  return { refused: typeof answer.collab === 'string' ? answer.collab : 'failed' }
 }
