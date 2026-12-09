@@ -7,6 +7,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const frappeUIPath = path.resolve(__dirname, 'frappe-ui/src/index.ts')
 const frappeUIExperimentalPath = path.resolve(__dirname, 'frappe-ui/experimental.ts')
+const flockSdkPath = path.resolve(__dirname, 'flock/packages/core/src/index.ts')
+const localFlockSdk = process.env.SUITE_FLOCK_SDK === 'local'
+if (localFlockSdk && !fs.existsSync(flockSdkPath)) {
+  throw new Error('No Flock checkout at flock/. Run `git submodule update --init flock`.')
+}
 
 const emitSlidesServiceWorker = () => ({
   name: 'slides-service-worker',
@@ -137,8 +142,10 @@ export default defineConfig(({ mode }) => ({
             { find: /^frappe-ui\/experimental$/, replacement: frappeUIExperimentalPath },
           ]
         : []),
+      ...(localFlockSdk ? [{ find: /^@frappe\/finch$/, replacement: flockSdkPath }] : []),
     ],
     dedupe: [
+      'mediasoup-client',
       'vue',
       'vue-router',
       'yjs',

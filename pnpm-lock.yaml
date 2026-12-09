@@ -248,6 +248,9 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.7.4
         version: 1.7.6
+      '@frappe/finch':
+        specifier: 0.2.0-alpha.2
+        version: 0.2.0-alpha.2
       '@ironcalc/wasm':
         specifier: 0.9.0
         version: 0.9.0
@@ -1508,6 +1511,9 @@ packages:
 
   '@floating-ui/vue@1.1.11':
     resolution: {integrity: sha512-HzHKCNVxnGS35r9fCHBc3+uCnjw9IWIlCPL683cGgM9Kgj2BiAl8x1mS7vtvP6F9S/e/q4O6MApwSHj8hNLGfw==}
+
+  '@frappe/finch@0.2.0-alpha.2':
+    resolution: {integrity: sha512-yj5tgAr+sUzVMVRBsz2nF2x1VhtXv/RvoMA6IQ7812b/Pt6MyjffymcDvSjEMLQMkycqqi+1Lit2CgbFO9wTMA==}
 
   '@grpc/grpc-js@1.9.16':
     resolution: {integrity: sha512-wE4Ut/olIzfKqp631XrG+wbF0v1vWFN4YL9FyXC2LJiG33DsV7PLzURjrCvY/6je2ntdRkeLpPDluzSRGaVltQ==}
@@ -7349,6 +7355,10 @@ snapshots:
       - '@vue/composition-api'
       - vue
 
+  '@frappe/finch@0.2.0-alpha.2':
+    dependencies:
+      mediasoup-client: 3.26.0
+
   '@grpc/grpc-js@1.9.16':
     dependencies:
       '@grpc/proto-loader': 0.7.15
@@ -7982,7 +7992,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
-      picomatch: 4.0.4
+      picomatch: 4.0.7
     optionalDependencies:
       rollup: 4.62.2
 

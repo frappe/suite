@@ -104,18 +104,6 @@ export interface PlatformSdk {
   ): () => void
 }
 
-export async function loadPlatformSdk(path: string): Promise<PlatformSdk> {
-  const url = new URL(path, window.location.origin)
-  if (url.origin !== window.location.origin || !/^\/(files|assets)\//.test(url.pathname)) {
-    throw new Error('The configured media SDK URL is invalid.')
-  }
-  const sdk: PlatformSdk = await import(/* @vite-ignore */ url.href)
-  if (
-    typeof sdk.MeetingSession !== 'function' ||
-    typeof sdk.AuthorizationError !== 'function' ||
-    typeof sdk.attachTrack !== 'function'
-  ) {
-    throw new Error('The configured media SDK is unavailable.')
-  }
-  return sdk
+export async function loadPlatformSdk(): Promise<PlatformSdk> {
+  return await import('@frappe/finch')
 }

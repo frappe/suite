@@ -56,13 +56,13 @@ repos:
         language: system
         types_or: [javascript, jsx, ts, tsx, vue]
         files: \.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$
-        exclude: ^(frontend/src/.*/generated\.ts|tools/oxlint/anti-slop/.*|frappe-ui/.*|frontend/public/.*|frontend/packages/collab-prosemirror/.*|frontend/(auto-imports|components)\.d\.ts)$
+        exclude: ^(frontend/src/.*/generated\.ts|tools/oxlint/anti-slop/.*|frappe-ui/.*|flock/.*|frontend/public/.*|frontend/packages/collab-prosemirror/.*|frontend/(auto-imports|components)\.d\.ts)$
 
       # A policy change must be checked against the whole tree, even when no
       # frontend source file is staged.
       - id: oxlint-policy
         name: oxlint + anti-slop (policy changes)
-        entry: node_modules/.bin/oxlint --quiet .
+        entry: node_modules/.bin/oxlint --quiet --disable-nested-config .
         language: system
         pass_filenames: false
         files: ^(tools/oxlint/.*|\.oxlintrc\.json|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$

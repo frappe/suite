@@ -8,7 +8,7 @@ from suite.meet import flock, media_route
 from suite.meet.api.media import route
 from suite.meet.api.meeting import create, get_sfu_connection_details
 
-PLATFORM = {"sdk_url": "/assets/finch.mjs", "meet_sfu_url": "https://sfu.example.test"}
+PLATFORM = {"meet_sfu_url": "https://sfu.example.test"}
 
 
 class TestMeetingMediaRoute(IntegrationTestCase):
@@ -32,7 +32,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "project": "example",
                     "session": "active-session",
                     "incarnation": 1,
-                    "sdk_url": "/files/test-sdk.js",
                 }
             ),
         )
@@ -51,7 +50,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 {
                     "backend": "alternate",
                     "call": "a" * 32,
-                    "sdk_url": "/files/test-sdk.js",
                     "end_to_end_encrypted": False,
                     "e2ee_pending": True,
                     "transport": "direct-or-relay",
@@ -78,7 +76,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "project": "example",
                     "session": "old-session",
                     "incarnation": 1,
-                    "sdk_url": "/files/test-sdk.js",
                 }
             ),
         )
@@ -138,7 +135,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "api_url": "https://flock.example.test",
                     "signaling_url": "wss://flock.example.test/signal",
                     "exclusion_url": "https://sfu.example.test",
-                    "sdk_url": "/assets/finch.mjs",
                     "transport": "direct-or-relay",
                     "grant_ttl": 300,
                 },

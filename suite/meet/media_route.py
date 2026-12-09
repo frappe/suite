@@ -79,15 +79,12 @@ def configuration(room):
         return None
     api_url = endpoint(connection["flock_url"])
     exclusion_url = endpoint(config.get("meet_sfu_url"))
-    sdk_url = config.get("sdk_url", "")
     project = connection["flock_project"]
     transport = config.get("transport", "direct-or-relay")
     grant_ttl = config.get("grant_ttl", 300)
     if not (
         api_url
         and exclusion_url
-        and re.fullmatch(r"/(?:files|assets)/[a-zA-Z0-9/_\-.]+\.m?js", sdk_url)
-        and ".." not in sdk_url
         and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", project)
         and transport in ("direct-or-relay", "relay-udp", "relay-tcp")
         and type(grant_ttl) is int
@@ -99,7 +96,6 @@ def configuration(room):
         "api_url": api_url,
         "signaling_url": signaling_endpoint(api_url),
         "exclusion_url": exclusion_url,
-        "sdk_url": sdk_url,
         "transport": transport,
         "grant_ttl": grant_ttl,
     }
@@ -111,7 +107,6 @@ def public_route(room, call):
     return {
         "backend": "alternate",
         "call": call.get("id"),
-        "sdk_url": call["sdk_url"],
         "end_to_end_encrypted": False,
         "e2ee_pending": bool(room.e2ee_enabled),
         "transport": call.get("transport", "direct-or-relay"),

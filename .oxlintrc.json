@@ -83,6 +83,7 @@
     "**/dist/**",
     "**/coverage/**",
     "frappe-ui/**",
+    "flock/**",
     "frontend/public/**",
     "frontend/packages/collab-prosemirror/**",
     "frontend/auto-imports.d.ts",

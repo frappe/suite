@@ -1,7 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [
-    "frappe-ui/**"
+    "frappe-ui/**",
+    "flock/**"
   ],
   "ignoreIssues": {
     "e2e/meet/network/run.mjs": ["unlisted"]

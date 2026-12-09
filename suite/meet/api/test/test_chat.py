@@ -37,7 +37,6 @@ class TestAlternateCallChat(IntegrationTestCase):
             "id": self.call_id,
             "state": "active",
             "session": "active-session",
-            "sdk_url": "/files/test-sdk.js",
             "connections": {self.host: {"connection": self.host_connection, "endpoint": uuid4().hex}},
         }
         media_route.save(room, self.call)

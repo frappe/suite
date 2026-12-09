@@ -132,7 +132,6 @@ export function usePlatformConnection(
   function applyRoute(incoming: AlternateMediaRoute | undefined) {
     if (
       !incoming ||
-      incoming.sdk_url !== route.value.sdk_url ||
       (route.value.call && route.value.call !== incoming.call) ||
       incoming.transport !== route.value.transport ||
       incoming.end_to_end_encrypted !== false ||
@@ -144,7 +143,7 @@ export function usePlatformConnection(
   }
 
   async function prepareClient(activation: number) {
-    sdk.value ??= await loadPlatformSdk(route.value.sdk_url)
+    sdk.value ??= await loadPlatformSdk()
     const platform = sdk.value
     if (disposed || activation !== epoch) return
     unsubscribe?.()

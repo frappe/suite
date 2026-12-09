@@ -20,7 +20,6 @@ vi.mock('./platformSdk', () => ({ loadPlatformSdk: mocks.loadSdk }))
 const route: AlternateMediaRoute = {
   backend: 'alternate',
   call: 'test-call',
-  sdk_url: '/assets/meeting-sdk.mjs',
   end_to_end_encrypted: false,
   e2ee_pending: false,
   transport: 'relay-tcp',
