@@ -11,12 +11,14 @@ import {
   type AxisName,
 } from './schema'
 import {
+  landOn,
   readSavedSelection,
   selectionFromIds,
   selectionToIds,
   type SavedSelection,
   type Selection,
 } from './selection'
+import { docSheets } from './stores'
 
 export type { Selection }
 
@@ -265,10 +267,13 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
       return { done: false, refused: 'edited' }
     }
     const older = stack.splice(0, stack.length - 1)
+    const sheetsBefore = new Set(docSheets(doc).map(({ id }) => id))
     carry = saved
     let done: boolean
+    let back: string | undefined
     try {
       done = (which === 'undo' ? um.undo() : um.redo()) !== null
+      back = docSheets(doc).find(({ id }) => !sheetsBefore.has(id))?.name
     } finally {
       carry = undefined
       stack.unshift(...older)
@@ -279,7 +284,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     return {
       done,
       ...(blocked > 0 && { refused: 'partial' as const }),
-      selection: resolveSelection(saved),
+      selection: landOn(resolveSelection(saved), back),
     }
   }
 

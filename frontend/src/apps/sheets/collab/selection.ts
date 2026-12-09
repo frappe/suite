@@ -54,6 +54,11 @@ export function selectionFromIds(
   return sel.r0 < 0 || sel.c0 < 0 || sel.r1 < 0 || sel.c1 < 0 ? null : sel
 }
 
+export function landOn(selection: Selection | null, sheet: string | undefined): Selection | null {
+  if (sheet === undefined || selection?.sheet === sheet) return selection
+  return { sheet, r0: 0, c0: 0, r1: 0, c1: 0 }
+}
+
 const isEnd = <Value>(v: Value): v is Value & End =>
   (typeof v === 'string' && v.length > 0 && v.length <= 64) ||
   (typeof v === 'number' && Number.isInteger(v) && v >= 0)
