@@ -86,7 +86,7 @@ def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
 def person(user: str, full_name: str | None, user_image: str | None, email: str | None) -> Person:
     return {
         "id": user,
-        "full_name": full_name or user,
+        "full_name": full_name or email or user,
         "user_image": user_image or None,
         "email": email or None,
     }

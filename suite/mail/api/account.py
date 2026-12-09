@@ -3,7 +3,15 @@ from typing import Literal
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, get_system_timezone, get_url, get_user_by_email, now_datetime
+from frappe.utils import (
+    cint,
+    get_datetime,
+    get_system_timezone,
+    get_url,
+    get_user_by_email,
+    get_user_display_id,
+    now_datetime,
+)
 from frappe.utils.data import sha256_hash
 
 from suite.mail import classification, mailroom
@@ -476,11 +484,12 @@ def send_reset_password_link(user: str) -> None:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
-def get_user_for_reset_password_key(key: str) -> str:
-    """Return the email of the user a reset password key belongs to."""
+def get_user_for_reset_password_key(key: str) -> str | None:
+    """Return the email of the user a reset password key belongs to, or their ID if they have none."""
 
     hashed_key = sha256_hash(key)
-    return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "email")
+    user = frappe.db.get_value("User", {"reset_password_key": hashed_key})
+    return get_user_display_id(user) if user else None
 
 
 @frappe.whitelist(methods=["POST"])

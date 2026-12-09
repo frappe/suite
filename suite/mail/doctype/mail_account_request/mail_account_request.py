@@ -326,6 +326,7 @@ class MailAccountRequest(Document):
             "invited_by_email": (
                 frappe.db.get_value("User Settings", {"user": inviter}, "username")
                 or frappe.utils.get_email_address(inviter)
+                or ""
                 if inviter
                 else ""
             ),

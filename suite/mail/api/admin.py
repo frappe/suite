@@ -1367,19 +1367,25 @@ def get_group(group_id: str) -> dict:
     check_admin_permission("view groups")
     group = get_client().call("mail.groups.get_group", email=group_id)
     members = group.get("members") or []
-    users = dict(
-        frappe.get_all(
-            "User Settings", filters={"username": ("in", members)}, fields=["username", "user"], as_list=True
+    users = {
+        username.lower(): user
+        for username, user in (
+            frappe.get_all(
+                "User Settings",
+                filters={"username": ("in", members)},
+                fields=["username", "user"],
+                as_list=True,
+            )
+            if members
+            else ()
         )
-        if members
-        else ()
-    )
+    }
     return {
         **_group_row(group),
         "email_addresses": _email_addresses(
             group["email"], group.get("description"), group.get("aliases") or []
         ),
-        "members": [{**_address_ref(m), "user": users.get(m)} for m in members],
+        "members": [{**_address_ref(m), "user": users.get(m.lower())} for m in members],
         "quota": _quota_usage(group),
     }
 

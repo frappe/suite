@@ -1018,7 +1018,8 @@ def grant(
             if send_to is not None
             else (get_email_address(principal), node_url(node_id))
         )
-        queue_share_email(node_id, recipient, role, path, principals.user)
+        if recipient:
+            queue_share_email(node_id, recipient, role, path, principals.user)
     return written
 
 
