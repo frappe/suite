@@ -371,7 +371,7 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	await openSheet(page);
 	const toolbar = page.locator(".sn-toolbar");
 	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
-	for (const width of [320, 768, 800, 850, 1000, 1080, 1160]) {
+	for (const width of [320, 768, 800, 850, 1000, 1080, 1160, 1180]) {
 		await page.setViewportSize({ width, height: 800 });
 		await expect
 			.poll(() => topAreaLayout(page), { message: `${width} px` })
