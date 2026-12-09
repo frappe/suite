@@ -101,11 +101,14 @@ PACK_VERSION = 2
 DEFAULT_SUB_SHEET = "Sheet1"
 
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
-NUMERIC_DATE = re.compile(r"(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})")
-VALUE_WORDS = frozenset(
-    "jan january feb february mar march apr april may jun june jul july aug august "
-    "sep sept september oct october nov november dec december am pm a p e t".split()
+NUMERIC_DATE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})")
+NAMED_DATE = re.compile(r"([0-9]{1,2})([ -])([a-z]+)\2([0-9]{4}|[0-9]{2})", re.I)
+ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})")
+SLASHED_NAME = re.compile(r"(?:([0-9]{1,2})/([a-z]+)|([a-z]+)/([0-9]{1,2}))/([0-9]{4}|[0-9]{2})", re.I)
+READ_AS_VALUE = re.compile(
+    r"^[-=+']|^#[A-Z0/_]+[!?]?\Z|^\s*(?:true|false)\s*\Z|^[0-9\s.,+\-$€₹£%e]*[0-9][0-9\s.,+\-$€₹£%e]*\Z", re.I
 )
+MONTHS = "january february march april may june july august september october november december".split()
 
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_IMPORT_CELLS = 2_000_000
@@ -726,31 +729,68 @@ def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tup
 def _text_input(text: str, order: str) -> str:
     """The input that reads back as this text cell's text in a sheet with this date order.
 
-    Text the engine would read as something else (a number, a date, a time, a
-    logical, an error, a formula, or a leading `'`) gets the `'` that typed text
-    carries. Text with a digit counts only when its words are all date or number
-    words, so `Room 101` stays as it is. A day-first numeric date in a day-first
-    sheet stays as it is, as File > Import leaves it (`importedText` in
-    `frontend/src/apps/sheets/core/date-order.ts`).
+    The same rule as File > Import (`importedText` in
+    `frontend/src/apps/sheets/core/date-order.ts`): text that reads as a date in
+    this order, or as a number, logical, error, formula or a leading `'`, gets
+    the `'` that typed text carries. Other text stays as it is.
     """
-    value_like = re.search(r"\d", text) and all(
-        word.lower() in VALUE_WORDS for word in re.findall(r"[^\W\d_]+", text)
+    iso = ISO_DATE.fullmatch(text)
+    as_date = (
+        (_swapped_date(text, month_first=True) if order == "mdy" else _day_first_date(text))
+        or _slashed_name_date(text)
+        or (iso and _is_day(iso.group(3), iso.group(2), iso.group(1)))
     )
-    if not (text[0] in "='#+-" or text.upper() in ("TRUE", "FALSE") or value_like):
-        return text
-    if order == "dmy" and _is_day_first(text):
-        return text
-    return f"'{text}"
+    return f"'{text}" if as_date or READ_AS_VALUE.search(text) else text
 
 
-def _is_day_first(text: str) -> bool:
-    """Whether the text is a real day/month/year date, as `isDay` in `core/date-order.ts` checks it."""
+def _is_day(day: str, month: str, year: str) -> bool:
+    """`isDay` in `core/date-order.ts`: whether day, month and year name a real date."""
+    full_year = int(f"20{year}" if len(year) == 2 else year) or 2000
+    month_number, day_number = int(month), int(day)
+    return 1 <= month_number <= 12 and 1 <= day_number <= calendar.monthrange(full_year, month_number)[1]
+
+
+def _swapped_date(text: str, month_first: bool) -> bool:
+    """`swapMonthFirst` / `swapDayFirst`: whether a numeric date is real read month-first or day-first."""
     match = NUMERIC_DATE.fullmatch(text)
     if not match:
         return False
-    day, month, year = int(match.group(1)), int(match.group(3)), match.group(4)
-    full_year = int(f"20{year}" if len(year) == 2 else year) or 2000
-    return 1 <= month <= 12 and 1 <= day <= calendar.monthrange(full_year, month)[1]
+    first, _, second, year = match.groups()
+    return _is_day(second, first, year) if month_first else _is_day(first, second, year)
+
+
+def _day_first_date(text: str) -> bool:
+    """`monthFirst`: whether a numeric or named date is real read day-first."""
+    if NUMERIC_DATE.fullmatch(text):
+        return _swapped_date(text, month_first=False)
+    match = NAMED_DATE.fullmatch(text)
+    at = _month_at(match.group(3)) if match else -1
+    return at >= 0 and _is_day(match.group(1), str(at + 1), match.group(4))
+
+
+def _slashed_name_date(text: str) -> bool:
+    """`slashedName`: whether `25/Dec/2026` or `Dec/25/2026` is a real date."""
+    match = SLASHED_NAME.fullmatch(text)
+    if not match:
+        return False
+    day_before, name_after, name_before, day_after, year = match.groups()
+    at = _month_at(name_after or name_before)
+    return at >= 0 and _is_day(day_before or day_after, str(at + 1), year)
+
+
+def _month_at(name: str) -> int:
+    """`monthAt`: the index of an English month name, its first three letters or `sept`, else -1."""
+    typed = name.lower()
+    if len(name) < 3:
+        return -1
+    return next(
+        (
+            at
+            for at, month in enumerate(MONTHS)
+            if typed in (month, month[:3]) or (typed == "sept" and month[0] == "s")
+        ),
+        -1,
+    )
 
 
 def _cell_value(value) -> str:

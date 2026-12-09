@@ -226,7 +226,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         first_tab, second_tab = head["tabs"]
         self.assertEqual((first_tab["name"], second_tab["name"]), ("Sheet", "Second"))
         self.assertIn("date:dmy", [(style or {}).get("numberFormat") for style in head["styles"]])
-        self.assertEqual((texts["0.6"], head["dateOrder"]), (["12/25/2026"], "dmy"), "typed day first")
+        self.assertEqual((texts["0.6"], head["dateOrder"]), (["25/12/2026"], "dmy"), "text stays text")
         self.assertEqual(first_tab["rowLines"], [["0.2", None, {"manual": True, "size": 40}]])
         self.assertEqual(first_tab["colLines"], [["0.4", None, {"hidden": True, "size": 96}]])
         objects = {kind: value for _, kind, value in first_tab["objects"]}
@@ -234,7 +234,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.assertEqual(objects["freeze"], {"rows": 1, "cols": 0})
 
     def test_text_from_an_imported_file_stays_text_and_dates_and_numbers_stay_what_they_are(self):
-        texts = [
+        every_order = [
             "12/25/2026",
             "Dec/25/2026",
             "2026-12-25",
@@ -249,6 +249,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         ]
         for zone, order in (("America/New_York", "mdy"), ("Asia/Kolkata", "dmy")):
             with self.subTest(order=order):
+                texts = every_order + (["25/12/2026", "25 Dec 2026"] if order == "dmy" else [])
                 frappe.db.set_value("User", OWNER, "time_zone", zone)
                 book = Workbook()
                 sheet = book.active
