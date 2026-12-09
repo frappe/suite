@@ -1905,8 +1905,9 @@ const menuBar = computed(() =>
     insertPivot: () => openPivotDialog(),
     insertSlicer: () => insertSlicer(),
     insertLink: () => openHyperlinkDialog(),
-    insertCheckbox: () => validationDialogRef.value?.open({ type: 'checkbox' }),
-    insertDropdown: () => validationDialogRef.value?.open({ type: 'list' }),
+    insertCheckbox: () =>
+      validationDialogRef.value?.open({ type: 'checkbox' }, _selectionHasRule()),
+    insertDropdown: () => validationDialogRef.value?.open({ type: 'list' }, _selectionHasRule()),
     insertNote: () => openCommentPanel(),
     numberFormatOptions: numberFormatDropdownOptions.value,
     currencyOptions: currencyDropdownOptions.value,
@@ -3386,9 +3387,14 @@ function fromContextMenu(action) {
 }
 
 const validationDialogRef = ref(null)
+function _selectionHasRule() {
+  const sn = currentSheet.value
+  return selectionIds().some((id) => validation.get(id, sn))
+}
 function openValidationDialog() {
   validationDialogRef.value?.open(
     validation.shown(activeCell.value, currentSheet.value, dateOrder()),
+    _selectionHasRule(),
   )
 }
 async function _applyValidation(picked) {

@@ -120,9 +120,13 @@
         <Button variant="solid" :disabled="Boolean(missing)" @click="confirmValidation">
           {{ __('Apply') }}
         </Button>
-        <Button variant="ghost" theme="red" @click="removeValidation">{{
-          __('Remove rule')
-        }}</Button>
+        <Button
+          v-if="validationDialog.hasRule"
+          variant="ghost"
+          theme="red"
+          @click="removeValidation"
+          >{{ __('Remove rule') }}</Button
+        >
         <Button @click="validationDialog.open = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
@@ -169,9 +173,11 @@ const validationDialog = reactive({
   listItems: initialListItems,
   message: '',
   severity: 'reject',
+  hasRule: false,
 })
 
-function openRule(e: ValidationRule | null) {
+function openRule(e: ValidationRule | null, hasRule = false) {
+  validationDialog.hasRule = hasRule
   validationDialog.type = e?.type || 'list'
   validationDialog.operator = e?.operator || 'between'
   validationDialog.val1 = String(e?.min ?? '')
