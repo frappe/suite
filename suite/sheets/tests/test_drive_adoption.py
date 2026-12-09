@@ -988,6 +988,15 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
         self.assertIsNone(formats)
 
+    def test_a_style_id_past_32_bits_imports_as_an_unknown_style(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="2" width="9" style="-99999999999"/></cols>'
+            '<sheetData><row r="1" s="99999999999" customFormat="1">'
+            '<c r="A1"><v>1</v></c><c r="C1" s="1"><v>2</v></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(sorted(formats["cells"]), ["C1"])
+
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
             imported = self._import(self._style_fixture_workbook())

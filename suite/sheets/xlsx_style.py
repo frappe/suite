@@ -33,6 +33,7 @@ MAX_STYLES_BYTES = 16 * 1024 * 1024
 MAX_THEME_BYTES = 4 * 1024 * 1024
 MAX_COLUMN = 16_384
 MAX_ROW = 1_048_576
+UNKNOWN_STYLE_ID = 2**31 - 1
 CELL_ENTRY_BYTES = len('"XFD1048576": , ')
 LINE_ENTRY_BYTES = len('"1048575": , ')
 
@@ -100,6 +101,12 @@ _LEADING_FLOAT = re.compile(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
 _ESCAPE = re.compile(r"\\(.)")
 _ARGB = re.compile(r"[0-9a-fA-F]{8}")
 _COLUMN_LETTERS = re.compile(r"\$?([A-Za-z]+)")
+
+
+def _style_id(text: str | None) -> int:
+    """A cell, row or column `s`/`style` attribute; one no file can have becomes an unknown id."""
+    value = parse_int(text) or 0
+    return value if 0 <= value <= UNKNOWN_STYLE_ID else UNKNOWN_STYLE_ID
 
 
 def parse_int(text: str | None) -> int | None:
@@ -533,14 +540,14 @@ class SheetStyles:
         match = _COLUMN_LETTERS.match(ref or "")
         column = column_index(match.group(1).upper()) + 1 if match else self._previous_column + 1
         self._previous_column = column
-        style_id = parse_int(style) or 0
+        style_id = _style_id(style)
         has_value, self._has_value = self._has_value, False
         if not self.overflow and column <= MAX_COLUMN and (has_value or style_id):
             self._pending.append((column, style_id))
 
     def end_row(self, number: int, style: str | None) -> None:
         pending, self._pending, self._previous_column = self._pending, [], 0
-        style_id = parse_int(style) or 0
+        style_id = _style_id(style)
         if self.overflow or not 1 <= number <= MAX_ROW or (not pending and not style_id):
             return
         if len(self.cell_columns) + len(pending) > self.limit:
@@ -558,7 +565,7 @@ class SheetStyles:
         if not start or start < 1 or start > MAX_COLUMN:
             return
         end = min(max(start, parse_int(high) or start), MAX_COLUMN)
-        self.columns.append((start, end, parse_int(style) or 0))
+        self.columns.append((start, end, _style_id(style)))
 
     def read_view(self, show_gridlines: str | None) -> None:
         if show_gridlines == "0":
