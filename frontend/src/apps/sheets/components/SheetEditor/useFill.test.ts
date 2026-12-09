@@ -134,6 +134,29 @@ describe('IronCalc formats', () => {
   })
 })
 
+describe('a filled formula', () => {
+  it('takes the number format of the first cell it uses when its source has none', async () => {
+    const currency = { numberFormat: 'currency:USD:2' }
+    const t = setup({ A1: '5', A2: '7', B1: '=A1*2' }, { A2: currency })
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
+    expect(t.formatStore.B2).toEqual(currency)
+    expect(t.history.pushOp.mock.calls[0]?.[0].afterFormats.B2).toEqual(currency)
+  })
+
+  it('keeps the format it copies from its source', async () => {
+    const t = setup(
+      { A1: '5', A2: '7', B1: '=A1*2' },
+      { A2: { numberFormat: 'currency:USD:2' }, B1: { numberFormat: 'number:1' } },
+    )
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
+    expect(t.formatStore.B2).toEqual({ numberFormat: 'number:1' })
+  })
+})
+
 describe('wrapped rows', () => {
   it('refit to the filled values, and the height change undoes with the fill', async () => {
     const change = { before: { 1: 24 }, after: { 1: 54 } }

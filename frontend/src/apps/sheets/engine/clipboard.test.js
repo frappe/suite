@@ -496,6 +496,42 @@ describe('clipboard — carries the format IronCalc gave a typed value', () => {
   })
 })
 
+describe('clipboard — a pasted formula takes the number format of the first cell it uses', () => {
+  function setup(fmtStore) {
+    const sheet = makeSheet({ A1: '5', A2: '7', B1: '=A1*2' })
+    const formats = {
+      get: (id) => fmtStore[id] ?? {},
+      set: (id, f) => (fmtStore[id] = { ...fmtStore[id], ...f }),
+      clear: (id) => delete fmtStore[id],
+    }
+    return {
+      sheet,
+      cb: createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1', formats }),
+    }
+  }
+
+  it('when its source has none', async () => {
+    const fmtStore = { A2: { numberFormat: 'currency:USD:2' } }
+    const { sheet, cb } = setup(fmtStore)
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2*2')
+    expect(fmtStore.B2).toEqual({ numberFormat: 'currency:USD:2' })
+  })
+
+  it('keeps the format it copies from its source, and a values paste takes none', async () => {
+    const fmtStore = { A2: { numberFormat: 'currency:USD:2' }, B1: { numberFormat: 'number:1' } }
+    const { cb } = setup(fmtStore)
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(fmtStore.B2).toEqual({ numberFormat: 'number:1' })
+    delete fmtStore.B1
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('C2', null, 'formulas')
+    expect(fmtStore.C2).toBeUndefined()
+  })
+})
+
 describe('clipboard — is the system clipboard still ours', () => {
   it('matches the text the copy wrote, and nothing else', async () => {
     const written = []

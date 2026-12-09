@@ -4,6 +4,7 @@ import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
+import { inheritedNumberFormat } from './formula-format.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
@@ -55,6 +56,19 @@ export type Clipboard = ReturnType<typeof createClipboard>
 
 const COPIED_ORDER = 'sheets:copied-date-order'
 const DATE_CODE = /^[md]{1,2}[-/.]/i
+
+function inheritFormats(
+  writes: Record<string, string>,
+  sheet: string,
+  formats: Pick<FormatsEngine, 'get' | 'set'>,
+) {
+  const numberFormatOf = (id: string, tab: string) => formats.get(id, tab)?.['numberFormat']
+  for (const [id, input] of Object.entries(writes)) {
+    if (numberFormatOf(id, sheet)) continue
+    const numberFormat = inheritedNumberFormat(input, sheet, numberFormatOf)
+    if (numberFormat) formats.set(id, { numberFormat }, sheet)
+  }
+}
 
 export function createClipboard({
   cells,
@@ -373,6 +387,7 @@ export function createClipboard({
         }
       }
     }
+    if (kind === 'all' && _mode === 'copy' && formats) inheritFormats(writes, sh, formats)
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
       const rows = _srcSel.r1 - _srcSel.r0,
         cols = _srcSel.c1 - _srcSel.c0

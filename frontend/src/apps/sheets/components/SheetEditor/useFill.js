@@ -1,4 +1,5 @@
 import { planFill } from '../../engine/fill-series.js'
+import { inheritedNumberFormat } from '../../engine/formula-format.js'
 import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
@@ -49,6 +50,7 @@ export function useFill({
     const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, dateOrder())
     _writeInputs(sheetName, writes)
     _fillFormats(src, total, sheetName, engineFmts)
+    _inheritFormats(writes, sheetName)
     _fillValidation(src, total, sheetName)
     condFormat.extendRulesToRange(src, total, sheetName)
     _fillMerges(src, total, sheetName)
@@ -171,6 +173,14 @@ export function useFill({
         if (fmt && Object.keys(fmt).length) formats.set(cellId(r, c), fmt, sn)
         else formats.clear(cellId(r, c), sn)
       }
+    }
+  }
+  function _inheritFormats(writes, sn) {
+    const numberFormatOf = (id, tab) => formats.get(id, tab)?.numberFormat
+    for (const [id, input] of Object.entries(writes)) {
+      if (numberFormatOf(id, sn)) continue
+      const numberFormat = inheritedNumberFormat(input, sn, numberFormatOf)
+      if (numberFormat) formats.set(id, { ...formats.get(id, sn), numberFormat }, sn)
     }
   }
   async function _previewSeriesKind(src) {
