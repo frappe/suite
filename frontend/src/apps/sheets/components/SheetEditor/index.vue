@@ -1905,8 +1905,9 @@ const menuBar = computed(() =>
     insertPivot: () => openPivotDialog(),
     insertSlicer: () => insertSlicer(),
     insertLink: () => openHyperlinkDialog(),
-    insertCheckbox: () => validationDialogRef.value?.open({ type: 'checkbox' }),
-    insertDropdown: () => validationDialogRef.value?.open({ type: 'list' }),
+    insertCheckbox: () =>
+      validationDialogRef.value?.open({ type: 'checkbox' }, _selectionHasRule()),
+    insertDropdown: () => validationDialogRef.value?.open({ type: 'list' }, _selectionHasRule()),
     insertNote: () => openCommentPanel(),
     numberFormatOptions: numberFormatDropdownOptions.value,
     currencyOptions: currencyDropdownOptions.value,
@@ -2581,6 +2582,7 @@ function _setupGridInstance() {
     lazyValues: true,
   })
   grid.onRender(() => {
+    onLinkGridRender()
     _followDateOrder()
     renderVersion.value++
   })
@@ -3386,9 +3388,19 @@ function fromContextMenu(action) {
 }
 
 const validationDialogRef = ref(null)
+function _selectionHasRule() {
+  const sn = currentSheet.value
+  if (!grid) return !!validation.get(activeCell.value, sn)
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  return Object.keys(validation.getAll(sn)).some((id) => {
+    const p = parseCellId(id)
+    return !!p && p.row >= r0 && p.row <= r1 && p.col >= c0 && p.col <= c1
+  })
+}
 function openValidationDialog() {
   validationDialogRef.value?.open(
     validation.shown(activeCell.value, currentSheet.value, dateOrder()),
+    _selectionHasRule(),
   )
 }
 async function _applyValidation(picked) {
@@ -3806,6 +3818,7 @@ const {
   onLinkHover: _onLinkHover,
   onLinkCardEnter,
   onLinkCardLeave,
+  onGridRender: onLinkGridRender,
   openLinkCardUrl,
   editLinkCardCell,
   unlinkLinkCardCell,
@@ -3831,6 +3844,8 @@ const {
     isDirty.value = true
   },
   openHyperlinkDialog: () => openHyperlinkDialog(),
+  freezeRows,
+  freezeCols,
 })
 
 function openInsertMany(kind, below = false) {

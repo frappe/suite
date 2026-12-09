@@ -22,6 +22,8 @@ export function useLinkCard({
   syncFlags,
   markDirty,
   openHyperlinkDialog,
+  freezeRows,
+  freezeCols,
 }) {
   const linkCard = reactive({
     open: false,
@@ -35,6 +37,7 @@ export function useLinkCard({
   })
   let _linkShowTimer = null
   let _linkHideTimer = null
+  let _openedAt = null
 
   function onLinkHover(info) {
     if (info) {
@@ -69,6 +72,7 @@ export function useLinkCard({
     const x = Math.max(0, Math.min(rect.x, wrapW - CARD_W - 8))
     const y =
       rect.y + rect.height + EST_H > wrapH ? Math.max(0, rect.y - EST_H) : rect.y + rect.height + 2
+    _openedAt = _placement(info.r, info.c)
     const isHttp = /^https?:\/\//i.test(info.url)
     Object.assign(linkCard, {
       open: true,
@@ -100,6 +104,16 @@ export function useLinkCard({
         isAutoLinkText(inputAt(linkCard.id) ?? '', linkCard.url) &&
         !cellSilentlyProtected(linkCard.id)
     })
+  }
+  function _placement(r, c) {
+    const grid = getGrid()
+    const cell = grid?.getCellRect?.(r, c)
+    const pane = grid?.getCellRect?.(freezeRows?.value ?? 0, freezeCols?.value ?? 0)
+    return cell && pane ? [cell.x, cell.y, pane.x, pane.y].join() : null
+  }
+  function onGridRender() {
+    if (!linkCard.open || !_openedAt) return
+    if (_placement(linkCard.r, linkCard.c) !== _openedAt) linkCard.open = false
   }
   function openLinkCardUrl() {
     window.open(linkCard.url, '_blank', 'noopener,noreferrer')
@@ -146,6 +160,7 @@ export function useLinkCard({
     onLinkHover,
     onLinkCardEnter,
     onLinkCardLeave,
+    onGridRender,
     openLinkCardUrl,
     editLinkCardCell,
     unlinkLinkCardCell,
