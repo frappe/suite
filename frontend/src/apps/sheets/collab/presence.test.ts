@@ -146,6 +146,24 @@ describe('presence', () => {
     ])
   })
 
+  it("dims a person's box while every tab of theirs is idle, and not once one moves or types", () => {
+    const doc = sheetDoc()
+    const cursor = selectionToIds(doc, { sheet: 'Sheet1', r0: 1, c0: 1, r1: 1, c1: 1 })
+    const idleAt = (ownTab: number | null, otherTab: number | null) => {
+      const peers = [
+        { ...peer(3, 'ann@x', 2), idleSince: ownTab },
+        { ...peer(4, 'ann@x', 3), idleSince: otherTab },
+      ]
+      return readPresence(presenceOf(doc, peers, { 3: cursor }), doc, 'me@x', names).cursors.get(
+        '3',
+      )?.idle
+    }
+    expect(idleAt(null, null)).toBe(false)
+    expect(idleAt(500, null)).toBe(false)
+    expect(idleAt(500, 900)).toBe(true)
+    expect(idleAt(null, 900)).toBe(false)
+  })
+
   it('tells two guests apart', () => {
     const doc = sheetDoc()
     const p = presenceOf(doc, [peer(36, 'Guest', 2), peer(37, 'Guest', 3)], {})

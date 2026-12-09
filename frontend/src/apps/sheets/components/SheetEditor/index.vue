@@ -304,6 +304,7 @@
                 'sn-remote-cursor--moved': cur.justMoved,
                 'sn-remote-cursor--labelled': cur.label,
                 'sn-remote-cursor--folded': remoteCursorNames.isFolded(cur),
+                'sn-remote-cursor--idle': remoteCursorNames.isIdle(cur),
               }"
               :style="[cur.style, remoteCursorNames.labelStyle(cur, gridWrapRef)]"
             >

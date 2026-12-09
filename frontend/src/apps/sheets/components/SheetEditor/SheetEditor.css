@@ -355,6 +355,9 @@
   background: var(--rc-selection);
   transition: none;
 }
+.sn-remote-cursor--idle {
+  opacity: 0.45;
+}
 .sn-remote-cursor--labelled {
   z-index: 1;
 }

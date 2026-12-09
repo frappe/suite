@@ -31,7 +31,7 @@ export interface DrawnCursor {
 }
 
 export function useRemoteCursorNames(
-  cursors: Readonly<Ref<ReadonlyMap<string, Pick<RemoteCursor, 'moveKey'>>>>,
+  cursors: Readonly<Ref<ReadonlyMap<string, Pick<RemoteCursor, 'moveKey' | 'idle'>>>>,
   drawn: Readonly<Ref<DrawnCursor[]>>,
   measure: (name: string, grid: HTMLElement) => number = nameWidth,
 ) {
@@ -105,6 +105,10 @@ export function useRemoteCursorNames(
     return !cursor.labelPeers.some((peer) => named.has(peer))
   }
 
+  function isIdle(cursor: DrawnCursor) {
+    return cursors.value.get(cursor.user)?.idle === true
+  }
+
   function labelStyle(cursor: DrawnCursor, grid: HTMLElement | null | undefined) {
     if (!cursor.label || !grid || isFolded(cursor) || cursor.x >= grid.clientWidth) return {}
     const width = Math.min(measure(cursor.label, grid) + LABEL_PADDING, LABEL_MAX_WIDTH)
@@ -112,5 +116,5 @@ export function useRemoteCursorNames(
     return shift < 0 ? { '--rc-label-left': `${shift + LABEL_LEFT}px` } : {}
   }
 
-  return { isFolded, trackPointer, clearPointer, labelStyle }
+  return { isFolded, isIdle, trackPointer, clearPointer, labelStyle }
 }
