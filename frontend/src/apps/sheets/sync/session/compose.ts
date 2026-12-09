@@ -12,6 +12,7 @@ import {
   listsAfter,
   liveRuns,
   waitsForServer,
+  type FormatForm,
   type FormCell,
   type FormStep,
   type SortForm,
@@ -53,7 +54,8 @@ export function shownSteps(form: FormStep[], asIds: boolean, lists: Lists): Step
   return form.flatMap((held): Step[] => {
     if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists)] : []
     if (held.op === 'put' && held.sheet !== null) return [putStep(held, lists)]
-    return held.op === 'format' || held.op === 'size' || held.op === 'put' ? [held] : []
+    if (held.op === 'format') return [plainFormat(held)]
+    return held.op === 'size' || held.op === 'put' ? [held] : []
   })
 }
 
@@ -128,7 +130,7 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
         ]
         return live[0]?.length === 0 || live[1]?.length === 0 ? [] : [live]
       })
-      return ranges.length ? [{ ...held, set: held.set ?? {}, ranges }] : []
+      return ranges.length ? [{ ...plainFormat(held), set: held.set ?? {}, ranges }] : []
     }
     case 'size': {
       const line = lineOf(lists, held)
@@ -155,8 +157,9 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
         return isUntouched ? [step] : CANT_UNDO
       }
       if (held.do === 'rename') return [held]
+      if (held.do === 'move')
+        return [{ ...held, before: liveAfter(held.before, held.sheet, lists) }]
       const before = held.before !== null && lists.tab(held.before) ? held.before : null
-      if (held.do === 'move') return [{ ...held, before }]
       const { mayRename, ...step } = held
       if (held.do === 'duplicate' && !lists.tab(held.from)) return GONE
       const name = mayRename ? freeName(held.name, lists, held.do) : held.name
@@ -176,6 +179,18 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
     case 'load':
       return [held]
   }
+}
+
+function plainFormat({ expect: _expect, ...step }: FormatForm): FormatStep {
+  return step
+}
+
+function liveAfter(before: string | null, moved: string, lists: Lists): string | null {
+  if (before === null || lists.tab(before)) return before
+  const tabs = lists.all()
+  const at = tabs.findIndex(({ id }) => id === before)
+  if (at < 0) return null
+  return tabs.slice(at + 1).find(({ id, alive }) => alive && id !== moved)?.id ?? null
 }
 
 function freeName(name: string, lists: Lists, kind: 'add' | 'duplicate' | 'copy'): string {

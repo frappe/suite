@@ -9,6 +9,7 @@ import {
   type Change,
   type DateOrderStep,
   type FormatStep,
+  type Json,
   type LineStep,
   type ObjectValue,
   type PutStep,
@@ -33,6 +34,7 @@ export interface FormCell {
   text: CellText
   before: CellText
   numFmt: string | null
+  numFmtNow?: string
   from?: { r: string; c: string }
 }
 
@@ -78,12 +80,16 @@ export interface NameForm {
   before: CellText | null
 }
 
+export interface FormatForm extends FormatStep {
+  expect?: { prop: string; value?: Json }
+}
+
 export type FormStep =
   | WriteForm
   | SortForm
   | UnsortForm
   | NameForm
-  | FormatStep
+  | FormatForm
   | SizeStep
   | LineStep
   | RestoreTabStep
@@ -155,6 +161,90 @@ export function touch(form: FormStep[], sheet: string, wrote: readonly { r: stri
     const places = new Set(wrote.map(({ r, c }) => `${r}|${c}`))
     for (const cell of step.cells) if (places.has(`${cell.r}|${cell.c}`)) cell.isTouched = true
   }
+}
+
+export function touchLooks(form: FormStep[], step: Step, wrote: Wrote): boolean {
+  if (step.op === 'set' || step.op === 'paste') return touchNumFmts(form, step.sheet, wrote)
+  return step.op === 'format' ? touchFormats(form, step) : false
+}
+
+const sameText = (a: CellText | undefined, b: CellText) =>
+  JSON.stringify(a ?? '') === JSON.stringify(b)
+
+function touchNumFmts(form: FormStep[], sheet: string, wrote: Wrote): boolean {
+  const byPlace = new Map(wrote.map((cell) => [`${cell.r}|${cell.c}`, cell]))
+  let isCut = false
+  for (const [i, held] of [...form.entries()].reverse()) {
+    if (!isWrite(held) || held.sheet !== sheet) continue
+    held.cells = held.cells.flatMap((cell): FormCell[] => {
+      const other = byPlace.get(`${cell.r}|${cell.c}`)
+      if (cell.numFmtNow === undefined || !other || other.numFmtNow === cell.numFmtNow)
+        return [cell]
+      if (!sameText(other.now, cell.before)) return [cell]
+      isCut = true
+      if (sameText(cell.text, cell.before)) return []
+      const { numFmtNow: _numFmtNow, ...rest } = cell
+      return [{ ...rest, numFmt: other.numFmtNow ?? null }]
+    })
+    if (!held.cells.length) form.splice(i, 1)
+  }
+  return isCut
+}
+
+function touchFormats(form: FormStep[], step: FormatStep): boolean {
+  const props = new Set([...Object.keys(step.set ?? {}), ...(step.unset ?? [])])
+  const meets = (r: string, c: string) =>
+    step.ranges.some(([rows, cols]) => (!rows || runsHave(rows, r)) && (!cols || runsHave(cols, c)))
+  let isCut = false
+  const kept: FormatForm[] = []
+  for (const held of form) {
+    if (held.op !== 'format' || !held.expect || held.sheet !== step.sheet) continue
+    const { prop } = held.expect
+    if (!props.has(prop)) continue
+    const value = step.set?.[prop]
+    held.ranges = held.ranges.flatMap(([rows, cols]): FormatStep['ranges'] => {
+      if (rows && cols) {
+        const rowIds = fromRuns(rows)
+        const columns = fromRuns(cols).map((c) => ({ c, ids: rowIds.filter((r) => !meets(r, c)) }))
+        if (columns.every(({ ids }) => ids.length === rowIds.length)) return [[rows, cols]]
+        isCut = true
+        return columns.flatMap(({ c, ids }): FormatStep['ranges'] =>
+          ids.length ? [[toRuns(ids), toRuns([c])]] : [],
+        )
+      }
+      const axis: Axis = rows ? 'row' : 'col'
+      const all = fromRuns(rows ?? cols ?? [])
+      const ids = all.filter((id) => {
+        const crossed: Run[][] = []
+        for (const [otherRows, otherCols] of step.ranges) {
+          const [along, across] = axis === 'row' ? [otherRows, otherCols] : [otherCols, otherRows]
+          if (along && !runsHave(along, id)) continue
+          if (!across) return false
+          crossed.push(across)
+        }
+        if (value !== undefined)
+          for (const across of crossed) {
+            const at: [Run[], Run[]] =
+              axis === 'row' ? [toRuns([id]), across] : [across, toRuns([id])]
+            const set = { [prop]: value }
+            kept.push({
+              op: 'format',
+              sheet: held.sheet,
+              ranges: [at],
+              set,
+              expect: { prop, value },
+            })
+          }
+        return true
+      })
+      if (ids.length === all.length) return [[rows, cols]]
+      isCut = true
+      if (!ids.length) return []
+      return [rows ? [toRuns(ids), null] : [null, toRuns(ids)]]
+    })
+  }
+  form.push(...kept)
+  return isCut
 }
 
 export function movesForms(step: Step): boolean {
@@ -232,11 +322,11 @@ export function follow(form: FormStep[], step: Step, before: Lists, after: Lists
 type Wrote = NonNullable<StepResult['cells']>
 
 function undoneCells(cells: Wrote): FormCell[] {
-  return cells.flatMap(({ status, r, c, was, now, numFmtWas }) =>
-    status === 'write'
-      ? [{ r, c, text: was ?? '', before: now ?? '', numFmt: numFmtWas ?? null }]
-      : [],
-  )
+  return cells.flatMap(({ status, r, c, was, now, numFmtWas, numFmtNow }): FormCell[] => {
+    if (status !== 'write') return []
+    const cell = { r, c, text: was ?? '', before: now ?? '', numFmt: numFmtWas ?? null }
+    return [numFmtNow === undefined ? cell : { ...cell, numFmtNow }]
+  })
 }
 
 export function undoForm(
@@ -311,9 +401,20 @@ export function undoForm(
           ? { op: 'name', name: step.name, formula: was, before: now }
           : { op: 'name', name: step.to, to: step.name, formula: was, before: now },
       )
-    } else for (const undo of result.undo ?? []) if (isFormStep(undo)) form.push(undo)
+    } else if (step.op === 'format')
+      for (const undo of result.undo ?? []) {
+        if (undo.op === 'format') form.push(expecting(undo, step))
+      }
+    else for (const undo of result.undo ?? []) if (isFormStep(undo)) form.push(undo)
   }
   return structuredClone(form)
+}
+
+function expecting(undo: FormatStep, done: FormatStep): FormatForm {
+  const prop = Object.keys(undo.set ?? {})[0] ?? undo.unset?.[0]
+  if (prop === undefined) return undo
+  const value = done.set?.[prop]
+  return { ...undo, expect: value === undefined ? { prop } : { prop, value } }
 }
 
 function objectIn({ was }: StepResult): ObjectValue | null {

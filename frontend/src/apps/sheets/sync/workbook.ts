@@ -6,7 +6,7 @@ import type { Grid, HeldFormula, PivotTable, Place } from './grid'
 import { fromRuns, type Axis, type Run } from './ids'
 import { heldLines } from './layout'
 import type { Lists } from './lists'
-import { applyFormat, applySize } from './looks'
+import { applyFormat, applySize, ownedFormat, type OwnedFormat } from './looks'
 import type { Box, DefinedName, Outcome } from './objects'
 import { carry, fromIds, type CellText } from './refs'
 import {
@@ -16,8 +16,10 @@ import {
   type CellEdit,
   type Change,
   type DateOrder,
+  type FormatStep,
   type HeldLine,
   type HeldObject,
+  type Json,
   type ObjectValue,
   type PutStep,
   type Size,
@@ -36,6 +38,7 @@ interface WroteCell {
   was?: CellText
   now?: CellText
   numFmtWas?: string
+  numFmtNow?: string
 }
 
 interface SortedFormula {
@@ -213,6 +216,10 @@ export class SharedWorkbook {
     }))
   }
 
+  ownedFormat(step: FormatStep, prop: string, value: Json | undefined): OwnedFormat {
+    return ownedFormat(this.grid, step, prop, value)
+  }
+
   style(tab: string, r: string, c: string): Style {
     const view = this.grid.view(tab)
     if (!view) return {}
@@ -365,7 +372,8 @@ export class SharedWorkbook {
     const was = grid.meaning(place)
     const numFmtWas = grid.numFmt(place)
     grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
-    return { r, c, status: 'write', was, numFmtWas, now: grid.meaning(place) }
+    const numFmtNow = grid.numFmt(place)
+    return { r, c, status: 'write', was, numFmtWas, numFmtNow, now: grid.meaning(place) }
   }
 
   private sort(step: SortStep): StepResult {

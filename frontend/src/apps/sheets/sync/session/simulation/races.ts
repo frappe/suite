@@ -27,6 +27,31 @@ const format =
     return { op: 'format', sheet: tab.id, ranges: [range], set }
   }
 
+const numberFormat =
+  (numFmt: string) =>
+  (session: Session, tab: Tab): Edit => {
+    const [row, col] = [tab.rows.at(0) ?? '', tab.cols.at(6) ?? '']
+    const text = session.workbook.cellText(tab.id, row, col) ?? ''
+    return { op: 'set', sheet: tab.id, cells: [{ row, col, text, numFmt }] }
+  }
+
+const lastTab = (session: Session) => session.workbook.lists.live().at(-1)?.id ?? ''
+
+const moveTab =
+  (sheet: string, before: (session: Session) => string) =>
+  (session: Session): Edit => ({ op: 'tab', do: 'move', sheet, before: before(session) })
+
+const deleteTab =
+  (sheet: (session: Session) => string) =>
+  (session: Session): Edit => ({ op: 'tab', do: 'delete', sheet: sheet(session) })
+
+const addTabBefore =
+  (before: string) =>
+  (session: Session): Edit => {
+    const [browser, first] = session.newIds(1) ?? [0, 0]
+    return { op: 'tab', do: 'add', sheet: `${browser}.${first}`, name: 'Sheet3', before }
+  }
+
 const lines = ({ world }: Result, tab: string, axis: 'rows' | 'cols') =>
   world.server.lists.tab(tab)?.[axis].length ?? 0
 
@@ -62,13 +87,143 @@ export const RACES = {
     ],
     check: ({ styles }) => styles['Main!A2']?.bold === true && styles['Main!A4']?.bold === true,
   },
-  'SHT-107: formats: undo of a fill after a colleague filled the same cell again': {
+  'formats: undo of a fill after a colleague filled the same cell again': {
     people: [
       person([edit(1000, format([0, 0], [6, 6], { backgroundColor: '#f00' })), did(3000, 'undo')]),
       person([edit(2000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
     ],
     check: (result) =>
       result.styles['Main!G1']?.backgroundColor === '#00f' || isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo pressed offline before a later fill by a colleague arrives': {
+    people: [
+      person([edit(1000, format([0, 0], [6, 6], { backgroundColor: '#f00' })), did(3500, 'undo')], {
+        offline: [[2500, 5000]],
+      }),
+      person([edit(3000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: (result) =>
+      result.styles['Main!G1']?.backgroundColor === '#00f' && isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a whole-row fill pressed offline before a colleague fills one cell in it': {
+    people: [
+      person([edit(1000, format([0, 0], null, { backgroundColor: '#f00' })), did(3500, 'undo')], {
+        offline: [[2500, 5000]],
+      }),
+      person([edit(3000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!A1']?.backgroundColor === undefined,
+  },
+  'formats: undo of a whole-column fill pressed offline before a colleague fills one cell in it': {
+    people: [
+      person([edit(1000, format(null, [6, 6], { backgroundColor: '#f00' })), did(3500, 'undo')], {
+        offline: [[2500, 5000]],
+      }),
+      person([edit(3000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!G2']?.backgroundColor === undefined,
+  },
+  'formats: undo of a number format pressed offline before a colleague changes it': {
+    people: [
+      person([edit(1000, numberFormat('0.00%')), did(3500, 'undo')], { offline: [[2500, 5000]] }),
+      person([type(500, 0, 6, '5'), edit(3000, numberFormat('#,##0.00'))]),
+    ],
+    check: (result) =>
+      result.styles['Main!G1']?.num_fmt === '#,##0.00' && isTold(result, 0, 'cant-undo'),
+  },
+  'undo: typed value undone offline while a colleague types over it gives one notice': {
+    people: [
+      person([type(1000, 0, 6, '5'), did(3500, 'undo')], { offline: [[2500, 5000]] }),
+      person([type(3000, 0, 6, '7')]),
+    ],
+    check: (result) =>
+      result.texts['Main!G1'] === '7' &&
+      result.notices.filter(({ who, kind }) => who === 0 && kind === 'cant-undo').length === 1,
+  },
+  'formats: undo of bold after a colleague turned bold off on the same cell': {
+    people: [
+      person([edit(1000, format([0, 0], [6, 6], { bold: true })), did(3000, 'undo')]),
+      person([edit(2000, format([0, 0], [6, 6], { bold: false }))]),
+    ],
+    check: (result) => result.styles['Main!G1']?.bold === false || isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a border after a colleague changed the same border': {
+    people: [
+      person([
+        edit(1000, format([0, 0], [6, 6], { borderTop: { style: 'thin', color: '#f00' } })),
+        did(3000, 'undo'),
+      ]),
+      person([
+        edit(2000, format([0, 0], [6, 6], { borderTop: { style: 'thick', color: '#00f' } })),
+      ]),
+    ],
+    check: (result) =>
+      same(result.styles['Main!G1']?.borderTop, { style: 'thick', color: '#00f' }) ||
+      isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a number format after a colleague changed it': {
+    people: [
+      person([edit(1000, numberFormat('0.00%')), did(3000, 'undo')]),
+      person([type(500, 0, 6, '5'), edit(2000, numberFormat('#,##0.00'))]),
+    ],
+    check: (result) =>
+      result.styles['Main!G1']?.num_fmt === '#,##0.00' || isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a number format nobody else touched': {
+    people: [
+      person([edit(1000, numberFormat('0.00%')), did(3000, 'undo')]),
+      person([type(500, 0, 6, '5')]),
+    ],
+    check: ({ styles, texts }) =>
+      styles['Main!G1']?.num_fmt === undefined && texts['Main!G1'] === '5',
+  },
+  'formats: undo of a whole-row fill after a colleague filled the row again': {
+    people: [
+      person([edit(1000, format([0, 0], null, { backgroundColor: '#f00' })), did(3000, 'undo')]),
+      person([edit(2000, format([0, 0], null, { backgroundColor: '#00f' }))]),
+    ],
+    check: (result) =>
+      result.styles['Main!G1']?.backgroundColor === '#00f' || isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a whole-column fill after a colleague filled the column again': {
+    people: [
+      person([edit(1000, format(null, [6, 6], { backgroundColor: '#f00' })), did(3000, 'undo')]),
+      person([edit(2000, format(null, [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: (result) =>
+      result.styles['Main!G1']?.backgroundColor === '#00f' || isTold(result, 0, 'cant-undo'),
+  },
+  'formats: undo of a fill on two cells after a colleague filled one of them': {
+    people: [
+      person([edit(1000, format([0, 1], [6, 6], { backgroundColor: '#f00' })), did(3000, 'undo')]),
+      person([edit(2000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!G2']?.backgroundColor === undefined,
+  },
+  'formats: undo of a whole-row fill after a colleague filled one cell in it': {
+    people: [
+      person([edit(1000, format([0, 0], null, { backgroundColor: '#f00' })), did(3000, 'undo')]),
+      person([edit(2000, format([0, 0], [6, 6], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!A1']?.backgroundColor === undefined,
+  },
+  'formats: undo of a fill nobody else touched': {
+    people: [
+      person([edit(1000, format([0, 1], [6, 6], { backgroundColor: '#f00' })), did(3000, 'undo')]),
+      person([edit(2000, format([0, 0], [2, 2], { backgroundColor: '#00f' }))]),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === undefined &&
+      styles['Main!G2']?.backgroundColor === undefined &&
+      styles['Main!C1']?.backgroundColor === '#00f',
   },
   'formats: a fill on a row that a sort moves at the same moment': {
     people: [
@@ -327,9 +482,23 @@ export const RACES = {
     ],
     check: ({ texts }) => texts['Main!G1'] === '=Costs!A1*2',
   },
-  'SHT-108: tabs: a tab moved while someone deletes the tab it was put before': {
+  'tabs: a tab moved while someone deletes the tab it was put before': {
     people: [
       person([did(500, 'addTab'), did(1000, 'moveTab', { tab: '0.2' })], { delay: 60 }),
+      person([did(1000, 'deleteTab', { tab: '0.1' })], { delay: 5 }),
+    ],
+    check: ({ tabs }) => same(tabs, ['Data', 'Sheet3']),
+  },
+  'tabs: a tab moved before the last tab while someone deletes that tab': {
+    people: [
+      person([did(500, 'addTab'), edit(1000, moveTab('0.1', lastTab))], { delay: 60 }),
+      person([edit(1000, deleteTab(lastTab))], { delay: 5 }),
+    ],
+    check: ({ tabs }) => same(tabs, ['Data', 'Main']),
+  },
+  'tabs: a tab added before a tab someone deletes at the same moment': {
+    people: [
+      person([edit(1000, addTabBefore('0.1'))], { delay: 60 }),
       person([did(1000, 'deleteTab', { tab: '0.1' })], { delay: 5 }),
     ],
     check: ({ tabs }) => same(tabs, ['Data', 'Sheet3']),
