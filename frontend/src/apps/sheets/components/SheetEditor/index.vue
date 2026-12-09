@@ -2582,6 +2582,7 @@ function _setupGridInstance() {
     lazyValues: true,
   })
   grid.onRender(() => {
+    onLinkGridRender()
     _followDateOrder()
     renderVersion.value++
   })
@@ -3812,6 +3813,7 @@ const {
   onLinkHover: _onLinkHover,
   onLinkCardEnter,
   onLinkCardLeave,
+  onGridRender: onLinkGridRender,
   openLinkCardUrl,
   editLinkCardCell,
   unlinkLinkCardCell,
