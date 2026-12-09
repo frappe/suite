@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { createNamedRanges } from '../../engine/named-ranges.js'
+import { cellKey } from '../../utils/cells.js'
 import { useWorkbook } from './useWorkbook.js'
 
 interface Sent {
@@ -15,6 +16,7 @@ const client = vi.hoisted(() => ({
   sheets: fromPartial<string[]>([]),
   sent: fromPartial<unknown[]>([]),
   sheetsCb: fromPartial<null | (() => void)>(null),
+  cells: fromPartial<null | number[]>(null),
 }))
 vi.mock('../../core/client', () => ({
   createWorkbookClient: async () => ({
@@ -29,7 +31,8 @@ vi.mock('../../core/client', () => ({
     },
     onVersion: () => () => {},
     onCrash: () => () => {},
-    usedCells: () => new Promise(() => {}),
+    usedCells: () =>
+      client.cells ? Promise.resolve({ cells: client.cells }) : new Promise(() => {}),
     terminate: () => {},
   }),
 }))
@@ -100,5 +103,53 @@ describe('syncDefinedNames and the sheet list', () => {
     setSheets(['Sheet1', 'Data'])
     expect(tabs.value).toEqual(['Sheet1', 'Data'])
     expect(namesSent()).toEqual(["setDefinedName far 'data'!$A$1"])
+  })
+})
+
+describe('the used-cell list', () => {
+  it('redraws the grid when it refreshes', async () => {
+    client.sheets = ['Sheet1']
+    client.cells = [1, 1]
+    const render = vi.fn()
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => ({ render }),
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    await vi.waitFor(() => expect(wb.usedCellIds()).toEqual(['A1']))
+    render.mockClear()
+    client.cells = [1, 1, 5, 1]
+    wb.refreshUsedCells()
+    await vi.waitFor(() => expect(wb.usedCellIds()).toEqual(['A1', 'A5']))
+    expect(render).toHaveBeenCalled()
+  })
+
+  it('keeps the used-cell keys in row then column order', async () => {
+    client.sheets = ['Sheet1']
+    client.cells = [2, 3, 1, 2, 2, 1, 1, 5]
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    await vi.waitFor(() => expect(wb.usedCellIds()).toHaveLength(4))
+    expect([...wb.usedCellKeys()]).toEqual([
+      cellKey(0, 1),
+      cellKey(0, 4),
+      cellKey(1, 0),
+      cellKey(1, 2),
+    ])
   })
 })

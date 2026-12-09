@@ -2,11 +2,20 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { SparkSpec } from '../engine/sparkline.js'
 import type { ValidationRule } from '../engine/validation.js'
+import { cellKey, parseCellId } from '../utils/cells.js'
 import { createCellPainter } from './painters/cell-painter.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 import type { CellFormat, CellProvider, CondFormat } from './types.js'
 
 const LONG = 'a long line of text'
+
+function usedKeys(ids: string[]) {
+  const keys = ids.map((id) => {
+    const at = parseCellId(id)!
+    return cellKey(at.row, at.col)
+  })
+  return () => Float64Array.from(keys.sort((a, b) => a - b))
+}
 const INK = '#404040'
 const INK_IN_DARK_MODE = '#b5b5b5'
 const INK_ON_LIGHT = '#101010'
@@ -166,13 +175,13 @@ describe('long text whose own column is scrolled out of view', () => {
 
 describe('long text that starts far left of the view', () => {
   beforeEach(() => setInk(INK))
-  const getCellIds = () => Object.keys(values)
   const values = { A1: LONG }
+  const getUsedKeys = usedKeys(Object.keys(values))
 
   it('still shows its tail past the look-back limit', () => {
     const painted = paintLong({
       values,
-      cells: { getCellIds },
+      cells: { getUsedKeys },
       textW: 2000,
       from: 12,
       paneStart: 0,
@@ -182,8 +191,8 @@ describe('long text that starts far left of the view', () => {
   })
 
   it('stays hidden when a cell with a value is in between', () => {
-    const withX = { A1: LONG, F1: 'x' }
-    const cells = { getCellIds: () => Object.keys(withX) }
+    const withX = { A1: LONG, B1: 'x' }
+    const cells = { getUsedKeys: usedKeys(Object.keys(withX)) }
     const painted = paintLong({ values: withX, cells, textW: 2000, from: 12, paneStart: 0 })
     expect(painted.drawn).toBe(false)
   })
@@ -191,7 +200,7 @@ describe('long text that starts far left of the view', () => {
   it('does not reach back past the first column of its pane', () => {
     const painted = paintLong({
       values,
-      cells: { getCellIds },
+      cells: { getUsedKeys },
       textW: 2000,
       from: 12,
       paneStart: 1,
@@ -222,7 +231,7 @@ describe('long text whose own column is right of the view', () => {
     const painted = paintLong({
       values,
       styles: { U1: { align: 'right' } },
-      cells: { getCellIds: () => Object.keys(values) },
+      cells: { getUsedKeys: usedKeys(Object.keys(values)) },
       textW: 2000,
       paneEnd: 25,
     })
