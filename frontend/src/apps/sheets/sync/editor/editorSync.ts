@@ -67,6 +67,7 @@ export interface EditorSyncOptions {
 const CLOSED: ReadonlySet<string> = new Set(['lost-edit', 'lost-read', 'too-many-cells'])
 
 const SAVING_MS = 5000
+const PENDING_UNDO_MS = 3000
 
 type Refused = Extract<PreparedRestore, { refused: unknown }>['refused']
 
@@ -119,6 +120,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   private isActing = false
   private ownTabs: { n: number; edit: TabEdit }[] = []
   private arranging: ((isShown: boolean) => void)[] = []
+  private readonly undoing = new Set<{ before: Set<string>; done: () => void }>()
   private isShowingPivot = false
   private hasMissedValues = false
   private isOffered = false
@@ -354,10 +356,24 @@ export class EditorSync implements SheetSync, ServerEdits {
     const tabsBefore = new Set(this.lists.live().map(({ id }) => id))
     const result = await this.act((n) => ({ kind: 'again', n, which }))
     if (result.state !== 'shown' && result.state !== 'pending') return { done: false }
+    if (result.state === 'pending') await this.tabsChanged(tabsBefore)
     await this.options.client.refresh()
     const selection = this.selectionAt(isMemo(result.memo) ? result.memo : null)
     const back = this.lists.live().find(({ id }) => !tabsBefore.has(id))
     return { done: true, selection: landOn(selection, back?.name) }
+  }
+
+  private tabsChanged(before: Set<string>): Promise<void> {
+    return new Promise((resolve) => {
+      const waiter = { before, done: () => {} }
+      const timer = setTimeout(() => waiter.done(), PENDING_UNDO_MS)
+      waiter.done = () => {
+        clearTimeout(timer)
+        this.undoing.delete(waiter)
+        resolve()
+      }
+      this.undoing.add(waiter)
+    })
   }
 
   private memoOf(selection: Selection | null): Memo | null {
@@ -476,6 +492,9 @@ export class EditorSync implements SheetSync, ServerEdits {
     this.hasMissedValues = false
     this.events?.remote(change)
     if (shown.isArranged) for (const tell of this.arranging.splice(0)) tell(true)
+    const live = this.lists.live().map(({ id }) => id)
+    for (const { before, done } of this.undoing)
+      if (live.length !== before.size || live.some((id) => !before.has(id))) done()
   }
 
   private apply({ lists, tabs, names, dateOrder, seen, isLayout }: Shown): void {

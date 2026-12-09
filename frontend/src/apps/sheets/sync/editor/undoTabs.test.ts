@@ -21,4 +21,23 @@ describe('undo of a sheet delete on new sync', { timeout: 20_000 }, () => {
     expect(ann.client.sheets).toEqual(['Main'])
     expect(redone.selection ?? null).toBeNull()
   })
+
+  it('opens the restored sheet when undo comes before the server confirms the delete', async () => {
+    const sheet = new Sheet()
+    const ann = await openEditor(sheet, 'ann')
+    let confirm = () => {}
+    const confirmed = new Promise<void>((resolve) => (confirm = resolve))
+    const request = sheet.request.bind(sheet)
+    sheet.request = async (asked) => {
+      if (asked.address === 'push') await confirmed
+      return request(asked)
+    }
+    ann.sync.dispatch(command('deleteSheet', { sheet: 'Data' }))
+    const undoing = ann.sync.undo()
+    await settle()
+    confirm()
+    const undone = await undoing
+    expect(ann.client.sheets).toEqual(['Main', 'Data'])
+    expect(undone.selection).toEqual({ sheet: 'Data', r0: 0, c0: 0, r1: 0, c1: 0 })
+  })
 })
