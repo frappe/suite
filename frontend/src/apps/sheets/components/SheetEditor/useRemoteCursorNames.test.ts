@@ -3,7 +3,7 @@ import { effectScope, nextTick, shallowRef } from 'vue'
 
 import { useRemoteCursorNames } from './useRemoteCursorNames'
 
-type Cursor = { moveKey: string; labelPeers: string[] }
+type Cursor = { moveKey: string; labelPeers: string[]; idle?: boolean }
 type Shown = { user: string; label: string | null; labelPeers: string[]; x: number; y: number }
 
 function setup(
@@ -101,6 +101,28 @@ describe('a remote cursor name', () => {
     expect(vi.getTimerCount()).toBe(1)
     scope.stop()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  describe('an idle person', () => {
+    it('dims while idle and comes back to full strength once they move or type', async () => {
+      const { names, set, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      expect(names.isIdle(shown.value[0]!)).toBe(true)
+      await set({ '7': { ...solo('B2'), idle: false } })
+      expect(names.isIdle(shown.value[0]!)).toBe(false)
+    })
+
+    it('keeps folding its name after three seconds as before', async () => {
+      const { names, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      expect(names.isFolded(shown.value[0]!)).toBe(false)
+      await wait(3000)
+      expect(names.isFolded(shown.value[0]!)).toBe(true)
+    })
+
+    it('does not dim someone who has left', async () => {
+      const { names, set, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      await set({})
+      expect(names.isIdle(shown.value[0]!)).toBe(false)
+    })
   })
 
   describe('hovering the dot', () => {
