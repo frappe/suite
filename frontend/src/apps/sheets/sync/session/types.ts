@@ -237,6 +237,7 @@ export interface SheetPeer {
   arrival: number | null
   idleSince: number | null
   selection: PeerSelection | null
+  typed: number | null
 }
 
 export interface SheetPresence {
@@ -244,5 +245,6 @@ export interface SheetPresence {
   readonly ownPid: number
   readonly ownArrival: number | null
   select(selection: PeerSelection | null): void
+  type(): void
   onChange(listener: () => void): () => void
 }

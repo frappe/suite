@@ -56,6 +56,7 @@ none of them commits. `content.call_app` and `content.call_app_stream` enforce
 that last part.
 """
 
+import calendar
 import csv
 import dataclasses
 import datetime
@@ -72,6 +73,7 @@ from frappe import _
 
 from suite import drive
 from suite.content import logged, with_content
+from suite.sheets import xlsx_style
 from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import (
     MAX_SHEETS_DATA_BYTES,
@@ -80,7 +82,7 @@ from suite.sheets.doctype.sheet.storage import (
 )
 from suite.sheets.sync import contents, copies, imports, reads, rows, starts
 from suite.sheets.sync.systems import new_sync_setting
-from suite.sheets.time_zone import user_time_zone
+from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -100,6 +102,14 @@ PACK_VERSION = 2
 DEFAULT_SUB_SHEET = "Sheet1"
 
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
+NUMERIC_DATE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})")
+NAMED_DATE = re.compile(r"([0-9]{1,2})([ -])([a-z]+)\2([0-9]{4}|[0-9]{2})", re.I)
+ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})")
+SLASHED_NAME = re.compile(r"(?:([0-9]{1,2})/([a-z]+)|([a-z]+)/([0-9]{1,2}))/([0-9]{4}|[0-9]{2})", re.I)
+READ_AS_VALUE = re.compile(
+    r"^[-=+']|^#[A-Z0/_]+[!?]?\Z|^\s*(?:true|false)\s*\Z|^[0-9\s.,+\-$€₹£%e]*[0-9][0-9\s.,+\-$€₹£%e]*\Z", re.I
+)
+MONTHS = "january february march april may june july august september october november december".split()
 
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_IMPORT_CELLS = 2_000_000
@@ -111,8 +121,8 @@ MAX_IMPORT_UNZIPPED = 400 * 1024 * 1024
 MAX_IMPORT_SLOTS = 4_000_000
 MAX_IMPORT_MERGED = 500_000
 MAX_IMPORT_MERGE_RANGES = 50_000
-MAX_IMPORT_ROWS = 1_048_576
-MAX_IMPORT_COLUMNS = 16_384
+MAX_IMPORT_ROWS = xlsx_style.MAX_ROW
+MAX_IMPORT_COLUMNS = xlsx_style.MAX_COLUMN
 MAX_IMPORT_SIZED_ROWS = 1_048_576
 
 DEFAULT_ROW_PX = 28
@@ -172,12 +182,19 @@ def import_from_file(file_node: str, node: str) -> str:
     (`frontend/src/apps/sheets/components/SheetEditor/useExportImport.js`): every
     worksheet becomes a sub-sheet, each cell carries its value or formula and its
     number format, and the worksheet's merges, row heights, and column widths
-    come across. What the browser gets
-    from SheetJS and this does not is a workbook-level style sheet, so borders,
-    fills, and fonts are dropped. Losing decoration is recoverable; losing a
-    formula or a merge is not, and neither is dropped here. A CSV becomes one
-    sub-sheet of its values, as the browser's CSV import types them in. The body
-    names the file it came from, for the editor's notice after the first open.
+    come across. Cell, row, and column styles come across as the browser maps
+    them (`suite/sheets/xlsx_style.py`): borders, pattern fills, fonts (bold,
+    italic, underline, strike, colour, size, family), horizontal and vertical
+    alignment, and wrap. So do hidden gridlines and tab colours. Conditional
+    formats and charts are not read. Styles are decoration: a sheet whose
+    styles would pass what is left of `MAX_IMPORT_CELLS` styled cells or of the
+    size limit keeps only its number formats, and the sheets before it keep
+    theirs. If the styles fit but the whole workbook then passes the size
+    limit, every sheet keeps only its number formats. Hidden gridlines and tab
+    colours are always kept. Losing decoration is recoverable; losing a formula
+    or a merge is not, and neither is dropped here. A CSV becomes one sub-sheet
+    of its values, as the browser's CSV import types them in. The body names
+    the file it came from, for the editor's notice after the first open.
     """
     stream, _mime = drive.read_file(file_node)
     try:
@@ -545,7 +562,8 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     openpyxl is loaded read-only, so the whole workbook is never materialised in
     memory. Read-only worksheets carry no merge ranges and no row or column
     sizes, so those are read from the package XML directly — the same place
-    openpyxl reads them from.
+    openpyxl reads them from. Styles come from the same pass and from
+    `xl/styles.xml`, through `xlsx_style`.
     """
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
@@ -559,14 +577,15 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
 
     try:
         names = list(book.sheetnames)[:MAX_IMPORT_SHEETS]
-        merges, views = _worksheet_layout(raw, _worksheet_parts(book, names))
+        merges, views, sheet_styles = _worksheet_layout(raw, _worksheet_parts(book, names))
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
         seen = 0
         slots = 0
+        order = date_order(user_time_zone())
         for name in names:
-            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots)
+            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots, order)
             packed[name] = {"rows": rows}
             if cell_formats:
                 formats[name] = {"cells": cell_formats, "cols": {}, "rows": {}}
@@ -576,7 +595,62 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     finally:
         book.close()
 
-    return _workbook_json(packed, formats, merged, source_title, views)
+    with zipfile.ZipFile(io.BytesIO(raw)) as package:
+        book_styles = xlsx_style.read_book_styles(package)
+    styled, settings = _styled_formats(names, formats, merges, sheet_styles, book_styles)
+    return _workbook_json(
+        packed, styled, merged, source_title, views, settings=settings, plain_formats=formats
+    )
+
+
+def _styled_formats(
+    names: list[str],
+    formats: dict[str, dict],
+    merges: dict[str, tuple],
+    sheet_styles: dict[str, xlsx_style.SheetStyles],
+    book_styles: xlsx_style.BookStyles,
+) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Each sheet's formats with its cell, row and column styles, and its gridlines and tab colour.
+
+    A value cell's number format from `_read_worksheet` wins over its style's.
+    Styled cells are bounded by `MAX_IMPORT_CELLS` across the workbook, and
+    their JSON by `MAX_SHEETS_DATA_BYTES`: a sheet past either bound keeps only
+    its number formats, as every sheet did before, and its styles are never
+    built. The values' JSON is not counted here, so `_workbook_json` can still
+    drop styles that fit on their own.
+    """
+    styled: dict[str, dict] = {}
+    hidden: dict[str, bool] = {}
+    tab_colors: dict[str, str] = {}
+    budget = MAX_IMPORT_CELLS
+    space = MAX_SHEETS_DATA_BYTES
+    for name in names:
+        sheet = sheet_styles.get(name)
+        sheet_formats = None
+        if sheet is not None:
+            if sheet.gridlines_hidden:
+                hidden[name] = True
+            color = sheet.tab_hex(book_styles)
+            if color:
+                tab_colors[name] = color
+            sheet_formats, used, size = sheet.formats(merges.get(name) or (), book_styles, budget, space)
+            budget -= used
+            space -= size
+        if sheet_formats is None:
+            if name in formats:
+                styled[name] = formats[name]
+            continue
+        cells = sheet_formats["cells"]
+        for cell, fmt in formats.get(name, {}).get("cells", {}).items():
+            cells[cell] = {**cells.get(cell, {}), **fmt}
+        if cells or sheet_formats["cols"] or sheet_formats["rows"]:
+            styled[name] = sheet_formats
+    settings: dict[str, dict] = {}
+    if hidden:
+        settings["hiddenGridlines"] = hidden
+    if tab_colors:
+        settings["tabColors"] = tab_colors
+    return styled, settings
 
 
 def _workbook_from_csv(raw: bytes, source_title: str = "") -> str:
@@ -643,8 +717,15 @@ def _workbook_json(
     merged: dict[str, dict],
     source_title: str = "",
     views: dict[str, dict] | None = None,
+    settings: dict[str, dict] | None = None,
+    plain_formats: dict[str, dict] | None = None,
 ) -> str:
-    """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit."""
+    """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit.
+
+    `settings` adds `hiddenGridlines` and `tabColors`, each `{sheet name: value}`.
+    When the styled `formats` put the workbook over the limit and
+    `plain_formats` is given, the workbook is written with those instead.
+    """
     workbook = {
         "sheet": {
             "v": PACK_VERSION,
@@ -656,9 +737,13 @@ def _workbook_json(
         "view": views or {},
         "imported_from": source_title,
         "time_zone": user_time_zone(),
+        **(settings or {}),
     }
     plain = json.dumps(workbook)
-    if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:
+    too_big = len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES
+    if too_big and plain_formats is not None:
+        return _workbook_json(packed, plain_formats, merged, source_title, views, settings=settings)
+    if too_big:
         frappe.throw(
             _("That spreadsheet is over the {0} MB workbook limit").format(
                 MAX_SHEETS_DATA_BYTES // (1024 * 1024)
@@ -668,7 +753,7 @@ def _workbook_json(
     return plain
 
 
-def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, int]:
+def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tuple[dict, dict, int, int]:
     """Pack one worksheet into row arrays plus its per-cell number formats.
 
     `seen` counts cells that carry a value; `slots` counts what the packing
@@ -694,6 +779,8 @@ def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, 
             value = _cell_value(cell.value)
             if value == "":
                 continue
+            if cell.data_type == "s":
+                value = _text_input(value, order)
             row_index = int(cell.row) - 1
             column_index = int(cell.column) - 1
             packed = rows.setdefault(str(row_index), [])
@@ -708,10 +795,79 @@ def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, 
             while len(packed) <= column_index:
                 packed.append(None)
             packed[column_index] = value
-            number_format = _number_format(getattr(cell, "number_format", None))
+            number_format = xlsx_style.number_format(getattr(cell, "number_format", None))
             if number_format:
-                formats[f"{_column_label(column_index)}{row_index + 1}"] = {"numberFormat": number_format}
+                formats[f"{xlsx_style.column_label(column_index)}{row_index + 1}"] = {
+                    "numberFormat": number_format
+                }
     return rows, formats, seen, slots
+
+
+def _text_input(text: str, order: str) -> str:
+    """The input that reads back as this text cell's text in a sheet with this date order.
+
+    The same rule as File > Import (`importedText` in
+    `frontend/src/apps/sheets/core/date-order.ts`): text that reads as a date in
+    this order, or as a number, logical, error, formula or a leading `'`, gets
+    the `'` that typed text carries. Other text stays as it is.
+    """
+    iso = ISO_DATE.fullmatch(text)
+    as_date = (
+        (_swapped_date(text, month_first=True) if order == "mdy" else _day_first_date(text))
+        or _slashed_name_date(text)
+        or (iso and _is_day(iso.group(3), iso.group(2), iso.group(1)))
+    )
+    return f"'{text}" if as_date or READ_AS_VALUE.search(text) else text
+
+
+def _is_day(day: str, month: str, year: str) -> bool:
+    """`isDay` in `core/date-order.ts`: whether day, month and year name a real date."""
+    full_year = int(f"20{year}" if len(year) == 2 else year) or 2000
+    month_number, day_number = int(month), int(day)
+    return 1 <= month_number <= 12 and 1 <= day_number <= calendar.monthrange(full_year, month_number)[1]
+
+
+def _swapped_date(text: str, month_first: bool) -> bool:
+    """`swapMonthFirst` / `swapDayFirst`: whether a numeric date is real read month-first or day-first."""
+    match = NUMERIC_DATE.fullmatch(text)
+    if not match:
+        return False
+    first, _, second, year = match.groups()
+    return _is_day(second, first, year) if month_first else _is_day(first, second, year)
+
+
+def _day_first_date(text: str) -> bool:
+    """`monthFirst`: whether a numeric or named date is real read day-first."""
+    if NUMERIC_DATE.fullmatch(text):
+        return _swapped_date(text, month_first=False)
+    match = NAMED_DATE.fullmatch(text)
+    at = _month_at(match.group(3)) if match else -1
+    return at >= 0 and _is_day(match.group(1), str(at + 1), match.group(4))
+
+
+def _slashed_name_date(text: str) -> bool:
+    """`slashedName`: whether `25/Dec/2026` or `Dec/25/2026` is a real date."""
+    match = SLASHED_NAME.fullmatch(text)
+    if not match:
+        return False
+    day_before, name_after, name_before, day_after, year = match.groups()
+    at = _month_at(name_after or name_before)
+    return at >= 0 and _is_day(day_before or day_after, str(at + 1), year)
+
+
+def _month_at(name: str) -> int:
+    """`monthAt`: the index of an English month name, its first three letters or `sept`, else -1."""
+    typed = name.lower()
+    if len(name) < 3:
+        return -1
+    return next(
+        (
+            at
+            for at, month in enumerate(MONTHS)
+            if typed in (month, month[:3]) or (typed == "sept" and month[0] == "s")
+        ),
+        -1,
+    )
 
 
 def _cell_value(value) -> str:
@@ -734,70 +890,6 @@ def _cell_value(value) -> str:
     if isinstance(value, float):
         return str(int(value)) if value.is_integer() else repr(value)
     return str(value)
-
-
-_DATE_FORMATS = {
-    "dd/mm/yyyy": "dmy",
-    "mm/dd/yyyy": "mdy",
-    "yyyy-mm-dd": "ymd",
-    "d mmm yyyy": "long",
-    "ddd, d mmm yyyy": "full",
-}
-_TIME_FORMATS = {
-    "hh:mm": "hm",
-    "hh:mm:ss": "hms",
-    "h:mm AM/PM": "hm12",
-    "h:mm:ss AM/PM": "hms12",
-}
-_PLAIN_NUMBER = re.compile(r"^#,##0(\.0+)?$")
-_DECIMALS = re.compile(r"\.(0+)")
-
-
-def _number_format(code: str | None) -> str:
-    """Map one Excel number-format code onto the engine's format string."""
-    if not code:
-        return ""
-    trimmed = code.strip()
-    if not trimmed or trimmed == "General":
-        return ""
-    if trimmed == "@":
-        return "text"
-    if trimmed in _DATE_FORMATS:
-        return f"date:{_DATE_FORMATS[trimmed]}"
-    if trimmed in _TIME_FORMATS:
-        return f"time:{_TIME_FORMATS[trimmed]}"
-    space = trimmed.find(" ")
-    if space > 0 and trimmed[:space] in _DATE_FORMATS and trimmed[space + 1 :] in _TIME_FORMATS:
-        return f"datetime:{_DATE_FORMATS[trimmed[:space]]}_{_TIME_FORMATS[trimmed[space + 1 :]]}"
-    if _has_active_percent(trimmed):
-        decimals = _decimal_count(trimmed)
-        return "percentage" if decimals == 2 else f"percentage:{decimals}"
-    if _PLAIN_NUMBER.fullmatch(trimmed):
-        decimals = _decimal_count(trimmed)
-        return "number" if decimals == 0 else f"number:{decimals}"
-    return f"custom:{code}"
-
-
-def _has_active_percent(code: str) -> bool:
-    """True only for a `%` that scales: not quoted and not backslash-escaped."""
-    in_quote = False
-    index = 0
-    while index < len(code):
-        character = code[index]
-        if character == "\\":
-            index += 2
-            continue
-        if character == '"':
-            in_quote = not in_quote
-        elif character == "%" and not in_quote:
-            return True
-        index += 1
-    return False
-
-
-def _decimal_count(code: str) -> int:
-    found = _DECIMALS.search(code)
-    return len(found.group(1)) if found else 0
 
 
 def _merge_slice(ranges) -> dict:
@@ -823,7 +915,7 @@ def _merge_slice(ranges) -> dict:
             )
         if row_start == row_end and column_start == column_end:
             continue
-        master = f"{_column_label(column_start)}{row_start + 1}"
+        master = f"{xlsx_style.column_label(column_start)}{row_start + 1}"
         master_map[master] = {
             "rowSpan": row_end - row_start + 1,
             "colSpan": column_end - column_start + 1,
@@ -834,7 +926,7 @@ def _merge_slice(ranges) -> dict:
             for column in range(column_start, column_end + 1):
                 if row == row_start and column == column_start:
                     continue
-                slave_map[f"{_column_label(column)}{row + 1}"] = master
+                slave_map[f"{xlsx_style.column_label(column)}{row + 1}"] = master
     if not master_map:
         return {}
     return {"masterMap": master_map, "slaveMap": slave_map}
@@ -863,7 +955,9 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
     return parts
 
 
-def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tuple], dict[str, dict]]:
+def _worksheet_layout(
+    raw: bytes, parts: dict[str, str]
+) -> tuple[dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles]]:
     """Read every worksheet's merge ranges and layout out of the xlsx package.
 
     openpyxl's read-only worksheet carries none of it, and loading the workbook
@@ -883,6 +977,10 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
     `MAX_IMPORT_SIZED_ROWS` rows keeps the first ones and imports the rest at
     the default height instead of being refused.
 
+    The same pass collects each part's cell, row, and column style ids, its
+    `<sheetView showGridLines>` and its `<tabColor>` into an
+    `xlsx_style.SheetStyles`.
+
     The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
     `<sheetData>`, so the default sizes are known before the first row or
     column is measured against them. A `<pane>` after `<sheetData>` belongs to
@@ -892,6 +990,7 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
 
     merges: dict[str, tuple] = {}
     views: dict[str, dict] = {}
+    styles: dict[str, xlsx_style.SheetStyles] = {}
     sized = 0
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
@@ -906,12 +1005,18 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                 last_row = 0
                 columns = []
                 layout = _SheetLayout()
+                sheet = styles[name] = xlsx_style.SheetStyles(MAX_IMPORT_SLOTS)
                 row = 0
                 with package.open(part) as handle:
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
                         tag = element.tag.rpartition("}")[2]
-                        if tag == "row":
+                        if tag == "c":
+                            sheet.add_cell(element.get("r"), element.get("s"))
+                        elif tag in ("v", "t", "f", "r"):
+                            sheet.note_value(tag, element)
+                        elif tag == "row":
                             row = _row_number(element.get("r"), row)
+                            sheet.end_row(row, element.get("s"))
                             layout.in_data = True
                             height = _row_height(element, layout.row_px)
                             if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
@@ -920,7 +1025,7 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                                 heights[row - 1] = height
                             if row <= MAX_IMPORT_ROWS:
                                 last_row = max(last_row, row)
-                                if _flag(element.get("hidden")):
+                                if xlsx_style.flag(element.get("hidden")):
                                     hidden_rows.add(row - 1)
                                     shown_rows.discard(row - 1)
                                 else:
@@ -931,6 +1036,11 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                             column = _column_size(element, layout.col_px)
                             if column:
                                 columns.append(column)
+                            sheet.add_column(element.get("min"), element.get("max"), element.get("style"))
+                        elif tag == "sheetView":
+                            sheet.read_view(element.get("showGridLines"))
+                        elif tag == "tabColor":
+                            sheet.read_tab_color(element)
                         elif tag == "sheetData":
                             layout.in_data = True
                         elif tag == "pane" and not layout.in_data and layout.freeze is None:
@@ -962,8 +1072,8 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                 if view:
                     views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
-        return {}, {}
-    return merges, views
+        return {}, {}, {}
+    return merges, views, styles
 
 
 def _row_number(ref: str | None, previous: int) -> int:
@@ -999,14 +1109,14 @@ class _SheetLayout:
         default was changed. `defaultColWidth` is written only when a default
         is set, so it counts whenever it is present.
         """
-        self.zero_height = _flag(element.get("zeroHeight"))
-        if _flag(element.get("customHeight")):
-            pixels = _round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
+        self.zero_height = xlsx_style.flag(element.get("zeroHeight"))
+        if xlsx_style.flag(element.get("customHeight")):
+            pixels = xlsx_style.round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
             if pixels and pixels != DEFAULT_ROW_PX:
                 self.default_row = self.row_px = max(MIN_ROW_PX, pixels)
         chars = _finite(element.get("defaultColWidth"))
         if chars:
-            pixels = _round_half_up(chars * 7 + 5)
+            pixels = xlsx_style.round_half_up(chars * 7 + 5)
             if pixels and pixels != DEFAULT_COL_PX:
                 self.default_col = self.col_px = max(MIN_COL_PX, pixels)
 
@@ -1020,10 +1130,10 @@ def _row_height(element, default: int = DEFAULT_ROW_PX) -> tuple[int, bool] | No
     points = _finite(element.get("ht"))
     if not points:
         return None
-    pixels = _round_half_up(points * 4 / 3)
-    if not pixels or pixels == default or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
+    pixels = xlsx_style.round_half_up(points * 4 / 3)
+    if not pixels or pixels == default or (xlsx_style.flag(element.get("hidden")) and pixels < MIN_ROW_PX):
         return None
-    return max(MIN_ROW_PX, pixels), _flag(element.get("customHeight"))
+    return max(MIN_ROW_PX, pixels), xlsx_style.flag(element.get("customHeight"))
 
 
 def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int | None, bool] | None:
@@ -1037,13 +1147,13 @@ def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int 
         high = int(element.get("max") or "0")
     except ValueError:
         return None
-    hidden = _flag(element.get("hidden"))
+    hidden = xlsx_style.flag(element.get("hidden"))
     width = element.get("width")
     pixels = None
     if width is not None:
         chars = _finite(width or "0")
         if chars is not None and chars != XLSX_DEFAULT_COL_CHARS:
-            pixels = _round_half_up(chars * 7 + 5)
+            pixels = xlsx_style.round_half_up(chars * 7 + 5)
             if not pixels or pixels == default or (hidden and pixels < MIN_COL_PX):
                 pixels = None
             else:
@@ -1097,8 +1207,7 @@ def _sheet_view(
 
 def _leading_int(text: str | None) -> int:
     """`parseInt(text, 10) || 0`, as ExcelJS reads a pane's split, never below zero."""
-    found = re.match(r"\s*([+-]?\d+)", text or "")
-    return max(0, int(found.group(1))) if found else 0
+    return max(0, xlsx_style.parse_int(text) or 0)
 
 
 def _finite(text: str | None) -> float | None:
@@ -1109,40 +1218,14 @@ def _finite(text: str | None) -> float | None:
     return value if value is not None and math.isfinite(value) else None
 
 
-def _flag(value: str | None) -> bool:
-    return value in ("1", "true")
-
-
-def _round_half_up(value: float) -> int:
-    """`Math.round`, which rounds halves up where Python's `round` rounds them to even."""
-    return math.floor(value + 0.5)
-
-
 def _parse_merge_ref(ref: str | None) -> tuple | None:
     found = _MERGE_REF.fullmatch((ref or "").strip().upper())
     if not found:
         return None
-    column_start = _column_index(found.group(1))
+    column_start = xlsx_style.column_index(found.group(1))
     row_start = int(found.group(2)) - 1
-    column_end = _column_index(found.group(3))
+    column_end = xlsx_style.column_index(found.group(3))
     row_end = int(found.group(4)) - 1
     if row_start > row_end or column_start > column_end:
         return None
     return (row_start, column_start, row_end, column_end)
-
-
-def _column_label(index: int) -> str:
-    """0 -> A, 25 -> Z, 26 -> AA. Mirrors `colLabel` and `cell_codec._col_label`."""
-    label = ""
-    index += 1
-    while index > 0:
-        index, remainder = divmod(index - 1, 26)
-        label = chr(65 + remainder) + label
-    return label
-
-
-def _column_index(label: str) -> int:
-    index = 0
-    for character in label:
-        index = index * 26 + (ord(character) - 64)
-    return index - 1

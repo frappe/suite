@@ -516,8 +516,9 @@ class TestMembers(SuiteCloudTestCase):
         create_account.assert_not_called()
         self.assertEqual(self.fake.accounts[f"grace@{DOMAIN}"]["display_name"], "Grace of old")
 
-    def test_unset_quota_means_no_limit(self) -> None:
-        admin.add_member(
+    def test_an_account_and_a_group_take_the_default_disk_quota_of_the_tenant(self) -> None:
+        self.fake.default_disk_quota_gb = 1
+        member = admin.add_member(
             "dave",
             DOMAIN,
             is_admin=False,
@@ -527,8 +528,12 @@ class TestMembers(SuiteCloudTestCase):
             last_name="Doe",
             password="a-strong-password-9",
         )
-        self.assertEqual(self.fake.accounts[f"dave@{DOMAIN}"]["disk_quota_gb"], 0)
-        self.assertEqual(admin.get_member(f"dave@{DOMAIN}")["quota"]["total"], 0)
+        admin.update_member(member["user"], description="Dave D", quota_gb=0)
+        self.assertEqual(self.fake.accounts[f"dave@{DOMAIN}"]["disk_quota_gb"], 1)
+
+        group = admin.add_group("support", DOMAIN, quota_gb=0)
+        admin.update_group(group, description="Support", quota_gb=0)
+        self.assertEqual(self.fake.groups[group]["disk_quota_gb"], 1)
 
     def test_an_account_can_be_created_unable_to_receive(self) -> None:
         for username, disable_receiving in (("noreply", True), ("heidi", False)):

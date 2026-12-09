@@ -582,7 +582,8 @@ def add_member(
     ``username``/``domain`` are the primary address (becomes the User); ``aliases`` are additional
     full email addresses attached to the same account. ``groups`` and ``mailing_lists`` are the
     addresses of groups and lists the account joins once it is created — right away when invites
-    are off, on verification otherwise. ``quota_gb`` unset or 0 means no disk limit.
+    are off, on verification otherwise. Suite sets no disk quota: the account takes the default
+    of the site's Mail Tenant.
     ``disable_receiving`` makes the account send-only: mail addressed to it bounces back.
 
     ``locale`` and ``time_zone``, like the name and password, only apply when the account is created
@@ -1185,8 +1186,6 @@ def update_member(
     changes = {}
     if description:
         changes["display_name"] = description
-    if quota_gb is not None:
-        changes["disk_quota_gb"] = 0
     if locale is not None:
         changes["locale"] = locale or ""
     if time_zone is not None:
@@ -1412,7 +1411,6 @@ def add_group(
         email=email,
         description=description,
         members=_listify(members) or None,
-        disk_quota_gb=0,
         disable_receiving=bool(disable_receiving) or None,
     )
     if disable_receiving and not group.get("disable_receiving"):
@@ -1429,8 +1427,6 @@ def update_group(group_id: str, description: str | None = None, quota_gb: float 
     changes = {}
     if description is not None:
         changes["description"] = description
-    if quota_gb is not None:
-        changes["disk_quota_gb"] = 0
     if changes:
         get_client().call("mail.groups.update_group", email=group_id, **changes)
 

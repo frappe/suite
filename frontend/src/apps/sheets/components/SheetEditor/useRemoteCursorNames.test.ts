@@ -3,10 +3,14 @@ import { effectScope, nextTick, shallowRef } from 'vue'
 
 import { useRemoteCursorNames } from './useRemoteCursorNames'
 
-type Cursor = { moveKey: string; labelPeers: string[] }
+type Cursor = { moveKey: string; labelPeers: string[]; idle?: boolean }
 type Shown = { user: string; label: string | null; labelPeers: string[]; x: number; y: number }
 
-function setup(start: Record<string, Cursor>, shownAt = { x: 100, y: 50 }) {
+function setup(
+  start: Record<string, Cursor>,
+  shownAt = { x: 100, y: 50 },
+  measure = (_text: string) => 100,
+) {
   const cursors = shallowRef(new Map(Object.entries(start)))
   const shown = shallowRef<Shown[]>(
     [...cursors.value].map(([user, cursor]) => ({
@@ -17,7 +21,7 @@ function setup(start: Record<string, Cursor>, shownAt = { x: 100, y: 50 }) {
     })),
   )
   const scope = effectScope()
-  const names = scope.run(() => useRemoteCursorNames(cursors, shown))!
+  const names = scope.run(() => useRemoteCursorNames(cursors, shown, measure))!
   const set = async (next: Record<string, Cursor>) => {
     cursors.value = new Map(Object.entries(next))
     await nextTick()
@@ -99,6 +103,22 @@ describe('a remote cursor name', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  describe('an idle person', () => {
+    it('dims while idle and comes back to full strength once they move or type', async () => {
+      const { names, set, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      expect(names.isIdle(shown.value[0]!)).toBe(true)
+      await set({ '7': { ...solo('B2'), idle: false } })
+      expect(names.isIdle(shown.value[0]!)).toBe(false)
+    })
+
+    it('keeps folding its name after three seconds as before', async () => {
+      const { names, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      expect(names.isFolded(shown.value[0]!)).toBe(false)
+      await wait(3000)
+      expect(names.isFolded(shown.value[0]!)).toBe(true)
+    })
+  })
+
   describe('hovering the dot', () => {
     function over(names: ReturnType<typeof setup>['names'], clientX: number, clientY: number) {
       const wrapper = document.createElement('div')
@@ -130,6 +150,61 @@ describe('a remote cursor name', () => {
       over(names, 110, 70)
       shown.value = [{ ...shown.value[0]!, y: 400 }]
       expect(names.isFolded(shown.value[0]!)).toBe(true)
+    })
+  })
+
+  describe('a long name at the edge of the grid', () => {
+    function gridOf(width: number) {
+      const wrap = document.createElement('div')
+      Object.defineProperty(wrap, 'clientWidth', { value: width })
+      return wrap
+    }
+
+    it('keeps its place when it fits', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 100, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('moves inward until its right end meets the edge of the grid', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 750, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({
+        '--rc-label-left': '-63px',
+      })
+    })
+
+    it('moves inward by its capped width when the name is longer than the cap', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 750, y: 50 }, () => 400)
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({
+        '--rc-label-left': '-111px',
+      })
+    })
+
+    it('stops at the left edge of a grid narrower than the name', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 50, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(100))).toEqual({
+        '--rc-label-left': '-51px',
+      })
+    })
+
+    it('stays off screen with its cursor when the cell is scrolled past the right edge', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 2000, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('leaves the quiet dot where it was once the name folds', async () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 750, y: 50 })
+      await wait(3000)
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('leaves a cursor without a label alone', () => {
+      const { names, shown } = setup({ '8': { moveKey: 'A1', labelPeers: [] } }, { x: 790, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('leaves the label alone before the grid is on the page', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 790, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, null)).toEqual({})
     })
   })
 })

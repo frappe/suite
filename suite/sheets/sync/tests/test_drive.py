@@ -13,8 +13,9 @@ from suite.api.test_people import token_for
 from suite.content import Refusal
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
+from suite.sheets.content import agent
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
-from suite.sheets.drive import SPEC, _workbook_from_xlsx, _workbook_json, docname_for_node
+from suite.sheets.drive import SPEC, _text_input, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
 from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
@@ -225,12 +226,69 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         first_tab, second_tab = head["tabs"]
         self.assertEqual((first_tab["name"], second_tab["name"]), ("Sheet", "Second"))
         self.assertIn("date:dmy", [(style or {}).get("numberFormat") for style in head["styles"]])
-        self.assertEqual((texts["0.6"], head["dateOrder"]), (["12/25/2026"], "dmy"), "typed day first")
+        self.assertEqual((texts["0.6"], head["dateOrder"]), (["25/12/2026"], "dmy"), "text stays text")
         self.assertEqual(first_tab["rowLines"], [["0.2", None, {"manual": True, "size": 40}]])
         self.assertEqual(first_tab["colLines"], [["0.4", None, {"hidden": True, "size": 96}]])
         objects = {kind: value for _, kind, value in first_tab["objects"]}
         self.assertEqual(objects["merge"], {"range": ["0.4", "0.1", "0.5", "0.2"]})
         self.assertEqual(objects["freeze"], {"rows": 1, "cols": 0})
+
+    def test_text_from_an_imported_file_stays_text_and_dates_and_numbers_stay_what_they_are(self):
+        every_order = [
+            "12/25/2026",
+            "Dec/25/2026",
+            "2026-12-25",
+            "00123",
+            "1e5",
+            "12.50",
+            "=1+1",
+            "'quoted",
+            "- buy milk",
+            "+ note",
+            "Room 101",
+        ]
+        for zone, order in (("America/New_York", "mdy"), ("Asia/Kolkata", "dmy")):
+            with self.subTest(order=order):
+                texts = every_order + (["25/12/2026", "25 Dec 2026"] if order == "dmy" else [])
+                frappe.db.set_value("User", OWNER, "time_zone", zone)
+                book = Workbook()
+                sheet = book.active
+                for row, text in enumerate(texts, start=1):
+                    sheet.cell(row, 1).value = text
+                    sheet.cell(row, 1).data_type = "s"
+                dated = len(texts) + 1
+                sheet.cell(dated, 1).value = date(2026, 12, 25)
+                sheet.cell(dated + 1, 1).value = 5
+                stream = io.BytesIO()
+                book.save(stream)
+                imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+                imports.wait(imported, _workbook_from_xlsx(stream.getvalue()))
+                frappe.db.commit()
+                self.run_asked()
+                self.use(imported)
+                self.start_session()
+                formulas = {}
+                for row in range(1, dated + 2):
+                    formulas |= {
+                        f"B{row}": f"=ISTEXT(A{row})",
+                        f"C{row}": f"=LEN(A{row})",
+                        f"D{row}": f'=A{row}&"x"',
+                        f"E{row}": f"=A{row}+1",
+                    }
+                self.save(typed(**formulas))
+
+                [shown] = agent.values(imported)["sheets"]
+                rows = shown["rows"]
+                self.assertEqual(
+                    [row[:4] for row in rows[: len(texts)]],
+                    [[text, "TRUE", str(len(text)), f"{text}x"] for text in texts],
+                )
+                self.assertEqual(rows[2][4], "46382", "+1 reads the text as a date")
+                if order == "mdy":
+                    self.assertEqual([row[4] for row in rows[:3]], ["46382"] * 3)
+                self.assertEqual([row[1] for row in rows[len(texts) :]], ["FALSE", "FALSE"])
+                self.assertEqual([row[4] for row in rows[len(texts) :]], ["2026-12-26", "6"])
+                self.assertEqual(_text_input("Room 101", order), "Room 101", "plain text keeps no quote")
 
     def test_an_imported_file_tells_what_did_not_come_across_until_it_is_first_edited(self):
         packed = {"Q1:Q2": {"rows": {"0": ["=NOSUCHFN(1)", 5], "1048576": ["far"]}}}

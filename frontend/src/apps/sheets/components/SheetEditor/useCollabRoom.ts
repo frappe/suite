@@ -225,6 +225,10 @@ export function useCollabRoom({
     sync.value?.shareSelection(sel)
   }
 
+  function shareTyping() {
+    sync.value?.shareTyping()
+  }
+
   function followSelection(): Selection | null {
     const was = getSelection()
     const now = sync.value?.sharedSelection()
@@ -309,6 +313,7 @@ export function useCollabRoom({
     users,
     cursors,
     shareSelection,
+    shareTyping,
     followSelection,
     restore,
     typedInputs,

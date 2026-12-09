@@ -11,6 +11,7 @@ import { createMergeEngine } from '../../engine/merge.js'
 import { createSheetValues } from '../../engine/sheet-values'
 import { createValidationEngine } from '../../engine/validation.js'
 import layoutFixture from '../../engine/xlsx-layout.fixture.json'
+import styleFixture from '../../engine/xlsx-style.fixture.json'
 import { useExportImport } from './useExportImport.js'
 
 vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
@@ -857,5 +858,52 @@ describe('print', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/allow pop-ups/i))
     expect(readSheet).not.toHaveBeenCalled()
     open.mockRestore()
+  })
+})
+
+describe('xlsx styles: what File > Import keeps', () => {
+  it('imports the style fixture as the Drive import reads it', async () => {
+    const formats = createFormatsEngine()
+    const hiddenGridlines = createSheetValues<boolean>()
+    const tabColors = createSheetValues<string>()
+    const back = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [], displays: [], numFmts: [] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => [],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getFormats: () => formats,
+      getMerge: () => createMergeEngine(),
+      getCondFormat: () => createCondFormatEngine(),
+      getHiddenGridlines: () => hiddenGridlines,
+      getTabColors: () => tabColors,
+      getViews: () => ({}),
+      setViews: vi.fn(),
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+    })
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('Sheet').getCell('A1').value = 1
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+    zip.file('xl/styles.xml', styleFixture.styles)
+    zip.file('xl/theme/theme1.xml', styleFixture.theme)
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${styleFixture.worksheet}</worksheet>`,
+    )
+    await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
+    expect({
+      formats: formats.snapshot().Sheet,
+      hiddenGridlines: hiddenGridlines.snapshot(),
+      tabColors: tabColors.snapshot(),
+    }).toEqual(styleFixture.imported)
   })
 })

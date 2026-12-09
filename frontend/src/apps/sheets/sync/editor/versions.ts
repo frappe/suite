@@ -23,7 +23,14 @@ const VERSION_HOST: PageHost = {
   user: '',
   request: () => Promise.reject(new Error('A version has no server')),
   joinRooms() {},
-  presence: { peers: [], ownPid: 0, ownArrival: null, select() {}, onChange: () => () => {} },
+  presence: {
+    peers: [],
+    ownPid: 0,
+    ownArrival: null,
+    select() {},
+    type() {},
+    onChange: () => () => {},
+  },
   listen: () => () => {},
   close() {},
 }

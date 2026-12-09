@@ -230,7 +230,10 @@ export function createViewModel(): ViewModel {
       replace(hiddenCols, cols)
       sizesRevision++
     },
-    setFilterHiddenRows: (rows) => replace(filterHiddenRows, rows),
+    setFilterHiddenRows(rows) {
+      replace(filterHiddenRows, rows)
+      sizesRevision++
+    },
     setTotalRows(n) {
       totalRows = clampTotal(n)
     },

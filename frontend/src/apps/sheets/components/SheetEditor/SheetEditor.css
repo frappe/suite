@@ -355,6 +355,9 @@
   background: var(--rc-selection);
   transition: none;
 }
+.sn-remote-cursor--idle {
+  opacity: 0.45;
+}
 .sn-remote-cursor--labelled {
   z-index: 1;
 }
@@ -368,7 +371,7 @@
 .sn-remote-cursor-label {
   position: absolute;
   bottom: 100%;
-  left: -1px;
+  left: var(--rc-label-left, -1px);
   height: 16px;
   background-color: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc);

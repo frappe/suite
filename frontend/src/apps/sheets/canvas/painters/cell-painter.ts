@@ -1,8 +1,8 @@
 import { checkRule } from '../../engine/validation.js'
-import { cellId, cellKey } from '../../utils/cells.js'
+import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
-import { visibleRows, type Geometry } from '../geometry.js'
+import { visibleCols, visibleRows, type Geometry } from '../geometry.js'
 import type { Cell } from '../selection.js'
 import type {
   BorderSpec,
@@ -77,8 +77,11 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     ctx.textBaseline = 'middle'
     const isGridHidden = !!cells.hidesGridlines?.()
     const rows = visibleRows(geo, r0, r1)
+    const cols = visibleCols(geo, c0, c1)
+    const gaps = cols.filter((c) => c > c0 && cw(c - 1) === 0)
     for (const r of rows) {
-      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells))
+        _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
     for (const r of rows) {
       const fromLeft =
@@ -93,11 +96,27 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
         if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
           _paintTextAt(r, src, getVal, cells)
       }
-      for (let c = c0; c <= c1; c++) {
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells)) {
         if (hideText && hideText.r === r && hideText.c === c) continue
         _paintTextAt(r, c, getVal, cells)
       }
     }
+  }
+
+  function _withHiddenMasters(
+    r: number,
+    cols: number[],
+    gaps: number[],
+    c0: number,
+    cells: CellProvider,
+  ): number[] {
+    const masters: number[] = []
+    for (const c of gaps) {
+      const p = parseCellId(cells.getMasterId?.(cellId(r, c)) ?? '')
+      if (p && p.row === r && p.col >= c0 && cw(p.col) === 0 && !masters.includes(p.col))
+        masters.push(p.col)
+    }
+    return masters.length ? [...cols, ...masters].sort((a, b) => a - b) : cols
   }
 
   function _spillSource(
@@ -176,8 +195,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     if (!cells.getStyle) return
+    const cols = visibleCols(geo, c0, c1)
+    const gaps = cols.filter((c) => c > c0 && cw(c - 1) === 0)
     for (const r of visibleRows(geo, r0, r1)) {
-      for (let c = c0; c <= c1; c++) _drawCellBorders(r, c, cells)
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells)) _drawCellBorders(r, c, cells)
     }
   }
 
@@ -236,7 +257,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     const g = _cellGeom(r, c, getVal, cells)
-    if (!g) return
+    if (!g || g.w === 0) return
     const { id, val, fmt, condFmt, x, y, w, h } = g
     const spark = cells.getSparkline?.(id)
     if (spark) {
