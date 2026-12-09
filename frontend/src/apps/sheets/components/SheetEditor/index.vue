@@ -795,7 +795,7 @@ import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
-import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
+import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
@@ -938,6 +938,9 @@ const {
   onVersion: () => _onEngineVersion(),
   onUsedExtent: (max) => {
     if (grid) _expandGridTo(max.maxCol, max.maxRow)
+    if (!_fitOnNextCells) return
+    _fitOnNextCells = false
+    void _fitWrappedRows()
   },
   onCrash: (reason) => _onEngineCrash(reason),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
@@ -1068,7 +1071,10 @@ function _glueStores() {
     sortFilter,
     view: {
       snapshot: () => _sheetTabs.viewSnapshot(),
-      restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
+      restore: (snap) => {
+        _sheetTabs.viewRestore(_withLocalZoom(snap))
+        _fitWrappedRowsSoon()
+      },
     },
     hiddenGridlines,
     tabColors,
@@ -1517,7 +1523,10 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getHiddenGridlines: () => hiddenGridlines,
   getTabColors: () => tabColors,
   getViews: () => _sheetTabs?.viewSnapshot(),
-  setViews: (views) => _sheetTabs?.viewRestore(views),
+  setViews: (views) => {
+    _sheetTabs?.viewRestore(views)
+    _fitWrappedRowsSoon()
+  },
   repopulateGrid: _repopulateGrid,
   renameSheet: (from, to) => _renameSheet(from, to),
   syncNames: () => syncNames(),
@@ -1678,16 +1687,23 @@ const activeFontFamilyKey = computed(() => {
   for (const [k, v] of Object.entries(FONT_FAMILY_STACK)) if (v === f) return k
   return 'inter'
 })
+const activeOwnFont = computed(() => ownFontName(activeFormat.value?.fontFamily))
 const activeFontFamilyLabel = computed(
-  () => FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label || 'Inter',
+  () =>
+    activeOwnFont.value ||
+    FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label ||
+    'Inter',
 )
-const fontFamilyDropdownOptions = computed(() =>
-  FONT_FAMILY_OPTIONS.map((o) => ({
+const fontFamilyDropdownOptions = computed(() => {
+  const options = FONT_FAMILY_OPTIONS.map((o) => ({
     label: o.label,
     selected: o.label === activeFontFamilyLabel.value,
     onClick: () => setFontFamily(o.value),
-  })),
-)
+  }))
+  const own = activeOwnFont.value
+  if (!own || options.some((o) => o.label === own)) return options
+  return [{ label: own, selected: true, onClick: () => {} }, ...options]
+})
 
 const _FORMAT_LABELS = (() => {
   const m = new Map()
@@ -1977,6 +1993,7 @@ const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJso
     applyViewState: (s) => {
       if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
       else grid?.viewRestore?.(s)
+      _fitWrappedRowsSoon()
     },
     currentTitle,
     requestContext: props.requestContext,
@@ -2024,6 +2041,7 @@ _sheetTabs = useSheetTabs({
     grid?.setMarchingAnts(null)
     _applyHiddenRows()
     _syncViewMirrors()
+    _fitWrappedRowsSoon()
   },
 })
 const {
@@ -2697,6 +2715,16 @@ function _afterWorkbookLoaded() {
   refreshActiveFormat()
   _syncNumberFormat('A1')
   syncFlags()
+  _fitWrappedRowsSoon()
+}
+let _fitOnNextCells = false
+function _fitWrappedRowsSoon() {
+  _fitOnNextCells = true
+  void _fitWrappedRows()
+}
+async function _fitWrappedRows() {
+  await document.fonts?.ready
+  await grid?.fitWrappedRows?.()
 }
 
 async function _openVersion() {

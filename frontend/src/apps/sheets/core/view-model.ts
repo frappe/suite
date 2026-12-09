@@ -41,6 +41,7 @@ export const MAX_ZOOM = 2.5
 export interface ViewModel {
   readonly colW: { readonly [col: number]: number }
   readonly rowH: { readonly [row: number]: number }
+  readonly fitRowH: { readonly [row: number]: number }
   readonly scroll: { x: number; y: number }
   readonly freeze: { readonly rows: number; readonly cols: number }
   readonly hiddenRows: ReadonlySet<number>
@@ -60,6 +61,7 @@ export interface ViewModel {
   setColWidth(c: number, w: number): void
   setRowHeight(r: number, h: number): void
   setRowManual(r: number, manual: boolean): void
+  setRowFit(r: number, h: number | null): void
   shiftCols(at: number, delta: number): void
   shiftRows(at: number, delta: number): void
   remapCols(map: IndexMap): void
@@ -140,6 +142,7 @@ const sheetDefault = (v: unknown, grid: number, min: number): number =>
 export function createViewModel(): ViewModel {
   const colW: Sizes = {}
   const rowH: Sizes = {}
+  const fitRowH: Sizes = {}
   const scroll = { x: 0, y: 0 }
   const freeze = { rows: 0, cols: 0 }
   const hiddenRows = new Set<number>()
@@ -157,6 +160,7 @@ export function createViewModel(): ViewModel {
   return {
     colW,
     rowH,
+    fitRowH,
     scroll,
     freeze,
     hiddenRows,
@@ -184,7 +188,7 @@ export function createViewModel(): ViewModel {
     },
 
     colWidth: (c) => colW[c] ?? defaultColW,
-    rowHeight: (r) => rowH[r] ?? defaultRowH,
+    rowHeight: (r) => rowH[r] ?? fitRowH[r] ?? defaultRowH,
     setColWidth(c, w) {
       colW[c] = Math.max(MIN_COL_W, w)
       sizesRevision++
@@ -197,12 +201,18 @@ export function createViewModel(): ViewModel {
       if (manual) manualRows.add(r)
       else manualRows.delete(r)
     },
+    setRowFit(r, h) {
+      if (h == null) delete fitRowH[r]
+      else fitRowH[r] = Math.max(MIN_ROW_H, h)
+      sizesRevision++
+    },
     shiftCols(at, delta) {
       shiftSizes(colW, at, delta)
       sizesRevision++
     },
     shiftRows(at, delta) {
       shiftSizes(rowH, at, delta)
+      shiftSizes(fitRowH, at, delta)
       shiftSet(manualRows, at, delta)
       sizesRevision++
     },
@@ -212,6 +222,7 @@ export function createViewModel(): ViewModel {
     },
     remapRows(map) {
       remap(rowH, hiddenRows, map)
+      remap(fitRowH, new Set(), map)
       remapSet(manualRows, map)
       sizesRevision++
     },
@@ -266,6 +277,7 @@ export function createViewModel(): ViewModel {
       if (!snap) return
       clearSizes(colW)
       clearSizes(rowH)
+      clearSizes(fitRowH)
       Object.assign(colW, snap.colW || {})
       Object.assign(rowH, snap.rowH || {})
       replace(
