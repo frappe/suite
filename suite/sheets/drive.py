@@ -597,7 +597,9 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     with zipfile.ZipFile(io.BytesIO(raw)) as package:
         book_styles = xlsx_style.read_book_styles(package)
     styled, settings = _styled_formats(names, formats, merges, sheet_styles, book_styles)
-    return _workbook_json(packed, styled, merged, source_title, views, settings, formats)
+    return _workbook_json(
+        packed, styled, merged, source_title, views, settings=settings, plain_formats=formats
+    )
 
 
 def _styled_formats(
@@ -736,8 +738,8 @@ def _workbook_json(
     }
     plain = json.dumps(workbook)
     too_big = len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES
-    if too_big and plain_formats is not None and plain_formats is not formats:
-        return _workbook_json(packed, plain_formats, merged, source_title, views, settings)
+    if too_big and plain_formats is not None:
+        return _workbook_json(packed, plain_formats, merged, source_title, views, settings=settings)
     if too_big:
         frappe.throw(
             _("That spreadsheet is over the {0} MB workbook limit").format(
