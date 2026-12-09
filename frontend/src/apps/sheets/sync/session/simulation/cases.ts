@@ -618,9 +618,65 @@ const CASES = {
   },
   'two people delete every row between them': {
     isSized: true,
-    people: [person([edit(1000, deleteRows(0, 7))]), person([edit(1001, deleteRows(8, 15))])],
+    people: [person([edit(1000, deleteRows(0, 7))]), person([edit(1001, deleteRows(8, 31))])],
     check: (result) =>
       rowsOf(result) === 8 && [0, 1].some((who) => isTold(result, who, 'last-line')),
+  },
+  'undo of more rows added while someone deleted some of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(16, 18))]),
+    ],
+    check: (result) => rowsOf(result) === 16,
+  },
+  'redo of more rows added while someone deleted some of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(4)), did(3000, 'undo'), did(4000, 'redo')]),
+      person([edit(2000, deleteRows(18, 19))]),
+    ],
+    check: (result) => rowsOf(result) === 18,
+  },
+  'undo of more rows added after someone typed in one of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([type(2000, 18, 0, 'mine')]),
+    ],
+    check: (result) => rowsOf(result) === 19 && result.texts['Main!A19'] === 'mine',
+  },
+  'undo of more rows added after someone deleted old rows': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(2, 4))]),
+    ],
+    check: (result) => rowsOf(result) === 13,
+  },
+  'two people add more rows, one undoes': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, addRows(10))]),
+    ],
+    check: (result) => rowsOf(result) === 26,
+  },
+  'two people add more rows, then both undo': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, addRows(10)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 16,
+  },
+  'two people add more rows, then both undo, the later add first': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(4000, 'undo')]),
+      person([edit(2000, addRows(10)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 16,
   },
 } satisfies Record<string, Case>
 

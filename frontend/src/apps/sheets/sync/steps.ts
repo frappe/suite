@@ -127,6 +127,7 @@ export interface PutStep {
   id: string
   value: ObjectValue | null
   before: ObjectValue | null
+  added?: Partial<Record<Axis, Run[]>>
 }
 
 export type DateOrder = 'dmy' | 'mdy'

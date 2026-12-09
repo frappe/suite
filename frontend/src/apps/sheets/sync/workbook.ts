@@ -63,6 +63,8 @@ export interface StepResult {
   rows?: string[]
   moved?: SortedFormula[]
   was?: ObjectValue | CellText | null
+  added?: Partial<Record<Axis, Run[]>>
+  sizes?: { before: ObjectValue; after: ObjectValue }
 }
 
 interface CellNow {
@@ -132,17 +134,10 @@ export class SharedWorkbook {
 
   shownExtent(tab: string): TabSize {
     const { row, col } = this.parts.objects.extent(tab)
-    let [rows, cols] = [row, col]
     const view = this.grid.view(tab)
-    if (!view) return { rows, cols }
-    for (const c of view.content.usedCols) {
-      const at = view.cols.pos(c)
-      const last = at < 0 ? -1 : this.grid.engine.lastRowWithData(view.sheet, at)
-      if (last < 0) continue
-      rows = Math.max(rows, last + 1)
-      cols = Math.max(cols, at + 1)
-    }
-    return { rows, cols }
+    if (!view) return { rows: row, cols: col }
+    const end = this.grid.dataEnd(view)
+    return { rows: Math.max(row, end.row), cols: Math.max(col, end.col) }
   }
 
   savedExtent(tab: string): TabSize {

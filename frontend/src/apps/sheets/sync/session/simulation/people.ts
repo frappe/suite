@@ -227,8 +227,8 @@ export function startCopy(
           id: '0.1',
           name: 'Main',
           alive: 1,
-          rows: line(rowsMade),
-          cols: line(cols + 3),
+          rows: line(isSized ? rowsMade + Math.min(rowsMade, 1000) : rowsMade),
+          cols: line(isSized ? (cols + 3) * 2 : cols + 3),
           chunks: [['a', main.length]],
           ...(isSized && {
             objects: [['0.1/extent', 'extent', { rows: rowsMade, cols: cols + 3 }]],
@@ -323,8 +323,10 @@ class Acting {
   ) {
     this.live = session.workbook.lists.live()
     const isFirst = tab === this.live[0]
-    this.rowCount = Math.min(tab.rows.length, isFirst ? at.mix.rows + 3 : 8)
-    this.colCount = Math.min(tab.cols.length, isFirst ? at.mix.cols + 1 : 4)
+    const [rows, cols] = isFirst ? [at.mix.rows + 3, at.mix.cols + 1] : [8, 4]
+    const shown = at.mix.isSized ? session.workbook.shownExtent(tab.id) : null
+    this.rowCount = Math.min(tab.rows.length, shown ? Math.min(shown.rows, rows + 9) : rows)
+    this.colCount = Math.min(tab.cols.length, shown ? Math.min(shown.cols, cols) : cols)
     this.row = spec.row ?? this.anyRow(u(2))
     this.col = spec.col ?? pick(u(3), this.colCount)
   }
@@ -523,7 +525,8 @@ class Acting {
     const count = this.at.hasFaults && u(5) < 0.25 ? 3 : 1 + pick(u(5), 2)
     const ids = this.session.newIds(spec.count ?? count)
     if (!ids) return
-    const before = u(6) < 0.1 && spec.row === undefined ? null : this.rowId(row)
+    const end = tab.rows.at(this.session.workbook.savedExtent(tab.id).rows) ?? null
+    const before = u(6) < 0.1 && spec.row === undefined ? end : this.rowId(row)
     const insert: Edit = { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
     if (!hasText) {
       this.edit(insert)

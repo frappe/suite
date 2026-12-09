@@ -384,9 +384,14 @@ export function undoForm(
           before: next,
         })),
       })
-    else if (step.op === 'put' && (step.sheet === null || step.type === 'extent'))
+    else if (step.op === 'put' && step.sheet === null)
       form.push({ ...step, value: step.before, before: step.value })
-    else if (step.op === 'put')
+    else if (step.op === 'put' && step.type === 'extent') {
+      const { added: _added, ...put } = step
+      const { before, after } = result.sizes ?? { before: step.before, after: step.value }
+      const back = { ...put, value: before, before: after }
+      form.push(result.added ? { ...back, added: result.added } : back)
+    } else if (step.op === 'put')
       form.push({
         ...step,
         value: withIds(objectIn(result), step.sheet),

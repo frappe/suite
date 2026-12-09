@@ -217,6 +217,21 @@ describe('a pivot table', () => {
     expect(JSON.stringify(workbook.save(1))).toBe(before)
   })
 
+  it('does not keep the saved size taller on the page that shows it', () => {
+    const shrink: Step = {
+      op: 'put',
+      sheet: MAIN,
+      type: 'extent',
+      id: `${MAIN}/extent`,
+      value: { rows: 5, cols: 26 },
+      before: { rows: 1000, cols: 26 },
+    }
+    const [shown, hidden] = [0, 1].map(() => new TestWorkbook().do(...pivot, set({ A1: 'x' })))
+    shown?.showPivot('1.pivot', table)
+    for (const workbook of [shown, hidden]) workbook?.do(shrink)
+    expect([shown?.savedExtent(MAIN).rows, hidden?.savedExtent(MAIN).rows]).toEqual([5, 5])
+  })
+
   it('stays shown when a change to it is skipped', () => {
     const workbook = new TestWorkbook().do(...pivot)
     workbook.showPivot('1.pivot', table)
