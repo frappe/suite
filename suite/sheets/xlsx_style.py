@@ -37,7 +37,7 @@ MAX_ROW = 1_048_576
 CELL_ENTRY_BYTES = len('"XFD1048576": , ')
 LINE_ENTRY_BYTES = len('"1048575": , ')
 
-OFFICE_THEME = (
+_OFFICE_THEME = (
     "FFFFFF",
     "000000",
     "E7E6E6",
@@ -286,28 +286,26 @@ class BookStyles:
         return model
 
 
-def read_book_styles(package) -> BookStyles | None:
-    """The package's styles, or None when its `xl/styles.xml` is too big or does not parse."""
+def read_book_styles(package) -> BookStyles:
+    """The package's styles and theme; no styles when its `xl/styles.xml` is missing, too big or does not parse."""
     members = {item.filename: item for item in package.infolist()}
     theme_xml = None
     theme = members.get("xl/theme/theme1.xml")
     if theme is not None and theme.file_size <= MAX_THEME_BYTES:
         theme_xml = package.read(theme).decode("utf-8", "replace")
     styles = members.get("xl/styles.xml")
-    if styles is None:
+    if styles is None or styles.file_size > MAX_STYLES_BYTES:
         return BookStyles(None, theme_xml)
-    if styles.file_size > MAX_STYLES_BYTES:
-        return None
     try:
         with package.open(styles) as handle:
             return BookStyles(handle, theme_xml)
     except ElementTree.ParseError:
-        return None
+        return BookStyles(None, theme_xml)
 
 
 def theme_palette(xml: str | None) -> list[str]:
     """`themePalette`: the theme's ten base colours, Office's where the file has none."""
-    palette = list(OFFICE_THEME)
+    palette = list(_OFFICE_THEME)
     if not xml:
         return palette
     for index, tag in enumerate(THEME_TAGS):
@@ -317,7 +315,7 @@ def theme_palette(xml: str | None) -> list[str]:
     return palette
 
 
-def hex_color(color: dict | None, theme: list[str]) -> str | None:
+def _hex_color(color: dict | None, theme: list[str]) -> str | None:
     """`_hex`: an ExcelJS colour as `#rrggbb`, with a theme colour's tint applied."""
     if not color:
         return None
@@ -387,12 +385,12 @@ def style_from_xlsx(style: dict | None, theme: list[str], base: dict) -> dict:
             fmt["fontSize"] = math.floor(font["size"] * 4 / 3 + 0.5)
         if font.get("name") and font.get("name") != base.get("name"):
             fmt["fontFamily"] = _font_stack(font["name"])
-        ink = hex_color(font.get("color"), theme)
+        ink = _hex_color(font.get("color"), theme)
         if ink and ink != "#000000":
             fmt["color"] = ink
     fill = style.get("fill")
     if fill and fill.get("type") == "pattern" and fill.get("pattern") == "solid":
-        background = hex_color(fill.get("fgColor"), theme) or hex_color(fill.get("bgColor"), theme)
+        background = _hex_color(fill.get("fgColor"), theme) or _hex_color(fill.get("bgColor"), theme)
         if background and background != "#ffffff":
             fmt["backgroundColor"] = background
     alignment = style.get("alignment")
@@ -413,7 +411,7 @@ def style_from_xlsx(style: dict | None, theme: list[str], base: dict) -> dict:
         kind = edge["style"]
         if kind not in BORDER_STYLES:
             kind = "thick" if re.search(r"double|thick", kind) else "thin"
-        fmt[ours] = {"style": kind, "color": hex_color(edge.get("color"), theme) or "#000000"}
+        fmt[ours] = {"style": kind, "color": _hex_color(edge.get("color"), theme) or "#000000"}
     return fmt
 
 
@@ -491,6 +489,10 @@ class SheetStyles:
 
     def tab(self, element) -> None:
         self.tab_color = _color(element)
+
+    def tab_hex(self, book: BookStyles) -> str | None:
+        """The tab colour as `#rrggbb`, a theme colour read against the book's theme."""
+        return _hex_color(self.tab_color, book.theme)
 
     def formats(self, merges, book: BookStyles, number_format, column_label, budget: int, max_bytes: int):
         """The sheet's `{cells, cols, rows}` formats, the styled cells they cost and their JSON size.

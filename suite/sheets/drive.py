@@ -574,7 +574,7 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
 
     try:
         names = list(book.sheetnames)[:MAX_IMPORT_SHEETS]
-        merges, views, sheet_styles, book_styles = _worksheet_layout(raw, _worksheet_parts(book, names))
+        merges, views, sheet_styles = _worksheet_layout(raw, _worksheet_parts(book, names))
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
@@ -592,6 +592,8 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     finally:
         book.close()
 
+    with zipfile.ZipFile(io.BytesIO(raw)) as package:
+        book_styles = xlsx_style.read_book_styles(package)
     styled, settings = _styled_formats(names, formats, merges, sheet_styles, book_styles)
     return _workbook_json(packed, styled, merged, source_title, views, settings, formats)
 
@@ -601,7 +603,7 @@ def _styled_formats(
     formats: dict[str, dict],
     merges: dict[str, tuple],
     sheet_styles: dict[str, xlsx_style.SheetStyles],
-    book_styles: xlsx_style.BookStyles | None,
+    book_styles: xlsx_style.BookStyles,
 ) -> tuple[dict[str, dict], dict[str, dict]]:
     """Each sheet's formats with its cell, row and column styles, and its gridlines and tab colour.
 
@@ -613,7 +615,6 @@ def _styled_formats(
     styled: dict[str, dict] = {}
     hidden: dict[str, bool] = {}
     tab_colors: dict[str, str] = {}
-    theme = book_styles.theme if book_styles else list(xlsx_style.OFFICE_THEME)
     budget = MAX_IMPORT_CELLS
     space = MAX_SHEETS_DATA_BYTES
     for name in names:
@@ -622,15 +623,14 @@ def _styled_formats(
         if sheet is not None:
             if sheet.gridlines_hidden:
                 hidden[name] = True
-            color = xlsx_style.hex_color(sheet.tab_color, theme)
+            color = sheet.tab_hex(book_styles)
             if color:
                 tab_colors[name] = color
-            if book_styles is not None:
-                sheet_formats, used, size = sheet.formats(
-                    merges.get(name) or (), book_styles, _number_format, _column_label, budget, space
-                )
-                budget -= used
-                space -= size
+            sheet_formats, used, size = sheet.formats(
+                merges.get(name) or (), book_styles, _number_format, _column_label, budget, space
+            )
+            budget -= used
+            space -= size
         if sheet_formats is None:
             if name in formats:
                 styled[name] = formats[name]
@@ -1014,9 +1014,7 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
 
 def _worksheet_layout(
     raw: bytes, parts: dict[str, str]
-) -> tuple[
-    dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles], xlsx_style.BookStyles | None
-]:
+) -> tuple[dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles]]:
     """Read every worksheet's merge ranges and layout out of the xlsx package.
 
     openpyxl's read-only worksheet carries none of it, and loading the workbook
@@ -1038,8 +1036,7 @@ def _worksheet_layout(
 
     The same pass collects each part's cell, row, and column style ids, its
     `<sheetView showGridLines>` and its `<tabColor>` into an
-    `xlsx_style.SheetStyles`, and the workbook's style sheet is read once as an
-    `xlsx_style.BookStyles` (None when it cannot be read).
+    `xlsx_style.SheetStyles`.
 
     The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
     `<sheetData>`, so the default sizes are known before the first row or
@@ -1055,7 +1052,6 @@ def _worksheet_layout(
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
             members = set(package.namelist())
-            book_styles = xlsx_style.read_book_styles(package)
             for name, part in parts.items():
                 if part not in members:
                     continue
@@ -1131,8 +1127,8 @@ def _worksheet_layout(
                 if view:
                     views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
-        return {}, {}, {}, None
-    return merges, views, styles, book_styles
+        return {}, {}, {}
+    return merges, views, styles
 
 
 def _row_number(ref: str | None, previous: int) -> int:
