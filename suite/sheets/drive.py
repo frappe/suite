@@ -186,12 +186,14 @@ def import_from_file(file_node: str, node: str) -> str:
     them (`suite/sheets/xlsx_style.py`): borders, pattern fills, fonts (bold,
     italic, underline, strike, colour, size, family), horizontal and vertical
     alignment, and wrap. So do hidden gridlines and tab colours. Conditional
-    formats and charts are not read. Styles are decoration: a workbook whose
-    styles pass `MAX_IMPORT_CELLS` styled cells or put it over the size limit
-    keeps only its number formats. Losing decoration is recoverable; losing a
-    formula or a merge is not, and neither is dropped here. A CSV becomes one
-    sub-sheet of its values, as the browser's CSV import types them in. The body
-    names the file it came from, for the editor's notice after the first open.
+    formats and charts are not read. Styles are decoration: a sheet whose
+    styles would pass what is left of `MAX_IMPORT_CELLS` styled cells or of
+    the size limit keeps only its number formats, and the sheets before it
+    keep theirs. Hidden gridlines and tab colours are always kept. Losing
+    decoration is recoverable; losing a formula or a merge is not, and neither
+    is dropped here. A CSV becomes one sub-sheet of its values, as the
+    browser's CSV import types them in. The body names the file it came from,
+    for the editor's notice after the first open.
     """
     stream, _mime = drive.read_file(file_node)
     try:
