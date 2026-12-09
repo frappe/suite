@@ -503,24 +503,24 @@ describe('text from an Excel file that reads like a date', () => {
 })
 
 describe('text from an Excel file that reads like a date, used in formulas', () => {
-  const texts = ['Dec/25/2026', '12/25/2026', '25/12/2026', '2026-12-25']
+  const texts = ['Dec/25/2026', '12/25/2026', '25/12/2026', '2026-12-25', '03/04/2026']
   const imported = (order: 'dmy' | 'mdy') =>
     exchanged(order, {
-      '!ref': 'A1:E5',
+      '!ref': 'A1:E6',
       ...Object.fromEntries(texts.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
-      A5: { t: 'n', v: 46381, z: 'm/d/yyyy' },
+      A6: { t: 'n', v: 46381, z: 'm/d/yyyy' },
     })
   const plusOne = async (order: 'dmy' | 'mdy', text: string) => {
     const { book, type } = await imported(order)
-    await type({ E1: `=A${texts.indexOf(text) + 1}+1`, E2: '=A5+1' })
+    await type({ E1: `=A${texts.indexOf(text) + 1}+1`, E2: '=A6+1' })
     const read = await book.readRect(SHEET, { r0: 0, c0: 4, r1: 1, c1: 4 }, { numbers: true })
     expect([...read.numbers!]).toContain('E2')
     return read.displays[0]![0]
   }
 
   it.each([
-    ['mdy', texts, ['A5']],
-    ['dmy', texts.filter((text) => text !== '25/12/2026'), ['A3', 'A5']],
+    ['mdy', texts, ['A6']],
+    ['dmy', texts, ['A6']],
   ] as const)(
     'is text to ISTEXT, LEN and &, and stays text in the file, in a %s sheet: %j',
     async (order, stays, numbers) => {
@@ -535,14 +535,14 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
           ]),
         ),
       )
-      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 4, c1: 3 }, { numbers: true })
+      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 5, c1: 3 }, { numbers: true })
       expect(rows.map((r) => read.displays[r - 1])).toEqual(
         stays.map((text) => [text, 'TRUE', String(text.length), `${text}x`]),
       )
       expect([...read.numbers!].filter((id) => id.startsWith('A')).sort()).toEqual(numbers)
       const out = await exported()
       expect(rows.map((r) => out[`A${r}`])).toMatchObject(stays.map((v) => ({ t: 's', v })))
-      expect(out.A5).toMatchObject({ t: 'n', v: 46381 })
+      expect(out.A6).toMatchObject({ t: 'n', v: 46381 })
     },
   )
 
@@ -551,7 +551,7 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
     ['mdy', '12/25/2026', '46382'],
     ['mdy', '25/12/2026', '#VALUE!'],
     ['mdy', '2026-12-25', '46382'],
-    ['dmy', '25/12/2026', '26/12/2026'],
+    ['mdy', '03/04/2026', '46086'],
     ['dmy', '2026-12-25', '46382'],
   ] as const)(
     'adds 1 to it in a %s sheet as Excel does: %s + 1 = %s',
@@ -563,6 +563,8 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
   it.fails.each([
     ['dmy', 'Dec/25/2026', '#VALUE!'],
     ['dmy', '12/25/2026', '#VALUE!'],
+    ['dmy', '25/12/2026', '46382'],
+    ['dmy', '03/04/2026', '46116'],
   ] as const)(
     'adds 1 to it in a %s sheet as Excel does: %s + 1 = %s (SHT-96: the engine reads text month first)',
     async (order, text, want) => {
@@ -570,12 +572,13 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
     },
   )
 
-  it.fails(
-    'is text to ISTEXT in a dmy sheet as in Excel: 25/12/2026 (SHT-96: kept as a date until the engine reads text day first)',
-    async () => {
+  it.each(['25/12/2026', '03/04/2026'])(
+    'is text to ISTEXT in a dmy sheet as in Excel: %s',
+    async (text) => {
       const { book, type } = await imported('dmy')
-      await type({ B3: '=ISTEXT(A3)' })
-      const read = await book.readRect(SHEET, { r0: 2, c0: 1, r1: 2, c1: 1 })
+      const r = texts.indexOf(text) + 1
+      await type({ [`B${r}`]: `=ISTEXT(A${r})` })
+      const read = await book.readRect(SHEET, { r0: r - 1, c0: 1, r1: r - 1, c1: 1 })
       expect(read.displays[0]).toEqual(['TRUE'])
     },
   )
@@ -627,4 +630,18 @@ describe('text from an Excel file that reads like a number', () => {
       expect(out.A14).toMatchObject({ t: 'n', v: 7 })
     },
   )
+})
+
+describe('typed values that read like numbers or dates', () => {
+  it.each([
+    ['dmy', '03/04/2026', String(dateSerial(2026, 4, 3))],
+    ['mdy', '03/04/2026', String(dateSerial(2026, 3, 4))],
+  ] as const)('are read as before in a %s sheet: %s', async (order, date, serial) => {
+    const { book, type } = await editor(order)
+    await type({ A1: '007', A2: '1,000', A3: date, A4: `="${date}"+0` })
+    const read = await book.readRect(SHEET, { ...A1, r1: 3 }, { numbers: true })
+    expect(read.displays.flat().slice(0, 2)).toEqual(['7', '1,000'])
+    expect(read.displays.flat()[3]).toBe(serial)
+    expect([...read.numbers!].sort()).toEqual(['A1', 'A2', 'A3', 'A4'])
+  })
 })
