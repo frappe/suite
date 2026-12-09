@@ -305,7 +305,7 @@
                 'sn-remote-cursor--labelled': cur.label,
                 'sn-remote-cursor--folded': remoteCursorNames.isFolded(cur),
               }"
-              :style="cur.style"
+              :style="[cur.style, remoteCursorNames.labelStyle(cur, gridWrapRef)]"
             >
               <span v-if="cur.label" class="sn-remote-cursor-label">{{ cur.label }}</span>
             </div>
@@ -1183,6 +1183,7 @@ const editingHomeCell = ref(null)
 let _typedCell = null
 let _isTyping = false
 function _setTypedCell(cell) {
+  if (cell) collab.shareTyping()
   _typedCell = cell
   const isTyping = !!cell || !!grid?.isEditing?.()
   if (isTyping === _isTyping) return

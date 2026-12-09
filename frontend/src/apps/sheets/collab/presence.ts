@@ -59,11 +59,12 @@ export function readPresence(
   me: string,
   person: (user: string) => Person,
 ): ReadPresenceResult {
-  const states: Map<number, { cursor?: unknown }> = presence.awareness.getStates()
+  const states: Map<number, { cursor?: unknown; typed?: unknown }> = presence.awareness.getStates()
   return peopleHere(presence, me, person, ({ pid }) => {
-    const saved = readSavedSelection(states.get(pid)?.cursor)
+    const state = states.get(pid)
+    const saved = readSavedSelection(state?.cursor)
     const selection = selectionFromIds(doc, saved)
-    return selection && { selection, moveKey: JSON.stringify(saved) }
+    return selection && { selection, moveKey: JSON.stringify([saved, state?.typed ?? null]) }
   })
 }
 
@@ -140,6 +141,11 @@ export function peopleHere<Here extends Peer>(
     labelled.labelPeers = peers
   }
   return { users, cursors }
+}
+
+export function sendTyping(presence: Pick<RoomPresence, 'awareness'>): void {
+  const typed = Number(presence.awareness.getLocalState()?.typed ?? 0)
+  presence.awareness.setLocalStateField('typed', typed + 1)
 }
 
 export function sendSelection(

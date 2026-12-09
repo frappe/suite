@@ -81,7 +81,14 @@ export class Sheet {
       user,
       request: (request) => this.request(request),
       joinRooms: () => {},
-      presence: { peers: [], ownPid: 1, ownArrival: 1, select() {}, onChange: () => () => {} },
+      presence: {
+        peers: [],
+        ownPid: 1,
+        ownArrival: 1,
+        select() {},
+        type() {},
+        onChange: () => () => {},
+      },
       close() {},
       listen: (heard) => {
         this.listeners.add(heard)

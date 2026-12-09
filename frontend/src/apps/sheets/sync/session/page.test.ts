@@ -72,3 +72,15 @@ it('joins the rooms, and passes on what is heard there and who else is here', as
   })
   expect(host.presence.peers).toMatchObject([{ user: 'ben@example.com', selection }])
 })
+
+it('passes on how many keystrokes each person has typed', async () => {
+  const { host, socket } = open()
+  host.joinRooms(rooms())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const ben = { room: 'sc:now', pid: 9, user: 'ben@example.com', arrival: 1 }
+  socket.hear('suite_collab_presence', {
+    room: 'sc:now',
+    states: [{ ...ben, n: 1, state: { typed: 4 } }],
+  })
+  expect(host.presence.peers).toMatchObject([{ user: 'ben@example.com', typed: 4 }])
+})

@@ -378,11 +378,11 @@ export class EditorSync implements SheetSync, ServerEdits {
   }
 
   people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence> {
-    return peopleHere(this.options.presence, me, person, ({ selection: held }) => {
+    return peopleHere(this.options.presence, me, person, ({ selection: held, typed }) => {
       if (!held) return null
       const { sheet, row, col, lastRow, lastCol } = held
       const selection = this.selectionAt({ sheet, range: [row, col, lastRow, lastCol] })
-      return selection && { selection, moveKey: JSON.stringify(held) }
+      return selection && { selection, moveKey: JSON.stringify([held, typed]) }
     })
   }
 
@@ -392,6 +392,10 @@ export class EditorSync implements SheetSync, ServerEdits {
     const isWhole = this.selected && row && col && lastRow && lastCol
     const { sheet = '' } = this.selected ?? {}
     this.options.presence.select(isWhole ? { sheet, row, col, lastRow, lastCol } : null)
+  }
+
+  shareTyping(): void {
+    this.options.presence.type()
   }
 
   sharedSelection(): Selection | null {
