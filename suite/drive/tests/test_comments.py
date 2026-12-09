@@ -698,12 +698,21 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.parse_json(activity.detail)["comment"], comment.name)
 
     def test_a_typed_email_names_the_user_with_that_email_and_never_a_standard_user(self):
-        email = frappe.db.get_value("User", MENTIONED, "email")
-        admin_email = frappe.db.get_value("User", "Administrator", "email")
+        email = "Drive-Mentioned-Elsewhere@example.com"
+        admin_email = "drive-comment-admin@example.com"
+        for user, address in ((MENTIONED, email), ("Administrator", admin_email)):
+            self.addCleanup(
+                frappe.db.set_value, "User", user, "email", frappe.db.get_value("User", user, "email")
+            )
+            frappe.db.set_value("User", user, "email", address)
+        grant(self.document.name, "Administrator", READ, self.admin)
 
-        found = comments._users_by_email([email, admin_email])
+        thread = create_thread(
+            self.commenter, self.document.name, "anchor", f"Ask @{email.lower()} and @{admin_email}"
+        ).name
 
-        self.assertEqual(found, {email.casefold(): MENTIONED})
+        mentions = frappe.db.get_value("Drive Comment", {"thread": thread}, "mentions")
+        self.assertEqual(frappe.parse_json(mentions), [MENTIONED])
 
     def test_one_user_mentioned_in_two_cases_is_mentioned_and_notified_once_by_its_name(self):
         text = f"Hi @[DRIVE-MENTIONED@EXAMPLE.COM] and @[{MENTIONED}]"
