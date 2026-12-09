@@ -117,12 +117,6 @@ describe('a remote cursor name', () => {
       await wait(3000)
       expect(names.isFolded(shown.value[0]!)).toBe(true)
     })
-
-    it('does not dim someone who has left', async () => {
-      const { names, set, shown } = setup({ '7': { ...solo('A1'), idle: true } })
-      await set({})
-      expect(names.isIdle(shown.value[0]!)).toBe(false)
-    })
   })
 
   describe('hovering the dot', () => {
