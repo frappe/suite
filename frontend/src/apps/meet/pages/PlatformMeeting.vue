@@ -238,6 +238,7 @@ import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
+import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
@@ -417,6 +418,7 @@ watch(
   { immediate: true },
 )
 
+useForcedDarkTheme()
 const showPreview = computed(() => ['preview', 'connecting', 'conflict'].includes(state.value))
 watchEffect(() =>
   document.documentElement.classList.toggle('meet-in-call', state.value === 'joined'),
