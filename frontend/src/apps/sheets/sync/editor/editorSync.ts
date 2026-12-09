@@ -6,7 +6,7 @@ import type { RemoteChange } from '../../collab/glue'
 import type { Banner } from '../../collab/messages'
 import { peopleHere, type Person, type readPresence } from '../../collab/presence'
 import type { RestoreNotice } from '../../collab/restore'
-import type { Selection } from '../../collab/selection'
+import { landOn, type Selection } from '../../collab/selection'
 import type {
   LineChange,
   ServerEdits,
@@ -351,10 +351,13 @@ export class EditorSync implements SheetSync, ServerEdits {
 
   private async again(which: 'undo' | 'redo'): Promise<UndoResult> {
     await this.commit()
+    const tabsBefore = new Set(this.lists.live().map(({ id }) => id))
     const result = await this.act((n) => ({ kind: 'again', n, which }))
     if (result.state !== 'shown' && result.state !== 'pending') return { done: false }
     await this.options.client.refresh()
-    return { done: true, selection: this.selectionAt(isMemo(result.memo) ? result.memo : null) }
+    const selection = this.selectionAt(isMemo(result.memo) ? result.memo : null)
+    const back = this.lists.live().find(({ id }) => !tabsBefore.has(id))
+    return { done: true, selection: landOn(selection, back?.name) }
   }
 
   private memoOf(selection: Selection | null): Memo | null {

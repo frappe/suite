@@ -192,6 +192,24 @@ describe('undo: own steps', () => {
     expect(b.client.sheets).toEqual(['Sheet1'])
   })
 
+  it('undoing a sheet delete opens the restored sheet; redo goes back to where the delete left you', async () => {
+    const [a] = await twoTabs()
+    const { undo: ua, select } = withUndo(a)
+    a.glue.dispatch(cmd('addSheet', { name: 'Two' }))
+    a.glue.dispatch(cmd('addSheet', { name: 'Three' }))
+    await a.glue.commit()
+    const onThree = { sheet: 'Three', r0: 4, c0: 2, r1: 4, c1: 2 }
+    select(onThree)
+    a.glue.dispatch(cmd('deleteSheet', { sheet: 'Two' }))
+    await a.glue.commit()
+    const undone = await ua.undo()
+    expect(a.client.sheets).toEqual(['Sheet1', 'Two', 'Three'])
+    expect(undone.selection).toEqual({ sheet: 'Two', r0: 0, c0: 0, r1: 0, c1: 0 })
+    const redone = await ua.redo()
+    expect(a.client.sheets).toEqual(['Sheet1', 'Three'])
+    expect(redone.selection).toEqual(onThree)
+  })
+
   it("never undoes the other tab's steps", async () => {
     const [a, b, ua] = await undoTabs()
     await type(a, 'Sheet1', 'A1', 'mine')
