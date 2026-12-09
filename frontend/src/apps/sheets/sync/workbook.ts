@@ -46,6 +46,11 @@ interface SortedFormula {
   next: CellText
 }
 
+export interface TabSize {
+  rows: number
+  cols: number
+}
+
 export interface StepResult {
   status?: Outcome | 'stopped'
   full?: boolean
@@ -112,6 +117,26 @@ export class SharedWorkbook {
     for (const place of view ? this.grid.filled(view) : [])
       if (place.row >= used && this.grid.text(place) !== '') used = place.row + 1
     return used
+  }
+
+  extent(tab: string): TabSize {
+    const { row, col } = this.parts.objects.extent(tab)
+    let [rows, cols] = [row, col]
+    const view = this.grid.view(tab)
+    if (!view) return { rows, cols }
+    for (const c of view.content.usedCols) {
+      const at = view.cols.pos(c)
+      const last = at < 0 ? -1 : this.grid.engine.lastRowWithData(view.sheet, at)
+      if (last < 0) continue
+      rows = Math.max(rows, last + 1)
+      cols = Math.max(cols, at + 1)
+    }
+    return { rows, cols }
+  }
+
+  savedExtent(tab: string): TabSize {
+    const { row, col } = this.parts.objects.extent(tab)
+    return { rows: row, cols: col }
   }
 
   rowSize(tab: string, row: string): Size {
@@ -296,7 +321,7 @@ export class SharedWorkbook {
 
   private put(step: PutStep): StepResult {
     const { grid, objects } = this.parts
-    const result = objects.put(step)
+    const result = step.type === 'extent' ? objects.putExtent(step) : objects.put(step)
     if (step.type === 'pivot' && result.status === 'write') grid.clearPivot(step.id)
     return result
   }

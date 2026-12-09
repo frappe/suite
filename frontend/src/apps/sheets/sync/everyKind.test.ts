@@ -197,7 +197,8 @@ describe('every kind of thing in a sheet', () => {
   })
 })
 
-const heldPivot = (workbook: TestWorkbook) => workbook.objects(MAIN)[0]?.[2] ?? null
+const heldPivot = (workbook: TestWorkbook) =>
+  workbook.objects(MAIN).find(([, type]) => type === 'pivot')?.[2] ?? null
 
 describe('a pivot table', () => {
   const pivot = KINDS.pivot

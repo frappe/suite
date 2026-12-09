@@ -90,6 +90,7 @@ export type NoticeKind =
   | 'name-taken'
   | 'renamed'
   | 'last-tab'
+  | 'last-line'
   | 'no-version'
   | 'too-old'
   | 'refused'

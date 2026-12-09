@@ -3,7 +3,7 @@ import { Engine } from '../../engine'
 import { NEW_TAB } from '../../ids'
 import type { Box } from '../../objects'
 import type { Step, Style } from '../../steps'
-import { SharedWorkbook, type StepResult } from '../../workbook'
+import { SharedWorkbook, type StepResult, type TabSize } from '../../workbook'
 import type { SavedChange } from '../forms'
 import { actionOf } from '../replica'
 import { openSession, type Session } from '../session'
@@ -54,6 +54,7 @@ export interface Result {
   styles: Record<string, Style>
   merges: Record<string, Box[]>
   tabs: string[]
+  sizes: Record<string, TabSize>
   refusals: string[]
   notices: { who: number; kind: Notice['kind'] }[]
 }
@@ -462,6 +463,9 @@ export class World {
       styles,
       merges,
       tabs: job.lists.live().map(({ name }) => name),
+      sizes: Object.fromEntries(
+        job.lists.live().map(({ id, name }) => [name, job.savedExtent(id)]),
+      ),
       refusals: this.refusals,
       notices: people.flatMap(({ notices }, who) => notices.map(({ kind }) => ({ who, kind }))),
     }

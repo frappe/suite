@@ -143,6 +143,12 @@ export class Engine {
     return Array.from(this.model.getRowsWithData(sheet, col + 1), (row) => row - 1)
   }
 
+  lastRowWithData(sheet: number, col: number): number {
+    let last = -1
+    for (const row of this.model.getRowsWithData(sheet, col + 1)) last = Math.max(last, row - 1)
+    return last
+  }
+
   numFmt({ sheet, row, col }: Cell): string {
     return this.model.getCellStyle(sheet, row + 1, col + 1).style.num_fmt
   }

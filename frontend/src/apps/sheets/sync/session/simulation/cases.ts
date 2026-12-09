@@ -2,7 +2,15 @@ import type { Run } from '../../ids'
 import type { Tab } from '../../lists'
 import type { Session } from '../session'
 import type { Edit, EditResult } from '../types'
-import { HARSH, startCopy, type Act, type PersonScript, type Script, type Spec } from './people'
+import {
+  HARSH,
+  SIZED,
+  startCopy,
+  type Act,
+  type PersonScript,
+  type Script,
+  type Spec,
+} from './people'
 import { World, type Extra, type Result } from './world'
 
 const LUCK = Array.from({ length: 14 }, () => 0)
@@ -54,6 +62,27 @@ const fillColumnA = (_: Session, tab: Tab): Edit => ({
     text: 'x'.repeat(500),
   })),
 })
+const deleteRows =
+  (from: number, through: number) =>
+  (_: Session, tab: Tab): Edit => ({
+    op: 'delete',
+    sheet: tab.id,
+    axis: 'row',
+    ids: tab.rows.between(from, through),
+  })
+const addRows =
+  (count: number) =>
+  (session: Session, tab: Tab): Edit => {
+    const { rows, cols } = session.workbook.extent(tab.id)
+    return {
+      op: 'put',
+      sheet: tab.id,
+      type: 'extent',
+      id: `${tab.id}/extent`,
+      value: { rows: rows + count, cols },
+    }
+  }
+const rowsOf = ({ sizes }: Result) => sizes.Main?.rows
 export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
 
@@ -62,6 +91,7 @@ export interface Case {
   extras?: Extra[]
   hasFaults?: boolean
   isBig?: boolean
+  isSized?: boolean
   maxChars?: number
   check: (result: Result) => unknown
 }
@@ -524,6 +554,66 @@ const CASES = {
     ],
     check: (result) => result.tabs.includes('First') && isTold(result, 1, 'renamed'),
   },
+  'end rows deleted while someone types in them': {
+    isSized: true,
+    people: [person([edit(1000, deleteRows(13, 15))]), person([type(1001, 14, 0, 'late')])],
+    check: (result) => rowsOf(result) === 13 && !Object.values(result.texts).includes('late'),
+  },
+  'end rows deleted while someone pastes into them': {
+    isSized: true,
+    people: [
+      person([edit(1000, deleteRows(12, 15))], { delay: 60 }),
+      person(
+        [
+          did(500, 'copy', { row: 0, col: 0, height: 2, width: 2, isCut: false }),
+          did(1001, 'paste', { row: 13, col: 0 }),
+        ],
+        { delay: 5 },
+      ),
+    ],
+    check: (result) => rowsOf(result) === 12,
+  },
+  'undo of text typed in end rows someone deleted': {
+    isSized: true,
+    people: [
+      person([edit(1000, deleteRows(13, 15))], { delay: 5 }),
+      person([type(900, 14, 0, 'mine'), did(1001, 'undo'), did(1600, 'redo')], { delay: 60 }),
+    ],
+    check: (result) => rowsOf(result) === 13 && !Object.values(result.texts).includes('mine'),
+  },
+  'more rows added while someone deletes end rows': {
+    isSized: true,
+    people: [person([edit(1000, addRows(5))]), person([edit(1001, deleteRows(14, 15))])],
+    check: (result) => rowsOf(result) === 19,
+  },
+  'two people add more rows at the same moment': {
+    isSized: true,
+    people: [person([edit(1000, addRows(5))]), person([edit(1001, addRows(3))])],
+    check: (result) => rowsOf(result) === 24,
+  },
+  'undo of a delete after someone added more rows': {
+    isSized: true,
+    people: [
+      person([edit(1000, deleteRows(13, 15)), did(2000, 'undo')]),
+      person([edit(1500, addRows(4))]),
+    ],
+    check: (result) => rowsOf(result) === 20,
+  },
+  'three people: end rows deleted, rows inserted there, text typed and undone': {
+    isSized: true,
+    people: [
+      person([edit(1000, deleteRows(10, 15))], { delay: 60 }),
+      person([edit(1001, insertAt('0.15', 2))], { delay: 5 }),
+      person([type(1002, 12, 1, 'gone'), did(1500, 'undo')], { delay: 30 }),
+    ],
+    check: (result) => rowsOf(result) === 12 && !Object.values(result.texts).includes('gone'),
+  },
+  'two people delete every row between them': {
+    isSized: true,
+    people: [person([edit(1000, deleteRows(0, 7))]), person([edit(1001, deleteRows(8, 15))])],
+    check: (result) =>
+      rowsOf(result) === 8 && [0, 1].some((who) => isTold(result, who, 'last-line')),
+  },
 } satisfies Record<string, Case>
 
 function trim(world: World): void {
@@ -535,11 +625,12 @@ export const cases: [string, Case][] = Object.entries(CASES)
 
 export async function runCase(found: Case): Promise<Result & { isRight: boolean }> {
   const rows = found.isBig ? 500_000 : undefined
+  const mix = found.isSized ? SIZED : HARSH
   const script: Script = {
     seed: 5,
-    mix: HARSH,
+    mix,
     people: found.people,
-    start: startCopy(5, HARSH, rows),
+    start: startCopy(5, mix, rows),
     newTab: found.isBig ? { row: 500_000, col: 8192 } : { row: 12, col: 6 },
     hasFaults: !!found.hasFaults,
     maxChars: found.maxChars,

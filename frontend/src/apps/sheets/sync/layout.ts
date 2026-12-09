@@ -109,16 +109,18 @@ export class Layout {
     if (!tab) return
     const line = lineOf(tab, step.axis)
     const next = step.before === null ? null : line.find(step.before)
+    const at = next ? next.slot : line.length
     const edge = this.edgeOf(tab, step.axis, step.ids[2])
+    const isInside = at <= this.objects.extent(tab.id)[step.axis]
     this.run(
       step,
       () => {
         edge.clear()
-        const { engine } = this.grid
-        engine.insertLines(tab.sheet, step.axis, next ? next.slot : line.length, step.ids[2])
+        this.grid.engine.insertLines(tab.sheet, step.axis, at, step.ids[2])
       },
       edge.anchors,
     )
+    if (isInside) this.objects.resize(tab.id, step.axis, step.ids[2])
   }
 
   private edgeOf(tab: TabView, axis: Axis, count: number) {
@@ -151,6 +153,8 @@ export class Layout {
     const line = lineOf(tab, axis)
     const gone = fromRuns(step.ids).filter((id) => line.pos(id) >= 0)
     const positions = blocks(gone.map((id) => line.pos(id)))
+    const end = this.objects.extent(tab.id)[axis]
+    const inside = gone.filter((id) => line.pos(id) < end).length
     const { cells, lines } = this.takeLines(tab, axis, gone)
     const affected = [
       ...grid.formulas((formula) =>
@@ -165,6 +169,7 @@ export class Layout {
       },
       affected,
     )
+    this.objects.resize(tab.id, axis, -inside)
     const ids = toRuns(gone)
     return ids.length ? [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines }] : []
   }
@@ -197,8 +202,12 @@ export class Layout {
     const tab = grid.view(step.sheet)
     if (!tab) return
     const dead = lineOf(tab, step.axis).deadOf(step.ids)
-    let added = 0
-    for (const { count } of dead) added += count
+    const end = this.objects.extent(tab.id)[step.axis]
+    let [added, inside] = [0, 0]
+    for (const { slot, count } of dead) {
+      added += count
+      if (slot <= end) inside += count
+    }
     const edge = this.edgeOf(tab, step.axis, added)
     this.run(
       step,
@@ -212,6 +221,7 @@ export class Layout {
       },
       edge.anchors,
     )
+    this.objects.resize(tab.id, step.axis, inside)
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
