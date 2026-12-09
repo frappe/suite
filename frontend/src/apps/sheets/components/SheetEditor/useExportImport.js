@@ -26,6 +26,7 @@ import {
   rowHeightFromXlsx,
   rowHeightToXlsx,
   rowsShownByDefault,
+  savedTopLeft,
   styleFromXlsx,
   styleToXlsx,
   tabColorFromXlsx,
@@ -102,6 +103,7 @@ async function _customHeights(zip) {
         rows: customHeightRows(xml),
         sheet: customDefaultHeight(xml),
         byDefault: rowsShownByDefault(xml),
+        topLeft: savedTopLeft(xml),
       })
     }
     return out
@@ -174,6 +176,7 @@ function _cellIn(cell) {
  * @param {() => void}    opts.recordUndoStep  – record the workbook as one undo step
  * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
+ * @param {(at: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to
  */
 export function useExportImport({
   cells,
@@ -197,6 +200,7 @@ export function useExportImport({
   recordUndoStep,
   isDirty,
   isDayFirst,
+  openAt,
 }) {
   function _download(blob, ext) {
     const a = Object.assign(document.createElement('a'), {
@@ -530,6 +534,7 @@ export function useExportImport({
       existing.add(renames[ws.name].toLowerCase())
     }
     const views = {}
+    const savedAt = {}
     let firstAdded = null
     try {
       for (const ws of wb.worksheets) {
@@ -538,6 +543,8 @@ export function useExportImport({
         blank = null
         if (!firstAdded) firstAdded = name
         views[name] = await _ingestWorksheet(ws, stores, name, renames, heights?.get(ws.name))
+        const topLeft = heights?.get(ws.name)?.topLeft
+        if (topLeft) savedAt[name] = topLeft
       }
       if (zip) await _ingestCharts(zip, renames, views)
     } finally {
@@ -546,6 +553,7 @@ export function useExportImport({
       if (setViews && Object.keys(views).length) setViews({ ...getViews?.(), ...views })
       if (firstAdded) {
         switchSheet?.(firstAdded)
+        if (Object.keys(savedAt).length) openAt?.(savedAt)
         recordUndoStep?.()
         syncFlags()
         isDirty.value = true

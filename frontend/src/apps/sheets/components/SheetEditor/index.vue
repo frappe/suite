@@ -803,7 +803,7 @@ import {
 } from '../../engine/typed-formats.js'
 import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
-import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
+import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -1553,6 +1553,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   recordUndoStep: () => history.push(),
   isDirty,
   isDayFirst: () => isDayFirst.value,
+  openAt: (at) => _openAt(at),
 })
 
 let grid = null
@@ -2060,6 +2061,7 @@ _sheetTabs = useSheetTabs({
     _applyHiddenRows()
     _syncViewMirrors()
     _fitWrappedRowsSoon()
+    _showSavedTopLeft()
   },
 })
 const {
@@ -2677,7 +2679,22 @@ watch(currentSheet, (sn) => {
 })
 
 async function _readImportNotes() {
-  importNotes.value = await readImportNotes(props.collabSession)
+  const notes = await readImportNotes(props.collabSession)
+  importNotes.value = notes && hasImportChanges(notes) ? notes : null
+  if (notes?.topLeft) _openAt(notes.topLeft)
+}
+
+let _savedTopLeft = {}
+function _openAt(at) {
+  _savedTopLeft = { ..._savedTopLeft, ...at }
+  _showSavedTopLeft()
+}
+
+function _showSavedTopLeft() {
+  const sheet = currentSheet.value
+  const at = parseCellId(_savedTopLeft[sheet] || '')
+  delete _savedTopLeft[sheet]
+  if (at) grid?.scrollToTopLeft(at.row, at.col)
 }
 
 function _closeImportNotes() {

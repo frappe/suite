@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ImportNotes } from '../importWorkbook'
-import { closeImportNotes, readImportNotes } from './importNotes'
+import { closeImportNotes, hasImportChanges, readImportNotes } from './importNotes'
 
 const notes: ImportNotes = {
   source: 'Forecast.xlsx',
@@ -50,6 +50,21 @@ describe('the notes of an imported sheet', () => {
     const read = await Promise.all(answers.map((answer) => readImportNotes(page(answer).page)))
 
     expect(read).toEqual([null, null, null, null])
+  })
+
+  it('keep where each tab was saved scrolled to, and only the cells they can read', async () => {
+    const topLeft = { Q1_Q2: 'A50', Plan: 'nowhere', Other: 7 }
+    const { page: sheet } = page(json({ notes: { ...notes, topLeft } }))
+
+    expect(await readImportNotes(sheet)).toEqual({ ...notes, topLeft: { Q1_Q2: 'A50' } })
+  })
+
+  it('tell a banner-worthy change from a scroll place alone', () => {
+    const quiet = { ...notes, renamed: [], unknown: [], unknownCount: 0, skipped: 0 }
+
+    expect(hasImportChanges(notes)).toBe(true)
+    expect(hasImportChanges({ ...quiet, topLeft: { Sheet: 'A50' } })).toBe(false)
+    expect(hasImportChanges({ ...quiet, skipped: 1 })).toBe(true)
   })
 
   it('stay closed for the person who closed them', async () => {

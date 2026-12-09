@@ -29,6 +29,7 @@ export interface ImportedWorkbook {
   view?: Record<string, ImportedView> | null
   hiddenGridlines?: Record<string, boolean> | null
   tabColors?: Record<string, string> | null
+  openAt?: Record<string, string> | null
   time_zone?: string
   imported_from?: string
 }
@@ -44,6 +45,7 @@ export interface ImportNotes {
   unknown: string[]
   unknownCount: number
   skipped: number
+  topLeft?: Record<string, string>
 }
 
 const LISTED = 5
@@ -177,22 +179,24 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
     }
 
   const workbook = workbookOf(tabs, order === 'dmy')
-  return { workbook, notes: () => notesOf(saved.imported_from, workbook, plan, names) }
+  return { workbook, notes: () => notesOf(saved, workbook, plan, names) }
 }
 
 const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>
   Object.entries(lines ?? {}).map(([at, style]) => [Number(at), style])
 
 function notesOf(
-  source: string | undefined,
+  saved: ImportedWorkbook,
   workbook: SharedWorkbook,
   plan: LegacyPlan,
   names: string[],
 ): ImportNotes | null {
+  const source = saved.imported_from
   if (!source) return null
   const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
   const renamed = Object.entries(plan.renamed)
-  if (!unknown.length && !renamed.length && !plan.skipped) return null
+  const topLeft = topLeftOf(saved, names)
+  if (!unknown.length && !renamed.length && !plan.skipped && !topLeft) return null
   return {
     source,
     renamed,
@@ -201,7 +205,16 @@ function notesOf(
       .map(({ sheet, row, col }) => `${sheet}!${colLabel(col - 1)}${row}`),
     unknownCount: unknown.length,
     skipped: plan.skipped,
+    ...(topLeft && { topLeft }),
   }
+}
+
+function topLeftOf(saved: ImportedWorkbook, names: string[]): Record<string, string> | null {
+  const at = Object.keys(saved.sheet.sheets).flatMap((from, i): [string, string][] => {
+    const cell = saved.openAt?.[from]
+    return typeof cell === 'string' ? [[names[i]!, cell]] : []
+  })
+  return at.length ? Object.fromEntries(at) : null
 }
 
 function unknownFormulas(workbook: SharedWorkbook, plan: LegacyPlan, names: string[]) {

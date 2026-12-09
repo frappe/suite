@@ -313,6 +313,16 @@ export function customDefaultHeight(sheetXml: string): boolean {
   return /\bcustomHeight="(1|true)"/.test(tag)
 }
 
+export function savedTopLeft(sheetXml: string): string | null {
+  const views = sheetXml.match(/<(?:\w+:)?sheetViews\b[\s\S]*?<\/(?:\w+:)?sheetViews>/)?.[0] ?? ''
+  if (/<(?:\w+:)?pane\b[^>]*\bstate="frozen(?:Split)?"/.test(views)) return null
+  const first = views.match(/<(?:\w+:)?sheetView\b[^>]*>/)?.[0] ?? ''
+  const ref = first.match(/\btopLeftCell="\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})"/)
+  if (!ref) return null
+  const cell = `${ref[1]!.toUpperCase()}${ref[2]}`
+  return cell === 'A1' ? null : cell
+}
+
 export function rowsShownByDefault(
   sheetXml: string,
 ): { shown: Set<number>; listed: number } | null {

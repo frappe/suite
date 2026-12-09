@@ -790,6 +790,34 @@ class TestSheetsWorkbook(unittest.TestCase):
         )["Sheet"]
         self.assertEqual((frozen["freezeRows"], frozen["freezeCols"]), (2, 0))
 
+    def test_the_cell_a_sheet_was_saved_scrolled_to_comes_beside_its_view(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+
+        def imported(views: str) -> dict:
+            return self._import(
+                respliced_workbook(**{"xl/worksheets/sheet1.xml": worksheet_xml(views + cell)})
+            )
+
+        def viewed(attrs: str, inner: str = "") -> str:
+            return f'<sheetViews><sheetView workbookViewId="0"{attrs}>{inner}</sheetView></sheetViews>'
+
+        scrolled = imported(viewed(' topLeftCell="A50"', '<selection activeCell="B52"/>'))
+        self.assertEqual(scrolled["openAt"], {"Sheet": "A50"})
+        self.assertEqual(scrolled["view"], {})
+        self.assertEqual(imported(viewed(' topLeftCell="$c$7"'))["openAt"], {"Sheet": "C7"})
+
+        frozen = imported(viewed(' topLeftCell="A50"', '<pane ySplit="2" topLeftCell="A60" state="frozen"/>'))
+        self.assertEqual(frozen["view"]["Sheet"]["freezeRows"], 2)
+        second = '<sheetViews><sheetView workbookViewId="0"/><sheetView workbookViewId="1" topLeftCell="A50"/></sheetViews>'
+        for workbook in (
+            frozen,
+            imported(""),
+            imported(viewed(' topLeftCell="A1"')),
+            imported(viewed(' topLeftCell="nowhere"')),
+            imported(second),
+        ):
+            self.assertNotIn("openAt", workbook)
+
     def test_a_default_row_height_counts_only_when_excel_marks_it_changed(self):
         cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
         self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="30"/>' + cell), {})
