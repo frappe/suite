@@ -1,4 +1,5 @@
 import { planFill } from '../../engine/fill-series.js'
+import { inheritFormats } from '../../engine/formula-format.js'
 import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
@@ -22,6 +23,7 @@ export function useFill({
   rectBlocked: _rectBlocked,
   refitRowsFor,
   readEngineFormats,
+  hasTypedFormat,
   dateOrder = () => 'mdy',
 }) {
   function _fillValidation(src, total, sn) {
@@ -49,6 +51,11 @@ export function useFill({
     const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, dateOrder())
     _writeInputs(sheetName, writes)
     _fillFormats(src, total, sheetName, engineFmts)
+    inheritFormats(writes, sheetName, {
+      numberFormatOf: (id, tab) => formats.get(id, tab)?.numberFormat,
+      hasTypedFormat,
+      setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
+    })
     _fillValidation(src, total, sheetName)
     condFormat.extendRulesToRange(src, total, sheetName)
     _fillMerges(src, total, sheetName)

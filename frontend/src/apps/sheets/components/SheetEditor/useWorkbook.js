@@ -3,6 +3,7 @@ import { createWorkbookClient } from '../../core/client'
 import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
+import { inheritFormats, showsTypedFormat } from '../../engine/formula-format.js'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
 import {
@@ -25,6 +26,7 @@ export function useWorkbook({
   onUsedExtent,
   onCrash,
   numberFormatOf,
+  setNumberFormat,
   isDayFirst = () => false,
 }) {
   let engine = null
@@ -142,6 +144,17 @@ export function useWorkbook({
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
     writeInputs(sn, writes)
+    if (setNumberFormat && numberFormatOf)
+      inheritFormats(writes, sn, { numberFormatOf, hasTypedFormat, setNumberFormat, sheetNamed })
+  }
+
+  function hasTypedFormat(id, sn = currentSheet.value) {
+    return showsTypedFormat(isNumberAt(id, sn), displayValue(id, sn))
+  }
+
+  function sheetNamed(name) {
+    const lower = name.toLowerCase()
+    return sheetNames().find((sheet) => sheet.toLowerCase() === lower) ?? null
   }
 
   async function overwriteInputs(sn, map) {
@@ -486,6 +499,7 @@ export function useWorkbook({
     readInput,
     displayValue,
     isNumberAt,
+    hasTypedFormat,
     refreshUsedCells,
     usedCellIds,
     usedCellKeys,

@@ -931,6 +931,7 @@ const {
   readFormulas: _readFormulas,
   displayValue: _displayValue,
   isNumberAt: _isNumberAt,
+  hasTypedFormat: _hasTypedFormat,
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
@@ -956,6 +957,7 @@ const {
   },
   onCrash: (reason) => _onEngineCrash(reason),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
+  setNumberFormat: (id, sn, numberFormat) => formats.set(id, { numberFormat }, sn),
   isDayFirst: () => isDayFirst.value,
 })
 const formats = createFormatsEngine()
@@ -999,6 +1001,7 @@ const clipboard = createClipboard({
   validation,
   protection,
   isDayFirst: () => isDayFirst.value,
+  hasTypedFormat: (id, sn) => _hasTypedFormat(id, sn),
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
@@ -3104,6 +3107,7 @@ const {
   rectBlocked: _rectBlocked,
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
+  hasTypedFormat: _hasTypedFormat,
   dateOrder,
 })
 
