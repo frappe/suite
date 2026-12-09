@@ -143,14 +143,18 @@ function _withNumFmt(fmt, numberFormat) {
 
 function _cellIn(cell) {
   let v = cell.value
+  let isError = false
   if (v && typeof v === 'object' && !(v instanceof Date)) {
     if ('formula' in v || 'sharedFormula' in v || 'result' in v) v = v.result
     else if (v.richText) v = v.richText.map((r) => r.text).join('')
     else if ('text' in v) v = v.text
-    else if ('error' in v) v = v.error
+    else if ('error' in v) {
+      v = v.error
+      isError = true
+    }
   }
   if (v instanceof Date) v = v.getTime() / 86400000 + 25569
-  const t = typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'n' : 's'
+  const t = isError ? 'e' : typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'n' : 's'
   return { t, v, f: cell.formula, z: cell.numFmt }
 }
 

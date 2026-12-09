@@ -580,3 +580,51 @@ describe('text from an Excel file that reads like a date, used in formulas', () 
     },
   )
 })
+
+describe('text from an Excel file that reads like a number', () => {
+  const texts = [
+    '007',
+    '00123',
+    '50%',
+    '$5',
+    '1,000',
+    '1e3',
+    '-0',
+    'TRUE',
+    '=1+1',
+    "'quoted",
+    '#N/A',
+    '- note',
+    '+44 20 7946 0000',
+  ]
+
+  it.each(['dmy', 'mdy'] as const)(
+    'stays text with the same characters, also in the file, in a %s sheet',
+    async (order) => {
+      const { book, type, exported } = await exchanged(order, {
+        '!ref': 'A1:D15',
+        ...Object.fromEntries(texts.map((v, r) => [`A${r + 1}`, { t: 's', v }])),
+        A14: { t: 'n', v: 7 },
+        A15: { t: 'e', v: 0x2a },
+      })
+      const rows = texts.map((_, r) => r + 1)
+      await type(
+        Object.fromEntries(
+          rows.flatMap((r) => [
+            [`B${r}`, `=ISTEXT(A${r})`],
+            [`C${r}`, `=LEN(A${r})`],
+          ]),
+        ),
+      )
+      const read = await book.readRect(SHEET, { r0: 0, c0: 0, r1: 14, c1: 2 }, { numbers: true })
+      expect(read.displays.slice(0, texts.length)).toEqual(
+        texts.map((text) => [text, 'TRUE', String(text.length)]),
+      )
+      expect([...read.numbers!].filter((id) => id.startsWith('A'))).toEqual(['A14'])
+      expect(read.displays.slice(13).map((row) => row[0])).toEqual(['7', '#N/A'])
+      const out = await exported()
+      expect(rows.map((r) => out[`A${r}`])).toMatchObject(texts.map((v) => ({ t: 's', v })))
+      expect(out.A14).toMatchObject({ t: 'n', v: 7 })
+    },
+  )
+})
