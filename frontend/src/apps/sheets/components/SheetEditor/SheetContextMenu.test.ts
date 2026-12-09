@@ -60,11 +60,16 @@ describe('SheetContextMenu', () => {
   })
 
   it.each<[Mode, string[]]>([
-    ['colHeader', ['Freeze up to this column', 'Unfreeze columns']],
-    ['rowHeader', ['Freeze up to this row', 'Unfreeze rows']],
+    ['colHeader', ['Freeze columns up to this column', 'Unfreeze columns']],
+    ['rowHeader', ['Freeze rows up to this row', 'Unfreeze rows']],
     [
       'cell',
-      ['Freeze up to this row', 'Unfreeze rows', 'Freeze up to this column', 'Unfreeze columns'],
+      [
+        'Freeze rows up to this row',
+        'Unfreeze rows',
+        'Freeze columns up to this column',
+        'Unfreeze columns',
+      ],
     ],
   ])('on a %s names each freeze action one way', (mode, expected) => {
     const freezing = mountMenu(mode, 1, 1, 2).labels.filter((l) => /freeze/i.test(l ?? ''))
