@@ -288,4 +288,10 @@ describe('SheetMenuBar', () => {
     await settle()
     expect(zoomIn).toHaveBeenCalledOnce()
   })
+
+  it('keeps an accessible name on the narrow Menu trigger when it shows only its icon', () => {
+    const root = mountBar(menus().list)
+    const menu = root.querySelector('.sn-menubar-narrow [data-menu="menu"]')!
+    expect(menu.getAttribute('aria-label')).toBe('Menu')
+  })
 })
