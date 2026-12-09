@@ -530,9 +530,13 @@ class SheetStyles:
         self._previous_column = 0
         self._has_value = False
 
-    def note_value(self, element) -> None:
-        """A `<v>`, `<t>` or `<f>` of the cell being read: text in one, or a shared formula, is a value."""
-        if element.text or element.get("t"):
+    def note_value(self, tag: str, element) -> None:
+        """A `<v>`, `<t>`, `<f>` or `<r>` of the cell being read.
+
+        Text in a `<v>`, `<t>` or `<f>`, a shared formula, or any rich-text run
+        is a value, as ExcelJS reads it.
+        """
+        if tag == "r" or element.text or element.get("t"):
             self._has_value = True
 
     def add_cell(self, ref: str | None, style: str | None) -> None:

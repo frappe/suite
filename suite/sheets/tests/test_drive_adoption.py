@@ -997,6 +997,14 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
         self.assertEqual(sorted(formats["cells"]), ["C1"])
 
+    def test_an_empty_rich_text_run_is_still_a_cell(self):
+        formats = self._styled_sheet(
+            '<sheetData><row r="1" s="7" customFormat="1">'
+            '<c r="A1"><v>1</v></c><c r="D1" t="inlineStr"><is><r><rPr><b/></rPr></r></is></c>'
+            "</row></sheetData>"
+        )
+        self.assertEqual(sorted(formats["cells"]), ["B1", "C1"])
+
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
             imported = self._import(self._style_fixture_workbook())
