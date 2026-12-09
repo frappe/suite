@@ -56,6 +56,7 @@ none of them commits. `content.call_app` and `content.call_app_stream` enforce
 that last part.
 """
 
+import calendar
 import csv
 import dataclasses
 import datetime
@@ -80,7 +81,7 @@ from suite.sheets.doctype.sheet.storage import (
 )
 from suite.sheets.sync import contents, copies, imports, reads, rows, starts
 from suite.sheets.sync.systems import new_sync_setting
-from suite.sheets.time_zone import user_time_zone
+from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -100,6 +101,7 @@ PACK_VERSION = 2
 DEFAULT_SUB_SHEET = "Sheet1"
 
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
+NUMERIC_DATE = re.compile(r"(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})")
 
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_IMPORT_CELLS = 2_000_000
@@ -565,8 +567,9 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
         merged: dict[str, dict] = {}
         seen = 0
         slots = 0
+        order = date_order(user_time_zone())
         for name in names:
-            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots)
+            rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots, order)
             packed[name] = {"rows": rows}
             if cell_formats:
                 formats[name] = {"cells": cell_formats, "cols": {}, "rows": {}}
@@ -668,7 +671,7 @@ def _workbook_json(
     return plain
 
 
-def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, int]:
+def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tuple[dict, dict, int, int]:
     """Pack one worksheet into row arrays plus its per-cell number formats.
 
     `seen` counts cells that carry a value; `slots` counts what the packing
@@ -694,6 +697,8 @@ def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, 
             value = _cell_value(cell.value)
             if value == "":
                 continue
+            if cell.data_type == "s":
+                value = _text_input(value, order)
             row_index = int(cell.row) - 1
             column_index = int(cell.column) - 1
             packed = rows.setdefault(str(row_index), [])
@@ -712,6 +717,31 @@ def _read_worksheet(worksheet, seen: int, slots: int) -> tuple[dict, dict, int, 
             if number_format:
                 formats[f"{_column_label(column_index)}{row_index + 1}"] = {"numberFormat": number_format}
     return rows, formats, seen, slots
+
+
+def _text_input(text: str, order: str) -> str:
+    """The input that reads back as this text cell's text in a sheet with this date order.
+
+    Text the engine would read as something else (a number, a date, a logical,
+    an error, a formula, or a leading `'`) gets the `'` that typed text carries.
+    A day-first numeric date in a day-first sheet stays as it is, as File >
+    Import leaves it (`importedText` in `frontend/src/apps/sheets/core/date-order.ts`).
+    """
+    if not (text[0] in "='#" or text.upper() in ("TRUE", "FALSE") or re.search(r"\d", text)):
+        return text
+    if order == "dmy" and _is_day_first(text):
+        return text
+    return f"'{text}"
+
+
+def _is_day_first(text: str) -> bool:
+    """Whether the text is a real day/month/year date, as `isDay` in `core/date-order.ts` checks it."""
+    match = NUMERIC_DATE.fullmatch(text)
+    if not match:
+        return False
+    day, month, year = int(match.group(1)), int(match.group(3)), match.group(4)
+    full_year = int(f"20{year}" if len(year) == 2 else year) or 2000
+    return 1 <= month <= 12 and 1 <= day <= calendar.monthrange(full_year, month)[1]
 
 
 def _cell_value(value) -> str:
