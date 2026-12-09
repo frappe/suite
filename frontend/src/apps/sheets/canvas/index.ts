@@ -398,6 +398,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     relayout()
   }
 
+  let viewRestores = 0
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
@@ -586,10 +587,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       }
       for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
       if (!rows.size) return false
+      const restoresBefore = viewRestores
       const shownAt = await readShown(
         cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)),
       ).catch(() => null)
-      if (!shownAt) return false
+      if (!shownAt || viewRestores !== restoresBefore) return false
       const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt)
       let changed = false
       for (const r of rows) {
@@ -649,6 +651,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     viewSnapshot: () => vm.serialize(),
     viewRestore(snap) {
       if (!snap) return
+      viewRestores++
       vm.restore(snap)
       relayout()
     },

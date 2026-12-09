@@ -1,5 +1,5 @@
 import { cellId, parseCellId } from '../utils/cells.js'
-import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
+import { FONT_FAMILY_STACK, ownFontName } from '../utils/font-stacks.js'
 import { displayNumber } from '../utils/format-number.js'
 import { isBorderStyle } from './borders.js'
 import type { CfCondition, CfRule } from './cond-format.js'
@@ -159,13 +159,7 @@ const VALIGN_FROM = new Map<string, string>(
 function _fontName(stack: unknown): string | null {
   if (typeof stack !== 'string' || !stack) return null
   if (stack in STACK_NAME) return STACK_NAME[stack]!
-  if (stack === FONT_FAMILY_STACK.system) return null
-  return (
-    stack
-      .split(',')[0]!
-      .trim()
-      .replace(/^["']|["']$/g, '') || null
-  )
+  return ownFontName(stack)
 }
 
 function _fontStack(name: string): string {

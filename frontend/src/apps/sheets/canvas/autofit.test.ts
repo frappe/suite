@@ -520,6 +520,14 @@ describe('fitting wrapped rows when a sheet opens', () => {
     expect(g.getRowHeight(0)).toBe(28)
   })
 
+  it('fits nothing when another view is restored while the text is read', async () => {
+    const g = grid()
+    const fitting = g.fitWrappedRows()
+    g.viewRestore({ rowH: {}, manualRows: [] })
+    expect(await fitting).toBe(false)
+    expect(g.getRowHeight(0)).toBe(28)
+  })
+
   it('drops the fitted height when the wrapped text is cleared', async () => {
     const g = grid()
     await g.fitWrappedRows()
