@@ -72,3 +72,33 @@ it('joins the rooms, and passes on what is heard there and who else is here', as
   })
   expect(host.presence.peers).toMatchObject([{ user: 'ben@example.com', selection }])
 })
+
+it('tells the room one more keystroke each time this tab types', async () => {
+  const { host, socket } = open()
+  const typed: unknown[] = []
+  const emit = socket.emit
+  socket.emit = (event, payload, ack) => {
+    const state: unknown = 'state' in payload ? payload.state : undefined
+    if (event === 'suite_collab_presence' && typeof state === 'object' && state && 'typed' in state)
+      typed.push(state.typed)
+    emit(event, payload, ack)
+  }
+  host.joinRooms(rooms())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  host.presence.type()
+  host.presence.type()
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  expect(typed.at(-1)).toBe(2)
+})
+
+it('passes on how many keystrokes each person has typed', async () => {
+  const { host, socket } = open()
+  host.joinRooms(rooms())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const ben = { room: 'sc:now', pid: 9, user: 'ben@example.com', arrival: 1 }
+  socket.hear('suite_collab_presence', {
+    room: 'sc:now',
+    states: [{ ...ben, n: 1, state: { typed: 4 } }],
+  })
+  expect(host.presence.peers).toMatchObject([{ user: 'ben@example.com', typed: 4 }])
+})

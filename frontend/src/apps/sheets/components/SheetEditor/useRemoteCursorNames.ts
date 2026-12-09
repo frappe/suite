@@ -4,6 +4,23 @@ import type { RemoteCursor } from '../../collab/presence'
 
 const NAME_SHOWN_MS = 3000
 const DOT_REACH = 6
+const LABEL_PADDING = 12
+const LABEL_MAX_WIDTH = 160
+const LABEL_LEFT = -1
+
+let nameRuler: CanvasRenderingContext2D | null = null
+const nameWidths = new Map<string, number>()
+
+function nameWidth(name: string, grid: HTMLElement) {
+  const known = nameWidths.get(name)
+  if (known !== undefined) return known
+  nameRuler ??= document.createElement('canvas').getContext('2d')
+  if (!nameRuler) return 0
+  nameRuler.font = `500 11px ${getComputedStyle(grid).fontFamily}`
+  const width = nameRuler.measureText(name).width
+  nameWidths.set(name, width)
+  return width
+}
 
 export interface DrawnCursor {
   user: string
@@ -16,6 +33,7 @@ export interface DrawnCursor {
 export function useRemoteCursorNames(
   cursors: Readonly<Ref<ReadonlyMap<string, Pick<RemoteCursor, 'moveKey'>>>>,
   drawn: Readonly<Ref<DrawnCursor[]>>,
+  measure: (name: string, grid: HTMLElement) => number = nameWidth,
 ) {
   const named = reactive(new Set<string>())
   const lastMoves = new Map<string, string>()
@@ -87,5 +105,12 @@ export function useRemoteCursorNames(
     return !cursor.labelPeers.some((peer) => named.has(peer))
   }
 
-  return { isFolded, trackPointer, clearPointer }
+  function labelStyle(cursor: DrawnCursor, grid: HTMLElement | null | undefined) {
+    if (!cursor.label || !grid || isFolded(cursor) || cursor.x >= grid.clientWidth) return {}
+    const width = Math.min(measure(cursor.label, grid) + LABEL_PADDING, LABEL_MAX_WIDTH)
+    const shift = Math.max(grid.clientWidth - cursor.x - width, -cursor.x)
+    return shift < 0 ? { '--rc-label-left': `${shift + LABEL_LEFT}px` } : {}
+  }
+
+  return { isFolded, trackPointer, clearPointer, labelStyle }
 }
