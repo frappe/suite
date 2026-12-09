@@ -1,9 +1,9 @@
 import { fromRuns } from '../ids'
 import type { Lists } from '../lists'
 import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
-import type { ObjectValue } from '../steps'
+import type { FormatStep, ObjectValue } from '../steps'
 import type { SharedWorkbook } from '../workbook'
-import { isWrite, type FormatForm, type FormCell, type FormStep, type WriteForm } from './forms'
+import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
 import type { CellArea, CellPlace, Edit } from './types'
 
 function meantBy(text: string, sheet: string, lists: Lists): CellText {
@@ -247,7 +247,7 @@ export function stillOwn(undo: readonly FormStep[], workbook: SharedWorkbook): S
     const { prop, value } = step.expect
     const owned = workbook.ownedFormat(step, prop, value)
     isCut ||= owned.isCut
-    return owned.steps.map((one): FormatForm => {
+    return owned.steps.map((one): FormatStep => {
       const now = one.set?.[prop]
       return one === owned.steps[0] || now === undefined
         ? one

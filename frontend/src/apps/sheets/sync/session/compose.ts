@@ -12,7 +12,6 @@ import {
   listsAfter,
   liveRuns,
   waitsForServer,
-  type FormatForm,
   type FormCell,
   type FormStep,
   type SortForm,
@@ -54,8 +53,7 @@ export function shownSteps(form: FormStep[], asIds: boolean, lists: Lists): Step
   return form.flatMap((held): Step[] => {
     if (isWrite(held)) return lists.tab(held.sheet) ? [writeStep(held, asIds, lists)] : []
     if (held.op === 'put' && held.sheet !== null) return [putStep(held, lists)]
-    if (held.op === 'format') return [plainFormat(held)]
-    return held.op === 'size' || held.op === 'put' ? [held] : []
+    return held.op === 'format' || held.op === 'size' || held.op === 'put' ? [held] : []
   })
 }
 
@@ -130,7 +128,7 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
         ]
         return live[0]?.length === 0 || live[1]?.length === 0 ? [] : [live]
       })
-      return ranges.length ? [{ ...plainFormat(held), set: held.set ?? {}, ranges }] : []
+      return ranges.length ? [{ ...held, set: held.set ?? {}, ranges }] : []
     }
     case 'size': {
       const line = lineOf(lists, held)
@@ -179,10 +177,6 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
     case 'load':
       return [held]
   }
-}
-
-function plainFormat({ expect: _expect, ...step }: FormatForm): FormatStep {
-  return step
 }
 
 function liveAfter(before: string | null, moved: string, lists: Lists): string | null {

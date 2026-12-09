@@ -88,6 +88,7 @@ interface Trial {
 export class SharedWorkbook {
   private parts: OpenedCopy
   private savedHead: CopyHead | null = null
+  private owned = new Map<Step, FormatStep[]>()
 
   constructor(
     copy: SavedCopy | OpenedCopy,
@@ -263,12 +264,17 @@ export class SharedWorkbook {
 
   apply({ ops }: Pick<Change, 'ops'>): StepResult[] {
     let incomplete = false
-    return ops.map((step) => {
-      if (incomplete && !isLayout(step)) return { status: 'stopped' }
-      const result = this.step(step)
-      if (result.full === false || result.status === 'skip') incomplete = true
-      return result
-    })
+    for (const step of ops) if (step.op === 'format') this.owned.set(step, this.ownedSteps(step))
+    try {
+      return ops.map((step) => {
+        if (incomplete && !isLayout(step)) return { status: 'stopped' }
+        const result = this.step(step)
+        if (result.full === false || result.status === 'skip') incomplete = true
+        return result
+      })
+    } finally {
+      this.owned.clear()
+    }
   }
 
   try(ops: Step[]): Trial {
@@ -297,8 +303,13 @@ export class SharedWorkbook {
       case 'set':
       case 'paste':
         return this.write(step)
-      case 'format':
-        return { undo: applyFormat(grid, step) }
+      case 'format': {
+        const owned = this.owned.get(step) ?? this.ownedSteps(step)
+        this.owned.delete(step)
+        return {
+          undo: owned.reduce<Step[]>((undo, one) => [...applyFormat(grid, one), ...undo], []),
+        }
+      }
       case 'size':
         return { undo: applySize(grid, step) }
       case 'insert':
@@ -327,6 +338,12 @@ export class SharedWorkbook {
       case 'version':
         return {}
     }
+  }
+
+  private ownedSteps(step: FormatStep): FormatStep[] {
+    return step.expect
+      ? ownedFormat(this.grid, step, step.expect.prop, step.expect.value).steps
+      : [step]
   }
 
   private put(step: PutStep): StepResult {

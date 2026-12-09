@@ -69,6 +69,7 @@ export interface FormatStep {
   ranges: [rows: Run[] | null, cols: Run[] | null][]
   set?: Style
   unset?: string[]
+  expect?: { prop: string; value?: Json }
 }
 
 export interface SizeStep {
