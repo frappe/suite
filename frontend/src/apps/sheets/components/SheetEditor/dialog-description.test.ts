@@ -148,17 +148,13 @@ async function fromTemplate(source: string): Promise<Component> {
 describe('SheetEditor dialogs', () => {
   const dialogs = editorDialogs()
 
-  it('finds the Insert rows/columns and Custom number format dialogs', () => {
-    expect(dialogs).toHaveLength(2)
-    expect(dialogs[0]).toContain('showInsertManyDialog')
-    expect(dialogs[1]).toContain('customFormatDialog.open')
-  })
-
   it.each([
-    ['Insert rows/columns', 0],
-    ['Custom number format', 1],
-  ])('%s has a description', async (_name, i) => {
-    const warn = await openDialog(await fromTemplate(dialogs[i]), {})
+    ['Insert rows/columns', 'v-model:open="showInsertManyDialog"'],
+    ['Custom number format', 'v-model:open="customFormatDialog.open"'],
+  ])('%s has a description', async (_name, openBinding) => {
+    const source = dialogs.find((dialog) => dialog.includes(openBinding))
+    expect(source, `no <Dialog ${openBinding}> in index.vue`).toBeDefined()
+    const warn = await openDialog(await fromTemplate(source ?? ''), {})
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
     expect(warn.mock.calls.filter((args) => String(args[0]).includes(MISSING))).toEqual([])
   })
