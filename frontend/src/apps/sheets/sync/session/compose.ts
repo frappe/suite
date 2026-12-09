@@ -157,8 +157,9 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
         return isUntouched ? [step] : CANT_UNDO
       }
       if (held.do === 'rename') return [held]
+      if (held.do === 'move')
+        return [{ ...held, before: liveAfter(held.before, held.sheet, lists) }]
       const before = held.before !== null && lists.tab(held.before) ? held.before : null
-      if (held.do === 'move') return [{ ...held, before }]
       const { mayRename, ...step } = held
       if (held.do === 'duplicate' && !lists.tab(held.from)) return GONE
       const name = mayRename ? freeName(held.name, lists, held.do) : held.name
@@ -182,6 +183,14 @@ function stepsOf(held: FormStep, at: Composing, sheet: ComposeSource): Step[] | 
 
 function plainFormat({ expect: _expect, ...step }: FormatForm): FormatStep {
   return step
+}
+
+function liveAfter(before: string | null, moved: string, lists: Lists): string | null {
+  if (before === null || lists.tab(before)) return before
+  const tabs = lists.all()
+  const at = tabs.findIndex(({ id }) => id === before)
+  if (at < 0) return null
+  return tabs.slice(at + 1).find(({ id, alive }) => alive && id !== moved)?.id ?? null
 }
 
 function freeName(name: string, lists: Lists, kind: 'add' | 'duplicate' | 'copy'): string {

@@ -35,6 +35,23 @@ const numberFormat =
     return { op: 'set', sheet: tab.id, cells: [{ row, col, text, numFmt }] }
   }
 
+const lastTab = (session: Session) => session.workbook.lists.live().at(-1)?.id ?? ''
+
+const moveTab =
+  (sheet: string, before: (session: Session) => string) =>
+  (session: Session): Edit => ({ op: 'tab', do: 'move', sheet, before: before(session) })
+
+const deleteTab =
+  (sheet: (session: Session) => string) =>
+  (session: Session): Edit => ({ op: 'tab', do: 'delete', sheet: sheet(session) })
+
+const addTabBefore =
+  (before: string) =>
+  (session: Session): Edit => {
+    const [browser, first] = session.newIds(1) ?? [0, 0]
+    return { op: 'tab', do: 'add', sheet: `${browser}.${first}`, name: 'Sheet3', before }
+  }
+
 const lines = ({ world }: Result, tab: string, axis: 'rows' | 'cols') =>
   world.server.lists.tab(tab)?.[axis].length ?? 0
 
@@ -436,9 +453,23 @@ export const RACES = {
     ],
     check: ({ texts }) => texts['Main!G1'] === '=Costs!A1*2',
   },
-  'SHT-108: tabs: a tab moved while someone deletes the tab it was put before': {
+  'tabs: a tab moved while someone deletes the tab it was put before': {
     people: [
       person([did(500, 'addTab'), did(1000, 'moveTab', { tab: '0.2' })], { delay: 60 }),
+      person([did(1000, 'deleteTab', { tab: '0.1' })], { delay: 5 }),
+    ],
+    check: ({ tabs }) => same(tabs, ['Data', 'Sheet3']),
+  },
+  'tabs: a tab moved before the last tab while someone deletes that tab': {
+    people: [
+      person([did(500, 'addTab'), edit(1000, moveTab('0.1', lastTab))], { delay: 60 }),
+      person([edit(1000, deleteTab(lastTab))], { delay: 5 }),
+    ],
+    check: ({ tabs }) => same(tabs, ['Data', 'Main']),
+  },
+  'tabs: a tab added before a tab someone deletes at the same moment': {
+    people: [
+      person([edit(1000, addTabBefore('0.1'))], { delay: 60 }),
       person([did(1000, 'deleteTab', { tab: '0.1' })], { delay: 5 }),
     ],
     check: ({ tabs }) => same(tabs, ['Data', 'Sheet3']),
