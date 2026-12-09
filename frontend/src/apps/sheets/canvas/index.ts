@@ -249,6 +249,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     editor.reposition()
   }
 
+  function isWhollyShown(r: number, c: number): boolean {
+    const [x, y] = [geo.colX(c), geo.rowY(r)]
+    const left = ROW_HEADER_W + (c < vm.freeze.cols ? 0 : geo.frozenW())
+    const top = COL_HEADER_H + (r < vm.freeze.rows ? 0 : geo.frozenH())
+    return x >= left && y >= top && x + geo.cw(c) <= vp.cssW && y + geo.rh(r) <= vp.cssH
+  }
+
   function relayout(now = true): void {
     applyCanvasSize()
     if (now) render()
@@ -434,8 +441,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
   return {
     resize(w, h) {
+      const { r, c } = S.anchor
+      const wasShown = isWhollyShown(r, c)
       vp.setViewportSize(w, h)
-      relayout()
+      applyCanvasSize()
+      if (wasShown) {
+        vp.ensureVisible(r, c)
+        editor.reposition()
+      }
+      render()
     },
     render,
     setCell(id, value) {

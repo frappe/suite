@@ -138,6 +138,7 @@
           <div class="sn-formula-row">
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
               <input
+                ref="nameBoxRef"
                 class="sn-cell-ref"
                 name="name-box"
                 :aria-label="__('Name box')"
@@ -809,7 +810,7 @@ import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
-import { nameBoxLabel, parseNameBox } from '../../utils/name-box.js'
+import { nameBoxLabel, nameBoxOverflow, parseNameBox } from '../../utils/name-box.js'
 import { getTextWrap } from '../../utils/text-wrap.js'
 import AISettingsDialog from './AISettingsDialog.vue'
 import AskBar from './AskBar.vue'
@@ -1199,6 +1200,7 @@ const csvInputRef = ref(null)
 const xlsxInputRef = ref(null)
 const activeCell = ref('A1')
 const nameBox = ref('A1')
+const nameBoxRef = ref(null)
 const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
@@ -3166,6 +3168,7 @@ const { onGlobalKey } = useShortcuts({
   hideCols: _atActiveCell(doHideCols),
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
+  focusNameBox: () => nameBoxRef.value?.focus(),
   readOnly: () => readOnly.value,
 })
 
@@ -3612,13 +3615,27 @@ function _refocusGridAfterDialog() {
 }
 
 function onNameBoxEnter(e) {
-  const range = grid && parseNameBox(e.target.value, grid.getTotalRows(), grid.getTotalCols())
+  const text = e.target.value
+  const [rows, cols] = grid ? [grid.getTotalRows(), grid.getTotalCols()] : [0, 0]
+  const range = grid && parseNameBox(text, rows, cols)
   if (range) {
     grid.moveTo(range.r0, range.c0)
     if (range.r0 !== range.r1 || range.c0 !== range.c1 || range.mode !== 'cell')
       grid.setSelection(range)
+  } else if (grid) {
+    _sayOutsideSheet(text, rows, cols)
   }
   onNameBoxDone()
+}
+function _sayOutsideSheet(text, rows, cols) {
+  const over = nameBoxOverflow(text, rows, cols)
+  if (!over) return
+  const name = text.trim().toUpperCase()
+  toast.warning(
+    over === 'rows'
+      ? __('{0} is outside this sheet ({1} rows)', [name, rows.toLocaleString()])
+      : __('{0} is outside this sheet ({1} columns)', [name, cols.toLocaleString()]),
+  )
 }
 function onNameBoxDone() {
   nameBoxTyped.value = null
