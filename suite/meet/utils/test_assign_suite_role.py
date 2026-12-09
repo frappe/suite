@@ -9,32 +9,31 @@ from frappe.tests import IntegrationTestCase
 
 from suite.meet.utils import SUITE_USER_ROLE, assign_suite_role_to_all_users
 
-HEALTHY = "suite-role-healthy@example.com"
-BROKEN = "suite-role-broken@example.com"
-
 
 class IntegrationTestAssignSuiteRole(IntegrationTestCase):
     def setUp(self) -> None:
-        reset_users()
-        give_broken_a_contact_with_two_primary_emails()
+        self.healthy = user_without_suite_role("suite-role-healthy@example.com")
+        self.broken = user_without_suite_role("suite-role-broken@example.com")
+        frappe.db.set_value("User", self.broken, "language", "suite-role-deleted-language")
 
     def test_a_user_that_cannot_be_saved_does_not_stop_the_others(self):
-        logs_before = error_logs_naming(BROKEN)
+        logs_before = error_logs_naming(self.broken)
 
         assign_suite_role_to_all_users()
 
-        self.assertIn(SUITE_USER_ROLE, frappe.get_roles(HEALTHY))
-        self.assertNotIn(SUITE_USER_ROLE, frappe.get_roles(BROKEN))
-        self.assertEqual(len(error_logs_naming(BROKEN)), len(logs_before) + 1)
+        self.assertIn(SUITE_USER_ROLE, frappe.get_roles(self.healthy))
+        self.assertNotIn(SUITE_USER_ROLE, frappe.get_roles(self.broken))
+        self.assertEqual(len(error_logs_naming(self.broken)), len(logs_before) + 1)
 
     def test_an_error_that_is_not_a_validation_error_still_fails(self):
         with patch.object(User, "on_update", side_effect=RuntimeError):
             self.assertRaises(RuntimeError, assign_suite_role_to_all_users)
 
 
-def reset_users() -> None:
-    for email in (HEALTHY, BROKEN):
-        if not frappe.db.exists("User", email):
+def user_without_suite_role(email: str) -> str:
+    user = frappe.db.get_value("User", {"email": email})
+    if not user:
+        user = (
             frappe.get_doc(
                 {
                     "doctype": "User",
@@ -42,34 +41,14 @@ def reset_users() -> None:
                     "first_name": "Suite role test",
                     "send_welcome_email": 0,
                 }
-            ).insert(ignore_permissions=True)
-
-        frappe.db.delete("Has Role", {"parent": email, "role": SUITE_USER_ROLE})
-        frappe.clear_cache(user=email)
-
-
-def give_broken_a_contact_with_two_primary_emails() -> None:
-    contact = frappe.db.get_value("Contact", {"user": BROKEN})
-    if not contact:
-        contact = (
-            frappe.get_doc({"doctype": "Contact", "first_name": "suite-role-broken", "user": BROKEN})
+            )
             .insert(ignore_permissions=True)
             .name
         )
 
-    frappe.db.delete("Contact Email", {"parent": contact})
-    for idx in (1, 2):
-        frappe.get_doc(
-            {
-                "doctype": "Contact Email",
-                "parent": contact,
-                "parenttype": "Contact",
-                "parentfield": "email_ids",
-                "idx": idx,
-                "email_id": BROKEN,
-                "is_primary": 1,
-            }
-        ).db_insert()
+    frappe.db.delete("Has Role", {"parent": user, "role": SUITE_USER_ROLE})
+    frappe.clear_cache(user=user)
+    return user
 
 
 def error_logs_naming(user: str) -> list[str]:
