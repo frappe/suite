@@ -103,7 +103,7 @@ _ARGB = re.compile(r"[0-9a-fA-F]{8}")
 _COLUMN_LETTERS = re.compile(r"\$?([A-Za-z]+)")
 
 
-def _parse_int(text: str | None) -> int | None:
+def parse_int(text: str | None) -> int | None:
     """JavaScript's `parseInt(text, 10)`, with None for NaN."""
     match = _LEADING_INT.match(text or "")
     return int(match.group(1)) if match else None
@@ -119,8 +119,13 @@ def _local(tag: str) -> str:
     return tag.rpartition("}")[2]
 
 
-def _flag(value: str | None) -> bool:
+def flag(value: str | None) -> bool:
     return value in ("1", "true")
+
+
+def round_half_up(value: float) -> int:
+    """`Math.round`, which rounds halves up where Python's `round` rounds them to even."""
+    return math.floor(value + 0.5)
 
 
 def _color(element) -> dict | None:
@@ -130,12 +135,12 @@ def _color(element) -> dict | None:
     if element.get("rgb"):
         return {"argb": element.get("rgb")}
     if element.get("theme"):
-        color = {"theme": _parse_int(element.get("theme"))}
+        color = {"theme": parse_int(element.get("theme"))}
         if element.get("tint"):
             color["tint"] = _parse_float(element.get("tint"))
         return color
     if element.get("indexed"):
-        return {"indexed": _parse_int(element.get("indexed"))}
+        return {"indexed": parse_int(element.get("indexed"))}
     return None
 
 
@@ -149,7 +154,7 @@ def _font(element) -> dict:
         elif tag == "u":
             font["underline"] = child.get("val") or True
         elif tag == "sz":
-            size = _parse_int(child.get("val"))
+            size = parse_int(child.get("val"))
             if size:
                 font["size"] = size
         elif tag == "name":
@@ -201,8 +206,72 @@ def _alignment(element) -> dict | None:
         vertical = element.get("vertical")
         alignment["vertical"] = "middle" if vertical == "center" else vertical
     if element.get("wrapText"):
-        alignment["wrapText"] = _flag(element.get("wrapText"))
+        alignment["wrapText"] = flag(element.get("wrapText"))
     return alignment or None
+
+
+_DATE_FORMATS = {
+    "dd/mm/yyyy": "dmy",
+    "mm/dd/yyyy": "mdy",
+    "yyyy-mm-dd": "ymd",
+    "d mmm yyyy": "long",
+    "ddd, d mmm yyyy": "full",
+}
+_TIME_FORMATS = {
+    "hh:mm": "hm",
+    "hh:mm:ss": "hms",
+    "h:mm AM/PM": "hm12",
+    "h:mm:ss AM/PM": "hms12",
+}
+_PLAIN_NUMBER = re.compile(r"^#,##0(\.0+)?$")
+_DECIMALS = re.compile(r"\.(0+)")
+
+
+def number_format(code: str | None) -> str:
+    """Map one Excel number-format code onto the engine's format string."""
+    if not code:
+        return ""
+    trimmed = code.strip()
+    if not trimmed or trimmed == "General":
+        return ""
+    if trimmed == "@":
+        return "text"
+    if trimmed in _DATE_FORMATS:
+        return f"date:{_DATE_FORMATS[trimmed]}"
+    if trimmed in _TIME_FORMATS:
+        return f"time:{_TIME_FORMATS[trimmed]}"
+    space = trimmed.find(" ")
+    if space > 0 and trimmed[:space] in _DATE_FORMATS and trimmed[space + 1 :] in _TIME_FORMATS:
+        return f"datetime:{_DATE_FORMATS[trimmed[:space]]}_{_TIME_FORMATS[trimmed[space + 1 :]]}"
+    if _has_active_percent(trimmed):
+        decimals = _decimal_count(trimmed)
+        return "percentage" if decimals == 2 else f"percentage:{decimals}"
+    if _PLAIN_NUMBER.fullmatch(trimmed):
+        decimals = _decimal_count(trimmed)
+        return "number" if decimals == 0 else f"number:{decimals}"
+    return f"custom:{code}"
+
+
+def _has_active_percent(code: str) -> bool:
+    """True only for a `%` that scales: not quoted and not backslash-escaped."""
+    in_quote = False
+    index = 0
+    while index < len(code):
+        character = code[index]
+        if character == "\\":
+            index += 2
+            continue
+        if character == '"':
+            in_quote = not in_quote
+        elif character == "%" and not in_quote:
+            return True
+        index += 1
+    return False
+
+
+def _decimal_count(code: str) -> int:
+    found = _DECIMALS.search(code)
+    return len(found.group(1)) if found else 0
 
 
 class BookStyles:
@@ -232,7 +301,7 @@ class BookStyles:
             depth -= 1
             if depth == 2:
                 if section == "numFmts" and tag == "numFmt":
-                    number = _parse_int(element.get("numFmtId"))
+                    number = parse_int(element.get("numFmtId"))
                     if number is not None:
                         self.formats[number] = _ESCAPE.sub(r"\1", element.get("formatCode") or "")
                 elif section == "fonts" and tag == "font":
@@ -250,10 +319,10 @@ class BookStyles:
     @staticmethod
     def _xf(element) -> dict:
         xf = {
-            "numFmtId": _parse_int(element.get("numFmtId")),
-            "fontId": _parse_int(element.get("fontId")),
-            "fillId": _parse_int(element.get("fillId")),
-            "borderId": _parse_int(element.get("borderId")),
+            "numFmtId": parse_int(element.get("numFmtId")),
+            "fontId": parse_int(element.get("fontId")),
+            "fillId": parse_int(element.get("fillId")),
+            "borderId": parse_int(element.get("borderId")),
         }
         alignment = next((child for child in element if _local(child.tag) == "alignment"), None)
         if alignment is not None:
@@ -332,7 +401,7 @@ def _hex_color(color: dict | None, theme: list[str]) -> str | None:
     for start in (0, 2, 4):
         value = int(rgb[start : start + 2], 16)
         tinted = value * (1 + tint) if tint < 0 else value + (255 - value) * tint
-        channels.append(format(math.floor(tinted + 0.5), "x").rjust(2, "0"))
+        channels.append(format(round_half_up(tinted), "x").rjust(2, "0"))
     return "#" + "".join(channels)
 
 
@@ -382,7 +451,7 @@ def style_from_xlsx(style: dict | None, theme: list[str], base: dict) -> dict:
         if font.get("strike"):
             fmt["strikethrough"] = True
         if font.get("size") and font.get("size") != base.get("size"):
-            fmt["fontSize"] = math.floor(font["size"] * 4 / 3 + 0.5)
+            fmt["fontSize"] = round_half_up(font["size"] * 4 / 3)
         if font.get("name") and font.get("name") != base.get("name"):
             fmt["fontFamily"] = _font_stack(font["name"])
         ink = _hex_color(font.get("color"), theme)
@@ -456,14 +525,14 @@ class SheetStyles:
 
     def cell(self, ref: str | None, style: str | None) -> None:
         match = _COLUMN_LETTERS.match(ref or "")
-        column = _column_number(match.group(1)) if match else self._previous_column + 1
+        column = column_index(match.group(1).upper()) + 1 if match else self._previous_column + 1
         self._previous_column = column
         if not self.overflow and column <= MAX_COLUMN:
-            self._pending.append((column, _parse_int(style) or 0))
+            self._pending.append((column, parse_int(style) or 0))
 
     def row(self, number: int, style: str | None) -> None:
         pending, self._pending, self._previous_column = self._pending, [], 0
-        style_id = _parse_int(style) or 0
+        style_id = parse_int(style) or 0
         if self.overflow or number > MAX_ROW or (not pending and not style_id):
             return
         if len(self.cell_columns) + len(pending) > self.limit:
@@ -477,11 +546,11 @@ class SheetStyles:
             self.cell_styles.append(cell_style)
 
     def column(self, low: str | None, high: str | None, style: str | None) -> None:
-        start = _parse_int(low)
+        start = parse_int(low)
         if not start or start < 1 or start > MAX_COLUMN:
             return
-        end = min(max(start, _parse_int(high) or start), MAX_COLUMN)
-        self.columns.append((start, end, _parse_int(style) or 0))
+        end = min(max(start, parse_int(high) or start), MAX_COLUMN)
+        self.columns.append((start, end, parse_int(style) or 0))
 
     def view(self, show_gridlines: str | None) -> None:
         if show_gridlines == "0":
@@ -494,7 +563,7 @@ class SheetStyles:
         """The tab colour as `#rrggbb`, a theme colour read against the book's theme."""
         return _hex_color(self.tab_color, book.theme)
 
-    def formats(self, merges, book: BookStyles, number_format, column_label, budget: int, max_bytes: int):
+    def formats(self, merges, book: BookStyles, budget: int, max_bytes: int):
         """The sheet's `{cells, cols, rows}` formats, the styled cells they cost and their JSON size.
 
         None when the sheet lists more than `limit` cells, styles more than
@@ -637,13 +706,6 @@ def _sorted_has(numbers, number: int) -> bool:
     return position < len(numbers) and numbers[position] == number
 
 
-def _column_number(letters: str) -> int:
-    number = 0
-    for letter in letters.upper():
-        number = number * 26 + ord(letter) - 64
-    return number
-
-
 def _merge_covers(merges) -> dict[int, list[tuple[int, int, int]]]:
     """1-based row -> the merges over it, as (left, right, top) in 1-based columns and rows."""
     covers: dict[int, list[tuple[int, int, int]]] = {}
@@ -655,3 +717,20 @@ def _merge_covers(merges) -> dict[int, list[tuple[int, int, int]]]:
 
 def _is_slave(spans, row: int, column: int) -> bool:
     return any(left <= column <= right and (row, column) != (top, left) for left, right, top in spans)
+
+
+def column_label(index: int) -> str:
+    """0 -> A, 25 -> Z, 26 -> AA. Mirrors `colLabel` and `cell_codec._col_label`."""
+    label = ""
+    index += 1
+    while index > 0:
+        index, remainder = divmod(index - 1, 26)
+        label = chr(65 + remainder) + label
+    return label
+
+
+def column_index(label: str) -> int:
+    index = 0
+    for character in label:
+        index = index * 26 + (ord(character) - 64)
+    return index - 1

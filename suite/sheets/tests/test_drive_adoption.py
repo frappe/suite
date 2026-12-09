@@ -59,6 +59,7 @@ from suite.drive._core.versions import restore_version
 from suite.drive.framework import satellite_has_permission, satellite_query_conditions
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
+from suite.sheets import xlsx_style
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
@@ -505,11 +506,11 @@ class TestSheetsWorkbook(unittest.TestCase):
         }
         for code, expected in cases.items():
             with self.subTest(code=code):
-                self.assertEqual(sheets._number_format(code), expected)
+                self.assertEqual(xlsx_style.number_format(code), expected)
 
     def test_a_quoted_or_escaped_percent_does_not_scale_the_value(self):
-        self.assertTrue(sheets._number_format('#,##0"%"').startswith("custom:"))
-        self.assertTrue(sheets._number_format("#,##0\\%").startswith("custom:"))
+        self.assertTrue(xlsx_style.number_format('#,##0"%"').startswith("custom:"))
+        self.assertTrue(xlsx_style.number_format("#,##0\\%").startswith("custom:"))
 
     def test_one_merge_range_cannot_expand_into_the_whole_grid(self):
         """`A1:XFD1048576` is legal, is 4 KB on the wire, and covers 17e9 cells.
@@ -920,8 +921,6 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(imported["formats"], {})
 
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
-        from suite.sheets import xlsx_style
-
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
             imported = self._import(self._style_fixture_workbook())
         self.assertEqual(
@@ -936,8 +935,8 @@ class TestSheetsWorkbook(unittest.TestCase):
 
         for index in (0, 1, 25, 26, 27, 51, 52, 701, 702):
             with self.subTest(index=index):
-                self.assertEqual(sheets._column_label(index), _col_label(index))
-                self.assertEqual(sheets._column_index(sheets._column_label(index)), index)
+                self.assertEqual(xlsx_style.column_label(index), _col_label(index))
+                self.assertEqual(xlsx_style.column_index(xlsx_style.column_label(index)), index)
 
 
 class TestSheetsAfterActivation(IntegrationTestCase):

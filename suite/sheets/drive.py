@@ -121,8 +121,8 @@ MAX_IMPORT_UNZIPPED = 400 * 1024 * 1024
 MAX_IMPORT_SLOTS = 4_000_000
 MAX_IMPORT_MERGED = 500_000
 MAX_IMPORT_MERGE_RANGES = 50_000
-MAX_IMPORT_ROWS = 1_048_576
-MAX_IMPORT_COLUMNS = 16_384
+MAX_IMPORT_ROWS = xlsx_style.MAX_ROW
+MAX_IMPORT_COLUMNS = xlsx_style.MAX_COLUMN
 MAX_IMPORT_SIZED_ROWS = 1_048_576
 
 DEFAULT_ROW_PX = 28
@@ -626,9 +626,7 @@ def _styled_formats(
             color = sheet.tab_hex(book_styles)
             if color:
                 tab_colors[name] = color
-            sheet_formats, used, size = sheet.formats(
-                merges.get(name) or (), book_styles, _number_format, _column_label, budget, space
-            )
+            sheet_formats, used, size = sheet.formats(merges.get(name) or (), book_styles, budget, space)
             budget -= used
             space -= size
         if sheet_formats is None:
@@ -790,9 +788,11 @@ def _read_worksheet(worksheet, seen: int, slots: int, order: str = "mdy") -> tup
             while len(packed) <= column_index:
                 packed.append(None)
             packed[column_index] = value
-            number_format = _number_format(getattr(cell, "number_format", None))
+            number_format = xlsx_style.number_format(getattr(cell, "number_format", None))
             if number_format:
-                formats[f"{_column_label(column_index)}{row_index + 1}"] = {"numberFormat": number_format}
+                formats[f"{xlsx_style.column_label(column_index)}{row_index + 1}"] = {
+                    "numberFormat": number_format
+                }
     return rows, formats, seen, slots
 
 
@@ -885,70 +885,6 @@ def _cell_value(value) -> str:
     return str(value)
 
 
-_DATE_FORMATS = {
-    "dd/mm/yyyy": "dmy",
-    "mm/dd/yyyy": "mdy",
-    "yyyy-mm-dd": "ymd",
-    "d mmm yyyy": "long",
-    "ddd, d mmm yyyy": "full",
-}
-_TIME_FORMATS = {
-    "hh:mm": "hm",
-    "hh:mm:ss": "hms",
-    "h:mm AM/PM": "hm12",
-    "h:mm:ss AM/PM": "hms12",
-}
-_PLAIN_NUMBER = re.compile(r"^#,##0(\.0+)?$")
-_DECIMALS = re.compile(r"\.(0+)")
-
-
-def _number_format(code: str | None) -> str:
-    """Map one Excel number-format code onto the engine's format string."""
-    if not code:
-        return ""
-    trimmed = code.strip()
-    if not trimmed or trimmed == "General":
-        return ""
-    if trimmed == "@":
-        return "text"
-    if trimmed in _DATE_FORMATS:
-        return f"date:{_DATE_FORMATS[trimmed]}"
-    if trimmed in _TIME_FORMATS:
-        return f"time:{_TIME_FORMATS[trimmed]}"
-    space = trimmed.find(" ")
-    if space > 0 and trimmed[:space] in _DATE_FORMATS and trimmed[space + 1 :] in _TIME_FORMATS:
-        return f"datetime:{_DATE_FORMATS[trimmed[:space]]}_{_TIME_FORMATS[trimmed[space + 1 :]]}"
-    if _has_active_percent(trimmed):
-        decimals = _decimal_count(trimmed)
-        return "percentage" if decimals == 2 else f"percentage:{decimals}"
-    if _PLAIN_NUMBER.fullmatch(trimmed):
-        decimals = _decimal_count(trimmed)
-        return "number" if decimals == 0 else f"number:{decimals}"
-    return f"custom:{code}"
-
-
-def _has_active_percent(code: str) -> bool:
-    """True only for a `%` that scales: not quoted and not backslash-escaped."""
-    in_quote = False
-    index = 0
-    while index < len(code):
-        character = code[index]
-        if character == "\\":
-            index += 2
-            continue
-        if character == '"':
-            in_quote = not in_quote
-        elif character == "%" and not in_quote:
-            return True
-        index += 1
-    return False
-
-
-def _decimal_count(code: str) -> int:
-    found = _DECIMALS.search(code)
-    return len(found.group(1)) if found else 0
-
-
 def _merge_slice(ranges) -> dict:
     """Build one sheet's merge slice, the shape the merge engine restores.
 
@@ -972,7 +908,7 @@ def _merge_slice(ranges) -> dict:
             )
         if row_start == row_end and column_start == column_end:
             continue
-        master = f"{_column_label(column_start)}{row_start + 1}"
+        master = f"{xlsx_style.column_label(column_start)}{row_start + 1}"
         master_map[master] = {
             "rowSpan": row_end - row_start + 1,
             "colSpan": column_end - column_start + 1,
@@ -983,7 +919,7 @@ def _merge_slice(ranges) -> dict:
             for column in range(column_start, column_end + 1):
                 if row == row_start and column == column_start:
                     continue
-                slave_map[f"{_column_label(column)}{row + 1}"] = master
+                slave_map[f"{xlsx_style.column_label(column)}{row + 1}"] = master
     if not master_map:
         return {}
     return {"masterMap": master_map, "slaveMap": slave_map}
@@ -1080,7 +1016,7 @@ def _worksheet_layout(
                                 heights[row - 1] = height
                             if row <= MAX_IMPORT_ROWS:
                                 last_row = max(last_row, row)
-                                if _flag(element.get("hidden")):
+                                if xlsx_style.flag(element.get("hidden")):
                                     hidden_rows.add(row - 1)
                                     shown_rows.discard(row - 1)
                                 else:
@@ -1164,14 +1100,14 @@ class _SheetLayout:
         default was changed. `defaultColWidth` is written only when a default
         is set, so it counts whenever it is present.
         """
-        self.zero_height = _flag(element.get("zeroHeight"))
-        if _flag(element.get("customHeight")):
-            pixels = _round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
+        self.zero_height = xlsx_style.flag(element.get("zeroHeight"))
+        if xlsx_style.flag(element.get("customHeight")):
+            pixels = xlsx_style.round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
             if pixels and pixels != DEFAULT_ROW_PX:
                 self.default_row = self.row_px = max(MIN_ROW_PX, pixels)
         chars = _finite(element.get("defaultColWidth"))
         if chars:
-            pixels = _round_half_up(chars * 7 + 5)
+            pixels = xlsx_style.round_half_up(chars * 7 + 5)
             if pixels and pixels != DEFAULT_COL_PX:
                 self.default_col = self.col_px = max(MIN_COL_PX, pixels)
 
@@ -1185,10 +1121,10 @@ def _row_height(element, default: int = DEFAULT_ROW_PX) -> tuple[int, bool] | No
     points = _finite(element.get("ht"))
     if not points:
         return None
-    pixels = _round_half_up(points * 4 / 3)
-    if not pixels or pixels == default or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
+    pixels = xlsx_style.round_half_up(points * 4 / 3)
+    if not pixels or pixels == default or (xlsx_style.flag(element.get("hidden")) and pixels < MIN_ROW_PX):
         return None
-    return max(MIN_ROW_PX, pixels), _flag(element.get("customHeight"))
+    return max(MIN_ROW_PX, pixels), xlsx_style.flag(element.get("customHeight"))
 
 
 def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int | None, bool] | None:
@@ -1202,13 +1138,13 @@ def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int 
         high = int(element.get("max") or "0")
     except ValueError:
         return None
-    hidden = _flag(element.get("hidden"))
+    hidden = xlsx_style.flag(element.get("hidden"))
     width = element.get("width")
     pixels = None
     if width is not None:
         chars = _finite(width or "0")
         if chars is not None and chars != XLSX_DEFAULT_COL_CHARS:
-            pixels = _round_half_up(chars * 7 + 5)
+            pixels = xlsx_style.round_half_up(chars * 7 + 5)
             if not pixels or pixels == default or (hidden and pixels < MIN_COL_PX):
                 pixels = None
             else:
@@ -1262,8 +1198,7 @@ def _sheet_view(
 
 def _leading_int(text: str | None) -> int:
     """`parseInt(text, 10) || 0`, as ExcelJS reads a pane's split, never below zero."""
-    found = re.match(r"\s*([+-]?\d+)", text or "")
-    return max(0, int(found.group(1))) if found else 0
+    return max(0, xlsx_style.parse_int(text) or 0)
 
 
 def _finite(text: str | None) -> float | None:
@@ -1274,40 +1209,14 @@ def _finite(text: str | None) -> float | None:
     return value if value is not None and math.isfinite(value) else None
 
 
-def _flag(value: str | None) -> bool:
-    return value in ("1", "true")
-
-
-def _round_half_up(value: float) -> int:
-    """`Math.round`, which rounds halves up where Python's `round` rounds them to even."""
-    return math.floor(value + 0.5)
-
-
 def _parse_merge_ref(ref: str | None) -> tuple | None:
     found = _MERGE_REF.fullmatch((ref or "").strip().upper())
     if not found:
         return None
-    column_start = _column_index(found.group(1))
+    column_start = xlsx_style.column_index(found.group(1))
     row_start = int(found.group(2)) - 1
-    column_end = _column_index(found.group(3))
+    column_end = xlsx_style.column_index(found.group(3))
     row_end = int(found.group(4)) - 1
     if row_start > row_end or column_start > column_end:
         return None
     return (row_start, column_start, row_end, column_end)
-
-
-def _column_label(index: int) -> str:
-    """0 -> A, 25 -> Z, 26 -> AA. Mirrors `colLabel` and `cell_codec._col_label`."""
-    label = ""
-    index += 1
-    while index > 0:
-        index, remainder = divmod(index - 1, 26)
-        label = chr(65 + remainder) + label
-    return label
-
-
-def _column_index(label: str) -> int:
-    index = 0
-    for character in label:
-        index = index * 26 + (ord(character) - 64)
-    return index - 1
