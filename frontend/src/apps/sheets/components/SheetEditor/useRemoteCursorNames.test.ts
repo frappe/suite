@@ -117,6 +117,23 @@ describe('a remote cursor name', () => {
       await wait(3000)
       expect(names.isFolded(shown.value[0]!)).toBe(true)
     })
+
+    it('dims a lone name with the person', () => {
+      const { names, shown } = setup({ '7': { ...solo('A1'), idle: true } })
+      expect(names.isLabelIdle(shown.value[0]!)).toBe(true)
+    })
+
+    it('keeps a shared name at full strength while anyone on the cell is active', async () => {
+      const shared = (secondIdle: boolean) => ({
+        '7': { moveKey: 'B2', labelPeers: ['7', '8'], idle: true },
+        '8': { moveKey: 'B2', labelPeers: [], idle: secondIdle },
+      })
+      const { names, set, shown } = setup(shared(false))
+      expect(names.isIdle(shown.value[0]!)).toBe(true)
+      expect(names.isLabelIdle(shown.value[0]!)).toBe(false)
+      await set(shared(true))
+      expect(names.isLabelIdle(shown.value[0]!)).toBe(true)
+    })
   })
 
   describe('hovering the dot', () => {
