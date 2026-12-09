@@ -15,7 +15,7 @@ afterEach(() => {
 
 type Mode = 'cell' | 'colHeader' | 'rowHeader'
 
-function mountMenu(mode: Mode, rowCount: number, colCount: number) {
+function mountMenu(mode: Mode, rowCount: number, colCount: number, frozen = 0) {
   const root = document.createElement('div')
   const onAutoFitRow = vi.fn()
   const onAutoFitCol = vi.fn()
@@ -23,8 +23,8 @@ function mountMenu(mode: Mode, rowCount: number, colCount: number) {
     setup: () => () =>
       h(SheetContextMenu, {
         menu: { x: 0, y: 0, bottom: 0, useBottom: false, maxH: 600, targetCol: 0, mode },
-        freezeRows: 0,
-        freezeCols: 0,
+        freezeRows: frozen,
+        freezeCols: frozen,
         hasHiddenRows: false,
         hasHiddenCols: false,
         canPaste: false,
@@ -57,6 +57,18 @@ describe('SheetContextMenu', () => {
     ['rowHeader', ['Delete row', 'Hide row']],
   ])('on one %s needs no count', (mode, expected) => {
     expect(mountMenu(mode, 1, 1).labels).toEqual(expect.arrayContaining(expected))
+  })
+
+  it.each<[Mode, string[]]>([
+    ['colHeader', ['Freeze up to this column', 'Unfreeze columns']],
+    ['rowHeader', ['Freeze up to this row', 'Unfreeze rows']],
+    [
+      'cell',
+      ['Freeze up to this row', 'Unfreeze rows', 'Freeze up to this column', 'Unfreeze columns'],
+    ],
+  ])('on a %s names each freeze action one way', (mode, expected) => {
+    const freezing = mountMenu(mode, 1, 1, 2).labels.filter((l) => /freeze/i.test(l ?? ''))
+    expect(freezing).toEqual(expected)
   })
 
   it('offers both fits on cells', () => {

@@ -304,7 +304,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-snowflake"
-        :label="__('Freeze rows to here')"
+        :label="__('Freeze up to this row')"
         @click="emit('freeze-row')"
       />
       <Button
@@ -319,7 +319,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-snowflake"
-        :label="__('Freeze cols to here')"
+        :label="__('Freeze up to this column')"
         @click="emit('freeze-col')"
       />
       <Button
@@ -327,7 +327,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-x"
-        :label="__('Unfreeze cols')"
+        :label="__('Unfreeze columns')"
         @click="emit('unfreeze-cols')"
       />
       <hr class="sn-ctx-sep" />
