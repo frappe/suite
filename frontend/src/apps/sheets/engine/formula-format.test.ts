@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { inheritedNumberFormat } from './formula-format'
+import { inheritedNumberFormat, showsTypedFormat } from './formula-format'
 
 const formats = new Map([
   ['Sheet1!B2', 'currency:USD:2'],
@@ -11,7 +11,7 @@ const formats = new Map([
   ["Q1 'Data'!A5", 'currency:EUR:2'],
 ])
 const numberFormatOf = (id: string, sheet: string) => formats.get(`${sheet}!${id}`)
-const inherited = (formula: string) => inheritedNumberFormat(formula, 'Sheet1', numberFormatOf)
+const inherited = (formula: string) => inheritedNumberFormat(formula, 'Sheet1', { numberFormatOf })
 
 describe('the number format a formula takes', () => {
   it.each([
@@ -46,8 +46,36 @@ describe('the number format a formula takes', () => {
 
   it('finds another sheet by the name the formula uses', () => {
     const named = (name: string) => (name.toLowerCase() === 'q1 data' ? "Q1 'Data'" : null)
-    const at = (formula: string) => inheritedNumberFormat(formula, 'Sheet1', numberFormatOf, named)
+    const at = (formula: string) =>
+      inheritedNumberFormat(formula, 'Sheet1', { numberFormatOf, sheetNamed: named })
     expect(at("='q1 data'!A5")).toBe('currency:EUR:2')
     expect(at('=Gone!A5+B2')).toBe('currency:USD:2')
+  })
+
+  it('leaves the format to IronCalc when a cell with a typed format comes first', () => {
+    const typed = new Set(['Sheet1!A1', 'Sheet1!F3'])
+    const hasTypedFormat = (id: string, sheet: string) => typed.has(`${sheet}!${id}`)
+    const at = (formula: string) =>
+      inheritedNumberFormat(formula, 'Sheet1', { numberFormatOf, hasTypedFormat })
+    expect(at('=A1+B2')).toBeNull()
+    expect(at('=SUM(F1:F5)+B2')).toBeNull()
+    expect(at('=B2+A1')).toBe('currency:USD:2')
+    expect(at('=10/A1+B2')).toBe('currency:USD:2')
+  })
+})
+
+describe('a cell shows a typed format', () => {
+  it.each([
+    [true, '$5', true],
+    [true, '15%', true],
+    [true, '1,234', true],
+    [true, '25/12/2026', true],
+    [true, '1234.5', false],
+    [true, '-0.25', false],
+    [true, '1E+21', false],
+    [false, '$5', false],
+    [undefined, '$5', false],
+  ])('a number %s shown as %s: %s', (isNumber, shown, want) => {
+    expect(showsTypedFormat(isNumber, shown)).toBe(want)
   })
 })

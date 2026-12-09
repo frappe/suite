@@ -68,12 +68,19 @@ async function editor() {
     await glue.commit()
     await client.idle()
   }
+  const look = async (ids: string[]) => {
+    for (let tries = 0; tries < 50; tries++) {
+      if (ids.every((id) => book.isNumberAt(id, 'Sheet1') !== undefined)) return
+      await client.idle()
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  }
   const format = async (id: string, numberFormat: string | null) => {
     if (numberFormat) stores.formats.set(id, { numberFormat }, 'Sheet1')
     else stores.formats.clear(id, 'Sheet1')
     await glue.commit()
   }
-  return { tab, type, format }
+  return { tab, type, format, look }
 }
 
 async function shown(t: Tab, id: string) {
@@ -141,6 +148,17 @@ describe('a typed formula takes the number format of the first cell it uses that
     await type({ B1: '=A1+A2', B2: '=SUM(costs!C3:C9)*A2' })
     expect(numberFormat(tab, 'B1')).toBe('number:3')
     expect(numberFormat(tab, 'B2')).toBe('currency:EUR:2')
+  })
+
+  it('takes the typed format of the first cell when a later cell has a Format-menu format', async () => {
+    const { tab, type, format, look } = await editor()
+    await type({ A1: '$5', A2: '7' })
+    await format('A2', 'percentage:0')
+    await look(['A1', 'A2'])
+    await type({ B1: '=A1+A2', B2: '=SUM(A1:A2)' })
+    expect(numberFormat(tab, 'B1')).toBeUndefined()
+    expect(numberFormat(tab, 'B2')).toBeUndefined()
+    expect(await everywhere(tab, 'B1')).toEqual(['$12', '$12', '$12'])
   })
 
   it.each([

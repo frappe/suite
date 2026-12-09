@@ -931,6 +931,7 @@ const {
   readFormulas: _readFormulas,
   displayValue: _displayValue,
   isNumberAt: _isNumberAt,
+  hasTypedFormat: _hasTypedFormat,
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
@@ -1000,6 +1001,7 @@ const clipboard = createClipboard({
   validation,
   protection,
   isDayFirst: () => isDayFirst.value,
+  hasTypedFormat: (id, sn) => _hasTypedFormat(id, sn),
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
@@ -3105,6 +3107,7 @@ const {
   rectBlocked: _rectBlocked,
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
+  hasTypedFormat: _hasTypedFormat,
   dateOrder,
 })
 

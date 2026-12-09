@@ -43,6 +43,7 @@ export interface ClipboardDeps {
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
   isDayFirst?: () => boolean
+  hasTypedFormat?: (id: string, sheet: string) => boolean
 }
 
 interface Target {
@@ -68,6 +69,7 @@ export function createClipboard({
   createPivotFromPaste = null,
   protection = null,
   isDayFirst = () => false,
+  hasTypedFormat = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -377,6 +379,7 @@ export function createClipboard({
     if (kind === 'all' && _mode === 'copy' && formats)
       inheritFormats(writes, sh, {
         numberFormatOf: (id, tab) => formats.get(id, tab)['numberFormat'],
+        hasTypedFormat,
         setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
       })
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {

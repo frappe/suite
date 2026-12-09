@@ -497,8 +497,8 @@ describe('clipboard — carries the format IronCalc gave a typed value', () => {
 })
 
 describe('clipboard — a pasted formula takes the number format of the first cell it uses', () => {
-  function setup(fmtStore) {
-    const sheet = makeSheet({ A1: '5', A2: '7', B1: '=A1*2' })
+  function setup(fmtStore, typed = new Set(), cells = { A1: '5', A2: '7', B1: '=A1*2' }) {
+    const sheet = makeSheet(cells)
     const formats = {
       get: (id) => fmtStore[id] ?? {},
       set: (id, f) => (fmtStore[id] = { ...fmtStore[id], ...f }),
@@ -506,7 +506,12 @@ describe('clipboard — a pasted formula takes the number format of the first ce
     }
     return {
       sheet,
-      cb: createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1', formats }),
+      cb: createClipboard({
+        cells: sheet,
+        getCurrentSheet: () => 'Sheet1',
+        formats,
+        hasTypedFormat: (id) => typed.has(id),
+      }),
     }
   }
 
@@ -529,6 +534,15 @@ describe('clipboard — a pasted formula takes the number format of the first ce
     await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
     await cb.paste('C2', null, 'formulas')
     expect(fmtStore.C2).toBeUndefined()
+  })
+
+  it('takes none when the first cell it uses has a typed format', async () => {
+    const fmtStore = { B3: { numberFormat: 'currency:USD:2' } }
+    const { sheet, cb } = setup(fmtStore, new Set(['A2']), { A1: '5', A2: '7', B1: '=A1+B2' })
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2+B3')
+    expect(fmtStore.B2?.numberFormat).toBeUndefined()
   })
 })
 

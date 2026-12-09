@@ -3,6 +3,12 @@ import { parseNumberFmt } from '../utils/format-number.js'
 
 export type NumberFormatOf = (id: string, sheet: string) => unknown
 
+export interface FormatLook {
+  numberFormatOf: NumberFormatOf
+  hasTypedFormat?: (id: string, sheet: string) => boolean
+  sheetNamed?: (name: string) => string | null
+}
+
 interface Place {
   tab: string | null
   rows: [number, number]
@@ -26,6 +32,8 @@ const PART = new RegExp(
 const CARRIES_FORMAT = new Set(['SUM', 'AVERAGE'])
 const DATE_TYPES = new Set(['date', 'datetime'])
 const RANGE_CELLS = 1000
+const TYPED = Symbol('typed')
+const PLAIN_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i
 const LAST_ROW = 1048575
 const LAST_COL = 16383
 
@@ -63,11 +71,14 @@ function partsOf(formula: string): Part[] | null {
   return parts
 }
 
+export function showsTypedFormat(isNumber: boolean | undefined, shown: string): boolean {
+  return isNumber === true && !PLAIN_NUMBER.test(shown)
+}
+
 export function inheritedNumberFormat(
   formula: string,
   sheet: string,
-  numberFormatOf: NumberFormatOf,
-  sheetNamed: (name: string) => string | null = (name) => name,
+  { numberFormatOf, hasTypedFormat, sheetNamed = (name) => name }: FormatLook,
 ): string | null {
   if (!formula.startsWith('=')) return null
   const parts = partsOf(formula)
@@ -81,36 +92,40 @@ export function inheritedNumberFormat(
     let seen = 0
     for (let row = top; row <= bottom; row++)
       for (let col = left; col <= right; col++) {
-        const format = numberFormatOf(cellId(row, col), name)
+        const id = cellId(row, col)
+        const format = numberFormatOf(id, name)
         if (typeof format === 'string' && format) return format
+        if (hasTypedFormat?.(id, name)) return TYPED
         if (++seen >= RANGE_CELLS) return null
       }
     return null
   }
-  const isDate = (part: Part | undefined) => DATE_TYPES.has(parseNumberFmt(formatAt(part)).type)
+  const isDate = (part: Part | undefined) => {
+    const format = formatAt(part)
+    return typeof format === 'string' && DATE_TYPES.has(parseNumberFmt(format).type)
+  }
   const [first, sign, second] = parts
   if (parts.length === 3 && sign === 'minus' && isDate(first) && isDate(second)) return null
   for (let i = 0; i < parts.length; i++) {
     const format = parts[i - 1] === 'divide' ? null : formatAt(parts[i])
+    if (format === TYPED) return null
     if (format) return format
   }
   return null
 }
 
-export interface InheritDeps {
-  numberFormatOf: NumberFormatOf
+export interface InheritDeps extends FormatLook {
   setNumberFormat: (id: string, sheet: string, numberFormat: string) => void
-  sheetNamed?: (name: string) => string | null
 }
 
 export function inheritFormats(
   writes: Record<string, string>,
   sheet: string,
-  { numberFormatOf, setNumberFormat, sheetNamed }: InheritDeps,
+  { setNumberFormat, ...look }: InheritDeps,
 ): void {
   for (const [id, input] of Object.entries(writes)) {
-    if (numberFormatOf(id, sheet)) continue
-    const numberFormat = inheritedNumberFormat(input, sheet, numberFormatOf, sheetNamed)
+    if (look.numberFormatOf(id, sheet)) continue
+    const numberFormat = inheritedNumberFormat(input, sheet, look)
     if (numberFormat) setNumberFormat(id, sheet, numberFormat)
   }
 }

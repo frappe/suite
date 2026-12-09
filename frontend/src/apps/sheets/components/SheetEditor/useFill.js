@@ -23,6 +23,7 @@ export function useFill({
   rectBlocked: _rectBlocked,
   refitRowsFor,
   readEngineFormats,
+  hasTypedFormat,
   dateOrder = () => 'mdy',
 }) {
   function _fillValidation(src, total, sn) {
@@ -52,6 +53,7 @@ export function useFill({
     _fillFormats(src, total, sheetName, engineFmts)
     inheritFormats(writes, sheetName, {
       numberFormatOf: (id, tab) => formats.get(id, tab)?.numberFormat,
+      hasTypedFormat,
       setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
     })
     _fillValidation(src, total, sheetName)
