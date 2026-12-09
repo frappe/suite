@@ -938,6 +938,9 @@ const {
   onVersion: () => _onEngineVersion(),
   onUsedExtent: (max) => {
     if (grid) _expandGridTo(max.maxCol, max.maxRow)
+    if (!_fitOnNextCells) return
+    _fitOnNextCells = false
+    void _fitWrappedRows()
   },
   onCrash: (reason) => _onEngineCrash(reason),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
@@ -1068,7 +1071,10 @@ function _glueStores() {
     sortFilter,
     view: {
       snapshot: () => _sheetTabs.viewSnapshot(),
-      restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
+      restore: (snap) => {
+        _sheetTabs.viewRestore(_withLocalZoom(snap))
+        _fitWrappedRowsSoon()
+      },
     },
     hiddenGridlines,
     tabColors,
@@ -1517,7 +1523,10 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getHiddenGridlines: () => hiddenGridlines,
   getTabColors: () => tabColors,
   getViews: () => _sheetTabs?.viewSnapshot(),
-  setViews: (views) => _sheetTabs?.viewRestore(views),
+  setViews: (views) => {
+    _sheetTabs?.viewRestore(views)
+    _fitWrappedRowsSoon()
+  },
   repopulateGrid: _repopulateGrid,
   renameSheet: (from, to) => _renameSheet(from, to),
   syncNames: () => syncNames(),
@@ -1984,6 +1993,7 @@ const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJso
     applyViewState: (s) => {
       if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
       else grid?.viewRestore?.(s)
+      _fitWrappedRowsSoon()
     },
     currentTitle,
     requestContext: props.requestContext,
@@ -2031,6 +2041,7 @@ _sheetTabs = useSheetTabs({
     grid?.setMarchingAnts(null)
     _applyHiddenRows()
     _syncViewMirrors()
+    _fitWrappedRowsSoon()
   },
 })
 const {
@@ -2704,6 +2715,16 @@ function _afterWorkbookLoaded() {
   refreshActiveFormat()
   _syncNumberFormat('A1')
   syncFlags()
+  _fitWrappedRowsSoon()
+}
+let _fitOnNextCells = false
+function _fitWrappedRowsSoon() {
+  _fitOnNextCells = true
+  void _fitWrappedRows()
+}
+async function _fitWrappedRows() {
+  await document.fonts?.ready
+  await grid?.fitWrappedRows?.()
 }
 
 async function _openVersion() {

@@ -470,3 +470,61 @@ describe('fitting columns from a tab', () => {
     expect(widths(g)).toEqual([200, 90, 300, 150, 70])
   })
 })
+
+describe('fitting wrapped rows when a sheet opens', () => {
+  const FOUR_LINES = 4 * 16 + 6
+  const wrapped = new Set(['A1', 'A3', 'A4'])
+
+  function grid() {
+    const parent = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
+    parent.appendChild(canvas)
+    document.body.appendChild(parent)
+    const g = createGrid(canvas, {
+      cells: {
+        getStyle: (id) => (wrapped.has(id) ? { textWrap: 'wrap' } : {}),
+        readDisplays: async (ids) => new Map(ids.map((id) => [id, 'a\nb\nc\nd'])),
+      },
+      host: { canEdit: () => true },
+    })
+    g.resize(800, 600)
+    g.viewRestore({ rowH: { 2: 50, 3: 40 }, manualRows: [3] })
+    g.batchSetCells({ A1: 'a', B2: 'a', A3: 'a', A4: 'a' })
+    return g
+  }
+
+  it('grows a wrapped row that has no saved height, and only that row', async () => {
+    const g = grid()
+    expect(await g.fitWrappedRows()).toBe(true)
+    expect([0, 1, 2, 3].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 28, 50, 40])
+  })
+
+  it('reports no change once the rows fit', async () => {
+    const g = grid()
+    await g.fitWrappedRows()
+    expect(await g.fitWrappedRows()).toBe(false)
+  })
+
+  it('keeps the fitted height out of the saved view', async () => {
+    const g = grid()
+    await g.fitWrappedRows()
+    expect(g.viewSnapshot().rowH).toEqual({ 2: 50, 3: 40 })
+    expect(g.viewSnapshot().manualRows).toEqual([3])
+  })
+
+  it('drops the fitted height when another view is restored', async () => {
+    const g = grid()
+    await g.fitWrappedRows()
+    g.viewRestore({ rowH: {}, manualRows: [] })
+    expect(g.getRowHeight(0)).toBe(28)
+  })
+
+  it('drops the fitted height when the wrapped text is cleared', async () => {
+    const g = grid()
+    await g.fitWrappedRows()
+    g.setCell('A1', '')
+    g.refitRowsFor({ A1: '' })
+    expect(g.getRowHeight(0)).toBe(28)
+  })
+})

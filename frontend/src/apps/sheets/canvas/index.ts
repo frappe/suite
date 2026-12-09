@@ -1,5 +1,6 @@
 import { createViewModel } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { isWrapText } from '../utils/text-wrap.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createGeometry } from './geometry.js'
@@ -403,6 +404,14 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     valueAt?: (id: string) => CellValue,
   ): RowHeightChange | null {
     const measured = fit.measureRows(match, writes, valueAt)
+    let unfitted = false
+    for (const k of Object.keys(vm.fitRowH)) {
+      const r = Number(k)
+      if (!match(r) || measured.get(r)?.tall) continue
+      vm.setRowFit(r, null)
+      unfitted = true
+    }
+    if (unfitted) relayout()
     const rows = new Set(measured.keys())
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
     const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
@@ -567,6 +576,31 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const now = (id: string) =>
         was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
       refitWhere(inRows, undefined, now)
+    },
+    async fitWrappedRows() {
+      const unsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
+      const rows = new Set<number>()
+      for (const id of cellIds()) {
+        const r = parseCellId(id)?.row ?? -1
+        if (unsized(r) && isWrapText(cells.getStyle?.(id) || {})) rows.add(r)
+      }
+      for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
+      if (!rows.size) return false
+      const shownAt = await readShown(
+        cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)),
+      ).catch(() => null)
+      if (!shownAt) return false
+      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt)
+      let changed = false
+      for (const r of rows) {
+        const m = measured.get(r)
+        const h = unsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+        if ((vm.fitRowH[r] ?? null) === h) continue
+        vm.setRowFit(r, h)
+        changed = true
+      }
+      if (changed) relayout()
+      return changed
     },
     holdRefits() {
       historyHolds++
