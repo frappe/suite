@@ -99,7 +99,10 @@ export function createOverlay(parent: HTMLElement): Overlay {
     el.style.fontFamily = fmt.fontFamily || 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
     el.style.setProperty('font-variation-settings', `"opsz" ${size0}`)
     el.style.textAlign = textAlignOf(fmt.align)
-    const deco = [fmt.underline && 'underline', fmt.strikethrough && 'line-through']
+    const deco = [
+      (fmt.underline || fmt.hyperlink) && 'underline',
+      fmt.strikethrough && 'line-through',
+    ]
       .filter(Boolean)
       .join(' ')
     el.style.textDecoration = deco || 'none'
@@ -113,6 +116,14 @@ export function createOverlay(parent: HTMLElement): Overlay {
     const css = _metrics(_font(size), size)
     const multi = wrap || openLines > 1
     const baseline0 = _canvasBaseline(h, fmt, multi, drawn)
+    if (fmt.underline || fmt.hyperlink) {
+      const mid = y + _canvasMid(h, fmt, multi)
+      el.style.textUnderlineOffset = (Math.floor(mid + 8) - y - baseline0) * zoom + 'px'
+      el.style.textDecorationThickness = zoom + 'px'
+    } else {
+      el.style.textUnderlineOffset = ''
+      el.style.textDecorationThickness = ''
+    }
     let baseline = baseline0 * zoom
     const baselineInLine = (lh: number) =>
       _layoutBaseline(lh) ?? (lh - css.ascent - css.descent) / 2 + css.ascent
@@ -123,8 +134,8 @@ export function createOverlay(parent: HTMLElement): Overlay {
       baseline = (row + 0.25) / dpr - top - y * zoom
     }
     let padTop = baseline - inner - baselineInLine(lineH)
-    for (let pass = 0; padTop < 0 && !multi && pass < 4; pass++) {
-      lineH += pass === 0 ? 2 * padTop : Math.min(2 * padTop, -1 / dpr)
+    for (let pass = 0; padTop < 0 && !multi && lineH > 0 && pass < 4; pass++) {
+      lineH = Math.max(0, lineH + (pass === 0 ? 2 * padTop : Math.min(2 * padTop, -1 / dpr)))
       padTop = baseline - inner - baselineInLine(lineH)
     }
     el.style.lineHeight = lineH + 'px'
@@ -218,6 +229,13 @@ export function createOverlay(parent: HTMLElement): Overlay {
     if (fmt.valign === 'top') return 4 + m.emAscent
     if (fmt.valign === 'bottom') return h - 4 - m.emDescent
     return centredBaseline(cellMidY(0, h), m.cap)
+  }
+
+  function _canvasMid(h: number, fmt: EditorFormat, multi: boolean): number {
+    if (multi) return firstLineMid(0, h, fmt.valign, openLines, lineHeightFor(fmt))
+    if (fmt.valign === 'top') return 11
+    if (fmt.valign === 'bottom') return h - 11
+    return cellMidY(0, h)
   }
 
   function _measure(): OffscreenCanvasRenderingContext2D | null {

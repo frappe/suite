@@ -155,20 +155,30 @@
             <span class="sn-formula-divider" aria-hidden="true" />
             <div class="sn-formula-wrap">
               <span class="sn-fx-label" aria-hidden="true">{{ __('fx') }}</span>
-              <input
-                ref="formulaInputRef"
-                name="formula-bar"
-                :aria-label="__('Cell value or formula')"
-                class="sn-formula-input"
-                :value="formulaValue"
-                :readonly="readOnly"
-                :placeholder="readOnly ? '' : __('Enter value or formula')"
-                spellcheck="false"
-                autocomplete="off"
-                @input="onFormulaInput"
-                @keydown="onFormulaKey"
-                @blur="closeAc"
-              />
+              <div
+                class="sn-formula-field"
+                :class="{ 'sn-formula-field--open': formulaRows > 1 }"
+                @focusin="formulaBarFocused = true"
+                @focusout="formulaBarFocused = false"
+              >
+                <textarea
+                  ref="formulaInputRef"
+                  name="formula-bar"
+                  data-ref-pick
+                  :aria-label="__('Cell value or formula')"
+                  class="sn-formula-input"
+                  :rows="formulaRows"
+                  wrap="off"
+                  :value="formulaValue"
+                  :readonly="readOnly"
+                  :placeholder="readOnly ? '' : __('Enter value or formula')"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @input="onFormulaInput"
+                  @keydown="onFormulaKey"
+                  @blur="onFormulaBlur"
+                />
+              </div>
               <div v-if="acVisible" class="sn-ac-list" :class="{ 'sn-ac-list--up': acUp }">
                 <div
                   v-for="(item, i) in acItems"
@@ -808,6 +818,7 @@ import ChartOverlay from './ChartOverlay.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
+import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar } from './menubar.config.js'
@@ -1191,6 +1202,8 @@ const nameBox = ref('A1')
 const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
+const formulaBarFocused = ref(false)
+const formulaRows = computed(() => formulaBarRows(formulaValue.value, formulaBarFocused.value))
 const canUndo = ref(false)
 const canRedo = ref(false)
 const currentTitle = ref('Untitled Sheet')
@@ -2946,6 +2959,10 @@ function onFormulaInput(e) {
   })
   updateAc(e.target.value, e.target.selectionStart)
 }
+function onFormulaBlur(e) {
+  e.target.scrollTop = 0
+  closeAc()
+}
 function onFormulaKey(e) {
   if (acVisible.value) {
     if (e.key === 'ArrowDown') {
@@ -2975,6 +2992,12 @@ function onFormulaKey(e) {
     formulaValue.value = ac.value
     updateAc(ac.value, ac.caret)
     nextTick(() => el.setSelectionRange(ac.caret, ac.caret))
+    return
+  }
+  if (isLineBreakKey(e) && !e.target.readOnly) {
+    e.preventDefault()
+    e.target.setRangeText('\n', e.target.selectionStart, e.target.selectionEnd, 'end')
+    e.target.dispatchEvent(new Event('input', { bubbles: true }))
     return
   }
   if (e.key === 'Enter' || e.key === 'Tab') {

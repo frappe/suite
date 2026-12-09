@@ -173,6 +173,11 @@ const CASES = {
   'two lines': { value: 'one\ntwo', h: 40 },
   'two lines, centred, 18px': { value: 'one\ntwo', fmt: { align: 'center', fontSize: 18 }, h: 50 },
   'zoom 0.8': { value: 'Small', zoom: 0.8 },
+  'zoom 0.9': { value: 'Small', zoom: 0.9 },
+  'zoom 0.9, three lines': { value: 'one\ntwo\nthree', h: 56, zoom: 0.9 },
+  'zoom 1.25': { value: 'Larger', zoom: 1.25 },
+  'zoom 1.25, three lines': { value: 'one\ntwo\nthree', h: 56, zoom: 1.25 },
+  'zoom 1.25, a link': { value: 'frappe.io', fmt: { hyperlink: 'https://frappe.io' }, zoom: 1.25 },
   'zoom 1.5, 18px, right': { value: 'Zoomed', fmt: { fontSize: 18, align: 'right' }, zoom: 1.5 },
   'zoom 2, 60px': { value: 'Huge', fmt: { fontSize: 60 }, h: 80, zoom: 2 },
   'wrapped text that fills the cell, zoom 0.8': {
@@ -236,6 +241,40 @@ describe('the in-cell editor draws text where the grid does', () => {
       const { s } = edit({ value: 'x', fmt })
       expect(s.color).toBe(colour(draw.ink))
       expect(s.backgroundColor).toBe(colour(fill))
+    }
+  })
+
+  it('underlines a link, as the grid does', () => {
+    const fmt = { hyperlink: 'https://frappe.io' }
+    expect(paint({ value: 'x', fmt }).length).toBeGreaterThan(0)
+    expect(edit({ value: 'x', fmt }).s.textDecoration).toContain('underline')
+    expect(edit({ value: 'x', fmt: { ...fmt, strikethrough: true } }).s.textDecoration).toBe(
+      'underline line-through',
+    )
+    for (const c of [
+      { value: 'link', fmt, zoom: 1 },
+      { value: 'link', fmt, zoom: 1.25 },
+      { value: 'link', fmt, zoom: 0.9, h: 40 },
+      { value: 'top', fmt: { ...fmt, valign: 'top' }, h: 40 },
+    ] satisfies Case[]) {
+      const draw = paint(c)[0]
+      const ed = edit(c)
+      const size = sizeOf(draw.font)
+      const zoom = 'zoom' in c ? c.zoom : 1
+      const mid =
+        c.fmt.valign === 'top'
+          ? draw.baseline - 4 - EM_ASC * size + 11
+          : draw.baseline - (CAP * size) / 2
+      const underlineRow = Math.floor(mid + 8)
+      expect(ed.baseline + px(ed.s.textUnderlineOffset) / zoom).toBeCloseTo(underlineRow, 5)
+      expect(px(ed.s.textDecorationThickness)).toBeCloseTo(zoom, 5)
+    }
+  })
+
+  it('never gives a large font in a short row a negative line height', () => {
+    for (const zoom of [0.9, 1, 1.25]) {
+      const { s } = edit({ value: 'Big', fmt: { fontSize: 72, valign: 'bottom' }, h: 20, zoom })
+      expect(px(s.lineHeight)).toBeGreaterThanOrEqual(0)
     }
   })
 

@@ -1,7 +1,7 @@
 import { cellId, colLabel } from '../../utils/cells.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
-import { isPickToggle, type RangePicker } from './range-picker.js'
+import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
 
 export interface KeyboardHost {
   onSelect?(label: string): void
@@ -58,7 +58,7 @@ const ARROWS = new Map<string, readonly [number, number]>(
 export function createKeyboard(o: KeyboardOptions): Keyboard {
   const { canvas, picker, sel: S, host } = o
   let tabAnchorCol: number | null = null
-  let barPicking: HTMLInputElement | null = null
+  let barPicking: PickInput | null = null
 
   function afterEdit(move: LeaveMove): void {
     const { r, c } = o.moveFrom()
@@ -243,12 +243,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   function onFormulaBarKey(e: KeyboardEvent): void {
     if (e.target === o.editorElement) return
     const t = e.target
-    if (
-      isPickToggle(e) &&
-      t instanceof HTMLInputElement &&
-      !t.readOnly &&
-      t.value.startsWith('=')
-    ) {
+    if (isPickToggle(e) && isRefInput(t) && !t.readOnly && t.value.startsWith('=')) {
       e.preventDefault()
       if (barPicking === t && picker.isKeyPicking(t)) picker.keyCommit()
       barPicking = barPicking === t ? null : t
