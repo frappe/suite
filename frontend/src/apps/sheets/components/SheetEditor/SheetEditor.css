@@ -358,6 +358,11 @@
 .sn-remote-cursor--idle {
   opacity: 0.45;
 }
+.sn-remote-cursor--idle.sn-remote-cursor--labelled:not(.sn-remote-cursor--label-idle) {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--rc) 27%, transparent);
+  background: color-mix(in srgb, var(--rc-selection) 45%, transparent);
+}
 .sn-remote-cursor--labelled {
   z-index: 1;
 }
