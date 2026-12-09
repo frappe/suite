@@ -127,6 +127,12 @@ def simple_workbook() -> bytes:
     return workbook_bytes(build)
 
 
+def engine_fixture(name: str) -> dict:
+    """A JSON fixture the editor's xlsx tests also read, from frontend/src/apps/sheets/engine."""
+    root = pathlib.Path(__file__).resolve().parents[3]
+    return json.loads((root / "frontend/src/apps/sheets/engine" / name).read_text())
+
+
 def respliced_workbook(**parts: bytes) -> bytes:
     """A real xlsx package with named members replaced verbatim.
 
@@ -816,24 +822,11 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(view["hiddenRows"], [r for r in range(1500) if r not in (0, 1499)])
 
     def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
-        fixture = json.loads(
-            (
-                pathlib.Path(__file__).resolve().parents[3]
-                / "frontend/src/apps/sheets/engine/xlsx-layout.fixture.json"
-            ).read_text()
-        )
+        fixture = engine_fixture("xlsx-layout.fixture.json")
         self.assertEqual(self._layout(fixture["worksheet"])["Sheet"], fixture["view"])
 
-    def _style_fixture(self) -> dict:
-        return json.loads(
-            (
-                pathlib.Path(__file__).resolve().parents[3]
-                / "frontend/src/apps/sheets/engine/xlsx-style.fixture.json"
-            ).read_text()
-        )
-
     def test_the_style_fixture_imports_as_the_editor_imports_it(self):
-        fixture = self._style_fixture()
+        fixture = engine_fixture("xlsx-style.fixture.json")
         imported = self._import(self._style_fixture_workbook())
         self.assertEqual(
             {
@@ -845,7 +838,7 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
 
     def _style_fixture_workbook(self) -> bytes:
-        fixture = self._style_fixture()
+        fixture = engine_fixture("xlsx-style.fixture.json")
         return respliced_workbook(
             **{
                 "xl/styles.xml": fixture["styles"].encode(),
@@ -854,15 +847,11 @@ class TestSheetsWorkbook(unittest.TestCase):
             }
         )
 
-    def test_a_file_with_no_styles_keeps_only_its_number_formats(self):
+    def test_a_file_with_no_styles_imports_no_formats(self):
         imported = self._import(simple_workbook())
         self.assertNotIn("hiddenGridlines", imported)
         self.assertNotIn("tabColors", imported)
-        formats = imported["formats"].get("Data", {"cells": {}, "cols": {}, "rows": {}})
-        self.assertEqual((formats["cols"], formats["rows"]), ({}, {}))
-        for cell, fmt in formats["cells"].items():
-            with self.subTest(cell=cell):
-                self.assertEqual(set(fmt), {"numberFormat"})
+        self.assertEqual(imported["formats"], {})
 
     def test_styles_that_put_the_workbook_over_the_limit_are_dropped(self):
         styled = sheets._workbook_from_xlsx(self._style_fixture_workbook())
@@ -891,7 +880,7 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
         raw = respliced_workbook(
             **{
-                "xl/styles.xml": self._style_fixture()["styles"].encode(),
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
                 "xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>"),
             }
         )
@@ -908,7 +897,7 @@ class TestSheetsWorkbook(unittest.TestCase):
         rows = "".join(f'<row r="{r}" s="7" customFormat="1"/>' for r in range(1, 2001))
         raw = respliced_workbook(
             **{
-                "xl/styles.xml": self._style_fixture()["styles"].encode(),
+                "xl/styles.xml": engine_fixture("xlsx-style.fixture.json")["styles"].encode(),
                 "xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>"),
             }
         )
