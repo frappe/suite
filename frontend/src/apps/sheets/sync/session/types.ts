@@ -104,7 +104,7 @@ export interface Notice {
 }
 
 export type EditResult =
-  | { state: 'shown' | 'pending'; memo?: unknown }
+  | { state: 'shown' | 'pending'; memo?: unknown; tabs?: string[] }
   | { state: 'nothing' }
   | { state: 'refused'; notice: Notice }
 
