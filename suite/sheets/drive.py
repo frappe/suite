@@ -606,14 +606,16 @@ def _styled_formats(
     """Each sheet's formats with its cell, row and column styles, and its gridlines and tab colour.
 
     A value cell's number format from `_read_worksheet` wins over its style's.
-    Styled cells are bounded by `MAX_IMPORT_CELLS` across the workbook: a sheet
-    past the bound keeps only its number formats, as every sheet did before.
+    Styled cells are bounded by `MAX_IMPORT_CELLS` across the workbook, and
+    their JSON by `MAX_SHEETS_DATA_BYTES`: a sheet past either bound keeps only
+    its number formats, as every sheet did before, and is never built.
     """
     styled: dict[str, dict] = {}
     hidden: dict[str, bool] = {}
     tab_colors: dict[str, str] = {}
     theme = book_styles.theme if book_styles else list(xlsx_style.OFFICE_THEME)
     budget = MAX_IMPORT_CELLS
+    space = MAX_SHEETS_DATA_BYTES
     for name in names:
         sheet = sheet_styles.get(name)
         sheet_formats = None
@@ -624,10 +626,11 @@ def _styled_formats(
             if color:
                 tab_colors[name] = color
             if book_styles is not None:
-                sheet_formats, used = sheet.formats(
-                    merges.get(name) or (), book_styles, _number_format, _column_label, budget
+                sheet_formats, used, size = sheet.formats(
+                    merges.get(name) or (), book_styles, _number_format, _column_label, budget, space
                 )
                 budget -= used
+                space -= size
         if sheet_formats is None:
             if name in formats:
                 styled[name] = formats[name]

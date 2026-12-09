@@ -24,6 +24,7 @@ so no worksheet part is read twice.
 import bisect
 import functools
 import heapq
+import json
 import math
 import re
 from array import array
@@ -33,6 +34,7 @@ MAX_STYLES_BYTES = 16 * 1024 * 1024
 MAX_THEME_BYTES = 4 * 1024 * 1024
 MAX_COLUMN = 16_384
 MAX_ROW = 1_048_576
+CELL_ENTRY_BYTES = len('"XFD1048576": , ')
 
 OFFICE_THEME = (
     "FFFFFF",
@@ -489,15 +491,17 @@ class SheetStyles:
     def tab(self, element) -> None:
         self.tab_color = _color(element)
 
-    def formats(self, merges, book: BookStyles, number_format, column_label, budget: int):
-        """The sheet's `{cells, cols, rows}` formats and the styled cells they cost.
+    def formats(self, merges, book: BookStyles, number_format, column_label, budget: int, max_bytes: int):
+        """The sheet's `{cells, cols, rows}` formats, the styled cells they cost and their JSON size.
 
-        None when the sheet lists more than `limit` cells or styles more than
-        `budget`. The cells are walked twice, once to count fonts for
-        `common_font` and once to map them, so no list of them is kept.
+        None when the sheet lists more than `limit` cells, styles more than
+        `budget`, or its cell formats would take more than `max_bytes` of JSON.
+        The cells are walked twice, once to count fonts for `common_font` and
+        the bytes of each style, and once to map them, so no list of them is
+        kept and nothing is built for a sheet that would not fit.
         """
         if self.overflow:
-            return None, 0
+            return None, 0, 0
         column_styles = self._column_styles()
         styled_columns = sorted(column for column, style in column_styles.items() if style)
         covers = _merge_covers(merges)
@@ -507,7 +511,7 @@ class SheetStyles:
             counts[key] = counts.get(key, 0) + 1
             visited += 1
             if visited > budget:
-                return None, 0
+                return None, 0, 0
         styles = {key: self._style(key, book) for key in counts}
         base = common_font((styles[key], count) for key, count in counts.items())
 
@@ -521,6 +525,13 @@ class SheetStyles:
             return fmt or None
 
         mapped = {key: format_of(style) for key, style in styles.items()}
+        cost = sum(
+            count * (len(json.dumps(mapped[key])) + CELL_ENTRY_BYTES)
+            for key, count in counts.items()
+            if mapped[key]
+        )
+        if cost > max_bytes:
+            return None, 0, 0
         cells: dict[str, dict] = {}
         for number, column, key in self._visits(covers, column_styles, styled_columns):
             if mapped[key]:
@@ -536,7 +547,7 @@ class SheetStyles:
             fmt = format_of(book.model(style_id)) if style_id else None
             if fmt:
                 rows[str(number - 1)] = fmt
-        return {"cells": cells, "cols": cols, "rows": rows}, visited
+        return {"cells": cells, "cols": cols, "rows": rows}, visited, cost
 
     def _visits(self, covers, column_styles, styled_columns):
         """Every styled cell ExcelJS's `eachRow` and `eachCell` reach, in row then column order."""
