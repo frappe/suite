@@ -3844,6 +3844,8 @@ const {
     isDirty.value = true
   },
   openHyperlinkDialog: () => openHyperlinkDialog(),
+  freezeRows,
+  freezeCols,
 })
 
 function openInsertMany(kind, below = false) {
