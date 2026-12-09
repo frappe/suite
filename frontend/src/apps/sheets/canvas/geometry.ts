@@ -48,21 +48,34 @@ function firstWhere(first: number, last: number, test: (i: number) => boolean): 
   return first
 }
 
-export function visibleRows(
+function withSize(
+  start: (i: number) => number,
+  size: (i: number) => number,
+  first: number,
+  last: number,
+): number[] {
+  const out: number[] = []
+  for (let i = first; i <= last; i++) {
+    if (size(i) === 0) {
+      const at = start(i)
+      i = firstWhere(i, last, (k) => start(k) + size(k) > at)
+    }
+    if (size(i) > 0) out.push(i)
+  }
+  return out
+}
+
+export const visibleRows = (
   { rowY, rh }: Pick<Geometry, 'rowY' | 'rh'>,
   r0: number,
   r1: number,
-): number[] {
-  const rows: number[] = []
-  for (let r = r0; r <= r1; r++) {
-    if (rh(r) === 0) {
-      const y = rowY(r)
-      r = firstWhere(r, r1, (i) => rowY(i) + rh(i) > y)
-    }
-    if (rh(r) > 0) rows.push(r)
-  }
-  return rows
-}
+): number[] => withSize(rowY, rh, r0, r1)
+
+export const visibleCols = (
+  { colX, cw }: Pick<Geometry, 'colX' | 'cw'>,
+  c0: number,
+  c1: number,
+): number[] => withSize(colX, cw, c0, c1)
 
 export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm

@@ -153,4 +153,14 @@ describe('a merged cell that starts in a hidden column', () => {
       true,
     )
   })
+
+  it('draws once when another of its columns is hidden too', () => {
+    const { shown } = paint({
+      hidden: [1, 3],
+      values: { B1: 'merged' },
+      merges: { B1: { rowSpan: 1, colSpan: 4 } },
+      slaves: { C1: 'B1', D1: 'B1', E1: 'B1' },
+    })
+    expect(shown.filter((d) => d.text === 'merged')).toHaveLength(1)
+  })
 })
