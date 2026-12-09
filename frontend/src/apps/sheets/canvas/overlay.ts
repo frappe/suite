@@ -130,8 +130,19 @@ export function createOverlay(parent: HTMLElement): Overlay {
     const dpr = globalThis.devicePixelRatio || 1
     if (_layoutBaseline(lineH) !== null) {
       const top = parent.getBoundingClientRect().top
-      const row = Math.round(top * dpr) + canvasRow(dpr * zoom, y + baseline0)
-      baseline = (row + 0.25) / dpr - top - y * zoom
+      const k = dpr * zoom
+      const first = canvasRow(k, y + baseline0)
+      const pitch = lineHeightFor(fmt)
+      let lo = -0.5
+      let hi = 0.5
+      for (let i = 1; i < (multi ? openLines : 1); i++) {
+        const off = canvasRow(k, y + baseline0 + i * pitch) - first - i * pitch * k
+        lo = Math.max(lo, off - 0.5)
+        hi = Math.min(hi, off + 0.5)
+      }
+      const margin = Math.min(0.125, (hi - lo) / 2)
+      const nudge = Math.min(Math.max(0.25, lo + margin), hi - margin)
+      baseline = (Math.round(top * dpr) + first + nudge) / dpr - top - y * zoom
     }
     let padTop = baseline - inner - baselineInLine(lineH)
     for (let pass = 0; padTop < 0 && !multi && lineH > 0 && pass < 4; pass++) {

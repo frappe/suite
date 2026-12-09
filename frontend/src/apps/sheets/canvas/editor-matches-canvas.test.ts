@@ -344,6 +344,14 @@ describe('on a laid-out page', () => {
     'top alignment': { value: 'Top', fmt: { valign: 'top' }, h: 40 },
     '18px, centred': { value: 'Mid', fmt: { fontSize: 18, align: 'center' }, h: 32 },
     'two lines': { value: 'one\ntwo', h: 40 },
+    'three lines': { value: 'one\ntwo\nthree', h: 56 },
+    'three lines, 18px': { value: 'one\ntwo\nthree', fmt: { fontSize: 18 }, h: 72 },
+    'text wrapped onto two lines': {
+      value: 'Wrap me please now',
+      fmt: { textWrap: 'wrap' },
+      w: 80,
+      h: 54,
+    },
     '24px in a 28px row': { value: 'Big', fmt: { fontSize: 24 }, h: 28 },
     'top alignment, 24px': { value: 'Top', fmt: { valign: 'top', fontSize: 24 }, h: 40 },
     'top alignment, 36px': { value: 'Top', fmt: { valign: 'top', fontSize: 36 }, h: 56 },
@@ -351,7 +359,8 @@ describe('on a laid-out page', () => {
 
   function expectOnCanvasPixels(c: Case, dpr: number, zoom: number) {
     const usedBorder = layOut(dpr)
-    const draw = paint(c)[0]
+    const draws = paint(c)
+    const draw = draws[0]
     const { s } = edit({ ...c, zoom })
     const used = usedBorder(px(s.borderTopWidth))
     const left = px(s.left) + used + px(s.paddingLeft)
@@ -367,13 +376,17 @@ describe('on a laid-out page', () => {
         px(s.paddingTop) +
         browserBaseline(lineH, px(s.fontSize), dpr)) *
       dpr
-    const canvasBase = Math.round(PAGE_TOP * dpr) + canvasRow(draw.baseline, dpr * zoom)
-    expect(editorBase - canvasBase).toBeGreaterThanOrEqual(0)
-    expect(editorBase - canvasBase).toBeLessThan(0.5)
+    const rows = draws.map((d) => Math.round(PAGE_TOP * dpr) + canvasRow(d.baseline, dpr * zoom))
+    const editorRows = draws.map((_, i) => Math.floor(editorBase + i * lineH * dpr + 0.5))
+    expect(editorRows).toEqual(rows)
+    if (draws.length === 1) {
+      expect(editorBase - rows[0]).toBeGreaterThanOrEqual(0)
+      expect(editorBase - rows[0]).toBeLessThan(0.5)
+    }
   }
 
   for (const dpr of [1, 1.25, 1.5, 2]) {
-    for (const zoom of [1, 1.25]) {
+    for (const zoom of [0.9, 1, 1.25]) {
       for (const [name, c] of Object.entries(LAID_OUT)) {
         it(`${name} at ${dpr}x, zoom ${zoom}`, () => expectOnCanvasPixels(c, dpr, zoom))
       }
