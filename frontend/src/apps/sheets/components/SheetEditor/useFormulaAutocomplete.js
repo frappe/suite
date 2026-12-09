@@ -1,6 +1,6 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
-import { AC_FUN_KEYS, AC_FUNS, parseAcToken } from '../../utils/formula-ac.js'
+import { AC_FUNS, matchFunctions, parseAcToken } from '../../utils/formula-ac.js'
 
 export { AC_FUNS, parseAcToken }
 
@@ -20,7 +20,7 @@ export function useFormulaAutocomplete({ formulaInputRef, formulaValue, sheetNam
       return
     }
     const up = result.tok.toUpperCase()
-    const fns = AC_FUN_KEYS.filter((n) => n.startsWith(up)).slice(0, 6)
+    const fns = matchFunctions(up, 6)
     const sheets = (sheetNames.value || [])
       .filter((n) => n.toUpperCase().startsWith(up) && !fns.includes(n.toUpperCase()))
       .slice(0, 3)
