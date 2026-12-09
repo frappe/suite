@@ -78,8 +78,9 @@ export async function copyFromVersion(
   const copy = await session.copy(folder, title)
   const made = { name: copy.name, title: copy.title }
   const { fillCopy } = await import('../sync/editor/versions')
-  const filled = await fillCopy(session, copy.name, version).catch(() => 'failed' as const)
+  const filled = await fillCopy(session, copy.name, version).catch(() => 'unanswered' as const)
   if (filled === 'filled') return made
+  if (typeof filled === 'object') await discardCopy(copy.name, filled.refused)
   const target = {
     nodeId: copy.name,
     credentials: session.credentials,
@@ -90,10 +91,17 @@ export async function copyFromVersion(
   return made
 }
 
-async function discardCopy(node: string): Promise<never> {
+async function discardCopy(node: string, refused?: string): Promise<never> {
   await client
     .mutation(api.drive.nodes.trash, { node, state: 'Trashed' }, { silent: true })
     .catch(() => {})
+  if (refused === 'old_version') {
+    throw new Error(
+      __(
+        "This version can't be copied. It's from before the sheet moved to the new format, and it couldn't be converted.",
+      ),
+    )
+  }
   throw new Error(__('The copy could not be made. Try again in a moment.'))
 }
 
