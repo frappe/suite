@@ -38,7 +38,7 @@ class FakeSuiteCloud:
         self.passwords: dict[str, str] = {}
         self.emails: list[dict] = []
         self.calls: list[tuple[str, dict]] = []
-        self.default_disk_quota_gb = 0  # what Mailroom gives an account or group that names none
+        self.default_disk_quota_gb = 0
 
     def call(self, service: str, method: str, **params):
         """``tenant.<call>`` of either service, ``email.<call>`` of Suite Cloud or
