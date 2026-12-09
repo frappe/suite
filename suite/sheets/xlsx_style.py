@@ -541,7 +541,7 @@ class SheetStyles:
     def end_row(self, number: int, style: str | None) -> None:
         pending, self._pending, self._previous_column = self._pending, [], 0
         style_id = parse_int(style) or 0
-        if self.overflow or number > MAX_ROW or (not pending and not style_id):
+        if self.overflow or not 1 <= number <= MAX_ROW or (not pending and not style_id):
             return
         if len(self.cell_columns) + len(pending) > self.limit:
             self.overflow = True

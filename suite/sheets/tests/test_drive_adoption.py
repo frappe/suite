@@ -982,6 +982,12 @@ class TestSheetsWorkbook(unittest.TestCase):
         )
         self.assertNotIn("B1", formats["cells"])
 
+    def test_a_row_numbered_zero_keeps_no_styles(self):
+        formats = self._styled_sheet(
+            '<sheetData><row r="0" s="7" customFormat="1"><c r="A0" s="1"/></row></sheetData>'
+        )
+        self.assertIsNone(formats)
+
     def test_a_styles_part_past_its_bound_keeps_gridlines_and_tab_colour(self):
         with mock.patch.object(xlsx_style, "MAX_STYLES_BYTES", 10):
             imported = self._import(self._style_fixture_workbook())
