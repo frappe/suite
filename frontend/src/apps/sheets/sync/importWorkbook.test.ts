@@ -45,6 +45,27 @@ describe('the notes of an import', () => {
     expect([notesOf(plain), notesOf(made)]).toEqual([null, null])
   })
 
+  it('carry where each tab was saved scrolled to, by its new name, and change nothing else', () => {
+    const tabs = file({ 'Q1:Q2': { rows: { '0': ['a'] } }, Plan: { rows: { '0': ['b'] } } })
+    expect(notesOf({ ...tabs, openAt: { 'Q1:Q2': 'A50', Plan: 'C7' } })).toMatchObject({
+      topLeft: { Q1_Q2: 'A50', Plan: 'C7' },
+    })
+
+    const plain = file({ Sheet: { rows: { '0': ['a'] } } })
+    const scrolled = { ...plain, openAt: { Sheet: 'A50' } }
+    expect(notesOf(scrolled)).toEqual({
+      source: 'Forecast.xlsx',
+      renamed: [],
+      unknown: [],
+      unknownCount: 0,
+      skipped: 0,
+      topLeft: { Sheet: 'A50' },
+    })
+    expect(importWorkbook(scrolled).workbook.save(0)).toEqual(
+      importWorkbook(plain).workbook.save(0),
+    )
+  })
+
   it('skip the calculation for a file without formulas, and keep the rest when it fails', () => {
     const evaluate = vi.spyOn(SharedWorkbook.prototype, 'evaluate')
     notesOf(file({ 'Q1:Q2': { rows: { '0': ['a'] } } }))

@@ -496,6 +496,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
     moveTo: act.moveSel,
+    scrollToTopLeft(r, c) {
+      vp.scrollToTopLeft(r, c)
+      editor.reposition()
+      render()
+    },
 
     getColWidth: (c) => vm.colWidth(c),
     setColWidth(c, w) {

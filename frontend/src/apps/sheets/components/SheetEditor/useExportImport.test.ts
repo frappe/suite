@@ -456,7 +456,10 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
 })
 
 describe('xlsx layout: hidden rows and columns, freeze and default sizes', () => {
-  function editor(views: Record<string, unknown> = {}) {
+  function editor(
+    views: Record<string, unknown> = {},
+    openAt?: (at: Record<string, string>) => void,
+  ) {
     const state = { views }
     const out = useExportImport({
       cells: {
@@ -478,11 +481,12 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       switchSheet: vi.fn(),
       syncFlags: vi.fn(),
       isDirty: { value: false },
+      openAt,
     })
     return { ...out, state }
   }
 
-  async function imported(body: string) {
+  async function imported(body: string, openAt?: (at: Record<string, string>) => void) {
     const wb = new ExcelJS.Workbook()
     wb.addWorksheet('Sheet').getCell('A1').value = 'x'
     const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
@@ -491,7 +495,7 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${body}</worksheet>`,
     )
-    const back = editor()
+    const back = editor({}, openAt)
     await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
     return back.state.views.Sheet
   }
@@ -501,6 +505,20 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
 
   it('imports the layout fixture as the Drive import reads it', async () => {
     expect(await imported(layoutFixture.worksheet)).toMatchObject(layoutFixture.view)
+  })
+
+  it('opens a sheet where the file was saved scrolled to, and keeps that out of its view', async () => {
+    const opened = vi.fn()
+    const at = '<sheetViews><sheetView workbookViewId="0" topLeftCell="A50"/></sheetViews>'
+    expect(await imported(at + cell, opened)).not.toHaveProperty('topLeft')
+    expect(opened).toHaveBeenCalledWith({ Sheet: 'A50' })
+
+    const frozen = vi.fn()
+    const pane = '<pane ySplit="1" topLeftCell="A50" state="frozen"/>'
+    await imported(at.replace('"A50"/>', `"A50">${pane}</sheetView>`) + cell, frozen)
+    const plain = vi.fn()
+    await imported(cell, plain)
+    expect([frozen, plain].map((f) => f.mock.calls.length)).toEqual([0, 0])
   })
 
   it('takes the default row height only when Excel marks it changed', async () => {

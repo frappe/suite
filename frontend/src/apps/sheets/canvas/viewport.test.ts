@@ -148,6 +148,31 @@ describe('viewport — scrolling', () => {
     expect(scroll.y).toBe(844 - 600 + 12)
   })
 
+  it('scrollToTopLeft puts a cell at the top-left of the view', () => {
+    const { vp, scroll } = setup()
+    vp.setViewportSize(800, 600)
+    vp.layout()
+    vp.scrollToTopLeft(49, 2)
+    expect(scroll).toEqual({ x: 200, y: 980 })
+  })
+
+  it('scrollToTopLeft asked before the grid has a size puts the cell there once it has one', () => {
+    const { vp, scroll } = setup()
+    vp.scrollToTopLeft(49, 0)
+    vp.setViewportSize(800, 600)
+    vp.layout()
+    expect(scroll).toEqual({ x: 0, y: 980 })
+  })
+
+  it('scrollToTopLeft puts the cell right after the frozen panes', () => {
+    const { vp, scroll, freeze } = setup()
+    freeze.rows = 2
+    vp.setViewportSize(800, 600)
+    vp.layout()
+    vp.scrollToTopLeft(49, 0)
+    expect(scroll.y).toBe(940)
+  })
+
   it('still scrolls vertically for a cell in a frozen column', () => {
     const { vp, scroll, freeze } = setup()
     freeze.cols = 1
