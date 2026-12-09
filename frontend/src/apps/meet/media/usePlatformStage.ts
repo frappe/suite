@@ -298,7 +298,6 @@ export function usePlatformStage(
     }, 250)
   }
 
-  // Layout uses device connection IDs, while call activity follows the participant on rejoin.
   function activityByConnection<T>(bySubject: Record<string, T>) {
     return Object.fromEntries(
       peers.value.flatMap(({ subject, connection }) =>

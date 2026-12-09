@@ -63,7 +63,6 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.credential.start()
         self.commit = patch.object(frappe.db, "commit")
         self.commit.start()
-        # It commits for real; the test transaction must stay open to roll back.
         self.isolation = patch("suite.meet.media_recording.begin_drive_write")
         self.begin_drive_write = self.isolation.start()
 
@@ -148,7 +147,6 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.assertEqual(download.call_args.kwargs["json"], {"capture": self.capture})
         self.assertEqual(platform.call_args.args[0], "http://127.0.0.1:9/v1/recording/ack")
 
-        # The platform retries until it sees an acknowledgement; a retry adds nothing.
         _, download, platform = self.deliver(self.event())
         self.assertEqual(len(self.recordings()), 1)
         download.assert_not_called()
@@ -216,7 +214,6 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         )
 
     def test_a_transcript_that_can_never_be_stored_is_recorded_as_failed_and_acknowledged(self):
-        # An unacknowledged event would hold back every later event of the room.
         for transcript in (
             {"text": "  ", "state": "complete"},
             {"text": "x" * (media_recording.MAX_TRANSCRIPT_CHARS + 1), "state": "complete"},

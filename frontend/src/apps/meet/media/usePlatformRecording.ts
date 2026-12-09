@@ -27,7 +27,6 @@ function refusal(error: unknown) {
   return isRefusal(code) ? REFUSALS[code]() : __('Could not start capture')
 }
 
-/** Recording owned by the media platform: hosts start and stop it through the session. */
 export function usePlatformRecording(
   client: Ref<PlatformSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,

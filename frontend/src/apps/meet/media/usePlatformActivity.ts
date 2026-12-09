@@ -86,7 +86,6 @@ export function usePlatformActivity(
       try {
         const poll = await transport.createPoll(question, options)
         if (started !== generation) return
-        // A realtime update can arrive before the creation response.
         if (!polls.polls[poll.pollId]) polls.addPoll(poll)
         toast.success(__('Poll created'))
       } catch {

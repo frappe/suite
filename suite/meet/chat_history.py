@@ -138,7 +138,6 @@ class History:
         if index is not None or not length:
             return
 
-        # A deployed call may already have chat from before visibility was tracked.
         with frappe.cache.pipeline() as transaction:
             transaction.hset(self.state, "next_index", length)
             for participant in participants:

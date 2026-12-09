@@ -30,13 +30,11 @@ from suite.drive.framework import begin_drive_write
 from suite.meet import media_route
 
 MAX_EVENT_BYTES = 16 * 1024
-# Above the platform's own default allowance (a whole Capture, about 1.3 GiB).
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
 SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
 MAX_TRANSCRIPT_CHARS = 8 * 1024**2
-# Deployments built before the platform rename still send the older header prefix.
 HEADER_PREFIXES = ("X-Flock", "X-Jetbridge")
 
 
@@ -61,9 +59,6 @@ def receive(body: bytes, header) -> dict:
     output = OUTPUTS.get(event.get("type"))
     if not output:
         return {"ok": True}
-    # The recording and the transcript of one capture arrive on separate platform
-    # streams, concurrently. READ COMMITTED lets the one that waited on the room
-    # lock see the other's capture folder and receipt; Drive writes need it anyway.
     begin_drive_write()
     config = frappe.conf.get("meet_media_platform") or {}
     capture = event.get("capture")
@@ -77,8 +72,6 @@ def receive(body: bytes, header) -> dict:
     ):
         _invalid()
     room = frappe.get_doc("Meet Room", event["room"])
-    # Platform retries overlap a slow delivery. The room lock serializes them so
-    # the second one observes the first one's receipt.
     room.lock_for_update()
     platform = _Platform(config)
     if not _receipt(output, capture):
@@ -182,7 +175,6 @@ def _store(output, platform, room, capture, outcome, title, started) -> str:
         output.fetch(platform, capture, outcome, path)
         try:
             frappe.set_user(room.owner)
-            # Both outputs of one capture share its folder: same capture, title and start.
             parent = capture_folder(capture, root, title, started)
             with path.open("rb") as stream:
                 return drive.store_file(

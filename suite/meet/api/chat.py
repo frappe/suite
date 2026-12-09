@@ -22,8 +22,7 @@ _EMOJI = regex.compile(
 )
 
 
-# String.prototype.trim whitespace, including BOM and excluding U+0085.
-JS_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+JS_STRING_TRIM_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
 class ChatRestricted(frappe.PermissionError):
@@ -38,6 +37,10 @@ class SentMessage(TypedDict):
 
 class ChatResult(TypedDict):
     ok: bool
+
+
+def _utf8_size_as_encoded_by_javascript(text: str) -> int:
+    return len(text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode())
 
 
 def is_emoji(emoji: str) -> bool:
@@ -74,11 +77,9 @@ def send(
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if not isinstance(message, str):
         frappe.throw(_("Invalid chat message"))
-    # JS encodes an unpaired UTF-16 surrogate as a replacement character.
-    message_size = len(message.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode())
-    if message_size > chat_history.MAX_TEXT_BYTES:
+    if _utf8_size_as_encoded_by_javascript(message) > chat_history.MAX_TEXT_BYTES:
         frappe.throw(_("This message is too long. Shorten it and try again."))
-    if not message.strip(JS_WHITESPACE) or not admitted.name:
+    if not message.strip(JS_STRING_TRIM_WHITESPACE) or not admitted.name:
         frappe.throw(_("Invalid chat message"))
     if _restricted(admitted):
         frappe.throw(_("Only hosts and co-hosts can send messages right now."), ChatRestricted)
