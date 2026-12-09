@@ -591,6 +591,14 @@ const CASES = {
     people: [person([edit(1000, addRows(5))]), person([edit(1001, addRows(3))])],
     check: (result) => rowsOf(result) === 24,
   },
+  'undo of more rows added just after someone deleted end rows': {
+    isSized: true,
+    people: [
+      person([edit(1000, deleteRows(14, 15))]),
+      person([edit(1001, addRows(5)), did(2000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 14,
+  },
   'undo of a delete after someone added more rows': {
     isSized: true,
     people: [
