@@ -102,7 +102,7 @@ describe('opening', () => {
   })
 
   it('keeps a number right-aligned when editing it in place', () => {
-    const fmt = { autoAlign: 'right' }
+    const fmt = { drawnAlign: 'right' }
     const alignOn = (value: string, mode?: 'edit') => {
       const h = setup({ formatAt: () => fmt })
       h.editor.open(value, mode)
@@ -114,7 +114,7 @@ describe('opening', () => {
   })
 
   it("uses the cell's own alignment over the automatic one", () => {
-    const h = setup({ formatAt: () => ({ align: 'center', autoAlign: 'right' }) })
+    const h = setup({ formatAt: () => ({ align: 'center', drawnAlign: 'right' }) })
     h.editor.open('7')
     expect(vi.mocked(h.overlay.position).mock.calls[0][4].align).toBe('center')
   })

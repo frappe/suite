@@ -124,9 +124,9 @@ function edit(c: Case) {
   const text = cellText('A1', value, cells.getStyle(), cells.getCondFormat(), cells)
   const editorFmt: EditorFormat = {
     ...text.fmt,
-    align: text.align,
-    insetLeft: text.iconInset,
-    insetRight: text.rightInset,
+    align: text.drawnAlign,
+    iconInset: text.iconInset,
+    rightInset: text.rightInset,
   }
   const overlay = createOverlay(document.body)
   overlay.position(box.x, box.y, box.w, box.h, editorFmt, zoom)

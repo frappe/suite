@@ -536,6 +536,11 @@
         @after-leave="_refocusGridAfterDialog"
       >
         <template #default>
+          <DialogDescription class="sr-only">{{
+            insertMany.kind === 'row'
+              ? __('Choose how many rows to insert.')
+              : __('Choose how many columns to insert.')
+          }}</DialogDescription>
           <FormControl
             v-model.number="insertMany.count"
             type="number"
@@ -560,6 +565,9 @@
         @after-leave="_refocusGridAfterDialog"
       >
         <template #default>
+          <DialogDescription class="sr-only">{{
+            __('Type a number format code and check the preview.')
+          }}</DialogDescription>
           <div class="sn-form-stack">
             <FormControl
               v-model="customFormatDialog.pattern"
@@ -739,6 +747,7 @@
 import { createReusableTemplate } from '@vueuse/core'
 import { Badge, Button, Dialog, Dropdown, FormControl, Spinner, toast, Tooltip } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as Y from 'yjs'
 
@@ -750,6 +759,7 @@ import { ShortcutsDialog } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { chipColor } from '../../canvas/chip-geometry'
+import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
@@ -3706,7 +3716,7 @@ function adjustFontSize(delta) {
 }
 
 function setFontSize(px) {
-  const n = _clampFont(parseInt(px, 10) || 13)
+  const n = _clampFont(parseInt(px, 10) || DEFAULT_FONT_SIZE)
   formatOp(
     'setFontSize',
     [n],

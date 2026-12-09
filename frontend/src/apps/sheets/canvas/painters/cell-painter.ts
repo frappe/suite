@@ -269,7 +269,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     if (vtype === 'list' || vtype === 'checkbox') return
     let s = String(val)
     const text = cellText(id, s, fmt, condFmt, cells)
-    const efmt: CellFormat = { ...text.fmt, align: text.align }
+    const efmt: CellFormat = { ...text.fmt, align: text.drawnAlign }
     const { isNumber, iconInset, rightInset } = text
     setCellFont(ctx, efmt)
     const mode = getTextWrap(efmt)

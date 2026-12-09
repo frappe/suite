@@ -1,11 +1,14 @@
-import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, ref, type Component } from 'vue'
+import * as Vue from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref, type Component } from 'vue'
+import { compileTemplate, parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
 
 import AISettingsDialog from './AISettingsDialog.vue'
 import ChartDialog from './ChartDialog.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import HyperlinkDialog from './HyperlinkDialog.vue'
+import editorSource from './index.vue?raw'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import PivotDialog from './PivotDialog.vue'
 import SortDialog from './SortDialog.vue'
@@ -97,6 +100,61 @@ const CASES: [string, Component, Record<string, unknown>, ((d: Opener) => void)?
 describe('Sheets dialogs', () => {
   it.each(CASES)('%s has a description', async (_name, comp, props, open) => {
     const warn = await openDialog(comp, props, open)
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(warn.mock.calls.filter((args) => String(args[0]).includes(MISSING))).toEqual([])
+  })
+})
+
+type TemplateNodes = NonNullable<SFCTemplateBlock['ast']>['children']
+
+function editorDialogs(): string[] {
+  const found: string[] = []
+  const walk = (nodes: TemplateNodes) => {
+    for (const node of nodes) {
+      if (!('tag' in node)) continue
+      if (node.tag === 'Dialog') found.push(node.loc.source)
+      else walk(node.children)
+    }
+  }
+  walk(parse(editorSource).descriptor.template?.ast?.children ?? [])
+  return found
+}
+
+async function fromTemplate(source: string): Promise<Component> {
+  const { Dialog } = await import('frappe-ui')
+  const { code } = compileTemplate({
+    source,
+    id: 'editor-dialog',
+    filename: 'index.vue',
+    compilerOptions: { mode: 'function' },
+  })
+  const render = new Function('Vue', code)(Vue)
+  const Stub = defineComponent({ inheritAttrs: false, render: () => h('div') })
+  return defineComponent({
+    components: { Dialog, DialogDescription, FormControl: Stub, Button: Stub },
+    setup: () => ({
+      showInsertManyDialog: ref(true),
+      insertMany: reactive({ kind: 'row', count: 1 }),
+      confirmInsertMany: () => {},
+      customFormatDialog: reactive({ open: true, pattern: '#,##0.00' }),
+      customFormatPreview: ref('1.00'),
+      confirmCustomFormat: () => {},
+      _refocusGridAfterDialog: () => {},
+    }),
+    render,
+  })
+}
+
+describe('SheetEditor dialogs', () => {
+  const dialogs = editorDialogs()
+
+  it.each([
+    ['Insert rows/columns', 'v-model:open="showInsertManyDialog"'],
+    ['Custom number format', 'v-model:open="customFormatDialog.open"'],
+  ])('%s has a description', async (_name, openBinding) => {
+    const source = dialogs.find((dialog) => dialog.includes(openBinding))
+    expect(source, `no <Dialog ${openBinding}> in index.vue`).toBeDefined()
+    const warn = await openDialog(await fromTemplate(source ?? ''), {})
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
     expect(warn.mock.calls.filter((args) => String(args[0]).includes(MISSING))).toEqual([])
   })

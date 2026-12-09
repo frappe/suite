@@ -89,8 +89,8 @@ export function createOverlay(parent: HTMLElement): Overlay {
     usedBorder = parseFloat(getComputedStyle(el).borderTopWidth) || borderW
     const inner = outer + usedBorder
     const innerRight = -outer - borderW + usedBorder
-    el.style.paddingLeft = (4 + (fmt.insetLeft || 0)) * zoom - inner + 'px'
-    el.style.paddingRight = (4 + (fmt.insetRight || 0)) * zoom - innerRight + 'px'
+    el.style.paddingLeft = (4 + (fmt.iconInset || 0)) * zoom - inner + 'px'
+    el.style.paddingRight = (4 + (fmt.rightInset || 0)) * zoom - innerRight + 'px'
     el.style.fontWeight = fmt.bold ? 'bold' : 'normal'
     el.style.fontStyle = fmt.italic ? 'italic' : 'normal'
     const size0 = Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
@@ -143,7 +143,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     const ctx = _measure()
     if (ctx && getTextWrap(fmt) !== 'wrap' && !el.value.includes('\n')) {
       ctx.font = chipFont(fmt)
-      const inset = (fmt.insetLeft || 0) + (fmt.insetRight || 0)
+      const inset = (fmt.iconInset || 0) + (fmt.rightInset || 0)
       const extra = (ctx.measureText(el.value).width + 8 + inset + CARET_ROOM - w) * zoom
       if (extra > 0) {
         const align = textAlignOf(fmt.align)
@@ -258,7 +258,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     if (!box || !ctx || getTextWrap(box.fmt) !== 'wrap') return el.value.split('\n').length
     const { w, fmt } = box
     ctx.font = chipFont(fmt)
-    const maxW = w - (fmt.insetLeft || 0) - (fmt.insetRight || 0) - 8
+    const maxW = w - (fmt.iconInset || 0) - (fmt.rightInset || 0) - 8
     return wrapLines(el.value, maxW, (t) => ctx.measureText(t).width).length
   }
 
