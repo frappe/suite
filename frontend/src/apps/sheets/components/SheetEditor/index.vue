@@ -795,7 +795,7 @@ import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
-import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
+import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
 import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
@@ -1678,16 +1678,23 @@ const activeFontFamilyKey = computed(() => {
   for (const [k, v] of Object.entries(FONT_FAMILY_STACK)) if (v === f) return k
   return 'inter'
 })
+const activeOwnFont = computed(() => ownFontName(activeFormat.value?.fontFamily))
 const activeFontFamilyLabel = computed(
-  () => FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label || 'Inter',
+  () =>
+    activeOwnFont.value ||
+    FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label ||
+    'Inter',
 )
-const fontFamilyDropdownOptions = computed(() =>
-  FONT_FAMILY_OPTIONS.map((o) => ({
+const fontFamilyDropdownOptions = computed(() => {
+  const options = FONT_FAMILY_OPTIONS.map((o) => ({
     label: o.label,
     selected: o.label === activeFontFamilyLabel.value,
     onClick: () => setFontFamily(o.value),
-  })),
-)
+  }))
+  const own = activeOwnFont.value
+  if (!own || options.some((o) => o.label === own)) return options
+  return [{ label: own, selected: true, onClick: () => {} }, ...options]
+})
 
 const _FORMAT_LABELS = (() => {
   const m = new Map()
