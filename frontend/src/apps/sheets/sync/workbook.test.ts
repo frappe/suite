@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createWorkbook } from '../core/workbook'
 import type { Step } from './steps'
 import { DATA, emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
+import type { TabSize } from './workbook'
 
 const insertRow = (before: string | null, n: number, sheet = MAIN): Step => ({
   op: 'insert',
@@ -510,5 +511,100 @@ describe('taking back unsent steps', () => {
     takeBack()
     expect(workbook.textAt('A2')).toBe(formula)
     expect(JSON.stringify(workbook.save(1))).toBe(before)
+  })
+})
+
+describe('the size of a tab', () => {
+  const deleteLines = (axis: 'row' | 'col', from: number, count: number): Step => ({
+    op: 'delete',
+    sheet: MAIN,
+    axis,
+    ids: [[0, from, count]],
+  })
+  const extent = (rows: number, cols: number, before: TabSize | null = null): Step => ({
+    op: 'put',
+    sheet: MAIN,
+    type: 'extent',
+    id: `${MAIN}/extent`,
+    value: { rows, cols },
+    before,
+  })
+  const sizeOf = (workbook: TestWorkbook) => workbook.shownExtent(MAIN)
+
+  it('gets smaller by the rows and columns deleted, also below 1000 by 26', () => {
+    const workbook = new TestWorkbook().do(deleteLines('row', 1, 3), deleteLines('col', 1, 2))
+    expect(sizeOf(workbook)).toEqual({ rows: 997, cols: 24 })
+    workbook.do(deleteLines('row', 4, 990), deleteLines('col', 3, 20))
+    expect(sizeOf(workbook)).toEqual({ rows: 7, cols: 4 })
+    expect(sizeOf(workbook.reopened())).toEqual({ rows: 7, cols: 4 })
+  })
+
+  it('keeps at least one row and one column', () => {
+    const workbook = new TestWorkbook().do(deleteLines('row', 1, 1000), deleteLines('col', 1, 26))
+    expect(sizeOf(workbook)).toEqual({ rows: 1, cols: 1 })
+  })
+
+  it('comes back with undo of the delete and goes again with redo', () => {
+    const workbook = new TestWorkbook()
+    const undo = undoOf(workbook, deleteLines('row', 998, 3))
+    expect(sizeOf(workbook).rows).toBe(997)
+    workbook.do(...undo)
+    expect(sizeOf(workbook).rows).toBe(1000)
+    workbook.do(deleteLines('row', 998, 3))
+    expect(sizeOf(workbook).rows).toBe(997)
+  })
+
+  it('does not change for rows deleted below its end', () => {
+    const workbook = new TestWorkbook().do(extent(10, 26, { rows: 1000, cols: 26 }))
+    expect(sizeOf(workbook).rows).toBe(10)
+    workbook.do(deleteLines('row', 995, 2))
+    expect(sizeOf(workbook).rows).toBe(10)
+  })
+
+  it('grows by the rows inserted inside it, and undo of the insert takes them away', () => {
+    const insert: Step = { op: 'insert', sheet: MAIN, axis: 'row', ids: [7, 1, 2], before: '0.5' }
+    const workbook = new TestWorkbook().do(insert)
+    expect(sizeOf(workbook).rows).toBe(1002)
+    workbook.do({ op: 'delete', sheet: MAIN, axis: 'row', ids: [[7, 1, 2]] })
+    expect(sizeOf(workbook).rows).toBe(1000)
+  })
+
+  it('does not grow for rows inserted below its end', () => {
+    const workbook = new TestWorkbook().do(extent(10, 26, { rows: 1000, cols: 26 }))
+    workbook.do({ op: 'insert', sheet: MAIN, axis: 'row', ids: [7, 1, 2], before: '0.995' })
+    expect(sizeOf(workbook).rows).toBe(10)
+  })
+
+  it('grows by what a page added, also after someone else deleted rows', () => {
+    const workbook = new TestWorkbook().do(deleteLines('row', 1, 5))
+    const [result] = workbook.apply({ ops: [extent(2000, 26, { rows: 1000, cols: 26 })] })
+    expect(result?.status).toBe('write')
+    expect(sizeOf(workbook)).toEqual({ rows: 1995, cols: 26 })
+    expect(sizeOf(workbook.reopened())).toEqual({ rows: 1995, cols: 26 })
+  })
+
+  it('takes back a growth with its undo, also after a delete', () => {
+    const workbook = new TestWorkbook()
+    const [result] = workbook.apply({ ops: [extent(2000, 30, { rows: 1000, cols: 26 })] })
+    workbook.do(deleteLines('row', 1, 4))
+    const was = result?.status === 'write' ? result.was : undefined
+    workbook.do({ ...extent(0, 0), value: was ?? null, before: { rows: 2000, cols: 30 } })
+    expect(sizeOf(workbook)).toEqual({ rows: 996, cols: 26 })
+  })
+
+  it('never hides a filled cell', () => {
+    const workbook = new TestWorkbook().do(deleteLines('row', 1, 990), deleteLines('col', 1, 20))
+    workbook.do({ op: 'set', sheet: MAIN, cells: [['0.1000', '0.26', 'x', null, null]] })
+    expect(sizeOf(workbook)).toEqual({ rows: 10, cols: 6 })
+    workbook.do(extent(3, 2, { rows: 10, cols: 6 }))
+    expect(sizeOf(workbook)).toEqual({ rows: 10, cols: 6 })
+  })
+
+  it('is left as it was when unsent steps are taken back', () => {
+    const workbook = new TestWorkbook()
+    const { takeBack } = workbook.try([deleteLines('row', 1, 3)])
+    expect(sizeOf(workbook).rows).toBe(997)
+    takeBack()
+    expect(sizeOf(workbook).rows).toBe(1000)
   })
 })

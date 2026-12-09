@@ -294,7 +294,7 @@ export function undoForm(
           before: next,
         })),
       })
-    else if (step.op === 'put' && step.sheet === null)
+    else if (step.op === 'put' && (step.sheet === null || step.type === 'extent'))
       form.push({ ...step, value: step.before, before: step.value })
     else if (step.op === 'put')
       form.push({

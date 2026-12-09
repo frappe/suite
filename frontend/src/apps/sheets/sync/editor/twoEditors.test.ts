@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { TestWorkbook } from '../test-workbook'
-import { command, openEditor, settle, Sheet, shownIn, type } from './test-editors'
+import { command, openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
+import { isRecord } from './values'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
+
+const sizeIn = (editor: Editor) => {
+  const main = editor.stores.view.snapshot().Main
+  return isRecord(main) ? [main.totalRows, main.totalCols] : []
+}
+const addRows = async (editor: Editor, rows: number) => {
+  const views = editor.stores.view.snapshot()
+  const main = isRecord(views.Main) ? views.Main : {}
+  editor.stores.view.restore({ ...views, Main: { ...main, totalRows: rows } })
+  await editor.sync.commit()
+}
 
 async function two() {
   const sheet = new Sheet()
@@ -116,6 +128,46 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(orders).toEqual([{ order: 'dmy' }])
     const later = await openEditor(sheet, 'cas', 'mdy')
     expect([ben.sync.isDayFirst, later.sync.isDayFirst]).toEqual([true, true])
+  })
+
+  it('makes the sheet smaller for both when rows are deleted, and undo brings them back', async () => {
+    const { sheet, ann, ben } = await two()
+    await type(ann, { A1: 'x' })
+    await settle()
+    await ann.sync.server?.arrange({ type: 'deleteRows', sheet: 'Main', at: 1, count: 3 })
+    await ann.sync.server?.arrange({ type: 'deleteColumns', sheet: 'Main', at: 1, count: 2 })
+    await settle()
+    expect([sizeIn(ann), sizeIn(ben)]).toEqual([
+      [997, 24],
+      [997, 24],
+    ])
+    await ann.sync.undo()
+    await settle()
+    expect([sizeIn(ann), sizeIn(ben)]).toEqual([
+      [997, 26],
+      [997, 26],
+    ])
+    await addRows(ben, 1997)
+    await settle()
+    expect([sizeIn(ann), sizeIn(await openEditor(sheet, 'cas'))]).toEqual([
+      [1997, 26],
+      [1997, 26],
+    ])
+  })
+
+  it('does not delete every row of a sheet', async () => {
+    const { ann, ben } = await two()
+    await ann.sync.server?.arrange({ type: 'deleteRows', sheet: 'Main', at: 1, count: 3 })
+    await settle()
+    const isDone = await ann.sync.server?.arrange({
+      type: 'deleteRows',
+      sheet: 'Main',
+      at: 0,
+      count: 997,
+    })
+    await settle()
+    expect([isDone, sizeIn(ann), sizeIn(ben)]).toEqual([false, [997, 26], [997, 26]])
+    expect(toast.info).toHaveBeenCalledWith("You can't delete every row or column of a sheet")
   })
 
   it('says there is no room for text typed below the last row', async () => {

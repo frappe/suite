@@ -1,6 +1,7 @@
 import { fromRuns, GRID, Line, runsHave, toRuns, type LineRun, type Run } from '../../ids'
 import { Lists, type Tab, type TabLines } from '../../lists'
 import { editsOf, isLayout, type Change, type ObjectValue, type Step } from '../../steps'
+import { APPLY_VERSION } from '../../version'
 import { listsAfter, type SavedChange } from '../forms'
 
 interface Write {
@@ -150,7 +151,7 @@ function forget(line: Line, dead: readonly Run[]): Line {
 
 export class TestServer {
   readonly lineage = 'L1'
-  apply = 1
+  apply = APPLY_VERSION
   epoch = 1
   head = 0
   trimmed = 0
@@ -306,6 +307,10 @@ export class TestServer {
           : lists.all().find(({ id }) => id === step.sheet)?.alive === 0
       if (!isDead || since.some(({ tabs }) => tabs.includes(null))) return 'restore'
     } else if (!isAlive(step, lists, tab)) return 'c'
+    if (step.op === 'delete' && 'axis' in step) {
+      const length = lists.line(step.sheet, step.axis)?.length ?? 0
+      if (fromRuns(step.ids).length >= length) return 'last-line'
+    }
     if (step.op === 'load') return this.copies.has(step.rev) ? null : 'copy'
     if (!('axis' in step) || (step.op !== 'insert' && step.op !== 'restore')) return null
     const added = step.op === 'insert' ? step.ids[2] : fromRuns(step.ids).length

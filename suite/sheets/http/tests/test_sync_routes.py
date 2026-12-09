@@ -14,7 +14,7 @@ from suite import drive
 from suite.content import live
 from suite.sheets import content as sheets_content
 from suite.sheets.drive import _workbook_json
-from suite.sheets.sync import imports, places, rows, rules, saves
+from suite.sheets.sync import imports, places, rows, rules, saves, upgrades
 from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user, session_for
 
@@ -68,7 +68,13 @@ class Tab:
             self.seq += 1
             sent.append({"seq": self.seq, "tries": 0, "change": change})
 
-        push = {"lineage": self.lineage, "epoch": 1, "apply": 1, "session": self.browser, "changes": sent}
+        push = {
+            "lineage": self.lineage,
+            "epoch": 1,
+            "apply": upgrades.APPLY_VERSION,
+            "session": self.browser,
+            "changes": sent,
+        }
         return gzip.compress(json.dumps(push).encode())
 
     def push(self, body: bytes) -> tuple[int, dict]:

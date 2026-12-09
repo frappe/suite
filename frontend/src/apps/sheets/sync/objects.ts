@@ -1,5 +1,6 @@
+import { DEFAULT_TOTAL_COLS, DEFAULT_TOTAL_ROWS } from '../core/view-model'
 import type { Grid } from './grid'
-import { runsHave } from './ids'
+import { GRID, runsHave, type Axis } from './ids'
 import { boxIn } from './lists'
 import {
   fromIds,
@@ -58,6 +59,13 @@ const ONE_PER_TAB: ReadonlySet<ObjectType> = new Set<ObjectType>([
   'tabColor',
 ])
 const ONE_PER_CELL: ReadonlySet<ObjectType> = new Set<ObjectType>(['comment', 'validation'])
+const EXTENT_FIELD = { row: 'rows', col: 'cols' } as const
+const NEW_EXTENT: Record<Axis, number> = { row: DEFAULT_TOTAL_ROWS, col: DEFAULT_TOTAL_COLS }
+
+function extentIn(value: ObjectValue | null | undefined, axis: Axis): number {
+  const held = value?.[EXTENT_FIELD[axis]]
+  return typeof held === 'number' && held > 0 ? held : NEW_EXTENT[axis]
+}
 
 export function canonical(value: unknown): string {
   return JSON.stringify(value, (_, part: unknown) =>
@@ -105,6 +113,35 @@ export class Objects {
     if (value?.range && !this.hasRoom(id, sheet, type, value.range)) return { status: 'skip' }
     this.store(id, value && { type, sheet, value })
     return { status: 'write', was }
+  }
+
+  extent(sheet: string): Record<Axis, number> {
+    const value = this.items.get(`${sheet}/extent`)?.value
+    return { row: extentIn(value, 'row'), col: extentIn(value, 'col') }
+  }
+
+  resize(sheet: string, axis: Axis, by: number): void {
+    const now = this.extent(sheet)
+    this.setExtent(sheet, { ...now, [axis]: now[axis] + by })
+  }
+
+  putExtent({ sheet, value, before }: PutStep): PutResult {
+    if (!this.grid.lists.tab(sheet)) return { status: 'skip' }
+    const was = this.items.get(`${sheet}/extent`)?.value ?? null
+    const now = this.extent(sheet)
+    const by = (axis: Axis) => now[axis] + extentIn(value, axis) - extentIn(before, axis)
+    if (!this.setExtent(sheet, { row: by('row'), col: by('col') })) return { status: 'same' }
+    return { status: 'write', was }
+  }
+
+  private setExtent(sheet: string, next: Record<Axis, number>): boolean {
+    const now = this.extent(sheet)
+    const [rows, cols] = (['row', 'col'] as const).map((axis) =>
+      Math.min(Math.max(Math.round(next[axis]), 1), GRID[axis]),
+    )
+    if (rows === now.row && cols === now.col) return false
+    this.store(`${sheet}/extent`, { type: 'extent', sheet, value: { rows, cols } })
+    return true
   }
 
   putDateOrder({ value, before }: DateOrderStep): PutResult {

@@ -8,7 +8,7 @@ import '../test-workbook'
 import { NEW_TAB, type Axis } from '../ids'
 import type { TabLines } from '../lists'
 import { cases, runCase } from './simulation/cases'
-import { HARSH, makeScript, REAL } from './simulation/people'
+import { HARSH, makeScript, REAL, SIZED } from './simulation/people'
 import { TestServer, type Answer, type Push } from './simulation/server'
 import { World } from './simulation/world'
 
@@ -33,6 +33,16 @@ describe('people working on one sheet at the same time', { timeout: 60_000 }, ()
     }
   })
 
+  it.each([2, 3])(
+    '%i people deleting end rows and adding rows end up with the same size',
+    async (people) => {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const { failures } = await new World(makeScript(seed, people, SIZED)).run()
+        expect(failures).toEqual([])
+      }
+    },
+  )
+
   it('also when IronCalc refuses some changes', async () => {
     for (const seed of [1, 2, 3]) {
       const { failures } = await new World(makeScript(seed, 3, HARSH, true)).run()
@@ -46,6 +56,8 @@ type RecordedEvent =
   | { do: 'push'; push: Push; answer: { epoch: number; head: number; answers: Answer[] } }
   | { do: 'copy'; rev: number; tabs: TabLines[] }
   | { do: 'void' | 'trim'; rev: number }
+
+const RECORDED_APPLY = 1
 
 interface RecordedRun {
   name: string
@@ -61,6 +73,7 @@ describe('the test server', () => {
     const tabs = { ...NEW_TAB }
     Object.assign(NEW_TAB, start.new_tab)
     const server = new TestServer(start.tabs, { maxChars: start.max_bytes })
+    server.apply = RECORDED_APPLY
     for (const event of events) {
       if (event.do === 'session') server.session(`${event.user}${event.browser}`)
       else if (event.do === 'copy') server.copies.set(event.rev, event.tabs)

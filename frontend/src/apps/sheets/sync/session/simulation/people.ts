@@ -16,6 +16,7 @@ export interface Mix {
   home: number
   count: (people: number) => number
   kinds: Readonly<Record<string, number>>
+  isSized?: boolean
 }
 
 export interface Spec {
@@ -166,6 +167,12 @@ export const HARSH: Mix = {
   },
 }
 
+export const SIZED: Mix = {
+  ...HARSH,
+  isSized: true,
+  kinds: { ...HARSH.kinds, grow: 3, shrink: 4 },
+}
+
 export type Luck = () => number
 
 export function luckOf(seed: number): Luck {
@@ -187,7 +194,11 @@ export function mixSeeds(...seeds: number[]): number {
 
 const letters = (col: number) => String.fromCharCode(65 + col)
 
-export function startCopy(seed: number, { rows, cols }: Mix, rowsMade = rows + 4): SavedCopy {
+export function startCopy(
+  seed: number,
+  { rows, cols, isSized }: Mix,
+  rowsMade = rows + 4,
+): SavedCopy {
   const luck = luckOf(mixSeeds(seed, 1))
   const number = () => String(1 + Math.floor(luck() * 60))
   const word = () => WORDS[Math.floor(luck() * WORDS.length)] ?? ''
@@ -219,6 +230,9 @@ export function startCopy(seed: number, { rows, cols }: Mix, rowsMade = rows + 4
           rows: line(rowsMade),
           cols: line(cols + 3),
           chunks: [['a', main.length]],
+          ...(isSized && {
+            objects: [['0.1/extent', 'extent', { rows: rowsMade, cols: cols + 3 }]],
+          }),
         },
         {
           id: '0.2',
@@ -426,6 +440,12 @@ class Acting {
       case 'put':
         this.put()
         return
+      case 'grow':
+        this.grow()
+        return
+      case 'shrink':
+        this.shrink()
+        return
       case 'name':
         this.name()
         return
@@ -547,6 +567,23 @@ class Acting {
       cols: tab.cols.between(left, right),
       by: [{ col: this.colId(key), direction }],
     })
+  }
+
+  private grow(): void {
+    const { u, tab } = this
+    const { rows, cols } = this.session.workbook.shownExtent(tab.id)
+    const value = { rows: rows + 1 + pick(u(5), 5), cols: cols + (u(6) < 0.3 ? 1 : 0) }
+    this.edit({ op: 'put', sheet: tab.id, type: 'extent', id: `${tab.id}/extent`, value })
+  }
+
+  private shrink(): void {
+    const { u, tab, row, col } = this
+    const { rows, cols } = this.session.workbook.shownExtent(tab.id)
+    const isCol = u(5) < 0.3
+    const [line, end, from] = isCol ? [tab.cols, cols, col] : [tab.rows, rows, row]
+    const start = u(6) < 0.5 ? Math.max(1, from) : Math.max(1, end - 1 - pick(u(7), 2))
+    const ids = line.between(start, end - 1)
+    if (ids.length) this.edit({ op: 'delete', sheet: tab.id, axis: isCol ? 'col' : 'row', ids })
   }
 
   private put(): void {
