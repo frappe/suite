@@ -611,7 +611,7 @@ const currencyIcon = computed(
   display: none;
   margin-left: auto;
 }
-@container sn-toolbar (max-width: 983px) {
+@container sn-toolbar (max-width: 1130px) {
   .sn-layout,
   .sn-insert {
     display: none;
