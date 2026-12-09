@@ -34,7 +34,7 @@ from suite.drive._core.errors import (
 )
 from suite.drive._core.nodes import MAX_PAGE_SIZE, node_owner
 from suite.drive._core.people import MAX_MENTIONS, people
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, READ
 from suite.drive._core.roots import lock_trees
 
@@ -603,6 +603,8 @@ def _thread_views(filters: dict) -> list[frappe._dict]:
             "content",
             "author",
             "author_name",
+            "agent_via",
+            "agent_name",
             "mentions",
             "creation",
             "modified",
@@ -620,7 +622,19 @@ def _comment_view(comment: str) -> frappe._dict:
     row = frappe.db.get_value(
         "Drive Comment",
         comment,
-        ["name", "thread", "node", "content", "author", "author_name", "mentions", "creation", "modified"],
+        [
+            "name",
+            "thread",
+            "node",
+            "content",
+            "author",
+            "author_name",
+            "agent_via",
+            "agent_name",
+            "mentions",
+            "creation",
+            "modified",
+        ],
         as_dict=True,
     )
     if not row:
@@ -764,6 +778,7 @@ def _insert_comment(
             "content": text,
             "author": principals.user,
             "author_name": guest_name,
+            **agent_columns(principals.agent),
             "mentions": frappe.as_json(mentions),
             "client_id": client_id,
         }

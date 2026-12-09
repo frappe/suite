@@ -99,18 +99,7 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
         self.assertEqual(self.body_part(message, "text/plain").get_param("format"), "flowed")
 
     def _text_file(self) -> str:
-        return (
-            frappe.get_doc(
-                {
-                    "doctype": "File",
-                    "file_name": "note-" + unique_name("f") + ".txt",
-                    "content": "attached",
-                    "is_private": 1,
-                }
-            )
-            .insert(ignore_permissions=True)
-            .file_url
-        )
+        return self.create_file(self.sender, "note-" + unique_name("f") + ".txt", "attached").file_url
 
     def test_signature_is_introduced_by_the_separator(self):
         html = (

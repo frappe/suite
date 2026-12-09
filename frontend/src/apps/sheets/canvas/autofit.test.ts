@@ -225,11 +225,161 @@ describe('fitting rows from a tab', () => {
     ])
   })
 
+  it('fits every row with data in the selected columns', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
+    await g.autoFitRow(3, 3, { dataInSelection: true })
+    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([TWO_LINES, 28, ONE_LINE, TWO_LINES, 80])
+  })
+
+  it('fits only the row whose border was double-clicked while whole columns are selected', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
+    await g.autoFitRow(3)
+    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([100, 28, ONE_LINE, 90, 80])
+  })
+
+  it('refits wrapped rows to text the grid has not loaded yet', async () => {
+    const g = grid(
+      { r0: 0, c0: 0, r1: 999, c1: 25, mode: 'all' },
+      { readDisplays: async (ids) => new Map(ids.map((id) => [id, 'a\nb\nc\nd'])) },
+    )
+    await g.refitRows(0, 999)
+    expect(heights(g, [2, 4])).toEqual([4 * 16 + 6, 28])
+  })
+
   it('changes nothing when the sheet was switched while its text was read', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' }, { readDisplays: async () => null })
     await g.autoFitRow(0)
     expect(heights(g, [1, 3, 5, 6])).toEqual([100, 70, 90, 80])
     expect(g.viewSnapshot().manualRows).toEqual([1, 3, 5, 6])
+  })
+})
+
+describe('refitting rows after wrap is turned on', () => {
+  const FOUR_LINES = 4 * 16 + 6
+  const ROWS = Array.from({ length: 1000 }, (_, r) => r)
+
+  function grid(readDisplays: CellProvider['readDisplays']) {
+    const parent = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
+    parent.appendChild(canvas)
+    document.body.appendChild(parent)
+    const g = createGrid(canvas, {
+      cells: { getStyle: () => ({ textWrap: 'wrap' }), readDisplays },
+      host: { canEdit: () => true },
+    })
+    g.resize(800, 600)
+    g.batchSetCells(Object.fromEntries(ROWS.map((r) => [`A${r + 1}`, 'a'])))
+    g.setSelection({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
+    return g
+  }
+  const heights = (g: ReturnType<typeof grid>) => ROWS.map((r) => g.getRowHeight(r))
+  const lateRead = () => {
+    let answer: (shown: ReadonlyMap<string, CellValue>) => void = () => {}
+    const read = vi.fn(
+      (ids: readonly string[]) =>
+        new Promise<ReadonlyMap<string, CellValue>>((resolve) => {
+          answer = resolve
+          void ids
+        }),
+    )
+    const finish = () => answer(new Map(read.mock.calls[0][0].map((id) => [id, 'a\nb\nc\nd'])))
+    return { read, finish }
+  }
+
+  it('refits every row once the text is read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('keeps the heights an undo restored while the text was read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    const undone = g.holdRefits()
+    g.viewRestore({ rowH: { 2: 50, 7: 60 }, manualRows: [] })
+    undone('undo')
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+  })
+
+  it('keeps the heights an undo restored when the text arrives during the undo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    const undone = g.holdRefits()
+    g.viewRestore({ rowH: { 2: 50, 7: 60 }, manualRows: [] })
+    finish()
+    await new Promise((settle) => setTimeout(settle))
+    undone('undo')
+    await refit
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+  })
+
+  it('refits every row when an undo had nothing to undo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.holdRefits()(null)
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row when an undo had nothing to undo and the text arrives during it', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    const nothing = g.holdRefits()
+    finish()
+    await new Promise((settle) => setTimeout(settle))
+    nothing(null)
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row after an undo and a redo', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.holdRefits()('undo')
+    g.holdRefits()('redo')
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('refits every row when wrap is turned on while an earlier undo is still running', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const undone = g.holdRefits()
+    const refit = g.refitRows(0, 999)
+    undone('undo')
+    finish()
+    await refit
+    expect(heights(g)).toEqual(ROWS.map(() => FOUR_LINES))
+  })
+
+  it('measures the new text of a cell typed into while the text was read', async () => {
+    const { read, finish } = lateRead()
+    const g = grid(read)
+    const refit = g.refitRows(0, 999)
+    g.setCell('A5', 'b')
+    finish()
+    await refit
+    expect(heights(g).slice(3, 6)).toEqual([FOUR_LINES, 28, FOUR_LINES])
+  })
+
+  it('leaves every height as it was when the text cannot be read', async () => {
+    const g = grid(() => Promise.reject(new Error('read failed')))
+    const before = heights(g)
+    await expect(g.refitRows(0, 999)).resolves.toBeUndefined()
+    expect(heights(g)).toEqual(before)
   })
 })
 
@@ -300,6 +450,18 @@ describe('fitting columns from a tab', () => {
     )
     await g.autoFitCol(0)
     expect(widths(g)).toEqual([412, 412, 412, 150, 70])
+  })
+
+  it('fits every column with data in the selected rows', async () => {
+    const g = grid({ r0: 1, c0: 0, r1: 1, c1: 25, mode: 'row' })
+    await g.autoFitCol(4, 4, { dataInSelection: true })
+    expect(widths(g)).toEqual([200, 212, 300, 150, 70])
+  })
+
+  it('fits only the column whose border was double-clicked while whole rows are selected', async () => {
+    const g = grid({ r0: 1, c0: 0, r1: 1, c1: 25, mode: 'row' })
+    await g.autoFitCol(4)
+    expect(widths(g)).toEqual([200, 90, 300, 150, 70])
   })
 
   it('changes nothing when the sheet was switched while its text was read', async () => {

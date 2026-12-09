@@ -3,6 +3,8 @@
 
 from frappe.model.document import Document
 
+from suite.meet import flock
+
 
 class MeetSettings(Document):
     # begin: auto-generated types
@@ -16,6 +18,11 @@ class MeetSettings(Document):
         allow_guest: DF.Check
         codec_strategy: DF.Literal["svc", "simulcast"]
         enable_recording: DF.Check
+        flock_connection_source: DF.Data | None
+        flock_project: DF.Data | None
+        flock_secret: DF.Password | None
+        flock_url: DF.Data | None
     # end: auto-generated types
 
-    pass
+    def validate(self) -> None:
+        flock.keep_connection(self)

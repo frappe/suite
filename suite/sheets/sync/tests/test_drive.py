@@ -9,10 +9,12 @@ from frappe.utils import now_datetime
 from openpyxl import Workbook
 
 from suite import drive
+from suite.api.test_people import token_for
 from suite.content import Refusal
 from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
-from suite.sheets.drive import SPEC, _workbook_from_xlsx, docname_for_node
+from suite.sheets.doctype.sheet.storage import encode_sheets_data
+from suite.sheets.drive import SPEC, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
 from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
@@ -92,6 +94,27 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
+
+    def test_a_version_made_ready_names_the_version_a_restore_keeps_first(self):
+        copy_jobs.make_copy(self.doc_id)
+        held = self.doc.head_rev
+        named = drive.take_version(self.node, kind="milestone", label="Journey version")
+        frappe.db.commit()
+        self.save(typed(A3="after"))
+        unnamed = drive.take_version(self.node, kind="auto")
+        frappe.db.commit()
+        self.assertEqual(versions.prepared(self.node, unnamed), {"rev": None})
+
+        self.run_asked()
+
+        self.assertEqual(
+            versions.prepared(self.node, named),
+            {"rev": held, "label": "Before restoring “Journey version”"},
+        )
+        self.assertRegex(
+            versions.prepared(self.node, unnamed)["label"],
+            r"^Before restoring the version from \d{1,2}:\d{2}\s?[AP]M$",
+        )
 
     def test_a_version_restored_from_the_newest_saved_copy_can_be_made_ready_and_copied(self):
         second = f"{self.session}.1"
@@ -190,6 +213,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         self.run_asked()
         self.assertEqual(tab.ask("GET")[1]["state"], "live")
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "nothing to tell")
         self.use(imported)
         self.start_session()
         self.save(typed(A9="=D2+1"))
@@ -207,6 +231,36 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         objects = {kind: value for _, kind, value in first_tab["objects"]}
         self.assertEqual(objects["merge"], {"range": ["0.4", "0.1", "0.5", "0.2"]})
         self.assertEqual(objects["freeze"], {"rows": 1, "cols": 0})
+
+    def test_an_imported_file_tells_what_did_not_come_across_until_it_is_first_edited(self):
+        packed = {"Q1:Q2": {"rows": {"0": ["=NOSUCHFN(1)", 5], "1048576": ["far"]}}}
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, _workbook_json(packed, {}, {}, "Forecast.xlsx"))
+        frappe.db.commit()
+        self.run_asked()
+        copied = drive.copy(imported, self.home, title=f"Copy {uuid.uuid4().hex[:8]}")
+        frappe.db.commit()
+
+        tab, copy_tab = Tab(imported, OWNER, session_for(OWNER)), Tab(copied, OWNER, session_for(OWNER))
+        notes = {
+            "source": "Forecast.xlsx",
+            "renamed": [["Q1:Q2", "Q1_Q2"]],
+            "unknown": ["Q1_Q2!A1"],
+            "unknownCount": 1,
+            "skipped": 1,
+        }
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": notes}))
+        self.assertEqual(
+            copy_tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a copy wasn't imported"
+        )
+        self.use(imported)
+        self.start_session()
+        self.save(typed(C1="edited"))
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}))
+
+        frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", encode_sheets_data("{" * 10))
+        frappe.db.commit()
+        self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
 
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
         node = drive.create_document(self.home, f"Failed {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
@@ -275,6 +329,26 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         copy_jobs.make_copy(self.doc_id)
         followups.take_owed_versions()
         self.assertEqual(len(drive.list_versions(self.node)["rows"]), 1, "ten minutes apart")
+
+    def test_an_automatic_version_names_the_agent_that_saved_the_most(self):
+        self.addCleanup(frappe.cache.delete_value, followups.OWED_KEY)
+        frappe.set_user("Administrator")
+        key = token_for(OWNER)
+        frappe.db.commit()
+        frappe.set_user(OWNER)
+        tab = Tab(self.node, OWNER, None)
+        tab.cookie = {"Authorization": key, "X-Frappe-Agent": "Claude"}
+        edits = [changed("by an agent", row=row, frame=row - 2) for row in (4, 5, 6)]
+        status, _ = tab.start().push(tab.body(*edits))
+        self.assertEqual(status, 200)
+        copy_jobs.make_copy(self.doc_id)
+        followups.take_owed_versions()
+
+        frappe.db.rollback()
+        [version] = drive.list_versions(self.node)["rows"]
+        self.assertEqual(
+            (version["owner"], version["agent_via"], version["agent_name"]), (OWNER, "API", "Claude")
+        )
 
     def test_purging_a_sheet_deletes_everything_it_had(self):
         with patch.object(frappe, "enqueue") as queued:

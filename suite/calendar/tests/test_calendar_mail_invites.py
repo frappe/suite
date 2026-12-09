@@ -3,8 +3,6 @@
 
 from uuid import uuid4
 
-import frappe
-
 from suite.calendar.api.invites import add_invite_to_calendar, get_invite_details, rsvp_to_invite
 from suite.calendar.doctype.calendar_event.calendar_event import (
     get_calendar_events as get_events_by_ids,
@@ -43,9 +41,7 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
             "END:VEVENT\r\n"
             "END:VCALENDAR\r\n"
         )
-        file = frappe.get_doc(
-            {"doctype": "File", "file_name": "invite.ics", "content": ics, "is_private": 1}
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.peer, "invite.ics", ics)
 
         subject = f"Invitation: {title}"
         with self.set_user(self.peer.email):
@@ -112,9 +108,7 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
 
     def test_non_calendar_blob(self):
         content = b"just text"
-        file = frappe.get_doc(
-            {"doctype": "File", "file_name": "note.txt", "content": content, "is_private": 1}
-        ).insert(ignore_permissions=True)
+        file = self.create_file(self.peer, "note.txt", content)
 
         subject = f"No invite {unique_name('subject')}"
         with self.set_user(self.peer.email):

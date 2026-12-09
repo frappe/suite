@@ -2,8 +2,10 @@ import { DEFAULT_TOTAL_COLS, DEFAULT_TOTAL_ROWS } from '../../core/view-model'
 import { bytesIn, createWorkerHost } from '../../core/worker'
 import { fromRuns, toRuns, type Run } from '../ids'
 import { Lists } from '../lists'
+import { fromIds } from '../refs'
 import type {
   CellPlace,
+  DroppedCell,
   Edit,
   EditResult,
   OpenSheet,
@@ -117,6 +119,7 @@ export class SyncHost {
         this.used.forget()
         this.show(this.everything(session))
       },
+      dropped: (cells) => this.unsee(session, cells),
       noticed: (notice) => {
         this.used.forget()
         this.post({ kind: 'notice', notice })
@@ -219,8 +222,23 @@ export class SyncHost {
     const { workbook } = session
     const { row, col } = cell
     const sheet = this.idOf(session, cell.sheet)
-    const meaning = JSON.stringify(workbook.cellMeaning(sheet, row, col))
+    const meaning = JSON.stringify(workbook.cellMeaning(sheet, row, col) ?? '')
     return { sheet, row, col, text: workbook.cellText(sheet, row, col) ?? '', meaning }
+  }
+
+  private unsee({ workbook }: SheetSession, cells: readonly DroppedCell[]): void {
+    const { typing } = this
+    if (!typing) return
+    const refused = cells.find(
+      ({ sheet, row, col, text }) =>
+        sheet === typing.sheet &&
+        row === typing.row &&
+        col === typing.col &&
+        JSON.stringify(text) === typing.meaning,
+    )
+    if (!refused) return
+    const text = fromIds(refused.before, refused.sheet, workbook.lists)
+    this.typing = { ...typing, text, meaning: JSON.stringify(refused.before) }
   }
 
   private asSeen(session: SheetSession, sheet: string, cell: TypedCell): TypedCell {

@@ -133,7 +133,7 @@ class UserSettings(OwnerFromUser, Document):
         if client := self.client:
             sync_jmap_accounts(self.user, client.session.raw.get("accounts") or {})
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def sync_accounts(self) -> None:
         """Reconcile the user's JMAP Account documents and User Account links with the JMAP server."""
 
@@ -165,7 +165,7 @@ class UserSettings(OwnerFromUser, Document):
                 )
             )
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def clear_jmap_session(self) -> None:
         """Clears the JMAP session for the user."""
 

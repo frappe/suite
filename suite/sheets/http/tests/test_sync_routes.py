@@ -13,8 +13,9 @@ from frappe.utils import get_test_client
 from suite import drive
 from suite.content import live
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import rows, rules, saves
-from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet
+from suite.sheets.drive import _workbook_json
+from suite.sheets.sync import imports, places, rows, rules, saves
+from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-sync-owner@example.com"
@@ -91,6 +92,7 @@ class TestSyncRoutes(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         sheets_content.turn_on()
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
@@ -149,6 +151,41 @@ class TestSyncRoutes(IntegrationTestCase):
 
         self.assertEqual(answers, [(200, {"state": "old"}), *[(409, {"collab": "old"})] * 3])
 
+    def test_a_failed_import_shows_every_reader_what_was_imported_and_changes_nothing(self):
+        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
+        self.enterContext(patch.object(places, "request_calculation"))
+        root = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")
+        self.node = drive.create_document(root, f"Import {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        imports.wait(
+            self.node, _workbook_json({"Sheet": {"rows": {"0": ["Budget", 5]}}}, {}, {}, "Forecast.xlsx")
+        )
+        frappe.db.commit()
+        frappe.cache.set_value(imports.FAILED_KEY.format(self.node), 1, expires_in_sec=imports.RETRY_S)
+        self.addCleanup(frappe.cache.delete_value, imports.FAILED_KEY.format(self.node))
+        self.share("PUT", OTHER, {"role": drive.READ})
+        kept = frappe.db.get_value(
+            "Sheet", {"node": self.node}, ["name", "sheets_data", "modified"], as_dict=True
+        )
+
+        for user, refused in ((OWNER, (409, {"collab": "old"})), (OTHER, (403, {"collab": "forbidden"}))):
+            tab = self.tab(user)
+            self.assertEqual(tab.ask("GET"), (200, {"state": "failed"}))
+            self.assertEqual(tab.ask("POST", "/changes", tab.body(typed("lost"))), refused)
+            response = make_request(
+                target=tab.client.open,
+                args=(f"/api/method/suite.sheets.api.get_sheet?name={kept.name}",),
+                kwargs={"method": "GET", "headers": tab.cookie},
+            )
+            body = json.loads(json.loads(response.get_data())["message"]["sheets_data"])
+            self.assertEqual(body["imported_from"], "Forecast.xlsx")
+            self.assertEqual(body["sheet"]["sheets"], {"Sheet": {"rows": {"0": ["Budget", 5]}}})
+
+        now = frappe.db.get_value(
+            "Sheet", {"node": self.node}, ["name", "sheets_data", "modified"], as_dict=True
+        )
+        self.assertEqual(now, kept)
+        self.assertTrue(imports.is_waiting(self.node), "the import can still be tried again")
+
     def test_a_viewer_reads_and_cannot_write_and_a_stranger_gets_nothing(self):
         self.move_to_new_sync()
         owner, other = self.tab().start(), self.tab(OTHER)
@@ -188,7 +225,7 @@ class TestSyncRoutes(IntegrationTestCase):
         push = saves.read_push(tab.body(typed("one"), typed("=A1", frame=9)))
         with patch.object(live, "time", wraps=live.time) as clock, patch("frappe.publish_realtime", hear):
             clock.time.return_value = 150 * 1000
-            saves.push_changes(doc_id, push, OWNER)
+            saves.push_changes(doc_id, push, OWNER, None)
             [room, _] = live.rooms(sheets_content.APP, doc_id, doc.lineage)["keys"]
 
         entry = {"rev": 1, "session": tab.browser, "seq": 1, "change": typed("one")}
@@ -231,7 +268,7 @@ class TestSyncRoutes(IntegrationTestCase):
         before = self.stored(doc_id)
 
         with patch.object(saves.Save, "move_head", side_effect=RuntimeError), self.assertRaises(RuntimeError):
-            saves.push_changes(doc_id, saves.read_push(body), OWNER)
+            saves.push_changes(doc_id, saves.read_push(body), OWNER, None)
 
         self.assertEqual(self.stored(doc_id), before)
         self.assertEqual(tab.push(body)[1]["answers"], [{"seq": 1, "rev": 1}, {"seq": 2, "rev": 2}])
@@ -256,7 +293,7 @@ class TestSyncRoutes(IntegrationTestCase):
             tab.browser, tab.lineage = browser, rows.find_doc(f"size-{len(runs)}").lineage
             push = saves.read_push(tab.body(typed("one", row=3)))
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as statements:
-                saves.push_changes(doc_id, push, OWNER)
+                saves.push_changes(doc_id, push, OWNER, None)
 
             counts.append(sum("sheets_sync" in str(call.args[0]) for call in statements.call_args_list))
 
@@ -266,7 +303,7 @@ class TestSyncRoutes(IntegrationTestCase):
     def saved_within_seconds(self, doc_id: str, body: bytes) -> list[dict]:
         push = saves.read_push(body)
         started = time.monotonic()
-        answers = saves.push_changes(doc_id, push, OWNER)["answers"]
+        answers = saves.push_changes(doc_id, push, OWNER, None)["answers"]
         self.assertLess(time.monotonic() - started, 10)
         return answers
 
@@ -295,7 +332,10 @@ class TestSyncRoutes(IntegrationTestCase):
         for row in range(2, 502, 2):
             sort = {"op": "sort", "sheet": "0.1", "rows": [[0, row, 1]], "cols": None, "order": [0]}
             saves.push_changes(
-                doc_id, saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})), OWNER
+                doc_id,
+                saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})),
+                OWNER,
+                None,
             )
 
         ranges = [[[[0, 9, 1]], [[0, 1, 1]]]] * 5000

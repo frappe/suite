@@ -30,6 +30,15 @@ const insertAt =
     return { op: 'insert', sheet: tab.id, axis: 'row', ids, before }
   }
 const all = { from: 0, through: 11, left: 0, right: 5, key: 0, direction: 'asc' as const }
+const fillColumnA = (_: Session, tab: Tab): Edit => ({
+  op: 'set',
+  sheet: tab.id,
+  cells: Array.from({ length: 10 }, (_, i) => ({
+    row: `0.${i + 1}`,
+    col: '0.1',
+    text: 'x'.repeat(500),
+  })),
+})
 const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
 
@@ -38,6 +47,7 @@ interface Case {
   extras?: Extra[]
   hasFaults?: boolean
   isBig?: boolean
+  maxChars?: number
   check: (result: Result) => unknown
 }
 
@@ -459,6 +469,46 @@ const CASES = {
     ],
     check: ({ texts }) => texts['Main!G1'] === 'kept' && !texts['Main!G2'],
   },
+  'text typed over a change that is refused as too large is kept': {
+    maxChars: 4000,
+    people: [
+      person([edit(1000, fillColumnA), type(1001, 2, 0, 'mine'), type(1002, 0, 1, 'later')], {
+        delay: 200,
+        reloads: [3000],
+      }),
+      person([]),
+    ],
+    check: (result) =>
+      result.texts['Main!A3'] === 'mine' &&
+      result.texts['Main!B1'] === 'later' &&
+      isTold(result, 0, 'too-large') &&
+      !isTold(result, 0, 'changed'),
+  },
+  'text typed over a change refused as too large, after someone else typed there': {
+    maxChars: 4000,
+    people: [
+      person([edit(1000, fillColumnA), type(1001, 2, 0, 'mine')], { delay: 200 }),
+      person([type(1001, 2, 0, 'theirs')], { delay: 5 }),
+    ],
+    check: (result) =>
+      result.texts['Main!A3'] === 'theirs' &&
+      isTold(result, 0, 'too-large') &&
+      isTold(result, 0, 'changed'),
+  },
+  'text typed offline over a change that is refused as too large is kept': {
+    maxChars: 4000,
+    people: [
+      person([edit(1000, fillColumnA), type(1001, 2, 0, 'mine'), type(1002, 0, 1, 'later')], {
+        offline: [[900, 3000]],
+      }),
+      person([]),
+    ],
+    check: (result) =>
+      result.texts['Main!A3'] === 'mine' &&
+      result.texts['Main!B1'] === 'later' &&
+      isTold(result, 0, 'too-large') &&
+      !isTold(result, 0, 'changed'),
+  },
   'two people rename one tab at the same moment': {
     people: [
       person([did(1000, 'renameTab', { tab: '0.1', text: 'First' })], { delay: 5 }),
@@ -484,6 +534,7 @@ export async function runCase(found: Case): Promise<Result & { isRight: boolean 
     start: startCopy(5, HARSH, rows),
     newTab: found.isBig ? { row: 500_000, col: 8192 } : { row: 12, col: 6 },
     hasFaults: !!found.hasFaults,
+    maxChars: found.maxChars,
   }
   const result = await new World(script, found.extras).run()
   return { ...result, isRight: !result.failures.length && !!found.check(result) }

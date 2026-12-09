@@ -267,6 +267,7 @@ from suite.drive._core.errors import (
     rollback_savepoint,
 )
 from suite.drive._core.people import IN_DIRECTORY_SQL, MAX_MENTIONS, PersonOnNode
+from suite.drive._core.principals import Agent, agent_columns, stored_agent
 from suite.drive._core.quota import (
     bind_legacy_storage_reservation,
     create_storage_reservation,
@@ -589,12 +590,14 @@ def take_version(
     kind: str = "auto",
     label: str | None = None,
     actor: str | None = None,
+    agent: Agent | None = None,
     activity: bool = True,
     site_limit_only: bool = False,
 ) -> int:
     """Store a node's current bytes as an immutable version and return its seq; needs EDIT.
 
-    `actor` credits someone other than the caller, as a sweep versioning other people's edits does.
+    `actor` credits someone other than the caller, as a sweep versioning other people's edits does,
+    and `agent` names the agent that person worked through; an `agent` without an `actor` is ignored.
     `activity=False` records no edit, for a version the system keeps that nobody's edit made.
     `site_limit_only` counts the bytes against the whole site's limit only, not the owner's quota, for a
     version the system needs that the owner didn't ask for.
@@ -607,9 +610,17 @@ def take_version(
         kind=kind,
         label=label,
         actor=actor,
+        agent=agent,
         activity=activity,
         site_limit_only=site_limit_only,
     )
+
+
+def agent_for_request() -> Agent | None:
+    """Name the agent this request works through for its user; None for a session or a key call naming none."""
+    from suite.drive.framework import agent_for_request as _agent_for_request
+
+    return _agent_for_request()
 
 
 def check_history_reader(node: str) -> None:
@@ -716,6 +727,7 @@ __all__ = (
     "MAX_MENTIONS",
     "READ",
     "UPLOAD",
+    "Agent",
     "ContentTypeSpec",
     "DriveConflict",
     "DriveContent",
@@ -731,6 +743,8 @@ __all__ = (
     "Satellite",
     "administration_usage",
     "adopt_media",
+    "agent_columns",
+    "agent_for_request",
     "bind_legacy_storage_reservation",
     "check",
     "comment_threads",
@@ -773,6 +787,7 @@ __all__ = (
     "root_locations",
     "set_user_active",
     "store_file",
+    "stored_agent",
     "stream_file",
     "take_version",
     "throw_again",

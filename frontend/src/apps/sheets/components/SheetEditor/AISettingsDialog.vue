@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="__('AI Assist')" size="md">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Turn AI Assist on or off and set its API key and model.')
+      }}</DialogDescription>
       <Badge
         v-if="errorMessage"
         theme="red"
@@ -82,6 +85,7 @@
 
 <script setup>
 import { Badge, Button, Dialog, FormControl, Spinner, Switch } from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, client } from '@/api'

@@ -25,6 +25,7 @@ from suite.sheets.content.agent import SheetsRefused, WriteBusy, WriteRefused
 from suite.sheets.content.tests.support import cells_of, require_converter
 from suite.sheets.content.tests.test_pushes import call_route, opened
 from suite.sheets.http import routes as sheets_routes
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-agent-owner@example.com"
@@ -63,6 +64,7 @@ class TestSpreadsheetWrites(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         require_converter(self)
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()

@@ -49,7 +49,7 @@ from suite.drive._core.errors import (
 from suite.drive._core.errors import (
     rollback_savepoint as _rollback_savepoint,
 )
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.quota import admit, consume_storage_reservation, release, root_for_node
 from suite.drive._core.roles import EDIT, MANAGE, READ, UPLOAD
 from suite.drive._core.roots import (
@@ -2885,6 +2885,7 @@ def _record_activity(
             "at": at or now_datetime(),
             "via_link": via_link,
             "client": activity.current_client(),
+            **agent_columns(principals.agent),
             "detail": detail,
         }
     ).insert(ignore_permissions=True)

@@ -76,6 +76,11 @@ describe('cell text', () => {
     }
   })
 
+  it('keeps the digits of a tab name in a formula', () => {
+    const text = '=SUM(जू12345678901234567!A1:A5)'
+    expect(new TestWorkbook().do(set({ A1: text })).textAt('A1')).toBe(text)
+  })
+
   it('gives a copied long number every digit', () => {
     const workbook = new TestWorkbook().do(set({ A1: '1234567890123456' }), insertRow('0.1', 1))
     for (const copy of [workbook, workbook.reopened()]) {
@@ -86,6 +91,31 @@ describe('cell text', () => {
         '1',
         '456',
       ])
+    }
+  })
+
+  it('keeps every digit of a long number in a formula while rows and columns move', () => {
+    const long = '=1234567890123456-1234567890123000'
+    const short = { C5: '=0.1+2', D5: '=1E+20' }
+    const workbook = new TestWorkbook().do(set({ A5: long, B5: '=A5+1234567890123456', ...short }))
+    const shortTexts = ['C5', 'D5'].map((cell) => workbook.textAt(cell))
+    const insertCol: Step = {
+      op: 'insert',
+      sheet: MAIN,
+      axis: 'col',
+      ids: [7, 2, 1],
+      before: '0.1',
+    }
+    workbook.do(insertRow('0.1', 1))
+    expect([workbook.textAt('A6'), workbook.textAt('B6')]).toEqual([long, '=A6+1234567890123456'])
+    workbook.do(deleteRow(2))
+    expect([workbook.textAt('A5'), workbook.textAt('B5')]).toEqual([long, '=A5+1234567890123456'])
+    const moveUp: Step = { op: 'move', sheet: MAIN, axis: 'row', ids: [[0, 5, 1]], before: '0.1' }
+    workbook.do(insertCol, moveUp)
+    for (const copy of [workbook, workbook.reopened(), workbook.reopenedFast()]) {
+      expect([copy.textAt('B2'), copy.textAt('C2')]).toEqual([long, '=B2+1234567890123456'])
+      expect(['D2', 'E2'].map((cell) => copy.textAt(cell))).toEqual(shortTexts)
+      expect(copy.shownAt('B2')).toBe('460')
     }
   })
 
@@ -101,7 +131,7 @@ describe('cell text', () => {
     const workbook = new TestWorkbook().do(set(cells))
     for (const copy of [workbook, workbook.reopened()]) {
       expect(['A1', 'A3', 'A5'].map((cell) => copy.textAt(cell))).toEqual([
-        '=0.3+Z1',
+        '=0.30000000000000004+Z1',
         '=0.7+Z1',
         '-0.30000000000000004',
       ])

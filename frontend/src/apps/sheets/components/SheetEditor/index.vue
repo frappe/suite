@@ -210,6 +210,7 @@
               @click="reloadPage"
             />
           </div>
+          <SheetImportBanner v-if="importNotes" :notes="importNotes" @close="_closeImportNotes" />
           <slot name="banner" />
 
           <div
@@ -767,14 +768,19 @@ import { createNamedRanges } from '../../engine/named-ranges.js'
 import { createPivotEngine } from '../../engine/pivot.js'
 import { createProtectionEngine } from '../../engine/protection.js'
 import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
-import { selectedLines } from '../../engine/selected-lines.js'
+import { linesToHide, selectedLines } from '../../engine/selected-lines.js'
 import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats } from '../../engine/typed-formats.js'
-import { createValidationEngine } from '../../engine/validation.js'
+import {
+  clearTypedFormats,
+  insertedLineCopy,
+  insertedLineFormats,
+} from '../../engine/typed-formats.js'
+import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { closeImportNotes, readImportNotes } from '../../sync/editor/importNotes'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
@@ -797,6 +803,7 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
+import SheetImportBanner from './SheetImportBanner.vue'
 import SheetMenuBar from './SheetMenuBar.vue'
 import SheetTabMenu from './SheetTabMenu.vue'
 import SheetTabsBar from './SheetTabsBar.vue'
@@ -871,6 +878,7 @@ const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
 const currentSheet = ref('Sheet1')
 const isDayFirst = ref(false)
+const dateOrder = () => (isDayFirst.value ? 'dmy' : 'mdy')
 const {
   startEngine: _startEngine,
   stopEngine: _stopEngine,
@@ -901,6 +909,7 @@ const {
   isNumberAt: _isNumberAt,
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
+  usedCellKeys: _usedCellKeys,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
   sheetExtent: _sheetExtent,
@@ -956,6 +965,10 @@ const clipboard = createClipboard({
   getCurrentSheet: () => currentSheet.value,
   formats,
   condFormat,
+  followMove: (move) => {
+    for (const e of [namedRanges, charts, pivot]) e.followMove(move)
+    _syncDefinedNames()
+  },
   validation,
   protection,
   isDayFirst: () => isDayFirst.value,
@@ -1009,6 +1022,7 @@ async function runSmartFill() {
 
 const collabState = ref(props.collabSession ? 'pending' : 'disabled')
 const collabOn = computed(() => collabState.value === 'live')
+const importNotes = ref(null)
 const collab = useCollabRoom({
   session: props.collabSession,
   getStores: _glueStores,
@@ -1064,11 +1078,13 @@ function _withLocalZoom(snap) {
 }
 function _onRemoteChange(change) {
   const moved = change.cells ? collab.followSelection() : null
-  if (moved) {
-    const editing = grid?.isEditing?.()
-    const draft = formulaValue.value
-    grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
-    if (editing) formulaValue.value = draft
+  const editing = grid?.isEditing?.()
+  const draft = formulaValue.value
+  if (moved) grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
+  if (editing) {
+    const followed = collab.server()?.followTyping(draft) ?? draft
+    if (followed === draft) formulaValue.value = draft
+    else grid?.retype?.(followed)
   }
   if (change.stores.includes('namedRanges')) _syncDefinedNames()
   if (change.stores.length) {
@@ -1117,7 +1133,13 @@ function redo() {
   void _collabStep('redo')
 }
 async function _collabStep(which) {
-  const result = await collab[which]()
+  const releaseRefits = grid?.holdRefits?.()
+  let result
+  try {
+    result = await collab[which]()
+  } finally {
+    releaseRefits?.(result?.done ? which : null)
+  }
   syncFlags()
   if (!result?.done) return
   const sel = result.selection
@@ -1429,6 +1451,7 @@ const {
   cellSilentlyProtected: (id, sn) => _cellSilentlyProtected(id, sn),
   flashProtected: (sn) => _flashProtected(sn),
   refitRowsFor: _refitRowsFor,
+  dateOrder,
 })
 
 function _refitRowsFor(sn, writes) {
@@ -1436,18 +1459,11 @@ function _refitRowsFor(sn, writes) {
   return grid?.refitRowsFor?.(writes) ?? null
 }
 
-async function _typedFormats(axis, line, sn) {
-  const rect =
-    axis === 'row'
-      ? { r0: line, c0: 0, r1: line, c1: Infinity }
-      : { r0: 0, c0: line, r1: Infinity, c1: line }
-  const out = new Map()
-  for (const [id, code] of Object.entries(await _readUsedFormats(rect, sn))) {
-    const numberFormat = numFmtFromEngine(code, { dates: true })
-    if (numberFormat && !formats.get(id, sn).numberFormat)
-      out.set(parseCellId(id)[axis === 'row' ? 'col' : 'row'], numberFormat)
-  }
-  return out
+function _typedFormats(axis, line, sn) {
+  return insertedLineFormats(axis, line, sn, {
+    readUsedFormats: _readUsedFormats,
+    numberFormatOf: (id, sheet) => formats.get(id, sheet).numberFormat,
+  })
 }
 
 function _clearEngineFormats(ids, sn) {
@@ -1469,6 +1485,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   cells: {
     readSheet: _readWholeSheet,
     write: _writeInputs,
+    formulas: () => _readFormulas(),
     clear: _clearSheet,
     addSheet: (name) => _dispatch(_command('addSheet', { name })),
     extent: _sheetExtent,
@@ -1754,7 +1771,7 @@ function repeatLast() {
   handlers[last.kind]?.(...last.args)
 }
 
-function setTextWrap(mode) {
+async function setTextWrap(mode) {
   formats.applyToRange(
     selectionIds(),
     {
@@ -1763,12 +1780,15 @@ function setTextWrap(mode) {
     currentSheet.value,
   )
   refreshActiveFormat()
-  isDirty.value = true
-  if (grid) {
-    const { r0, r1 } = grid.getSelection()
-    grid.refitRows(r0, r1)
-  }
   recordAction?.('setTextWrap', [mode])
+  try {
+    if (grid) {
+      const { r0, r1 } = grid.getSelection()
+      await grid.refitRows(r0, r1)
+    }
+  } finally {
+    isDirty.value = true
+  }
 }
 
 function toggleWrap() {
@@ -1858,7 +1878,7 @@ const menuBar = computed(() =>
     unfreezeCols: doUnfreezeCols,
     frozenRows: freezeRows.value,
     frozenCols: freezeCols.value,
-    hideRows: doHideRows,
+    hideRows: _atActiveCell(doHideRows),
     hideCols: _atActiveCell(doHideCols),
     hasHiddenRows: manualHiddenRows.size > 0,
     hasHiddenCols: manualHiddenCols.size > 0,
@@ -1920,33 +1940,34 @@ const formatMenuOptions = computed(
 
 let _sheetTabs = null
 const saveError = ref('')
-const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersistence({
-  engine: {
-    start: _startEngine,
-    toBytes: _engineBytes,
-    client: _client,
-    syncDefinedNames: _syncDefinedNames,
-  },
-  formats,
-  merge,
-  comments,
-  validation,
-  protection,
-  condFormat,
-  sortFilter,
-  slicers,
-  pivot,
-  charts,
-  namedRanges,
-  getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
-  applyViewState: (s) => {
-    if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
-    else grid?.viewRestore?.(s)
-  },
-  currentTitle,
-  requestContext: props.requestContext,
-  isDayFirst: () => isDayFirst.value,
-})
+const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJson } =
+  usePersistence({
+    engine: {
+      start: _startEngine,
+      toBytes: _engineBytes,
+      client: _client,
+      syncDefinedNames: _syncDefinedNames,
+    },
+    formats,
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    slicers,
+    pivot,
+    charts,
+    namedRanges,
+    getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
+    applyViewState: (s) => {
+      if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
+      else grid?.viewRestore?.(s)
+    },
+    currentTitle,
+    requestContext: props.requestContext,
+    isDayFirst: () => isDayFirst.value,
+  })
 
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
@@ -2092,7 +2113,7 @@ const {
   getSource: getChartSource,
 } = useChartIntegration({
   chart: charts,
-  readRange: (sn, rect, opts) => _readRect(sn, rect, opts),
+  readRange: (sn, rect) => _readRect(sn, rect, { numFmts: true }),
   currentSheet,
   contextMenu,
   history,
@@ -2334,13 +2355,14 @@ function _setupGridInstance() {
       getDisplay: _cellDisplay,
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
       getCellIds: () => _usedCellIds(),
+      getUsedKeys: () => _usedCellKeys(),
       readDisplays: _readDisplays,
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       getMergeInfo: (id) => merge.getMasterInfo(id, currentSheet.value),
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
       getMasterId: (id) => merge.getMasterId(id, currentSheet.value),
       getComment: (id) => comments.hasOpenComment(id, currentSheet.value),
-      getValidation: (id) => validation.get(id, currentSheet.value),
+      getValidation: (id) => validation.shown(id, currentSheet.value, dateOrder()),
       getCondFormat: (id, val) =>
         condFormat.getFormatOverride(id, val, currentSheet.value, (cid) => _displayValue(cid)),
       getSparkline: (id) => (showFormulas.value ? null : _sparklineAt(id)),
@@ -2395,7 +2417,7 @@ function _setupGridInstance() {
 
         const trimmed = String(value ?? '').trim()
         if (trimmed !== '') {
-          const v = validation.validate(id, value, writeSheet)
+          const v = validation.validate(id, value, writeSheet, dateOrder())
           if (!v.valid && v.severity !== 'warn') {
             toast.error(
               v.message
@@ -2603,6 +2625,15 @@ watch(currentSheet, (sn) => {
   } catch {}
 })
 
+async function _readImportNotes() {
+  importNotes.value = await readImportNotes(props.collabSession)
+}
+
+function _closeImportNotes() {
+  closeImportNotes(props.collabSession.nodeId)
+  importNotes.value = null
+}
+
 async function _openCollab() {
   await _startEngine()
   let state
@@ -2618,14 +2649,8 @@ async function _openCollab() {
     return true
   }
   collabState.value = state
-  if (state === 'failed') {
-    loadError.value = {
-      kind: 'collab',
-      message: __('Something went wrong while getting it ready. Reload to try again.'),
-    }
-    return true
-  }
   if (state !== 'live') return false
+  if (collab.server()) void _readImportNotes()
   isDayFirst.value = collab.isDayFirst.value
   _refreshShown()
   _resyncDefinedNames()
@@ -2703,6 +2728,7 @@ async function _loadInitialData() {
   if (props.collabSession && props.id && (await _openCollab())) return
   if (props.id) {
     await loadSheet(props.id)
+    if (collabState.value === 'failed') collab.showFailedImport(importedFrom.value)
     if (props.title != null) currentTitle.value = props.title
     _afterWorkbookLoaded()
   } else {
@@ -3010,6 +3036,7 @@ const {
   rectBlocked: _rectBlocked,
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
+  dateOrder,
 })
 
 const clipboardHas = ref(false)
@@ -3069,7 +3096,7 @@ const { onGlobalKey } = useShortcuts({
   applyNumberFormat: onNumberFormatChange,
   pasteValues: () => doPasteSpecial('values'),
   clearFormatting,
-  hideRows: doHideRows,
+  hideRows: _atActiveCell(doHideRows),
   hideCols: _atActiveCell(doHideCols),
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
@@ -3180,7 +3207,7 @@ async function _applyPaintedFormat() {
   _copiedFormat = null
   const { r0, r1 } = grid.getSelection()
   await paintFormat(source)
-  if (source.textWrap) grid.refitRows(r0, r1)
+  if (source.textWrap) await grid.refitRows(r0, r1)
   grid.render()
   _syncNumberFormat(grid.getActiveCell())
 }
@@ -3358,9 +3385,12 @@ function fromContextMenu(action) {
 
 const validationDialogRef = ref(null)
 function openValidationDialog() {
-  validationDialogRef.value?.open(validation.get(activeCell.value, currentSheet.value))
+  validationDialogRef.value?.open(
+    validation.shown(activeCell.value, currentSheet.value, dateOrder()),
+  )
 }
-async function _applyValidation(rule) {
+async function _applyValidation(picked) {
+  const rule = typedRule(picked, dateOrder())
   const ids = selectionIds()
   const sn = currentSheet.value
   if (rule.type !== 'checkbox') {
@@ -3492,6 +3522,7 @@ const {
   getGrid: () => grid,
   getGridOrigin: () => canvasRef.value?.getBoundingClientRect() ?? null,
   usedCellIds: () => _usedCellIds(),
+  charts: () => chartList.value,
   detectContiguousBlock: _detectContiguousBlock,
   repopulateGrid: () => _repopulateGrid(),
   applyHiddenRows: () => _applyHiddenRows(),
@@ -3626,14 +3657,9 @@ async function _insertLines(axis, at, source, count) {
   const sheet = currentSheet.value
   const typed = await _typedFormats(axis, source, sheet)
   if (sheet !== currentSheet.value) return
-  const from = source < at ? source : source + count
   const payload = axis === 'row' ? { row: at + 1, count } : { col: at + 1, count }
   const type = axis === 'row' ? 'insertRows' : 'insertColumns'
-  const copyFormats = (sn) => {
-    if (axis === 'row') formats.copyRow(from, at, count, sn)
-    else formats.copyCol(from, at, count, sn)
-    formats.setNumberFormats(axis, at, count, typed, sn)
-  }
+  const copyFormats = insertedLineCopy(axis, at, source, count, typed, formats)
   const change = { copyFormats, like: source, numberFormats: typed }
   _structural(axis, insertMap(at, count), { type, payload }, change)
 }
@@ -3870,14 +3896,14 @@ function doMoveColRight() {
 async function doAutoFitCol() {
   contextMenu.open = false
   const { start, count } = _targetCols()
-  await grid?.autoFitCol(start, start + count - 1)
+  await grid?.autoFitCol(start, start + count - 1, { dataInSelection: true })
   history.push()
   isDirty.value = true
 }
 async function doAutoFitRow() {
   contextMenu.open = false
   const { start, count } = _targetRows()
-  await grid?.autoFitRow(start, start + count - 1)
+  await grid?.autoFitRow(start, start + count - 1, { dataInSelection: true })
   history.push()
   isDirty.value = true
 }
@@ -3959,8 +3985,8 @@ function _applyHiddenCols() {
 function doHideRows() {
   contextMenu.open = false
   if (!grid) return
-  const { r0, r1 } = grid.getSelection()
-  for (let r = r0; r <= r1; r++) manualHiddenRows.add(r)
+  for (const r of linesToHide('row', grid.getSelection(), contextMenu.targetRow))
+    manualHiddenRows.add(r)
   _applyHiddenRows()
   history.push()
   isDirty.value = true
@@ -3968,8 +3994,8 @@ function doHideRows() {
 function doHideCols() {
   contextMenu.open = false
   if (!grid) return
-  const { start, count } = _targetCols()
-  for (let c = start; c < start + count; c++) manualHiddenCols.add(c)
+  for (const c of linesToHide('col', grid.getSelection(), contextMenu.targetCol))
+    manualHiddenCols.add(c)
   _applyHiddenCols()
   history.push()
   isDirty.value = true

@@ -803,6 +803,105 @@ const operationBookingPageDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageDelete,
 }
 
+export type FrappeAccountEventsOutputCalendarEvent = {
+  name: string
+  account: string
+  id: string
+  uid: string
+  title: string
+  start: string
+  duration: string
+  time_zone: string
+  status: string
+  description: string
+  show_without_time: 0 | 1
+  recurrence_id: string | null
+  recurrence_rule: string | { [key: string]: unknown } | null
+  organizer: string
+  calendars: Array<FrappeAccountEventsOutputEventCalendar>
+  created: string | null
+  draft: 0 | 1
+  recurrence_id_time_zone: string
+  privacy: string
+  free_busy_status: string
+  locations: Array<{ [key: string]: unknown }>
+  alerts: Array<{ [key: string]: unknown }>
+  use_default_alerts: 0 | 1
+  created_utc: string
+  updated_utc: string
+  origin: boolean
+  may_invite_self: 0 | 1
+  may_invite_others: 0 | 1
+  hide_attendees: 0 | 1
+  creation: string
+  modified: string
+  sequence: number
+  master_id?: string
+  master_start?: string
+  master_duration?: string
+  links: Array<FrappeAccountEventsOutputEventLink>
+  participants: Array<FrappeAccountEventsOutputParticipant>
+  conferencing?: FrappeAccountEventsOutputConferencing | null
+  keywords: Array<string>
+}
+
+export type FrappeAccountEventsOutputConferencing = { meeting_id: string; url: string }
+
+export type FrappeAccountEventsOutputEventCalendar = {
+  calendar: string
+  calendar_id: string
+  calendar_name: string | null
+  color: string | null
+}
+
+export type FrappeAccountEventsOutputEventLink = {
+  uid: string
+  href: string | null
+  content_type: string | null
+}
+
+export type FrappeAccountEventsOutputParticipant = {
+  uid: string
+  roles: { [key: string]: boolean }
+  kind: string
+  _name: string | null
+  email: string
+  schedule_id: string | null
+  send_to: { [key: string]: string } | null
+  participation_status: string
+  expect_reply: 0 | 1
+  description: string | null
+  comment: string | null
+  schedule_agent: string
+  member_of: { [key: string]: boolean }
+  user_image?: string | null
+}
+
+export type FrappeAccountEventsInput = { from: string; to: string }
+
+export type FrappeAccountEventsOutput = Array<FrappeAccountEventsOutputCalendarEvent>
+
+export type FrappeAccountEventsError = 'BadRequest'
+
+const operationFrappeAccountEvents: QueryRef<
+  FrappeAccountEventsInput,
+  FrappeAccountEventsOutput,
+  FrappeAccountEventsError
+> = {
+  id: 'frappe_account_events',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'frappeAccount.events',
+  method: 'GET',
+  path: 'frappe-account/events',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountEvents,
+}
+
 export type CalendarGetCalendarEventsOutputCalendarEvent = {
   name: string
   account: string
@@ -908,7 +1007,11 @@ const operationCalendarGetCalendarEvents: QueryRef<
   loadValidators: async () => (await import('./validators')).operationCalendarGetCalendarEvents,
 }
 
-export type GetParticipantAvailabilityOutputPersonAvailability = { email: string; busy: boolean }
+export type GetParticipantAvailabilityOutputPersonAvailability = {
+  email: string
+  busy: boolean
+  away: boolean
+}
 
 export type GetParticipantAvailabilityInput = {
   account: string
@@ -1973,6 +2076,9 @@ export const api = {
     slots: operationBookingSlots,
     move: operationBookingMove,
     cancel: operationBookingCancel,
+  },
+  frappeAccount: {
+    events: operationFrappeAccountEvents,
   },
   availability: {
     participants: operationGetParticipantAvailability,

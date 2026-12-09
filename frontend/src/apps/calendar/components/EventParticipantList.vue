@@ -4,20 +4,21 @@ import { computed } from 'vue'
 
 import { userStore } from '@/apps/calendar/stores/user'
 import { participationStatusDisplay } from '@/apps/calendar/utils'
+import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
 
 const {
   participants,
   dontShowRemove,
-  busyEmails = [],
+  inviteeStatus = {},
 } = defineProps<{
   participants: any[]
   dontShowRemove?: boolean
-  busyEmails?: string[]
+  inviteeStatus?: Record<string, InviteeStatus>
 }>()
 
-const isBusy = (participant: { email?: string }) =>
-  busyEmails.includes((participant.email ?? '').replace('mailto:', '').toLowerCase())
+const statusOf = (participant: { email?: string }) =>
+  inviteeStatus[(participant.email ?? '').replace('mailto:', '').toLowerCase()]
 
 defineEmits(['removeParticipant'])
 
@@ -59,7 +60,8 @@ const showRemoveParticipant = (participant: any) =>
                 class="h-3 w-3"
               />
             </div>
-            <Badge v-if="isBusy(p)" :label="__('Busy')" theme="amber" size="sm" />
+            <Badge v-if="statusOf(p) === 'away'" :label="__('Away')" theme="gray" size="sm" />
+            <Badge v-else-if="statusOf(p)" :label="__('Busy')" theme="amber" size="sm" />
           </div>
           <span class="text-ink-gray-5 text-p-sm">{{ p.email }}</span>
         </div>

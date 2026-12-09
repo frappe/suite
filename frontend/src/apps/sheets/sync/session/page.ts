@@ -33,6 +33,7 @@ const OPERATIONS: Record<SyncRequest['address'], Operation> = {
   copy: api.sync.copyFile,
   version: api.sync.prepareVersion,
   copyVersion: api.sync.startFromVersion,
+  importNotes: api.sync.importNotes,
 }
 
 function readSelection(raw: unknown): PeerSelection | null {

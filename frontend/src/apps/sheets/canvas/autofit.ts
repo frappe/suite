@@ -1,6 +1,7 @@
 import { colLabel, parseCellId } from '../utils/cells.js'
 import { getTextWrap, isWrapText, lineHeightFor, wrapLines } from '../utils/text-wrap.js'
 import { chipFont } from './chip-geometry.js'
+import { DEFAULT_FONT_SIZE } from './constants.js'
 import type { CellFormat, CellValue } from './types.js'
 
 export type MeasureContext = Pick<
@@ -39,7 +40,7 @@ const MIN_COL_W = 40
 const MAX_COL_W = 600
 const ROW_PAD = 6
 const MAX_ROW_H = 400
-const BASE_FONT = '13px InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
+const BASE_FONT = `${DEFAULT_FONT_SIZE}px InterVar, Inter, ui-sans-serif, system-ui, sans-serif`
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 

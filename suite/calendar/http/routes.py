@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from suite.calendar import booking
 from suite.calendar.api import (
-    _declined_by_viewer,
+    _gives_time_back,
     _own_emails,
     create_calendar,
     delete_calendar,
@@ -441,6 +441,7 @@ class AvailabilityQuery(TypedDict):
 class PersonAvailability(TypedDict):
     email: str
     busy: bool
+    away: bool
 
 
 class DensityRow(TypedDict):
@@ -882,6 +883,16 @@ ROUTES = (
         kind="mutation",
         public_name="bookingPages.delete",
     ),
+    Route(
+        "GET",
+        "frappe-account/events",
+        "frappe_account_events",
+        errors=(BadRequest,),
+        query=SlotWindow,
+        output=list[CalendarEvent],
+        kind="query",
+        public_name="frappeAccount.events",
+    ),
 )
 
 
@@ -930,9 +941,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
         own_emails = _own_emails(account)
         upcoming = 0
         for event in get_calendar_events(account, from_value, to_value, get_system_timezone()):
-            if (event.get("status") or "").lower() == "cancelled":
-                continue
-            if _declined_by_viewer(event, own_emails):
+            if _gives_time_back(event, own_emails):
                 continue
             if TIME_OFF in event.get("keywords", ()):
                 continue
@@ -1428,3 +1437,15 @@ CONTRACT_ROUTES += (
         envelope="message",
     ),
 )
+
+
+@frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
+def frappe_account_events(to: Given = None, **kwargs: Given) -> list[CalendarEvent]:
+    """The signed-in user's holidays and leave from their Frappe account in [from, to]."""
+
+    from suite.calendar import frappe_hr
+
+    return frappe_hr.events_in_window(
+        frappe.session.user, _required_text(kwargs.get("from"), "from"), _required_text(to, "to")
+    )

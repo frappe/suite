@@ -18,6 +18,7 @@ export interface SessionCapabilities {
   jmap: boolean
   systemManager: boolean
   suiteAdmin?: boolean
+  frappeAccount?: boolean
 }
 
 export type PlatformCapability = keyof SessionCapabilities
@@ -44,6 +45,7 @@ type AccountResponse = Record<string, unknown> & {
   time_zone?: string | null
   roles?: string[] | { system_manager?: boolean; suite_admin?: boolean }
   is_jmap_configured?: boolean
+  frappe_account?: boolean
   capabilities?: Partial<SessionCapabilities>
 }
 
@@ -110,6 +112,7 @@ export function createSession(client: Transport = defaultTransport): Session {
               ? account.roles.includes('Suite Admin')
               : !!account.roles?.suite_admin),
           jmap: account.capabilities?.jmap ?? !!account.is_jmap_configured,
+          frappeAccount: !!account.frappe_account,
           systemManager:
             account.capabilities?.systemManager ??
             (Array.isArray(account.roles)

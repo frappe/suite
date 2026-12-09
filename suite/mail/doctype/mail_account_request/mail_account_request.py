@@ -331,7 +331,7 @@ class MailAccountRequest(Document):
             ),
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def send_verification_email(self) -> None:
         """Send verification email to the user."""
 
@@ -416,7 +416,7 @@ class MailAccountRequest(Document):
         if is_suite_admin(frappe.session.user) or is_system_manager(frappe.session.user):
             log_admin_action("send invite email", self.account)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def force_verify_and_create_account(
         self,
         first_name: str,

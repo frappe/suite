@@ -18,12 +18,13 @@ import { STORE_NAMES } from '../../collab/stores'
 import type { UndoResult } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 import { validateCommand } from '../../core/commands'
-import { fromDayFirst } from '../../core/date-order'
+import { typedInput } from '../../core/date-order'
 import type { Format, FormatSheet } from '../../engine/formats'
 import type { NamedRangesSnapshot } from '../../engine/named-ranges'
 import type { CopiedArea, SheetCell, SheetRect, SortRequest } from '../../engine/types'
 import { cellId, parseCellId } from '../../utils/cells'
 import { Lists, type Tab } from '../lists'
+import { fromIds, isFormula, toIds } from '../refs'
 import { NEEDS_RELOAD, noticeText, troubleText } from '../session/notices'
 import type {
   CellArea,
@@ -107,6 +108,7 @@ function formatsOf(tab: Tab, { rows, cols, looks }: TabShown): FormatSheet {
 export class EditorSync implements SheetSync, ServerEdits {
   readonly server = this
   private lists = new Lists([])
+  private typing: { tab: string; lists: Lists } | null = null
   private readonly edits: StoreEdits
   private readonly waiting = new Map<number, (reply: Reply) => void>()
   private readonly contents: ((bytes: Uint8Array) => void)[] = []
@@ -258,7 +260,19 @@ export class EditorSync implements SheetSync, ServerEdits {
     const tab = cell && this.lists.named(cell.sheet)
     const [row, col] = [cell && tab?.rows.at(cell.row), cell && tab?.cols.at(cell.col)]
     const at = tab && row && col ? { sheet: tab.id, row, col } : null
+    this.typing = at && { tab: at.sheet, lists: this.lists.clone() }
     this.options.post({ kind: 'typing', cell: at })
+  }
+
+  followTyping(text: string): string {
+    const { typing, lists } = this
+    if (!typing) return text
+    this.typing = { ...typing, lists: lists.clone() }
+    if (!isFormula(text)) return text
+    const meant = toIds(text, typing.tab, typing.lists)
+    const followed = fromIds(meant, typing.tab, lists)
+    const asTyped = fromIds(meant, typing.tab, typing.lists)
+    return followed === asTyped ? text : followed
   }
 
   async arrange(change: LineChange): Promise<boolean> {
@@ -327,7 +341,7 @@ export class EditorSync implements SheetSync, ServerEdits {
     }
     const typed = (value: unknown) => {
       const text = String(value ?? '')
-      return this.isDayFirst ? fromDayFirst(text) : text
+      return typedInput(text, this.isDayFirst ? 'dmy' : 'mdy')
     }
     this.options.post({ kind: 'pivot', id, table: table.map((row) => row.map(typed)) })
   }

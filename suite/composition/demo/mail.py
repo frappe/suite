@@ -151,7 +151,7 @@ def account_payload(person: Person, domain: str) -> dict:
         "description": person.name,
         "credentials": {"0": {"@type": "Password", "secret": secrets.token_urlsafe(32)}},
         "roles": {"@type": "User"},
-        "locale": "en_US",
+        "locale": "en-US",
     }
 
 

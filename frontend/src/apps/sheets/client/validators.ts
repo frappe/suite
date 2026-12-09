@@ -41,6 +41,8 @@ import type {
   SyncCopyGetOutput,
   SyncGetInput,
   SyncGetOutput,
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput,
   SyncSessionPostInput,
   SyncSessionPostOutput,
   SyncVersionPostInput,
@@ -1120,7 +1122,12 @@ export const operationSyncVersionPost: Validators<SyncVersionPostInput, SyncVers
   validateOutput(value: unknown): asserts value is SyncVersionPostOutput {
     assertSchema(
       value,
-      { additionalProperties: { anyOf: [{ type: 'integer' }, { type: 'null' }] }, type: 'object' },
+      {
+        additionalProperties: {
+          anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }],
+        },
+        type: 'object',
+      },
       'sync_version_post output',
     )
   },
@@ -1154,6 +1161,28 @@ export const operationSyncCopiedVersionPost: Validators<
       { additionalProperties: { type: 'boolean' }, type: 'object' },
       'sync_copied_version_post output',
     )
+  },
+}
+
+export const operationSyncImportNotesGet: Validators<
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput
+> = {
+  validateInput(value: unknown): asserts value is SyncImportNotesGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_import_notes_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncImportNotesGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 
@@ -1300,6 +1329,7 @@ export const operationAiAssist: Validators<AiAssistInput, AiAssistOutput> = {
           prompt: { title: 'Prompt', type: 'string' },
           selection: { title: 'Selection', type: 'string' },
           cells: { title: 'Cells', type: 'string' },
+          date_order: { enum: ['dmy', 'mdy'], title: 'Date Order', type: 'string' },
         },
         required: ['name', 'prompt', 'selection'],
         additionalProperties: false,

@@ -1,3 +1,5 @@
+import type { DateOrder } from '../../core/date-order.js'
+
 export interface Series {
   kind: 'numeric' | 'date' | 'time' | 'named-sequence' | 'text-number' | 'alphabetic'
   confidence: number
@@ -6,5 +8,5 @@ export interface Series {
 }
 
 export interface Detector {
-  detect(values: readonly string[]): Series | null
+  detect(values: readonly string[], order?: DateOrder): Series | null
 }

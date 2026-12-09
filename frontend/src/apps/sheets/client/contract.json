@@ -2523,6 +2523,9 @@
               "type": "integer"
             },
             {
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ]
@@ -2573,6 +2576,32 @@
       ],
       "stream": true,
       "bytes": false
+    },
+    {
+      "id": "sync_import_notes_get",
+      "kind": "query",
+      "publicName": "sync.importNotes",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "{node}/sync/import-notes",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": true
     },
     {
       "id": "get_sheet",
@@ -2838,6 +2867,14 @@
           },
           "cells": {
             "title": "Cells",
+            "type": "string"
+          },
+          "date_order": {
+            "enum": [
+              "dmy",
+              "mdy"
+            ],
+            "title": "Date Order",
             "type": "string"
           }
         },

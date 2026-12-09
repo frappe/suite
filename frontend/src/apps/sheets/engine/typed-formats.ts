@@ -1,6 +1,7 @@
+import { isOrderedDateCode } from '../core/date-order'
 import { parseCellId } from '../utils/cells'
 import { displayNumber, parseNumberFmt } from '../utils/format-number'
-import { numFmtToZ, zToNumFmt } from './xlsx-io'
+import { numFmtFromEngine, numFmtToZ, zToNumFmt } from './xlsx-io'
 
 type Command = (type: string, payload: unknown) => unknown
 
@@ -34,6 +35,72 @@ export function withTypedFormat(input: string, shown: string): string {
 }
 
 const ENGINE_DIGITS = 15
+
+const ORDERED_DATES = new Map([
+  ['d/m/yyyy', 'date:short'],
+  ['m/d/yyyy', 'date:short'],
+  ['dd/mm/yyyy', 'date:padded'],
+  ['mm/dd/yyyy', 'date:padded'],
+])
+
+export function insertedLineFormat(code: string): string {
+  const ordered = ORDERED_DATES.get(code.toLowerCase())
+  if (ordered) return ordered
+  return isOrderedDateCode(code) ? '' : numFmtFromEngine(code, { dates: true })
+}
+
+export interface LineFormatStore {
+  copyRow: (from: number, to: number, count: number, sheet: string) => void
+  copyCol: (from: number, to: number, count: number, sheet: string) => void
+  setNumberFormats: (
+    axis: 'row' | 'col',
+    at: number,
+    count: number,
+    numberFormats: ReadonlyMap<number, string>,
+    sheet: string,
+  ) => void
+}
+
+export function insertedLineCopy(
+  axis: 'row' | 'col',
+  at: number,
+  source: number,
+  count: number,
+  numberFormats: ReadonlyMap<number, string>,
+  formats: LineFormatStore,
+): (sheet: string) => void {
+  const from = source < at ? source : source + count
+  return (sheet) => {
+    if (axis === 'row') formats.copyRow(from, at, count, sheet)
+    else formats.copyCol(from, at, count, sheet)
+    formats.setNumberFormats(axis, at, count, numberFormats, sheet)
+  }
+}
+
+export interface LineFormatDeps {
+  readUsedFormats: (rect: Rect, sheet: string) => Promise<Record<string, string>>
+  numberFormatOf: (id: string, sheet: string) => unknown
+}
+
+export async function insertedLineFormats(
+  axis: 'row' | 'col',
+  line: number,
+  sheet: string,
+  { readUsedFormats, numberFormatOf }: LineFormatDeps,
+): Promise<Map<number, string>> {
+  const rect =
+    axis === 'row'
+      ? { r0: line, c0: 0, r1: line, c1: Infinity }
+      : { r0: 0, c0: line, r1: Infinity, c1: line }
+  const out = new Map<number, string>()
+  for (const [id, code] of Object.entries(await readUsedFormats(rect, sheet))) {
+    const numberFormat = insertedLineFormat(code)
+    const cell = parseCellId(id)
+    if (numberFormat && cell && !numberFormatOf(id, sheet))
+      out.set(axis === 'row' ? cell.col : cell.row, numberFormat)
+  }
+  return out
+}
 
 export function exactInput(input: string, typed: string | undefined): string {
   if (!typed || typed.replace(/\D/g, '').length <= ENGINE_DIGITS) return input

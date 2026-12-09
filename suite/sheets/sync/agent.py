@@ -8,6 +8,7 @@ import frappe
 import orjson
 from frappe.utils.synchronization import filelock
 
+from suite import drive
 from suite.sheets.sync import contents, followups, node, rows, saves
 
 LOCK = "sheets_sync_agent"
@@ -68,7 +69,8 @@ def write(doc: frappe._dict, op: dict, *, is_new: bool = False) -> int:
             "session": browser,
             "changes": [{"seq": 1, "tries": tried, "change": change}],
         }
-        [saved] = saves.push_changes(doc.id, saves.read_push(orjson.dumps(push)), user)["answers"]
+        pushed = saves.read_push(orjson.dumps(push))
+        [saved] = saves.push_changes(doc.id, pushed, user, drive.agent_for_request())["answers"]
         if "rev" in saved:
             followups.touch(doc.node)
             return saved["rev"]

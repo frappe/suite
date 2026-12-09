@@ -1,6 +1,6 @@
 import { createCellProvider } from '../../core/cell-provider'
 import { createWorkbookClient } from '../../core/client'
-import { fromDayFirst, toDayFirst } from '../../core/date-order'
+import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
@@ -11,7 +11,7 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
-import { cellId, parseCellId } from '../../utils/cells.js'
+import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 
 const MAX_FORMAT_CELLS = 10000
 
@@ -85,18 +85,21 @@ export function useWorkbook({
     route = next
     typedInputs = readTypedInputs
   }
-  function dispatch(typed) {
-    const cmd = isDayFirst() ? withEngineDates(typed) : typed
+  function dispatch(typed, toEngine = typedInput) {
+    const order = isDayFirst() ? 'dmy' : 'mdy'
+    const cmd = withEngineDates(typed, (text) => toEngine(text, order))
     if (route) route(cmd)
     else engine?.client.dispatch(cmd)
   }
 
-  function withEngineDates(cmd) {
+  function withEngineDates(cmd, toEngine) {
     const { type, payload } = cmd
-    if (type === 'batch')
-      return { ...cmd, payload: { ...payload, commands: payload.commands.map(withEngineDates) } }
+    if (type === 'batch') {
+      const commands = payload.commands.map((c) => withEngineDates(c, toEngine))
+      return { ...cmd, payload: { ...payload, commands } }
+    }
     if (type !== 'setInput') return cmd
-    return { ...cmd, payload: { ...payload, input: fromDayFirst(payload.input) } }
+    return { ...cmd, payload: { ...payload, input: toEngine(payload.input) } }
   }
 
   let commandSeq = 0
@@ -116,13 +119,14 @@ export function useWorkbook({
       : command('setInput', { sheet: sn, row, col, input })
   }
 
-  function writeInputs(sn, map) {
+  function writeInputs(sn, map, { imported = false } = {}) {
     if (!engine) return
     const commands = Object.entries(map)
       .map(([id, value]) => inputCommand(sn, id, value))
       .filter(Boolean)
-    if (commands.length === 1) dispatch(commands[0])
-    else if (commands.length > 1) dispatch(command('batch', { commands }))
+    const toEngine = imported ? importedInput : typedInput
+    if (commands.length === 1) dispatch(commands[0], toEngine)
+    else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
   }
 
   function typeInputs(sn, map, isTypedOver = false) {
@@ -323,6 +327,7 @@ export function useWorkbook({
   }
 
   let usedIds = []
+  let usedKeys = new Float64Array(0)
   let usedMax = null
   let usedReading = false
   let usedStale = false
@@ -339,18 +344,26 @@ export function useWorkbook({
       .then(({ cells }) => {
         if (currentSheet.value !== sn) return
         const ids = []
+        const keys = new Float64Array(cells.length >> 1)
+        let sorted = true
         let maxRow = -1,
           maxCol = -1
         for (let i = 0; i < cells.length; i += 2) {
           const r = cells[i] - 1,
             c = cells[i + 1] - 1
           ids.push(cellId(r, c))
+          const key = cellKey(r, c)
+          if (i && keys[(i >> 1) - 1] > key) sorted = false
+          keys[i >> 1] = key
           if (r > maxRow) maxRow = r
           if (c > maxCol) maxCol = c
         }
+        if (!sorted) keys.sort()
         usedIds = ids
+        usedKeys = keys
         usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
+        getGrid()?.render?.()
       })
       .catch((e) => {
         if (engine && currentSheet.value === sn)
@@ -367,6 +380,10 @@ export function useWorkbook({
 
   function usedCellIds() {
     return usedIds
+  }
+
+  function usedCellKeys() {
+    return usedKeys
   }
 
   function usedExtent() {
@@ -471,6 +488,7 @@ export function useWorkbook({
     isNumberAt,
     refreshUsedCells,
     usedCellIds,
+    usedCellKeys,
     usedExtent,
     sheetExtent,
     usedCells,

@@ -29,6 +29,7 @@ import {
   useAppRegistry,
   useAreaWork,
 } from '@/composition/appRegistry'
+import { useFrappeAccountReturn } from '@/composition/frappeAccountReturn'
 import { settingsGroups } from '@/composition/settings'
 import { PALETTE_SEARCH_KEY, type AreaDefinition } from '@/platform/contracts'
 import { defineAsyncWrapper, openLoadError } from '@/platform/load-failure'
@@ -38,6 +39,7 @@ import { SETTINGS_GROUPS_KEY } from '@/shell/settings/settings'
 
 const route = useRoute()
 const router = useRouter()
+useFrappeAccountReturn(route, router)
 
 const FeedbackProvider = defineAsyncWrapper(
   () => import('@/platform/feedback').then(({ FeedbackProvider }) => FeedbackProvider),

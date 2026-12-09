@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="cfDialog.open" :title="__('Conditional formatting')" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Add or edit rules that change how the selected cells look.')
+      }}</DialogDescription>
       <div class="sn-form-stack">
         <div v-if="cfRulesForSheet.length" class="sn-cf-rule-list">
           <div class="sn-cf-rule-list-title">{{ __('Rules on this sheet') }}</div>
@@ -196,6 +199,7 @@
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, reactive } from 'vue'
 
 import { colLabel } from '../../utils/cells.js'

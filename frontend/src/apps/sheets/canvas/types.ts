@@ -77,6 +77,7 @@ export interface CellProvider {
   getDisplay?(id: string): CellValue
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
+  getUsedKeys?(): Float64Array
   readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
@@ -142,6 +143,7 @@ export interface Grid {
   getActiveCell(): string
   isEditingFormula(): boolean
   isEditing(): boolean
+  retype(text: string): void
   enterText(text: string): void
   getSelection(): SelRange
   setSelection(range?: Partial<SelRange>): void
@@ -180,9 +182,10 @@ export interface Grid {
   setDiffOverlay(diffBySheet: { [sheet: string]: { [id: string]: boolean } } | null): void
   setActiveDiffSheet(sheet: string | null): void
 
-  autoFitCol(c: number, last?: number): Promise<void>
-  autoFitRow(r: number, last?: number): Promise<void>
-  refitRows(r0: number, r1: number): void
+  autoFitCol(c: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
+  autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
+  refitRows(r0: number, r1: number): Promise<void>
+  holdRefits(): (step: 'undo' | 'redo' | null) => void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
   expandRows(by?: number): void

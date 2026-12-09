@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { DocumentThread } from '@/apps/drive'
 import { GUEST_NAME_LIMIT } from '@/apps/drive/client/guestName'
 import DriveCommentAuthor from '@/apps/drive/files/features/CommentAuthor.vue'
+import { agentAuthor } from '@/platform/collab/agentMark'
 import { dayOrTime } from '@/platform/collab/versionDates'
 import { confirm, toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
@@ -539,6 +540,10 @@ function authorLabel(comment: ThreadComment) {
   return comment.author_name?.trim() || comment.person?.full_name || comment.author || 'Someone'
 }
 
+function authorText(comment: ThreadComment) {
+  return agentAuthor(authorLabel(comment), comment.agent)
+}
+
 function firstComment(thread: DocumentThread) {
   return thread.comments[0]
 }
@@ -657,7 +662,7 @@ function rowClass(thread: DocumentThread) {
                 <DriveCommentAuthor
                   :author="firstComment(row.thread).author"
                   :author-name="firstComment(row.thread).author_name"
-                  >{{ authorLabel(firstComment(row.thread)) }}</DriveCommentAuthor
+                  >{{ authorText(firstComment(row.thread)) }}</DriveCommentAuthor
                 >
               </span>
               <span v-if="isUnread(row.thread)" class="flex shrink-0 items-center">
@@ -735,7 +740,7 @@ function rowClass(thread: DocumentThread) {
                     <DriveCommentAuthor
                       :author="comment.author"
                       :author-name="comment.author_name"
-                      >{{ authorLabel(comment) }}</DriveCommentAuthor
+                      >{{ authorText(comment) }}</DriveCommentAuthor
                     >
                     <span class="flex-1 whitespace-nowrap text-xs text-ink-gray-5">
                       {{ dayOrTime(comment) }}

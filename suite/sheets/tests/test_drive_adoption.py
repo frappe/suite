@@ -61,8 +61,9 @@ from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.sheets.time_zone import user_time_zone
-from suite.tests.utils import delete_error_logs, ensure_user
+from suite.tests.utils import begin_mcp_call, delete_error_logs, end_mcp_call, ensure_user
 
 USER = "sheets-adoption-user@example.com"
 OTHER = "sheets-adoption-other@example.com"
@@ -796,6 +797,23 @@ class TestSheetsWorkbook(unittest.TestCase):
         view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
         self.assertEqual(view, {"defaultColW": 30})
 
+    def test_rows_hidden_by_default_hide_every_row_the_file_does_not_list(self):
+        view = self._layout(
+            '<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="3" ht="30" customHeight="1"/><row r="4" hidden="1"/><row r="6"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenRows"], [r for r in range(1000) if r not in (0, 2, 5)])
+        self.assertEqual(view["rowH"], {"2": 40})
+
+    def test_rows_hidden_by_default_reach_the_last_row_the_file_lists(self):
+        view = self._layout(
+            '<sheetFormatPr defaultRowHeight="15" zeroHeight="true"/>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="1500"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenRows"], [r for r in range(1500) if r not in (0, 1499)])
+
     def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
         fixture = json.loads(
             (
@@ -882,6 +900,7 @@ class TestSheetsInDrive(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
+        keep_new_sheets_on_todays_sync(self)
         activation = activated()
         activation.__enter__()
         self.addCleanup(activation.__exit__, None, None, None)
@@ -968,6 +987,23 @@ class TestSheetsInDrive(IntegrationTestCase):
         node = self._sheet()
         self.assertEqual(self._ops(node), [])
         self.assertFalse(frappe.db.exists("Sheet Seq", self._docname(node)))
+
+    def test_mcp_writes_no_old_table_as_a_plain_document(self):
+        old_row = {"doctype": OP_LOG, "sheet": self._docname(self._sheet()), "seq": 1, "op_type": "save"}
+        self.addCleanup(end_mcp_call)
+        begin_mcp_call("create_document", {"doctype": OP_LOG, "data": old_row})
+        self.assertRaisesRegex(
+            DriveForbidden, "call_method", frappe.get_doc(old_row).insert, ignore_permissions=True
+        )
+
+        end_mcp_call()
+        kept = frappe.get_doc(old_row).insert(ignore_permissions=True)
+        begin_mcp_call("delete_document", {"doctype": OP_LOG, "name": kept.name})
+        self.assertRaises(DriveForbidden, kept.delete, ignore_permissions=True)
+
+        begin_mcp_call("call_method", {"method": "suite.sheets.http.routes.spreadsheet_create", "args": {}})
+        kept.delete(ignore_permissions=True)
+        self.assertFalse(frappe.db.exists(OP_LOG, kept.name))
 
     def test_a_sheet_cannot_be_repointed_at_another_node(self):
         first = self._sheet(title="One")

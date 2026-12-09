@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { adjustFormula } from './formula-adjust.js'
+import { adjustFormula, renameSheetInFormula } from './formula-adjust.js'
 
 describe('adjustFormula — in-bounds shifts', () => {
   it('shifts relative refs down and right by several cells', () => {
@@ -28,6 +28,13 @@ describe('adjustFormula — in-bounds shifts', () => {
     expect(adjustFormula('=Sheet2!A1', 1, 1)).toBe('=Sheet2!B2')
     expect(adjustFormula("='My Sheet'!B2:C3", -1, -1)).toBe("='My Sheet'!A1:B2")
   })
+
+  it.each(['Sheet2', 'जून', 'มิถุนายน'])(
+    'turns a ref on the tab %s pushed off the sheet into #REF!',
+    (name) => {
+      expect(adjustFormula(`=${name}!A1+${name}!B2`, -1, 0)).toBe(`=#REF!+${name}!B1`)
+    },
+  )
 
   it('does not treat a function name like LOG10 as a reference', () => {
     expect(adjustFormula('=LOG10(A20)', -15, 0)).toBe('=LOG10(A5)')
@@ -66,5 +73,42 @@ describe('adjustFormula — refs that move off the sheet become #REF! (ISSUES #1
   it('keeps the old behaviour when asked to (sort)', () => {
     expect(adjustFormula('=SUM(A1:A5)', -4, 7, { keepOffSheet: true })).toBe('=SUM(A1:H1)')
     expect(adjustFormula('=I1*3', -3, 0, { keepOffSheet: true })).toBe('=I1*3')
+  })
+})
+
+describe('adjustFormula — only real references move (SHT-85)', () => {
+  it('leaves text in quotes alone', () => {
+    expect(adjustFormula('=A1&"Q1"', 1, 0)).toBe('=A2&"Q1"')
+    expect(adjustFormula('=A1&"say ""B2"" here"', 0, 1)).toBe('=B1&"say ""B2"" here"')
+  })
+
+  it('leaves function names with digits alone', () => {
+    expect(adjustFormula('=LOG10(A1)', 0, 1)).toBe('=LOG10(B1)')
+    expect(adjustFormula('=ATAN2(A1,B1)', 1, 0)).toBe('=ATAN2(A2,B2)')
+  })
+
+  it('leaves the name inside a quoted sheet reference alone', () => {
+    expect(adjustFormula("='Q1 Data'!A5", 1, 0)).toBe("='Q1 Data'!A6")
+    expect(adjustFormula("=SUM('Q1 Data'!A5:B6)+A1", 1, 1)).toBe("=SUM('Q1 Data'!B6:C7)+B2")
+  })
+
+  it('leaves a quoted sheet name alone when its reference is a whole column', () => {
+    expect(adjustFormula("=SUM('Sales Q1'!A:A)+A1", 1, 0)).toBe("=SUM('Sales Q1'!A:A)+A2")
+    expect(adjustFormula("=SUM('Data Q1 x'!A:A)", -1, 0)).toBe("=SUM('Data Q1 x'!A:A)")
+  })
+})
+
+describe('renameSheetInFormula (SHT-86)', () => {
+  it('leaves text in quotes alone', () => {
+    expect(renameSheetInFormula('="Sheet1!A1"', 'Sheet1', 'Data')).toBe('="Sheet1!A1"')
+    expect(renameSheetInFormula(`="'Sheet1'!A1"`, 'Sheet1', 'Data')).toBe(`="'Sheet1'!A1"`)
+  })
+
+  it('renames real references, quoted or not', () => {
+    expect(renameSheetInFormula('=Sheet1!A1', 'Sheet1', 'Data')).toBe('=Data!A1')
+    expect(renameSheetInFormula("='Sheet1'!A1", 'Sheet1', 'Data')).toBe('=Data!A1')
+    expect(renameSheetInFormula('=Sheet1!A1&"Sheet1!A1"', 'Sheet1', 'My Data')).toBe(
+      `='My Data'!A1&"Sheet1!A1"`,
+    )
   })
 })

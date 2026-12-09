@@ -185,6 +185,22 @@ doc_events = {
     "DocShare": {
         "validate": ["suite.drive.framework.refuse_governed_share"],
     },
+    "Sheet Op Log": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Cell": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Seq": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
+    "Sheet Collab State": {
+        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
+        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
+    },
     "User": {
         "before_save": ["suite.composition.users.before_save"],
         "before_insert": [
@@ -228,6 +244,7 @@ user_invitation = {
 
 suite_email_provider = "suite.mail"
 suite_storage_measure = "suite.mail.refresh_storage"
+suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"]
 
 setup_wizard_url = "/suite/setup"
 

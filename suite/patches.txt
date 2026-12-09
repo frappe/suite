@@ -63,6 +63,8 @@ suite.writer.patches.turn_collaboration_on
 # After Writer's, for the same reason
 suite.sheets.patches.turn_collaboration_on
 suite.sheets.patches.create_sync_tables
+suite.sheets.patches.add_agent_to_sync_changes
+suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
@@ -157,3 +159,5 @@ suite.drive.patches.optional_notification_activity
 suite.mail.patches.screen_every_personal_account
 # The site config no longer names the JMAP server.
 suite.mail.patches.keep_jmap_url_from_site_config
+# Sign-up codes and reset links are also counted per address or request, not only per IP.
+suite.mail.patches.add_signup_target_rate_limits

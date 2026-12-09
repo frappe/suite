@@ -79,11 +79,12 @@ function isOffline(error: unknown): boolean {
   )
 }
 
-async function preparedRev(page: Page, seq: number): Promise<number | null> {
+async function prepared(page: Page, seq: number): Promise<{ rev: number; label?: string } | null> {
   for (let tries = 0; tries < PREPARE_TRIES; tries++) {
     const answer = await ask(page, { address: 'version', seq })
     if (!answer) throw new Error('The server refused the version')
-    if (typeof answer.rev === 'number') return answer.rev
+    const label = typeof answer.label === 'string' ? answer.label : undefined
+    if (typeof answer.rev === 'number') return { rev: answer.rev, label }
     await new Promise((resolve) => setTimeout(resolve, PREPARE_MS))
   }
   return null
@@ -91,11 +92,11 @@ async function preparedRev(page: Page, seq: number): Promise<number | null> {
 
 export async function prepareRestore(page: Page, version: number): Promise<PreparedRestore> {
   try {
-    const rev = await preparedRev(page, version)
-    if (rev === null) return { refused: 'preparing' }
-    const keep = { node: page.nodeId, kind: 'auto' as const }
+    const ready = await prepared(page, version)
+    if (ready === null) return { refused: 'preparing' }
+    const keep = { node: page.nodeId, kind: 'milestone' as const, label: ready.label }
     await driveClient.mutation(driveApi.drive.versions.create, keep, { silent: true })
-    return { rev }
+    return { rev: ready.rev }
   } catch (error) {
     return { refused: isOffline(error) ? 'offline' : 'failed' }
   }

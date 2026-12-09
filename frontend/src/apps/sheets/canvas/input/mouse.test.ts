@@ -288,6 +288,34 @@ describe('press', () => {
       h.down()
       expect(h.sel.range()).toEqual({ r0: 0, c0: 2, r1: 99, c1: 2, mode: 'col' })
     })
+
+    it('then a right-click on the other header selects the rows or columns of those cells', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 11, c1: 25, mode: 'row' })
+      h.sel.set({ r0: 0, c0: 0, r1: 11, c1: 5, mode: 'cell' })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 5, mode: 'col' })
+    })
+
+    it('a right-click on a row header after columns picked by hand selects only that row', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'colHeader', col: 0 })
+      h.down()
+      h.hit({ kind: 'colHeader', col: 5 })
+      h.down({ shiftKey: true })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 4, c0: 0, r1: 4, c1: 25, mode: 'row' })
+    })
   })
 
   it.each<Hit>([

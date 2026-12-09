@@ -34,6 +34,15 @@ export const mutationEffects = {
   'suite.push.subscribe': 'none',
   'suite.push.unsubscribe': 'none',
   errors_post: 'none',
+  frappe_account_connect: 'none',
+  frappe_account_delete: {
+    invalidates: [
+      'frappe_account_get',
+      'calendar.frappe_account_events',
+      'calendar.get_calendars_with_shared',
+      'calendar.search_calendar_events_with_shared',
+    ],
+  },
   update_preferences: {
     invalidates: ['get_preferences', 'account_get', 'people_get', 'people_lookup', 'users_get'],
   },

@@ -130,6 +130,7 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
             content: text,
             author: me?.id ?? 'Guest',
             author_name: authorName ?? null,
+            agent: null,
             person: me
               ? {
                   id: me.id,

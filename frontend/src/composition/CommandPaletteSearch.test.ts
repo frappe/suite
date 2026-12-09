@@ -125,6 +125,7 @@ const net = vi.hoisted(() => {
     setup_required: false,
     needs_welcome: false,
     get_started_hidden: false,
+    frappe_account: false,
   }
   const contact = {
     id: 'contact-1',

@@ -21,6 +21,7 @@ import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
+import FrappeConnectDialog from '@/apps/calendar/components/FrappeConnectDialog.vue'
 import EventDetailSheet from '@/apps/calendar/components/mobile/EventDetailSheet.vue'
 import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue'
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
@@ -37,11 +38,18 @@ import { raiseToast } from '@/apps/calendar/utils'
 import {
   canEditEvent,
   calendarColor as colorOf,
+  drawnAsDraft,
+  isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
-import { eventPeople, eventPlace, eventRowDescription } from '@/apps/calendar/utils/eventMeta'
+import {
+  eventPeople,
+  eventPlace,
+  eventRowDescription,
+  givesTimeBack,
+} from '@/apps/calendar/utils/eventMeta'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { gridEventFields, type GridEvent } from '@/apps/calendar/utils/eventWrite'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
@@ -66,6 +74,7 @@ import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { useFrappeAccount } from '@/platform/frappe-account'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
@@ -230,12 +239,10 @@ const transformEvent = (event) => {
     role: getEventRole(event),
     isAllDay,
     isFullDay: isAllDay,
-    isDraft: !!event.draft,
+    isDraft: drawnAsDraft(event),
     venue: eventPlace(event),
     participant: eventPeople(event),
-    isDeclined: !!event.participants?.some(
-      (p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email),
-    ),
+    isDeclined: givesTimeBack(event, isOwnEmail),
   }
 }
 
@@ -314,7 +321,24 @@ watch(
   () => store.accountId,
   () => (heldRows.value = undefined),
 )
-const eventRows = computed(() => heldRows.value)
+const { connectedAs: frappeConnectedAs } = useFrappeAccount()
+const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
+  if (!store.accountId || !frappeConnectedAs.value) return false
+  const { from, to } = windowFor(anchorMonth.value)
+  return { from: from.format('YYYY-MM-DD'), to: to.format('YYYY-MM-DD') }
+})
+const heldFrappeRows = shallowRef<ReturnType<typeof transformEvent>[]>([])
+watch(
+  () => frappeEvents.data,
+  (data) => {
+    if (data) heldFrappeRows.value = data.map(transformEvent)
+  },
+  { immediate: true },
+)
+watch(frappeConnectedAs, (connected) => {
+  if (!connected) heldFrappeRows.value = []
+})
+const eventRows = computed(() => heldRows.value && [...heldRows.value, ...heldFrappeRows.value])
 const todayEvents = useQuery(api.calendar.events.sharedWindow, () => {
   if (!store.accountId) return false
   const start = dayjs(now.value).startOf('day')
@@ -334,9 +358,16 @@ const reloadEvents = () => {
 
 const withCalendarColor = (event) => {
   const row = { ...event, color: calendarColor(event.calendars[0]?.calendar) }
+  if (isFromFrappe(event)) return { ...row, type: event.calendars[0]?.calendar_id }
   if (!isTimeOff(event)) return row
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
+
+const takesTheDay = (row: {
+  account?: string
+  status?: string | null
+  keywords?: string[] | null
+}) => isOwnTimeOff(row, store.accountId) || (isFromFrappe(row) && row.status !== 'Tentative')
 
 const eventsPending = computed(() => events.isFetching || (!eventRows.value && !events.error))
 
@@ -1142,7 +1173,7 @@ const NOTIFY_MODAL_OPTIONS = {
   />
   <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
   <TimeOffGround
-    :rows="visibleEvents.filter((row) => isOwnTimeOff(row, store.accountId))"
+    :rows="visibleEvents.filter(takesTheDay)"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
   <TimeOffDialog
@@ -1161,4 +1192,5 @@ const NOTIFY_MODAL_OPTIONS = {
     v-bind="NOTIFY_MODAL_OPTIONS"
     :actions="notifyActions(submitEvent, isMobile)"
   />
+  <FrappeConnectDialog />
 </template>

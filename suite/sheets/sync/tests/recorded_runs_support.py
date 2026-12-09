@@ -33,7 +33,7 @@ class Replay:
 
         if event["do"] == "push":
             push = saves.read_push(json.dumps(event["push"]).encode())
-            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""))
+            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""), None)
 
         if event["do"] == "copy":
             self.copies[event["rev"]] = tabs_from(event["tabs"])

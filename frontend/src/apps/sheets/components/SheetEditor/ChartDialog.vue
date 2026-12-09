@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="chartId ? __('Edit chart') : __('Insert chart')" size="4xl">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose the data range and the type of the chart.')
+      }}</DialogDescription>
       <div class="cd-body">
         <div class="cd-section">
           <p class="cd-label">{{ __('Source range') }}</p>
@@ -232,6 +235,7 @@
 <script setup>
 import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 
 import {

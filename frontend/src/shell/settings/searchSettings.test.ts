@@ -10,7 +10,15 @@ function body() {
 const groups: VisibleSettingsGroup[] = [
   {
     label: 'Account',
-    tabs: [{ id: 'account.profile', label: () => 'Profile', icon: '', body }],
+    tabs: [
+      {
+        id: 'account.profile',
+        label: () => 'Profile',
+        icon: '',
+        body,
+        sections: [{ id: 'erpnext', label: () => 'ERPNext account', condition: () => false }],
+      },
+    ],
   },
   {
     label: 'Drive',
@@ -116,6 +124,9 @@ it('finds tabs by name without listing every section under them', () => {
 })
 it('finds the start of a word, whatever its case', () => {
   expect(found('SIGNAT')).toEqual(['Mail > Sending: Signatures'])
+})
+it('leaves out a section that is off on this site', () => {
+  expect(found('erpnext')).toEqual([])
 })
 it('finds nothing, and no empty group, when a word matches nowhere', () => {
   expect(searchSettings(groups, 'import zebra')).toEqual([])

@@ -21,6 +21,7 @@ from suite.content.admission import RELEASE_SCRIPT
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_next
 from suite.content.wire import busy_refusal
+from suite.drive import Agent, agent_columns
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.labels import Labels
 from suite.sheets.sync.lists import Tab, Tabs
@@ -208,11 +209,14 @@ class StoredChange:
     seq: int | None = None
 
 
-def insert_changes(doc: frappe._dict, changes: list[StoredChange], user: str) -> bytes:
+def insert_changes(
+    doc: frappe._dict, changes: list[StoredChange], user: str, agent: Agent | None = None
+) -> bytes:
     """Write changes after the locked sheet's head and answer its new head chain.
 
     It takes one statement while they fit in the database's packet.
     """
+    mark = tuple(agent_columns(agent).values())
     chain = bytes(doc.head_chain)
     created = now_datetime()
     batch: list[tuple] = []
@@ -225,7 +229,8 @@ def insert_changes(doc: frappe._dict, changes: list[StoredChange], user: str) ->
             batch, size = [], len(change.packed)
 
         origin = (doc.id, change.rev, change.sid, change.seq, user, created)
-        batch.append((*origin, Unhex(chain.hex()), as_json(change.labels), Unhex(change.packed.hex())))
+        stored = (Unhex(chain.hex()), as_json(change.labels), Unhex(change.packed.hex()))
+        batch.append((*origin, *stored, *mark))
 
     insert_batch(batch)
     return chain
@@ -234,7 +239,7 @@ def insert_changes(doc: frappe._dict, changes: list[StoredChange], user: str) ->
 def insert_batch(values: list[tuple]) -> None:
     """Write changes in one statement."""
     columns = ("doc_id", "rev", "sid", "seq", "user", "created", "chain", "labels", "gz")
-    frappe.qb.into(Table(CHANGE_TABLE)).columns(*columns).insert(*values).run()
+    frappe.qb.into(Table(CHANGE_TABLE)).columns(*columns, "agent_via", "agent_name").insert(*values).run()
 
 
 def load_changes(doc: frappe._dict, after_rev: int) -> bytes:

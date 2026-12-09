@@ -32,10 +32,14 @@ export function allStores() {
 export type AllStores = ReturnType<typeof allStores>
 
 export class Sheet {
-  readonly server = new TestServer(emptyCopy.head.tabs)
+  readonly server: TestServer
   private readonly listeners = new Set<(event: LiveEvent) => void>()
   isOnline = true
   ready: PreparedRestore = { rev: 0 }
+
+  constructor({ maxChars }: { maxChars?: number } = {}) {
+    this.server = new TestServer(emptyCopy.head.tabs, { maxChars })
+  }
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')
@@ -173,14 +177,21 @@ export async function type(editor: Editor, cells: Record<string, string>, sheet 
   await editor.sync.commit()
 }
 
-export async function shownIn({ client }: Editor, sheet = 'Main'): Promise<Record<string, string>> {
+export async function shownIn(
+  { client }: Editor,
+  sheet = 'Main',
+  withInput = false,
+): Promise<Record<string, string>> {
   const { cells } = await client.usedCells({ sheet })
   const places = []
   for (let i = 0; i < cells.length; i += 2)
     places.push({ row: cells[i] ?? 0, col: cells[i + 1] ?? 0 })
-  const read = await client.readCells({ sheet, cells: places, what: ['display'] })
+  const read = await client.readCells({ sheet, cells: places, what: ['input', 'display'] })
   return Object.fromEntries(
-    read.cells.map(({ row, col, display }) => [cellId(row - 1, col - 1), display ?? '']),
+    read.cells.map(({ row, col, input, display }) => [
+      cellId(row - 1, col - 1),
+      withInput ? `${input} ${display}` : (display ?? ''),
+    ]),
   )
 }
 

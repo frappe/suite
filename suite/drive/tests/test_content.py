@@ -11,6 +11,7 @@ from unittest import mock
 from unittest.mock import MagicMock, patch
 
 import frappe
+import frappe.client
 import frappe.share
 from frappe.database.database import Database
 from frappe.model.base_document import get_controller
@@ -48,7 +49,7 @@ from suite.drive._core.roles import COMMENT, EDIT, READ, UPLOAD
 from suite.drive._core.roots import create_root, purge_root, update_root
 from suite.drive._core.versions import restore_version, take_version
 from suite.hooks import doc_events, scheduler_events
-from suite.tests.utils import ensure_user, stub_db
+from suite.tests.utils import begin_mcp_call, end_mcp_call, ensure_user, stub_db
 
 USER = "drive-content-user@example.com"
 OTHER = "drive-content-other@example.com"
@@ -56,6 +57,14 @@ OTHER = "drive-content-other@example.com"
 CONTENT_DOCTYPE = "Drive Test Content"
 SATELLITE_DOCTYPE = "Drive Test Satellite"
 TITLED_DOCTYPE = "Drive Test Titled"
+
+frappe_set_value = frappe.client.set_value
+PLAIN_MCP_CALLS = (
+    ("update_document", {"doctype": CONTENT_DOCTYPE, "name": "one", "data": {}}),
+    ("call_method", {"method": "frappe.client.save", "args": {}}),
+    ("call_method", {"method": "suite.drive.tests.test_content.frappe_set_value", "args": {}}),
+)
+SUITE_MCP_CALL = ("call_method", {"method": "suite.drive.http.routes.node_patch", "args": {}})
 
 DAILY_DRIVE_JOBS = (
     "suite.drive.jobs.recompute_root_usage",
@@ -1153,6 +1162,61 @@ class TestContentWorkflows(IntegrationTestCase):
     def test_a_document_without_a_node_is_refused_by_the_mixin_guard(self):
         with registered(spec()), self.assertRaises(DriveConflict):
             frappe.get_doc({"doctype": CONTENT_DOCTYPE, "body": "[]"}).insert(ignore_permissions=True)
+
+    def test_mcp_writes_a_content_document_through_a_suite_method_only(self):
+        self.addCleanup(end_mcp_call)
+        with registered(spec()):
+            node = self._document("Deck")
+            doc = frappe.get_doc(CONTENT_DOCTYPE, frappe.db.get_value("Drive Node", node, "content_docname"))
+            doc.body = json.dumps(["a person's own save"])
+            doc.save(ignore_permissions=True)
+
+            for tool, arguments in PLAIN_MCP_CALLS:
+                begin_mcp_call(tool, arguments)
+                doc.reload()
+                doc.body = json.dumps([tool])
+                self.assertRaisesRegex(DriveForbidden, "call_method", doc.save, ignore_permissions=True)
+                self.assertRaises(DriveForbidden, doc.delete, ignore_permissions=True)
+                self.assertRaises(DriveForbidden, _insert_content, node, [tool])
+
+            self.assertEqual(_body(doc.name), ["a person's own save"])
+
+            begin_mcp_call(*SUITE_MCP_CALL)
+            doc.reload()
+            doc.body = json.dumps(["a Suite method's save"])
+            doc.save(ignore_permissions=True)
+            made = self._document("Made through a Suite method")
+
+        self.assertEqual(_body(doc.name), ["a Suite method's save"])
+        self.assertTrue(frappe.db.get_value("Drive Node", made, "content_docname"))
+
+    def test_mcp_creates_no_content_document_as_a_plain_document(self):
+        self.addCleanup(end_mcp_call)
+        blank = {"doctype": CONTENT_DOCTYPE, "body": "[]"}
+        with registered(spec()):
+            frappe.set_user(USER)
+            begin_mcp_call("create_document", {"doctype": CONTENT_DOCTYPE, "data": blank})
+            self.assertRaisesRegex(DriveForbidden, "call_method", frappe.get_doc(blank).insert)
+            begin_mcp_call(*SUITE_MCP_CALL)
+            self.assertRaisesRegex(DriveConflict, "requires its node", frappe.get_doc(blank).insert)
+
+    def test_mcp_renames_no_content_document_as_a_plain_document(self):
+        self.addCleanup(end_mcp_call)
+        with registered(spec()):
+            docname = frappe.db.get_value("Drive Node", self._document("Deck"), "content_docname")
+            begin_mcp_call("call_method", {"method": "frappe.client.rename_doc", "args": {}})
+            self.assertRaises(
+                DriveForbidden, frappe.rename_doc, CONTENT_DOCTYPE, docname, "by-mcp", force=True
+            )
+            end_mcp_call()
+            frappe.rename_doc(CONTENT_DOCTYPE, docname, "by-a-person", force=True)
+
+        self.assertEqual(
+            frappe.get_all(
+                CONTENT_DOCTYPE, filters={"name": ["in", ["by-mcp", "by-a-person"]]}, pluck="name"
+            ),
+            ["by-a-person"],
+        )
 
     def test_both_sides_of_the_link_are_set_once_and_never_change(self):
         with registered(spec()):

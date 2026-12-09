@@ -1,5 +1,7 @@
+import type { DateOrder } from '../core/date-order.js'
 import { cellId } from '../utils/cells.js'
 import { adjustFormula } from './formula-adjust.js'
+import { dateDetector } from './patterns/date.js'
 import { detectSeries } from './patterns/index.js'
 import { _asNumbers, _detectStep as numericStep } from './patterns/numeric.js'
 import type { Rect } from './types.js'
@@ -7,18 +9,19 @@ import type { Rect } from './types.js'
 export type FillMode = 'auto' | 'series' | 'copy'
 
 type Grid = readonly (readonly unknown[])[]
+type FillOptions = { mode?: FillMode; order?: DateOrder }
 
 export function computeFillDown(
   srcData: Grid,
   count: number,
   dir = 1,
-  { mode = 'auto' }: { mode?: FillMode } = {},
+  { mode = 'auto', order = 'mdy' }: FillOptions = {},
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
   return srcData.length === 1
-    ? _fillVerticalFromRow(first, count, dir, mode)
-    : _fillVerticalFromCols(srcData, count, dir, mode)
+    ? _fillVerticalFromRow(first, count, dir, mode, order)
+    : _fillVerticalFromCols(srcData, count, dir, mode, order)
 }
 
 function _stepOrForced(nums: readonly number[], mode: FillMode): number | null {
@@ -27,25 +30,39 @@ function _stepOrForced(nums: readonly number[], mode: FillMode): number | null {
   return step
 }
 
+function _dateSteps(vals: readonly unknown[], mode: FillMode, order: DateOrder) {
+  return vals.map((v) =>
+    mode === 'copy' || v == null ? null : dateDetector.detect([String(v)], order),
+  )
+}
+
 function _fillVerticalFromRow(
   rowVals: readonly unknown[],
   count: number,
   dir: number,
   mode: FillMode = 'auto',
+  order: DateOrder = 'mdy',
 ) {
   const nums = _asNumbers(rowVals)
   const step = nums ? _stepOrForced(nums, mode) : null
+  const dates = _dateSteps(rowVals, mode, order)
   const srcCols = rowVals.length
   return Array.from({ length: count }, (_, rOff) =>
     Array.from({ length: srcCols }, (_, ci) =>
       mode !== 'copy' && nums && step !== null
         ? (nums[ci] ?? NaN) + dir * (rOff + 1) * srcCols * step
-        : rowVals[ci],
+        : (dates[ci]?.next(rOff + 1, dir) ?? rowVals[ci]),
     ),
   )
 }
 
-function _fillVerticalFromCols(srcData: Grid, count: number, dir: number, mode: FillMode = 'auto') {
+function _fillVerticalFromCols(
+  srcData: Grid,
+  count: number,
+  dir: number,
+  mode: FillMode = 'auto',
+  order: DateOrder = 'mdy',
+) {
   const srcRows = srcData.length
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
@@ -53,7 +70,12 @@ function _fillVerticalFromCols(srcData: Grid, count: number, dir: number, mode: 
   const colSeries = Array.from({ length: srcCols }, (_, ci) => {
     const vals = srcData.map((row) => row[ci])
     const series =
-      mode === 'copy' ? null : detectSeries(vals.map((v) => (v == null ? '' : String(v))))
+      mode === 'copy'
+        ? null
+        : detectSeries(
+            vals.map((v) => (v == null ? '' : String(v))),
+            order,
+          )
     return { vals, series }
   })
   return Array.from({ length: count }, (_, rOff) =>
@@ -72,7 +94,7 @@ export function computeFillRight(
   srcData: Grid,
   count: number,
   dir = 1,
-  { mode = 'auto' }: { mode?: FillMode } = {},
+  { mode = 'auto', order = 'mdy' }: FillOptions = {},
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
@@ -83,8 +105,9 @@ export function computeFillRight(
         count,
         dir,
         mode,
+        order,
       )
-    : _fillHorizontalFromRows(srcData, count, dir, mode)
+    : _fillHorizontalFromRows(srcData, count, dir, mode, order)
 }
 
 function _fillHorizontalFromCol(
@@ -92,15 +115,17 @@ function _fillHorizontalFromCol(
   count: number,
   dir: number,
   mode: FillMode = 'auto',
+  order: DateOrder = 'mdy',
 ) {
   const nums = _asNumbers(colVals)
   const step = nums ? _stepOrForced(nums, mode) : null
+  const dates = _dateSteps(colVals, mode, order)
   const srcRows = colVals.length
   return colVals.map((v, ri) =>
     Array.from({ length: count }, (_, cOff) =>
       mode !== 'copy' && nums && step !== null
         ? (nums[ri] ?? NaN) + dir * (cOff + 1) * srcRows * step
-        : v,
+        : (dates[ri]?.next(cOff + 1, dir) ?? v),
     ),
   )
 }
@@ -110,13 +135,19 @@ function _fillHorizontalFromRows(
   count: number,
   dir: number,
   mode: FillMode = 'auto',
+  order: DateOrder = 'mdy',
 ) {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
   const srcCols = first.length
   return srcData.map((rowVals) => {
     const series =
-      mode === 'copy' ? null : detectSeries(rowVals.map((v) => (v == null ? '' : String(v))))
+      mode === 'copy'
+        ? null
+        : detectSeries(
+            rowVals.map((v) => (v == null ? '' : String(v))),
+            order,
+          )
     return Array.from({ length: count }, (_, cOff) => {
       if (series) return series.next(cOff + 1, dir)
       const i =
@@ -133,6 +164,7 @@ export function planFill(
   total: Rect,
   inputAt: (r: number, c: number) => unknown,
   mode: FillMode = 'auto',
+  order: DateOrder = 'mdy',
 ) {
   const writes: Record<string, string> = {}
   const at = (r: number, c: number) => {
@@ -162,7 +194,7 @@ export function planFill(
     const srcRows = src.r1 - src.r0 + 1
     const count = goDown ? total.r1 - src.r1 : src.r0 - total.r0
     const dir = goDown ? 1 : -1
-    const filled = computeFillDown(readGrid(src), count, dir, { mode })
+    const filled = computeFillDown(readGrid(src), count, dir, { mode, order })
     filled.forEach((row, rOff) => {
       const r = goDown ? src.r1 + 1 + rOff : src.r0 - 1 - rOff
       row.forEach((val, cOff) => {
@@ -184,7 +216,7 @@ export function planFill(
   if (goRight || goLeft) {
     const count = goRight ? total.c1 - workSrc.c1 : workSrc.c0 - total.c0
     const dir = goRight ? 1 : -1
-    const filled = computeFillRight(readGrid(workSrc), count, dir, { mode })
+    const filled = computeFillRight(readGrid(workSrc), count, dir, { mode, order })
     filled.forEach((row, rOff) =>
       row.forEach((val, cOff) => {
         const c = goRight ? workSrc.c1 + 1 + cOff : workSrc.c0 - 1 - cOff

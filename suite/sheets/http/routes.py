@@ -22,6 +22,7 @@ from suite.sheets.http.sync_routes import (
     sync_copied_version_post,
     sync_copy_get,
     sync_get,
+    sync_import_notes_get,
     sync_session_post,
     sync_version_post,
 )
@@ -69,6 +70,7 @@ class AssistInput(TypedDict):
     prompt: str
     selection: str
     cells: NotRequired[str]
+    date_order: NotRequired[Literal["dmy", "mdy"]]
 
 
 class AssistResult(TypedDict):

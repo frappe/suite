@@ -2,7 +2,7 @@
 
 import frappe
 
-from suite.content.tables import TABLE_OPTIONS
+from suite.content.tables import TABLE_OPTIONS, add_columns
 
 DOC_TABLE = "__sheets_sync_doc"
 CHANGE_TABLE = "__sheets_sync_change"
@@ -70,10 +70,11 @@ COLUMNS = {
         PRIMARY KEY (`doc_id`, `rev`, `chunk`)
     """,
 }
+AGENT_COLUMNS = ("`agent_via` varchar(20) NULL", "`agent_name` varchar(140) NULL")
 
 
 def ensure_tables() -> None:
-    """Create the tables that are missing; one that exists is left as it is."""
+    """Create the tables that are missing, and add the agent columns the change table lacks."""
     for name, columns in COLUMNS.items():
         if frappe.db.db_type == "sqlite":
             columns = columns.replace("datetime(6)", "timestamp")
@@ -82,3 +83,5 @@ def ensure_tables() -> None:
             options = TABLE_OPTIONS
 
         frappe.db.sql_ddl(f"CREATE TABLE IF NOT EXISTS `{name}` ({columns}) {options}")
+
+    add_columns(CHANGE_TABLE, AGENT_COLUMNS)

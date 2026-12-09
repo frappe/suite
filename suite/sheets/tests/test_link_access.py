@@ -22,6 +22,7 @@ from werkzeug.wrappers import Request
 
 from suite import drive
 from suite.sheets import api
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user
 
 OWNER = "sheets-link-owner@example.com"
@@ -58,6 +59,7 @@ class TestSheetBodyThroughDrive(IntegrationTestCase):
     def setUp(self):
         super().setUp()
         frappe.set_user(OWNER)
+        keep_new_sheets_on_todays_sync(self)
         self.addCleanup(frappe.set_user, "Administrator")
         self.name = api.create_sheet(title=f"Linked {frappe.generate_hash(6)}")
         self.node = frappe.db.get_value("Sheet", self.name, "node")

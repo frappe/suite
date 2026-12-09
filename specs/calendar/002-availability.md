@@ -7,12 +7,14 @@ that is already taken: their own, and that of the people they invite.
 
 ## Your own conflicts
 
-The event form, on the desktop and on the phone, says under the time when the writer is
-already busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off
-is said apart, first and with the time-off icon, as the writer being away rather than booked:
-"You're off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. The note
-changes as the time changes and never stops a save. Moving an event by dragging it says
-nothing.
+The event form, on the desktop and on the phone, says under the time when the writer is already
+busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off is said
+apart, first and with the time-off icon, as the writer being away rather than booked: "You're
+off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. Then the
+writer's own holidays and leave from their [Frappe account](../suite/002-frappe-account.md),
+with the same mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave", and "You're on
+Casual Leave, awaiting approval" while it waits. The note changes as the time changes and never
+stops a save. Moving an event by dragging it says nothing.
 
 An invitation that waits for the reader's answer says the same, above **Going?**, for the time
 of the occurrence it shows, so they know before they say yes.
@@ -44,15 +46,16 @@ one. An event already saved keeps what it has.
 
 In the event form, each person invited who has a personal account on this site is marked
 **Busy** when their own events make them busy at the event's time, by the rules above, read on
-the server from their own calendars, as the account's owner, as a booking page reads its
-host's. A team address, or someone the account is only shared with, is never what is read. The
-server answers for whole 15-minute slots: the time asked is widened out to the quarter hours
-around it. On the phone the Participants row says how many are busy. Only busy or not leaves
-the server, never what the person is doing. The event being edited does not count, though each
-invitee holds a copy of it. Nobody is ever marked free: someone without an account here,
-someone whose calendar cannot be read just then, or past 20 people or 14 days, is just not
-marked. The answer waits until the time and the people stop changing. Each person may look up
-30 times a minute.
+the server from their own calendars, as the account's owner, as a booking page reads its host's.
+A team address, or someone the account is only shared with, is never what is read. The server
+answers for whole 15-minute slots: the time asked is widened out to the quarter hours around it.
+A person whose time then falls on a holiday, on their leave or on whole-day time off is marked
+**Away** instead. On the phone the Participants row says how many are away and how many busy ("1
+away, 2 busy"). Only busy, away or neither leaves the server, never what the person is doing or
+why they are away. The event being edited does not count, though each invitee holds a copy of
+it. Nobody is ever marked free: someone without an account here, someone whose calendar cannot
+be read just then, or past 20 people or 14 days, is just not marked. The answer waits until the
+time and the people stop changing. Each person may look up 30 times a minute.
 
 Everyone on the site can see this of everyone else, as in other company calendars. Asked again
 and again for different times, it shows a colleague's busy blocks to the quarter hour, not only
@@ -93,6 +96,17 @@ the desktop and the round button on the phone. The command palette has it too. T
 dragging on the grid, and E, still start an event.
 
 Invitations that fall in time off are not declined on their own; that comes later.
+
+## Holidays and leave
+
+Someone who has connected their [Frappe account](../suite/002-frappe-account.md) is away all
+day, on their own days, on each of their holidays and on their leave, leave awaiting approval
+included: marked **Away** when someone invites them then, and never offered on their booking
+pages, read with that person's own sign-in.
+
+All three carry time off's palm, and the colour tells them apart: time off as above; a holiday
+in its calendar's green; leave in its calendar's amber, outlined with dashes while it awaits
+approval. The days of a holiday and of approved leave are lined as a day off is.
 
 ## Out of scope
 

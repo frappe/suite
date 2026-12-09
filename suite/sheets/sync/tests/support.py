@@ -2,6 +2,8 @@
 
 import gzip
 import secrets
+from unittest import TestCase
+from unittest.mock import patch
 
 import frappe
 import orjson
@@ -86,9 +88,9 @@ class OpenSheet:
             "session": self.session,
             "changes": [{"seq": self.seq, "change": change}],
         }
-        [answer] = saves.push_changes(self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user)[
-            "answers"
-        ]
+        [answer] = saves.push_changes(
+            self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user, None
+        )["answers"]
         return answer
 
     def open(self) -> dict:
@@ -114,3 +116,8 @@ class OpenSheet:
             }
             for tab in sheet["head"]["tabs"]
         }
+
+
+def keep_new_sheets_on_todays_sync(case: TestCase) -> None:
+    """Make every sheet `case` creates start on today's sync, as on a site set to `off`, for the rest of the test."""
+    case.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="off"))

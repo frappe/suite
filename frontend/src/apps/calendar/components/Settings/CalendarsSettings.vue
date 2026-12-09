@@ -52,6 +52,7 @@ import { computed } from 'vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
+import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import { userStore } from '@/apps/calendar/stores/user'
 import { calendarColor, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
@@ -63,11 +64,13 @@ import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
 const { calendars } = store
+const frappeSite = useFrappeSite()
 const groups = computed(() => {
-  const { own, shared } = calendarsByOwner(calendars.data ?? [], store.accountId)
+  const { own, shared, frappe } = calendarsByOwner(calendars.data ?? [], store.accountId)
   return [
     { key: 'own', title: __('My calendars'), calendars: own },
     ...(shared.length ? [{ key: 'shared', title: __('Shared calendars'), calendars: shared }] : []),
+    ...(frappe.length ? [{ key: 'frappe', title: frappeSite.value, calendars: frappe }] : []),
   ]
 })
 const { isMobile } = useScreenSize()

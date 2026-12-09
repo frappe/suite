@@ -1,4 +1,5 @@
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
+import type { CellBox } from '../painters/cell-text-box.js'
 import type { Cell } from '../selection.js'
 import type { CellFormat } from '../types.js'
 import type { Autocomplete } from './autocomplete.js'
@@ -24,13 +25,6 @@ export interface EditorOverlay {
   getValue(): string
 }
 
-export interface CellRect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
 export interface EditorOptions {
   overlay: EditorOverlay
   picker: Pick<
@@ -40,7 +34,7 @@ export interface EditorOptions {
   autocomplete: Pick<Autocomplete, 'update' | 'hide' | 'handleKey'>
   activeCell(): Cell
   selectMaster(): void
-  cellRect(r: number, c: number): CellRect
+  cellRect(r: number, c: number): CellBox
   formatAt(r: number, c: number): EditorFormat
   getZoom(): number
   canEdit(): boolean
@@ -61,6 +55,7 @@ export interface Editor {
   commit(): void
   isOpen(): boolean
   value(): string
+  retype(value: string): void
   reposition(): void
 }
 
@@ -131,6 +126,12 @@ export function createEditor(o: EditorOptions): Editor {
     el.value = value
     el.setSelectionRange(caret, caret)
     el.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  function retype(value: string): void {
+    if (!open) return
+    const fromEnd = el.value.length - el.selectionEnd
+    setText(value, Math.max(0, value.length - fromEnd))
   }
 
   function setMode(m: EditMode): void {
@@ -230,6 +231,7 @@ export function createEditor(o: EditorOptions): Editor {
     commit,
     isOpen: () => open,
     value: () => o.overlay.getValue(),
+    retype,
     reposition,
   }
 }

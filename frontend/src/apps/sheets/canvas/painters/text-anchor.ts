@@ -1,3 +1,5 @@
+import { DEFAULT_FONT_SIZE } from '../constants.js'
+
 const CAP_HEIGHT_EM = 0.727
 
 export function cellMidY(y: number, h: number): number {
@@ -44,5 +46,5 @@ function _fontsReady(): boolean {
 
 function _fontPx(font: string): number {
   const m = /(\d+(?:\.\d+)?)px/.exec(font)
-  return m ? Number(m[1]) : 13
+  return m ? Number(m[1]) : DEFAULT_FONT_SIZE
 }
