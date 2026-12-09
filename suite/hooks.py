@@ -248,6 +248,8 @@ suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"
 
 setup_wizard_url = "/suite/setup"
 
+email_as_user_id_in_tests = True
+
 on_login = [
     "suite.composition.access.on_login",
     "suite.mail.doctype.push_subscription.push_subscription.on_login",
