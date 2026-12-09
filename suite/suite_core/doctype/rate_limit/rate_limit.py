@@ -90,8 +90,8 @@ def create_rate_limit(
     `unique_rate_limit` index and fail every retry. A limit without them would be added twice
     instead, because the index treats NULLs as distinct, so this lookup, not the index, is what
     stops that duplicate. The lookup matches the index columns and reads an empty key or value as
-    not set. An existing row is returned as it is, so limits a System Manager has since tuned are
-    kept."""
+    not set. An existing row is returned as it is, so a limit a System Manager has since raised or
+    lowered is kept."""
 
     if existing := frappe.db.get_value(
         "Rate Limit",

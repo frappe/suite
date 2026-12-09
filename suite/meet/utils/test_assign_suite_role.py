@@ -14,16 +14,16 @@ class IntegrationTestAssignSuiteRole(IntegrationTestCase):
     def setUp(self) -> None:
         self.healthy = user_without_suite_role("suite-role-healthy@example.com")
         self.broken = user_without_suite_role("suite-role-broken@example.com")
-        frappe.db.set_value("User", self.broken, "language", "suite-role-deleted-language")
 
     def test_a_user_that_cannot_be_saved_does_not_stop_the_others(self):
-        logs_before = error_logs_naming(self.broken)
+        logs_before = error_logs_for(self.broken)
 
-        assign_suite_role_to_all_users()
+        with patch.object(User, "on_update", on_update_failing_for(self.broken)):
+            assign_suite_role_to_all_users()
 
-        self.assertIn(SUITE_USER_ROLE, frappe.get_roles(self.healthy))
-        self.assertNotIn(SUITE_USER_ROLE, frappe.get_roles(self.broken))
-        self.assertEqual(len(error_logs_naming(self.broken)), len(logs_before) + 1)
+        self.assertTrue(has_suite_role(self.healthy))
+        self.assertFalse(has_suite_role(self.broken))
+        self.assertEqual(len(error_logs_for(self.broken)), len(logs_before) + 1)
 
     def test_an_error_that_is_not_a_validation_error_still_fails(self):
         with patch.object(User, "on_update", side_effect=RuntimeError):
@@ -51,5 +51,23 @@ def user_without_suite_role(email: str) -> str:
     return user
 
 
-def error_logs_naming(user: str) -> list[str]:
-    return frappe.get_all("Error Log", filters={"method": ["like", f"%{user}%"]}, pluck="name")
+def on_update_failing_for(user: str):
+    real_on_update = User.on_update
+
+    def on_update(self):
+        if self.name == user:
+            frappe.throw("The user's Contact could not be saved")
+
+        real_on_update(self)
+
+    return on_update
+
+
+def has_suite_role(user: str) -> bool:
+    return bool(frappe.db.exists("Has Role", {"parent": user, "role": SUITE_USER_ROLE}))
+
+
+def error_logs_for(user: str) -> list[str]:
+    return frappe.get_all(
+        "Error Log", filters={"reference_doctype": "User", "reference_name": user}, pluck="name"
+    )

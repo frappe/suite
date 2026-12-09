@@ -103,11 +103,13 @@ class IntegrationTestRateLimit(IntegrationTestCase):
             else:
                 frappe.local.request = previous_request
 
-    def test_creating_an_existing_limit_again_keeps_one_row(self):
-        create_rate_limit(method_path=OUTER_PATH, key="priority", value="Low", limit=10, seconds=3600)
-        create_rate_limit(method_path=OUTER_PATH, key="priority", value="Low", limit=10, seconds=3600)
+    def test_creating_existing_limits_again_adds_no_rows(self):
+        for _ in range(2):
+            create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)
+            for value in ("Low", "Normal"):
+                create_rate_limit(method_path=OUTER_PATH, key="priority", value=value, limit=10, seconds=3600)
 
-        self.assertEqual(frappe.db.count("Rate Limit", {"method_path": OUTER_PATH, "seconds": 3600}), 1)
+        self.assertEqual(frappe.db.count("Rate Limit", {"method_path": OUTER_PATH, "seconds": 3600}), 3)
 
     def test_creating_an_existing_limit_again_keeps_a_tuned_value(self):
         create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)

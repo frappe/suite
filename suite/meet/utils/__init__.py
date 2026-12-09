@@ -42,7 +42,7 @@ def assign_suite_role_to_all_users() -> None:
             frappe.db.rollback(save_point="assign_suite_role")
             frappe.clear_last_message()
             frappe.log_error(
-                title=f"Suite: could not give {user_name} the {SUITE_USER_ROLE} role",
+                title=f"Suite: could not give {user.email} the {SUITE_USER_ROLE} role",
                 reference_doctype="User",
                 reference_name=user_name,
             )
