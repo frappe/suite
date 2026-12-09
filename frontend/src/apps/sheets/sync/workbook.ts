@@ -122,6 +122,14 @@ export class SharedWorkbook {
     return used
   }
 
+  hasTypedOver(limit: number): boolean {
+    let count = 0
+    for (const view of this.grid.views())
+      for (const place of this.grid.filled(view))
+        if (this.grid.text(place) !== '' && ++count > limit) return true
+    return false
+  }
+
   shownExtent(tab: string): TabSize {
     const { row, col } = this.parts.objects.extent(tab)
     let [rows, cols] = [row, col]

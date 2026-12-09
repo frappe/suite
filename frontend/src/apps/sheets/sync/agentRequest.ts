@@ -8,6 +8,7 @@ import {
   SHEETS_MAX,
   shownSheets,
   startCell,
+  VALUES_MAX,
   type TypedSheet,
   type Value,
   type Write,
@@ -42,6 +43,7 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   try {
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
+    if (request.kind === 'values' && workbook.hasTypedOver(VALUES_MAX)) refuse('too_many_values')
     const typed = typedSheets(workbook)
     return { sheets: request.kind === 'read' ? typed : await valuesOf(workbook, typed) }
   } catch (error) {
