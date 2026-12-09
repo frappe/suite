@@ -143,13 +143,14 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const id = cellId(r, c)
       const val = getValue(id) ?? ''
       const style = cells.getStyle?.(id) || {}
-      const text = cellText(id, String(val), style, cells.getCondFormat?.(id, val), cells)
-      return {
-        ...text.fmt,
-        autoAlign: text.align,
-        insetLeft: text.iconInset,
-        insetRight: text.rightInset,
-      }
+      const { fmt, drawnAlign, iconInset, rightInset } = cellText(
+        id,
+        String(val),
+        style,
+        cells.getCondFormat?.(id, val),
+        cells,
+      )
+      return { ...fmt, drawnAlign, iconInset, rightInset }
     },
     getZoom: () => vm.zoom,
     canEdit,

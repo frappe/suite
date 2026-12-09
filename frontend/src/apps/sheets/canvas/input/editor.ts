@@ -11,10 +11,9 @@ export type LeaveMove =
   { kind: 'arrow'; dr: number; dc: number } | { kind: 'enter' } | { kind: 'tab'; back: boolean }
 
 export interface EditorFormat extends CellFormat {
-  align?: string
-  autoAlign?: string
-  insetLeft?: number
-  insetRight?: number
+  drawnAlign?: string
+  iconInset?: number
+  rightInset?: number
 }
 
 export interface EditorOverlay {
@@ -81,7 +80,7 @@ export function createEditor(o: EditorOptions): Editor {
     const z = o.getZoom()
     const rect = o.cellRect(r, c)
     const fmt = o.formatAt(r, c)
-    const align = fmt.align || (keepsDrawnAlign && fmt.autoAlign) || undefined
+    const align = fmt.align || (keepsDrawnAlign && fmt.drawnAlign) || undefined
     const shown = align ? { ...fmt, align } : fmt
     o.overlay.position(rect.x, rect.y, rect.w, rect.h, shown, z)
   }
