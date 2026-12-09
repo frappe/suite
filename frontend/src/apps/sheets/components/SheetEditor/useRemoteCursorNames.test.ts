@@ -170,6 +170,17 @@ describe('a remote cursor name', () => {
       })
     })
 
+    it('stays off screen with its cursor when the cell is scrolled past the right edge', () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 2000, y: 50 })
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
+    it('leaves the quiet dot where it was once the name folds', async () => {
+      const { names, shown } = setup({ '7': solo('A1') }, { x: 750, y: 50 })
+      await wait(3000)
+      expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
+    })
+
     it('leaves a cursor without a label alone', () => {
       const { names, shown } = setup({ '8': { moveKey: 'A1', labelPeers: [] } }, { x: 790, y: 50 })
       expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})

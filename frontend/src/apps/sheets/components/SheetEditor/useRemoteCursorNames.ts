@@ -9,12 +9,17 @@ const LABEL_MAX_WIDTH = 160
 const LABEL_LEFT = -1
 
 let nameRuler: CanvasRenderingContext2D | null = null
+const nameWidths = new Map<string, number>()
 
 function nameWidth(name: string, grid: HTMLElement) {
+  const known = nameWidths.get(name)
+  if (known !== undefined) return known
   nameRuler ??= document.createElement('canvas').getContext('2d')
   if (!nameRuler) return 0
   nameRuler.font = `500 11px ${getComputedStyle(grid).fontFamily}`
-  return nameRuler.measureText(name).width
+  const width = nameRuler.measureText(name).width
+  nameWidths.set(name, width)
+  return width
 }
 
 export interface DrawnCursor {
@@ -101,7 +106,7 @@ export function useRemoteCursorNames(
   }
 
   function labelStyle(cursor: DrawnCursor, grid: HTMLElement | null | undefined) {
-    if (!cursor.label || !grid) return {}
+    if (!cursor.label || !grid || isFolded(cursor) || cursor.x >= grid.clientWidth) return {}
     const width = Math.min(measure(cursor.label, grid) + LABEL_PADDING, LABEL_MAX_WIDTH)
     const shift = Math.max(grid.clientWidth - cursor.x - width, -cursor.x)
     return shift < 0 ? { '--rc-label-left': `${shift + LABEL_LEFT}px` } : {}
