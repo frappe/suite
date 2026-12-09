@@ -86,7 +86,7 @@ def convert(node: str) -> list[str]:
     parts = [snapshot.checkpoint or b"", *snapshot.payloads()]
     frappe.db.rollback()
     try:
-        answer = node_child.ask({"yjs": True}, parts)
+        files, answer = converted(parts)
     except node_child.NodeFailed as failed:
         raise ConvertFailed(f"the converter failed: {failed}") from None
 
@@ -96,7 +96,6 @@ def convert(node: str) -> list[str]:
     if not mark_moved(old.id, snapshot.head_rev):
         raise ConvertFailed(why_not_moved(node, locked, snapshot.head_rev))
 
-    files = [base64.b64decode(file) for file in answer["files"]] or copies.empty_copy()
     doc_id = starts.start(node, beginning(files))
     frappe.db.set_value("Sheet", {"node": node}, "html", answer["html"], update_modified=False)
     frappe.db.commit()
@@ -111,6 +110,13 @@ def convert(node: str) -> list[str]:
     except Exception:
         frappe.log_error(f"Converted sheet {node}: telling its open tabs to reload failed")
     return answer.get("dropped") or []
+
+
+def converted(parts: list[bytes], timeout_s: float = node_child.TIMEOUT_S) -> tuple[list[bytes], dict]:
+    """Convert today's sync's Yjs `parts` with the Node converter; answer the new sync's first saved copy and the
+    converter's whole answer, or raise `node_child.NodeFailed`."""
+    answer = node_child.ask({"yjs": True}, parts, timeout_s)
+    return [base64.b64decode(file) for file in answer["files"]] or copies.empty_copy(), answer
 
 
 def first_log(node: str) -> frappe._dict:

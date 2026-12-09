@@ -2,16 +2,22 @@
 
 import base64
 import dataclasses
+import gzip
+import json
 
 import frappe
 
 from suite import drive
 from suite.content import Refusal, restore_notice
-from suite.sheets.sync import copies, copy_jobs, places, rows, starts
-from suite.sheets.sync.contents import Contents, from_file, next_copy
+from suite.content.logged import CODEC
+from suite.sheets.content import APP
+from suite.sheets.sync import converts, copies, copy_jobs, places, rows, starts
+from suite.sheets.sync import node as node_child
+from suite.sheets.sync.contents import Contents, beginning, from_file, next_copy
 from suite.sheets.sync.tables import SESSION_TABLE
 
 PREPARE = "suite.sheets.sync.versions.prepare"
+CONVERT_S = 60
 
 
 def loadable_rev(node: str, seq: int) -> int | None:
@@ -72,8 +78,11 @@ def prepare(version: str) -> None:
 
 
 def start_from_version(node: str, source: str, seq: int) -> None:
-    """Put version `seq` of the sheet `source` in its new copy `node`, which nobody has opened to edit."""
-    contents = read_version(source, seq)
+    """Put version `seq` of the sheet `source` in its new copy `node`, which nobody has opened to edit.
+
+    A version saved before `source` moved to the new sync is converted first, the same way the move converts a sheet.
+    """
+    contents = copied_version(source, seq)
     doc = rows.find_doc(node)
     if doc is None:
         raise Refusal(409, "in_use")
@@ -91,13 +100,63 @@ def start_from_version(node: str, source: str, seq: int) -> None:
 
 def read_version(node: str, seq: int) -> Contents:
     """Read a version that the user may see; refused when it is from before the sheet was on the new sync."""
-    stream = drive.read_version(node, seq)
-    try:
-        contents = from_file(stream.read())
-    finally:
-        stream.close()
-
+    contents = from_file(version_bytes(node, seq))
     if contents is None:
         raise Refusal(409, "old_version")
 
     return contents
+
+
+def copied_version(node: str, seq: int) -> Contents:
+    """Read a version for a copy to start from; one from before the move is converted, one older than that refused.
+
+    The conversion holds a calculation place, so at most that many run on a server, and fails as a refusal after
+    `CONVERT_S`, before the request would time out.
+    """
+    stored = version_bytes(node, seq)
+    contents = from_file(stored)
+    if contents is not None:
+        return contents
+
+    state = todays_sync_state(stored)
+    if state is None:
+        raise Refusal(409, "old_version")
+
+    frappe.db.rollback()
+    with places.place_now() as has_place:
+        if not has_place:
+            raise Refusal(409, "busy")
+
+        try:
+            files, _ = converts.converted([state], CONVERT_S)
+        except node_child.NodeFailed:
+            raise Refusal(409, "old_version") from None
+
+    return beginning(files)
+
+
+def todays_sync_state(stored: bytes) -> bytes | None:
+    """Answer the Yjs state of a version that today's sync kept, or None for any other file."""
+    try:
+        record = json.loads(stored)
+    except ValueError:
+        return None
+
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != f"{APP}-document/2"
+        or record.get("codec") != CODEC
+    ):
+        return None
+
+    state = record.get("state")
+    return gzip.decompress(base64.b64decode(state)) if isinstance(state, str) else None
+
+
+def version_bytes(node: str, seq: int) -> bytes:
+    """Read version `seq` of `node` as Drive stores it."""
+    stream = drive.read_version(node, seq)
+    try:
+        return stream.read()
+    finally:
+        stream.close()

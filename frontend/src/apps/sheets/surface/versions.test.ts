@@ -15,6 +15,9 @@ vi.mock('@/api', () => ({
   client: { mutation: api.mutation },
 }))
 
+const filled = vi.hoisted(() => ({ fillCopy: vi.fn(async () => 'old-sync') }))
+vi.mock('../sync/editor/versions', () => filled)
+
 const version = fromPartial<DocumentVersion>({
   seq: 4,
   kind: 'named',
@@ -151,6 +154,32 @@ describe('copyFromVersion', () => {
       { node: 'node-copy', state: 'Trashed' },
       { silent: true },
     )
+  })
+
+  it('fills a copy of a converted sheet from a version saved before the move', async () => {
+    const { doc } = sheetDoc({ '0,0': 'then' })
+    const write = vi.fn(async () => true)
+    filled.fillCopy.mockResolvedValueOnce('filled')
+    const sheet = session()
+
+    const made = await copyFromVersion(sheet, 'folder-1', storedBytes(doc), 'Copy', 3, write)
+
+    expect(made).toEqual(copied)
+    expect(filled.fillCopy).toHaveBeenCalledWith(sheet, 'node-copy', 3)
+    expect(write).not.toHaveBeenCalled()
+    expect(api.mutation).not.toHaveBeenCalled()
+  })
+
+  it('writes the old way when the new-sync fill fails on a sheet still on the old sync', async () => {
+    const { doc } = sheetDoc({ '0,0': 'then' })
+    const write = vi.fn(async () => true)
+    filled.fillCopy.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    const made = await copyFromVersion(session(), 'folder-1', storedBytes(doc), 'Copy', 3, write)
+
+    expect(made).toEqual(copied)
+    expect(write).toHaveBeenCalledOnce()
+    expect(api.mutation).not.toHaveBeenCalled()
   })
 
   it('makes no copy of a version from before editing together', async () => {

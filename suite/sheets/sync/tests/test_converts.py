@@ -1,3 +1,4 @@
+import gzip
 import json
 import struct
 import uuid
@@ -9,13 +10,13 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.logging import connection_for
 
 from suite import content, drive
-from suite.content import conversions, live, log, logged, tables
+from suite.content import Refusal, conversions, live, log, logged, tables
 from suite.content.http import routes
 from suite.sheets import content as sheets_content
 from suite.sheets.content.tests.support import DEVELOP_BODY, in_job, require_converter
 from suite.sheets.content.tests.test_pushes import call_route
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
-from suite.sheets.sync import converts, fast_copies, node, rows
+from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, versions
 from suite.sheets.sync.systems import new_sync_setting, system_of
 from suite.sheets.sync.tests.support import add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
 from suite.sheets.sync.tests.test_moved import Tab
@@ -248,3 +249,44 @@ class TestConvertAll(IntegrationTestCase):
         (length,) = struct.unpack(">I", frame[:4])
         self.assertEqual(json.loads(frame[4 : 4 + length])["state"], "rebuild")
         self.assertEqual(tab.send(unsaved), (409, {"collab": "moved"}))
+
+    def pre_move_version(self) -> tuple[str, int, str]:
+        """A converted sheet, a version of it saved before the move, and a new copy of the sheet."""
+        sheet = self.old_sheet()
+        content.write(APP, sheet, type_in_first_cell("Before the move"))
+        seq = drive.take_version(sheet, kind="milestone", label="Before the move")
+        content.write(APP, sheet, type_in_first_cell("Typed later"))
+        frappe.db.commit()
+        self.convert_all([sheet])
+        parent = frappe.db.get_value("Drive Node", sheet, "parent_node")
+        copied = drive.copy(sheet, parent, title=f"Copy {uuid.uuid4().hex[:8]}")
+        frappe.db.commit()
+        self.addCleanup(self.delete_everything, copied)
+        return sheet, seq, copied
+
+    def copied_cells(self, copied: str) -> bytes:
+        copy = contents.read(rows.find_doc(copied).id)
+        return b"".join(gzip.decompress(file) for file in copy.copies[copy.copy_rev])
+
+    def test_a_version_from_before_the_move_starts_a_copy_and_says_why_it_is_not_restored(self):
+        sheet, seq, copied = self.pre_move_version()
+
+        versions.start_from_version(copied, sheet, seq)
+
+        held = self.copied_cells(copied)
+        self.assertIn(b"Before the move", held)
+        self.assertNotIn(b"Typed later", held)
+        self.assertIn(b"Rent", held)
+        with self.assertRaises(Refusal) as refused:
+            versions.prepared(sheet, seq)
+        self.assertEqual(refused.exception.body, {"collab": "old_version"})
+
+    def test_a_copy_from_before_the_move_is_refused_while_every_place_is_taken(self):
+        sheet, seq, copied = self.pre_move_version()
+
+        with patch.object(places, "PLACES", 1), places.place_now():
+            with self.assertRaises(Refusal) as refused:
+                versions.start_from_version(copied, sheet, seq)
+
+        self.assertEqual(refused.exception.body, {"collab": "busy"})
+        self.assertIn(b"Typed later", self.copied_cells(copied))

@@ -43,7 +43,8 @@ import { writeObjects } from './storeObjects'
 import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
-export type PreparedRestore = { rev: number } | { refused: 'offline' | 'preparing' | 'failed' }
+export type PreparedRestore =
+  { rev: number } | { refused: 'offline' | 'preparing' | 'old' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {
@@ -76,6 +77,10 @@ function refusedText(refused: Refused): string {
     return __("You're offline, so the version was not restored. Try again when you're back online.")
   if (refused === 'preparing')
     return __('This version is still being prepared. Try again in a minute.')
+  if (refused === 'old')
+    return __(
+      "This version is from before the sheet moved to the new format, so it can't be restored. Make a copy of it instead.",
+    )
   return __('The version was not restored')
 }
 
@@ -120,7 +125,11 @@ export class EditorSync implements SheetSync, ServerEdits {
   private isActing = false
   private ownTabs: { n: number; edit: TabEdit }[] = []
   private arranging: ((isShown: boolean) => void)[] = []
-  private readonly undoing = new Set<{ before: Set<string>; done: () => void }>()
+  private readonly undoing = new Set<{
+    before: Set<string>
+    back: Set<string>
+    done: () => void
+  }>()
   private isShowingPivot = false
   private hasMissedValues = false
   private isOffered = false
@@ -356,16 +365,17 @@ export class EditorSync implements SheetSync, ServerEdits {
     const tabsBefore = new Set(this.lists.live().map(({ id }) => id))
     const result = await this.act((n) => ({ kind: 'again', n, which }))
     if (result.state !== 'shown' && result.state !== 'pending') return { done: false }
-    if (result.state === 'pending') await this.tabsChanged(tabsBefore)
+    const tabsBack = new Set(result.tabs)
+    if (result.state === 'pending') await this.tabsChanged(tabsBefore, tabsBack)
     await this.options.client.refresh()
     const selection = this.selectionAt(isMemo(result.memo) ? result.memo : null)
-    const back = this.lists.live().find(({ id }) => !tabsBefore.has(id))
+    const back = this.lists.live().find(({ id }) => tabsBack.has(id))
     return { done: true, selection: landOn(selection, back?.name) }
   }
 
-  private tabsChanged(before: Set<string>): Promise<void> {
+  private tabsChanged(before: Set<string>, back: Set<string>): Promise<void> {
     return new Promise((resolve) => {
-      const waiter = { before, done: () => {} }
+      const waiter = { before, back, done: () => {} }
       const timer = setTimeout(() => waiter.done(), PENDING_UNDO_MS)
       waiter.done = () => {
         clearTimeout(timer)
@@ -493,8 +503,10 @@ export class EditorSync implements SheetSync, ServerEdits {
     this.events?.remote(change)
     if (shown.isArranged) for (const tell of this.arranging.splice(0)) tell(true)
     const live = this.lists.live().map(({ id }) => id)
-    for (const { before, done } of this.undoing)
-      if (live.length !== before.size || live.some((id) => !before.has(id))) done()
+    for (const { before, back, done } of this.undoing) {
+      const isChanged = live.length !== before.size || live.some((id) => !before.has(id))
+      if (isChanged && [...back].every((id) => live.includes(id))) done()
+    }
   }
 
   private apply({ lists, tabs, names, dateOrder, seen, isLayout }: Shown): void {
