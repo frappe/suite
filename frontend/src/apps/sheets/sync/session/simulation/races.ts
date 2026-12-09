@@ -105,6 +105,26 @@ export const RACES = {
     check: (result) =>
       result.styles['Main!G1']?.backgroundColor === '#00f' && isTold(result, 0, 'cant-undo'),
   },
+  'formats: undo of a fill sent just before a colleague fills the same cell, which lands first': {
+    people: [
+      person([edit(1000, format([0, 0], [6, 6], { backgroundColor: '#f00' })), did(3000, 'undo')], {
+        delay: 200,
+      }),
+      person([edit(2990, format([0, 0], [6, 6], { backgroundColor: '#00f' }))], { delay: 5 }),
+    ],
+    check: ({ styles }) => styles['Main!G1']?.backgroundColor === '#00f',
+  },
+  'formats: undo of a whole-row fill sent just before a colleague fills one cell in it': {
+    people: [
+      person([edit(1000, format([0, 0], null, { backgroundColor: '#f00' })), did(3000, 'undo')], {
+        delay: 200,
+      }),
+      person([edit(2990, format([0, 0], [6, 6], { backgroundColor: '#00f' }))], { delay: 5 }),
+    ],
+    check: ({ styles }) =>
+      styles['Main!G1']?.backgroundColor === '#00f' &&
+      styles['Main!A1']?.backgroundColor === undefined,
+  },
   'formats: undo of a whole-row fill pressed offline before a colleague fills one cell in it': {
     people: [
       person([edit(1000, format([0, 0], null, { backgroundColor: '#f00' })), did(3500, 'undo')], {

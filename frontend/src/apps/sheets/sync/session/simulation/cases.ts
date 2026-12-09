@@ -92,6 +92,7 @@ export interface Case {
   hasFaults?: boolean
   isBig?: boolean
   isSized?: boolean
+  rows?: number
   maxChars?: number
   check: (result: Result) => unknown
 }
@@ -618,9 +619,107 @@ const CASES = {
   },
   'two people delete every row between them': {
     isSized: true,
-    people: [person([edit(1000, deleteRows(0, 7))]), person([edit(1001, deleteRows(8, 15))])],
+    people: [person([edit(1000, deleteRows(0, 7))]), person([edit(1001, deleteRows(8, 31))])],
     check: (result) =>
       rowsOf(result) === 8 && [0, 1].some((who) => isTold(result, who, 'last-line')),
+  },
+  'undo of more rows added while someone deleted some of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(16, 18))]),
+    ],
+    check: (result) => rowsOf(result) === 16,
+  },
+  'redo of more rows added while someone deleted some of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(4)), did(3000, 'undo'), did(4000, 'redo')]),
+      person([edit(2000, deleteRows(18, 19))]),
+    ],
+    check: (result) => rowsOf(result) === 18,
+  },
+  'undo of more rows added after someone typed in one of them': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([type(2000, 18, 0, 'mine')]),
+    ],
+    check: (result) => rowsOf(result) === 19 && result.texts['Main!A19'] === 'mine',
+  },
+  'undo of more rows added after someone deleted old rows': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(2, 4))]),
+    ],
+    check: (result) => rowsOf(result) === 13,
+  },
+  'two people add more rows, one undoes': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, addRows(10))]),
+    ],
+    check: (result) => rowsOf(result) === 26,
+  },
+  'two people add more rows, then both undo': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(3000, 'undo')]),
+      person([edit(2000, addRows(10)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 16,
+  },
+  'two people add more rows, then both undo, the later add first': {
+    isSized: true,
+    people: [
+      person([edit(1000, addRows(5)), did(4000, 'undo')]),
+      person([edit(2000, addRows(10)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 16,
+  },
+  'undo out of order: more rows added after a delete across the end, both undone': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(990, 999)), did(3000, 'undo')]),
+      person([edit(2000, addRows(100)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'undo out of order: a delete in rows a colleague added, after the colleague took them back': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(2000, deleteRows(1050, 1059)), did(4000, 'undo')]),
+      person([edit(1000, addRows(100)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'undo of a delete across the end of the sheet': {
+    isSized: true,
+    rows: 1000,
+    people: [person([edit(1000, deleteRows(990, 1010)), did(2000, 'undo')]), person([])],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'two deletes that cover every row, both undone': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(0, 599)), did(4000, 'undo')]),
+      person([edit(2000, deleteRows(0, 449)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'two deletes that cover every row, undone in the order they were made': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(0, 599)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(0, 449)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
   },
 } satisfies Record<string, Case>
 
@@ -632,7 +731,7 @@ function trim(world: World): void {
 export const cases: [string, Case][] = Object.entries(CASES)
 
 export async function runCase(found: Case): Promise<Result & { isRight: boolean }> {
-  const rows = found.isBig ? 500_000 : undefined
+  const rows = found.isBig ? 500_000 : found.rows
   const mix = found.isSized ? SIZED : HARSH
   const script: Script = {
     seed: 5,

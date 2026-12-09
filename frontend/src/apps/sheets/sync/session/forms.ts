@@ -9,7 +9,6 @@ import {
   type Change,
   type DateOrderStep,
   type FormatStep,
-  type Json,
   type LineStep,
   type ObjectValue,
   type PutStep,
@@ -80,16 +79,12 @@ export interface NameForm {
   before: CellText | null
 }
 
-export interface FormatForm extends FormatStep {
-  expect?: { prop: string; value?: Json }
-}
-
 export type FormStep =
   | WriteForm
   | SortForm
   | UnsortForm
   | NameForm
-  | FormatForm
+  | FormatStep
   | SizeStep
   | LineStep
   | RestoreTabStep
@@ -196,7 +191,7 @@ function touchFormats(form: FormStep[], step: FormatStep): boolean {
   const meets = (r: string, c: string) =>
     step.ranges.some(([rows, cols]) => (!rows || runsHave(rows, r)) && (!cols || runsHave(cols, c)))
   let isCut = false
-  const kept: FormatForm[] = []
+  const kept: FormatStep[] = []
   for (const held of form) {
     if (held.op !== 'format' || !held.expect || held.sheet !== step.sheet) continue
     const { prop } = held.expect
@@ -384,9 +379,14 @@ export function undoForm(
           before: next,
         })),
       })
-    else if (step.op === 'put' && (step.sheet === null || step.type === 'extent'))
+    else if (step.op === 'put' && step.sheet === null)
       form.push({ ...step, value: step.before, before: step.value })
-    else if (step.op === 'put')
+    else if (step.op === 'put' && step.type === 'extent') {
+      const { added: _added, ...put } = step
+      const { before, after } = result.sizes ?? { before: step.before, after: step.value }
+      const back = { ...put, value: before, before: after }
+      form.push(result.added ? { ...back, added: result.added } : back)
+    } else if (step.op === 'put')
       form.push({
         ...step,
         value: withIds(objectIn(result), step.sheet),
@@ -410,7 +410,7 @@ export function undoForm(
   return structuredClone(form)
 }
 
-function expecting(undo: FormatStep, done: FormatStep): FormatForm {
+function expecting(undo: FormatStep, done: FormatStep): FormatStep {
   const prop = Object.keys(undo.set ?? {})[0] ?? undo.unset?.[0]
   if (prop === undefined) return undo
   const value = done.set?.[prop]

@@ -415,6 +415,31 @@ class TestSyncRoutes(IntegrationTestCase):
         self.assertEqual(missed_it["answers"], [{"seq": 1, "rev": 2}])
         self.assertEqual(undone["answers"], [{"seq": 2, "rev": 3}])
 
+    def test_undo_steps_with_their_sizes_and_expected_formats_land(self):
+        self.move_to_new_sync()
+        tab = self.tab().start()
+        row = {"sheet": "0.1", "axis": "row", "ids": [[0, 5, 1]]}
+        extent = {"op": "put", "sheet": "0.1", "type": "extent", "id": "0.1/extent"}
+        fill = {"op": "format", "sheet": "0.1", "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]]}
+        changes = [
+            [{"op": "delete", **row}],
+            [{"op": "restore", **row, "cells": [], "inside": 1, "kept": 0}],
+            [{**extent, "value": {"rows": 1005, "cols": 26}, "before": {"rows": 1000, "cols": 26}}],
+            [
+                {
+                    **extent,
+                    "value": {"rows": 1000, "cols": 26},
+                    "before": {"rows": 1005, "cols": 26},
+                    "added": {"row": [[0, 1001, 5]]},
+                }
+            ],
+            [{**fill, "set": {"bold": True}}],
+            [{**fill, "set": {}, "unset": ["bold"], "expect": {"prop": "bold", "value": True}}],
+        ]
+        for frame, ops in enumerate(changes):
+            answer = tab.push(tab.body({"v": 1, "frame": frame, "ops": ops}))[1]
+            self.assertEqual(answer["answers"], [{"seq": tab.seq, "rev": frame + 1}])
+
     def test_what_a_browser_must_not_send_is_refused(self):
         self.move_to_new_sync()
         tab = self.tab().start()
@@ -446,6 +471,26 @@ class TestSyncRoutes(IntegrationTestCase):
                 "value": {"range": ["0.1", "0.1", "0.2", "0.1"]},
             },
             {"op": "put", "sheet": None, "type": "gridlines", "id": "gridlines", "value": {}},
+            {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]], "cells": [], "inside": "x"},
+            {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]], "cells": [], "kept": -1},
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "added": {"row": 5},
+            },
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "added": {"x": []},
+            },
+            {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": {"prop": 1}},
+            {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": "fill"},
             {"op": "put", "sheet": None, "type": ["dateOrder"], "id": "dateOrder", "value": {}},
             {"op": "name", "sheet": ["0.1"], "name": "Rate", "formula": "=A1"},
         ]
