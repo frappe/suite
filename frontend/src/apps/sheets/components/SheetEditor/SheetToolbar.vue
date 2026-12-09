@@ -35,7 +35,7 @@
     <div class="sn-vr" />
 
     <div class="sn-tools-scroll">
-      <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
+      <div class="sn-group sn-number" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="numberFormatDropdownOptions">
           <template #default="{ open }">
             <Button
@@ -89,13 +89,13 @@
         />
       </div>
 
-      <div class="sn-vr" />
+      <div class="sn-vr sn-number" />
 
       <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="fontFamilyDropdownOptions">
           <template #default="{ open }">
             <Button
-              class="sn-phone-hide"
+              class="sn-phone-hide sn-font-family"
               :variant="open ? 'subtle' : 'ghost'"
               size="sm"
               icon-right="lucide-chevron-down"
@@ -611,13 +611,28 @@ const currencyIcon = computed(
   display: none;
   margin-left: auto;
 }
-@container sn-toolbar (max-width: 800px) {
+@container sn-toolbar (max-width: 983px) {
   .sn-layout,
   .sn-insert {
     display: none;
   }
   .sn-format-group {
     display: flex;
+  }
+}
+@container sn-toolbar (max-width: 928px) {
+  .sn-number {
+    display: none;
+  }
+}
+@container sn-toolbar (max-width: 716px) {
+  .sn-data {
+    display: none;
+  }
+}
+@container sn-toolbar (max-width: 647px) {
+  .sn-toolbar :deep(.sn-font-family) {
+    display: none;
   }
 }
 @container sn-toolbar (max-width: 620px) {
@@ -627,9 +642,10 @@ const currencyIcon = computed(
   .sn-toolbar :deep(.sn-format-btn .truncate) {
     display: none;
   }
-}
-@container sn-toolbar (max-width: 750px) {
-  .sn-data {
+  .sn-tools-scroll {
+    scrollbar-width: none;
+  }
+  .sn-tools-scroll::-webkit-scrollbar {
     display: none;
   }
 }
