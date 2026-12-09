@@ -169,9 +169,10 @@ export class Layout {
       },
       affected,
     )
-    this.objects.resize(tab.id, axis, -inside)
+    const kept = inside + this.objects.resize(tab.id, axis, -inside)
     const ids = toRuns(gone)
-    return ids.length ? [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines }] : []
+    if (!ids.length) return []
+    return [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines, inside, kept }]
   }
 
   private takeLines(tab: TabView, axis: Axis, ids: readonly string[]) {
@@ -202,12 +203,8 @@ export class Layout {
     const tab = grid.view(step.sheet)
     if (!tab) return
     const dead = lineOf(tab, step.axis).deadOf(step.ids)
+    const added = dead.reduce((sum, { count }) => sum + count, 0)
     const end = this.objects.extent(tab.id)[step.axis]
-    let [added, inside] = [0, 0]
-    for (const { slot, count } of dead) {
-      added += count
-      if (slot <= end) inside += count
-    }
     const edge = this.edgeOf(tab, step.axis, added)
     this.run(
       step,
@@ -221,7 +218,7 @@ export class Layout {
       },
       edge.anchors,
     )
-    this.objects.resize(tab.id, step.axis, inside)
+    this.objects.resize(tab.id, step.axis, grownBy(step, dead, end))
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
@@ -384,6 +381,21 @@ export class Layout {
 }
 
 const lineOf = (tab: TabView, axis: Axis): Line => (axis === 'row' ? tab.rows : tab.cols)
+
+function grownBy(
+  { inside, kept = 0 }: { inside?: number; kept?: number },
+  dead: readonly { slot: number; count: number }[],
+  end: number,
+): number {
+  const realEnd = inside === undefined ? end : Math.max(0, end - kept)
+  let [surelyInside, maybeInside] = [0, 0]
+  for (const { slot, count } of dead) {
+    if (slot < realEnd) surelyInside += count
+    if (slot <= realEnd) maybeInside += count
+  }
+  if (inside === undefined) return maybeInside
+  return realEnd - end + Math.min(Math.max(inside, surelyInside), maybeInside)
+}
 
 export function waitingCells(content: TabContent): HeldCell[] {
   const cells = [...content.waiting.entries()]

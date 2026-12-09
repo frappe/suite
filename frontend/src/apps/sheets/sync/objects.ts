@@ -122,9 +122,10 @@ export class Objects {
     return { row: extentIn(value, 'row'), col: extentIn(value, 'col') }
   }
 
-  resize(sheet: string, axis: Axis, by: number): void {
+  resize(sheet: string, axis: Axis, by: number): number {
     const now = this.extent(sheet)
     this.setExtent(sheet, { ...now, [axis]: now[axis] + by })
+    return this.extent(sheet)[axis] - now[axis]
   }
 
   putExtent({ sheet, value, before, added }: PutStep): PutResult {

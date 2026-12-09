@@ -83,7 +83,14 @@ export type LineStep = { sheet: string; axis: Axis } & (
   | { op: 'insert'; ids: Run; before: string | null }
   | { op: 'delete'; ids: Run[]; if_empty?: 1 }
   | { op: 'move'; ids: Run[]; before: string | null }
-  | { op: 'restore'; ids: Run[]; cells: HeldCell[]; lines?: HeldLine[] }
+  | {
+      op: 'restore'
+      ids: Run[]
+      cells: HeldCell[]
+      lines?: HeldLine[]
+      inside?: number
+      kept?: number
+    }
 )
 
 export interface TabContents {

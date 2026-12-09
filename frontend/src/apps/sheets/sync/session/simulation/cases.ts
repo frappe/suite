@@ -92,6 +92,7 @@ export interface Case {
   hasFaults?: boolean
   isBig?: boolean
   isSized?: boolean
+  rows?: number
   maxChars?: number
   check: (result: Result) => unknown
 }
@@ -678,6 +679,48 @@ const CASES = {
     ],
     check: (result) => rowsOf(result) === 16,
   },
+  'undo out of order: more rows added after a delete across the end, both undone': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(990, 999)), did(3000, 'undo')]),
+      person([edit(2000, addRows(100)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'undo out of order: a delete in rows a colleague added, after the colleague took them back': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(2000, deleteRows(1050, 1059)), did(4000, 'undo')]),
+      person([edit(1000, addRows(100)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'undo of a delete across the end of the sheet': {
+    isSized: true,
+    rows: 1000,
+    people: [person([edit(1000, deleteRows(990, 1010)), did(2000, 'undo')]), person([])],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'two deletes that cover every row, both undone': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(0, 599)), did(4000, 'undo')]),
+      person([edit(2000, deleteRows(0, 449)), did(3000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
+  'two deletes that cover every row, undone in the order they were made': {
+    isSized: true,
+    rows: 1000,
+    people: [
+      person([edit(1000, deleteRows(0, 599)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(0, 449)), did(4000, 'undo')]),
+    ],
+    check: (result) => rowsOf(result) === 1000,
+  },
 } satisfies Record<string, Case>
 
 function trim(world: World): void {
@@ -688,7 +731,7 @@ function trim(world: World): void {
 export const cases: [string, Case][] = Object.entries(CASES)
 
 export async function runCase(found: Case): Promise<Result & { isRight: boolean }> {
-  const rows = found.isBig ? 500_000 : undefined
+  const rows = found.isBig ? 500_000 : found.rows
   const mix = found.isSized ? SIZED : HARSH
   const script: Script = {
     seed: 5,
