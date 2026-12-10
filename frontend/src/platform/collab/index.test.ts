@@ -74,4 +74,13 @@ describe('content endpoints', () => {
       Array(9).fill('a@x.com'),
     )
   })
+
+  it('sends X-Collab-Sid on open only when a sid is provided', async () => {
+    const { endpoints, calls } = await endpointsFor('a@x.com')
+    const sid = 'b'.repeat(32)
+    await endpoints.open()
+    await endpoints.open(sid)
+
+    expect(calls.map(({ headers }) => headers.get('X-Collab-Sid'))).toEqual([null, sid])
+  })
 })

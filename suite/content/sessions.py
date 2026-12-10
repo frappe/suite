@@ -108,6 +108,10 @@ def issue_session(app: str, doc_id: str, sid: str, user: str, agent: drive.Agent
         if insert_session(app, doc_id, sid, client_id, user, agent):
             return client_id
 
+        existing = load_session(app, doc_id, sid, user)
+        if existing:
+            return int(existing.client_id)
+
     raise busy_refusal()
 
 

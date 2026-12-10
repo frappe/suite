@@ -94,7 +94,10 @@ function syncEndpoints(
   headers: Record<string, string>,
 ): Pick<CollabEndpoints, 'open' | 'pull' | 'push'> {
   return {
-    open: () => transport.requestBytes(OPEN, { node }, { headers }),
+    open: (sid) => {
+      const openHeaders = sid ? { ...headers, 'X-Collab-Sid': sid } : headers
+      return transport.requestBytes(OPEN, { node }, { headers: openHeaders })
+    },
     pull: (sinceRev, epoch) => {
       const input = {
         node,

@@ -15,7 +15,7 @@ export interface Claim {
 }
 
 export interface CollabEndpoints {
-  open(): Promise<Answer>
+  open(sid?: string): Promise<Answer>
   pull(sinceRev: number, epoch: number): Promise<Answer>
   push(body: Uint8Array<ArrayBuffer>, options?: { keepalive?: boolean }): Promise<Answer>
   stage(stageId: string, pieceIndex: number, body: Uint8Array<ArrayBuffer>): Promise<Answer>

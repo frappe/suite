@@ -1,6 +1,7 @@
 """What each content route does once the caller has checked access to the node: a frame answers as bytes,
 anything else as a status and a JSON body, and a refusal raises `Refusal`."""
 
+import contextlib
 import hashlib
 import json
 import uuid
@@ -46,7 +47,9 @@ from suite.content.wire import (
 )
 
 
-def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = False) -> bytes | Gzipped:
+def open_document(
+    app: str, node: str, *, can_write: bool, accepts_gzip: bool = False, sid: str | None = None
+) -> bytes | Gzipped:
     """Open the document as one frame: its base and every row after it, or the state it is in.
 
     With `accepts_gzip`, a base with a stored compressed copy answers the frame gzipped around that copy.
@@ -73,6 +76,10 @@ def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = 
 
     scheduling.request_if_due(app, doc.id, jobs.COMPACT)
     header = {**open_header(snapshot, can_write=can_write), **live_fields(app, doc)}
+    if can_write and stage.valid_id(sid):
+        with contextlib.suppress(log.Refusal):
+            header["client_id"] = sessions.issue_session(app, doc.id, sid, frappe.session.user)
+
     rows = with_tombstones(snapshot)
     if accepts_gzip:
         gzipped = gzipped_frame(app, doc.id, header, rows, snapshot)

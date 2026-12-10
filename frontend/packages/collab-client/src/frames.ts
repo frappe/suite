@@ -35,6 +35,7 @@ export interface LiveOpenHeader extends DocumentHeader {
   state: 'live'
   lineage: string
   can_write?: boolean
+  client_id?: number
   pace_ms?: number
   base?: number
 }
