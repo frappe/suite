@@ -3,7 +3,7 @@ import { changesWhenShifted, type Span } from './engine'
 import type { Grid, HeldFormula, Place, TabView } from './grid'
 import { fromRuns, toRuns, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
-import type { NameResult, Objects } from './objects'
+import type { NameResult, Objects, Restored } from './objects'
 import {
   fromIds,
   hasDead,
@@ -154,7 +154,7 @@ export class Layout {
     const gone = fromRuns(step.ids).filter((id) => line.pos(id) >= 0)
     const positions = blocks(gone.map((id) => line.pos(id)))
     const end = this.objects.extent(tab.id)[axis]
-    const inside = gone.filter((id) => line.pos(id) < end).length
+    const insideIds = gone.filter((id) => line.pos(id) < end)
     const { cells, lines } = this.takeLines(tab, axis, gone)
     const affected = [
       ...grid.formulas((formula) =>
@@ -169,9 +169,10 @@ export class Layout {
       },
       affected,
     )
-    const kept = inside + this.objects.resize(tab.id, axis, -inside)
+    const kept = this.objects.deleteLines(tab.id, axis, insideIds)
     const ids = toRuns(gone)
     if (!ids.length) return []
+    const inside = insideIds.length
     return [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines, inside, kept }]
   }
 
@@ -218,7 +219,9 @@ export class Layout {
       },
       edge.anchors,
     )
-    this.objects.resize(tab.id, step.axis, grownBy(step, dead, end))
+    this.objects.restoreLines(tab.id, step.axis, fromRuns(step.ids), step, (restored) =>
+      grownBy(restored, dead, end),
+    )
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
@@ -383,7 +386,7 @@ export class Layout {
 const lineOf = (tab: TabView, axis: Axis): Line => (axis === 'row' ? tab.rows : tab.cols)
 
 function grownBy(
-  { inside, kept = 0 }: { inside?: number; kept?: number },
+  { inside, kept = 0 }: Restored,
   dead: readonly { slot: number; count: number }[],
   end: number,
 ): number {

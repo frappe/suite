@@ -64,6 +64,7 @@ export interface StepResult {
   moved?: SortedFormula[]
   was?: ObjectValue | CellText | null
   added?: Partial<Record<Axis, Run[]>>
+  taken?: Partial<Record<Axis, Run[]>>
   sizes?: { before: ObjectValue; after: ObjectValue }
 }
 
