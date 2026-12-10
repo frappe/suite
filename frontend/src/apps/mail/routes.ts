@@ -16,7 +16,9 @@ const mailboxProps = (route: RouteLocationNormalized) => ({
 
 const peopleLocation = (list: 'contacts' | 'address-books', params: RouteParamsGeneric) => {
   const item = params.contactName ?? params.addressBookName
-  const path = params.accountId ? `/people/account/${params.accountId}/${list}` : `/people/${list}`
+  const path = params.accountId
+    ? `/contacts/account/${params.accountId}/${list}`
+    : `/contacts/${list}`
   return item ? `${path}/${item}` : path
 }
 

@@ -102,9 +102,9 @@ export const canonicalRoutes: RouteRecordRaw[] = [
     areaMeta('calendar', 'Calendar', { scroll: 'content' }),
   ),
   placeholder(
-    '/people/:pathMatch(.*)*',
+    '/contacts/:pathMatch(.*)*',
     'area-placeholder-people',
-    areaMeta('people', 'People', { scroll: 'content' }),
+    areaMeta('people', 'Contacts', { scroll: 'content' }),
   ),
   placeholder(
     '/meet/:pathMatch(.*)*',
@@ -169,6 +169,14 @@ export const routes: RouteRecordRaw[] = [
     name: 'suite-welcome',
     component: () => import('@/composition/onboarding/JoinView.vue'),
     meta: { frame: 'none', scroll: 'content', title: 'Welcome to Frappe Suite', onboarding: true },
+  },
+  {
+    path: '/people/:pathMatch(.*)*',
+    redirect: (to) => ({
+      path: to.path.replace(/^\/people/i, '/contacts'),
+      query: to.query,
+      hash: to.hash,
+    }),
   },
   {
     path: '/draw',

@@ -199,6 +199,17 @@ describe('suite route table', () => {
     expect((await settle(path))?.name).toBe(name)
   })
 
+  it.each([
+    ['/people', '/contacts'],
+    [
+      '/people/account/maya%40example.com/contacts/contact-1?view=card#notes',
+      '/contacts/account/maya%40example.com/contacts/contact-1?view=card#notes',
+    ],
+    ['/People/address-books/', '/contacts/address-books/'],
+  ])('sends the old People link %s to %s', async (old, contacts) => {
+    expect((await settle(old))?.fullPath).toBe(contacts)
+  })
+
   it('finds no page for an old Drive path the redirect table does not know', () => {
     expect(router.resolve('/drive/favourites').name).toBe('not-found')
   })
@@ -566,7 +577,7 @@ describe('switching to an area whose code has not loaded', () => {
     const people = loading('people', [{ path: '', name: 'people', component: contacts }])
     const root = await mountShell(router)
 
-    await router.push('/people')
+    await router.push('/contacts')
     await nextTick()
     expect(root.querySelector('[data-area-frame-skeleton="people"]')).not.toBeNull()
     expect(

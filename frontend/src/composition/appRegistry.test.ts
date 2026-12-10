@@ -54,7 +54,7 @@ vi.mock('@/apps/people', () => ({
     id: 'people',
     label: () => 'people',
     icon: {},
-    to: '/people',
+    to: '/contacts',
     requires: ['jmap'],
     loadRoutes: vi.fn(),
   },

@@ -41,9 +41,9 @@ const areas: AreaDefinition[] = [
   },
   {
     id: 'people',
-    label: () => 'People',
+    label: () => 'Contacts',
     icon,
-    to: '/people',
+    to: '/contacts',
     placement: 'account',
     menuIcon: 'lucide-users',
     skeleton: { pane: 'list' },
@@ -85,11 +85,15 @@ afterEach(() => {
 })
 
 describe('account menu', () => {
-  it('holds who is signed in, People and Keyboard shortcuts, then Log out', () => {
+  it('holds who is signed in, Contacts and Keyboard shortcuts, then Log out', () => {
     const menu = useAccountMenu(() => accountAreas(areas))
 
-    expect(rows(menu.value)).toEqual([['Maya Chen'], ['People', 'Keyboard shortcuts'], ['Log out']])
-    expect(menuOption(menu.value, 'People').route).toBe('/people')
+    expect(rows(menu.value)).toEqual([
+      ['Maya Chen'],
+      ['Contacts', 'Keyboard shortcuts'],
+      ['Log out'],
+    ])
+    expect(menuOption(menu.value, 'Contacts').route).toBe('/contacts')
   })
 
   it('offers no Open Desk, even to a system manager', () => {
@@ -111,6 +115,6 @@ describe('account menu', () => {
 
 describe('phone account sheet', () => {
   it('lists the rail areas placed there on a phone, then the account areas, in registry order', () => {
-    expect(accountSheetAreas(areas).map((area) => area.label())).toEqual(['Mail', 'People'])
+    expect(accountSheetAreas(areas).map((area) => area.label())).toEqual(['Mail', 'Contacts'])
   })
 })

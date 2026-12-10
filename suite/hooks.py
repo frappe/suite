@@ -40,6 +40,8 @@ website_route_rules = [
     {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/contacts", "to_route": "suite"},
+    {"from_route": "/contacts/<path:app_path>", "to_route": "suite"},
     {"from_route": "/people", "to_route": "suite"},
     {"from_route": "/people/<path:app_path>", "to_route": "suite"},
     {"from_route": "/admin", "to_route": "suite"},

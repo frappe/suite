@@ -352,7 +352,7 @@ const contactDisplay = computed(
   () => contact.data?.full_name || contact.data?.emails[0]?.address || contactName,
 )
 
-usePageMeta(() => appPageMeta(contactDisplay.value, 'People'))
+usePageMeta(() => appPageMeta(contactDisplay.value, 'Contacts'))
 
 const breadcrumbs = computed(() => [
   { label: __('Contacts'), route: '/mail/contacts' },

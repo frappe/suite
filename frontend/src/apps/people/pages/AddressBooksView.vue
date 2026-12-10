@@ -61,7 +61,7 @@ import { userStore } from '@/apps/people/stores/user'
 import { DashboardLayout } from '@/platform/dashboard'
 import { appPageMeta } from '@/platform/page-meta'
 
-usePageMeta(() => appPageMeta(__('Address Books'), 'People'))
+usePageMeta(() => appPageMeta(__('Address Books'), 'Contacts'))
 
 const { addressBooks } = userStore()
 

@@ -1,5 +1,5 @@
 <template>
-  <AreaSidebar area="people" :title="__('People')">
+  <AreaSidebar area="people" :title="__('Contacts')">
     <AccountSwitcher
       :accounts="accounts"
       :active-id="store.accountId"
