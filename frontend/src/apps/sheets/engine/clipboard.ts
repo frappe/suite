@@ -4,7 +4,7 @@ import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
-import { inheritFormats } from './formula-format.js'
+import { inheritFormats, sureLook, type FormatLook, type ReadTyped } from './formula-format.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
@@ -43,7 +43,8 @@ export interface ClipboardDeps {
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
   isDayFirst?: () => boolean
-  hasTypedFormat?: (id: string, sheet: string) => boolean
+  hasTypedFormat?: (id: string, sheet: string) => boolean | undefined
+  readTypedFormats?: ReadTyped
 }
 
 interface Target {
@@ -70,6 +71,7 @@ export function createClipboard({
   protection = null,
   isDayFirst = () => false,
   hasTypedFormat = () => false,
+  readTypedFormats,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -325,6 +327,10 @@ export function createClipboard({
     }
 
     const writes: Record<string, string> = {}
+    let look: FormatLook = {
+      numberFormatOf: (id, tab) => formats?.get(id, tab)['numberFormat'],
+      hasTypedFormat,
+    }
     const isMoved =
       _mode === 'cut' &&
       kind === 'all' &&
@@ -354,6 +360,8 @@ export function createClipboard({
           }
         }
       }
+      if (kind === 'all' && _mode === 'copy' && formats)
+        look = await sureLook(writes, sh, look, readTypedFormats)
       if (kind === 'all') cells.write(sh, writes)
       else await cells.overwrite(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
@@ -378,8 +386,7 @@ export function createClipboard({
     }
     if (kind === 'all' && _mode === 'copy' && formats)
       inheritFormats(writes, sh, {
-        numberFormatOf: (id, tab) => formats.get(id, tab)['numberFormat'],
-        hasTypedFormat,
+        ...look,
         setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
       })
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {

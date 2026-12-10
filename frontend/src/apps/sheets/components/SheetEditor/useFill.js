@@ -1,5 +1,5 @@
 import { planFill } from '../../engine/fill-series.js'
-import { inheritFormats } from '../../engine/formula-format.js'
+import { inheritFormats, sureLook } from '../../engine/formula-format.js'
 import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
@@ -24,6 +24,7 @@ export function useFill({
   refitRowsFor,
   readEngineFormats,
   hasTypedFormat,
+  readTypedFormats,
   dateOrder = () => 'mdy',
 }) {
   function _fillValidation(src, total, sn) {
@@ -49,11 +50,17 @@ export function useFill({
     const beforeMergeSnap = merge.snapshot?.()
     const cfBefore = condFormat?.getRules?.(sheetName)?.length ?? 0
     const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, dateOrder())
+    const numberFormatOf = (id, tab) => formats.get(id, tab)?.numberFormat
+    const look = await sureLook(
+      writes,
+      sheetName,
+      { numberFormatOf, hasTypedFormat },
+      readTypedFormats,
+    )
     _writeInputs(sheetName, writes)
     _fillFormats(src, total, sheetName, engineFmts)
     inheritFormats(writes, sheetName, {
-      numberFormatOf: (id, tab) => formats.get(id, tab)?.numberFormat,
-      hasTypedFormat,
+      ...look,
       setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
     })
     _fillValidation(src, total, sheetName)

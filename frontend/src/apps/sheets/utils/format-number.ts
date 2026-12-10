@@ -41,6 +41,20 @@ export function buildNumberFmt(
   return type
 }
 
+const STEPPED = new Set(['number', 'currency', 'percentage'])
+
+export function steppedDecimals(
+  numberFormat: unknown,
+  shown: string,
+  delta: number,
+): string | null {
+  const { type, variant, decimals } = parseNumberFmt(numberFormat)
+  if (type && !STEPPED.has(type)) return null
+  const from = decimals ?? /\.(\d+)/.exec(shown)?.[1]?.length ?? 0
+  const to = Math.max(0, Math.min(20, from + delta))
+  return to === from ? null : buildNumberFmt(type || 'number', variant, to)
+}
+
 export interface Currency {
   symbol: string
   locale: string

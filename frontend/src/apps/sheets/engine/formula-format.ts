@@ -156,6 +156,24 @@ export function unsureAreas(
   return areas
 }
 
+export type ReadTyped = (areas: ScanArea[]) => Promise<ReadonlySet<string>>
+
+export async function sureLook(
+  writes: Record<string, string>,
+  sheet: string,
+  look: FormatLook,
+  readTyped?: ReadTyped,
+): Promise<FormatLook> {
+  const areas = readTyped ? unsureAreas(writes, sheet, look) : []
+  if (!readTyped || !areas.length) return look
+  try {
+    const typed = await readTyped(areas)
+    return { ...look, hasTypedFormat: (id, tab) => typed.has(`${tab}!${id}`) }
+  } catch {
+    return look
+  }
+}
+
 export interface InheritDeps extends FormatLook {
   setNumberFormat: (id: string, sheet: string, numberFormat: string) => void
 }

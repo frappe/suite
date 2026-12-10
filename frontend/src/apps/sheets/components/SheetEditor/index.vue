@@ -933,6 +933,7 @@ const {
   displayValue: _displayValue,
   isNumberAt: _isNumberAt,
   hasTypedFormat: _hasTypedFormat,
+  readTypedCells: _readTypedCells,
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
@@ -1003,6 +1004,7 @@ const clipboard = createClipboard({
   protection,
   isDayFirst: () => isDayFirst.value,
   hasTypedFormat: (id, sn) => _hasTypedFormat(id, sn),
+  readTypedFormats: (areas) => _readTypedCells(areas),
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
@@ -3118,6 +3120,7 @@ const {
   refitRowsFor: _refitRowsFor,
   readEngineFormats: _readEngineFormats,
   hasTypedFormat: _hasTypedFormat,
+  readTypedFormats: _readTypedCells,
   dateOrder,
 })
 
