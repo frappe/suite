@@ -167,6 +167,26 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             "Meet Room",
             meeting_id,
             "media_call",
+            json.dumps(
+                {
+                    "id": "e" * 32,
+                    "state": "starting",
+                    "started_at": 1.0,
+                    "room": meeting_id,
+                    "project": "example",
+                    "exclusion_url": "https://sfu.example.test",
+                }
+            ),
+        )
+        with patch("suite.meet.media_route.exclusion", side_effect=frappe.ValidationError):
+            with self.assertRaises(frappe.ValidationError):
+                route(meeting_id)
+        self.assertIsNotNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
+
+        frappe.db.set_value(
+            "Meet Room",
+            meeting_id,
+            "media_call",
             json.dumps({"id": "d" * 32, "state": "active", "room": meeting_id}),
         )
         from suite.meet.api.media import release_media_pin

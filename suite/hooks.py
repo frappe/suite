@@ -300,6 +300,7 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+            "suite.meet.media_recording.retry_queued_deliveries",
         ],
     },
 }

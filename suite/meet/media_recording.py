@@ -3,13 +3,15 @@
 The platform captures the call itself: a host starts and stops capture through
 the media SDK, selecting video, transcription or both. When an output is ready
 the platform sends a signed `recording_completed` or `transcription_completed`
-event. Suite then fetches the output with the project credential, stores it in
-the owner's Drive next to the other output of the same capture, and notifies
-them. Suite acknowledges the event only after its transaction commits, so a
-receiver crash leaves the platform retrying. An output that can never be
-stored (an invalid transcript, an owner without Drive) is recorded as failed
-and acknowledged: the platform delivers a room's events in order, so an
-unacknowledged one would hold back every later event of that room.
+event. Suite verifies the signature, records a durable `Queued` receipt, and
+enqueues a `long` background job to fetch the output with the project
+credential, store it in the owner's Drive next to the other output of the same
+capture, notify them, and acknowledge the platform only after its transaction
+commits. A periodic sweep re-enqueues stale `Queued` receipts if a worker
+crashes or hits a transient error. An output that can never be stored (an
+invalid transcript, an oversized or malformed recording, an owner without
+Drive) is recorded as `Failed` and acknowledged so it does not hold back later
+events for that room.
 """
 
 import hashlib
@@ -18,7 +20,7 @@ import json
 import re
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import frappe
@@ -52,8 +54,19 @@ def transcription_allowed(room) -> bool:
     return bool(config.get("transcription")) and allowed(room)
 
 
+def _enqueue_delivery(output, capture: str, payload: dict) -> None:
+    frappe.enqueue(
+        "suite.meet.media_recording.deliver_event",
+        queue="long",
+        timeout=1800,
+        job_id=output.receipt(capture),
+        deduplicate=True,
+        payload=payload,
+    )
+
+
 def receive(body: bytes, header) -> dict:
-    """Verify one signed platform event and enqueue delivery for capture outputs."""
+    """Verify one signed platform event, persist a Queued receipt, and enqueue delivery."""
     event = _verified_event(body, header)
     output = OUTPUTS.get(event.get("type"))
     if not output:
@@ -69,38 +82,73 @@ def receive(body: bytes, header) -> dict:
         or not frappe.db.exists("Meet Room", event["room"])
     ):
         _invalid()
-    if _receipt(output, capture):
+    status = _receipt_status(output, capture)
+    if status in ("Completed", "Failed"):
         platform.call(f"{output.api}/ack", {"capture": capture})
         return {"ok": True}
-    frappe.enqueue(
-        "suite.meet.media_recording.deliver_event",
-        queue="long",
-        timeout=1800,
-        job_id=output.receipt(capture),
-        deduplicate=True,
-        event=event,
-    )
+    if status is None:
+        receipt = frappe.get_doc(
+            {
+                "doctype": "Integration Request",
+                "integration_request_service": RECEIPT_SERVICE,
+                "status": "Queued",
+                "request_id": capture,
+                "reference_doctype": "Meet Room",
+                "reference_docname": event["room"],
+                "data": json.dumps(event),
+            }
+        )
+        try:
+            receipt.insert(ignore_permissions=True, set_name=output.receipt(capture))
+        except frappe.DuplicateEntryError:
+            frappe.db.rollback()
+            if _receipt_status(output, capture) in ("Completed", "Failed"):
+                platform.call(f"{output.api}/ack", {"capture": capture})
+                return {"ok": True}
+    frappe.db.commit()
+    _enqueue_delivery(output, capture, event)
     return {"ok": True}
 
 
-def deliver_event(event: dict) -> None:
+def deliver_event(payload: dict) -> None:
     """Download and store one verified capture output in a background worker, then ack."""
-    output = OUTPUTS.get(event.get("type"))
+    output = OUTPUTS.get(payload.get("type"))
     if not output:
         return
-    capture = event["capture"]
+    capture = payload["capture"]
     platform = _Platform()
     drive.begin_drive_write()
-    if not _receipt(output, capture):
-        room = frappe.get_doc("Meet Room", event["room"])
-        try:
-            _deliver(output, platform, room, event)
-        except frappe.DuplicateEntryError:
-            frappe.db.rollback()
-            if not _receipt(output, capture):
-                raise
+    if _receipt_status(output, capture) not in ("Completed", "Failed"):
+        room = frappe.get_doc("Meet Room", payload["room"])
+        _deliver(output, platform, room, payload)
     frappe.db.commit()
     platform.call(f"{output.api}/ack", {"capture": capture})
+
+
+def retry_queued_deliveries() -> None:
+    """Re-enqueue durable Queued capture deliveries that stalled or failed transiently."""
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=2)
+    rows = frappe.get_all(
+        "Integration Request",
+        filters={
+            "integration_request_service": RECEIPT_SERVICE,
+            "status": "Queued",
+            "modified": ["<", cutoff],
+        },
+        fields=["name", "request_id", "data"],
+        limit=50,
+    )
+    for row in rows:
+        if not row.data:
+            continue
+        try:
+            payload = json.loads(row.data)
+        except ValueError:
+            continue
+        output = OUTPUTS.get(payload.get("type"))
+        capture = payload.get("capture")
+        if output and isinstance(capture, str):
+            _enqueue_delivery(output, capture, payload)
 
 
 def _verified_event(body: bytes, header) -> dict:
@@ -142,8 +190,8 @@ class _Undeliverable(Exception):
     """The output can never be stored; retrying the event would not change that."""
 
 
-def _receipt(output, capture: str) -> bool:
-    return bool(frappe.db.exists("Integration Request", output.receipt(capture)))
+def _receipt_status(output, capture: str) -> str | None:
+    return frappe.db.get_value("Integration Request", output.receipt(capture), "status")
 
 
 def _deliver(output, platform, room, event):
@@ -158,18 +206,28 @@ def _deliver(output, platform, room, event):
             frappe.log_error(f"Meet media {output.api} {capture} not delivered", str(reason))
     subject, detail = output.notice(title, outcome if artifact else "failed")
     drive.notify_user(room.owner, subject, detail=detail, node=artifact)
-    receipt = frappe.get_doc(
-        {
-            "doctype": "Integration Request",
-            "integration_request_service": RECEIPT_SERVICE,
-            "status": "Completed" if artifact else "Failed",
-            "request_id": capture,
-            "reference_doctype": "Meet Room",
-            "reference_docname": room.name,
-            "output": json.dumps({"artifact": artifact, "outcome": outcome}),
-        }
-    )
-    receipt.insert(ignore_permissions=True, set_name=output.receipt(capture))
+    receipt_name = output.receipt(capture)
+    final_status = "Completed" if artifact else "Failed"
+    encoded_output = json.dumps({"artifact": artifact, "outcome": outcome})
+    if frappe.db.exists("Integration Request", receipt_name):
+        frappe.db.set_value(
+            "Integration Request",
+            receipt_name,
+            {"status": final_status, "output": encoded_output},
+        )
+    else:
+        receipt = frappe.get_doc(
+            {
+                "doctype": "Integration Request",
+                "integration_request_service": RECEIPT_SERVICE,
+                "status": final_status,
+                "request_id": capture,
+                "reference_doctype": "Meet Room",
+                "reference_docname": room.name,
+                "output": encoded_output,
+            }
+        )
+        receipt.insert(ignore_permissions=True, set_name=receipt_name)
 
 
 def _store(output, platform, room, capture, outcome, title, started) -> str:

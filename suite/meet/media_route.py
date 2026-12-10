@@ -193,16 +193,19 @@ def check_session(call, observed):
         unavailable()
 
 
+def _release_exclusion(room, call):
+    if not call.get("exclusion_url"):
+        return
+    if exclusion(room, call, "release") not in ("released", "conflict"):
+        unavailable()
+
+
 def release_retired_call(room, call):
     if call["state"] == "starting":
         started_at = call.get("started_at")
         if started_at is not None and time.time() - started_at < STARTING_PIN_TIMEOUT_SECONDS:
             return False
-        if call.get("exclusion_url"):
-            try:
-                exclusion(room, call, "release")
-            except frappe.ValidationError:
-                pass
+        _release_exclusion(room, call)
         save(room, None)
         return True
     if empty_until := call.get("empty_until"):
@@ -278,11 +281,17 @@ def force_release_pin(room):
     call = load(room)
     if not call:
         return False
-    if call.get("exclusion_url"):
+    if call.get("state") == "active" and call.get("session"):
         try:
-            exclusion(room, call, "release")
+            platform(
+                call,
+                "sessions/end",
+                session=call["session"],
+                operation_id=call.get("end_operation") or uuid4().hex,
+            )
         except frappe.ValidationError:
             pass
+    _release_exclusion(room, call)
     if call.get("id"):
         chat_history.History(call["id"]).clear()
     save(room, None)

@@ -76,7 +76,17 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             secret or self.secret, timestamp.encode() + b"." + body, hashlib.sha256
         ).hexdigest()
         headers = {"X-Flock-Timestamp": timestamp, "X-Flock-Signature": signature}
+
+        def run_enqueued(method, **kwargs):
+            self.assertEqual(method, "suite.meet.media_recording.deliver_event")
+            self.assertEqual(kwargs.get("queue"), "long")
+            self.assertTrue(kwargs.get("deduplicate"))
+            self.assertIn("payload", kwargs)
+            self.assertNotIn("event", kwargs)
+            media_recording.deliver_event(payload=kwargs["payload"])
+
         with (
+            patch("suite.meet.media_recording.frappe.enqueue", side_effect=run_enqueued),
             patch(
                 "suite.meet.media_recording.requests.post", return_value=response or artifact_response()
             ) as download,
