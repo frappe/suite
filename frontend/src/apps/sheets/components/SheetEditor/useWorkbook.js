@@ -12,9 +12,20 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
+import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
+import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 
 const MAX_FORMAT_CELLS = 10000
+const STEPPED = new Set(['number', 'currency', 'percentage'])
+
+function steppedDecimals(numberFormat, shown, delta) {
+  const { type, variant, decimals } = parseNumberFmt(numberFormat)
+  if (type && !STEPPED.has(type)) return null
+  const from = decimals ?? /\.(\d+)/.exec(shown)?.[1]?.length ?? 0
+  const to = Math.max(0, Math.min(20, from + delta))
+  return to === from ? null : buildNumberFmt(type || 'number', variant, to)
+}
 
 export function useWorkbook({
   currentSheet,
@@ -355,6 +366,30 @@ export function useWorkbook({
     return readEngineFormats({ ...rect, r1, c1 }, sn)
   }
 
+  async function decimalFormats(rect, sn, delta) {
+    const used = await sheetExtent(sn)
+    if (!used) return {}
+    const area = { ...rect, r1: Math.min(rect.r1, used.maxRow), c1: Math.min(rect.c1, used.maxCol) }
+    if (area.r1 < area.r0 || area.c1 < area.c0) return {}
+    const { displays, numFmts, numbers } = await readRect(sn, area, {
+      numFmts: true,
+      numbers: true,
+    })
+    const out = {}
+    for (const id of numbers) {
+      const p = parseCellId(id)
+      if (!p) continue
+      const [i, j] = [p.row - area.r0, p.col - area.c0]
+      const own = numberFormatOf?.(id, sn)
+      const display = displays[i]?.[j] ?? ''
+      const shown = own ? String(applyNumberFmt(display, own)) : display
+      const numberFormat = own || numFmtFromEngine(numFmts[i]?.[j], { dates: true })
+      const next = steppedDecimals(numberFormat, shown, delta)
+      if (next) out[id] = next
+    }
+    return out
+  }
+
   async function readIds(ids, sn = currentSheet.value) {
     const out = {}
     const cells = []
@@ -542,6 +577,7 @@ export function useWorkbook({
     readTyped,
     readEngineFormats,
     readUsedFormats,
+    decimalFormats,
     readIds,
     readInput,
     displayValue,

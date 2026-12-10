@@ -807,7 +807,7 @@ import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
-import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
+import { applyNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
 import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
 import { nameBoxLabel, nameBoxOverflow, parseNameBox } from '../../utils/name-box.js'
@@ -926,6 +926,7 @@ const {
   readTyped: _readTyped,
   readEngineFormats: _readEngineFormats,
   readUsedFormats: _readUsedFormats,
+  decimalFormats: _decimalFormats,
   readIds: _readIds,
   readInput: _readInput,
   readFormulas: _readFormulas,
@@ -1613,32 +1614,17 @@ async function _computeSelectionStatsAsync(token) {
 }
 
 async function adjustDecimals(delta) {
-  const ids = selectionIds()
   const sh = currentSheet.value
-  const sel = grid?.getSelection()
-  const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
-  const engineFmts = small ? await _readEngineFormats(sel, sh) : {}
-  _recordFormatOp(ids, sh, () => {
-    for (const id of ids) {
-      const cur = formats.get(id, sh).numberFormat || numFmtFromEngine(engineFmts[id])
-      let { type, variant, decimals } = parseNumberFmt(cur)
-      if (!type) {
-        if (delta < 0) continue
-        type = 'number'
-        decimals = 0
-      }
-      const defaultDec = type === 'currency' ? 2 : type === 'percentage' ? 2 : 2
-      if (decimals == null) decimals = defaultDec
-      decimals = Math.max(0, Math.min(20, decimals + delta))
-      const next = buildNumberFmt(type, variant, decimals)
-      formats.applyToRange(
-        [id],
-        {
-          numberFormat: next,
-        },
-        sh,
-      )
-    }
+  const active = parseCellId(activeCell.value)
+  const sel =
+    grid?.getSelection() ??
+    (active && { r0: active.row, c0: active.col, r1: active.row, c1: active.col })
+  if (!sel) return
+  const next = await _decimalFormats(sel, sh, delta)
+  if (!Object.keys(next).length) return
+  _recordFormatOp(Object.keys(next), sh, () => {
+    for (const [id, numberFormat] of Object.entries(next))
+      formats.applyToRange([id], { numberFormat }, sh)
   })
   grid?.render?.()
   _syncNumberFormat(activeCell.value)
