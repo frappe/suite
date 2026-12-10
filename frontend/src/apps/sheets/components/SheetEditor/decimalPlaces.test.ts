@@ -91,4 +91,15 @@ describe('decimal places on a whole column', () => {
     expect(formats.get('A4', 'Sheet1').numberFormat).toBeUndefined()
     expect(formats.get('A6', 'Sheet1').numberFormat).toBeUndefined()
   })
+
+  it('steps a pasted copy that kept the engine format code', async () => {
+    const { step, shown } = await sheetWith(
+      { A1: 'Total', A2: '3734567', A3: '1234.5' },
+      { A2: 'custom:#,##0', A3: 'custom:#,##0.00' },
+    )
+    await step(1)
+    expect(await shown()).toEqual(['Total', '3,734,567.0', '1,234.500', '', '', ''])
+    await step(-2)
+    expect(await shown()).toEqual(['Total', '3,734,567', '1,234.5', '', '', ''])
+  })
 })

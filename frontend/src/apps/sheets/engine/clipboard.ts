@@ -1,6 +1,7 @@
 import { fromDayFirst, toDayFirst } from '../core/date-order.js'
 import type { SelMode } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { parseNumberFmt } from '../utils/format-number.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
@@ -124,7 +125,9 @@ export function createClipboard({
               _dateTexts.add(key)
             const engineFmt = numFmtFromEngine(code)
             const fmt = fmts[key]
-            if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
+            if (engineFmt && fmt && !fmt.numberFormat)
+              fmt.numberFormat =
+                parseNumberFmt(engineFmt).type === 'number' ? `custom:${code}` : engineFmt
           }
         }
       },
