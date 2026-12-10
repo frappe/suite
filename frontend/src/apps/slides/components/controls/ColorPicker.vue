@@ -60,20 +60,16 @@
               :aria-label="__('Hex color input')"
               :value="getDisplayColor()"
               class="max-w-[94px] border-none text-sm"
-              @update:modelValue="
-                (val) => {
-                  setColor(val)
-                }
-              "
+              @change="(e) => setColor(e.target.value)"
               @keydown.enter.prevent.stop="(e) => e.target.blur()"
               @click="handleColorInputClick"
             />
 
             <div class="flex justify-center">
               <Button
-                @click="handleClipboardCopy"
                 class="flex items-center justify-center rounded-4 text-ink-gray-6 transition-colors hover:bg-surface-gray-3"
                 :title="__('Copy color')"
+                @click="handleClipboardCopy"
               >
                 <LucideClipboard class="size-3.5 text-ink-gray-7" />
               </Button>
@@ -82,9 +78,9 @@
             <div class="flex justify-center">
               <Button
                 v-if="isSupported"
-                @click="openEyeDropper"
                 class="flex items-center justify-center rounded-4 transition-colors hover:bg-surface-gray-3"
                 :title="__('Pick color from screen')"
+                @click="openEyeDropper"
               >
                 <EyeDropper class="size-3.5 text-ink-gray-7" />
               </Button>
@@ -109,8 +105,8 @@ import { copyToClipboard } from '@/apps/slides/stores/copyPaste'
 const shadeSlider = useTemplateRef('shadeSlider')
 const colorSlider = useTemplateRef('colorSlider')
 
-let colorRect = useElementBounding(colorSlider)
-let shadeRect = useElementBounding(shadeSlider)
+const colorRect = useElementBounding(colorSlider)
+const shadeRect = useElementBounding(shadeSlider)
 
 const { isSupported, sRGBHex, open } = useEyeDropper()
 
@@ -150,12 +146,16 @@ const colorSliderStyles = computed(() => {
   }
 })
 
-const opacitySliderStyles = computed(() => ({
-  backgroundImage: `linear-gradient(to right, rgb(0, 0, 0, 0), ${currentHue.value}), url('${opacityCheckered}')`,
-  backgroundSize: 'cover',
-  backgroundPosition: 'center',
-  backgroundRepeat: 'no-repeat',
-}))
+const opacitySliderStyles = computed(() => {
+  const clear = tinycolor(currentColor.value).setAlpha(0).toRgbString()
+  const solid = tinycolor(currentColor.value).setAlpha(1).toRgbString()
+  return {
+    backgroundImage: `linear-gradient(to right, ${clear}, ${solid}), url('${opacityCheckered}')`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+  }
+})
 
 const shadeRectStyles = computed(() => {
   return {
