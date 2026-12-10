@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import secrets
 import time
+import zlib
 from typing import TypedDict
 
 import frappe
@@ -23,6 +24,9 @@ from suite.content.tables import table
 
 EPOCH_SECONDS = 150
 INLINE_MAX = 32 * 1024
+RAW_INLINE_MAX = 256 * 1024
+COMPRESS_MIN_BYTES = 256
+COMPRESS_LEVEL = 5
 
 
 class Rooms(TypedDict):
@@ -91,16 +95,17 @@ def publish_row(
     app: str, doc_id: str, lineage: str, rev: int, schema: int, payload: bytes, *, restore: bool = False
 ) -> None:
     """Send a committed row to the live tabs, marked when it is a restore."""
-    inline_payload = None
-    if len(payload) <= INLINE_MAX:
-        inline_payload = base64.b64encode(payload).decode()
+    message: dict[str, object] = {"lineage": lineage, "rev": rev, "schema": schema}
+    compressed = None
+    if COMPRESS_MIN_BYTES <= len(payload) <= RAW_INLINE_MAX:
+        compressor = zlib.compressobj(level=COMPRESS_LEVEL, wbits=-zlib.MAX_WBITS)
+        compressed = compressor.compress(payload) + compressor.flush()
 
-    message = {
-        "lineage": lineage,
-        "rev": rev,
-        "schema": schema,
-        "u": inline_payload,
-    }
+    if compressed is not None and len(compressed) < len(payload) and len(compressed) <= INLINE_MAX:
+        message["z"] = base64.b64encode(compressed).decode()
+    else:
+        message["u"] = base64.b64encode(payload).decode() if len(payload) <= INLINE_MAX else None
+
     if restore:
         message["restore"] = True
 

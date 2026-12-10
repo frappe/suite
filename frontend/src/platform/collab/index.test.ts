@@ -74,4 +74,22 @@ describe('content endpoints', () => {
       Array(9).fill('a@x.com'),
     )
   })
+
+  it('gzips push bodies only when server support is advertised, above threshold, and not keepalive', async () => {
+    const { endpoints, calls } = await endpointsFor('a@x.com')
+    const big = new TextEncoder().encode('compressible collab update '.repeat(40))
+    const small = new Uint8Array([1, 2, 3])
+
+    await endpoints.push(big)
+    await endpoints.push(big, { compress: true, keepalive: true })
+    await endpoints.push(small, { compress: true })
+    await endpoints.push(big, { compress: true })
+
+    expect(calls.map(({ headers }) => headers.get('Content-Encoding'))).toEqual([
+      null,
+      null,
+      null,
+      'gzip',
+    ])
+  })
 })
