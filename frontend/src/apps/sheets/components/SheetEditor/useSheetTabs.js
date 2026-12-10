@@ -11,6 +11,7 @@ export function useSheetTabs({
   showInput,
   refreshActiveFormat,
   onSwitch,
+  isLoading,
 }) {
   const sheetNames = ref(names())
 
@@ -35,9 +36,10 @@ export function useSheetTabs({
     currentSheet.value = name
     _applyViewFor(name)
     if (!preserveEdit) {
-      activeCell.value = 'A1'
-      showInput('A1')
-      getGrid()?.moveTo(0, 0)
+      const kept = isLoading?.() ? getGrid()?.getActiveCell() : null
+      activeCell.value = kept || 'A1'
+      showInput(kept || 'A1')
+      if (!kept) getGrid()?.moveTo(0, 0)
     }
     refreshActiveFormat()
     onSwitch?.()
