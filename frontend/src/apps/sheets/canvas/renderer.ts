@@ -47,6 +47,7 @@ interface RegionState {
   marchPhase: number
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
+  frozenCols: number
 }
 
 export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry): Renderer {
@@ -111,6 +112,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       marchPhase,
       pickerRect,
       filterRect,
+      frozenCols: fc,
     }
 
     const edgeX = Math.min(cssW, Math.max(mainX, sheetRight) + 1),
@@ -196,7 +198,19 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.clip()
     if (pickerRect) selPainter.drawPickerFill(pickerRect)
     if (!cells.hidesGridlines?.()) gridPainter.drawGridLines(r0, c0, r1, c1, cssW, cssH)
-    cellPainter.drawRegionCells(r0, c0, r1, c1, getValue, cells, getDiffFor, editing ? sel : null)
+    const paneStart = c0 >= state.frozenCols ? state.frozenCols : c0
+    cellPainter.drawRegionCells(
+      r0,
+      c0,
+      r1,
+      c1,
+      getValue,
+      cells,
+      getDiffFor,
+      editing ? sel : null,
+      paneStart,
+      c1 < state.frozenCols ? c1 : Infinity,
+    )
     cellPainter.drawRegionBorders(r0, c0, r1, c1, cells)
     if (filterRect) selPainter.drawFilterOutline(filterRect)
     if (!editing) {

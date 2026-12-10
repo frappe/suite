@@ -72,6 +72,16 @@ describe('drawing far from the start of a sheet', () => {
     expect(sizeReadsAt(0, bottom)).toBeLessThanOrEqual(2 * start)
     expect(sizeReadsAt(1_900 * 120, 0)).toBeLessThanOrEqual(2 * start)
   })
+
+  it('costs at most twice a plain frame with 5,000 hidden columns in view', () => {
+    const wide = (vm: ViewModel) => vm.setTotalCols(6_000)
+    const start = longSheet(wide).sizeReadsAt(0, 0)
+    const hidden = longSheet((vm) => {
+      wide(vm)
+      vm.setHiddenCols(Array.from({ length: 5_000 }, (_, i) => 1 + i))
+    })
+    expect(hidden.sizeReadsAt(0, 0)).toBeLessThanOrEqual(2 * start)
+  })
 })
 
 describe('positions follow every size change', () => {

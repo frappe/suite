@@ -12,6 +12,10 @@ export function cellId(row: number, col: number): string {
   return colLabel(col) + (row + 1)
 }
 
+export function cellKey(row: number, col: number): number {
+  return row * 16384 + col
+}
+
 export function parseCellId(id: string): { row: number; col: number } | null {
   const m = id.match(/^([A-Z]+)(\d+)$/)
   if (!m) return null

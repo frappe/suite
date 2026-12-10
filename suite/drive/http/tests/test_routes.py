@@ -40,7 +40,7 @@ SOMEONE = Principals(user="a@example.com", own=("a@example.com",), open=("$PUBLI
 
 def fake_people(ids):
     """The `User` table, without the table: every id is a person named by it."""
-    return {user: person(user, None, None) for user in ids if user}
+    return {user: person(user, None, None, None) for user in ids if user}
 
 
 def version_row(seq, **fields):
@@ -650,8 +650,8 @@ class TestGrantRoutes(BoundaryCase):
         self.assertIsNone(workflow.call_args.kwargs["resolve_subject"])
         resolved.assert_not_called()
         self.assertEqual(set(answer), {"grants", "owner"})
-        self.assertEqual(answer["owner"], person("o@example.com", None, None))
-        self.assertEqual(answer["grants"][0]["person"], person("a@example.com", None, None))
+        self.assertEqual(answer["owner"], person("o@example.com", None, None, None))
+        self.assertEqual(answer["grants"][0]["person"], person("a@example.com", None, None, None))
 
     def test_a_named_principal_is_resolved_and_its_explanation_is_published(self):
         subject = Principals(user="b@example.com", own=("b@example.com",), open=(), is_admin=False)

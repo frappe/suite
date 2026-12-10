@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="__('Insert hyperlink')" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Set the text and the web address of the link in this cell.')
+      }}</DialogDescription>
       <div class="sn-form-stack">
         <FormControl v-model="text" :label="__('Display text')" :placeholder="__('Click here')" />
         <FormControl
@@ -23,6 +26,7 @@
 
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
 import { ref } from 'vue'
 
 defineProps<{ hasLink: boolean }>()

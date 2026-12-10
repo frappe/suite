@@ -121,27 +121,30 @@ describe('Find and replace across tabs', () => {
     expect(panel.edits[0]!.before).toEqual({ A1: 'fresh APPLE text' })
   })
 
-  it.each(['Replace', 'All'])('discards an in-flight %s when its sheet changes', async (action) => {
-    const panel = mountPanel()
-    await panel.type('Find', 'apple')
-    await panel.type('Replace with', 'pear')
-    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
-    let release = () => {}
-    const wait = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    panel.delaySearch(wait)
-    panel.delayRead(wait)
-    panel.click(action)
-    panel.active.value = 'Sheet2'
-    await nextTick()
-    release()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
-    expect(panel.edits).toEqual([])
-    expect(panel.cells.Sheet1!.A1).toBe('apple from first tab')
-    expect(panel.cells.Sheet2!.A1).toBe('second tab must survive')
-  })
+  it.each(['Replace', 'Replace all'])(
+    'discards an in-flight %s when its sheet changes',
+    async (action) => {
+      const panel = mountPanel()
+      await panel.type('Find', 'apple')
+      await panel.type('Replace with', 'pear')
+      await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+      let release = () => {}
+      const wait = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      panel.delaySearch(wait)
+      panel.delayRead(wait)
+      panel.click(action)
+      panel.active.value = 'Sheet2'
+      await nextTick()
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await vi.waitFor(() => expect(panel.root.textContent).toContain('1 of 1'))
+      expect(panel.edits).toEqual([])
+      expect(panel.cells.Sheet1!.A1).toBe('apple from first tab')
+      expect(panel.cells.Sheet2!.A1).toBe('second tab must survive')
+    },
+  )
 
   it('ignores results from the old tab when the new tab has no matches', async () => {
     const panel = mountPanel()

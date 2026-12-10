@@ -38,7 +38,7 @@ import {
   participationStatusDisplay,
 } from '@/apps/calendar/utils'
 import { eventSpan } from '@/apps/calendar/utils/availability'
-import { canEditEvent } from '@/apps/calendar/utils/calendars'
+import { canEditEvent, isFromFrappe } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { fromEventZone, inUserTimeZone } from '@/apps/calendar/utils/datetime'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
@@ -476,7 +476,12 @@ const openInDesk = () =>
                 {{ calendarEvent.title || __('Untitled event') }}
               </h3>
             </Tooltip>
-            <Badge v-if="calendarEvent.isDraft" :label="__('Draft')" size="sm" class="shrink-0" />
+            <Badge
+              v-if="calendarEvent.isDraft && !isFromFrappe(calendarEvent)"
+              :label="__('Draft')"
+              size="sm"
+              class="shrink-0"
+            />
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
             <AdaptiveDropdown

@@ -1820,6 +1820,135 @@
       "bytes": false
     },
     {
+      "id": "frappe_account_get",
+      "kind": "query",
+      "publicName": "frappeAccount.get",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "account/frappe",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Url"
+          },
+          "site_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site User"
+          }
+        },
+        "required": [
+          "available",
+          "site_url",
+          "site_user"
+        ],
+        "title": "Status",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_connect",
+      "kind": "mutation",
+      "publicName": "frappeAccount.connect",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "account/frappe/connect",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "return_to": {
+            "title": "Return To",
+            "type": "string"
+          }
+        },
+        "title": "FrappeAccountConnectRequest",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "FrappeAccountConnect",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_delete",
+      "kind": "mutation",
+      "publicName": "frappeAccount.disconnect",
+      "page": null,
+      "envelope": "data",
+      "method": "DELETE",
+      "path": "account/frappe",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "Disconnected",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "get_preferences",
       "kind": "query",
       "publicName": "preferences.get",
@@ -2183,6 +2312,10 @@
               "get_started_hidden": {
                 "title": "Get Started Hidden",
                 "type": "boolean"
+              },
+              "frappe_account": {
+                "title": "Frappe Account",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2197,7 +2330,8 @@
               "must_change_password",
               "setup_required",
               "needs_welcome",
-              "get_started_hidden"
+              "get_started_hidden",
+              "frappe_account"
             ],
             "title": "Account",
             "type": "object"
@@ -2343,6 +2477,10 @@
           "get_started_hidden": {
             "title": "Get Started Hidden",
             "type": "boolean"
+          },
+          "frappe_account": {
+            "title": "Frappe Account",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2357,7 +2495,8 @@
           "must_change_password",
           "setup_required",
           "needs_welcome",
-          "get_started_hidden"
+          "get_started_hidden",
+          "frappe_account"
         ],
         "title": "Account",
         "type": "object"

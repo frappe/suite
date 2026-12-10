@@ -25,6 +25,7 @@ function findIn(
 ): FoundSettingsTab[] {
   const tabText = searchable(group.label, tab.label(), tab.description?.(), tab.keywords?.())
   const sections = (tab.sections ?? []).filter((section) => {
+    if (!(section.condition?.() ?? true)) return false
     const name = searchable(section.label(), section.keywords?.())
     const description = searchable(section.description?.())
     function isOwn(word: string) {

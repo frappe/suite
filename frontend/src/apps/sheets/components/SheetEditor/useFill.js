@@ -1,4 +1,5 @@
 import { planFill } from '../../engine/fill-series.js'
+import { inheritFormats } from '../../engine/formula-format.js'
 import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
@@ -22,6 +23,8 @@ export function useFill({
   rectBlocked: _rectBlocked,
   refitRowsFor,
   readEngineFormats,
+  hasTypedFormat,
+  dateOrder = () => 'mdy',
 }) {
   function _fillValidation(src, total, sn) {
     const srcRows = src.r1 - src.r0 + 1,
@@ -45,9 +48,14 @@ export function useFill({
     const beforeVal = _captureValidationRange(total, sheetName)
     const beforeMergeSnap = merge.snapshot?.()
     const cfBefore = condFormat?.getRules?.(sheetName)?.length ?? 0
-    const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode)
+    const writes = planFill(src, total, (r, c) => fillBefore[cellId(r, c)] ?? '', mode, dateOrder())
     _writeInputs(sheetName, writes)
     _fillFormats(src, total, sheetName, engineFmts)
+    inheritFormats(writes, sheetName, {
+      numberFormatOf: (id, tab) => formats.get(id, tab)?.numberFormat,
+      hasTypedFormat,
+      setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
+    })
     _fillValidation(src, total, sheetName)
     condFormat.extendRulesToRange(src, total, sheetName)
     _fillMerges(src, total, sheetName)
@@ -185,7 +193,10 @@ export function useFill({
     } else {
       for (let c = src.c0; c <= src.c1; c++) vals.push(inputs[cellId(src.r0, c)])
     }
-    const series = detectSeries(vals.map((v) => (v == null ? '' : String(v))))
+    const series = detectSeries(
+      vals.map((v) => (v == null ? '' : String(v))),
+      dateOrder(),
+    )
     return series ? series.kind : null
   }
 

@@ -15,7 +15,7 @@ from suite.sheets.drive import docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab, typed
 from suite.sheets.sync import rows, starts
 from suite.sheets.sync.systems import system_of
-from suite.sheets.sync.tests.support import delete_sheet
+from suite.sheets.sync.tests.support import delete_sheet, remove_test_users
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-starts-owner@example.com"
@@ -33,6 +33,11 @@ def download(tab: Tab, path: str) -> tuple[int, dict]:
 
 
 class TestStarts(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER, STRANGER)
+
     def setUp(self):
         super().setUp()
         for user in (OWNER, STRANGER):

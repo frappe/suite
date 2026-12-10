@@ -12,7 +12,7 @@ from icalendar.prop import vRecur
 from jmap import MethodError
 from pydantic import BaseModel
 
-from suite.calendar import external_search, jmap_events
+from suite.calendar import external_search, frappe_hr, jmap_events
 from suite.calendar.api.rsvp import record_rsvp
 from suite.calendar.doctype.calendar.calendar import (
     add_calendar,
@@ -155,7 +155,8 @@ def get_calendars_with_shared(account: str) -> list[dict]:
             row for row in _calendar_rows(each) if calendar_ids is None or row["id"] in calendar_ids
         ],
     )
-    return rows + external_calendar_rows(frappe.session.user)
+    user = frappe.session.user
+    return rows + external_calendar_rows(user) + frappe_hr.calendar_rows(user)
 
 
 @frappe.whitelist()
@@ -353,6 +354,9 @@ def search_calendar_events_with_shared(
     if calendar_account == EXTERNAL_ACCOUNT:
         events = []
         external = external_search.search(user, text, limit, filters, time_zone, [calendar_id])
+    elif calendar_account == frappe_hr.ACCOUNT:
+        events = []
+        external = frappe_hr.search(user, text, filters, time_zone, calendar_id)
     elif filters.calendar:
         events = _search_calendar_events(calendar_account, text, limit, time_zone, [calendar_id], filters)
         external = []
@@ -364,6 +368,7 @@ def search_calendar_events_with_shared(
             ),
         )
         external = external_search.search(user, text, limit, filters, time_zone)
+        external += frappe_hr.search(user, text, filters, time_zone)
 
     if not (filters.after and filters.before):
         events = _expanded_upcoming(events, limit, time_zone)
@@ -746,18 +751,19 @@ AVAILABILITY_SLOT = timedelta(minutes=15)
 def get_participant_availability(
     account: str, emails: list[str], utc_start: str, utc_end: str, uid: str | None = None
 ) -> list[dict]:
-    """Which of the people invited are busy between the two instants (002 §Who is invited).
+    """Which of the people invited are busy between the two instants, and which of those are away
+    then (002 §Who is invited).
 
     Each one with a personal account on this site is read from their own events, as its owner,
     by the rules that make the writer busy, as a booking page reads its host. Only whether they
-    are busy leaves the server, never what they are doing. The window is widened to whole
+    are busy or away leaves the server, never what they are doing. The window is widened to whole
     15-minute slots, so repeated asks cannot place a colleague's meetings any finer than that.
     Anyone else is left out, so a missing person is not a free one; so is anyone whose calendar
     could not be read, which is logged and not told to the writer. `uid` is the event being
     planned, which every invitee already holds once asked.
     """
 
-    from suite.calendar.booking.busy import busy_spans
+    from suite.calendar.booking.busy import taken_spans
     from suite.calendar.booking.slots import Host
 
     start, end = _availability_window(utc_start, utc_end)
@@ -784,12 +790,12 @@ def get_participant_availability(
             continue
         told = len(frappe.local.message_log)
         try:
-            busy = busy_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+            taken = taken_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
         except Exception:
             del frappe.local.message_log[told:]
             log_error("calendar", title=f"Availability of {principal} could not be read")
             continue
-        answer.append({"email": email, "busy": bool(busy)})
+        answer.append({"email": email, "busy": bool(taken), "away": any(away for _span, away in taken)})
     return answer
 
 
@@ -1000,9 +1006,9 @@ def enrich_participants_with_avatars(events: list[dict]) -> None:
         return
 
     user_data = frappe.db.get_all(
-        "User", filters={"name": ["in", list(unique_emails)]}, fields=["name", "user_image"]
+        "User", filters={"email": ["in", list(unique_emails)]}, fields=["email", "user_image"]
     )
-    user_images = {u.name: u.user_image for u in user_data if u.user_image}
+    user_images = {u.email: u.user_image for u in user_data if u.user_image}
 
     for event in events:
         for participant in event["participants"]:

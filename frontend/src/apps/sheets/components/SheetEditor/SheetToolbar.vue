@@ -35,7 +35,7 @@
     <div class="sn-vr" />
 
     <div class="sn-tools-scroll">
-      <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
+      <div class="sn-group sn-number" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="numberFormatDropdownOptions">
           <template #default="{ open }">
             <Button
@@ -89,13 +89,13 @@
         />
       </div>
 
-      <div class="sn-vr" />
+      <div class="sn-vr sn-number" />
 
       <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="fontFamilyDropdownOptions">
           <template #default="{ open }">
             <Button
-              class="sn-phone-hide"
+              class="sn-phone-hide sn-font-family"
               :variant="open ? 'subtle' : 'ghost'"
               size="sm"
               icon-right="lucide-chevron-down"
@@ -429,6 +429,7 @@ import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
+import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
 import ColorPicker from './ColorPicker.vue'
 
 type ActiveFormat = {
@@ -487,7 +488,7 @@ const tools = computed(() => ({ 'sn-tools--readonly': props.readOnly }))
 const FONT_MIN = 8
 const FONT_MAX = 72
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
-const fontSize = computed(() => props.activeFormat.fontSize || 13)
+const fontSize = computed(() => props.activeFormat.fontSize || DEFAULT_FONT_SIZE)
 const sizesOpen = ref(false)
 const hoveredSize = ref<number | null>(null)
 const typedSize = ref<string | null>(null)
@@ -610,13 +611,28 @@ const currencyIcon = computed(
   display: none;
   margin-left: auto;
 }
-@container sn-toolbar (max-width: 800px) {
+@container sn-toolbar (max-width: 1130px) {
   .sn-layout,
   .sn-insert {
     display: none;
   }
   .sn-format-group {
     display: flex;
+  }
+}
+@container sn-toolbar (max-width: 928px) {
+  .sn-number {
+    display: none;
+  }
+}
+@container sn-toolbar (max-width: 716px) {
+  .sn-data {
+    display: none;
+  }
+}
+@container sn-toolbar (max-width: 647px) {
+  .sn-toolbar :deep(.sn-font-family) {
+    display: none;
   }
 }
 @container sn-toolbar (max-width: 620px) {
@@ -626,9 +642,10 @@ const currencyIcon = computed(
   .sn-toolbar :deep(.sn-format-btn .truncate) {
     display: none;
   }
-}
-@container sn-toolbar (max-width: 750px) {
-  .sn-data {
+  .sn-tools-scroll {
+    scrollbar-width: none;
+  }
+  .sn-tools-scroll::-webkit-scrollbar {
     display: none;
   }
 }

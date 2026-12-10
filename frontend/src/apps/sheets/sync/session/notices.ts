@@ -15,6 +15,7 @@ const NOTICES: Record<NoticeKind, () => string> = {
   'name-taken': () => __('There is already a sheet with this name'),
   renamed: () => __("Someone else just renamed this sheet, so your name wasn't used"),
   'last-tab': () => __("You can't delete the last sheet"),
+  'last-line': () => __("You can't delete every row or column of a sheet"),
   'no-version': () => __("This version can't be restored"),
   'too-old': () => __("Changes you made a while ago can't be added any more"),
   refused: () => __("Your change couldn't be added"),

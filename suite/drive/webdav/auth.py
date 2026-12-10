@@ -18,7 +18,7 @@ import secrets
 
 import frappe
 from frappe.auth import LoginAttemptTracker, validate_ip_address
-from frappe.utils import cint
+from frappe.utils import cint, get_user_by_email
 from frappe.utils.password import check_password, get_decrypted_password, passlibctx
 from werkzeug.wrappers import Request
 
@@ -66,7 +66,7 @@ def authenticate(request: Request) -> str:
 
     from suite import mail
 
-    user = mail.resolve_business_user(user) or user
+    user = mail.resolve_business_user(user) or get_user_by_email(user) or user
 
     canonical = _verify_cached(user, password)
     verified_now = False

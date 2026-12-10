@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 
 import { createWorkbookClient, type WorkbookClient } from '../core/client'
-import { dateOrderIn, fromDayFirst } from '../core/date-order'
+import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
 import { base64ToBytes } from '../core/snapshot-codec'
 import { createWorkerHost } from '../core/worker'
 import { createChartEngine } from '../engine/charts'
@@ -131,7 +131,7 @@ export async function convertSheetsData(
     const order = typeof saved.time_zone === 'string' ? dateOrderIn(saved.time_zone) : 'mdy'
     const plan = engine
       ? null
-      : planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
+      : planLegacySheet(saved.sheet, order === 'dmy' ? valueFromDayFirst : undefined)
     const renamed = plan?.renamed ?? {}
     if (plan) {
       if (!(await applyLegacyPlan(client, plan)).ok) return { kind: 'failed', reason: 'check' }

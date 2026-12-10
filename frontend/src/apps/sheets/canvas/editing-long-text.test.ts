@@ -48,9 +48,9 @@ function paint(editing: boolean) {
     lastVisRow: () => 6,
     frozenW: () => 0,
     frozenH: () => 0,
-    isFilterHidden: () => false,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   })
   const values = new Map([
     [cellId(2, 2), 'a long value that spills well past its own column'],

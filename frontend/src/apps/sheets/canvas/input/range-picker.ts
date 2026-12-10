@@ -9,6 +9,13 @@ export interface PickRect {
 
 export type PickInput = HTMLInputElement | HTMLTextAreaElement
 
+export function isRefInput(el: unknown): el is PickInput {
+  return (
+    el instanceof HTMLInputElement ||
+    (el instanceof HTMLTextAreaElement && el.dataset.refPick !== undefined)
+  )
+}
+
 export interface RangePickerOptions {
   activeElement(): Element | null
   editorElement: HTMLTextAreaElement
@@ -125,8 +132,8 @@ export function createRangePicker(o: RangePickerOptions): RangePicker {
 
   function target(): PickInput | null {
     const el = o.activeElement()
-    if (!(el instanceof HTMLInputElement) && el !== o.editorElement) return null
-    const input = el instanceof HTMLInputElement ? el : o.editorElement
+    if (!isRefInput(el) && el !== o.editorElement) return null
+    const input = isRefInput(el) ? el : o.editorElement
     if (key?.target === input) return input
     return canInsertRef(input.value, caretOf(input)) ? input : null
   }

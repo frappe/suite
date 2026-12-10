@@ -3,6 +3,11 @@ import { createApp, h, nextTick, ref } from 'vue'
 
 import SortDialog from './SortDialog.vue'
 
+vi.mock('reka-ui', async (original) => ({
+  ...(await original<object>()),
+  DialogDescription: { render: () => null },
+}))
+
 vi.mock('frappe-ui', () => ({
   Dialog: {
     props: ['open'],

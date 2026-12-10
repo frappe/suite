@@ -109,16 +109,18 @@ export class Layout {
     if (!tab) return
     const line = lineOf(tab, step.axis)
     const next = step.before === null ? null : line.find(step.before)
+    const at = next ? next.slot : line.length
     const edge = this.edgeOf(tab, step.axis, step.ids[2])
+    const isInside = at <= this.objects.extent(tab.id)[step.axis]
     this.run(
       step,
       () => {
         edge.clear()
-        const { engine } = this.grid
-        engine.insertLines(tab.sheet, step.axis, next ? next.slot : line.length, step.ids[2])
+        this.grid.engine.insertLines(tab.sheet, step.axis, at, step.ids[2])
       },
       edge.anchors,
     )
+    if (isInside) this.objects.resize(tab.id, step.axis, step.ids[2])
   }
 
   private edgeOf(tab: TabView, axis: Axis, count: number) {
@@ -151,6 +153,8 @@ export class Layout {
     const line = lineOf(tab, axis)
     const gone = fromRuns(step.ids).filter((id) => line.pos(id) >= 0)
     const positions = blocks(gone.map((id) => line.pos(id)))
+    const end = this.objects.extent(tab.id)[axis]
+    const inside = gone.filter((id) => line.pos(id) < end).length
     const { cells, lines } = this.takeLines(tab, axis, gone)
     const affected = [
       ...grid.formulas((formula) =>
@@ -165,8 +169,10 @@ export class Layout {
       },
       affected,
     )
+    const kept = inside + this.objects.resize(tab.id, axis, -inside)
     const ids = toRuns(gone)
-    return ids.length ? [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines }] : []
+    if (!ids.length) return []
+    return [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines, inside, kept }]
   }
 
   private takeLines(tab: TabView, axis: Axis, ids: readonly string[]) {
@@ -197,8 +203,8 @@ export class Layout {
     const tab = grid.view(step.sheet)
     if (!tab) return
     const dead = lineOf(tab, step.axis).deadOf(step.ids)
-    let added = 0
-    for (const { count } of dead) added += count
+    const added = dead.reduce((sum, { count }) => sum + count, 0)
+    const end = this.objects.extent(tab.id)[step.axis]
     const edge = this.edgeOf(tab, step.axis, added)
     this.run(
       step,
@@ -212,6 +218,7 @@ export class Layout {
       },
       edge.anchors,
     )
+    this.objects.resize(tab.id, step.axis, grownBy(step, dead, end))
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
@@ -374,6 +381,21 @@ export class Layout {
 }
 
 const lineOf = (tab: TabView, axis: Axis): Line => (axis === 'row' ? tab.rows : tab.cols)
+
+function grownBy(
+  { inside, kept = 0 }: { inside?: number; kept?: number },
+  dead: readonly { slot: number; count: number }[],
+  end: number,
+): number {
+  const realEnd = inside === undefined ? end : Math.max(0, end - kept)
+  let [surelyInside, maybeInside] = [0, 0]
+  for (const { slot, count } of dead) {
+    if (slot < realEnd) surelyInside += count
+    if (slot <= realEnd) maybeInside += count
+  }
+  if (inside === undefined) return maybeInside
+  return realEnd - end + Math.min(Math.max(inside, surelyInside), maybeInside)
+}
 
 export function waitingCells(content: TabContent): HeldCell[] {
   const cells = [...content.waiting.entries()]

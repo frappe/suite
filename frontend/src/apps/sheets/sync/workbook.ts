@@ -6,7 +6,7 @@ import type { Grid, HeldFormula, PivotTable, Place } from './grid'
 import { fromRuns, type Axis, type Run } from './ids'
 import { heldLines } from './layout'
 import type { Lists } from './lists'
-import { applyFormat, applySize } from './looks'
+import { applyFormat, applySize, ownedFormat, type OwnedFormat } from './looks'
 import type { Box, DefinedName, Outcome } from './objects'
 import { carry, fromIds, type CellText } from './refs'
 import {
@@ -16,8 +16,10 @@ import {
   type CellEdit,
   type Change,
   type DateOrder,
+  type FormatStep,
   type HeldLine,
   type HeldObject,
+  type Json,
   type ObjectValue,
   type PutStep,
   type Size,
@@ -36,6 +38,7 @@ interface WroteCell {
   was?: CellText
   now?: CellText
   numFmtWas?: string
+  numFmtNow?: string
 }
 
 interface SortedFormula {
@@ -44,6 +47,11 @@ interface SortedFormula {
   c: string
   ids: CellText
   next: CellText
+}
+
+export interface TabSize {
+  rows: number
+  cols: number
 }
 
 export interface StepResult {
@@ -55,6 +63,8 @@ export interface StepResult {
   rows?: string[]
   moved?: SortedFormula[]
   was?: ObjectValue | CellText | null
+  added?: Partial<Record<Axis, Run[]>>
+  sizes?: { before: ObjectValue; after: ObjectValue }
 }
 
 interface CellNow {
@@ -78,6 +88,7 @@ interface Trial {
 export class SharedWorkbook {
   private parts: OpenedCopy
   private savedHead: CopyHead | null = null
+  private owned = new Map<Step, FormatStep[]>()
 
   constructor(
     copy: SavedCopy | OpenedCopy,
@@ -112,6 +123,27 @@ export class SharedWorkbook {
     for (const place of view ? this.grid.filled(view) : [])
       if (place.row >= used && this.grid.text(place) !== '') used = place.row + 1
     return used
+  }
+
+  hasTypedOver(limit: number): boolean {
+    let count = 0
+    for (const view of this.grid.views())
+      for (const place of this.grid.filled(view))
+        if (this.grid.text(place) !== '' && ++count > limit) return true
+    return false
+  }
+
+  shownExtent(tab: string): TabSize {
+    const { row, col } = this.parts.objects.extent(tab)
+    const view = this.grid.view(tab)
+    if (!view) return { rows: row, cols: col }
+    const end = this.grid.dataEnd(view)
+    return { rows: Math.max(row, end.row), cols: Math.max(col, end.col) }
+  }
+
+  savedExtent(tab: string): TabSize {
+    const { row, col } = this.parts.objects.extent(tab)
+    return { rows: row, cols: col }
   }
 
   rowSize(tab: string, row: string): Size {
@@ -188,6 +220,10 @@ export class SharedWorkbook {
     }))
   }
 
+  ownedFormat(step: FormatStep, prop: string, value: Json | undefined): OwnedFormat {
+    return ownedFormat(this.grid, step, prop, value)
+  }
+
   style(tab: string, r: string, c: string): Style {
     const view = this.grid.view(tab)
     if (!view) return {}
@@ -228,12 +264,17 @@ export class SharedWorkbook {
 
   apply({ ops }: Pick<Change, 'ops'>): StepResult[] {
     let incomplete = false
-    return ops.map((step) => {
-      if (incomplete && !isLayout(step)) return { status: 'stopped' }
-      const result = this.step(step)
-      if (result.full === false || result.status === 'skip') incomplete = true
-      return result
-    })
+    for (const step of ops) if (step.op === 'format') this.owned.set(step, this.ownedSteps(step))
+    try {
+      return ops.map((step) => {
+        if (incomplete && !isLayout(step)) return { status: 'stopped' }
+        const result = this.step(step)
+        if (result.full === false || result.status === 'skip') incomplete = true
+        return result
+      })
+    } finally {
+      this.owned.clear()
+    }
   }
 
   try(ops: Step[]): Trial {
@@ -262,8 +303,13 @@ export class SharedWorkbook {
       case 'set':
       case 'paste':
         return this.write(step)
-      case 'format':
-        return { undo: applyFormat(grid, step) }
+      case 'format': {
+        const owned = this.owned.get(step) ?? this.ownedSteps(step)
+        this.owned.delete(step)
+        return {
+          undo: owned.reduce<Step[]>((undo, one) => [...applyFormat(grid, one), ...undo], []),
+        }
+      }
       case 'size':
         return { undo: applySize(grid, step) }
       case 'insert':
@@ -294,9 +340,15 @@ export class SharedWorkbook {
     }
   }
 
+  private ownedSteps(step: FormatStep): FormatStep[] {
+    return step.expect
+      ? ownedFormat(this.grid, step, step.expect.prop, step.expect.value).steps
+      : [step]
+  }
+
   private put(step: PutStep): StepResult {
     const { grid, objects } = this.parts
-    const result = objects.put(step)
+    const result = step.type === 'extent' ? objects.putExtent(step) : objects.put(step)
     if (step.type === 'pivot' && result.status === 'write') grid.clearPivot(step.id)
     return result
   }
@@ -340,7 +392,8 @@ export class SharedWorkbook {
     const was = grid.meaning(place)
     const numFmtWas = grid.numFmt(place)
     grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
-    return { r, c, status: 'write', was, numFmtWas, now: grid.meaning(place) }
+    const numFmtNow = grid.numFmt(place)
+    return { r, c, status: 'write', was, numFmtWas, numFmtNow, now: grid.meaning(place) }
   }
 
   private sort(step: SortStep): StepResult {

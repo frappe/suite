@@ -107,6 +107,17 @@ describe('range picker', () => {
       expect(p.target()).toBe(editor)
     })
 
+    it('is a multi-line formula bar, a textarea marked for ref picking', () => {
+      const p = make()
+      const bar = document.createElement('textarea')
+      bar.dataset.refPick = ''
+      document.body.append(bar)
+      typed(bar, '=SUM(')
+      expect(p.target()).toBe(bar)
+      p.pickCell(bar, 1, 1, false)
+      expect(bar.value).toBe('=SUM(B2')
+    })
+
     it('ignores any other textarea, e.g. a comment box', () => {
       const p = make()
       const other = document.createElement('textarea')

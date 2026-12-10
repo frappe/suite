@@ -1,4 +1,4 @@
-import { swapDayMonth } from '../core/date-order.js'
+import { dateSerial, swapDayMonth } from '../core/date-order.js'
 
 export interface NumberFmt {
   type: string
@@ -129,6 +129,14 @@ function _dtFmt(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTime
   return f
 }
 
+function _orderedDate(variant: string, d: Date, isDayFirst: boolean): string | null {
+  if (variant !== 'short' && variant !== 'padded') return null
+  const width = variant === 'padded' ? 2 : 1
+  const day = String(d.getDate()).padStart(width, '0')
+  const month = String(d.getMonth() + 1).padStart(width, '0')
+  return isDayFirst ? `${day}/${month}/${d.getFullYear()}` : `${month}/${day}/${d.getFullYear()}`
+}
+
 function _formatWith(map: DateTimeFormatters, variant: string | undefined, d: Date): string | null {
   const cfg = variant == null ? undefined : map[variant]
   if (!cfg) return null
@@ -183,7 +191,7 @@ export function dateSerialFromShown(shown: unknown, code: string | null | undefi
   let h = Number(m[4] ?? 0)
   if (m[7]) h = (h % 12) + (/p/i.test(m[7]) ? 12 : 0)
   const secs = h * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0)
-  return Date.UTC(y, mo - 1, day) / 86400000 + 25569 + secs / 86400
+  return dateSerial(y, mo, day) + secs / 86400
 }
 
 export function dateShownFromSerial(serial: number, code: string | null | undefined): string {
@@ -240,6 +248,7 @@ export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false)
     const d = _toDate(value, isDayFirst)
     if (!d) return value
     return (
+      _orderedDate(variant, d, isDayFirst) ??
       _formatWith(DATE_FORMATTERS, variant || (isDayFirst ? 'dmy' : ''), d) ??
       d.toLocaleDateString()
     )

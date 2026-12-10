@@ -1,0 +1,109 @@
+{
+  "styles": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"0.0%\"/></numFmts><fonts count=\"5\"><font><sz val=\"11\"/><color theme=\"1\"/><name val=\"Calibri\"/><family val=\"2\"/></font><font><b/><i/><u/><strike/><sz val=\"14\"/><color rgb=\"FFC00000\"/><name val=\"Calibri\"/></font><font><u val=\"double\"/><sz val=\"11\"/><color theme=\"4\" tint=\"-0.249977111117893\"/><name val=\"Courier New\"/></font><font><sz val=\"11\"/><color theme=\"1\"/><name val=\"Georgia\"/></font><font><b/><sz val=\"11\"/><color theme=\"1\"/><name val=\"Calibri\"/></font></fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFF00\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor theme=\"5\" tint=\"0.3999755851924192\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FF0000FF\"/></left><right style=\"medium\"><color auto=\"1\"/></right><top style=\"double\"><color theme=\"1\"/></top><bottom style=\"dashDot\"/><diagonal/></border><border><left/><right/><top/><bottom style=\"thick\"><color indexed=\"64\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"10\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\"/></xf><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"centerContinuous\" vertical=\"top\"/></xf><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"justify\" vertical=\"bottom\"/></xf><xf numFmtId=\"4\" fontId=\"4\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\"/></xf></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
+  "theme": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Fixture\"><a:themeElements><a:clrScheme name=\"Fixture\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"1F2937\"/></a:dk2><a:lt2><a:srgbClr val=\"EEEEEE\"/></a:lt2><a:accent1><a:srgbClr val=\"1F77B4\"/></a:accent1><a:accent2><a:srgbClr val=\"FF7F0E\"/></a:accent2><a:accent3><a:srgbClr val=\"2CA02C\"/></a:accent3><a:accent4><a:srgbClr val=\"D62728\"/></a:accent4><a:accent5><a:srgbClr val=\"9467BD\"/></a:accent5><a:accent6><a:srgbClr val=\"8C564B\"/></a:accent6><a:hlink><a:srgbClr val=\"0563C1\"/></a:hlink><a:folHlink><a:srgbClr val=\"954F72\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Office\"><a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"6350\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln><a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln><a:ln w=\"19050\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>",
+  "worksheet": "<sheetPr><tabColor rgb=\"FF00B050\"/></sheetPr><dimension ref=\"A1:F6\"/><sheetViews><sheetView showGridLines=\"0\" workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"4\" max=\"4\" width=\"9.140625\" style=\"8\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c><c r=\"B1\" s=\"2\"><v>1</v></c><c r=\"C1\" s=\"3\"><v>1</v></c><c r=\"E1\" s=\"4\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\" s=\"5\"><v>1</v></c><c r=\"B2\" s=\"6\"><v>1</v></c><c r=\"C2\" s=\"9\"><v>0.25</v></c></row><row r=\"3\" s=\"7\" customFormat=\"1\"><c r=\"A3\"><v>1</v></c><c r=\"C3\" s=\"4\"/></row><row r=\"4\"><c r=\"A4\" s=\"1\"><v>1</v></c></row><row r=\"6\"><c r=\"F6\" s=\"0\"><v>1</v></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"A4:B5\"/></mergeCells>",
+  "imported": {
+    "formats": {
+      "cells": {
+        "A1": {
+          "bold": true,
+          "italic": true,
+          "underline": true,
+          "strikethrough": true,
+          "fontSize": 19,
+          "color": "#c00000"
+        },
+        "B1": {
+          "underline": true,
+          "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "#175987",
+          "backgroundColor": "#ffff00"
+        },
+        "C1": {
+          "fontFamily": "ui-serif, Georgia, \"Times New Roman\", serif",
+          "backgroundColor": "#ffb26e",
+          "borderTop": {
+            "style": "thick",
+            "color": "#000000"
+          },
+          "borderBottom": {
+            "style": "thin",
+            "color": "#000000"
+          },
+          "borderLeft": {
+            "style": "thin",
+            "color": "#0000ff"
+          },
+          "borderRight": {
+            "style": "medium",
+            "color": "#000000"
+          }
+        },
+        "D1": {
+          "backgroundColor": "#ffff00"
+        },
+        "E1": {
+          "align": "center",
+          "valign": "middle",
+          "textWrap": "wrap"
+        },
+        "A2": {
+          "align": "center",
+          "valign": "top"
+        },
+        "B2": {
+          "valign": "bottom"
+        },
+        "C2": {
+          "align": "right",
+          "numberFormat": "percentage:1"
+        },
+        "B3": {
+          "bold": true,
+          "borderBottom": {
+            "style": "thick",
+            "color": "#000000"
+          },
+          "numberFormat": "number:2"
+        },
+        "C3": {
+          "align": "center",
+          "valign": "middle",
+          "textWrap": "wrap"
+        },
+        "A4": {
+          "bold": true,
+          "italic": true,
+          "underline": true,
+          "strikethrough": true,
+          "fontSize": 19,
+          "color": "#c00000"
+        },
+        "D6": {
+          "backgroundColor": "#ffff00"
+        }
+      },
+      "cols": {
+        "3": {
+          "backgroundColor": "#ffff00"
+        }
+      },
+      "rows": {
+        "2": {
+          "bold": true,
+          "borderBottom": {
+            "style": "thick",
+            "color": "#000000"
+          },
+          "numberFormat": "number:2"
+        }
+      }
+    },
+    "hiddenGridlines": {
+      "Sheet": true
+    },
+    "tabColors": {
+      "Sheet": "#00b050"
+    }
+  }
+}

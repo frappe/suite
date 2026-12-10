@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="__('Sort {0}', [rangeLabel])" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose the column and the order to sort the selected range by.')
+      }}</DialogDescription>
       <div class="flex flex-col gap-4">
         <div class="grid grid-cols-2 gap-3">
           <FormControl
@@ -35,6 +38,7 @@
 
 <script setup lang="ts">
 import { Button, Checkbox, Dialog, FormControl } from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

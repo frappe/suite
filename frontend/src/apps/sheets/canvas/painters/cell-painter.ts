@@ -1,8 +1,8 @@
 import { checkRule } from '../../engine/validation.js'
-import { cellId } from '../../utils/cells.js'
+import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
-import { visibleRows, type Geometry } from '../geometry.js'
+import { visibleCols, visibleRows, type Geometry } from '../geometry.js'
 import type { Cell } from '../selection.js'
 import type {
   BorderSpec,
@@ -27,6 +27,8 @@ export interface CellPainter {
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
     hideText?: Cell | null,
+    paneStart?: number,
+    paneEnd?: number,
   ): void
   drawRegionBorders(r0: number, c0: number, r1: number, c1: number, cells: CellProvider): void
 }
@@ -44,6 +46,9 @@ interface CellGeom {
 }
 
 type Point = [x: number, y: number]
+
+const SPILL_SCAN_PX = 1000
+const SPILL_SCAN_COLS = 50
 
 const BORDER_DASH = new Map([
   ['dashed', [4, 2]],
@@ -66,19 +71,120 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
     hideText: Cell | null = null,
+    paneStart = c0,
+    paneEnd = c1,
   ): void {
     ctx.textBaseline = 'middle'
     const isGridHidden = !!cells.hidesGridlines?.()
     const rows = visibleRows(geo, r0, r1)
+    const cols = visibleCols(geo, c0, c1)
+    const gaps = cols.filter((c) => c > c0 && cw(c - 1) === 0)
     for (const r of rows) {
-      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells))
+        _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
     for (const r of rows) {
-      for (let c = c0; c <= c1; c++) {
+      const fromLeft =
+        paneStart < c0 && !_blocksOverflow(r, c0, getVal, cells)
+          ? _spillSource(r, c0 - 1, -1, paneStart, getVal, cells)
+          : -1
+      const fromRight =
+        paneEnd > c1 && !_blocksOverflow(r, c1, getVal, cells)
+          ? _spillSource(r, c1 + 1, 1, Math.min(paneEnd, totalCols() - 1), getVal, cells)
+          : -1
+      for (const src of [fromLeft, _spillsLeft(r, fromRight, getVal, cells) ? fromRight : -1]) {
+        if (src >= 0 && !(hideText && hideText.r === r && hideText.c === src))
+          _paintTextAt(r, src, getVal, cells)
+      }
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells)) {
         if (hideText && hideText.r === r && hideText.c === c) continue
         _paintTextAt(r, c, getVal, cells)
       }
     }
+  }
+
+  function _withHiddenMasters(
+    r: number,
+    cols: number[],
+    gaps: number[],
+    c0: number,
+    cells: CellProvider,
+  ): number[] {
+    const masters: number[] = []
+    for (const c of gaps) {
+      const p = parseCellId(cells.getMasterId?.(cellId(r, c)) ?? '')
+      if (p && p.row === r && p.col >= c0 && cw(p.col) === 0 && !masters.includes(p.col))
+        masters.push(p.col)
+    }
+    return masters.length ? [...cols, ...masters].sort((a, b) => a - b) : cols
+  }
+
+  function _spillSource(
+    r: number,
+    from: number,
+    step: 1 | -1,
+    stop: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): number {
+    let width = 0
+    for (let c = from; step < 0 ? c >= stop : c <= stop; c += step) {
+      if (width >= SPILL_SCAN_PX || Math.abs(c - from) >= SPILL_SCAN_COLS)
+        return _usedSpillSource(r, c, step, stop, getVal, cells)
+      const id = cellId(r, c)
+      const v = getVal(id)
+      if (v == null || v === '') {
+        width += cw(c)
+        continue
+      }
+      return _spillSourceAt(id, c, cells)
+    }
+    return -1
+  }
+
+  function _usedSpillSource(
+    r: number,
+    from: number,
+    step: 1 | -1,
+    stop: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): number {
+    const keys = cells.getUsedKeys?.()
+    if (!keys) return -1
+    const base = cellKey(r, 0)
+    let lo = 0
+    let hi = keys.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (keys[mid]! < base + from) lo = mid + 1
+      else hi = mid
+    }
+    let i = step > 0 ? lo : keys[lo] === base + from ? lo : lo - 1
+    for (; i >= 0 && i < keys.length; i += step) {
+      const c = keys[i]! - base
+      if (step < 0 ? c < stop : c > stop) return -1
+      const id = cellId(r, c)
+      const v = getVal(id)
+      if (v != null && v !== '') return _spillSourceAt(id, c, cells)
+    }
+    return -1
+  }
+
+  function _spillsLeft(
+    r: number,
+    c: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): boolean {
+    if (c < 0) return false
+    const id = cellId(r, c)
+    const align = cells.getCondFormat?.(id, getVal(id) ?? '')?.align || cells.getStyle?.(id)?.align
+    return align === 'right' || align === 'center'
+  }
+
+  function _spillSourceAt(id: string, c: number, cells: CellProvider): number {
+    return cells.isSlave?.(id) || cells.getMergeInfo?.(id) ? -1 : c
   }
 
   function drawRegionBorders(
@@ -89,8 +195,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     if (!cells.getStyle) return
+    const cols = visibleCols(geo, c0, c1)
+    const gaps = cols.filter((c) => c > c0 && cw(c - 1) === 0)
     for (const r of visibleRows(geo, r0, r1)) {
-      for (let c = c0; c <= c1; c++) _drawCellBorders(r, c, cells)
+      for (const c of _withHiddenMasters(r, cols, gaps, c0, cells)) _drawCellBorders(r, c, cells)
     }
   }
 
@@ -149,7 +257,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     const g = _cellGeom(r, c, getVal, cells)
-    if (!g) return
+    if (!g || g.w === 0) return
     const { id, val, fmt, condFmt, x, y, w, h } = g
     const spark = cells.getSparkline?.(id)
     if (spark) {
@@ -161,15 +269,31 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     if (vtype === 'list' || vtype === 'checkbox') return
     let s = String(val)
     const text = cellText(id, s, fmt, condFmt, cells)
-    const efmt: CellFormat = { ...text.fmt, align: text.align }
+    const efmt: CellFormat = { ...text.fmt, align: text.drawnAlign }
     const { isNumber, iconInset, rightInset } = text
     setCellFont(ctx, efmt)
     const mode = getTextWrap(efmt)
     if (isNumber && mode !== 'wrap') {
       s = _fitNumber(s, w - iconInset - rightInset - 8)
     }
-    if (mode === 'wrap' || s.includes('\n')) {
+    if (mode === 'wrap' || (mode === 'clip' && s.includes('\n'))) {
       _drawWrappedText(s, x + iconInset, y, w - iconInset, h, efmt, rightInset, mode === 'wrap')
+      return
+    }
+    if (s.includes('\n')) {
+      _drawSpillingLines(
+        r,
+        c,
+        x + iconInset,
+        y,
+        w - iconInset,
+        h,
+        s,
+        efmt,
+        rightInset,
+        getVal,
+        cells,
+      )
       return
     }
     let drawX = x + iconInset
@@ -190,6 +314,39 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     _drawCellText(drawX, y, drawW, h, s, efmt, rightInset)
   }
 
+  function _drawSpillingLines(
+    r: number,
+    c: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    s: string,
+    fmt: CellFormat,
+    rightInset: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): void {
+    const lines = s.split('\n')
+    const lineH = lineHeightFor(fmt)
+    const startY = firstLineMid(y, h, fmt.valign, lines.length, lineH)
+    const inside = w - rightInset
+    const ink = ctx.fillStyle
+    lines.forEach((line, i) => {
+      let drawX = x
+      let drawW = w
+      const textW = ctx.measureText(line).width + 8
+      if (textW > inside) {
+        const ext = _overflowExtension(r, c, fmt.align, textW - inside, getVal, cells)
+        drawX -= ext.left
+        drawW += ext.left + ext.right
+      }
+      ctx.fillStyle = ink
+      const lineY = startY + i * lineH
+      _drawSpillingText(r, c, x, drawX, y, drawW, h, line, fmt, rightInset, getVal, cells, lineY)
+    })
+  }
+
   function _drawSpillingText(
     r: number,
     c: number,
@@ -203,6 +360,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     rightInset: number,
     getVal: (id: string) => CellValue,
     cells: CellProvider,
+    lineY?: number,
   ): void {
     const end = drawX + drawW
     let nc = c
@@ -218,12 +376,12 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       else bands.push({ x0: x, x1: x + cw(nc), fmt: over, ink })
     }
     if (bands.length < 2) {
-      _drawCellText(drawX, y, drawW, h, s, fmt, rightInset)
+      _drawCellText(drawX, y, drawW, h, s, fmt, rightInset, undefined, lineY)
       return
     }
     for (const band of bands) {
       ctx.fillStyle = band.ink
-      _drawCellText(drawX, y, drawW, h, s, band.fmt, rightInset, [band.x0, band.x1])
+      _drawCellText(drawX, y, drawW, h, s, band.fmt, rightInset, [band.x0, band.x1], lineY)
     }
   }
 
@@ -340,17 +498,28 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     fmt: CellFormat,
     rightInset = 0,
     span?: [number, number],
+    lineY?: number,
   ): void {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(x + 1, y, Math.max(0, w - 2 - rightInset), h)
+    if (lineY === undefined) ctx.rect(x + 1, y, Math.max(0, w - 2 - rightInset), h)
+    else ctx.rect(x + 1, y + 1, Math.max(0, w - 2 - rightInset), h - 2)
     ctx.clip()
     if (span) {
       ctx.beginPath()
       ctx.rect(span[0], y, span[1] - span[0], h)
       ctx.clip()
     }
-    const { textX, textY, baseline, midY } = _computeTextAnchor(x, y, w, h, fmt, rightInset)
+    const anchor = _computeTextAnchor(x, y, w, h, fmt, rightInset)
+    const { textX, textY, baseline, midY } =
+      lineY === undefined
+        ? anchor
+        : {
+            textX: anchor.textX,
+            textY: centredBaseline(lineY, capHeight()),
+            baseline: 'alphabetic' as const,
+            midY: lineY,
+          }
     ctx.textBaseline = baseline
     ctx.fillText(val, textX, textY)
     if (fmt.underline || fmt.strikethrough || fmt.hyperlink)

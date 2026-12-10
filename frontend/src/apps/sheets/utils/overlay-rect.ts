@@ -1,9 +1,4 @@
-interface CellRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import type { PxRect } from '../canvas/types.js'
 
 export interface OverlayRectStyle {
   top: string
@@ -15,8 +10,8 @@ export interface OverlayRectStyle {
 }
 
 export function overlayRectStyle(
-  tl: CellRect,
-  br: CellRect,
+  tl: PxRect,
+  br: PxRect,
   {
     headerX,
     headerY,

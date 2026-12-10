@@ -23,11 +23,11 @@ function _col(letters: string): number {
   return parseCellId(letters + '1')?.col ?? -1
 }
 
-export function parseNameBox(text: string, rows: number, cols: number): NameBoxRange | null {
+function readRange(text: string, rows: number, cols: number): NameBoxRange | null {
   const parts = text.trim().toUpperCase().replace(/\$/g, '').split(':')
   if (parts.length > 2 || parts.some((p) => !p)) return null
   const [a = '', b = a] = parts
-  let range: NameBoxRange | null = null
+  let range: NameBoxRange
   if (parts.length === 2 && ROW.test(a) && ROW.test(b)) {
     const [x, y] = [Number(a) - 1, Number(b) - 1]
     range = { r0: Math.min(x, y), r1: Math.max(x, y), c0: 0, c1: cols - 1, mode: 'row' }
@@ -46,7 +46,17 @@ export function parseNameBox(text: string, rows: number, cols: number): NameBoxR
       mode: 'cell',
     }
   }
-  const { r0, c0, r1, c1 } = range
-  if (r0 < 0 || c0 < 0 || r1 >= rows || c1 >= cols) return null
-  return range
+  return range.r0 < 0 || range.c0 < 0 ? null : range
+}
+
+export function parseNameBox(text: string, rows: number, cols: number): NameBoxRange | null {
+  const range = readRange(text, rows, cols)
+  return range && range.r1 < rows && range.c1 < cols ? range : null
+}
+
+export function nameBoxOverflow(text: string, rows: number, cols: number): 'rows' | 'cols' | null {
+  const range = readRange(text, rows, cols)
+  if (!range) return null
+  if (range.r1 >= rows) return 'rows'
+  return range.c1 >= cols ? 'cols' : null
 }

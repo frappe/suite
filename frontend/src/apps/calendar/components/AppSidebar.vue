@@ -11,6 +11,7 @@ import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
 import UpcomingEvents from '@/apps/calendar/components/UpcomingEvents.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
+import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import { userStore } from '@/apps/calendar/stores/user'
 import { calendarLabel, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
@@ -45,11 +46,13 @@ const emit = defineEmits<{
 
 const dotStyle = (color: string) => ({ background: eventColor(color) })
 
+const frappeSite = useFrappeSite()
 const calendarGroups = computed(() => {
-  const { own, shared } = calendarsByOwner(store.calendars.data ?? [], store.accountId)
+  const { own, shared, frappe } = calendarsByOwner(store.calendars.data ?? [], store.accountId)
   return [
     { key: 'mine', label: __('My calendars'), calendars: own },
     ...(shared.length ? [{ key: 'shared', label: __('Shared calendars'), calendars: shared }] : []),
+    ...(frappe.length ? [{ key: 'frappe', label: frappeSite.value, calendars: frappe }] : []),
   ]
 })
 

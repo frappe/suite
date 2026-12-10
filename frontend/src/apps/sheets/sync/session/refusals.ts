@@ -14,6 +14,7 @@ const REFUSED = new Map<string, NoticeKind>(
     old: 'too-old',
     was: 'renamed',
     'last-tab': 'last-tab',
+    'last-line': 'last-line',
     copy: 'no-version',
     grid: 'grid-full',
   } as const),

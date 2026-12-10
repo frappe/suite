@@ -44,9 +44,7 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
     credential is never disclosed to the user; the temporary Suite credential
     is a different secret and has never been a Mail-client password.
     """
-    account = provision_account(
-        address, secrets.token_urlsafe(48), operation=operation, disk_quota_gb=0, **options
-    )
+    account = provision_account(address, secrets.token_urlsafe(48), operation=operation, **options)
     if options.get("disable_receiving") and not account.get("disable_receiving"):
         from suite.mail.directory import delete_account_by_email
 

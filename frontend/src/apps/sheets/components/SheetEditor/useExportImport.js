@@ -3,8 +3,14 @@ import { toast } from 'frappe-ui'
 import { translate as __ } from '@/platform/translation'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants.js'
-import { fromDayFirst } from '../../core/date-order.js'
-import { DEFAULT_COL_W, DEFAULT_ROW_H, MIN_COL_W, MIN_ROW_H } from '../../core/view-model.js'
+import { fromDayFirst, importedText } from '../../core/date-order.js'
+import {
+  DEFAULT_COL_W,
+  DEFAULT_ROW_H,
+  DEFAULT_TOTAL_ROWS,
+  MIN_COL_W,
+  MIN_ROW_H,
+} from '../../core/view-model.js'
 import { renameSheetsInFormula } from '../../engine/formula-adjust.js'
 import { readCharts, sheetPaths, writeCharts } from '../../engine/xlsx-charts.js'
 import { fromXlsxCell, numFmtFromEngine, numFmtToZ, toXlsxCell } from '../../engine/xlsx-io.js'
@@ -19,11 +25,14 @@ import {
   refToRects,
   rowHeightFromXlsx,
   rowHeightToXlsx,
+  rowsShownByDefault,
+  savedTopLeft,
   styleFromXlsx,
   styleToXlsx,
   tabColorFromXlsx,
   tabColorToXlsx,
   themePalette,
+  withSheetFormat,
 } from '../../engine/xlsx-style.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
@@ -68,8 +77,10 @@ function _parseCSV(text) {
   return rows
 }
 
-function _dateZ(fmt) {
-  return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type) ? numFmtToZ(fmt) : null
+function _dateZ(fmt, dayFirst) {
+  return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type)
+    ? numFmtToZ(fmt, { dayFirst })
+    : null
 }
 
 async function _excel() {
@@ -88,12 +99,27 @@ async function _customHeights(zip) {
     const out = new Map()
     for (const [name, path] of await sheetPaths(zip)) {
       const xml = (await zip.file(path)?.async('string')) ?? ''
-      out.set(name, { rows: customHeightRows(xml), sheet: customDefaultHeight(xml) })
+      out.set(name, {
+        rows: customHeightRows(xml),
+        sheet: customDefaultHeight(xml),
+        byDefault: rowsShownByDefault(xml),
+        topLeft: savedTopLeft(xml),
+      })
     }
     return out
   } catch {
     return null
   }
+}
+
+function _hiddenBelow(hidden, totalRows) {
+  const set = new Set(hidden)
+  let last = -1
+  for (const r of set) if (r > last) last = r
+  if (last < totalRows - 1) return null
+  let start = last
+  while (set.has(start - 1)) start--
+  return { start, last }
 }
 
 async function _zip(buf) {
@@ -105,9 +131,9 @@ async function _zip(buf) {
   }
 }
 
-function _xStyle(fmt) {
+function _xStyle(fmt, dayFirst) {
   const style = styleToXlsx(fmt)
-  const z = numFmtToZ(fmt?.numberFormat)
+  const z = numFmtToZ(fmt?.numberFormat, { dayFirst })
   if (z) style.numFmt = z
   return style
 }
@@ -119,14 +145,18 @@ function _withNumFmt(fmt, numberFormat) {
 
 function _cellIn(cell) {
   let v = cell.value
+  let isError = false
   if (v && typeof v === 'object' && !(v instanceof Date)) {
     if ('formula' in v || 'sharedFormula' in v || 'result' in v) v = v.result
     else if (v.richText) v = v.richText.map((r) => r.text).join('')
     else if ('text' in v) v = v.text
-    else if ('error' in v) v = v.error
+    else if ('error' in v) {
+      v = v.error
+      isError = true
+    }
   }
   if (v instanceof Date) v = v.getTime() / 86400000 + 25569
-  const t = typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'n' : 's'
+  const t = isError ? 'e' : typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'n' : 's'
   return { t, v, f: cell.formula, z: cell.numFmt }
 }
 
@@ -146,6 +176,7 @@ function _cellIn(cell) {
  * @param {() => void}    opts.recordUndoStep  – record the workbook as one undo step
  * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
+ * @param {(at: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to
  */
 export function useExportImport({
   cells,
@@ -169,6 +200,7 @@ export function useExportImport({
   recordUndoStep,
   isDirty,
   isDayFirst,
+  openAt,
 }) {
   function _download(blob, ext) {
     const a = Object.assign(document.createElement('a'), {
@@ -195,35 +227,47 @@ export function useExportImport({
     _download(new Blob([csv], { type: 'text/csv' }), 'csv')
   }
 
-  async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view }) {
+  async function _savedFormulas() {
+    if (!isDayFirst?.() || !cells.formulas) return new Map()
+    return new Map(
+      (await cells.formulas()).map(({ sheet, cells: saved }) => [
+        sheet,
+        new Map(saved.map((f) => [cellId(f.row - 1, f.col - 1), f.input])),
+      ]),
+    )
+  }
+
+  async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view, saved }) {
     const { inputs, displays, numFmts } = await cells.readSheet(sn, { numFmts: true })
     const layers = formats?.snapshot?.()?.[sn]
     for (const [c, fmt] of Object.entries(layers?.cols || {}))
-      ws.getColumn(Number(c) + 1).style = _xStyle(fmt)
+      ws.getColumn(Number(c) + 1).style = _xStyle(fmt, isDayFirst?.())
     for (const [r, fmt] of Object.entries(layers?.rows || {}))
-      ws.getRow(Number(r) + 1).style = _xStyle(fmt)
+      ws.getRow(Number(r) + 1).style = _xStyle(fmt, isDayFirst?.())
 
     inputs.forEach((row, r) =>
       row.forEach((raw, c) => {
         if (raw === '') return
         const id = cellId(r, c)
+        const input = saved?.get(id) ?? raw
         const computed = raw.startsWith('=') ? displays[r][c] : null
         const own = formats?.get(id, sn)
         const ours = own?.numberFormat
         const engineCode = numFmts?.[r]?.[c]
-        const oursZ = ours ? _dateZ(ours) : null
+        const oursZ = ours ? _dateZ(ours, isDayFirst?.()) : null
         const serial = ours && !oursZ ? NaN : dateSerialFromShown(displays[r][c], engineCode)
         const cell = !isNaN(serial)
           ? {
-              ...(raw.startsWith('=') && { f: raw.slice(1) }),
+              ...(input.startsWith('=') && { f: input.slice(1) }),
               t: 'n',
               v: serial,
               z: oursZ || engineCode,
             }
           : toXlsxCell(
-              isDayFirst?.() && raw.startsWith("'") ? fromDayFirst(raw) : raw,
+              isDayFirst?.() && input.startsWith("'") ? fromDayFirst(input) : input,
               computed,
               ours || numFmtFromEngine(engineCode) || '',
+              { dayFirst: isDayFirst?.() },
             )
         if (!cell) return
         const x = ws.getCell(r + 1, c + 1)
@@ -234,7 +278,7 @@ export function useExportImport({
     for (const id of Object.keys(layers?.cells || {})) {
       const p = parseCellId(id)
       if (!p || inputs[p.row]?.[p.col]) continue
-      const style = _xStyle(formats.get(id, sn))
+      const style = _xStyle(formats.get(id, sn), isDayFirst?.())
       if (Object.keys(style).length) ws.getCell(p.row + 1, p.col + 1).style = style
     }
 
@@ -247,16 +291,25 @@ export function useExportImport({
 
     const colW = view?.colW || {}
     const rowH = view?.rowH || {}
+    const below = _hiddenBelow(view?.hiddenRows || [], view?.totalRows ?? DEFAULT_TOTAL_ROWS)
+    const hidden = (view?.hiddenRows || []).filter((r) => below == null || r < below.start)
     for (const c of view?.hiddenCols || []) ws.getColumn(c + 1).hidden = true
-    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).hidden = true
+    for (const r of hidden) ws.getRow(r + 1).hidden = true
     const defaultW = view?.defaultColW ?? DEFAULT_COL_W
     const defaultH = view?.defaultRowH ?? DEFAULT_ROW_H
     ws.columns?.forEach((col, c) => (col.width = colWidthToXlsx(colW[c] ?? defaultW)))
     for (const [c, px] of Object.entries(colW))
       ws.getColumn(Number(c) + 1).width = colWidthToXlsx(px)
-    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
+    for (const r of hidden) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
     for (const [r, px] of Object.entries(rowH))
       ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
+    if (below == null) return false
+    for (let r = 1; r <= Math.max(below.start, ws.rowCount); r++)
+      if (r <= below.start || r > below.last + 1) ws.getRow(r).height ||= rowHeightToXlsx(defaultH)
+    ws.eachRow({ includeEmpty: true }, (row) => {
+      if (row.number > below.start && row.number <= below.last + 1) row.hidden = true
+    })
+    return true
   }
 
   async function buildXLSX() {
@@ -268,6 +321,8 @@ export function useExportImport({
     const wb = new ExcelJS.Workbook()
     const used = new Set()
     const fileNames = new Map()
+    const sheetFormats = new Map()
+    const formulas = await _savedFormulas()
     for (const sn of sheetNames()) {
       const view = views[sn]
       const rows = view?.freezeRows || 0
@@ -286,10 +341,32 @@ export function useExportImport({
         },
         views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
       })
-      await _buildWorksheet(ws, sn, { formats, merge, condFormat, view })
+      const zeroHeight = await _buildWorksheet(ws, sn, {
+        formats,
+        merge,
+        condFormat,
+        view,
+        saved: formulas.get(sn),
+      })
+      const customHeight = !!view?.defaultRowH && rowHeightToXlsx(view.defaultRowH) === 15
+      if (zeroHeight || customHeight)
+        sheetFormats.set(fileNames.get(sn), { zeroHeight, customHeight })
     }
-    const buf = await wb.xlsx.writeBuffer()
+    const written = await wb.xlsx.writeBuffer()
+    const buf = (await _withSheetFormats(written, sheetFormats)) ?? written
     return (await _withCharts(buf, fileNames, views)) ?? buf
+  }
+
+  async function _withSheetFormats(buf, sheets) {
+    if (!sheets.size) return null
+    const zip = await _zip(buf)
+    if (!zip) return null
+    for (const [name, path] of await sheetPaths(zip)) {
+      const format = sheets.get(name)
+      const xml = format && (await zip.file(path)?.async('string'))
+      if (xml) zip.file(path, withSheetFormat(xml, format))
+    }
+    return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
   }
 
   async function _withCharts(buf, fileNames, views) {
@@ -414,7 +491,7 @@ export function useExportImport({
         if (++n % WRITE_CHUNK === 0) this.flush()
       },
       flush() {
-        if (Object.keys(map).length) cells.write(sn, map)
+        if (Object.keys(map).length) cells.write(sn, map, { imported: true })
         map = {}
       },
     }
@@ -457,6 +534,7 @@ export function useExportImport({
       existing.add(renames[ws.name].toLowerCase())
     }
     const views = {}
+    const savedAt = {}
     let firstAdded = null
     try {
       for (const ws of wb.worksheets) {
@@ -465,6 +543,8 @@ export function useExportImport({
         blank = null
         if (!firstAdded) firstAdded = name
         views[name] = await _ingestWorksheet(ws, stores, name, renames, heights?.get(ws.name))
+        const topLeft = heights?.get(ws.name)?.topLeft
+        if (topLeft) savedAt[name] = topLeft
       }
       if (zip) await _ingestCharts(zip, renames, views)
     } finally {
@@ -473,6 +553,7 @@ export function useExportImport({
       if (setViews && Object.keys(views).length) setViews({ ...getViews?.(), ...views })
       if (firstAdded) {
         switchSheet?.(firstAdded)
+        if (Object.keys(savedAt).length) openAt?.(savedAt)
         recordUndoStep?.()
         syncFlags()
         isDirty.value = true
@@ -567,11 +648,16 @@ export function useExportImport({
         view.rowH[r] = Math.max(MIN_ROW_H, h)
         if (!custom || custom.rows.has(r)) view.manualRows.push(r)
       }
-      if (row.hidden) view.hiddenRows.push(r)
+      if (row.hidden && !custom?.byDefault) view.hiddenRows.push(r)
       row.eachCell({ includeEmpty: true }, (cell) => {
         if (!cell.isMerged || cell.master === cell) all.push(cell)
       })
     })
+    if (custom?.byDefault) {
+      const { shown, listed } = custom.byDefault
+      for (let r = 0; r < Math.max(DEFAULT_TOTAL_ROWS, listed); r++)
+        if (!shown.has(r)) view.hiddenRows.push(r)
+    }
     const opts = { theme, font: commonFont(all.map((c) => c.style)) }
 
     const out = _writer(name)
@@ -579,8 +665,11 @@ export function useExportImport({
     let n = 0
     for (const cell of all) {
       const id = cellId(cell.row - 1, cell.col - 1)
-      const { value, fmt } = fromXlsxCell({ ..._cellIn(cell), z: _shortDate(cell.numFmt) })
-      if (value !== '' && value != null) out.add(id, renameSheetsInFormula(value, renames))
+      const read = _cellIn(cell)
+      const { value, fmt } = fromXlsxCell({ ...read, z: _shortDate(cell.numFmt) })
+      if (read.t === 's' && !read.f && value)
+        out.add(id, importedText(value, isDayFirst?.() ? 'dmy' : 'mdy'))
+      else if (value !== '' && value != null) out.add(id, renameSheetsInFormula(value, renames))
       const f = _withNumFmt(styleFromXlsx(cell.style, opts), fmt)
       if (f) fmts.push([id, f])
       if (++n % CHUNK_ROWS === 0) await _yield()

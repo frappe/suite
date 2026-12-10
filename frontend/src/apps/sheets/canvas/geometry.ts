@@ -9,13 +9,13 @@ export interface Geometry {
   rowY(r: number): number
   frozenW(): number
   frozenH(): number
-  isFilterHidden(r: number): boolean
   firstVisCol(): number
   firstVisRow(): number
   lastVisCol(c0: number, cssW: number): number
   lastVisRow(r0: number, cssH: number): number
   totalRows(): number
   totalCols(): number
+  hiddenByHandFrom(r: number): boolean
   hitTest(ex: number, ey: number, rect: CanvasRect): Cell | null
   clamp(r: number, c: number): Cell
   hitTestCorner(ex: number, ey: number, rect: CanvasRect): boolean
@@ -48,27 +48,39 @@ function firstWhere(first: number, last: number, test: (i: number) => boolean): 
   return first
 }
 
-export function visibleRows(
+function withSize(
+  start: (i: number) => number,
+  size: (i: number) => number,
+  first: number,
+  last: number,
+): number[] {
+  const out: number[] = []
+  for (let i = first; i <= last; i++) {
+    if (size(i) === 0) {
+      const at = start(i)
+      i = firstWhere(i, last, (k) => start(k) + size(k) > at)
+    }
+    if (size(i) > 0) out.push(i)
+  }
+  return out
+}
+
+export const visibleRows = (
   { rowY, rh }: Pick<Geometry, 'rowY' | 'rh'>,
   r0: number,
   r1: number,
-): number[] {
-  const rows: number[] = []
-  for (let r = r0; r <= r1; r++) {
-    if (rh(r) === 0) {
-      const y = rowY(r)
-      r = firstWhere(r, r1, (i) => rowY(i) + rh(i) > y)
-    }
-    if (rh(r) > 0) rows.push(r)
-  }
-  return rows
-}
+): number[] => withSize(rowY, rh, r0, r1)
+
+export const visibleCols = (
+  { colX, cw }: Pick<Geometry, 'colX' | 'cw'>,
+  c0: number,
+  c1: number,
+): number[] => withSize(colX, cw, c0, c1)
 
 export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm
   const cw = (c: number): number => (vm.hiddenCols.has(c) ? 0 : vm.colWidth(c))
   const rh = (r: number): number => (vm.hiddenRows.has(r) ? 0 : vm.rowHeight(r))
-  const isFilterHidden = (r: number): boolean => vm.filterHiddenRows.has(r)
   const _logical = (ex: number, ey: number, canvasRect: CanvasRect) => {
     const z = vm.zoom || 1
     return { x: (ex - canvasRect.left) / z, y: (ey - canvasRect.top) / z }
@@ -78,6 +90,17 @@ export function createGeometry(vm: ViewModel): Geometry {
 
   const colStart = runningTotal(cw, () => vm.sizesRevision)
   const rowStart = runningTotal(rh, () => vm.sizesRevision)
+  let handRows: number[] = []
+  let handFor = -1
+  function hiddenByHandFrom(r: number): boolean {
+    if (handFor !== vm.sizesRevision) {
+      handRows = [...vm.hiddenRows].filter((h) => !vm.filterHiddenRows.has(h)).sort((a, b) => a - b)
+      handFor = vm.sizesRevision
+    }
+    const i = firstWhere(0, handRows.length, (k) => handRows[k]! >= r)
+    return i < handRows.length && rowStart(handRows[i]!) === rowStart(r)
+  }
+
   const frozenW = (): number => colStart(freeze.cols || 0)
   const frozenH = (): number => rowStart(freeze.rows || 0)
 
@@ -290,13 +313,13 @@ export function createGeometry(vm: ViewModel): Geometry {
     rowY,
     frozenW,
     frozenH,
-    isFilterHidden,
     firstVisCol,
     firstVisRow,
     lastVisCol,
     lastVisRow,
     totalRows,
     totalCols,
+    hiddenByHandFrom,
     hitTest,
     clamp,
     hitTestColResize,

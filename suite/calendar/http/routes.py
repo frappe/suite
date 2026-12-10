@@ -441,6 +441,7 @@ class AvailabilityQuery(TypedDict):
 class PersonAvailability(TypedDict):
     email: str
     busy: bool
+    away: bool
 
 
 class DensityRow(TypedDict):
@@ -881,6 +882,16 @@ ROUTES = (
         output=Count,
         kind="mutation",
         public_name="bookingPages.delete",
+    ),
+    Route(
+        "GET",
+        "frappe-account/events",
+        "frappe_account_events",
+        errors=(BadRequest,),
+        query=SlotWindow,
+        output=list[CalendarEvent],
+        kind="query",
+        public_name="frappeAccount.events",
     ),
 )
 
@@ -1426,3 +1437,15 @@ CONTRACT_ROUTES += (
         envelope="message",
     ),
 )
+
+
+@frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
+def frappe_account_events(to: Given = None, **kwargs: Given) -> list[CalendarEvent]:
+    """The signed-in user's holidays and leave from their Frappe account in [from, to]."""
+
+    from suite.calendar import frappe_hr
+
+    return frappe_hr.events_in_window(
+        frappe.session.user, _required_text(kwargs.get("from"), "from"), _required_text(to, "to")
+    )

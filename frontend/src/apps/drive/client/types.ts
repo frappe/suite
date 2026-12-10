@@ -48,6 +48,7 @@ export interface DrivePerson {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export interface DriveNode {

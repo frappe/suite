@@ -1,9 +1,9 @@
 import { fromRuns } from '../ids'
 import type { Lists } from '../lists'
-import { isFormula, toIds, type CellText, type Formula } from '../refs'
-import type { ObjectValue } from '../steps'
+import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
+import type { FormatStep, ObjectValue } from '../steps'
 import type { SharedWorkbook } from '../workbook'
-import type { FormCell, FormStep, WriteForm } from './forms'
+import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
 import type { CellArea, CellPlace, Edit } from './types'
 
 function meantBy(text: string, sheet: string, lists: Lists): CellText {
@@ -13,7 +13,7 @@ function meantBy(text: string, sheet: string, lists: Lists): CellText {
   return hasRefs ? formula : text
 }
 
-const cellKey = (sheet: string, r: string, c: string) => `${sheet}|${r}|${c}`
+export const cellKey = (sheet: string, r: string, c: string) => `${sheet}|${r}|${c}`
 
 function wellFormed<One extends Edit>(edit: One): One {
   const clean = (_: string, value: unknown) =>
@@ -122,25 +122,148 @@ function movedCells({ from, to }: { from: CellArea; to: CellPlace }, workbook: S
       const held = read(from.sheet, r, c)
       const numFmt = workbook.numFmt(from.sheet, r, c)
       const before = read(to.sheet, place.r, place.c)
-      cells.push({ ...place, text: point(held, from.sheet, to.sheet), before, numFmt })
+      cells.push({
+        ...place,
+        text: point(held, from.sheet, to.sheet),
+        before,
+        numFmt,
+        from: { r, c },
+      })
       if (!filled.has(cellKey(from.sheet, r, c)))
         emptied.push({ r, c, text: '', before: held, numFmt: null })
     }
-  const form: WriteForm[] = [
+  return [
     { op: 'paste', sheet: to.sheet, cells, cut: { sheet: from.sheet, cells: emptied } },
+    ...followersOf(
+      workbook,
+      (key) => filled.has(key) || places.has(key),
+      (ids, tab) => point(ids, tab, tab),
+    ),
   ]
+}
+
+function followersOf(
+  workbook: SharedWorkbook,
+  skips: (key: string, ids: CellText) => boolean,
+  point: (ids: CellText, tab: string) => CellText,
+): WriteForm[] {
   const followers = new Map<string, FormCell[]>()
   for (const { tab, r, c, ids } of workbook.formulas()) {
-    const key = cellKey(tab, r, c)
-    if (filled.has(key) || places.has(key)) continue
-    const text = point(ids, tab, tab)
+    if (skips(cellKey(tab, r, c), ids)) continue
+    const text = point(ids, tab)
     if (text === ids) continue
     const held = followers.get(tab) ?? []
     followers.set(tab, held)
     held.push({ r, c, text, before: ids, numFmt: null })
   }
-  for (const [sheet, held] of followers) form.push({ op: 'set', sheet, cells: held })
+  return [...followers].map(([sheet, cells]) => ({ op: 'set', sheet, cells }))
+}
+
+export interface Moved {
+  from: string
+  places: Map<string, { r: string; c: string }>
+  readers: Map<string, string>
+}
+
+export function movesIn(form: readonly FormStep[], workbook: SharedWorkbook): Moved[] {
+  const written = new Set(
+    form.flatMap((step) =>
+      isWrite(step) ? step.cells.map(({ r, c }) => cellKey(step.sheet, r, c)) : [],
+    ),
+  )
+  return form.flatMap((step): Moved[] => {
+    if (!isWrite(step) || !step.cut) return []
+    const { sheet } = step.cut
+    const places = new Map<string, { r: string; c: string }>()
+    for (const { r, c, from } of step.cells) if (from) places.set(cellKey(step.sheet, r, c), from)
+    if (!places.size) return []
+    const readers = new Map<string, string>()
+    for (const { tab, r, c, ids } of workbook.formulas()) {
+      const key = cellKey(tab, r, c)
+      if (!written.has(key) && pointAtMoved(ids, tab, tab, sheet, places) !== ids)
+        readers.set(key, JSON.stringify(ids))
+    }
+    return [{ from: sheet, places, readers }]
+  })
+}
+
+export function movedBack(
+  moves: readonly Moved[],
+  undo: readonly FormStep[],
+  workbook: SharedWorkbook,
+): FormStep[] | null {
+  const { lists } = workbook
+  const moved = new Set<string>()
+  for (const { from, places } of moves)
+    for (const [key, { r, c }] of places) moved.add(key).add(cellKey(from, r, c))
+  const isAsLeft = (sheet: string, { r, c, text, before }: FormCell) => {
+    const now = workbook.cellText(sheet, r, c) ?? ''
+    return [before, text].some((one) => fromIds(one, sheet, lists) === now)
+  }
+  const written = new Set(moved)
+  const form: FormStep[] = []
+  for (const step of undo) {
+    if (!isWrite(step)) {
+      form.push(step)
+      continue
+    }
+    const cells: FormCell[] = []
+    for (const cell of step.cells) {
+      const key = cellKey(step.sheet, cell.r, cell.c)
+      if (isAsLeft(step.sheet, cell)) {
+        cells.push(cell)
+        written.add(key)
+      } else if (moved.has(key)) return null
+    }
+    if (cells.length) form.push({ ...step, cells })
+  }
+  const isReader = (key: string, ids: CellText) =>
+    moves.some(({ readers }) => readers.get(key) === JSON.stringify(ids))
+  form.push(
+    ...followersOf(
+      workbook,
+      (key, ids) => written.has(key) || isReader(key, ids),
+      (ids, tab) =>
+        moves.reduce((held, { from, places }) => pointAtMoved(held, tab, tab, from, places), ids),
+    ),
+  )
   return form
+}
+
+interface StillOwn {
+  form: FormStep[]
+  isCut: boolean
+}
+
+export function stillOwn(undo: readonly FormStep[], workbook: SharedWorkbook): StillOwn {
+  let isCut = false
+  const form = undo.flatMap((step): FormStep[] => {
+    if (isWrite(step)) {
+      const cells = step.cells.flatMap((cell) => ownNumFmt(step.sheet, cell, workbook))
+      isCut ||= cells.length < step.cells.length
+      return cells.length ? [{ ...step, cells }] : []
+    }
+    if (step.op !== 'format' || !step.expect) return [step]
+    const { prop, value } = step.expect
+    const owned = workbook.ownedFormat(step, prop, value)
+    isCut ||= owned.isCut
+    return owned.steps.map((one): FormatStep => {
+      const now = one.set?.[prop]
+      return one === owned.steps[0] || now === undefined
+        ? one
+        : { ...one, expect: { prop, value: now } }
+    })
+  })
+  return { form, isCut }
+}
+
+function ownNumFmt(sheet: string, cell: FormCell, workbook: SharedWorkbook): FormCell[] {
+  if (cell.numFmtNow === undefined || workbook.numFmt(sheet, cell.r, cell.c) === cell.numFmtNow)
+    return [cell]
+  const now = workbook.cellText(sheet, cell.r, cell.c) ?? ''
+  if (fromIds(cell.text, sheet, workbook.lists) === now) return []
+  const { numFmtNow: _numFmtNow, ...rest } = cell
+  return [{ ...rest, numFmt: workbook.numFmt(sheet, cell.r, cell.c) }]
 }
 
 type Ref = Exclude<Formula[number], string | { ghost: unknown }>

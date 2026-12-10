@@ -533,6 +533,16 @@ useDocumentLeaveGuard({
   width: fit-content;
   margin-inline: auto;
 }
+@container sn-topbar (max-width: 640px) {
+  .sheets-header > :deep(div:has(> .document-title)) {
+    max-width: none;
+  }
+  .sheets-menus {
+    position: static;
+    flex-shrink: 0;
+    margin-inline: 0;
+  }
+}
 .sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);
 }

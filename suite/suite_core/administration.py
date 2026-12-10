@@ -5,7 +5,7 @@ import secrets
 import frappe
 from frappe import _
 from frappe.sessions import clear_sessions
-from frappe.utils import add_to_date, now_datetime, validate_email_address
+from frappe.utils import add_to_date, get_user_by_email, now_datetime, validate_email_address
 from frappe.utils.password import remove_encrypted_password, update_password
 
 from suite.suite_core import account_state
@@ -111,7 +111,7 @@ def create_user(email: str, first_name: str, last_name: str | None = None, *, ro
     validate_email_address(email, throw=True)
     if not first_name.strip():
         frappe.throw(_("A first name is required"))
-    if frappe.db.exists("User", email):
+    if get_user_by_email(email, include_standard_users=True):
         frappe.throw(_("A user with this email already exists"))
     user = frappe.get_doc(
         doctype="User",

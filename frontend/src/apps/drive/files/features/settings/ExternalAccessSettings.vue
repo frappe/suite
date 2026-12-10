@@ -71,6 +71,7 @@ import { computed, ref, watch } from 'vue'
 import { api, useMutation, useQuery } from '@/api'
 import type { WebdavGetOutput } from '@/apps/drive/client/generated'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useSession } from '@/platform/session'
 import SettingsPage from '@/platform/settings/SettingsPage.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
 import { translate as __ } from '@/platform/translation'
@@ -94,6 +95,7 @@ function isConnection(answer: WebdavGetOutput): answer is Connection {
 const saveSite = useMutation(api.drive.siteSettings.update)
 const saveUser = useMutation(api.drive.settings.update)
 const generate = useMutation(api.suite.account.generateKeys)
+const session = useSession()
 
 const siteEnabled = computed(() => answer.value.globally_enabled === true)
 const userEnabled = computed(() => answer.value.enabled_for_user === true)
@@ -135,8 +137,9 @@ const keys = ref<{ api_key: string; api_secret: string } | null>(null)
 const showSecret = ref(false)
 
 async function generateKeys() {
-  if (!connection.value) return
-  const result = await generate.run({ user: connection.value.username })
+  const user = session.user.value?.id
+  if (!connection.value || !user) return
+  const result = await generate.run({ user })
 
   keys.value = result
   showSecret.value = true

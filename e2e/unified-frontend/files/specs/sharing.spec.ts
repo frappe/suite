@@ -104,7 +104,7 @@ test("a local grant: pick a person, give Edit, and the server holds it", async (
 	await pickPerson(page, dialog);
 	await dialog.getByRole("button", { name: "Access for people you add: View" }).click();
 	await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-	expect((await grants(file.name)).some((grant) => grant.principal === PERSON)).toBe(false);
+	expect((await grants(file.name)).some((grant) => grant.principal === ensurePerson())).toBe(false);
 	await sharePicked(dialog);
 
 	const rows = whoHasAccess(dialog).getByRole("listitem");
@@ -112,11 +112,11 @@ test("a local grant: pick a person, give Edit, and the server holds it", async (
 	await expect(rows.first().getByRole("button")).toHaveCount(0);
 	await expect(accessButton(rowFor(dialog, PERSON))).toHaveAccessibleName(/: Edit$/);
 	await expect(peopleField(dialog)).toHaveValue("");
-	expect((await grants(file.name)).find((grant) => grant.principal === PERSON)?.role).toBe(40);
+	expect((await grants(file.name)).find((grant) => grant.principal === ensurePerson())?.role).toBe(40);
 });
 
 test("a person's access ends on a chosen day, and a role change keeps it", async ({ page }) => {
-	await putGrant(file.name, PERSON, { role: 10 });
+	await putGrant(file.name, ensurePerson(), { role: 10 });
 	const dialog = await openShare(page, file.name);
 
 	const row = rowFor(dialog, PERSON);
@@ -126,26 +126,26 @@ test("a person's access ends on a chosen day, and a role change keeps it", async
 	await accessButton(row).click();
 	await page.getByRole("menuitem", { name: "Comment", exact: true }).click();
 	await expect(accessButton(row)).toHaveAccessibleName(/: Comment$/);
-	const stored = (await grants(file.name)).find((grant) => grant.principal === PERSON)!;
+	const stored = (await grants(file.name)).find((grant) => grant.principal === ensurePerson())!;
 	expect(stored).toMatchObject({ role: 20, expires_on: "2031-01-15T18:29:59Z" });
 });
 
 test("removing a person's grant takes them off the list and the server, and Undo puts it back", async ({ page }) => {
-	await putGrant(file.name, PERSON, { role: 10 });
+	await putGrant(file.name, ensurePerson(), { role: 10 });
 	const dialog = await openShare(page, file.name);
 
 	await accessButton(rowFor(dialog, PERSON)).click();
 	await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
 	await expect(rowFor(dialog, PERSON)).toHaveCount(0);
-	expect((await grants(file.name)).some((grant) => grant.principal === PERSON)).toBe(false);
+	expect((await grants(file.name)).some((grant) => grant.principal === ensurePerson())).toBe(false);
 
 	await dialog.getByRole("button", { name: "Undo" }).click();
 	await expect(accessButton(rowFor(dialog, PERSON))).toHaveAccessibleName(/: View$/);
-	expect((await grants(file.name)).find((grant) => grant.principal === PERSON)?.role).toBe(10);
+	expect((await grants(file.name)).find((grant) => grant.principal === ensurePerson())?.role).toBe(10);
 });
 
 test("an inherited grant shows its source; Deny access here, then Allow again", async ({ page }) => {
-	await putGrant(home.name, PERSON, { role: 20 });
+	await putGrant(home.name, ensurePerson(), { role: 20 });
 	const dialog = await openShare(page, file.name);
 
 	const inherited = rowFor(dialog, PERSON).filter({ hasText: `via ${home.title}` });
@@ -155,12 +155,12 @@ test("an inherited grant shows its source; Deny access here, then Allow again", 
 
 	const denied = rowFor(dialog, PERSON_NAME).filter({ hasText: "Denied here" });
 	await expect(denied).toBeVisible();
-	expect((await grants(file.name)).find((grant) => grant.principal === PERSON)?.role).toBe(0);
+	expect((await grants(file.name)).find((grant) => grant.principal === ensurePerson())?.role).toBe(0);
 
 	await moreButton(denied).click();
 	await page.getByRole("menuitem", { name: "Allow again" }).click();
 	await expect(rowFor(dialog, "Denied here")).toHaveCount(0);
-	expect((await grants(file.name)).some((grant) => grant.principal === PERSON)).toBe(false);
+	expect((await grants(file.name)).some((grant) => grant.principal === ensurePerson())).toBe(false);
 });
 
 test("a password link keeps its password when its expiry changes", async ({ page }) => {
@@ -250,13 +250,13 @@ test("a folder row in Files opens the same dialog, and the grant lands on the fo
 	await accessButton(rowFor(dialog, PERSON)).click();
 	await expect(page.getByRole("menuitem", { name: "Remove here and inside" })).toBeVisible();
 	await page.keyboard.press("Escape");
-	expect((await grants(folder.name)).find((grant) => grant.principal === PERSON)?.role).toBe(10);
+	expect((await grants(folder.name)).find((grant) => grant.principal === ensurePerson())?.role).toBe(10);
 });
 
 test("a manager who lowers their own access is asked first, and the row loses Share", async ({ browser, baseURL }) => {
 	const folder = await createFolder(api, home.name, "handover");
-	await putGrant(home.name, PERSON, { role: 10 });
-	await putGrant(folder.name, PERSON, { role: 50 });
+	await putGrant(home.name, ensurePerson(), { role: 10 });
+	await putGrant(folder.name, ensurePerson(), { role: 50 });
 	const context = await personContext(browser, baseURL!);
 	const page = await context.newPage();
 
@@ -276,7 +276,7 @@ test("a manager who lowers their own access is asked first, and the row loses Sh
 
 	await expect(dialog.getByText(/You can no longer share this item/)).toBeVisible();
 	await expect(whoHasAccess(dialog)).toHaveCount(0);
-	expect((await grants(folder.name)).find((grant) => grant.principal === PERSON)?.role).toBe(10);
+	expect((await grants(folder.name)).find((grant) => grant.principal === ensurePerson())?.role).toBe(10);
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 
