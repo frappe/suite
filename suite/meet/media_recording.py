@@ -29,6 +29,7 @@ from frappe import _
 
 from suite import drive
 from suite.meet import flock, media_route
+from suite.meet.api.recording import MINIMUM_BUDGET_BYTES
 
 MAX_EVENT_BYTES = 16 * 1024
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
@@ -39,12 +40,22 @@ MAX_TRANSCRIPT_CHARS = 8 * 1024**2
 HEADER_PREFIX = "X-Flock"
 
 
+def _has_recording_budget(root: str) -> bool:
+    usage = drive.get_storage_usage(root)
+    quota = int(usage.get("effective_quota") or 0)
+    if not quota:
+        return True
+    return quota - int(usage.get("used_bytes") or 0) >= MINIMUM_BUDGET_BYTES
+
+
 def allowed(room) -> bool:
     """Whether a host may start recording in this room's alternate media call."""
+    root = drive.personal_root_for(room.owner)
     return bool(
         frappe.get_cached_doc("Meet Settings").enable_recording
         and not room.e2ee_enabled
-        and drive.personal_root_for(room.owner)
+        and root
+        and _has_recording_budget(root)
     )
 
 

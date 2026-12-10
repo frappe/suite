@@ -188,6 +188,56 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.clear_cache(doctype="Meet Settings")
         self.assertFalse(media_recording.allowed(self.room))
 
+    def test_recording_is_refused_when_owner_drive_budget_is_insufficient(self):
+        frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
+        frappe.clear_cache(doctype="Meet Settings")
+        low = {"effective_quota": media_recording.MINIMUM_BUDGET_BYTES, "used_bytes": 1}
+        enough = {"effective_quota": media_recording.MINIMUM_BUDGET_BYTES, "used_bytes": 0}
+        with patch("suite.meet.media_recording.drive.get_storage_usage", return_value=low):
+            self.assertFalse(media_recording.allowed(self.room))
+        with patch("suite.meet.media_recording.drive.get_storage_usage", return_value=enough):
+            self.assertTrue(media_recording.allowed(self.room))
+
+    def test_grant_capture_actions_follow_room_policy_and_role(self):
+        from suite.meet.api import media
+
+        frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
+        frappe.clear_cache(doctype="Meet Settings")
+        frappe.conf.meet_media_platform["transcription"] = True
+        call = {
+            "id": "call-1",
+            "project": self.project,
+            "room": self.room.name,
+            "session": "sess-1",
+            "incarnation": 1,
+            "signaling_url": "wss://flock.example/signal",
+            "connections": {},
+        }
+        fake_grant = {
+            "protocol": 1,
+            "project": self.project,
+            "room": self.room.name,
+            "session": "sess-1",
+            "incarnation": 1,
+            "token": "tok",
+        }
+        with (
+            patch("suite.meet.api.media.media_route.platform", return_value=fake_grant) as platform,
+            patch("suite.meet.api.media.chat_access", return_value={}),
+            patch("suite.meet.api.media.media_route.public_route", return_value={}),
+        ):
+            media.issue(self.room, call, self.owner, None, {"endpoint": "ep-1"})
+            host_actions = platform.call_args.kwargs["actions"]
+            self.assertIn("capture_video", host_actions)
+            self.assertIn("capture_transcription", host_actions)
+
+            frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
+            frappe.clear_cache(doctype="Meet Settings")
+            media.issue(self.room, call, self.owner, None, {"endpoint": "ep-1"})
+            disabled_actions = platform.call_args.kwargs["actions"]
+            self.assertNotIn("capture_video", disabled_actions)
+            self.assertNotIn("capture_transcription", disabled_actions)
+
     def test_transcription_is_offered_only_where_the_site_attached_it_and_recording_is_allowed(self):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
         frappe.clear_cache(doctype="Meet Settings")
