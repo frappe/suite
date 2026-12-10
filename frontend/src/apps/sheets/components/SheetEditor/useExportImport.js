@@ -681,7 +681,8 @@ export function useExportImport({
     out.flush()
 
     const cols = ws.columns || []
-    for (let c = 0; c < Math.max(cols.length, ws.columnCount); c++) {
+    const colCount = Math.max(cols.length, ws.columnCount)
+    for (let c = 0; c < colCount; c++) {
       const col = cols[c]
       const w = col?.isCustomWidth && colWidthFromXlsx(col.width)
       if (w && w !== defaultW && !(col.hidden && w < MIN_COL_W))
