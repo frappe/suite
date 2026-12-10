@@ -126,6 +126,31 @@ export class SharedWorkbook {
     return used
   }
 
+  *typedCells(tab: string): Generator<{ row: number; col: number; text: string }> {
+    const view = this.grid.view(tab)
+    for (const place of view ? this.grid.filled(view) : []) {
+      const text = this.grid.text(place)
+      if (text) yield { row: place.row, col: place.col, text }
+    }
+  }
+
+  typedWidths(tab: string): Map<number, number> {
+    const widths = new Map<number, number>()
+    const view = this.grid.view(tab)
+    if (!view) return widths
+    const byRow = new Map<number, Place[]>()
+    for (const place of this.grid.filled(view)) {
+      const places = byRow.get(place.row)
+      if (places) places.push(place)
+      else byRow.set(place.row, [place])
+    }
+    for (const [row, places] of byRow) {
+      const last = places.sort((a, b) => b.col - a.col).find((place) => this.grid.text(place))
+      if (last) widths.set(row, last.col + 1)
+    }
+    return widths
+  }
+
   hasTypedOver(limit: number): boolean {
     let count = 0
     for (const view of this.grid.views())

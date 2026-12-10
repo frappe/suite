@@ -1,8 +1,11 @@
+import { gunzipSync } from 'node:zlib'
+
 import {
   checked,
   checkValues,
   INPUT_MAX,
   placer,
+  READ_MAX,
   Refusal,
   refuse,
   SHEETS_MAX,
@@ -18,25 +21,45 @@ import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
 import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
+import type { SavedCopy } from './copy'
+import { openFast } from './fastFile'
 import { NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
-import { cellsIn, openParts, unpacked } from './nextCopy'
+import { openParts, unpacked } from './nextCopy'
 import type { Change, DateOrder, FormatStep, Step } from './steps'
+import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
 
-interface WriteRequest {
+interface Asked {
   revs: number[]
+  fast?: true
+}
+
+interface WriteRequest extends Asked {
   kind: 'write'
   write: unknown
   browser: number
   isNew: boolean
 }
 
-export type AgentRequest = WriteRequest | { revs: number[]; kind: 'read' | 'values' }
+export type AgentRequest = WriteRequest | (Asked & { kind: 'read' | 'values' })
+
+function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
+  if (!fast) return null
+  try {
+    return openFast(head, gunzipSync(fast), APPLY_VERSION)
+  } catch {
+    return null
+  }
+}
 
 export async function agentRequest(request: AgentRequest, parts: readonly Uint8Array[]) {
-  const { copy, changes, oldCopy } = openParts(parts, request.revs.length)
-  const workbook = new SharedWorkbook(copy, oldCopy)
+  const fast = request.fast ? parts.at(-1) : undefined
+  const { copy, changes, oldCopy } = openParts(
+    fast ? parts.slice(0, -1) : parts,
+    request.revs.length,
+  )
+  const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
   for (const packed of changes) {
     const change: Change = unpacked(packed)
     workbook.apply(change)
@@ -53,17 +76,27 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   }
 }
 
+function readEntries(workbook: SharedWorkbook): number {
+  let entries = 0
+  for (const tab of workbook.lists.live()) {
+    let rows = 0
+    for (const [row, width] of workbook.typedWidths(tab.id)) {
+      entries += width
+      rows = Math.max(rows, row + 1)
+    }
+    entries += rows
+  }
+  return entries
+}
+
 function typedSheets(workbook: SharedWorkbook): TypedSheet[] {
-  const copy = workbook.save(0)
+  if (readEntries(workbook) > READ_MAX) refuse('too_large')
   const place = placer()
   const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
   return workbook.lists.live().map((tab) => {
     const rows: string[][] = []
-    const saved = copy.head.tabs.find(({ id }) => id === tab.id)
-    for (const { row, at, col } of saved ? cellsIn(copy, saved) : []) {
-      const text = workbook.cellText(tab.id, row, col)
-      if (text) place(rows, tab.rows.pos(row), at, asTyped(text))
-    }
+    for (const { row, col, text } of workbook.typedCells(tab.id))
+      place(rows, row, col, asTyped(text))
     return { name: tab.name, rows }
   })
 }

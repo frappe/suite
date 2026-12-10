@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { gzipSync } from 'node:zlib'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { agentRequest } from './agentRequest'
+import { openCopy, type SavedCopy } from './copy'
+import { writeFast } from './fastFile'
 import { packedFiles } from './nextCopy'
-import { MAIN, TestWorkbook } from './test-workbook'
+import { emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
+import { APPLY_VERSION } from './version'
 
 function partsWith(count: number, lastRow = Math.ceil(count / 20) - 1): Uint8Array[] {
   const workbook = new TestWorkbook()
@@ -17,6 +21,43 @@ function partsWith(count: number, lastRow = Math.ceil(count / 20) - 1): Uint8Arr
   }
   workbook.apply({ ops: [{ op: 'set', sheet: MAIN, cells }] })
   return packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
+}
+
+const partsOf = (copy: SavedCopy) => packedFiles(copy).map((file) => Buffer.from(file, 'base64'))
+
+function fastOf(copy: SavedCopy, head = copy.head): Uint8Array {
+  const { grid } = openCopy(copy)
+  try {
+    grid.evaluate()
+    return gzipSync(writeFast(grid, head, APPLY_VERSION), { level: 1 })
+  } finally {
+    grid.engine.free()
+  }
+}
+
+function bigCopy(rows: number, cols: number): SavedCopy {
+  const chunks: SavedCopy['chunks'] = {}
+  const named: [string, number][] = []
+  for (let from = 0; from < rows; from += 1000) {
+    const name = `c${MAIN}-${named.length}`
+    const copyRows: SavedCopy['chunks'][string]['rows'] = []
+    for (let row = from; row < Math.min(rows, from + 1000); row++)
+      copyRows.push([
+        `0.${row + 1}`,
+        Array.from({ length: cols }, (_, col) => String(row * cols + col)),
+      ])
+    chunks[name] = { v: 1, rows: copyRows }
+    named.push([name, copyRows.length])
+  }
+  const tab = {
+    id: MAIN,
+    name: 'Main',
+    alive: 1,
+    rows: [[0, 1, rows, 1]],
+    cols: [[0, 1, cols, 1]],
+    chunks: named,
+  }
+  return { head: { ...emptyCopy.head, cells: rows * cols, tabs: [tab] }, chunks }
 }
 
 async function written(workbook: TestWorkbook, write: unknown, isNew = false) {
@@ -121,5 +162,91 @@ describe('agentRequest values', () => {
     const answer = await agentRequest({ revs: [], kind: 'values' }, partsWith(50_000))
 
     expect('sheets' in answer && answer.sheets[0]!.rows[2499]![19]).toBe('49999')
+  }, 60_000)
+})
+
+describe('agentRequest fast file', () => {
+  const typedCopy = (a1: string, more: Record<string, string> = {}) =>
+    new TestWorkbook().do(set({ A1: a1, B1: '=A1*2', ...more })).save(1)
+
+  it('opens the sheet from the fast file the call sends with its copy', async () => {
+    const copy = typedCopy('1')
+    const fast = fastOf(typedCopy('5'), copy.head)
+    const parts = [...partsOf(copy), fast]
+
+    const read = await agentRequest({ revs: [], kind: 'read', fast: true }, parts)
+    const values = await agentRequest({ revs: [], kind: 'values', fast: true }, parts)
+
+    expect(read).toEqual({
+      sheets: [
+        { name: 'Main', rows: [['5', '=A1*2']] },
+        { name: 'Data', rows: [] },
+      ],
+    })
+    expect('sheets' in values && values.sheets[0]!.rows).toEqual([['5', '10']])
+  })
+
+  it('opens the saved copy when the fast file is of another copy or broken', async () => {
+    const copy = typedCopy('1')
+    for (const fast of [fastOf(typedCopy('5', { C3: 'x' })), new Uint8Array([1, 2, 3])]) {
+      const read = await agentRequest({ revs: [], kind: 'read', fast: true }, [
+        ...partsOf(copy),
+        fast,
+      ])
+
+      expect('sheets' in read && read.sheets[0]!.rows).toEqual([['1', '=A1*2']])
+    }
+  })
+})
+
+describe('agentRequest read size', () => {
+  function farCopy(col: number): SavedCopy {
+    const row: SavedCopy['chunks'][string]['rows'][number] = ['0.990000', [col, 'x', 4, ''], [0, 1]]
+    const named: [string, number][] = [['cfar-0', 1]]
+    const tab = {
+      id: MAIN,
+      name: 'Main',
+      alive: 1,
+      rows: [[0, 1, 990_000, 1]],
+      cols: [[0, 1, 16_000, 1]],
+      chunks: named,
+    }
+    const head = { ...emptyCopy.head, cells: 1, styles: [null, { bold: true }], tabs: [tab] }
+    return { head, chunks: { 'cfar-0': { v: 1, rows: [row] } } }
+  }
+
+  it('counts the rows and columns it lays out up to each last typed cell, as before', async () => {
+    const inside = await agentRequest({ revs: [], kind: 'read' }, partsOf(farCopy(9_999)))
+    const past = await agentRequest({ revs: [], kind: 'read' }, partsOf(farCopy(10_000)))
+
+    expect('sheets' in inside && inside.sheets[0]!.rows[989_999]).toHaveLength(10_000)
+    expect(past).toEqual({ refused: { reason: 'too_large' } })
+  }, 60_000)
+})
+
+describe('agentRequest on a sheet of 50,000 rows by 20 columns', () => {
+  let parts: Uint8Array[] = []
+  let fast: Uint8Array = new Uint8Array()
+
+  beforeAll(() => {
+    const copy = bigCopy(50_000, 20)
+    parts = partsOf(copy)
+    fast = fastOf(copy)
+  }, 120_000)
+
+  it('refuses the typed read by its size in a few seconds', async () => {
+    const started = performance.now()
+    const answer = await agentRequest({ revs: [], kind: 'read' }, parts)
+
+    expect(answer).toEqual({ refused: { reason: 'too_large' } })
+    expect(performance.now() - started).toBeLessThan(8000)
+  }, 60_000)
+
+  it('opens from its fast file and refuses a values read well inside the formula time limit', async () => {
+    const started = performance.now()
+    const answer = await agentRequest({ revs: [], kind: 'values', fast: true }, [...parts, fast])
+
+    expect(answer).toEqual({ refused: { reason: 'too_many_values' } })
+    expect(performance.now() - started).toBeLessThan(3000)
   }, 60_000)
 })

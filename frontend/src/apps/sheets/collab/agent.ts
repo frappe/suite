@@ -31,7 +31,7 @@ export const INPUT_MAX = 32_767
 export const SHEETS_MAX = 200
 const HEIGHTS_MAX = 10_000
 const ROW_H_MAX = 400
-const READ_MAX = 1_000_000
+export const READ_MAX = 1_000_000
 export const VALUES_MAX = 50_000
 const READ_CHUNK = 10_000
 
