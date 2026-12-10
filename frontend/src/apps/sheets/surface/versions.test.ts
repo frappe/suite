@@ -6,6 +6,7 @@ import type { DocumentSession, DocumentVersion } from '@/apps/drive'
 
 import { addSheet, axis, cellKey, initDoc, roots } from '../collab/schema'
 import type { CopyFill } from '../sync/editor/versions'
+import { set, TestWorkbook } from '../sync/test-workbook'
 import { copyFromVersion, nextStep, readPreview } from './versions'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
@@ -80,6 +81,17 @@ describe('readPreview', () => {
   it("shows a version from before editing together, though its changes can't be listed", async () => {
     const now = Y.encodeStateAsUpdate(sheetDoc({}).doc)
     expect((await readPreview(version, oldBytes, now)).changes).toBeNull()
+  })
+
+  it('shows a version from before the move to the new sync on a sheet that has moved', async () => {
+    const { doc: then } = sheetDoc({ '0,0': 'before the move' })
+    const live = new TestWorkbook().do(set({ A1: 'after the move' }))
+    const now = new TextEncoder().encode(JSON.stringify(live.save(0)))
+
+    const preview = await readPreview(version, storedBytes(then), now)
+
+    expect(preview.version).toBe(version)
+    expect(preview.changes).toBeNull()
   })
 
   it('refuses bytes that are no Sheets version', async () => {
