@@ -1,21 +1,39 @@
 """The Playwright helpers make users and skip permission checks, so a production site refuses every one."""
 
+import ast
 import inspect
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
 import frappe.config
 from frappe.tests.test_api import FrappeAPITestCase
 
-HELPER_MODULES = (
-    "suite.drive.e2e_api",
-    "suite.writer.content.e2e_api",
-    "suite.meet.api.test_helpers",
-)
+SUITE_ROOT = Path(__file__).resolve().parents[1]
+TEST_WHITELIST = "whitelist_for_tests"
+HELPER_PRODUCTS = {"drive", "writer", "meet"}
 REFUSAL = "Test endpoints are only available"
+
+
+def uses_test_whitelist(source: str) -> bool:
+    for node in ast.walk(ast.parse(source)):
+        if TEST_WHITELIST in {getattr(node, "id", None), getattr(node, "attr", None)}:
+            return True
+
+    return False
+
+
+def helper_modules() -> list[str]:
+    modules: list[str] = []
+    for path in sorted(SUITE_ROOT.rglob("*.py")):
+        source = path.read_text()
+        if TEST_WHITELIST in source and uses_test_whitelist(source):
+            modules.append(".".join(path.relative_to(SUITE_ROOT.parent).with_suffix("").parts))
+
+    return modules
 
 
 def helper_methods(module_name: str) -> list[str]:
@@ -49,11 +67,16 @@ def production_server() -> Iterator[None]:
 class TestE2EHelpers(FrappeAPITestCase):
     def test_a_production_server_refuses_every_helper_even_with_allow_tests_set(self):
         sid = self.sid
+        products: set[str] = set()
         methods: list[str] = []
-        for module_name in HELPER_MODULES:
+        for module_name in helper_modules():
+            _app, product, *_path = module_name.split(".")
+            products.add(product)
             module_methods = helper_methods(module_name)
             self.assertTrue(module_methods, f"{module_name} has no whitelisted helpers")
             methods += module_methods
+
+        self.assertLessEqual(HELPER_PRODUCTS, products)
 
         for method in methods:
             with self.subTest(method), production_server():
