@@ -3,7 +3,7 @@ import { createWorkbookClient } from '../../core/client'
 import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
-import { inheritFormats, showsTypedFormat } from '../../engine/formula-format.js'
+import { inheritFormats, showsTypedFormat, unsureAreas } from '../../engine/formula-format.js'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
 import {
@@ -131,7 +131,25 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
   }
 
+  let typing = null
+
   function typeInputs(sn, map, isTypedOver = false) {
+    if (typing) return queueTyping(() => typeNow(sn, map, isTypedOver))
+    const later = typeNow(sn, map, isTypedOver)
+    return later && queueTyping(() => later)
+  }
+
+  function queueTyping(run) {
+    const next = (typing ?? Promise.resolve()).then(run)
+    typing = next
+    const settle = () => {
+      if (typing === next) typing = null
+    }
+    next.then(settle, settle)
+    return next
+  }
+
+  function typeNow(sn, map, isTypedOver) {
     const writes = {}
     for (const [id, value] of Object.entries(map)) {
       const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
@@ -143,13 +161,42 @@ export function useWorkbook({
         showsPercent(shown, numberFormatOf?.(id, sn))
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
+    if (!setNumberFormat || !numberFormatOf) return writeInputs(sn, writes)
+    const look = { numberFormatOf, hasTypedFormat, sheetNamed }
+    const areas = unsureAreas(writes, sn, look)
+    if (!areas.length) return finishTyping(sn, writes, look)
+    return readTypedCells(areas).then(
+      (typed) =>
+        finishTyping(sn, writes, {
+          ...look,
+          hasTypedFormat: (id, tab) => typed.has(`${tab}!${id}`),
+        }),
+      () => finishTyping(sn, writes, look),
+    )
+  }
+
+  function finishTyping(sn, writes, look) {
     writeInputs(sn, writes)
-    if (setNumberFormat && numberFormatOf)
-      inheritFormats(writes, sn, { numberFormatOf, hasTypedFormat, setNumberFormat, sheetNamed })
+    inheritFormats(writes, sn, { ...look, setNumberFormat })
+  }
+
+  async function readTypedCells(areas) {
+    const typed = new Set()
+    for (const { sheet, ...rect } of areas) {
+      const { numFmts, numbers } = await readRect(sheet, rect, { numFmts: true, numbers: true })
+      numFmts.forEach((row, i) =>
+        row.forEach((code, j) => {
+          const id = cellId(rect.r0 + i, rect.c0 + j)
+          if (numbers.has(id) && !/^general$/i.test(code)) typed.add(`${sheet}!${id}`)
+        }),
+      )
+    }
+    return typed
   }
 
   function hasTypedFormat(id, sn = currentSheet.value) {
-    return showsTypedFormat(isNumberAt(id, sn), displayValue(id, sn))
+    const isNumber = isNumberAt(id, sn)
+    return isNumber === undefined ? undefined : showsTypedFormat(isNumber, displayValue(id, sn))
   }
 
   function sheetNamed(name) {

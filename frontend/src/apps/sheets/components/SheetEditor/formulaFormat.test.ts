@@ -64,7 +64,7 @@ async function editor() {
   })
   const type = async (cells: Record<string, string>) => {
     await client.idle()
-    book.typeInputs('Sheet1', cells, true)
+    await book.typeInputs('Sheet1', cells, true)
     await glue.commit()
     await client.idle()
   }
@@ -160,6 +160,23 @@ describe('a typed formula takes the number format of the first cell it uses that
     expect(numberFormat(tab, 'B2')).toBeUndefined()
     expect(await everywhere(tab, 'B1')).toEqual(['$12', '$12', '$12'])
   })
+
+  it.each([['=SUM(A:A)'], ['=SUM(A1:A1000)']])(
+    'gives %s the same format whether the column was on screen or not',
+    async (formula) => {
+      const results = []
+      for (const isOnScreen of [true, false]) {
+        const { tab, type, format, look } = await editor()
+        await type({ A1: 'Amount', A2: '1,234,567', A3: '2500000' })
+        await format('A3', 'number:in')
+        if (isOnScreen) await look(['A1', 'A2', 'A3'])
+        await type({ B1: formula })
+        results.push([numberFormat(tab, 'B1'), ...(await everywhere(tab, 'B1'))])
+      }
+      expect(results[1]).toEqual(results[0])
+      expect(results[0]).toEqual([undefined, '3734567', '3734567', '3734567'])
+    },
+  )
 
   it.each([
     ['=LEN(A1)', 'a function that does not return an amount'],
