@@ -302,12 +302,35 @@ describe('agentRequest on a sheet of 50,000 rows by 20 columns', () => {
   }, 60_000)
 })
 
+describe('agentRequest just over the values limit in its saved copy', () => {
+  it('answers when changes after the copy bring it under the limit', async () => {
+    const changes: Step[] = [
+      { op: 'set', sheet: MAIN, cells: [['0.1', '0.1', '', null, null]] },
+      { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 2, 2]] },
+      { op: 'sort', sheet: MAIN, rows: [[0, 5, 3]], cols: null, order: [2, 0, 1] },
+    ]
+    const parts = partsOf(bigCopy(2502, 20), ...changes)
+    const answer = await agentRequest({ revs: revsOf(...changes), kind: 'values' }, parts)
+
+    expect('sheets' in answer && answer.sheets[0]!.rows).toHaveLength(2500)
+  }, 120_000)
+})
+
 describe('agentRequest on a saved copy that is slow to open', () => {
   let parts: Uint8Array[] = []
   const changes: Step[] = [
     { op: 'set', sheet: MAIN, cells: [['0.5', '0.21', 'mk1', null, null]] },
+    {
+      op: 'paste',
+      sheet: MAIN,
+      rows: [[0, 100, 200]],
+      cols: [[0, 1, 20]],
+      texts: Array.from({ length: 200 }, () => Array<string>(20).fill('p')),
+    },
     { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 10, 5]] },
     { op: 'insert', sheet: MAIN, axis: 'col', ids: [5, 1, 1], before: '0.3' },
+    { op: 'sort', sheet: MAIN, rows: [[0, 1, 3]], cols: null, order: [2, 0, 1] },
+    { op: 'move', sheet: MAIN, axis: 'row', ids: [[0, 20, 2]], before: '0.3' },
   ]
 
   beforeAll(() => {

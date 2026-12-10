@@ -206,6 +206,10 @@ export function checkReadSize(tabs: Iterable<Map<number, number>>) {
     }
     entries += rows
   }
+  checkReadEntries(entries)
+}
+
+export function checkReadEntries(entries: number) {
   if (entries > READ_MAX) refuse('too_large')
 }
 

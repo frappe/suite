@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib'
 
 import {
   checked,
+  checkReadEntries,
   checkReadSize,
   checkValues,
   INPUT_MAX,
@@ -23,7 +24,7 @@ import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import type { SavedCopy } from './copy'
 import { openFast } from './fastFile'
-import { fromRuns, Line, NEW_TAB, toRuns, type Axis } from './ids'
+import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
 import { cellsIn, openParts, unpacked } from './nextCopy'
 import type { Change, DateOrder, FormatStep, Step } from './steps'
@@ -53,82 +54,75 @@ function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
   }
 }
 
-const KEEPS_CELLS = new Set<Step['op']>(['format', 'size', 'insert', 'name'])
+const KEEPS_CELLS = new Set<Step['op']>([
+  'format',
+  'size',
+  'insert',
+  'name',
+  'move',
+  'sort',
+  'version',
+])
 
-class Touched {
-  readonly cells = new Set<string>()
-  readonly lines = new Set<string>()
-  readonly tabs = new Set<string>()
-  private readonly dropped = new Map<string, Record<Axis, number>>()
-
-  cell(sheet: string, r: string, c: string) {
-    this.cells.add(`${sheet} ${r} ${c}`)
-  }
-
-  drop(sheet: string, axis: Axis, ids: readonly string[]) {
-    for (const id of ids) this.lines.add(`${sheet} ${axis} ${id}`)
-    const count = this.dropped.get(sheet) ?? { row: 0, col: 0 }
-    count[axis] += ids.length
-    this.dropped.set(sheet, count)
-  }
-
-  droppedIn(sheet: string): Record<Axis, number> {
-    return this.dropped.get(sheet) ?? { row: 0, col: 0 }
-  }
-
-  keeps(sheet: string, r: string, c: string): boolean {
-    return (
-      !this.cells.has(`${sheet} ${r} ${c}`) &&
-      !this.lines.has(`${sheet} row ${r}`) &&
-      !this.lines.has(`${sheet} col ${c}`)
-    )
-  }
+interface Emptied {
+  cells: number
+  rows: number
+  cols: number
+  tab: boolean
 }
 
-function touchedBy(changes: readonly Change[]): Touched | null {
-  const touched = new Touched()
+function emptiedBy(changes: readonly Change[]): Map<string, Emptied> | null {
+  const emptied = new Map<string, Emptied>()
+  const of = (sheet: string) => {
+    const counts = emptied.get(sheet) ?? { cells: 0, rows: 0, cols: 0, tab: false }
+    emptied.set(sheet, counts)
+    return counts
+  }
   for (const { ops } of changes)
     for (const step of ops) {
       if (step.op === 'set' || step.op === 'paste') {
-        if ('cells' in step) for (const [r, c] of step.cells) touched.cell(step.sheet, r, c)
-        else
-          for (const r of fromRuns(step.rows))
-            for (const c of fromRuns(step.cols)) touched.cell(step.sheet, r, c)
-        const { cut } = step
-        if (cut) for (const [r, c] of cut.cells) touched.cell(cut.sheet, r, c)
-      } else if (step.op === 'delete') touched.drop(step.sheet, step.axis, fromRuns(step.ids))
-      else if (step.op === 'restore') {
-        for (const [r, c] of step.cells) touched.cell(step.sheet, r, c)
-      } else if (step.op === 'tab') {
-        if (step.do === 'delete') touched.tabs.add(step.sheet)
+        of(step.sheet).cells +=
+          'cells' in step
+            ? step.cells.length
+            : fromRuns(step.rows).length * fromRuns(step.cols).length
+        if (step.cut) of(step.cut.sheet).cells += step.cut.cells.length
+      } else if (step.op === 'delete') {
+        const counts = of(step.sheet)
+        if (step.axis === 'row') counts.rows += fromRuns(step.ids).length
+        else counts.cols += fromRuns(step.ids).length
+      } else if (step.op === 'restore') of(step.sheet).cells += step.cells.length
+      else if (step.op === 'tab') {
+        if (step.do === 'delete') of(step.sheet).tab = true
       } else if (step.op === 'put') {
         if (step.type === 'pivot' || step.type === 'slicer') return null
       } else if (!KEEPS_CELLS.has(step.op)) return null
     }
-  return touched
+  return emptied
 }
 
 function checkSavedSize(kind: 'read' | 'values', copy: SavedCopy, changes: readonly Change[]) {
-  const touched = touchedBy(changes)
-  if (!touched) return
+  const emptied = emptiedBy(changes)
+  if (!emptied) return
   let values = 0
-  const live = copy.head.tabs.filter((tab) => tab.alive && !touched.tabs.has(tab.id))
-  const tabs = live.map((tab) => {
-    const rows = new Line(tab.rows)
-    const dropped = touched.droppedIn(tab.id)
-    const widths = new Map<number, number>()
-    for (const { row, at, col, text } of cellsIn(copy, tab)) {
-      if (text === '' || !col || !touched.keeps(tab.id, row, col)) continue
-      const saved = rows.pos(row)
-      if (saved < 0) continue
-      values++
-      const pos = Math.max(0, saved - dropped.row)
-      widths.set(pos, Math.max(widths.get(pos) ?? 0, at + 1 - dropped.col))
+  let entries = 0
+  for (const tab of copy.head.tabs) {
+    const gone = emptied.get(tab.id) ?? { cells: 0, rows: 0, cols: 0, tab: false }
+    if (!tab.alive || gone.tab) continue
+    let cells = 0
+    const rows = new Set<string>()
+    const cols = new Set<string>()
+    for (const { row, col, text } of cellsIn(copy, tab)) {
+      if (text === '' || !col) continue
+      cells++
+      rows.add(row)
+      cols.add(col)
     }
-    return widths
-  })
+    const kept = Math.max(0, cells - gone.cells - gone.rows * cols.size - gone.cols * rows.size)
+    values += kept
+    entries += kept + (kept && Math.ceil(kept / cols.size))
+  }
   if (kind === 'values' && values > VALUES_MAX) refuse('too_many_values')
-  if (kind === 'read') checkReadSize(tabs)
+  if (kind === 'read') checkReadEntries(entries)
 }
 
 export async function agentRequest(request: AgentRequest, parts: readonly Uint8Array[]) {
