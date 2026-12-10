@@ -2693,6 +2693,7 @@ function _openAt(at, active) {
 }
 
 function _showSavedTopLeft() {
+  if (grid?.isEditing()) return
   const sheet = currentSheet.value
   const at = parseCellId(_savedTopLeft[sheet] || '')
   const active = parseCellId(_savedActive[sheet] || '')
