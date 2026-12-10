@@ -66,7 +66,7 @@ export function* cellsIn({ chunks }: SavedCopy, tab: SavedCopy['head']['tabs'][n
       let at = 0
       for (const text of texts) {
         if (typeof text === 'number') at += text
-        else yield { row, at, col: cols.at(at++) ?? '' }
+        else yield { row, at, col: cols.at(at++) ?? '', text }
       }
     }
 }

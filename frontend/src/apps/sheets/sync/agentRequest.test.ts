@@ -5,6 +5,7 @@ import { agentRequest, type AgentRequest } from './agentRequest'
 import { openCopy, type SavedCopy } from './copy'
 import { writeFast } from './fastFile'
 import { packedFiles } from './nextCopy'
+import type { Step } from './steps'
 import { emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
 import { APPLY_VERSION } from './version'
 
@@ -23,7 +24,12 @@ function partsWith(count: number, lastRow = Math.ceil(count / 20) - 1): Uint8Arr
   return packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
 }
 
-const partsOf = (copy: SavedCopy) => packedFiles(copy).map((file) => Buffer.from(file, 'base64'))
+const partsOf = (copy: SavedCopy, ...ops: Step[]) => [
+  ...packedFiles(copy).map((file) => Buffer.from(file, 'base64')),
+  ...ops.map((op, i) => gzipSync(JSON.stringify({ v: 1, frame: i + 1, ops: [op] }))),
+]
+
+const revsOf = (...ops: Step[]) => ops.map((_, i) => i + 2)
 
 function fastOf(copy: SavedCopy, head = copy.head): Uint8Array {
   const { grid } = openCopy(copy)
@@ -35,7 +41,9 @@ function fastOf(copy: SavedCopy, head = copy.head): Uint8Array {
   }
 }
 
-function bigCopy(rows: number, cols: number): SavedCopy {
+const plainText = (row: number, col: number, cols: number) => String(row * cols + col)
+
+function bigCopy(rows: number, cols: number, textAt = plainText): SavedCopy {
   const chunks: SavedCopy['chunks'] = {}
   const named: [string, number][] = []
   for (let from = 0; from < rows; from += 1000) {
@@ -44,7 +52,7 @@ function bigCopy(rows: number, cols: number): SavedCopy {
     for (let row = from; row < Math.min(rows, from + 1000); row++)
       copyRows.push([
         `0.${row + 1}`,
-        Array.from({ length: cols }, (_, col) => String(row * cols + col)),
+        Array.from({ length: cols }, (_, col) => textAt(row, col, cols)),
       ])
     chunks[name] = { v: 1, rows: copyRows }
     named.push([name, copyRows.length])
@@ -229,6 +237,35 @@ describe('agentRequest read size', () => {
     return { head, chunks: { 'cfar-0': { v: 1, rows: [row] } } }
   }
 
+  it('reads the whole sheet when a change after the copy empties or deletes what made it too large', async () => {
+    const emptied: Step = {
+      op: 'set',
+      sheet: MAIN,
+      cells: [['0.990000', '0.10001', '', null, null]],
+    }
+    const deleted: Step = { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 990_000, 1]] }
+
+    for (const change of [emptied, deleted]) {
+      const parts = partsOf(farCopy(10_000), change)
+      const answer = await agentRequest({ revs: revsOf(change), kind: 'read' }, parts)
+
+      expect(answer).toEqual({ sheets: [{ name: 'Main', rows: [] }] })
+    }
+  }, 60_000)
+
+  it('reads the whole sheet when deleted lines above or left of the far cell bring it inside the limit', async () => {
+    const cases: [Step, number, number][] = [
+      [{ op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 1, 1]] }, 989_998, 10_001],
+      [{ op: 'delete', sheet: MAIN, axis: 'col', ids: [[0, 1, 1]] }, 989_999, 10_000],
+    ]
+    for (const [change, row, width] of cases) {
+      const parts = partsOf(farCopy(10_000), change)
+      const answer = await agentRequest({ revs: revsOf(change), kind: 'read' }, parts)
+
+      expect('sheets' in answer && answer.sheets[0]!.rows[row]).toHaveLength(width)
+    }
+  }, 60_000)
+
   it('counts the rows and columns it lays out up to each last typed cell, as before', async () => {
     const inside = await agentRequest({ revs: [], kind: 'read' }, partsOf(farCopy(9_999)))
     const past = await agentRequest({ revs: [], kind: 'read' }, partsOf(farCopy(10_000)))
@@ -263,4 +300,29 @@ describe('agentRequest on a sheet of 50,000 rows by 20 columns', () => {
     expect(answer).toEqual({ refused: { reason: 'too_many_values' } })
     expect(performance.now() - started).toBeLessThan(8000)
   }, 60_000)
+})
+
+describe('agentRequest on a saved copy that is slow to open', () => {
+  let parts: Uint8Array[] = []
+  const changes: Step[] = [
+    { op: 'set', sheet: MAIN, cells: [['0.5', '0.21', 'mk1', null, null]] },
+    { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 10, 5]] },
+    { op: 'insert', sheet: MAIN, axis: 'col', ids: [5, 1, 1], before: '0.3' },
+  ]
+
+  beforeAll(() => {
+    const mixed = (row: number, col: number, cols: number) =>
+      col % 2 ? `t${row}-${col}` : String(row * cols + col)
+    parts = partsOf(bigCopy(50_000, 20, mixed), ...changes)
+  }, 120_000)
+
+  it('refuses a values read and a typed read by their size before it opens the sheet', async () => {
+    const started = performance.now()
+    const values = await agentRequest({ revs: revsOf(...changes), kind: 'values' }, parts)
+    const read = await agentRequest({ revs: revsOf(...changes), kind: 'read' }, parts)
+
+    expect(values).toEqual({ refused: { reason: 'too_many_values' } })
+    expect(read).toEqual({ refused: { reason: 'too_large' } })
+    expect(performance.now() - started).toBeLessThan(8000)
+  }, 120_000)
 })

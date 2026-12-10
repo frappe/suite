@@ -23,9 +23,9 @@ import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import type { SavedCopy } from './copy'
 import { openFast } from './fastFile'
-import { NEW_TAB, toRuns, type Axis } from './ids'
+import { fromRuns, Line, NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
-import { openParts, unpacked } from './nextCopy'
+import { cellsIn, openParts, unpacked } from './nextCopy'
 import type { Change, DateOrder, FormatStep, Step } from './steps'
 import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
@@ -53,18 +53,96 @@ function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
   }
 }
 
+const KEEPS_CELLS = new Set<Step['op']>(['format', 'size', 'insert', 'name'])
+
+class Touched {
+  readonly cells = new Set<string>()
+  readonly lines = new Set<string>()
+  readonly tabs = new Set<string>()
+  private readonly dropped = new Map<string, Record<Axis, number>>()
+
+  cell(sheet: string, r: string, c: string) {
+    this.cells.add(`${sheet} ${r} ${c}`)
+  }
+
+  drop(sheet: string, axis: Axis, ids: readonly string[]) {
+    for (const id of ids) this.lines.add(`${sheet} ${axis} ${id}`)
+    const count = this.dropped.get(sheet) ?? { row: 0, col: 0 }
+    count[axis] += ids.length
+    this.dropped.set(sheet, count)
+  }
+
+  droppedIn(sheet: string): Record<Axis, number> {
+    return this.dropped.get(sheet) ?? { row: 0, col: 0 }
+  }
+
+  keeps(sheet: string, r: string, c: string): boolean {
+    return (
+      !this.cells.has(`${sheet} ${r} ${c}`) &&
+      !this.lines.has(`${sheet} row ${r}`) &&
+      !this.lines.has(`${sheet} col ${c}`)
+    )
+  }
+}
+
+function touchedBy(changes: readonly Change[]): Touched | null {
+  const touched = new Touched()
+  for (const { ops } of changes)
+    for (const step of ops) {
+      if (step.op === 'set' || step.op === 'paste') {
+        if ('cells' in step) for (const [r, c] of step.cells) touched.cell(step.sheet, r, c)
+        else
+          for (const r of fromRuns(step.rows))
+            for (const c of fromRuns(step.cols)) touched.cell(step.sheet, r, c)
+        const { cut } = step
+        if (cut) for (const [r, c] of cut.cells) touched.cell(cut.sheet, r, c)
+      } else if (step.op === 'delete') touched.drop(step.sheet, step.axis, fromRuns(step.ids))
+      else if (step.op === 'restore') {
+        for (const [r, c] of step.cells) touched.cell(step.sheet, r, c)
+      } else if (step.op === 'tab') {
+        if (step.do === 'delete') touched.tabs.add(step.sheet)
+      } else if (step.op === 'put') {
+        if (step.type === 'pivot' || step.type === 'slicer') return null
+      } else if (!KEEPS_CELLS.has(step.op)) return null
+    }
+  return touched
+}
+
+function checkSavedSize(kind: 'read' | 'values', copy: SavedCopy, changes: readonly Change[]) {
+  const touched = touchedBy(changes)
+  if (!touched) return
+  let values = 0
+  const live = copy.head.tabs.filter((tab) => tab.alive && !touched.tabs.has(tab.id))
+  const tabs = live.map((tab) => {
+    const rows = new Line(tab.rows)
+    const dropped = touched.droppedIn(tab.id)
+    const widths = new Map<number, number>()
+    for (const { row, at, col, text } of cellsIn(copy, tab)) {
+      if (text === '' || !col || !touched.keeps(tab.id, row, col)) continue
+      const saved = rows.pos(row)
+      if (saved < 0) continue
+      values++
+      const pos = Math.max(0, saved - dropped.row)
+      widths.set(pos, Math.max(widths.get(pos) ?? 0, at + 1 - dropped.col))
+    }
+    return widths
+  })
+  if (kind === 'values' && values > VALUES_MAX) refuse('too_many_values')
+  if (kind === 'read') checkReadSize(tabs)
+}
+
 export async function agentRequest(request: AgentRequest, parts: readonly Uint8Array[]) {
   const fast = request.fast ? parts.at(-1) : undefined
-  const { copy, changes, oldCopy } = openParts(
-    fast ? parts.slice(0, -1) : parts,
-    request.revs.length,
-  )
-  const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
-  for (const packed of changes) {
-    const change: Change = unpacked(packed)
-    workbook.apply(change)
-  }
+  const {
+    copy,
+    changes: packed,
+    oldCopy,
+  } = openParts(fast ? parts.slice(0, -1) : parts, request.revs.length)
+  const changes: Change[] = packed.map(unpacked)
   try {
+    if (request.kind !== 'write') checkSavedSize(request.kind, copy, changes)
+    const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
+    for (const change of changes) workbook.apply(change)
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
     if (request.kind === 'values' && workbook.hasTypedOver(VALUES_MAX)) refuse('too_many_values')
@@ -215,7 +293,7 @@ class AgentWrite {
     for (const [url, ranges] of linked)
       this.ops.push({ op: 'format', sheet, ranges, set: { hyperlink: url } })
     if (unlinked.length)
-      this.ops.push({ op: 'format', sheet, ranges: unlinked, unset: ['hyperlink'] })
+      this.ops.push({ op: 'format', sheet, ranges: unlinked, set: {}, unset: ['hyperlink'] })
   }
 
   private reach(tab: Tab, axis: Axis, length: number) {

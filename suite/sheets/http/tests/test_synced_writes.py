@@ -103,6 +103,16 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         )
         self.assertEqual((shown_rows[0], shown_rows[19_999]), (["1", "4"], ["20000"]))
 
+    def test_plain_text_written_over_a_link_is_saved_without_the_link(self):
+        node = self.create([{"name": "Data", "rows": [["https://example.com"]]}])
+        self.open_in_a_tab(node)
+
+        routes.spreadsheet_cells_write(node, "Data", "A1", [["plain text"]])
+
+        formats = [op for op in self.open()["changes"][-1]["change"]["ops"] if op["op"] == "format"]
+        self.assertEqual(self.cells(node)["Data"]["A1"], "plain text")
+        self.assertEqual([op.get("unset") for op in formats], [["hyperlink"]])
+
     def test_a_write_follows_the_rows_that_a_tab_adds_meanwhile(self):
         node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
         self.open_in_a_tab(node)
