@@ -26,7 +26,6 @@ import requests
 from frappe import _
 
 from suite import drive
-from suite.drive.framework import begin_drive_write
 from suite.meet import flock, media_route
 
 MAX_EVENT_BYTES = 16 * 1024
@@ -35,7 +34,7 @@ SIGNATURE_WINDOW_SECONDS = 120
 OUTCOMES = ("complete", "partial", "failed")
 RECEIPT_SERVICE = "Meet media recording"
 MAX_TRANSCRIPT_CHARS = 8 * 1024**2
-HEADER_PREFIXES = ("X-Flock", "X-Jetbridge")
+HEADER_PREFIX = "X-Flock"
 
 
 def allowed(room) -> bool:
@@ -54,12 +53,11 @@ def transcription_allowed(room) -> bool:
 
 
 def receive(body: bytes, header) -> dict:
-    """Verify one signed platform event and deliver it when it completes a capture output."""
+    """Verify one signed platform event and enqueue delivery for capture outputs."""
     event = _verified_event(body, header)
     output = OUTPUTS.get(event.get("type"))
     if not output:
         return {"ok": True}
-    begin_drive_write()
     platform = _Platform()
     capture = event.get("capture")
     if (
@@ -71,26 +69,49 @@ def receive(body: bytes, header) -> dict:
         or not frappe.db.exists("Meet Room", event["room"])
     ):
         _invalid()
-    room = frappe.get_doc("Meet Room", event["room"])
-    room.lock_for_update()
+    if _receipt(output, capture):
+        platform.call(f"{output.api}/ack", {"capture": capture})
+        return {"ok": True}
+    frappe.enqueue(
+        "suite.meet.media_recording.deliver_event",
+        queue="long",
+        timeout=1800,
+        job_id=output.receipt(capture),
+        deduplicate=True,
+        event=event,
+    )
+    return {"ok": True}
+
+
+def deliver_event(event: dict) -> None:
+    """Download and store one verified capture output in a background worker, then ack."""
+    output = OUTPUTS.get(event.get("type"))
+    if not output:
+        return
+    capture = event["capture"]
+    platform = _Platform()
+    drive.begin_drive_write()
     if not _receipt(output, capture):
-        _deliver(output, platform, room, event)
+        room = frappe.get_doc("Meet Room", event["room"])
+        try:
+            _deliver(output, platform, room, event)
+        except frappe.DuplicateEntryError:
+            frappe.db.rollback()
+            if not _receipt(output, capture):
+                raise
     frappe.db.commit()
     platform.call(f"{output.api}/ack", {"capture": capture})
-    return {"ok": True}
 
 
 def _verified_event(body: bytes, header) -> dict:
     if len(body) > MAX_EVENT_BYTES:
         _invalid()
     secret = _webhook_secret()
-    prefix = next((p for p in HEADER_PREFIXES if header(f"{p}-Signature")), None)
-    if not prefix:
-        _invalid()
-    timestamp = header(f"{prefix}-Timestamp") or ""
-    signature = header(f"{prefix}-Signature") or ""
+    timestamp = header(f"{HEADER_PREFIX}-Timestamp") or ""
+    signature = header(f"{HEADER_PREFIX}-Signature") or ""
     if (
-        not re.fullmatch(r"[0-9]{1,12}", timestamp)
+        not signature
+        or not re.fullmatch(r"[0-9]{1,12}", timestamp)
         or abs(time.time() - int(timestamp)) > SIGNATURE_WINDOW_SECONDS
     ):
         _invalid()
@@ -264,28 +285,24 @@ class _Platform:
                 timeout=(2, 30),
                 allow_redirects=False,
             ) as response:
-                state = next(
-                    (
-                        response.headers.get(f"{p}-Recording-State")
-                        for p in HEADER_PREFIXES
-                        if response.headers.get(f"{p}-Recording-State")
-                    ),
-                    None,
-                )
-                expected = int(response.headers.get("Content-Length") or 0)
-                if (
-                    response.status_code != 200
-                    or response.headers.get("Content-Type") != "video/mp4"
-                    or state != outcome
-                    or not 0 < expected <= MAX_RECORDING_BYTES
-                ):
+                state = response.headers.get(f"{HEADER_PREFIX}-Recording-State")
+                if response.status_code != 200:
+                    if 400 <= response.status_code < 500 and response.status_code not in (408, 429):
+                        raise _Undeliverable(f"Recording artifact refused with HTTP {response.status_code}")
                     media_route.unavailable()
+                if response.headers.get("Content-Type") != "video/mp4":
+                    raise _Undeliverable("Recording artifact is not video/mp4")
+                if state != outcome:
+                    raise _Undeliverable(f"Recording state {state!r} does not match {outcome!r}")
+                expected = int(response.headers.get("Content-Length") or 0)
+                if not 0 < expected <= MAX_RECORDING_BYTES:
+                    raise _Undeliverable(f"Recording size {expected} bytes is out of bounds")
                 size = 0
                 with path.open("xb") as output:
                     for chunk in response.iter_content(1024 * 1024):
                         size += len(chunk)
                         if size > expected:
-                            media_route.unavailable()
+                            raise _Undeliverable("Recording stream exceeded Content-Length")
                         output.write(chunk)
                 if size == expected:
                     return size

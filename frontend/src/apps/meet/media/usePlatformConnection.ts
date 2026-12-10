@@ -86,8 +86,15 @@ export function usePlatformConnection(
   let disposed = false
   let epoch = 0
   let muteCommand: string | undefined
+  const WAITING_POLL_MS = 2000
+  const JOINED_POLL_MS = 5000
+  const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
+  const safeLeaveClient = () =>
+    Promise.resolve()
+      .then(() => client.value?.leave())
+      .catch(() => undefined)
   let poll: ReturnType<typeof setTimeout> | undefined
-  let pollDelay = 1100
+  let pollDelay = JOINED_POLL_MS
   let unsubscribe: (() => void) | undefined
   const callParams = () => ({
     meeting_id: meetingId,
@@ -234,7 +241,7 @@ export function usePlatformConnection(
     const activation = ++epoch
     const previous = state.value
     state.value = 'connecting'
-    pollDelay = 1100
+    pollDelay = WAITING_POLL_MS
     error.value = ''
     closeCode.value = ''
     if (options.name) guestName.value = options.name
@@ -277,11 +284,13 @@ export function usePlatformConnection(
       sessionStorage.setItem(storageKey, connectionId.value)
       if (response.status === 'waiting') {
         state.value = 'waiting'
+        pollDelay = WAITING_POLL_MS
       } else if (response.status === 'joined') {
         await connect(response)
         if (disposed || activation !== epoch) return
         chatAccess.value = response.chat
         state.value = 'joined'
+        pollDelay = JOINED_POLL_MS
         await onAdmitted?.()
       } else {
         throw new Error('Invalid meeting admission')
@@ -291,7 +300,7 @@ export function usePlatformConnection(
       if (disposed || activation !== epoch) return
       state.value = 'preview'
       error.value = describeError(cause)
-      await client.value?.leave()
+      await safeLeaveClient()
     }
   }
 
@@ -302,7 +311,7 @@ export function usePlatformConnection(
       try {
         const result = await api<CallStatus>('status')
         if (disposed || activation !== epoch) return
-        pollDelay = 1100
+        pollDelay = basePollDelay()
         if (result.route) applyRoute(result.route)
         if (result.status === 'approved' && state.value === 'waiting') {
           await enter()
@@ -321,7 +330,7 @@ export function usePlatformConnection(
               : result.status === 'ended'
                 ? messages().session_ended
                 : messages().removed
-          await client.value?.leave()
+          await safeLeaveClient()
           return
         }
         callState.value = result
@@ -332,7 +341,7 @@ export function usePlatformConnection(
         }
       } catch {
         if (disposed || activation !== epoch) return
-        pollDelay = Math.min(8000, pollDelay * 2)
+        pollDelay = Math.min(15000, pollDelay * 2)
       }
       if (
         !disposed &&
@@ -361,9 +370,7 @@ export function usePlatformConnection(
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
-    await Promise.resolve()
-      .then(() => client.value?.leave())
-      .catch(() => undefined)
+    await safeLeaveClient()
     try {
       if (leaving.call_id) await api('leave', leaving)
     } finally {
@@ -383,7 +390,7 @@ export function usePlatformConnection(
     ++epoch
     clearTimeout(poll)
     unsubscribe?.()
-    void client.value?.leave()
+    void safeLeaveClient()
   })
   return {
     client,

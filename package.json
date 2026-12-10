@@ -15,7 +15,7 @@
   },
   "scripts": {
     "dev": "node scripts/copy-noise-suppression-assets.mjs && node scripts/unlink-frappe-ui.mjs && vite --host",
-    "dev:flock": "node scripts/copy-noise-suppression-assets.mjs && SUITE_FLOCK_SDK=local vite --host",
+    "dev:flock": "node scripts/copy-noise-suppression-assets.mjs && node scripts/unlink-frappe-ui.mjs && SUITE_FLOCK_SDK=local vite --host",
     "dev:frappe-ui": "node scripts/copy-noise-suppression-assets.mjs && node scripts/link-frappe-ui.mjs && vite --host",
     "build": "node scripts/build-all.mjs",
     "build:recorder": "vite build --config vite.recorder.config.ts",
@@ -72,7 +72,7 @@
     "@codemirror/view": "^6.0.0",
     "@emoji-mart/data": "1.2.1",
     "@floating-ui/dom": "^1.7.4",
-    "@frappe/finch": "0.2.0-alpha.2",
+    "@frappe/finch": "0.2.0-alpha.3",
     "@ironcalc/wasm": "0.9.0",
     "@lezer/highlight": "^1.0.0",
     "@mediapipe/face_detection": "0.4.1646425229",

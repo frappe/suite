@@ -8,8 +8,9 @@ from frappe import _
 
 from suite.meet import media_route
 from suite.meet.api.call_admission import admit
-from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult
+from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult, is_emoji
 from suite.meet.chat_history import Poll
+from suite.utils.rate_limiter import dynamic_rate_limit
 
 MAX_ACTIVE_POLLS = 10
 
@@ -19,6 +20,7 @@ def _timestamp() -> str:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def react(
     meeting_id: str,
     call_id: str,
@@ -30,6 +32,8 @@ def react(
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if not emoji:
         return {"ok": True}
+    if not isinstance(emoji, str) or not is_emoji(emoji):
+        frappe.throw(_("Invalid reaction emoji"))
     admitted.history.broadcast_reaction(
         {
             "roomId": meeting_id,
@@ -43,6 +47,7 @@ def react(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def hand(
     meeting_id: str,
     call_id: str,
@@ -75,6 +80,7 @@ def hand(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def create_poll(
     meeting_id: str,
     call_id: str,
@@ -125,6 +131,7 @@ def create_poll(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def vote(
     meeting_id: str,
     call_id: str,

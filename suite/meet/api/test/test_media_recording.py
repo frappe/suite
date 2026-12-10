@@ -58,7 +58,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.webhook.start()
         self.commit = patch.object(frappe.db, "commit")
         self.commit.start()
-        self.isolation = patch("suite.meet.media_recording.begin_drive_write")
+        self.isolation = patch("suite.drive.begin_drive_write")
         self.begin_drive_write = self.isolation.start()
 
     def tearDown(self):
@@ -230,3 +230,47 @@ class TestMediaPlatformRecording(IntegrationTestCase):
                     "Failed",
                 )
                 self.assertEqual(platform.call_args.args[1], "transcription/ack")
+
+    def test_a_recording_that_can_never_be_stored_is_recorded_as_failed_and_acknowledged(self):
+        cases = (
+            (
+                "wrong-content-type",
+                {
+                    "Content-Type": "text/plain",
+                    "Content-Length": str(len(VIDEO)),
+                    "X-Flock-Recording-State": "complete",
+                },
+            ),
+            (
+                "state-mismatch",
+                {
+                    "Content-Type": "video/mp4",
+                    "Content-Length": str(len(VIDEO)),
+                    "X-Flock-Recording-State": "partial",
+                },
+            ),
+            (
+                "oversized",
+                {
+                    "Content-Type": "video/mp4",
+                    "Content-Length": str(media_recording.MAX_RECORDING_BYTES + 1),
+                    "X-Flock-Recording-State": "complete",
+                },
+            ),
+        )
+        for label, headers in cases:
+            with self.subTest(case=label):
+                self.capture = uuid4().hex
+                response = artifact_response()
+                response.headers = headers
+                with patch("suite.meet.media_recording.frappe.log_error"):
+                    result, _, platform = self.deliver(self.event(), response=response)
+                self.assertEqual(result, {"ok": True})
+                self.assertEqual(self.recordings(), [])
+                self.assertEqual(
+                    frappe.db.get_value(
+                        "Integration Request", f"meet-media-recording-{self.capture}", "status"
+                    ),
+                    "Failed",
+                )
+                self.assertEqual(platform.call_args.args[1], "recording/ack")

@@ -13,6 +13,7 @@ from frappe import _
 from suite.meet import chat_history
 from suite.meet.api.call_admission import Admission, admit
 from suite.meet.chat_history import Message, Snapshot
+from suite.utils.rate_limiter import dynamic_rate_limit
 
 _EMOJI_UNIT = r"(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\uFE0F?\p{Emoji_Modifier}?"
 _EMOJI = regex.compile(
@@ -64,6 +65,7 @@ def history(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def send(
     meeting_id: str,
     call_id: str,
@@ -92,8 +94,11 @@ def send(
         "message": message,
         "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
-    if client_id:
-        outgoing["clientId"] = client_id
+    if client_id is not None:
+        if not isinstance(client_id, str) or len(client_id) > 64:
+            frappe.throw(_("Invalid client ID"))
+        if client_id:
+            outgoing["clientId"] = client_id
     if reply_to_id is not None:
         pinned = admitted.history.pinned()
         original = (

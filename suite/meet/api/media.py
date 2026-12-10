@@ -29,9 +29,10 @@ def route(meeting_id: str):
     if not frappe.db.exists("Meet Room", meeting_id):
         return media_route.MEET
     room = room_doc(meeting_id)
-    if frappe.session.user == "Guest" and (
-        not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest
-    ):
+    if frappe.session.user == "Guest":
+        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
+            return media_route.MEET
+    elif not room.can_join(frappe.session.user):
         return media_route.MEET
     if media_route.load(room):
         room.lock_for_update()
@@ -244,6 +245,7 @@ def renew(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def leave(
     meeting_id: str,
     call_id: str,
@@ -278,6 +280,7 @@ def leave(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
 def status(
     meeting_id: str,
     call_id: str,
@@ -285,7 +288,7 @@ def status(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ):
-    room = room_doc(meeting_id, lock=True)
+    room = room_doc(meeting_id)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] == "ending":
         return {"status": "ended"}
@@ -338,6 +341,15 @@ def status(
             if item.get("endpoint")
         }
     return response
+
+
+@frappe.whitelist(methods=["POST"])
+@dynamic_rate_limit()
+def release_media_pin(meeting_id: str):
+    if "System Manager" not in frappe.get_roles(frappe.session.user):
+        media_route.access_denied()
+    room = room_doc(meeting_id, lock=True)
+    return {"released": media_route.force_release_pin(room)}
 
 
 @frappe.whitelist(methods=["POST"])

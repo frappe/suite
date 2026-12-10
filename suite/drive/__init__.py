@@ -646,6 +646,13 @@ def push_preview(node: str, image_bytes: bytes, mime: str) -> None:
     _push_preview(_principals(), node, image_bytes, mime)
 
 
+def begin_drive_write() -> None:
+    """Start a Drive write transaction at READ COMMITTED so tree writes take no gap locks."""
+    from suite.drive.framework import begin_drive_write as _begin_drive_write
+
+    _begin_drive_write()
+
+
 def ensure_folder(parent: str, title: str) -> str:
     """Answer the caller's Active folder titled `title` below `parent`, creating it if absent.
 
@@ -745,6 +752,7 @@ __all__ = (
     "adopt_media",
     "agent_columns",
     "agent_for_request",
+    "begin_drive_write",
     "bind_legacy_storage_reservation",
     "check",
     "comment_threads",

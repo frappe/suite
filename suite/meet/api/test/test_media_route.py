@@ -141,6 +141,39 @@ class TestMeetingMediaRoute(IntegrationTestCase):
             )
             self.assertTrue(media_route.enabled())
 
+    def test_stale_starting_pin_expires_and_can_be_released_by_system_manager(self):
+        meeting_id = create()
+        frappe.db.set_value(
+            "Meet Room",
+            meeting_id,
+            "media_call",
+            json.dumps(
+                {
+                    "id": "c" * 32,
+                    "state": "starting",
+                    "started_at": 1.0,
+                    "room": meeting_id,
+                    "project": "example",
+                    "exclusion_url": "https://sfu.example.test",
+                }
+            ),
+        )
+        with patch("suite.meet.media_route.exclusion", return_value="released") as exclusion:
+            self.assertEqual(route(meeting_id), {"backend": "meet"})
+            exclusion.assert_called_once()
+        self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
+
+        frappe.db.set_value(
+            "Meet Room",
+            meeting_id,
+            "media_call",
+            json.dumps({"id": "d" * 32, "state": "active", "room": meeting_id}),
+        )
+        from suite.meet.api.media import release_media_pin
+
+        self.assertEqual(release_media_pin(meeting_id), {"released": True})
+        self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
+
     def clear_flock_rooms(self):
         settings = frappe.get_doc("Meet Settings")
         settings.flock_rooms = []

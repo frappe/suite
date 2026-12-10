@@ -15,6 +15,7 @@ from suite.meet import chat_history, flock
 
 MEET = {"backend": "meet"}
 HUMAN_EMPTY_GRACE_SECONDS = 60
+STARTING_PIN_TIMEOUT_SECONDS = 30
 
 
 def load(room):
@@ -193,6 +194,17 @@ def check_session(call, observed):
 
 
 def release_retired_call(room, call):
+    if call["state"] == "starting":
+        started_at = call.get("started_at")
+        if started_at is not None and time.time() - started_at < STARTING_PIN_TIMEOUT_SECONDS:
+            return False
+        if call.get("exclusion_url"):
+            try:
+                exclusion(room, call, "release")
+            except frappe.ValidationError:
+                pass
+        save(room, None)
+        return True
     if empty_until := call.get("empty_until"):
         if time.time() < empty_until:
             return False
@@ -234,6 +246,7 @@ def open_call(room, expected):
             **config,
             "id": uuid4().hex,
             "state": "starting",
+            "started_at": time.time(),
             "room": room.name,
             "connections": {},
         }
@@ -259,6 +272,21 @@ def open_call(room, expected):
     call.update(state="active", session=observed["session"], incarnation=observed["incarnation"])
     save(room, call)
     return call
+
+
+def force_release_pin(room):
+    call = load(room)
+    if not call:
+        return False
+    if call.get("exclusion_url"):
+        try:
+            exclusion(room, call, "release")
+        except frappe.ValidationError:
+            pass
+    if call.get("id"):
+        chat_history.History(call["id"]).clear()
+    save(room, None)
+    return True
 
 
 def subject(user):
