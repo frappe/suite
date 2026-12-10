@@ -41,6 +41,7 @@ import { translate as __ } from '@/platform/translation'
  *   clearFormatting: () => void, hideRows: () => void, hideCols: () => void,
  *   enterText: (text: string) => void,
  *   shortcutsOpen: import('vue').Ref<boolean>,
+ *   focusNameBox?: () => void,
  *   readOnly?: () => boolean,
  * }} actions
  */
@@ -112,6 +113,7 @@ export function useShortcuts(actions) {
     hideCols,
     enterText,
     shortcutsOpen,
+    focusNameBox,
     readOnly = () => false,
   } = actions
 
@@ -171,6 +173,12 @@ export function useShortcuts(actions) {
       group: 'View',
       allowInInput: true,
       handler: openFind,
+    },
+    {
+      combo: 'Mod+G',
+      description: __('Go to a cell or range'),
+      group: 'Navigation',
+      handler: () => focusNameBox?.(),
     },
     {
       combo: 'Mod+Backtick',

@@ -709,6 +709,22 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(activity.node, self.document.name)
         self.assertEqual(frappe.parse_json(activity.detail)["comment"], comment.name)
 
+    def test_a_typed_email_names_the_user_with_that_email_and_never_a_standard_user(self):
+        email = "drive-mentioned-elsewhere@example.com"
+        admin_email = "drive-comment-admin@example.com"
+        for user, address in ((MENTIONED, email), ("Administrator", admin_email)):
+            self.addCleanup(
+                frappe.db.set_value, "User", user, "email", frappe.db.get_value("User", user, "email")
+            )
+            frappe.db.set_value("User", user, "email", address)
+
+        thread = create_thread(
+            self.commenter, self.document.name, "anchor", f"Ask @{email} and @{admin_email}"
+        ).name
+
+        mentions = frappe.db.get_value("Drive Comment", {"thread": thread}, "mentions")
+        self.assertEqual(frappe.parse_json(mentions), [MENTIONED])
+
     def test_one_user_mentioned_in_two_cases_is_mentioned_and_notified_once_by_its_name(self):
         text = f"Hi @[DRIVE-MENTIONED@EXAMPLE.COM] and @[{MENTIONED}]"
         thread = create_thread(self.commenter, self.document.name, "anchor", text).name

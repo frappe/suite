@@ -92,23 +92,34 @@ describe('which calendars are drawn', () => {
   const mine = row('mine', { may_write_all: 1, may_delete: 1 })
   const team = row('team')
   const holidays = row('h1', { name: 'external|h1', account: 'external' })
+  const leave = row('leave', { name: 'frappe|leave', account: 'frappe' })
 
   const drawn = () =>
     Object.fromEntries((userStore().calendars.data ?? []).map((cal) => [cal.name, cal.visible]))
 
   beforeEach(() => {
     localStorage.clear()
-    server.calendars.splice(0, Infinity, mine, team, holidays)
+    server.calendars.splice(0, Infinity, mine, team, holidays, leave)
     setActivePinia(createPinia())
   })
 
-  it("starts shared calendars unticked, the site's own among them, and the reader's own as the server says", () => {
-    expect(drawn()).toEqual({ 'acc|mine': 1, 'acc|team': 0, 'external|h1': 0 })
+  it("starts shared calendars unticked, the site's own among them, the reader's own as the server says, and their Frappe holidays and leave ticked", () => {
+    expect(drawn()).toEqual({
+      'acc|mine': 1,
+      'acc|team': 0,
+      'external|h1': 0,
+      'frappe|leave': 1,
+    })
   })
 
-  it('draws a shared calendar once the reader ticks it', () => {
-    userStore().sharedVisibility = { 'external|h1': 1 }
-    expect(drawn()).toEqual({ 'acc|mine': 1, 'acc|team': 0, 'external|h1': 1 })
+  it('draws a shared calendar once the reader ticks it, and hides Frappe leave once unticked', () => {
+    userStore().sharedVisibility = { 'external|h1': 1, 'frappe|leave': 0 }
+    expect(drawn()).toEqual({
+      'acc|mine': 1,
+      'acc|team': 0,
+      'external|h1': 1,
+      'frappe|leave': 0,
+    })
   })
 
   it('carries forward legacy shared calendar visibility and preserves choices already saved', async () => {
@@ -120,6 +131,7 @@ describe('which calendars are drawn', () => {
       'acc|mine': 1,
       'acc|team': 1,
       'external|h1': 0,
+      'frappe|leave': 1,
       'acc|archive': 0,
       'acc|birthdays': 0,
     })

@@ -94,9 +94,9 @@
                     />
                   </div>
                   <Badge
-                    v-if="busyEmails.length"
-                    :label="__('{0} busy', [busyEmails.length])"
-                    theme="amber"
+                    v-if="inviteeSummary"
+                    :label="inviteeSummary.label"
+                    :theme="inviteeSummary.theme"
                     size="sm"
                   />
                   <span :class="VALUE">{{ participants.length }}</span>
@@ -208,7 +208,7 @@
                 v-model="event.participants"
                 :account="event.account"
                 :display-participants="participants"
-                :busy-emails="busyEmails"
+                :invitee-status="inviteeStatus"
                 label=""
                 variant="inline"
               />
@@ -344,7 +344,7 @@ import MeetCallSwitch from '@/apps/calendar/components/MeetCallSwitch.vue'
 import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import { requestAlertPermission } from '@/apps/calendar/reminders'
-import type { BusyCandidate } from '@/apps/calendar/utils/availability'
+import type { BusyCandidate, InviteeStatus } from '@/apps/calendar/utils/availability'
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
@@ -365,7 +365,7 @@ const {
   participants,
   calendarChoices,
   conflicts = [],
-  busyEmails = [],
+  inviteeStatus = {},
 } = defineProps<{
   event: any
   title: string
@@ -373,7 +373,7 @@ const {
   disableSave: boolean
   participants: any[]
   conflicts?: (BusyCandidate & { title?: string | null })[]
-  busyEmails?: string[]
+  inviteeStatus?: Record<string, InviteeStatus>
   calendarChoices: { label: string; value: string; color: string }[]
   meetUrl?: string
   meetLinkDisplay?: string
@@ -434,6 +434,17 @@ const AVAILABILITY_OPTIONS = [
   { label: __('Free'), value: 'Free' },
 ]
 
+const inviteeSummary = computed(() => {
+  const statuses = Object.values(inviteeStatus)
+  const away = statuses.filter((status) => status === 'away').length
+  const busy = statuses.length - away
+  const parts = [
+    ...(away ? [__('{0} away', [away])] : []),
+    ...(busy ? [__('{0} busy', [busy])] : []),
+  ]
+  if (!parts.length) return null
+  return { label: parts.join(', '), theme: busy ? ('amber' as const) : ('gray' as const) }
+})
 const availabilityLabel = computed(
   () => AVAILABILITY_OPTIONS.find((option) => option.value === event.free_busy_status)?.label ?? '',
 )

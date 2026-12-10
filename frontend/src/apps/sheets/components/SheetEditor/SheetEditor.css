@@ -204,20 +204,44 @@
   user-select: none;
   transition: color 0.12s;
 }
-.sn-formula-input {
+.sn-formula-field {
+  position: relative;
   flex: 1;
   min-width: 0;
+  height: 100%;
+}
+.sn-formula-input {
+  display: block;
+  width: 100%;
   height: 100%;
   padding: 0;
   font: inherit;
   font-size: 13px;
+  line-height: 28px;
+  white-space: pre;
+  overflow: hidden;
+  resize: none;
   color: var(--ink-gray-8);
   background: transparent;
   border: 0;
+  border-radius: 0;
   outline: none;
 }
 .sn-formula-input:focus {
   box-shadow: none;
+}
+.sn-formula-field--open .sn-formula-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  height: auto;
+  padding: 4px 0;
+  line-height: 20px;
+  overflow-y: auto;
+  background: var(--sn-bar-bg);
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.18);
 }
 .sn-formula-input::placeholder {
   color: var(--ink-gray-4);
@@ -355,6 +379,14 @@
   background: var(--rc-selection);
   transition: none;
 }
+.sn-remote-cursor--idle {
+  opacity: 0.45;
+}
+.sn-remote-cursor--idle.sn-remote-cursor--labelled:not(.sn-remote-cursor--label-idle) {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--rc) 27%, transparent);
+  background: color-mix(in srgb, var(--rc-selection) 45%, transparent);
+}
 .sn-remote-cursor--labelled {
   z-index: 1;
 }
@@ -368,7 +400,7 @@
 .sn-remote-cursor-label {
   position: absolute;
   bottom: 100%;
-  left: -1px;
+  left: var(--rc-label-left, -1px);
   height: 16px;
   background-color: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc);
@@ -379,7 +411,7 @@
   border-radius: 6px 6px 6px 1px;
   white-space: nowrap;
   line-height: 16px;
-  max-width: 160px;
+  max-width: var(--rc-label-max, none);
   overflow: hidden;
   text-overflow: ellipsis;
 }

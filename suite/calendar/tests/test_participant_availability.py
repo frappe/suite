@@ -144,26 +144,42 @@ class TestParticipantAvailability(IntegrationTestCase):
     def test_only_colleagues_on_this_site_are_answered_and_only_with_busy_or_not(self):
         self.seen_by = {COLLEAGUE: [event("2027-03-01T10:30:00")]}
         answer = self.ask([WRITER_EMAIL, OUTSIDER_EMAIL, TEAM_EMAIL, f"mailto:{COLLEAGUE_EMAIL.upper()}"])
-        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True}])
+        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True, "away": False}])
 
     def test_the_event_being_planned_does_not_make_its_invitees_busy(self):
         """Once invited, each invitee holds a copy of the event, with the same uid."""
 
         self.seen_by = {COLLEAGUE: [event("2027-03-01T10:00:00", uid=PLANNED_UID)]}
         self.assertEqual(
-            self.ask([COLLEAGUE_EMAIL], uid=PLANNED_UID), [{"email": COLLEAGUE_EMAIL, "busy": False}]
+            self.ask([COLLEAGUE_EMAIL], uid=PLANNED_UID),
+            [{"email": COLLEAGUE_EMAIL, "busy": False, "away": False}],
         )
 
     def test_an_account_shared_with_someone_is_read_as_its_owner(self):
         """The sharee is linked to the colleague's account last, and sees none of their meetings."""
 
         self.seen_by = {COLLEAGUE: [event("2027-03-01T10:30:00")]}
-        self.assertEqual(self.ask([COLLEAGUE_EMAIL]), [{"email": COLLEAGUE_EMAIL, "busy": True}])
+        self.assertEqual(
+            self.ask([COLLEAGUE_EMAIL]), [{"email": COLLEAGUE_EMAIL, "busy": True, "away": False}]
+        )
+
+    def test_whole_day_time_off_makes_a_colleague_away_and_hours_off_only_busy(self):
+        day_off = event("2027-03-01T00:00:00", duration="P1D", show_without_time=1, keywords=["time-off"])
+        hours_off = event("2027-03-01T10:00:00", keywords=["time-off"])
+
+        self.seen_by = {COLLEAGUE: [day_off]}
+        self.assertEqual(
+            self.ask([COLLEAGUE_EMAIL]), [{"email": COLLEAGUE_EMAIL, "busy": True, "away": True}]
+        )
+        self.seen_by = {COLLEAGUE: [hours_off]}
+        self.assertEqual(
+            self.ask([COLLEAGUE_EMAIL]), [{"email": COLLEAGUE_EMAIL, "busy": True, "away": False}]
+        )
 
     def test_the_window_is_widened_to_whole_quarter_hours(self):
         self.seen_by = {COLLEAGUE: [event("2027-03-01T10:14:00", duration="PT1M")]}
         answer = self.ask([COLLEAGUE_EMAIL], window=("2027-03-01T10:05:00Z", "2027-03-01T10:06:00Z"))
-        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True}])
+        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True, "away": False}])
 
     def test_a_window_that_is_not_one_is_refused(self):
         for window in (("2027-03-01T10:05:00Z", "2027-03-01T10:05:00Z"), ("soon", "later")):
@@ -178,7 +194,7 @@ class TestParticipantAvailability(IntegrationTestCase):
         with patch("suite.calendar.api.log_error") as logged:
             answer = self.ask([SHAREE_EMAIL, COLLEAGUE_EMAIL])
 
-        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True}])
+        self.assertEqual(answer, [{"email": COLLEAGUE_EMAIL, "busy": True, "away": False}])
         self.assertNotIn(SHAREE, " ".join(m.get("message", "") for m in frappe.get_message_log()))
         logged.assert_called_once()
 

@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-07 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "site_url",
+  "oauth_section",
+  "client_id",
+  "client_secret",
+  "redirect_uri",
+  "registered_redirect_uri"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "0",
+   "description": "Lets people connect their account on the Frappe site below."
+  },
+  {
+   "fieldname": "site_url",
+   "fieldtype": "Data",
+   "label": "Frappe Site URL",
+   "description": "The Frappe or ERPNext site alone, such as https://erp.example.com."
+  },
+  {
+   "fieldname": "oauth_section",
+   "fieldtype": "Section Break",
+   "label": "OAuth Client"
+  },
+  {
+   "fieldname": "client_id",
+   "fieldtype": "Data",
+   "label": "Client ID",
+   "description": "Filled in the first time someone connects, where the site lets apps register themselves. Otherwise, make an OAuth Client there with the redirect URI below, and enter its ID and secret."
+  },
+  {
+   "fieldname": "client_secret",
+   "fieldtype": "Password",
+   "label": "Client Secret"
+  },
+  {
+   "fieldname": "redirect_uri",
+   "fieldtype": "Data",
+   "label": "Redirect URI",
+   "read_only": 1,
+   "is_virtual": 1,
+   "description": "The OAuth Client's redirect URI on the Frappe site."
+  },
+  {
+   "fieldname": "registered_redirect_uri",
+   "fieldtype": "Data",
+   "label": "Registered Redirect URI",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "The redirect URI this site registered its OAuth Client with. Empty for a client entered by hand."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Suite Core",
+ "name": "Frappe Account Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

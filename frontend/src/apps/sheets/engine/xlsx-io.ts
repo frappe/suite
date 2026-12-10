@@ -21,6 +21,10 @@ const DATE_Z: Record<string, string> & { ymd: string } = {
   long: 'd mmm yyyy',
   full: 'ddd, d mmm yyyy',
 }
+const ORDERED_Z = new Map<string, readonly [monthFirst: string, dayFirst: string]>([
+  ['short', ['m/d/yyyy', 'd/m/yyyy']],
+  ['padded', ['mm/dd/yyyy', 'dd/mm/yyyy']],
+])
 const TIME_Z: Record<string, string> & { hm: string } = {
   hm: 'hh:mm',
   hms: 'hh:mm:ss',
@@ -60,7 +64,10 @@ function _invert(o: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]))
 }
 
-export function numFmtToZ(fmt: unknown): string | null {
+export function numFmtToZ(
+  fmt: unknown,
+  { dayFirst = false }: { dayFirst?: boolean } = {},
+): string | null {
   if (!fmt) return null
   const s = String(fmt)
   if (s.startsWith('custom:')) return s.slice(7) || null
@@ -73,7 +80,8 @@ export function numFmtToZ(fmt: unknown): string | null {
     if (!cfg) return null
     return `"${cfg.symbol}"#,##0` + _dec(decimals ?? cfg.defaultDecimals)
   }
-  if (type === 'date') return DATE_Z[variant] || DATE_Z.ymd
+  if (type === 'date')
+    return ORDERED_Z.get(variant)?.[dayFirst ? 1 : 0] || DATE_Z[variant] || DATE_Z.ymd
   if (type === 'time') return TIME_Z[variant] || TIME_Z.hm
   if (type === 'datetime') {
     const [dv = '', tv = ''] = String(variant || '').split('_')
@@ -171,19 +179,28 @@ function _iso(d: Date) {
   return base
 }
 
-export function toXlsxCell(raw: unknown, computed: unknown, fmt: unknown): XlsxCell | null {
+export function toXlsxCell(
+  raw: unknown,
+  computed: unknown,
+  fmt: unknown,
+  { dayFirst = false }: { dayFirst?: boolean } = {},
+): XlsxCell | null {
   const isFormula = typeof raw === 'string' && raw.startsWith('=')
   let src = isFormula ? computed : raw
   if (!isFormula && (src === '' || src == null)) return null
+  const quoted = !isFormula && typeof src === 'string' && src.startsWith("'")
   if (isFormula && !_isNumeric(src) && !isNaN(displayNumber(src))) src = displayNumber(src)
 
-  const z = numFmtToZ(fmt)
+  const z = numFmtToZ(fmt, { dayFirst })
   const cell: Partial<XlsxCell> = {}
   if (isFormula) cell.f = raw.slice(1)
 
   const { type } = parseNumberFmt(fmt || '')
-  const asDate = DATE_TYPES.has(type) && !_isNumeric(src) ? _toSerial(src) : null
-  if (asDate != null) {
+  const asDate = DATE_TYPES.has(type) && !_isNumeric(src) && !quoted ? _toSerial(src) : null
+  if (quoted) {
+    cell.t = 's'
+    cell.v = String(src).slice(1)
+  } else if (asDate != null) {
     cell.t = 'n'
     cell.v = asDate
   } else if (src === true || src === false || src === 'TRUE' || src === 'FALSE') {

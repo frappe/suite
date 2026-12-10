@@ -3,8 +3,8 @@
 Nothing here reads a row, a site, or a clock. The whole of the spec's two
 mapping tables is a handful of pure functions, so a fixture can walk every
 combination of the six flags and every principal spelling and compare the
-answer against the table it came from. `validate_email_address` is the one
-import, and it is a string check, not a query.
+answer against the table it came from. `frappe.STANDARD_USERS` is the one
+import, and it is a constant, not a query.
 
 Two rules the tables state indirectly and this module makes explicit:
 
@@ -16,7 +16,7 @@ Two rules the tables state indirectly and this module makes explicit:
   not because a rule adds it.
 """
 
-from frappe.utils import validate_email_address
+from frappe import STANDARD_USERS
 
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 
@@ -89,9 +89,8 @@ def legacy_principal(user: str) -> str:
     """A legacy `Drive Permission.user` value with its padding removed.
 
     Live rows hold addresses with a trailing space, and `Drive Permission`
-    is a plain Link column that never trimmed them. `validate_email_address`
-    answers the trimmed address, so `principal_kind` called the padded value
-    unknown and the row was dropped as a dead principal. §14.5 drops only
+    is a plain Link column that never trimmed them. The padded value names
+    no User, so the row would be dropped as a dead principal. §14.5 drops only
     rows "naming a User or User Group that no longer exists", and these name
     a live, enabled user, so the padding comes off before anything reads it.
 
@@ -121,7 +120,7 @@ def principal_kind(user: str) -> str:
         return "group"
     if user.startswith("$"):
         return "unknown"
-    return "user" if validate_email_address(user) == user else "unknown"
+    return "unknown" if user in STANDARD_USERS else "user"
 
 
 def clamp_link(role: int) -> int:

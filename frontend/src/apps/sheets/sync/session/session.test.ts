@@ -446,6 +446,29 @@ describe('unsent changes', () => {
     expect((await device.leftovers())[0]?.work.unsent).toHaveLength(2)
   })
 
+  it('typed over a refused too-large change are stored without it, and land after a reload', async () => {
+    const net = new Net()
+    const device = new MemoryDevice()
+    const tab = await net.open(undefined, {}, device)
+    net.answer = ({ address, body }) => {
+      if (address !== 'push') return undefined
+      if ((body?.length ?? 0) > 2000) return jsonAnswer(413, {})
+      return jsonAnswer(423, { collab: 'busy', retry_ms: 60_000 })
+    }
+    tab.type('A3', 'x'.repeat(3000))
+    tab.type('A3', 'mine')
+    await settle(100)
+    expect(tab.text('A3')).toBe('mine')
+
+    net.crash(tab)
+    net.answer = () => undefined
+    const again = await net.open(undefined, {}, device)
+    await settle(100)
+
+    expect([again.text('A3'), again.session.status.unsent, again.notices]).toEqual(['mine', 0, []])
+    expect(net.server.changes(0)).toHaveLength(1)
+  })
+
   it('in an unfinished action survive opening the sheet again', async () => {
     const net = new Net()
     const tab = await net.open()
@@ -600,6 +623,23 @@ describe('what the server answers to a change', () => {
     tab.type('A1', 'kept')
     await settle(2000)
     expect(tab.session.status).toMatchObject({ trouble: 'new-version', unsent: 1 })
+  })
+
+  it('a deploy of newer code while a tab is open: the old tab asks for a reload and saves nothing', async () => {
+    const net = new Net()
+    const tab = await net.open()
+    tab.type('A1', 'before')
+    await settle(100)
+    net.server.apply = APPLY_VERSION + 1
+    net.server.epoch++
+    tab.type('A1', 'after')
+    tab.session.heard({ kind: 'visible' })
+    await settle(2000)
+    expect([tab.session.status.trouble, tab.session.status.unsent, net.server.head]).toEqual([
+      'new-version',
+      1,
+      1,
+    ])
   })
 
   it('a push that is too large: sends its changes one by one', async () => {

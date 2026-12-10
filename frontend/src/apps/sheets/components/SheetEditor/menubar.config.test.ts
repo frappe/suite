@@ -348,6 +348,20 @@ describe('buildMenuBar', () => {
       expect(named(label).disabled).toBeFalsy()
   })
 
+  it('lists each currency once under Format', () => {
+    const numberFormats = [
+      { group: 'Number', options: [{ label: 'Decimal', onClick: vi.fn() }] },
+      { group: 'Currency', options: [{ label: 'USD ($)', onClick: vi.fn() }] },
+    ]
+    const { args } = actions({
+      numberFormatOptions: numberFormats,
+      currencyOptions: [{ label: 'USD ($)', onClick: vi.fn() }],
+    })
+    const format = labels(menu(buildMenuBar(args), 'Format'))
+    expect(format.filter((l) => l === 'USD ($)')).toHaveLength(1)
+    expect(format).toContain('Decimal')
+  })
+
   it('disables what cannot run yet and drops what is not there', () => {
     const menus: Menu[] = buildMenuBar(
       actions({

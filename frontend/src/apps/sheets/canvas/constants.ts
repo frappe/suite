@@ -8,6 +8,7 @@ export const SEL_ALPHA = 0.06
 export {
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
+  DEFAULT_FONT_SIZE,
   DEFAULT_TOTAL_ROWS,
   DEFAULT_TOTAL_COLS,
 } from '../core/view-model.js'
@@ -29,7 +30,7 @@ export const COLORS = {
     return _token('--surface-gray-1', '#F8F8F8')
   },
   get headerEdge() {
-    return _token('--outline-gray-3', '#C7C7C7')
+    return _token('--surface-gray-6', '#999999')
   },
   get headerText() {
     return _token('--ink-gray-5', '#7C7C7C')

@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.utils import get_user_display_id
 
 from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
 from suite.mail.utils.user import get_account_emails, is_jmap_configured
@@ -35,7 +36,7 @@ def validate_email_ownership(email: str) -> None:
 
     frappe.throw(
         _("Email address '{0}' is not associated with any account of the user '{1}'.").format(
-            email, frappe.bold(frappe.session.user)
+            email, frappe.bold(get_user_display_id())
         ),
         frappe.PermissionError,
     )

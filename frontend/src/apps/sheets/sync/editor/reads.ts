@@ -3,6 +3,7 @@ import { createWorkbook, numberFromShown, type FoundCell, type Workbook } from '
 import { exactInput } from '../../engine/typed-formats'
 import { displayNumber } from '../../utils/format-number'
 import type { Lists, Tab } from '../lists'
+import { isFormula } from '../refs'
 import type { SharedWorkbook } from '../workbook'
 import type { Place, UsedCells } from './usedCells'
 
@@ -43,10 +44,10 @@ export function readsOf(source: () => ReadSource): Workbook {
 
   function inputAt(tab: Tab, row: number, col: number): string {
     const content = cellIn(tab, row, col)?.content ?? ''
-    if (content.length < 15) return content
+    if (content.length < 15 && !isFormula(content)) return content
     const [r, c] = [tab.rows.at(row), tab.cols.at(col)]
     const text = r && c ? source().workbook.cellText(tab.id, r, c) : null
-    return exactInput(content, text ?? undefined)
+    return text && isFormula(text) ? text : exactInput(content, text ?? undefined)
   }
 
   function filled(tab: Tab): readonly Place[] {

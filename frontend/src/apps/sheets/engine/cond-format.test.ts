@@ -162,6 +162,45 @@ describe('CondFormatEngine rules that compare a range', () => {
     expect(bar()).toBe(0.1)
   })
 
+  it.each([
+    { kind: 'data-bar' },
+    { kind: 'color-scale', scale: { variant: '2color' } },
+    { kind: 'icon-set', icons: { set: 'arrows3', thresholds: [0.33, 0.66] } },
+  ] as const)('$kind uses the new range at once after its range changes', async (shape) => {
+    const { readStats, shown } = workbookWith(['10', '20', '100'])
+    const small = { r0: 0, c0: 0, r1: 1, c1: 0 }
+    const whole = { r0: 0, c0: 0, r1: 2, c1: 0 }
+    const looks = async (cf: Awaited<ReturnType<typeof freshEngine>>) => {
+      await cf.loadStats('Sheet1')
+      return cf.getFormatOverride('A2', shown(2), 'Sheet1', () => '')
+    }
+    const fromStart = await freshEngine({ readStats })
+    fromStart.addRule({ ...shape, range: whole })
+    const expected = await looks(fromStart)
+
+    const cf = await freshEngine({ readStats })
+    const id = cf.addRule({ ...shape, range: small })
+    expect(await looks(cf)).not.toEqual(expected)
+    cf.updateRule(id, { range: whole })
+    expect(await looks(cf)).toEqual(expected)
+  })
+
+  it('does not read the range again when only the colours change', async () => {
+    const readStats = vi
+      .fn<NonNullable<CondFormatOptions['readStats']>>()
+      .mockResolvedValue({ min: 0, max: 20, count: 3 })
+    const cf = await freshEngine({ readStats })
+    const id = cf.addRule({ range, kind: 'data-bar' })
+    await cf.loadStats('Sheet1')
+    cf.updateRule(id, { range: { ...range }, kind: 'data-bar', bar: { color: '#16a34a' } })
+    await cf.loadStats('Sheet1')
+    expect(readStats).toHaveBeenCalledTimes(1)
+    expect(cf.getFormatOverride('A1', '10')?.dataBar).toMatchObject({
+      value: 0.5,
+      color: '#16a34a',
+    })
+  })
+
   it('reads again on the next paint after a failed read', async () => {
     const readStats = vi
       .fn<NonNullable<CondFormatOptions['readStats']>>()
@@ -173,5 +212,44 @@ describe('CondFormatEngine rules that compare a range', () => {
     expect(cf.getFormatOverride('A1', '10')).toBeNull()
     await cf.loadStats('Sheet1')
     expect(cf.getFormatOverride('A1', '10')?.dataBar?.value).toBe(0.5)
+  })
+})
+
+describe('moveRules', () => {
+  const cut = (to: string) => ({
+    from: { sheet: 'Main', rect: { r0: 0, c0: 0, r1: 4, c1: 0 } },
+    to,
+    dr: 0,
+    dc: 3,
+  })
+  const dest = { r0: 0, c0: 3, r1: 4, c1: 3 }
+
+  it('moves a rule the cut covers whole and copies one it covers in part', async () => {
+    const cf = await freshEngine()
+    cf.addRule(
+      { range: { r0: 1, c0: 0, r1: 4, c1: 0 }, condition: { type: 'gt', value: '1' } },
+      'Main',
+    )
+    cf.addRule(
+      { range: { r0: 0, c0: 0, r1: 9, c1: 0 }, condition: { type: 'lt', value: '0' } },
+      'Main',
+    )
+    cf.moveRules(cut('Main'), dest)
+    expect(cf.getRules('Main').map(({ range, condition }) => [condition?.type, range])).toEqual([
+      ['gt', { r0: 1, c0: 3, r1: 4, c1: 3 }],
+      ['lt', { r0: 0, c0: 0, r1: 9, c1: 0 }],
+      ['lt', dest],
+    ])
+  })
+
+  it('takes a whole rule to the tab the cells were pasted on', async () => {
+    const cf = await freshEngine()
+    cf.addRule(
+      { range: { r0: 1, c0: 0, r1: 4, c1: 0 }, condition: { type: 'gt', value: '1' } },
+      'Main',
+    )
+    cf.moveRules(cut('Data'), dest)
+    expect(cf.getRules('Main')).toEqual([])
+    expect(cf.getRules('Data').map(({ range }) => range)).toEqual([{ r0: 1, c0: 3, r1: 4, c1: 3 }])
   })
 })

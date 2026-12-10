@@ -30,6 +30,10 @@ function withKeptDigits(formula: string): string {
   })
 }
 
+export function losesDigits(formula: string): boolean {
+  return withKeptDigits(formula) !== formula
+}
+
 export function changesWhenShifted(text: string): boolean {
   return /^'|%/.test(text) || text.replace(/\D/g, '').length > 15
 }
@@ -137,6 +141,12 @@ export class Engine {
 
   rowsWithData(sheet: number, col: number): number[] {
     return Array.from(this.model.getRowsWithData(sheet, col + 1), (row) => row - 1)
+  }
+
+  lastRowWithData(sheet: number, col: number): number {
+    let last = -1
+    for (const row of this.model.getRowsWithData(sheet, col + 1)) last = Math.max(last, row - 1)
+    return last
   }
 
   numFmt({ sheet, row, col }: Cell): string {

@@ -315,3 +315,15 @@ class TestCopySchedule(SheetCase):
         left = frappe.db.sql("SELECT `rev` FROM `__sheets_sync_change` WHERE `doc_id` = %s", self.doc_id)
         self.assertEqual([rev for (rev,) in left], [4, 5, 6])
         self.assertEqual(self.save(typed(A1="7"))["rev"], 7)
+
+
+class TestLineRules(SheetCase):
+    def test_a_delete_of_every_row_or_every_column_is_refused(self):
+        every_row = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 500_000]]}
+        every_col = {"op": "delete", "sheet": "0.1", "axis": "col", "ids": [[0, 1, 8192]]}
+        self.assertEqual(self.save(every_row)["refused"], "last-line")
+        self.assertEqual(self.save(every_col)["refused"], "last-line")
+
+        all_but_one = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 499_999]]}
+        self.assertEqual(self.save(all_but_one)["rev"], 1)
+        self.assertEqual(self.save({**all_but_one, "ids": [[0, 1, 1]]})["refused"], "last-line")

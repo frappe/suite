@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="validationDialog.open" :title="__('Data validation')" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose which values the selected cells accept.')
+      }}</DialogDescription>
       <div class="sn-form-stack">
         <FormControl
           v-model="validationDialog.type"
@@ -117,9 +120,13 @@
         <Button variant="solid" :disabled="Boolean(missing)" @click="confirmValidation">
           {{ __('Apply') }}
         </Button>
-        <Button variant="ghost" theme="red" @click="removeValidation">{{
-          __('Remove rule')
-        }}</Button>
+        <Button
+          v-if="validationDialog.hasRule"
+          variant="ghost"
+          theme="red"
+          @click="removeValidation"
+          >{{ __('Remove rule') }}</Button
+        >
         <Button @click="validationDialog.open = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
@@ -129,6 +136,7 @@
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, reactive, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
@@ -165,9 +173,11 @@ const validationDialog = reactive({
   listItems: initialListItems,
   message: '',
   severity: 'reject',
+  hasRule: false,
 })
 
-function openRule(e: ValidationRule | null) {
+function openRule(e: ValidationRule | null, hasRule = false) {
+  validationDialog.hasRule = hasRule
   validationDialog.type = e?.type || 'list'
   validationDialog.operator = e?.operator || 'between'
   validationDialog.val1 = String(e?.min ?? '')

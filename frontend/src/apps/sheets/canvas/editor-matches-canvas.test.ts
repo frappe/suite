@@ -124,9 +124,9 @@ function edit(c: Case) {
   const text = cellText('A1', value, cells.getStyle(), cells.getCondFormat(), cells)
   const editorFmt: EditorFormat = {
     ...text.fmt,
-    align: text.align,
-    insetLeft: text.iconInset,
-    insetRight: text.rightInset,
+    align: text.drawnAlign,
+    iconInset: text.iconInset,
+    rightInset: text.rightInset,
   }
   const overlay = createOverlay(document.body)
   overlay.position(box.x, box.y, box.w, box.h, editorFmt, zoom)
@@ -173,6 +173,11 @@ const CASES = {
   'two lines': { value: 'one\ntwo', h: 40 },
   'two lines, centred, 18px': { value: 'one\ntwo', fmt: { align: 'center', fontSize: 18 }, h: 50 },
   'zoom 0.8': { value: 'Small', zoom: 0.8 },
+  'zoom 0.9': { value: 'Small', zoom: 0.9 },
+  'zoom 0.9, three lines': { value: 'one\ntwo\nthree', h: 56, zoom: 0.9 },
+  'zoom 1.25': { value: 'Larger', zoom: 1.25 },
+  'zoom 1.25, three lines': { value: 'one\ntwo\nthree', h: 56, zoom: 1.25 },
+  'zoom 1.25, a link': { value: 'frappe.io', fmt: { hyperlink: 'https://frappe.io' }, zoom: 1.25 },
   'zoom 1.5, 18px, right': { value: 'Zoomed', fmt: { fontSize: 18, align: 'right' }, zoom: 1.5 },
   'zoom 2, 60px': { value: 'Huge', fmt: { fontSize: 60 }, h: 80, zoom: 2 },
   'wrapped text that fills the cell, zoom 0.8': {
@@ -236,6 +241,40 @@ describe('the in-cell editor draws text where the grid does', () => {
       const { s } = edit({ value: 'x', fmt })
       expect(s.color).toBe(colour(draw.ink))
       expect(s.backgroundColor).toBe(colour(fill))
+    }
+  })
+
+  it('underlines a link, as the grid does', () => {
+    const fmt = { hyperlink: 'https://frappe.io' }
+    expect(paint({ value: 'x', fmt }).length).toBeGreaterThan(0)
+    expect(edit({ value: 'x', fmt }).s.textDecoration).toContain('underline')
+    expect(edit({ value: 'x', fmt: { ...fmt, strikethrough: true } }).s.textDecoration).toBe(
+      'underline line-through',
+    )
+    for (const c of [
+      { value: 'link', fmt, zoom: 1 },
+      { value: 'link', fmt, zoom: 1.25 },
+      { value: 'link', fmt, zoom: 0.9, h: 40 },
+      { value: 'top', fmt: { ...fmt, valign: 'top' }, h: 40 },
+    ] satisfies Case[]) {
+      const draw = paint(c)[0]
+      const ed = edit(c)
+      const size = sizeOf(draw.font)
+      const zoom = 'zoom' in c ? c.zoom : 1
+      const mid =
+        c.fmt.valign === 'top'
+          ? draw.baseline - 4 - EM_ASC * size + 11
+          : draw.baseline - (CAP * size) / 2
+      const underlineRow = Math.floor(mid + 8)
+      expect(ed.baseline + px(ed.s.textUnderlineOffset) / zoom).toBeCloseTo(underlineRow, 5)
+      expect(px(ed.s.textDecorationThickness)).toBeCloseTo(zoom, 5)
+    }
+  })
+
+  it('never gives a large font in a short row a negative line height', () => {
+    for (const zoom of [0.9, 1, 1.25]) {
+      const { s } = edit({ value: 'Big', fmt: { fontSize: 72, valign: 'bottom' }, h: 20, zoom })
+      expect(px(s.lineHeight)).toBeGreaterThanOrEqual(0)
     }
   })
 
@@ -305,6 +344,14 @@ describe('on a laid-out page', () => {
     'top alignment': { value: 'Top', fmt: { valign: 'top' }, h: 40 },
     '18px, centred': { value: 'Mid', fmt: { fontSize: 18, align: 'center' }, h: 32 },
     'two lines': { value: 'one\ntwo', h: 40 },
+    'three lines': { value: 'one\ntwo\nthree', h: 56 },
+    'three lines, 18px': { value: 'one\ntwo\nthree', fmt: { fontSize: 18 }, h: 72 },
+    'text wrapped onto two lines': {
+      value: 'Wrap me please now',
+      fmt: { textWrap: 'wrap' },
+      w: 80,
+      h: 54,
+    },
     '24px in a 28px row': { value: 'Big', fmt: { fontSize: 24 }, h: 28 },
     'top alignment, 24px': { value: 'Top', fmt: { valign: 'top', fontSize: 24 }, h: 40 },
     'top alignment, 36px': { value: 'Top', fmt: { valign: 'top', fontSize: 36 }, h: 56 },
@@ -312,7 +359,8 @@ describe('on a laid-out page', () => {
 
   function expectOnCanvasPixels(c: Case, dpr: number, zoom: number) {
     const usedBorder = layOut(dpr)
-    const draw = paint(c)[0]
+    const draws = paint(c)
+    const draw = draws[0]
     const { s } = edit({ ...c, zoom })
     const used = usedBorder(px(s.borderTopWidth))
     const left = px(s.left) + used + px(s.paddingLeft)
@@ -328,13 +376,17 @@ describe('on a laid-out page', () => {
         px(s.paddingTop) +
         browserBaseline(lineH, px(s.fontSize), dpr)) *
       dpr
-    const canvasBase = Math.round(PAGE_TOP * dpr) + canvasRow(draw.baseline, dpr * zoom)
-    expect(editorBase - canvasBase).toBeGreaterThanOrEqual(0)
-    expect(editorBase - canvasBase).toBeLessThan(0.5)
+    const rows = draws.map((d) => Math.round(PAGE_TOP * dpr) + canvasRow(d.baseline, dpr * zoom))
+    const editorRows = draws.map((_, i) => Math.floor(editorBase + i * lineH * dpr + 0.5))
+    expect(editorRows).toEqual(rows)
+    if (draws.length === 1) {
+      expect(editorBase - rows[0]).toBeGreaterThanOrEqual(0)
+      expect(editorBase - rows[0]).toBeLessThan(0.5)
+    }
   }
 
   for (const dpr of [1, 1.25, 1.5, 2]) {
-    for (const zoom of [1, 1.25]) {
+    for (const zoom of [0.9, 1, 1.25]) {
       for (const [name, c] of Object.entries(LAID_OUT)) {
         it(`${name} at ${dpr}x, zoom ${zoom}`, () => expectOnCanvasPixels(c, dpr, zoom))
       }

@@ -38,6 +38,7 @@ class FakeSuiteCloud:
         self.passwords: dict[str, str] = {}
         self.emails: list[dict] = []
         self.calls: list[tuple[str, dict]] = []
+        self.default_disk_quota_gb = 0
 
     def call(self, service: str, method: str, **params):
         """``tenant.<call>`` of either service, ``email.<call>`` of Suite Cloud or
@@ -476,7 +477,7 @@ class FakeSuiteCloud:
             "disable_receiving": bool(disable_receiving),
             "description": description,
             "display_name": display_name,
-            "disk_quota_gb": disk_quota_gb or 0,
+            "disk_quota_gb": self._disk_quota_gb(disk_quota_gb),
             "used_disk_bytes": 0,
             "locale": locale or "en-US",
             "time_zone": time_zone,
@@ -489,6 +490,9 @@ class FakeSuiteCloud:
         for mailing_list in mailing_lists or []:
             self._require(self.lists, mailing_list)["recipients"][email] = True
         return self._account(email)
+
+    def _disk_quota_gb(self, named: float | None) -> float:
+        return self.default_disk_quota_gb if named is None else named
 
     def accounts__update_account(self, email, **changes) -> dict:
         self._require(self.accounts, email).update({k: v for k, v in changes.items() if v is not None})
@@ -566,7 +570,7 @@ class FakeSuiteCloud:
             "disable_receiving": bool(disable_receiving),
             "aliases": self._alias_rows(aliases),
             "members": list(members or []),
-            "disk_quota_gb": disk_quota_gb or 0,
+            "disk_quota_gb": self._disk_quota_gb(disk_quota_gb),
             "used_disk_bytes": 0,
         }
         for member in members or []:

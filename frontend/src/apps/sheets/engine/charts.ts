@@ -1,5 +1,6 @@
 import { deepClone } from '../utils/deep-clone.js'
 import { newItemId } from './item-id.js'
+import { movedRange, type CellMove } from './move-refs.js'
 import { parseA1Range, remapRangeString } from './ref-remap.js'
 import type { IndexMap } from './types.js'
 
@@ -143,6 +144,17 @@ export function createChartEngine() {
   function remapCols(mapCol: IndexMap, sheet: string) {
     _remap(sheet, mapCol, null)
   }
+  function followMove(move: CellMove) {
+    let changed = false
+    for (const ch of Object.values(_charts)) {
+      const next = movedRange(ch.sourceSheet ?? '', ch.sourceRange ?? '', move)
+      if (!next) continue
+      ch.sourceSheet = next.sheet
+      ch.sourceRange = next.range
+      changed = true
+    }
+    if (changed) _notify()
+  }
   function remapRows(mapRow: IndexMap, sheet: string) {
     _remap(sheet, null, mapRow)
   }
@@ -194,6 +206,7 @@ export function createChartEngine() {
     affectsChart,
     remapCols,
     remapRows,
+    followMove,
     renameSheet,
     duplicateSheet,
     deleteSheet,
@@ -204,6 +217,15 @@ export function createChartEngine() {
 }
 
 export const DEFAULT_CHART_SIZE = { width: 480, height: 320 }
+
+export function chartBox(p: Partial<ChartPosition> = {}) {
+  return {
+    x: p.x || 0,
+    y: p.y || 0,
+    width: p.width || DEFAULT_CHART_SIZE.width,
+    height: p.height || DEFAULT_CHART_SIZE.height,
+  }
+}
 
 export const CHART_TYPES: ChartType[] = ['line', 'bar', 'pie', 'area', 'scatter']
 

@@ -11,7 +11,7 @@ from suite.content.db import changed_rows
 from suite.sheets.sync import rows, saves
 from suite.sheets.sync.tables import DOC_TABLE
 
-APPLY_VERSION = 1
+APPLY_VERSION = 3
 
 
 def upgraded(doc: frappe._dict) -> frappe._dict:

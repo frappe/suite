@@ -125,6 +125,17 @@ class TestPlaces(IntegrationTestCase):
         places.run_oldest()
         self.assertEqual((ran, self.enqueue.call_count), (["a", "b"], 1))
 
+    def test_a_place_held_in_a_request_starts_what_waited_once_it_is_free(self):
+        self.allow(1)
+        with places.place_now() as has_place:
+            self.ask("a")
+            self.enqueue.reset_mock()
+            places.run_oldest()
+            with places.place_now() as has_another:
+                self.assertEqual((has_place, has_another, ran), (True, False, []))
+
+        self.assertEqual(self.enqueue.call_count, 1)
+
     def test_a_site_sets_how_many_run_at_once(self):
         self.hold("a")
         self.ask("b")

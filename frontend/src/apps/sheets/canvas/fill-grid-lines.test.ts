@@ -6,7 +6,7 @@ import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createRenderer, type RenderOptions } from './renderer.js'
 
 const GRID_LINE = '#E2E2E2'
-const HEADER_EDGE = '#C7C7C7'
+const HEADER_EDGE = '#999999'
 const FILL = '#92b9c6'
 const OTHER_FILL = '#f6c343'
 
@@ -141,9 +141,9 @@ function createGeometry() {
     lastVisRow: () => 6,
     frozenW: () => 0,
     frozenH: () => 0,
-    isFilterHidden: () => false,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   }
 }
 

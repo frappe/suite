@@ -30,6 +30,7 @@ export type SpreadsheetCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetCreateOutputPreviewShape = { url: string; expires: number }
@@ -134,6 +135,7 @@ export type SpreadsheetCellsWriteOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetCellsWriteOutputPreviewShape = { url: string; expires: number }
@@ -237,6 +239,7 @@ export type SpreadsheetRowsAppendOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: number }
@@ -339,6 +342,7 @@ export type SpreadsheetSheetAddOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: number }
@@ -441,6 +445,7 @@ export type SpreadsheetRowHeightsSetOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetRowHeightsSetOutputPreviewShape = { url: string; expires: number }
@@ -950,7 +955,13 @@ const operationSaveAiSettings: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSaveAiSettings,
 }
 
-export type AiAssistInput = { name: string; prompt: string; selection: string; cells?: string }
+export type AiAssistInput = {
+  name: string
+  prompt: string
+  selection: string
+  cells?: string
+  date_order?: 'dmy' | 'mdy'
+}
 
 export type AiAssistOutput = {
   actions: Array<{ [key: string]: unknown }>

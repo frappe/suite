@@ -102,7 +102,7 @@ describe('opening', () => {
   })
 
   it('keeps a number right-aligned when editing it in place', () => {
-    const fmt = { autoAlign: 'right' }
+    const fmt = { drawnAlign: 'right' }
     const alignOn = (value: string, mode?: 'edit') => {
       const h = setup({ formatAt: () => fmt })
       h.editor.open(value, mode)
@@ -114,7 +114,7 @@ describe('opening', () => {
   })
 
   it("uses the cell's own alignment over the automatic one", () => {
-    const h = setup({ formatAt: () => ({ align: 'center', autoAlign: 'right' }) })
+    const h = setup({ formatAt: () => ({ align: 'center', drawnAlign: 'right' }) })
     h.editor.open('7')
     expect(vi.mocked(h.overlay.position).mock.calls[0][4].align).toBe('center')
   })
@@ -142,13 +142,20 @@ describe('keys', () => {
     expect(h.opts.focusGrid).toHaveBeenCalled()
   })
 
-  it('Ctrl+Enter inserts a newline instead of committing', () => {
-    h.editor.open('ab')
-    h.el.setSelectionRange(1, 1)
-    h.press('Enter', { ctrlKey: true })
-    expect(h.el.value).toBe('a\nb')
-    expect(h.commits).toEqual([])
-  })
+  it.each(['ctrlKey', 'metaKey', 'altKey', 'shiftKey'] as const)(
+    '%s+Enter replaces the selection with a newline and keeps editing',
+    (mod) => {
+      h.editor.open('abcd')
+      h.el.setSelectionRange(1, 3)
+      h.press('Enter', { [mod]: true })
+      expect(h.el.value).toBe('a\nd')
+      expect(h.el.selectionStart).toBe(2)
+      expect(h.el.selectionEnd).toBe(2)
+      expect(h.commits).toEqual([])
+      expect(h.moves).toEqual([])
+      expect(h.editor.isOpen()).toBe(true)
+    },
+  )
 
   it('Tab and Shift+Tab commit and move sideways', () => {
     h.editor.open('a')

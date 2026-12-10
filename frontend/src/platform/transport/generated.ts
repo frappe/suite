@@ -533,6 +533,85 @@ const operationErrorsPost: MutationRef<ErrorsPostInput, ErrorsPostOutput, Errors
   loadValidators: async () => (await import('./validators')).operationErrorsPost,
 }
 
+export type FrappeAccountGetInput = Record<string, never>
+
+export type FrappeAccountGetOutput = {
+  available: boolean
+  site_url: string | null
+  site_user: string | null
+}
+
+export type FrappeAccountGetError = 'PermissionError'
+
+const operationFrappeAccountGet: QueryRef<
+  FrappeAccountGetInput,
+  FrappeAccountGetOutput,
+  FrappeAccountGetError
+> = {
+  id: 'frappe_account_get',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'frappeAccount.get',
+  method: 'GET',
+  path: 'account/frappe',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountGet,
+}
+
+export type FrappeAccountConnectInput = { return_to?: string }
+
+export type FrappeAccountConnectOutput = { authorize_url: string }
+
+export type FrappeAccountConnectError = 'BadRequest'
+
+const operationFrappeAccountConnect: MutationRef<
+  FrappeAccountConnectInput,
+  FrappeAccountConnectOutput,
+  FrappeAccountConnectError
+> = {
+  id: 'frappe_account_connect',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'frappeAccount.connect',
+  method: 'POST',
+  path: 'account/frappe/connect',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountConnect,
+}
+
+export type FrappeAccountDeleteInput = Record<string, never>
+
+export type FrappeAccountDeleteOutput = { count: number }
+
+export type FrappeAccountDeleteError = 'PermissionError'
+
+const operationFrappeAccountDelete: MutationRef<
+  FrappeAccountDeleteInput,
+  FrappeAccountDeleteOutput,
+  FrappeAccountDeleteError
+> = {
+  id: 'frappe_account_delete',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'frappeAccount.disconnect',
+  method: 'DELETE',
+  path: 'account/frappe',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
+}
+
 export type GetPreferencesInput = Record<string, never>
 
 export type GetPreferencesOutput = {
@@ -643,6 +722,7 @@ export type AccountGetOutputAccount = {
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
+  frappe_account: boolean
 }
 
 export type AccountGetOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
@@ -685,6 +765,7 @@ export type AccountPatchOutput = {
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
+  frappe_account: boolean
 }
 
 export type AccountPatchError = 'BadRequest'
@@ -1324,6 +1405,11 @@ export const api = {
   },
   errors: {
     report: operationErrorsPost,
+  },
+  frappeAccount: {
+    get: operationFrappeAccountGet,
+    connect: operationFrappeAccountConnect,
+    disconnect: operationFrappeAccountDelete,
   },
   preferences: {
     get: operationGetPreferences,

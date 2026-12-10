@@ -54,6 +54,7 @@ function makeActions(overrides = {}) {
     hideCols: vi.fn(),
     enterText: vi.fn(),
     shortcutsOpen: ref(false),
+    focusNameBox: vi.fn(),
     readOnly: () => false,
     ...overrides,
   }
@@ -133,6 +134,12 @@ describe('registered shortcuts', () => {
     useShortcuts(a)
     fire({ key: 's', ctrl: true })
     expect(a.onSave).toHaveBeenCalled()
+  })
+  it('Mod+G goes to the Name box', () => {
+    const a = makeActions()
+    useShortcuts(a)
+    fire({ key: 'g', ctrl: true })
+    expect(a.focusNameBox).toHaveBeenCalled()
   })
   it('Mod+F opens find/replace', () => {
     const a = makeActions()

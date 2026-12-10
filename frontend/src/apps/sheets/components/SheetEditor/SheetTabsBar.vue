@@ -43,7 +43,7 @@
                 class="sn-tab-trigger"
                 :class="{ 'sn-tab-trigger--renaming': isRenaming(name) }"
                 @mousedown="emit('tab-mousedown', $event, name)"
-                @click="emit('tab-click', name)"
+                @click="name !== currentSheet && emit('tab-click', name)"
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >

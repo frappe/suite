@@ -13,7 +13,7 @@ import {
 	visit,
 	type DriveNode,
 } from "../../helpers/drive";
-import { PERSON, ensurePerson, personContext } from "../../helpers/person";
+import { ensurePerson, personContext } from "../../helpers/person";
 
 let api: APIRequestContext;
 let home: DriveNode;
@@ -58,7 +58,7 @@ test("a reader of a shared folder sees it in Shared with me and opens it read-on
 	const shared = await createFolder(api, home.name, runTag("w4-shared"));
 	const inside = await createDocument(api, shared.name, runTag("w4-inside"), "Writer Document");
 	ensurePerson();
-	await grantRole(api, shared.name, PERSON, 10);
+	await grantRole(api, shared.name, ensurePerson(), 10);
 	const context = await personContext(browser, baseURL!);
 	const page = await context.newPage();
 

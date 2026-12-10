@@ -1,5 +1,6 @@
+import { DEFAULT_TOTAL_COLS, DEFAULT_TOTAL_ROWS } from '../core/view-model'
 import type { Grid } from './grid'
-import { runsHave } from './ids'
+import { fromRuns, GRID, runsHave, type Axis, type Run } from './ids'
 import { boxIn } from './lists'
 import {
   fromIds,
@@ -36,6 +37,8 @@ interface SheetObject {
 interface PutResult {
   status: Outcome
   was?: ObjectValue | null
+  added?: Partial<Record<Axis, Run[]>>
+  sizes?: { before: ObjectValue; after: ObjectValue }
 }
 
 export interface NameResult {
@@ -58,6 +61,13 @@ const ONE_PER_TAB: ReadonlySet<ObjectType> = new Set<ObjectType>([
   'tabColor',
 ])
 const ONE_PER_CELL: ReadonlySet<ObjectType> = new Set<ObjectType>(['comment', 'validation'])
+const EXTENT_FIELD = { row: 'rows', col: 'cols' } as const
+const NEW_EXTENT: Record<Axis, number> = { row: DEFAULT_TOTAL_ROWS, col: DEFAULT_TOTAL_COLS }
+
+function extentIn(value: ObjectValue | null | undefined, axis: Axis): number {
+  const held = value?.[EXTENT_FIELD[axis]]
+  return typeof held === 'number' && held > 0 ? held : NEW_EXTENT[axis]
+}
 
 export function canonical(value: unknown): string {
   return JSON.stringify(value, (_, part: unknown) =>
@@ -105,6 +115,54 @@ export class Objects {
     if (value?.range && !this.hasRoom(id, sheet, type, value.range)) return { status: 'skip' }
     this.store(id, value && { type, sheet, value })
     return { status: 'write', was }
+  }
+
+  extent(sheet: string): Record<Axis, number> {
+    const value = this.items.get(`${sheet}/extent`)?.value
+    return { row: extentIn(value, 'row'), col: extentIn(value, 'col') }
+  }
+
+  resize(sheet: string, axis: Axis, by: number): number {
+    const now = this.extent(sheet)
+    this.setExtent(sheet, { ...now, [axis]: now[axis] + by })
+    return this.extent(sheet)[axis] - now[axis]
+  }
+
+  putExtent({ sheet, value, before, added }: PutStep): PutResult {
+    const tab = this.grid.lists.tab(sheet)
+    const view = this.grid.view(sheet)
+    if (!tab || !view) return { status: 'skip' }
+    const was = this.items.get(`${sheet}/extent`)?.value ?? null
+    const now = this.extent(sheet)
+    const lineOf = (axis: Axis) => (axis === 'row' ? tab.rows : tab.cols)
+    const by = (axis: Axis) => extentIn(value, axis) - extentIn(before, axis)
+    const used = by('row') < 0 || by('col') < 0 ? this.grid.dataEnd(view, true) : now
+    const next = (axis: Axis) => {
+      if (by(axis) >= 0) return now[axis] + by(axis)
+      const line = lineOf(axis)
+      const gone = fromRuns(added?.[axis] ?? []).filter((id) => line.pos(id) < 0).length
+      return Math.min(now[axis], Math.max(now[axis] + by(axis) + gone, used[axis]))
+    }
+    const made: Partial<Record<Axis, Run[]>> = {}
+    for (const axis of ['row', 'col'] as const) {
+      const ids = by(axis) > 0 ? lineOf(axis).between(now[axis], now[axis] + by(axis) - 1) : []
+      if (ids.length) made[axis] = ids
+    }
+    const wrote = this.setExtent(sheet, { row: next('row'), col: next('col') })
+    const sizeOf = ({ row, col }: Record<Axis, number>) => ({ rows: row, cols: col })
+    const sizes = { before: sizeOf(now), after: sizeOf(this.extent(sheet)) }
+    if (!wrote) return { status: 'same', sizes }
+    return { status: 'write', was, sizes, ...(Object.keys(made).length && { added: made }) }
+  }
+
+  private setExtent(sheet: string, next: Record<Axis, number>): boolean {
+    const now = this.extent(sheet)
+    const [rows, cols] = (['row', 'col'] as const).map((axis) =>
+      Math.min(Math.max(Math.round(next[axis]), 1), GRID[axis]),
+    )
+    if (rows === now.row && cols === now.col) return false
+    this.store(`${sheet}/extent`, { type: 'extent', sheet, value: { rows, cols } })
+    return true
   }
 
   putDateOrder({ value, before }: DateOrderStep): PutResult {

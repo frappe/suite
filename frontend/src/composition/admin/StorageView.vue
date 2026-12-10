@@ -211,14 +211,16 @@
                     {{ root.user ? ownerName(root.user) : __('Shared Drive') }}
                   </p>
                   <p v-if="root.user" class="truncate text-p-sm text-ink-gray-5 sm:hidden">
-                    {{ root.user }}
+                    {{ ownerEmail(root.user) }}
                   </p>
                 </div>
                 <Badge v-if="root.state !== 'Active'" :label="root.state" theme="gray" />
               </div>
             </ListCell>
             <ListCell class="max-sm:hidden">
-              <span class="truncate text-base text-ink-gray-6">{{ root.user ?? '' }}</span>
+              <span class="truncate text-base text-ink-gray-6">{{
+                root.user ? ownerEmail(root.user) : ''
+              }}</span>
             </ListCell>
             <ListCell>
               <span class="text-base text-ink-gray-7">{{ formatStorage(root.stored_bytes) }}</span>
@@ -237,7 +239,7 @@
                   icon="lucide-pencil"
                   :label="
                     root.user
-                      ? __('Edit storage limit for {0}', [root.user])
+                      ? __('Edit storage limit for {0}', [ownerEmail(root.user)])
                       : __('Edit storage limit for the shared Drive')
                   "
                   @click="editLocalQuota(root)"
@@ -353,6 +355,10 @@ const saveLocalQuota = useMutation(api.drive.roots.setQuota, { silent: true })
 
 function ownerName(user: string) {
   return report.data?.users.find((entry) => entry.name === user)?.full_name || user
+}
+
+function ownerEmail(user: string) {
+  return report.data?.users.find((entry) => entry.name === user)?.email || user
 }
 
 const defaultStorageOpen = ref(false)

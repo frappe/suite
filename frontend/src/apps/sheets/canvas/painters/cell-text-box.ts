@@ -12,7 +12,7 @@ export interface CellBox {
 
 export interface CellText {
   fmt: CellFormat
-  align: string
+  drawnAlign: string
   isNumber: boolean | undefined
   iconInset: number
   rightInset: number
@@ -44,7 +44,7 @@ export function cellText(
   const isNumber = cells.isNumber?.(id)
   return {
     fmt,
-    align: fmt.align || autoAlign(s, isNumber),
+    drawnAlign: fmt.align || autoAlign(s, isNumber),
     isNumber,
     iconInset: cond?.icon ? ICON_INSET : 0,
     rightInset: cells.getRightInset?.(id) || 0,

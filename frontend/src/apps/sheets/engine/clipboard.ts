@@ -4,6 +4,7 @@ import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
+import { inheritFormats } from './formula-format.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
@@ -35,12 +36,14 @@ export interface ClipboardDeps {
   }
   getCurrentSheet: () => string
   formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
-  condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
+  condFormat?: Pick<CondFormatEngine, 'addRulesForRange' | 'moveRules'> | null
+  followMove?: ((move: CellMove) => void) | null
   validation?: Pick<ValidationEngine, 'get' | 'set' | 'clear'> | null
   getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
   isDayFirst?: () => boolean
+  hasTypedFormat?: (id: string, sheet: string) => boolean
 }
 
 interface Target {
@@ -60,11 +63,13 @@ export function createClipboard({
   getCurrentSheet,
   formats,
   condFormat = null,
+  followMove = null,
   validation = null,
   getPivotAt = null,
   createPivotFromPaste = null,
   protection = null,
   isDayFirst = () => false,
+  hasTypedFormat = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -353,6 +358,9 @@ export function createClipboard({
       else await cells.overwrite(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
+    const [first] = targets
+    const cutMove = _mode === 'cut' && wantValues && first ? _moveTo(first, sh) : null
+    if (cutMove) followMove?.(cutMove)
 
     if ((kind === 'all' || kind === 'formats') && (formats || validation)) {
       const fmts = _fmts
@@ -368,11 +376,21 @@ export function createClipboard({
         }
       }
     }
+    if (kind === 'all' && _mode === 'copy' && formats)
+      inheritFormats(writes, sh, {
+        numberFormatOf: (id, tab) => formats.get(id, tab)['numberFormat'],
+        hasTypedFormat,
+        setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
+      })
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
       const rows = _srcSel.r1 - _srcSel.r0,
         cols = _srcSel.c1 - _srcSel.c0
-      const dest = { r0: anch.row, c0: anch.col, r1: anch.row + rows, c1: anch.col + cols }
-      condFormat.addRulesForRange(_srcSel, dest, sh)
+      const [r0, c0] = cutMove
+        ? [_srcSel.r0 + cutMove.dr, _srcSel.c0 + cutMove.dc]
+        : [anch.row, anch.col]
+      const dest = { r0, c0, r1: r0 + rows, c1: c0 + cols }
+      if (cutMove && kind === 'all') condFormat.moveRules(cutMove, dest)
+      else condFormat.addRulesForRange(_srcSel, dest, sh)
     }
     if (
       _mode === 'cut' &&

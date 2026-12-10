@@ -8,18 +8,20 @@ import {
   SHEETS_MAX,
   shownSheets,
   startCell,
+  VALUES_MAX,
   type TypedSheet,
   type Value,
   type Write,
 } from '../collab/agent'
 import { inProcessClient } from '../collab/conversion'
 import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
+import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
-import { NEW_TAB, type Axis } from './ids'
+import { NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
 import { cellsIn, openParts, unpacked } from './nextCopy'
-import type { Change, DateOrder, Step } from './steps'
+import type { Change, DateOrder, FormatStep, Step } from './steps'
 import { SharedWorkbook } from './workbook'
 
 interface WriteRequest {
@@ -42,6 +44,7 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   try {
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
+    if (request.kind === 'values' && workbook.hasTypedOver(VALUES_MAX)) refuse('too_many_values')
     const typed = typedSheets(workbook)
     return { sheets: request.kind === 'read' ? typed : await valuesOf(workbook, typed) }
   } catch (error) {
@@ -170,6 +173,29 @@ class AgentWrite {
       sheet,
       cells: cells.map(({ r, c, text }) => [r, c, text, null, null]),
     })
+    this.link(sheet, cells)
+  }
+
+  private link(sheet: string, cells: { r: string; c: string; text: string }[]) {
+    const linked = new Map<string, FormatStep['ranges']>()
+    const unlinked: FormatStep['ranges'] = []
+    for (const { r, c, text } of cells) {
+      const url = detectHyperlink(text)
+      const had = this.workbook.style(sheet, r, c).hyperlink
+      const range: FormatStep['ranges'][number] = [toRuns([r]), toRuns([c])]
+      if (url && url !== had) {
+        const ranges = linked.get(url) ?? []
+        ranges.push(range)
+        linked.set(url, ranges)
+      }
+      const wasAutoLink =
+        typeof had === 'string' && isAutoLinkText(this.workbook.cellText(sheet, r, c), had)
+      if (!url && wasAutoLink) unlinked.push(range)
+    }
+    for (const [url, ranges] of linked)
+      this.ops.push({ op: 'format', sheet, ranges, set: { hyperlink: url } })
+    if (unlinked.length)
+      this.ops.push({ op: 'format', sheet, ranges: unlinked, unset: ['hyperlink'] })
   }
 
   private reach(tab: Tab, axis: Axis, length: number) {
