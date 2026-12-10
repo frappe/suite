@@ -60,7 +60,7 @@ const areas: AreaDefinition[] = [
   area('home', 'Home'),
   area('files', 'Drive', '/drive'),
   { ...area('mail', 'Mail'), phonePlacement: 'account', menuIcon: 'lucide-mail' },
-  { ...area('people', 'Contacts'), placement: 'account', menuIcon: 'lucide-users' },
+  { ...area('people', 'Contacts'), placement: 'nested', parent: 'mail' },
 ]
 
 const FilesPage = defineComponent({
@@ -126,7 +126,7 @@ describe('phone bottom nav', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/home'))
   })
 
-  it('leaves out the areas placed in the account menu or, on a phone, the account sheet', async () => {
+  it('leaves out the areas nested in another area or, on a phone, placed in the account sheet', async () => {
     const { item } = await mountAt('/home')
     expect(item('Home')).not.toBeNull()
     expect(item('Contacts')).toBeNull()

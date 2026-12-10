@@ -96,6 +96,7 @@ import ArrowLeft from '~icons/lucide/arrow-left'
 import CalendarClock from '~icons/lucide/calendar-clock'
 import ChevronDown from '~icons/lucide/chevron-down'
 import ChevronUp from '~icons/lucide/chevron-up'
+import ContactRound from '~icons/lucide/contact-round'
 import Ellipsis from '~icons/lucide/ellipsis'
 import Globe from '~icons/lucide/globe'
 import House from '~icons/lucide/house'
@@ -441,8 +442,26 @@ interface SidebarSection {
 }
 const sectionAction = (section: SidebarSection): SectionAction | undefined => section.action
 
+const contactsSection = computed<SidebarSection[]>(() =>
+  user.data?.is_jmap_configured
+    ? [
+        {
+          label: '',
+          key: 'contacts',
+          items: [
+            {
+              label: __('Contacts'),
+              icon: ContactRound,
+              to: isUnified.value ? '/contacts' : `/contacts/account/${store.accountId}/contacts`,
+            },
+          ],
+        },
+      ]
+    : [],
+)
+
 const sidebarItems = computed<SidebarSection[]>(() => {
-  if (isUnified.value) return unifiedSidebarItems.value
+  if (isUnified.value) return [...unifiedSidebarItems.value, ...contactsSection.value]
 
   if (route.meta.isDashboard) {
     const pinned = [
@@ -515,9 +534,11 @@ const sidebarItems = computed<SidebarSection[]>(() => {
       : [{ label: __('New folder'), icon: Plus, to: undefined, onClick: newFolder }],
   }
   if (yourFolders.length) folders.action = { label: __('New folder'), onClick: newFolder }
-  const groups = [{ label: '', key: 'lead', items: withMore(leadItems, secondaryItems) }, folders]
-
-  return groups
+  return [
+    { label: '', key: 'lead', items: withMore(leadItems, secondaryItems) },
+    folders,
+    ...contactsSection.value,
+  ]
 })
 
 watch(

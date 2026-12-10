@@ -6,7 +6,7 @@ import { defineComponent, h, ref } from 'vue'
 import type { AreaDefinition } from '@/platform/contracts'
 import type { Session } from '@/platform/session'
 import { shellShortcutsOpen } from '@/platform/shortcuts'
-import { accountAreas, accountSheetAreas, useAccountMenu } from '@/shell/accountMenu'
+import { accountSheetAreas, useAccountMenu } from '@/shell/accountMenu'
 
 vi.mock('frappe-ui', () => ({ ItemListRow: {}, KeyboardShortcut: {} }))
 
@@ -44,8 +44,8 @@ const areas: AreaDefinition[] = [
     label: () => 'Contacts',
     icon,
     to: '/contacts',
-    placement: 'account',
-    menuIcon: 'lucide-users',
+    placement: 'nested',
+    parent: 'mail',
     skeleton: { pane: 'list' },
     loadRoutes: vi.fn(),
   },
@@ -85,26 +85,21 @@ afterEach(() => {
 })
 
 describe('account menu', () => {
-  it('holds who is signed in, Contacts and Keyboard shortcuts, then Log out', () => {
-    const menu = useAccountMenu(() => accountAreas(areas))
+  it('holds who is signed in and Keyboard shortcuts, then Log out', () => {
+    const menu = useAccountMenu()
 
-    expect(rows(menu.value)).toEqual([
-      ['Maya Chen'],
-      ['Contacts', 'Keyboard shortcuts'],
-      ['Log out'],
-    ])
-    expect(menuOption(menu.value, 'Contacts').route).toBe('/contacts')
+    expect(rows(menu.value)).toEqual([['Maya Chen'], ['Keyboard shortcuts'], ['Log out']])
   })
 
   it('offers no Open Desk, even to a system manager', () => {
     capabilities.value = { jmap: true, systemManager: true }
-    const menu = useAccountMenu(() => accountAreas(areas))
+    const menu = useAccountMenu()
 
     expect(rows(menu.value).flat()).not.toContain('Open Desk')
   })
 
   it('opens the shortcuts list from Keyboard shortcuts', () => {
-    const menu = useAccountMenu(() => accountAreas(areas))
+    const menu = useAccountMenu()
     const shortcuts = menuOption(menu.value, 'Keyboard shortcuts')
 
     shortcuts.onClick?.(new Event('click'))
@@ -114,7 +109,7 @@ describe('account menu', () => {
 })
 
 describe('phone account sheet', () => {
-  it('lists the rail areas placed there on a phone, then the account areas, in registry order', () => {
-    expect(accountSheetAreas(areas).map((area) => area.label())).toEqual(['Mail', 'Contacts'])
+  it('lists the rail areas placed there on a phone, and leaves out Contacts, which lives in Mail', () => {
+    expect(accountSheetAreas(areas).map((area) => area.label())).toEqual(['Mail'])
   })
 })

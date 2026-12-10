@@ -236,7 +236,7 @@ const machine = setupFlow<Event>().createMachine({
 			on: { OPEN_NAV: "phoneNav" },
 		},
 		phoneNav: {
-			meta: { description: "The Contacts navigation as a sheet over the phone page: the account, Contacts and Address Books." },
+			meta: { description: "The Contacts navigation as a sheet over the phone page: the account, Back to Mail, Contacts and Address Books." },
 		},
 	},
 });
@@ -546,6 +546,7 @@ export const people = defineFlow<Event, BaseScene>({
 		async OPEN_NAV(scene) {
 			await scene.page.getByRole("button", { name: "Open navigation" }).click();
 			await expect(scene.page.getByRole("dialog").getByText("Address Books")).toBeVisible();
+			await expect(scene.page.getByRole("dialog").getByRole("link", { name: "Back to Mail" })).toBeVisible();
 		},
 	},
 });

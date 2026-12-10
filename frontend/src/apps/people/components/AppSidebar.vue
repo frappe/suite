@@ -7,6 +7,7 @@
       @select="switchAccount"
     />
     <SidebarSection class="!mt-4">
+      <SidebarItem :label="__('Back to Mail')" :icon="ArrowLeft" route="/mail" />
       <SidebarItem
         v-for="item in items"
         :key="item.route.name"
@@ -20,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+import ArrowLeft from '~icons/lucide/arrow-left'
 import BookUser from '~icons/lucide/book-user'
 import ContactRound from '~icons/lucide/contact-round'
 import { SidebarItem, SidebarSection } from 'frappe-ui'

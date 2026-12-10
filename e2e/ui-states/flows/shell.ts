@@ -135,7 +135,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "An address outside the app's paths (/quarterly-plans): the server answers with the site's own \"Page not found\" page and Back to Home, which looks different from the app's Not found page." },
 		},
 		appLoadError: {
-			meta: { description: "The code for Contacts failed to load, after the one automatic reload was used: \"This page did not load\" with Reload and Go to Home, with no frame around it. The banner \"A newer version is available\" shows at the same time, because the failed chunk also fired the update check."  },
+			meta: { description: "The code for Calendar failed to load, after the one automatic reload was used: \"This page did not load\" with Reload and Go to Home, with no frame around it. The banner \"A newer version is available\" shows at the same time, because the failed chunk also fired the update check."  },
 		},
 		unavailable: {
 			meta: { description: "Administrator opens /mail without a mail account: the shell keeps the rail and says \"Mail is unavailable\", \"You don't have a Mail account.\" and \"Ask your admin to add one.\"" },
@@ -338,7 +338,7 @@ export const shell = defineFlow<Event, BaseScene>({
 			await scene.page.evaluate((key) => sessionStorage.setItem(key, "1"), LOAD_RETRY_KEY);
 			const hold = await scene.hold(/\/assets\/.*\.js(\?|$)/);
 			await hold.abort(503);
-			await rail(scene.page).getByRole("link", { name: /^Contacts/ }).click();
+			await rail(scene.page).getByRole("link", { name: /^Calendar/ }).click();
 			await expect(scene.page.getByRole("heading", { name: "This page did not load" })).toBeVisible();
 			await scene.lastHold.release();
 		},

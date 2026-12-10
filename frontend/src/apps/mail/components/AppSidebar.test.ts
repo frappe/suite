@@ -44,11 +44,19 @@ vi.mock('frappe-ui', async () => {
     Tooltip: passThrough,
     SidebarSection: passThrough,
     SidebarItem: defineComponent({
-      props: { label: String, onClick: Function },
+      props: { label: String, onClick: Function, route: [String, Object] },
       setup:
         (props, { slots }) =>
         () =>
-          h('button', { 'data-row': props.label, onClick: props.onClick }, slots.suffix?.()),
+          h(
+            'button',
+            {
+              'data-row': props.label,
+              'data-to': typeof props.route === 'string' ? props.route : undefined,
+              onClick: props.onClick,
+            },
+            slots.suffix?.(),
+          ),
     }),
   }
 })
@@ -82,12 +90,21 @@ vi.mock('@/apps/mail/utils/composables', async () => {
     useScreenSize: () => ({ isMobile: ref(false) }),
   }
 })
+interface ShownRoute {
+  name: string
+  params: { mailbox?: string; folder?: string }
+  meta: { isDashboard?: boolean }
+}
+const current = vi.hoisted(() => {
+  const route: ShownRoute = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
+  return { route }
+})
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
-  useRoute: () => ({ name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }),
+  useRoute: () => current.route,
   useRouter: () => ({ push: () => {} }),
 }))
-const subscription = vi.hoisted(() => ({ subscribed: true }))
+const subscription = vi.hoisted(() => ({ subscribed: true, jmap: true }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   const folder = (id: string, name: string, role: string | null) => ({
     id,
@@ -114,7 +131,14 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
         ],
       },
       unifiedFolders: { data: [] },
-      userResource: { data: { accounts: [], is_jmap_configured: true } },
+      userResource: {
+        data: {
+          accounts: [],
+          get is_jmap_configured() {
+            return subscription.jmap
+          },
+        },
+      },
     }),
   }
 })
@@ -127,6 +151,8 @@ afterEach(() => {
 })
 beforeEach(() => {
   subscription.subscribed = true
+  subscription.jmap = true
+  current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
   localStorage.clear()
   Object.assign(held, { undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 })
 })
@@ -227,5 +253,31 @@ describe('the folders an account lists', () => {
 
     expect(sidebar.labels()).toEqual(expect.arrayContaining(['Inbox', 'Sent', 'Archive', 'Trash']))
     expect(sidebar.labels()).not.toContain('Receipts')
+  })
+})
+
+describe('the way to Contacts', () => {
+  it("is the last row, and opens the account's contacts", async () => {
+    const sidebar = await mount()
+
+    expect(sidebar.labels().at(-1)).toBe('Contacts')
+    expect(sidebar.row('Contacts')!.dataset.to).toBe('/contacts/account/acc/contacts')
+  })
+
+  it('opens Contacts in the last used account from All accounts', async () => {
+    current.route = { name: 'mail-unified', params: { folder: 'inbox' }, meta: {} }
+    const sidebar = await mount()
+
+    expect(sidebar.labels().at(-1)).toBe('Contacts')
+    expect(sidebar.row('Contacts')!.dataset.to).toBe('/contacts')
+  })
+
+  it('stays out of the admin dashboard and of a site without mail accounts', async () => {
+    current.route = { name: 'admin-overview', params: {}, meta: { isDashboard: true } }
+    expect((await mount()).row('Contacts')).toBeNull()
+
+    current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
+    subscription.jmap = false
+    expect((await mount()).row('Contacts')).toBeNull()
   })
 })
