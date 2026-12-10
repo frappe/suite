@@ -186,6 +186,7 @@ import { translate as __ } from '@/platform/translation'
 
 import { useAudioStream } from '../composables/useAudioLevels'
 import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 import { defaultVideoFit, type VideoFit } from '../data/mediaPreferences'
 import { confirmRemoveParticipant } from '../utils/confirmRemoveParticipant'
 import type { Participant } from '../utils/media/ParticipantManager'
@@ -332,6 +333,8 @@ watch(
 )
 
 const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
+const grid = stage?.grid ?? meetingCtx?.gridLayout
 const isCurrentUserHost = inject<Ref<boolean> | ComputedRef<boolean>>(
   'isCurrentUserHost',
   ref(false),
@@ -347,7 +350,7 @@ const showBlur = ref(props.participant.isLocalScreenShare)
 const isTileHovered = ref(false)
 
 const showScreenShareCopy = computed(() => {
-  return !meetingCtx?.gridLayout.pinnedTiles.value.length || isPinned.value
+  return !grid?.pinnedTiles.value.length || isPinned.value
 })
 
 const { stream } = useAudioStream(props.participant.user_id, {
@@ -366,13 +369,13 @@ const resolvedDisplayName = computed(() => {
 })
 
 const currentReaction = computed(() => {
-  if (!meetingCtx?.reactionStore.reactions) return null
-  return meetingCtx.reactionStore.reactions[props.participant.user_id] || null
+  const reactions = stage?.activity?.reactions.value ?? meetingCtx?.reactionStore.reactions
+  return reactions?.[props.participant.user_id] ?? null
 })
 
 const isHandRaised = computed(() => {
-  if (!meetingCtx?.raiseHandStore.raisedHands) return false
-  return !!meetingCtx.raiseHandStore.raisedHands[props.participant.user_id]
+  const hands = stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore?.raisedHands
+  return Boolean(hands?.[props.participant.user_id])
 })
 
 const isAnimating = ref(false)
@@ -387,20 +390,20 @@ watch(isHandRaised, (newValue, oldValue) => {
 })
 
 const isPinned = computed(() => {
-  const pinnedList = meetingCtx?.gridLayout.pinnedTiles.value || []
+  const pinnedList = grid?.pinnedTiles.value || []
   return pinnedList.some((p) => p.type === props.pinType && p.id === tileId.value)
 })
 
 const canShowPinButton = computed(() => {
-  return !props.isLocal && props.showPinButton && !!meetingCtx?.gridLayout.pinTile && !!tileId.value
+  return !props.isLocal && props.showPinButton && !!grid?.pinTile && !!tileId.value
 })
 
 const togglePin = () => {
-  if (!tileId.value || !meetingCtx) return
+  if (!tileId.value || !grid) return
   if (isPinned.value) {
-    meetingCtx.gridLayout.unpinTile(props.pinType, tileId.value)
+    grid.unpinTile(props.pinType, tileId.value)
   } else {
-    meetingCtx.gridLayout.pinTile(props.pinType, tileId.value)
+    grid.pinTile(props.pinType, tileId.value)
   }
 }
 

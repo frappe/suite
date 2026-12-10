@@ -34,16 +34,20 @@ import { translate as __ } from '@/platform/translation'
 import { useE2EEState } from '../composables/useE2EEState'
 import ClickToCopyField from './ClickToCopyField.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     meetingId?: string
     showHeading?: boolean
+    allowEncryption?: boolean
   }>(),
   {
     showHeading: true,
+    allowEncryption: true,
   },
 )
 
-const { isContextReady: isE2EEActive, sessionFingerprint: e2eeFingerprint } = useE2EEState()
+const { isContextReady, sessionFingerprint } = useE2EEState()
+const isE2EEActive = computed(() => props.allowEncryption && isContextReady.value)
+const e2eeFingerprint = computed(() => (props.allowEncryption ? sessionFingerprint.value : null))
 const meetingUrl = computed(() => window.location.href)
 </script>

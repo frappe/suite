@@ -24,6 +24,7 @@
         <MeetingAccessSettingsTab
           v-if="open && activeTab === CONTROLS_TAB && meetingId"
           :meeting-id="meetingId"
+          :enable-encryption-for-next-call="enableEncryptionForNextCall"
         />
       </SettingsPanel>
       <SettingsPanel v-for="tab in tabs" :key="tab.id" :value="tab.id">
@@ -66,6 +67,8 @@ const DEVICE_TABS: readonly MeetTabId[] = ['meet.devices', 'meet.audio', 'meet.v
 const props = defineProps<{
   meetingId?: string
   isPreview?: boolean
+  devicesOnly?: boolean
+  enableEncryptionForNextCall?: boolean
 }>()
 
 type DeviceChange = { type: string; deviceId: string }
@@ -80,11 +83,21 @@ const activeTab = ref<string>('meet.devices')
 const isHost = inject('isCurrentUserHost', ref(false))
 const isCohost = inject('isCurrentUserCohost', ref(false))
 const canManageMeeting = computed(
-  () => !props.isPreview && Boolean(props.meetingId) && (isHost.value || isCohost.value),
+  () =>
+    !props.devicesOnly &&
+    !props.isPreview &&
+    Boolean(props.meetingId) &&
+    (isHost.value || isCohost.value),
 )
 
 const tabs = computed(() =>
-  meetSettings.tabs.filter((tab) => !(props.isPreview && tab.id === 'meet.layout')),
+  meetSettings.tabs.filter((tab) =>
+    props.devicesOnly
+      ? tab.id === 'meet.devices'
+      : props.enableEncryptionForNextCall
+        ? tab.id === 'meet.devices' || tab.id === 'meet.reactions'
+        : !(props.isPreview && tab.id === 'meet.layout'),
+  ),
 )
 
 const Loading = defineComponent({

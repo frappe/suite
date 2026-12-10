@@ -14,6 +14,7 @@ import { refusalOr } from '../utils/error'
 const props = defineProps<{
   confirm: (options: CaptureOptions) => Promise<unknown>
   e2ee?: boolean
+  videoOnly?: boolean
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const options = ref(defaultCaptureOptions())
@@ -84,6 +85,7 @@ const actions = computed(() => [
         :disabled="starting || e2ee"
       />
       <Switch
+        v-if="!videoOnly"
         v-model="options.transcription_enabled"
         :label="__('Transcribe speech')"
         :disabled="starting || e2ee"

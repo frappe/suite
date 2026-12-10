@@ -6,7 +6,7 @@
       </ToolbarButton>
     </template>
     <div class="w-[26rem] max-w-[calc(100vw-2rem)] p-4">
-      <MeetingInfoContent :meeting-id="meetingId" />
+      <MeetingInfoContent :meeting-id="meetingId" :allow-encryption="allowEncryption" />
     </div>
   </Popover>
 </template>
@@ -27,8 +27,9 @@ const props = withDefaults(
     open?: boolean
     meetingId?: string
     showTooltip?: boolean
+    allowEncryption?: boolean
   }>(),
-  { showTooltip: true },
+  { showTooltip: true, allowEncryption: true },
 )
 
 const emit = defineEmits<{
@@ -40,7 +41,8 @@ const show = computed({
   set: (value) => emit('update:open', value),
 })
 
-const { isContextReady: isE2EEActive } = useE2EEState()
+const { isContextReady } = useE2EEState()
+const isE2EEActive = computed(() => props.allowEncryption && isContextReady.value)
 const title = computed(() =>
   isE2EEActive.value
     ? __('Meeting information - This is an end-to-end encrypted call')

@@ -17,6 +17,7 @@ from frappe import _
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
 from suite import drive
+from suite.meet import media_route
 from suite.meet.doctype.meet_recording.meet_recording import (
     ACTIVE_RECORDING_STATUSES,
     recording_storage_reservation_key,
@@ -221,6 +222,7 @@ def get_preflight(
     transcription_available = enabled() and admission()
     return {
         "eligible": global_enabled
+        and not media_route.load(room)
         and not bool(room.e2ee_enabled)
         and storage_available
         and (not video_enabled or budget_bytes >= MINIMUM_BUDGET_BYTES)
@@ -446,7 +448,11 @@ def _accept(room, recording, outcome: RecorderOutcome):
 
 
 def _policy_allows_recording(room) -> bool:
-    return bool(frappe.get_cached_doc("Meet Settings").enable_recording and not room.e2ee_enabled)
+    return bool(
+        frappe.get_cached_doc("Meet Settings").enable_recording
+        and not room.e2ee_enabled
+        and not media_route.load(room)
+    )
 
 
 def _reject_pending(room, recording):
@@ -517,6 +523,7 @@ def start(
     video_enabled, transcription_enabled = _capture_options(video_enabled, transcription_enabled, language)
     _validate_request_id(request_id)
     room = _get_room(meeting_id)
+    media_route.require_meet(room)
     existing = frappe.db.get_value(
         "Meet Recording",
         {"request_id": request_id, "meet_room": meeting_id},
@@ -568,6 +575,7 @@ def start(
 
     room.recording_policy_lock()
     room.reload()
+    media_route.require_meet(room)
     if not room.is_host_or_cohost(frappe.session.user):
         frappe.throw(_("Only the meeting host or co-host can manage recording"), frappe.PermissionError)
     existing = frappe.db.get_value(

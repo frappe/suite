@@ -11,8 +11,8 @@ interface RaiseHandAPI {
 
 export function useRaiseHand(deps: {
   raiseHandStore: RaiseHandStore
-  currentUser: CurrentUser
-  sfuClient: SFUClient
+  currentUser: Pick<CurrentUser, 'currentUser'>
+  sfuClient: Pick<SFUClient, 'on' | 'isConnected' | 'sendRaiseHand'>
 }): RaiseHandAPI {
   const { raiseHandStore, currentUser, sfuClient } = deps
 

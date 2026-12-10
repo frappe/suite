@@ -1,0 +1,412 @@
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+
+import { client as apiClient, api as suiteApi, type InputOf } from '@/api'
+import { randomId } from '@/platform/random-id'
+import { useSession } from '@/platform/session'
+import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
+
+import type { PlatformChatAccess } from './platformChat'
+import {
+  loadPlatformSdk,
+  type MediaGrant,
+  type MediaSnapshot,
+  type PlatformSession,
+} from './platformSdk'
+import type { AlternateMediaRoute } from './route'
+
+interface Admission {
+  chat?: PlatformChatAccess
+  status: 'joined' | 'waiting' | 'conflict' | 'route_changed' | 'denied'
+  route?: AlternateMediaRoute
+  grant?: MediaGrant
+  signaling_url?: string
+  conflict?: string
+  guest_id?: string
+  guest_session_token?: string
+}
+
+interface CallStatus {
+  chat?: PlatformChatAccess
+  status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended'
+  route?: AlternateMediaRoute
+  role?: 'host' | 'cohost' | 'member'
+  mute?: string
+  waiting?: { user_id: string; full_name: string; is_guest: boolean }[]
+  participants?: Record<string, string>
+  chatAvatars?: Record<string, string>
+}
+
+export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
+
+const messages = () => ({
+  removed: __('You were removed from the meeting.'),
+  banned: __('You can’t join this meeting.'),
+  session_ended: __('The meeting ended.'),
+  room_ended: __('The meeting ended.'),
+  attachment_replaced: __('Meeting moved to another device.'),
+  turn_unavailable: __('The media relay is unavailable.'),
+  authority_expired: __('Your meeting access expired.'),
+  identity_in_use: __('This account is already connected to the meeting.'),
+  replacement_unavailable: __('The previous connection is still closing. Try again.'),
+  room_full: __('This meeting is full.'),
+  room_busy: __('The meeting is busy. Try again.'),
+})
+
+export function usePlatformConnection(
+  meetingId: string,
+  initialRoute: AlternateMediaRoute,
+  reloadRoute: () => void,
+) {
+  const session = useSession()
+
+  const route = shallowRef(initialRoute)
+  const sdk = shallowRef<Awaited<ReturnType<typeof loadPlatformSdk>>>()
+  const client = shallowRef<PlatformSession>()
+  const snapshot = shallowRef<MediaSnapshot>()
+  const callState = shallowRef<CallStatus>()
+  const chatAccess = shallowRef<PlatformChatAccess>()
+  const state = ref<'preview' | 'connecting' | 'waiting' | 'joined' | 'conflict' | 'closed'>(
+    'preview',
+  )
+  const error = ref('')
+  const closeCode = ref('')
+  const guestName = ref('')
+  const storageKey = `meet-connection:${meetingId}`
+  const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
+  const guestKey = `${storageKey}:guest`
+  let conflict: string | undefined
+  let guestProof: { guest_id: string; guest_session_token: string } | undefined
+  try {
+    if (session.status.value !== 'authenticated')
+      guestProof = JSON.parse(sessionStorage.getItem(guestKey) ?? 'null') ?? undefined
+  } catch {
+    sessionStorage.removeItem(guestKey)
+  }
+  let disposed = false
+  let epoch = 0
+  let muteCommand: string | undefined
+  const WAITING_POLL_MS = 2000
+  const JOINED_POLL_MS = 5000
+  const basePollDelay = () => (state.value === 'waiting' ? WAITING_POLL_MS : JOINED_POLL_MS)
+  const safeLeaveClient = () =>
+    Promise.resolve()
+      .then(() => client.value?.leave())
+      .catch(() => undefined)
+  let poll: ReturnType<typeof setTimeout> | undefined
+  let pollDelay = JOINED_POLL_MS
+  let unsubscribe: (() => void) | undefined
+  const callParams = () => ({
+    meeting_id: meetingId,
+    call_id: route.value.call,
+    connection_id: connectionId.value,
+    ...guestProof,
+  })
+  function chatParams() {
+    const params = callParams()
+    if (state.value === 'joined' && params.call_id) return { ...params, call_id: params.call_id }
+  }
+
+  const api = async <T>(
+    action: 'enter' | 'renew' | 'status' | 'leave' | 'control',
+    params: Partial<InputOf<typeof suiteApi.meet.media.enter>> = {},
+  ) =>
+    // SAFETY: The generated media RPC outputs share an open object type. Callers select the matching handler response.
+    (await apiClient.mutation(
+      suiteApi.meet.media[action],
+      { ...callParams(), ...params },
+      {
+        silent: true,
+        signal: action === 'renew' || action === 'status' ? AbortSignal.timeout(8000) : undefined,
+      },
+    )) as T
+
+  function codeOf(cause: unknown) {
+    return cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+      ? cause.code
+      : ''
+  }
+
+  function describeError(cause: unknown) {
+    const errorCode = codeOf(cause)
+    return (
+      Object.entries(messages()).find(([code]) => code === errorCode)?.[1] ||
+      (cause instanceof TransportError && cause.message) ||
+      __('Could not connect to the meeting media service. Try again.')
+    )
+  }
+
+  function applyRoute(incoming: AlternateMediaRoute | undefined) {
+    if (
+      !incoming ||
+      (route.value.call && route.value.call !== incoming.call) ||
+      incoming.transport !== route.value.transport ||
+      incoming.end_to_end_encrypted !== false ||
+      !incoming.call
+    ) {
+      throw new Error('Meeting media route changed')
+    }
+    route.value = incoming
+  }
+
+  async function prepareClient(activation: number) {
+    sdk.value ??= await loadPlatformSdk()
+    const platform = sdk.value
+    if (disposed || activation !== epoch) return
+    unsubscribe?.()
+    let pinnedGrant: Omit<MediaGrant, 'token'> | undefined
+    let pinnedSignaling: string | undefined
+    const transport = route.value.transport
+    const options: ConstructorParameters<typeof platform.MeetingSession>[0] = {
+      recovery: {
+        recapture: true,
+        async freshGrant() {
+          if (disposed || activation !== epoch || !pinnedGrant) {
+            throw new platform.AuthorizationError('action_denied', 'The call has ended.')
+          }
+          let response: Admission
+          try {
+            response = await api<Admission>('renew')
+          } catch (cause) {
+            if (
+              cause instanceof TransportError &&
+              (cause.type === 'PermissionError' ||
+                cause.type === 'GuestAccessDenied' ||
+                (cause.details.fromServer && (cause.status === 401 || cause.status === 403)))
+            ) {
+              throw new platform.AuthorizationError('action_denied', 'Meeting access denied.')
+            }
+            throw cause
+          }
+          const grant = response.grant
+          if (
+            disposed ||
+            activation !== epoch ||
+            response.route?.call !== route.value.call ||
+            response.signaling_url !== pinnedSignaling ||
+            !grant ||
+            grant.protocol !== 1 ||
+            grant.project !== pinnedGrant.project ||
+            grant.room !== pinnedGrant.room ||
+            grant.session !== pinnedGrant.session ||
+            grant.incarnation !== pinnedGrant.incarnation
+          ) {
+            throw new platform.AuthorizationError('scope_mismatch', 'Meeting media route changed.')
+          }
+          applyRoute(response.route)
+          return grant
+        },
+      },
+    }
+    if (transport !== 'direct-or-relay') {
+      options.iceTransportPolicy = 'relay'
+      options.turnTransport = transport === 'relay-tcp' ? 'tcp' : 'udp'
+    }
+    const instance = new platform.MeetingSession(options)
+    client.value = instance
+    snapshot.value = instance.getSnapshot()
+    unsubscribe = instance.subscribe(() => {
+      const next = instance.getSnapshot()
+      const previous = snapshot.value
+      snapshot.value =
+        next.recovery === 'recovering' && previous
+          ? { ...next, participants: previous.participants }
+          : next
+      queueMicrotask(() => {
+        if (disposed || activation !== epoch || state.value !== 'joined') return
+        const latest = instance.getSnapshot()
+        if (latest.state !== 'closed' || latest.recovery === 'recovering') return
+        closeCode.value = codeOf(latest.error)
+        state.value = 'closed'
+        error.value = describeError(latest.error)
+        clearTimeout(poll)
+      })
+    })
+    return async (response: Admission) => {
+      const { signaling_url: signaling, grant } = response
+      if (!signaling || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
+      pinnedGrant = grant
+      pinnedSignaling = signaling
+      await instance.join(signaling, grant)
+    }
+  }
+
+  let onAdmitted: (() => Promise<void>) | undefined
+
+  async function enter(
+    options: { name?: string; switchHere?: boolean; onJoined?: () => Promise<void> } = {},
+  ) {
+    if (disposed || state.value === 'connecting') return
+    clearTimeout(poll)
+    const activation = ++epoch
+    const previous = state.value
+    state.value = 'connecting'
+    pollDelay = WAITING_POLL_MS
+    error.value = ''
+    closeCode.value = ''
+    if (options.name) guestName.value = options.name
+    if (options.onJoined) onAdmitted = options.onJoined
+    const switchFrom = options.switchHere ? conflict : undefined
+    try {
+      const connect = await prepareClient(activation)
+      if (!connect) return
+      const response = await api<Admission>('enter', {
+        switch_from: switchFrom,
+        guest_name:
+          session.status.value !== 'authenticated' && (!guestProof || previous !== 'waiting')
+            ? guestName.value || undefined
+            : undefined,
+      })
+      if (disposed || activation !== epoch) return
+      if (response.status === 'route_changed') {
+        reloadRoute()
+        return
+      }
+      applyRoute(response.route)
+      if (response.guest_id && response.guest_session_token) {
+        guestProof = {
+          guest_id: response.guest_id,
+          guest_session_token: response.guest_session_token,
+        }
+        sessionStorage.setItem(guestKey, JSON.stringify(guestProof))
+      }
+      if (response.status === 'conflict' && response.conflict) {
+        conflict = response.conflict
+        state.value = 'conflict'
+        return
+      }
+      if (response.status === 'denied') {
+        closeCode.value = 'denied'
+        state.value = 'closed'
+        error.value = __('Your request to join was declined.')
+        return
+      }
+      sessionStorage.setItem(storageKey, connectionId.value)
+      if (response.status === 'waiting') {
+        state.value = 'waiting'
+        pollDelay = WAITING_POLL_MS
+      } else if (response.status === 'joined') {
+        await connect(response)
+        if (disposed || activation !== epoch) return
+        chatAccess.value = response.chat
+        state.value = 'joined'
+        pollDelay = JOINED_POLL_MS
+        await onAdmitted?.()
+      } else {
+        throw new Error('Invalid meeting admission')
+      }
+      schedulePoll()
+    } catch (cause) {
+      if (disposed || activation !== epoch) return
+      state.value = 'preview'
+      error.value = describeError(cause)
+      await safeLeaveClient()
+    }
+  }
+
+  function schedulePoll() {
+    clearTimeout(poll)
+    const activation = epoch
+    poll = setTimeout(async () => {
+      try {
+        const result = await api<CallStatus>('status')
+        if (disposed || activation !== epoch) return
+        pollDelay = basePollDelay()
+        if (result.route) applyRoute(result.route)
+        if (result.status === 'approved' && state.value === 'waiting') {
+          await enter()
+          return
+        }
+        if (
+          result.status === 'removed' ||
+          result.status === 'ended' ||
+          result.status === 'denied'
+        ) {
+          closeCode.value = result.status
+          state.value = 'closed'
+          error.value =
+            result.status === 'denied'
+              ? __('Your request to join was declined.')
+              : result.status === 'ended'
+                ? messages().session_ended
+                : messages().removed
+          await safeLeaveClient()
+          return
+        }
+        callState.value = result
+        chatAccess.value = result.chat
+        if (result.mute && result.mute !== muteCommand) {
+          muteCommand = result.mute
+          await client.value?.setSource('mic', false)
+        }
+      } catch {
+        if (disposed || activation !== epoch) return
+        pollDelay = Math.min(15000, pollDelay * 2)
+      }
+      if (
+        !disposed &&
+        activation === epoch &&
+        (state.value === 'joined' || state.value === 'waiting')
+      ) {
+        schedulePoll()
+      }
+    }, pollDelay)
+  }
+
+  async function control(action: HostAction, target?: string) {
+    try {
+      await api('control', { action, target })
+      schedulePoll()
+    } catch (cause) {
+      error.value = describeError(cause)
+    }
+  }
+
+  async function leave() {
+    clearTimeout(poll)
+    const activation = ++epoch
+    const leaving = callParams()
+    state.value = 'preview'
+    callState.value = undefined
+    chatAccess.value = undefined
+    error.value = ''
+    await safeLeaveClient()
+    try {
+      if (leaving.call_id) await api('leave', leaving)
+    } finally {
+      if (!disposed && activation === epoch) {
+        sessionStorage.removeItem(storageKey)
+        if (session.status.value !== 'authenticated') {
+          guestProof = undefined
+          sessionStorage.removeItem(guestKey)
+        }
+        connectionId.value = randomId()
+      }
+    }
+  }
+
+  onScopeDispose(() => {
+    disposed = true
+    ++epoch
+    clearTimeout(poll)
+    unsubscribe?.()
+    void safeLeaveClient()
+  })
+  return {
+    client,
+    sdk,
+    snapshot,
+    state,
+    error,
+    closeCode,
+    route,
+    callState,
+    chatAccess,
+    chatParams,
+    guestName,
+    enter,
+    control,
+    leave,
+    isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),
+  }
+}

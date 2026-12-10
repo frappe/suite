@@ -17,6 +17,7 @@ dependencies = [
     "lxml~=6.1",  # drive: WebDAV XML (previously only a transitive dep via frappe)
     # kept for other suite modules (drive dropped these): PyJWT→meet, beautifulsoup4→mail/client
     "PyJWT>=2.8.0",
+    "regex>=2024.11.6",  # Meet chat emoji validation
     "beautifulsoup4>=4.13.5,<5",
     # mail
     "lmdb~=1.7.1",

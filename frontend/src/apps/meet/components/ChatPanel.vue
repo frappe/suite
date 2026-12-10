@@ -17,7 +17,7 @@
             {{ __('Chat') }}
           </div>
           <div class="flex shrink-0 items-center gap-1">
-            <Dropdown v-if="isHost || isCohost" :options="pollMenuOptions">
+            <Dropdown v-if="!disablePolls && (isHost || isCohost)" :options="pollMenuOptions">
               <Button variant="ghost" icon="lucide-more-horizontal" />
             </Dropdown>
 
@@ -207,6 +207,7 @@ const props = defineProps<{
   expiredPinnedMessageId?: string | null
   hasUnavailableEncryptedHistory?: boolean
   setReaction: (data: ChatReactionRequest) => Promise<void>
+  disablePolls?: boolean
   isHost?: boolean
   isCohost?: boolean
   isGuest?: boolean
@@ -220,7 +221,10 @@ const pollStore = usePollStore()
 const pollService = inject(pollKey)
 const showPollModal = ref(false)
 
-const activePolls = computed(() => pollStore.activePolls)
+const visiblePolls = computed(() => {
+  if (props.disablePolls) return []
+  return pollStore.activePolls
+})
 const pollMenuOptions = [
   {
     label: __('Create poll'),
@@ -309,7 +313,7 @@ onMounted(async () => {
 })
 
 const chatItems = computed(() =>
-  buildChatTimeline(props.messages || [], activePolls.value, props.userId),
+  buildChatTimeline(props.messages || [], visiblePolls.value, props.userId),
 )
 
 function time(ts: string) {

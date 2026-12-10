@@ -11,8 +11,8 @@ interface ReactionsAPI {
 
 export function useReactions(deps: {
   reactionStore: ReactionStore
-  currentUser: CurrentUser
-  sfuClient: SFUClient
+  currentUser: Pick<CurrentUser, 'currentUser'>
+  sfuClient: Pick<SFUClient, 'on' | 'isConnected' | 'sendReaction'>
 }): ReactionsAPI {
   const { reactionStore, currentUser, sfuClient } = deps
 

@@ -14,7 +14,9 @@
   "flock_project",
   "column_break_flock",
   "flock_secret",
-  "flock_connection_source"
+  "flock_connection_source",
+  "flock_rooms",
+  "flock_webhook_secret"
  ],
  "fields": [
   {
@@ -79,13 +81,27 @@
    "hidden": 1,
    "label": "Flock Connection Source",
    "read_only": 1
+  },
+  {
+   "description": "Calls in these rooms run on Flock. Rooms with end-to-end encryption stay on Meet.",
+   "fieldname": "flock_rooms",
+   "fieldtype": "Table MultiSelect",
+   "label": "Flock Rooms",
+   "options": "Meet Flock Room"
+  },
+  {
+   "fieldname": "flock_webhook_secret",
+   "fieldtype": "Password",
+   "hidden": 1,
+   "label": "Flock Webhook Secret",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Meet",
  "name": "Meet Settings",
