@@ -36,8 +36,15 @@ export async function readPreview(
   }
   const stored = await readStoredVersion(bytes)
   if (!stored) throw new Error(__("This version can't be shown."))
-  const changes = current && 'state' in stored ? listChanges(stored.state, current) : null
+  const isComparable = current && !isSavedCopy(current) && 'state' in stored
+  const changes = isComparable ? listChanges(stored.state, current) : null
   return { version, bytes, changes }
+}
+
+const SAVED_COPY_START = new TextEncoder().encode('{"head":')
+
+function isSavedCopy(state: Uint8Array): boolean {
+  return SAVED_COPY_START.every((byte, i) => state[i] === byte)
 }
 
 function listChanges(versionState: Uint8Array, currentState: Uint8Array): ChangedCell[] {
