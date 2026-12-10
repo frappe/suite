@@ -2,10 +2,10 @@ import { gunzipSync } from 'node:zlib'
 
 import {
   checked,
+  checkReadSize,
   checkValues,
   INPUT_MAX,
   placer,
-  READ_MAX,
   Refusal,
   refuse,
   SHEETS_MAX,
@@ -76,21 +76,8 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   }
 }
 
-function readEntries(workbook: SharedWorkbook): number {
-  let entries = 0
-  for (const tab of workbook.lists.live()) {
-    let rows = 0
-    for (const [row, width] of workbook.typedWidths(tab.id)) {
-      entries += width
-      rows = Math.max(rows, row + 1)
-    }
-    entries += rows
-  }
-  return entries
-}
-
 function typedSheets(workbook: SharedWorkbook): TypedSheet[] {
-  if (readEntries(workbook) > READ_MAX) refuse('too_large')
+  checkReadSize(workbook.lists.live().map((tab) => workbook.typedWidths(tab.id)))
   const place = placer()
   const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
   return workbook.lists.live().map((tab) => {

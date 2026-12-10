@@ -93,9 +93,11 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         with patch.object(node_child, "ask", ask_and_keep):
             typed_rows = routes.spreadsheet_read(node)["sheets"][0]["rows"]
             shown_rows = routes.spreadsheet_values(node)["sheets"][0]["rows"]
+            routes.spreadsheet_cells_write(node, "Data", "C2", [["=B1+1"]])
 
         self.assertIsNotNone(fast)
-        self.assertEqual(sent, [(True, fast), (True, fast)])
+        self.assertEqual(sent, [(True, fast), (True, fast), (True, fast)])
+        self.assertEqual(self.cells(node)["Data"]["C2"], "=B1+1")
         self.assertEqual(
             (typed_rows[0], typed_rows[19_999], len(typed_rows)), (["1", "=A2*2"], ["20000"], 20_000)
         )
