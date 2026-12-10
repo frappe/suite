@@ -15,7 +15,13 @@ from suite.content import live
 from suite.sheets import content as sheets_content
 from suite.sheets.drive import _workbook_json
 from suite.sheets.sync import imports, places, rows, rules, saves, upgrades
-from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
+from suite.sheets.sync.tests.support import (
+    MAIN,
+    add_sheet,
+    delete_sheet,
+    keep_new_sheets_on_todays_sync,
+    remove_test_users,
+)
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-sync-owner@example.com"
@@ -91,6 +97,7 @@ class TestSyncRoutes(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER, OTHER)
         for user in (OWNER, OTHER):
             ensure_user(user)
 

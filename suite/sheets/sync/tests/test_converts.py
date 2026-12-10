@@ -18,7 +18,12 @@ from suite.sheets.content.tests.test_pushes import call_route
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, versions
 from suite.sheets.sync.systems import new_sync_setting, system_of
-from suite.sheets.sync.tests.support import add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
+from suite.sheets.sync.tests.support import (
+    add_sheet,
+    delete_sheet,
+    keep_new_sheets_on_todays_sync,
+    remove_test_users,
+)
 from suite.sheets.sync.tests.test_moved import Tab
 from suite.tests.utils import ensure_user
 
@@ -40,6 +45,7 @@ class TestConvertAll(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER)
         ensure_user(OWNER)
         logged.ensure_tables()
         frappe.db.commit()
