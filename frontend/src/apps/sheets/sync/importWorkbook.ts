@@ -30,6 +30,7 @@ export interface ImportedWorkbook {
   hiddenGridlines?: Record<string, boolean> | null
   tabColors?: Record<string, string> | null
   openAt?: Record<string, string> | null
+  activeAt?: Record<string, string> | null
   time_zone?: string
   imported_from?: string
 }
@@ -46,6 +47,7 @@ export interface ImportNotes {
   unknownCount: number
   skipped: number
   topLeft?: Record<string, string>
+  activeCell?: Record<string, string>
 }
 
 const LISTED = 5
@@ -195,7 +197,8 @@ function notesOf(
   if (!source) return null
   const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
   const renamed = Object.entries(plan.renamed)
-  const topLeft = topLeftOf(saved, names)
+  const topLeft = cellsOf(saved.openAt, saved, names)
+  const activeCell = cellsOf(saved.activeAt, saved, names, saved.openAt)
   if (!unknown.length && !renamed.length && !plan.skipped && !topLeft) return null
   return {
     source,
@@ -206,13 +209,21 @@ function notesOf(
     unknownCount: unknown.length,
     skipped: plan.skipped,
     ...(topLeft && { topLeft }),
+    ...(topLeft && activeCell && { activeCell }),
   }
 }
 
-function topLeftOf(saved: ImportedWorkbook, names: string[]): Record<string, string> | null {
+function cellsOf(
+  cells: Record<string, string> | null | undefined,
+  saved: ImportedWorkbook,
+  names: string[],
+  only?: Record<string, string> | null,
+): Record<string, string> | null {
   const at = Object.keys(saved.sheet.sheets).flatMap((from, i): [string, string][] => {
-    const cell = saved.openAt?.[from]
-    return typeof cell === 'string' ? [[names[i]!, cell]] : []
+    const cell = cells?.[from]
+    return typeof cell === 'string' && (!only || typeof only[from] === 'string')
+      ? [[names[i]!, cell]]
+      : []
   })
   return at.length ? Object.fromEntries(at) : null
 }

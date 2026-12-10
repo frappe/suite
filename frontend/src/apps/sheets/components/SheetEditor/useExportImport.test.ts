@@ -458,7 +458,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
 describe('xlsx layout: hidden rows and columns, freeze and default sizes', () => {
   function editor(
     views: Record<string, unknown> = {},
-    openAt?: (at: Record<string, string>) => void,
+    openAt?: (at: Record<string, string>, active: Record<string, string>) => void,
   ) {
     const state = { views }
     const out = useExportImport({
@@ -486,7 +486,10 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
     return { ...out, state }
   }
 
-  async function imported(body: string, openAt?: (at: Record<string, string>) => void) {
+  async function imported(
+    body: string,
+    openAt?: (at: Record<string, string>, active: Record<string, string>) => void,
+  ) {
     const wb = new ExcelJS.Workbook()
     wb.addWorksheet('Sheet').getCell('A1').value = 'x'
     const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
@@ -511,7 +514,13 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
     const opened = vi.fn()
     const at = '<sheetViews><sheetView workbookViewId="0" topLeftCell="A50"/></sheetViews>'
     expect(await imported(at + cell, opened)).not.toHaveProperty('topLeft')
-    expect(opened).toHaveBeenCalledWith({ Sheet: 'A50' })
+    expect(opened).toHaveBeenCalledWith({ Sheet: 'A50' }, {})
+    const selected = vi.fn()
+    await imported(
+      at.replace('"A50"/>', '"A50"><selection activeCell="B52"/></sheetView>') + cell,
+      selected,
+    )
+    expect(selected).toHaveBeenCalledWith({ Sheet: 'A50' }, { Sheet: 'B52' })
 
     const frozen = vi.fn()
     const pane = '<pane ySplit="1" topLeftCell="A50" state="frozen"/>'

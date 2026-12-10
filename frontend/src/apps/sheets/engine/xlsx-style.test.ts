@@ -12,6 +12,7 @@ import {
   refToRects,
   rowHeightFromXlsx,
   rowHeightToXlsx,
+  savedActiveCell,
   savedTopLeft,
   styleFromXlsx,
   styleToXlsx,
@@ -154,6 +155,26 @@ describe('savedTopLeft', () => {
       '<sheetViews><sheetView workbookViewId="0"/>' +
       '<sheetView workbookViewId="1" topLeftCell="A50"/></sheetViews>'
     expect(savedTopLeft(two)).toBeNull()
+  })
+})
+
+describe('savedActiveCell', () => {
+  const view = (inner: string) =>
+    `<sheetViews><sheetView workbookViewId="0" topLeftCell="A50">${inner}</sheetView></sheetViews>`
+
+  it('reads the active cell of the first view', () => {
+    expect(savedActiveCell(view('<selection activeCell="$b$52" sqref="B52:C53"/>'))).toBe('B52')
+    expect(savedActiveCell(view('<selection activeCell="A1"/>'))).toBe('A1')
+  })
+
+  it('leaves out a missing or unreadable cell and a later view', () => {
+    expect(savedActiveCell(view(''))).toBeNull()
+    expect(savedActiveCell(view('<selection activeCell="nowhere"/>'))).toBeNull()
+    expect(savedActiveCell('<sheetData/>')).toBeNull()
+    const two =
+      '<sheetViews><sheetView workbookViewId="0"/>' +
+      '<sheetView workbookViewId="1"><selection activeCell="B52"/></sheetView></sheetViews>'
+    expect(savedActiveCell(two)).toBeNull()
   })
 })
 

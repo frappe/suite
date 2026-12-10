@@ -496,8 +496,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
     moveTo: act.moveSel,
-    scrollToTopLeft(r, c) {
-      vp.scrollToTopLeft(r, c)
+    openAt(topLeft, active) {
+      const { r0, c0, r1, c1 } = S.range()
+      if (editor.isOpen() || vm.scroll.x || vm.scroll.y || r0 || c0 || r1 || c1) return
+      vp.scrollToTopLeft(topLeft.r, topLeft.c)
+      if (active && vp.shows(active.r, active.c)) act.moveSel(active.r, active.c)
       editor.reposition()
       render()
     },

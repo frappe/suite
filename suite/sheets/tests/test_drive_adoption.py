@@ -803,8 +803,15 @@ class TestSheetsWorkbook(unittest.TestCase):
 
         scrolled = imported(viewed(' topLeftCell="A50"', '<selection activeCell="B52"/>'))
         self.assertEqual(scrolled["openAt"], {"Sheet": "A50"})
+        self.assertEqual(scrolled["activeAt"], {"Sheet": "B52"})
         self.assertEqual(scrolled["view"], {})
         self.assertEqual(imported(viewed(' topLeftCell="$c$7"'))["openAt"], {"Sheet": "C7"})
+        self.assertNotIn("activeAt", imported(viewed(' topLeftCell="$c$7"')))
+        two = (
+            '<sheetViews><sheetView workbookViewId="0" topLeftCell="A50"/>'
+            '<sheetView workbookViewId="1"><selection activeCell="B52"/></sheetView></sheetViews>'
+        )
+        self.assertNotIn("activeAt", imported(two))
 
         frozen = imported(viewed(' topLeftCell="A50"', '<pane ySplit="2" topLeftCell="A60" state="frozen"/>'))
         self.assertEqual(frozen["view"]["Sheet"]["freezeRows"], 2)
@@ -815,8 +822,10 @@ class TestSheetsWorkbook(unittest.TestCase):
             imported(viewed(' topLeftCell="A1"')),
             imported(viewed(' topLeftCell="nowhere"')),
             imported(second),
+            imported(viewed("", '<selection activeCell="B52"/>')),
         ):
             self.assertNotIn("openAt", workbook)
+            self.assertNotIn("activeAt", workbook)
 
     def test_a_default_row_height_counts_only_when_excel_marks_it_changed(self):
         cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
