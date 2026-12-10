@@ -21,7 +21,7 @@ from suite.sheets.http.tests.test_sync_routes import typed as changed
 from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
-from suite.sheets.sync.tests.support import OpenSheet, typed
+from suite.sheets.sync.tests.support import OpenSheet, remove_test_users, typed
 from suite.sheets.sync.tests.test_copy_jobs import HAS_NODE
 from suite.tests.utils import ensure_user, session_for
 
@@ -31,6 +31,11 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 class TestDriveActions(OpenSheet, IntegrationTestCase):
     """What Drive does with a sheet on the new sync, each time with an edit that no saved copy holds yet."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER)
 
     def setUp(self):
         super().setUp()

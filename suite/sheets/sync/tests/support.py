@@ -7,10 +7,15 @@ from unittest.mock import patch
 
 import frappe
 import orjson
-from frappe.utils import now_datetime
+from frappe.storage.gc import delete_blob
+from frappe.utils import add_to_date, now_datetime
 
+from suite.content import log, tables
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
+from suite.drive._core.roots import archive_personal_root, purge_root
+from suite.drive.framework import principals_for
+from suite.sheets.content import APP
 from suite.sheets.sync import copies, reads, rows, saves, starts
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.lists import Tab, Tabs
@@ -54,6 +59,82 @@ def add_sheet(
 def delete_sheet(doc_id: str) -> None:
     """Delete what `add_sheet` made and everything saved to it."""
     starts.delete_rows(doc_id)
+    frappe.db.commit()
+
+
+def remove_test_users(*emails: str) -> None:
+    """Delete each test user, their contact, their drive and their stored files, as an admin offboards someone."""
+    frappe.db.rollback()
+    frappe.set_user("Administrator")
+    for email in emails:
+        users = frappe.get_all("User", filters={"email": email}, pluck="name")
+        owners = [email, *users]
+        purge_drives(owners)
+        for user in users:
+            frappe.db.delete("Sessions", {"user": user})
+            for contact in frappe.get_all("Contact", filters={"user": user}, pluck="name"):
+                frappe.delete_doc("Contact", contact, ignore_permissions=True, delete_permanently=True)
+            frappe.delete_doc("User", user, ignore_permissions=True, force=True, delete_permanently=True)
+            frappe.db.delete(
+                "Deleted Document", {"deleted_doctype": "Notification Settings", "deleted_name": user}
+            )
+
+        frappe.db.commit()
+        delete_unused_blobs(owners)
+
+
+def purge_drives(owners: list[str]) -> None:
+    """Purge the Personal roots of `owners`, then run here the jobs the purge queued, so no worker runs them later."""
+    roots = frappe.get_all(
+        "Drive Root", filters={"kind": "Personal", "user": ["in", owners]}, fields=["name", "user", "state"]
+    )
+    sheets = frappe.get_all(
+        "Drive Node",
+        filters={"root": ["in", [root.name for root in roots] or [""]], "content_doctype": "Sheet"},
+        pluck="name",
+    )
+    admin = principals_for("Administrator")
+    queued: list[tuple[str, dict]] = []
+    with patch.object(frappe, "enqueue", lambda method, **kwargs: queued.append((method, kwargs))):
+        for root in roots:
+            if root.state == "Active":
+                archive_personal_root(root.user)
+            purge_root(root.name, admin)
+
+    frappe.db.commit()
+    for method, kwargs in queued:
+        frappe.call(method, **kwargs)
+
+    for node in sheets:
+        delete_purged_logs(node)
+
+    frappe.db.commit()
+
+
+def delete_purged_logs(node: str) -> None:
+    """Delete what both syncs still keep of a purged sheet, when a test purged it with its jobs held back."""
+    logs = f"SELECT `id` FROM `{tables.table(APP, 'doc')}` WHERE `node` = %s AND `mode` = 'purged'"
+    for doc_id in frappe.db.sql(logs, node, pluck=True):
+        log.delete_purged(APP, doc_id)
+
+    synced = f"SELECT `id` FROM `{DOC_TABLE}` WHERE `node` = %s AND `state` = 'purged'"
+    for doc_id in frappe.db.sql(synced, node, pluck=True):
+        starts.delete_purged(doc_id)
+
+
+def delete_unused_blobs(owners: list[str]) -> None:
+    """Delete the stored files of `owners` that nothing uses any more, as the daily storage clean-up would."""
+    stats = {"bytes_delete_errors": 0}
+    soon = add_to_date(now_datetime(), days=1)
+    blobs = frappe.get_all(
+        "File Blob", filters={"owner": ["in", owners]}, fields=["name", "key", "driver", "is_private"]
+    )
+    deleted = [blob.name for blob in blobs if delete_blob(blob, soon, frappe.logger("storage"), stats)]
+    if deleted:
+        frappe.db.delete(
+            "Deleted Document", {"deleted_doctype": "File Blob", "deleted_name": ["in", deleted]}
+        )
+
     frappe.db.commit()
 
 
