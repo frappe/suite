@@ -216,8 +216,7 @@ export function styleToXlsx(fmt: Format | null | undefined): XStyle {
 
   const al: XAlignment = {}
   if (f.align === 'left' || f.align === 'center' || f.align === 'right') al.horizontal = f.align
-  const valign = VALIGN_TO.get(f.valign ?? '')
-  if (valign) al.vertical = valign
+  al.vertical = VALIGN_TO.get(f.valign ?? '') ?? 'middle'
   if (f.textWrap === 'wrap' || (f.textWrap == null && f.wrapText === true)) al.wrapText = true
   if (Object.keys(al).length) style.alignment = al
 

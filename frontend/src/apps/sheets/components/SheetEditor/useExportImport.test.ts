@@ -91,6 +91,7 @@ describe('xlsx dates in a timezone ahead of UTC', () => {
       getFormats: () => ({
         get: (id: string) => (id === 'A1' || id === 'B1' ? { numberFormat: 'date:long' } : {}),
         set: (id: string, f: { numberFormat: string }) => (fmts[id] = f.numberFormat),
+        setCol: vi.fn(),
       }),
       getMerge: () => null,
       repopulateGrid: vi.fn(),
@@ -323,15 +324,35 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
   it('keeps bold, italic, colour, fill, font size, alignment, wrap and borders', async () => {
     const { back } = await roundTrip()
     const f = (id: string) => back.formats.get(id, 'Sales')
-    expect(f('A1')).toEqual(header)
-    expect(f('B1')).toEqual(header)
-    expect(f('A3')).toEqual(total)
-    expect(f('B3')).toEqual({ ...total, numberFormat: 'currency:INR:2' })
+    const middle = (fmt: Record<string, unknown>) => ({ valign: 'middle', ...fmt })
+    expect(f('A1')).toEqual(middle(header))
+    expect(f('B1')).toEqual(middle(header))
+    expect(f('A3')).toEqual(middle(total))
+    expect(f('B3')).toEqual(middle({ ...total, numberFormat: 'currency:INR:2' }))
     expect(f('C1')).toEqual(title)
-    expect(f('E7')).toEqual({ backgroundColor: '#ffff00' })
-    expect(f('A2')).toEqual({})
-    expect(f('D40')).toEqual({ italic: true })
+    expect(f('E7')).toEqual(middle({ backgroundColor: '#ffff00' }))
+    expect(f('A2')).toEqual(middle({}))
+    expect(f('D40')).toEqual(middle({ italic: true }))
     expect(back.writes.Sales).toMatchObject({ A1: 'Region', B2: '30000', B3: '=SUM(B2:B2)' })
+  })
+
+  it('exports each cell at the height the grid draws it, as Excel puts a cell with none at the bottom', async () => {
+    const out = editor({ Sales: sales })
+    out.formats.set('A1', { valign: 'bottom' }, 'Sales')
+    out.formats.set('B1', { valign: 'top' }, 'Sales')
+    out.formats.setCol(3, { italic: true }, 'Sales')
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await out.buildXLSX())
+    const ws = wb.getWorksheet('Sales')!
+    const vertical = (ref: string) => ws.getCell(ref).alignment?.vertical
+    expect([
+      vertical('A1'),
+      vertical('B1'),
+      vertical('C1'),
+      vertical('A2'),
+      vertical('B3'),
+    ]).toEqual(['bottom', 'top', 'middle', 'middle', 'middle'])
+    expect(ws.getColumn(4).alignment?.vertical).toBe('middle')
   })
 
   it('keeps column widths, row heights, hidden rows and columns and the freeze', async () => {
@@ -393,9 +414,13 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     ws.getColumn(1).width = 21.88
     const back = editor({})
     await back.importXLSX(file(await wb.xlsx.writeBuffer()))
-    expect(back.formats.get('A1', 'Sales')).toEqual({ bold: true, backgroundColor: '#cfe2f3' })
-    expect(back.formats.get('A2', 'Sales')).toEqual({})
-    expect(back.formats.get('A4', 'Sales')).toEqual({ fontSize: 21 })
+    expect(back.formats.get('A1', 'Sales')).toEqual({
+      bold: true,
+      backgroundColor: '#cfe2f3',
+      valign: 'bottom',
+    })
+    expect(back.formats.get('A2', 'Sales')).toEqual({ valign: 'bottom' })
+    expect(back.formats.get('A4', 'Sales')).toEqual({ fontSize: 21, valign: 'bottom' })
     expect(back.state.views.Sales).toMatchObject({ colW: { 0: 158 }, freezeRows: 1, freezeCols: 0 })
   })
 
@@ -420,8 +445,14 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       expect(back.writes.Sales).toMatchObject({ A1: 'Region', B1: '0.25', A2: 'North' })
       if (ext === 'xls') {
         expect(back.writes.Sales?.B2).toBe('2026-01-15')
-        expect(back.formats.get('B1', 'Sales')).toEqual({ numberFormat: 'percentage' })
-        expect(back.formats.get('B2', 'Sales')).toEqual({ numberFormat: 'date:long' })
+        expect(back.formats.get('B1', 'Sales')).toEqual({
+          numberFormat: 'percentage',
+          valign: 'bottom',
+        })
+        expect(back.formats.get('B2', 'Sales')).toEqual({
+          numberFormat: 'date:long',
+          valign: 'bottom',
+        })
       }
     })
   }

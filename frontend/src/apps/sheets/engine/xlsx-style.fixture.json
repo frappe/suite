@@ -84,8 +84,24 @@
         }
       },
       "cols": {
+        "0": {
+          "valign": "bottom"
+        },
+        "1": {
+          "valign": "bottom"
+        },
+        "2": {
+          "valign": "bottom"
+        },
         "3": {
-          "backgroundColor": "#ffff00"
+          "backgroundColor": "#ffff00",
+          "valign": "bottom"
+        },
+        "4": {
+          "valign": "bottom"
+        },
+        "5": {
+          "valign": "bottom"
         }
       },
       "rows": {

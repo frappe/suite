@@ -233,7 +233,16 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.assertIn("date:dmy", [(style or {}).get("numberFormat") for style in head["styles"]])
         self.assertEqual((texts["0.6"], head["dateOrder"]), (["25/12/2026"], "dmy"), "text stays text")
         self.assertEqual(first_tab["rowLines"], [["0.2", None, {"manual": True, "size": 40}]])
-        self.assertEqual(first_tab["colLines"], [["0.4", None, {"hidden": True, "size": 96}]])
+        bottom = {"valign": "bottom"}
+        self.assertEqual(
+            first_tab["colLines"],
+            [
+                ["0.1", bottom, None],
+                ["0.2", bottom, None],
+                ["0.3", bottom, None],
+                ["0.4", bottom, {"hidden": True, "size": 96}],
+            ],
+        )
         objects = {kind: value for _, kind, value in first_tab["objects"]}
         self.assertEqual(objects["merge"], {"range": ["0.4", "0.1", "0.5", "0.2"]})
         self.assertEqual(objects["freeze"], {"rows": 1, "cols": 0})
