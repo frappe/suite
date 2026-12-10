@@ -13,6 +13,7 @@ import {
 	runTag,
 	type DriveNode,
 } from "../../helpers/drive";
+import { ensureUserWithPassword } from "../../helpers/person";
 
 test.describe.configure({ mode: "serial" });
 
@@ -231,20 +232,9 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 
 const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
 
-async function ensureLinkOnlyUser(): Promise<void> {
-	const path = `/api/resource/User/${encodeURIComponent(LINK_ONLY.email)}`;
-	if ((await api.get(path)).status() === 404) {
-		const created = await api.post("/api/resource/User", {
-			data: { email: LINK_ONLY.email, first_name: "Link only", send_welcome_email: 0 },
-		});
-		expect(created.ok()).toBe(true);
-	}
-	const updated = await api.put(path, { data: { new_password: LINK_ONLY.password } });
-	expect(updated.ok()).toBe(true);
-}
 
 test("a person who holds only an edit link opens and saves the sheet", async ({ browser, baseURL }) => {
-	await ensureLinkOnlyUser();
+	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
 	const response = await api.put(`${DRIVE}/nodes/${sheet.name}/grants/$LINK`, { data: { role: 40 } });
 	expect(response.ok()).toBe(true);
 	// SAFETY: this successful Suite endpoint returns its owned threads/principal projection; subsequent assertions check the expected test fixture.

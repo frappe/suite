@@ -2,8 +2,8 @@
 
 A Drive row names a user by their `User` id: `owner`, a grant `principal`, an
 activity `actor`. A page shows the person, not the id, so wherever a user is
-published they are published as a `Person`: the id, the full name, and the
-avatar. One lookup answers a whole response: a children page, a view, or a
+published they are published as a `Person`: the id, the full name, the email
+and the avatar. One lookup answers a whole response: a children page, a view, or a
 grant list collects the ids it names and calls `people` once.
 """
 
@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from typing import NotRequired, TypedDict
 
 import frappe
+from frappe import _
 
 MAX_MENTIONS = 50
 
@@ -34,6 +35,7 @@ class Person(TypedDict):
     id: str
     full_name: str
     user_image: str | None
+    email: str | None
 
 
 class PersonOnNode(TypedDict):
@@ -45,7 +47,9 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     """Answer one Person per distinct id in one query.
 
     A deleted user, or an id that never named one, answers a fallback Person
-    whose name is the id, so a row that names them still publishes.
+    named "Unknown", so a row that names them still publishes. Administrator and
+    Guest answer no email: Administrator's is often a real inbox, and their ids
+    were never addresses.
     """
     wanted = sorted({user for user in ids if user})
     if not wanted:
@@ -53,10 +57,18 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     rows = frappe.get_all(
         "User",
         filters={"name": ["in", wanted]},
-        fields=["name", "full_name", "user_image"],
+        fields=["name", "full_name", "user_image", "email"],
     )
-    found = {row.name: person(row.name, row.full_name, row.user_image) for row in rows}
-    return {user: found.get(user) or person(user, None, None) for user in wanted}
+    found = {
+        row.name: person(
+            row.name,
+            row.full_name,
+            row.user_image,
+            None if row.name in frappe.STANDARD_USERS else row.email,
+        )
+        for row in rows
+    }
+    return {user: found.get(user) or person(user, _("Unknown"), None, None) for user in wanted}
 
 
 def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
@@ -71,5 +83,10 @@ def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
     return {row.name: bool(row.in_directory) for row in rows}
 
 
-def person(user: str, full_name: str | None, user_image: str | None) -> Person:
-    return {"id": user, "full_name": full_name or user, "user_image": user_image or None}
+def person(user: str, full_name: str | None, user_image: str | None, email: str | None) -> Person:
+    return {
+        "id": user,
+        "full_name": full_name or email or user,
+        "user_image": user_image or None,
+        "email": email or None,
+    }

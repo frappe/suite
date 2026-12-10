@@ -4,7 +4,7 @@ from typing import NotRequired, TypedDict, cast
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html, validate_email_address
+from frappe.utils import escape_html, get_user_display_id, validate_email_address
 
 from suite.composition.http import BadRequest, Route
 from suite.mail.http.shapes import Flag
@@ -49,6 +49,7 @@ def invite(name: str) -> Invite:
         Invite,
         {
             **{field: doc.get(field) for field in Invite.__annotations__},
+            "invited_by": doc.invited_by and get_user_display_id(doc.invited_by),
             "expires_at": to_utc_z(doc.expires_at),
             "combined_cap_bytes": doc.combined_cap_bytes or None,
         },

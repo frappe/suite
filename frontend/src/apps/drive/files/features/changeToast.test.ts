@@ -32,7 +32,7 @@ const net = vi.hoisted(() => {
     content_doctype: null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'Administrator', full_name: 'Administrator', user_image: null },
+    owner: { id: 'Administrator', full_name: 'Administrator', user_image: null, email: null },
     creation: null,
     modified: `m-${state.requests.length}`,
     content_modified: null,

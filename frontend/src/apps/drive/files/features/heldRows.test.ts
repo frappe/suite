@@ -81,7 +81,7 @@ describe('rows held while a listing is rearranged', () => {
 })
 
 describe('rows this tab created', () => {
-  const owner = { id: 'me@example.com', full_name: 'Me', user_image: null }
+  const owner = { id: 'me@example.com', full_name: 'Me', user_image: null, email: null }
   function row(name: string, title: string, extra: Partial<DriveNode> = {}): DriveNode {
     return {
       name,

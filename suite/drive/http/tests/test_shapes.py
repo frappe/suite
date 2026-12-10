@@ -17,12 +17,12 @@ SITE_ZONE = patch("suite.drive._core.times.site_zone", return_value=ZoneInfo("As
 
 def fake_people(ids):
     """The `User` table, without the table: every id is a person named by it."""
-    return {user: person(user, None, None) for user in ids if user}
+    return {user: person(user, None, None, None) for user in ids if user}
 
 
 PEOPLE = patch("suite.drive.http.shapes.people", side_effect=fake_people)
 
-ADA = person("a@example.com", "Ada Lovelace", "/files/ada.png")
+ADA = person("a@example.com", "Ada Lovelace", "/files/ada.png", None)
 
 
 def setUpModule():
@@ -194,13 +194,18 @@ class TestNodeShape(UnitTestCase):
         answer = shapes.node_shape(STORED, {"a@example.com": ADA})
         self.assertEqual(
             answer["owner"],
-            {"id": "a@example.com", "full_name": "Ada Lovelace", "user_image": "/files/ada.png"},
+            {
+                "id": "a@example.com",
+                "full_name": "Ada Lovelace",
+                "user_image": "/files/ada.png",
+                "email": None,
+            },
         )
 
     def test_a_single_row_looks_its_own_owner_up(self):
         with patch.object(shapes, "people", side_effect=fake_people) as lookup:
             answer = shapes.node_shape(STORED)
-        self.assertEqual(answer["owner"], person("a@example.com", None, None))
+        self.assertEqual(answer["owner"], person("a@example.com", None, None, None))
         self.assertEqual(lookup.call_count, 1)
 
     def test_a_page_looks_every_owner_up_once(self):
@@ -342,7 +347,7 @@ class TestGrantShape(UnitTestCase):
 
     def test_a_user_principal_carries_its_person_and_a_special_one_does_not(self):
         answer = shapes.grant_shape(GRANT)
-        self.assertEqual(answer["person"], person("b@example.com", None, None))
+        self.assertEqual(answer["person"], person("b@example.com", None, None, None))
         for special in ("$PUBLIC", "$GENERAL", "$GROUP:readers", "$LINK:tok"):
             with self.subTest(principal=special):
                 self.assertNotIn("person", shapes.grant_shape(frappe._dict({**GRANT, "principal": special})))
@@ -370,7 +375,7 @@ class TestGrantShape(UnitTestCase):
             shaped = shapes.grants_shape(answer)
         self.assertEqual(lookup.call_count, 1)
         self.assertEqual(set(lookup.call_args.args[0]), {"o@example.com", "b@example.com", "c@example.com"})
-        self.assertEqual(shaped["owner"], person("o@example.com", None, None))
+        self.assertEqual(shaped["owner"], person("o@example.com", None, None, None))
         self.assertEqual(shaped["grants"][0]["person"]["id"], "b@example.com")
         self.assertNotIn("person", shaped["grants"][1])
         self.assertEqual(shaped["inherited"][0]["grant"]["person"]["id"], "c@example.com")

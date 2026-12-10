@@ -260,11 +260,12 @@ class TestPrincipalKind(unittest.TestCase):
         """Drive never wrote `$LINK:` to a legacy row, so reading one is unknown."""
         self.assertEqual(principal_kind("$LINK:abc"), "unknown")
 
-    def test_an_email_is_a_user(self):
-        """A valid address is the one thing the engine takes as a user principal."""
+    def test_a_user_id_is_a_user(self):
+        """Any other value is a user ID, email or not; Build drops one that names no user."""
         self.assertEqual(principal_kind("a@b.com"), "user")
+        self.assertEqual(principal_kind("b7k2q9x4m1"), "user")
 
-    def test_a_user_link_that_is_not_an_email_is_unknown(self):
+    def test_a_standard_user_is_unknown(self):
         """`Drive Permission.user` is a plain Link, so it can hold these two.
 
         `access._principal_kind` answers None for both, so a grant written
@@ -274,7 +275,6 @@ class TestPrincipalKind(unittest.TestCase):
         """
         self.assertEqual(principal_kind("Administrator"), "unknown")
         self.assertEqual(principal_kind("Guest"), "unknown")
-        self.assertEqual(principal_kind("not an address"), "unknown")
 
     def test_the_user_rule_matches_the_engine(self):
         """Build and `access._principal_kind` agree on every spelling."""

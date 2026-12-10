@@ -15,6 +15,7 @@ import {
 	runTag,
 	type DriveNode,
 } from "../../helpers/drive";
+import { ensureUserWithPassword } from "../../helpers/person";
 
 test.describe.configure({ mode: "serial" });
 
@@ -165,17 +166,6 @@ test("losing edit access freezes the deck, sends no write and offers the changes
 
 const LINK_ONLY = { email: "slides-link-e2e@example.com", password: "Slides-Link-e2e-7731" };
 
-async function ensureLinkOnlyUser(): Promise<void> {
-	const path = `/api/resource/User/${encodeURIComponent(LINK_ONLY.email)}`;
-	if ((await api.get(path)).status() === 404) {
-		const created = await api.post("/api/resource/User", {
-			data: { email: LINK_ONLY.email, first_name: "Link only", send_welcome_email: 0 },
-		});
-		expect(created.ok()).toBe(true);
-	}
-	const updated = await api.put(path, { data: { new_password: LINK_ONLY.password } });
-	expect(updated.ok()).toBe(true);
-}
 
 async function shareByLink(node: string, role: number): Promise<string> {
 	const response = await api.put(`${DRIVE}/nodes/${node}/grants/$LINK`, { data: { role } });
@@ -212,7 +202,7 @@ frappe.destroy()
 }
 
 async function linkOnlyPage(browser: Browser, baseURL: string, links: Record<string, string>) {
-	await ensureLinkOnlyUser();
+	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
 	const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
 	const login = await visitor.request.post("/api/method/login", {
 		form: { usr: LINK_ONLY.email, pwd: LINK_ONLY.password },

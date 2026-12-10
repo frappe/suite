@@ -18,6 +18,7 @@ from pathlib import Path
 
 import frappe
 from frappe.query_builder import Table
+from frappe.utils import get_user_display_id
 from frappe.utils.background_jobs import get_redis_conn
 from redis import Redis
 
@@ -242,7 +243,7 @@ def rejudge(app: str, doc_id: str, method: str) -> bool:
     live.publish_change(app, doc_id, "released")
     redis = get_redis_conn()
     redis.set(rejudge_key(app, doc_id), 1, ex=admission.LEASE_SECONDS)
-    alert(app, doc_id, "suspect re-judged", f"{frappe.session.user} asked for a new verdict")
+    alert(app, doc_id, "suspect re-judged", f"{get_user_display_id()} asked for a new verdict")
     request_judge(app, doc_id, method)
     return True
 
@@ -254,7 +255,7 @@ def release(app: str, doc_id: str) -> bool:
 
     clear_suspect(app, doc_id, "unjudged")
     live.publish_change(app, doc_id, "released")
-    alert(app, doc_id, "suspect cleared", f"{frappe.session.user} cleared it without a verdict")
+    alert(app, doc_id, "suspect cleared", f"{get_user_display_id()} cleared it without a verdict")
     return True
 
 

@@ -659,10 +659,10 @@
             class="sn-comment-reply"
           >
             <div class="sn-comment-reply-head">
-              <span class="sn-comment-author">{{ r.name || r.author || __('Someone') }}</span>
+              <span class="sn-comment-author">{{ r.name || __('Someone') }}</span>
               <span class="sn-comment-time">{{ commentTime(r.ts) }}</span>
               <Button
-                v-if="r.author && r.author === userEmail"
+                v-if="r.author && r.author === userId"
                 :aria-label="__('Delete reply')"
                 variant="ghost"
                 size="sm"
@@ -1516,7 +1516,7 @@ const hAlignIcon = computed(() => {
   return 'lucide-align-left'
 })
 
-const { user: userEmail, fullName: userFullName } = useCurrentUser()
+const { user: userId, fullName: userFullName } = useCurrentUser()
 
 const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
   cells: {
@@ -3359,8 +3359,8 @@ function addCommentReply() {
   comments.addReply(
     commentPanel.id,
     {
-      author: userEmail.value,
-      name: userFullName.value || userEmail.value,
+      author: userId.value,
+      name: userFullName.value,
       text,
     },
     currentSheet.value,
