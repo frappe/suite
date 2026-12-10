@@ -7,20 +7,21 @@ from unittest.mock import patch
 
 import frappe
 import orjson
+from frappe.sessions import hash_sid
 from frappe.storage.gc import delete_blob
-from frappe.utils import add_to_date, now_datetime
+from frappe.tests.test_api import make_request
+from frappe.utils import add_to_date, get_test_client, now_datetime
 
 from suite.content import log, tables
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
-from suite.drive._core.roots import archive_personal_root, purge_root
-from suite.drive.framework import principals_for
 from suite.sheets.content import APP
 from suite.sheets.sync import copies, reads, rows, saves, starts
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.lists import Tab, Tabs
 from suite.sheets.sync.tables import DOC_TABLE
 from suite.sheets.sync.upgrades import APPLY_VERSION
+from suite.tests.utils import session_for
 
 MAIN = {"id": "0.1", "name": "Sheet1", "alive": 1, "rows": [[0, 1, 500_000, 1]], "cols": [[0, 1, 8192, 1]]}
 
@@ -69,7 +70,6 @@ def remove_test_users(*emails: str) -> None:
     for email in emails:
         users = frappe.get_all("User", filters={"email": email}, pluck="name")
         owners = [email, *users]
-        purge_drives(owners)
         for user in users:
             frappe.db.delete("Sessions", {"user": user})
             for contact in frappe.get_all("Contact", filters={"user": user}, pluck="name"):
@@ -80,28 +80,35 @@ def remove_test_users(*emails: str) -> None:
             )
 
         frappe.db.commit()
+        purge_drives(owners)
         delete_unused_blobs(owners)
 
 
 def purge_drives(owners: list[str]) -> None:
-    """Purge the Personal roots of `owners`, then run here the jobs the purge queued, so no worker runs them later."""
+    """Purge the archived Personal roots of `owners` as an admin does, and run here the jobs that queues."""
     roots = frappe.get_all(
-        "Drive Root", filters={"kind": "Personal", "user": ["in", owners]}, fields=["name", "user", "state"]
+        "Drive Root", filters={"kind": "Personal", "state": "Archived", "user": ["in", owners]}, pluck="name"
     )
+    if not roots:
+        return
+
     sheets = frappe.get_all(
-        "Drive Node",
-        filters={"root": ["in", [root.name for root in roots] or [""]], "content_doctype": "Sheet"},
-        pluck="name",
+        "Drive Node", filters={"root": ["in", roots], "content_doctype": "Sheet"}, pluck="name"
     )
-    admin = principals_for("Administrator")
+    sid = session_for("Administrator")
     queued: list[tuple[str, dict]] = []
     with patch.object(frappe, "enqueue", lambda method, **kwargs: queued.append((method, kwargs))):
         for root in roots:
-            if root.state == "Active":
-                archive_personal_root(root.user)
-            purge_root(root.name, admin)
+            response = make_request(
+                target=get_test_client(use_cookies=False).open,
+                args=(f"/api/suite/drive/roots/{root}",),
+                kwargs={"method": "DELETE", "headers": {"Cookie": f"sid={sid}"}},
+            )
+            if response.status_code >= 300:
+                raise AssertionError(response.get_data(as_text=True))
 
-    frappe.db.commit()
+    frappe.db.delete("Sessions", {"sid": hash_sid(sid)})
+    frappe.cache.hdel("session", hash_sid(sid))
     for method, kwargs in queued:
         frappe.call(method, **kwargs)
 
