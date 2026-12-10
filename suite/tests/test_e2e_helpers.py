@@ -14,13 +14,13 @@ from frappe.tests.test_api import FrappeAPITestCase
 
 SUITE_ROOT = Path(__file__).resolve().parents[1]
 TEST_WHITELIST = "whitelist_for_tests"
-HELPER_PRODUCTS = {"drive", "writer", "meet"}
+HELPER_MODULES = {"drive.e2e_api", "meet.api.test_helpers", "writer.content.e2e_api"}
 REFUSAL = "Test endpoints are only available"
 
 
 def uses_test_whitelist(source: str) -> bool:
     for node in ast.walk(ast.parse(source)):
-        if TEST_WHITELIST in {getattr(node, "id", None), getattr(node, "attr", None)}:
+        if TEST_WHITELIST in {getattr(node, key, None) for key in ("id", "attr", "name")}:
             return True
 
     return False
@@ -67,16 +67,16 @@ def production_server() -> Iterator[None]:
 class TestE2EHelpers(FrappeAPITestCase):
     def test_a_production_server_refuses_every_helper_even_with_allow_tests_set(self):
         sid = self.sid
-        products: set[str] = set()
+        found: set[str] = set()
         methods: list[str] = []
         for module_name in helper_modules():
-            _app, product, *_path = module_name.split(".")
-            products.add(product)
+            _app, module_path = module_name.split(".", 1)
+            found.add(module_path)
             module_methods = helper_methods(module_name)
             self.assertTrue(module_methods, f"{module_name} has no whitelisted helpers")
             methods += module_methods
 
-        self.assertLessEqual(HELPER_PRODUCTS, products)
+        self.assertLessEqual(HELPER_MODULES, found)
 
         for method in methods:
             with self.subTest(method), production_server():
