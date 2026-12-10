@@ -30,6 +30,7 @@ const props = withDefaults(
     excludedEmails?: string[]
     inviteeStatus?: Record<string, InviteeStatus>
     variant?: 'dropdown' | 'inline'
+    compact?: boolean
   }>(),
   {
     label: () => __('Participants'),
@@ -155,7 +156,7 @@ const removeParticipant = (email: string) => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div :class="compact ? 'space-y-2' : 'space-y-4'">
     <div>
       <h3 v-if="label" class="text-base-medium mb-2 text-ink-gray-8">{{ label }}</h3>
       <Combobox
@@ -183,7 +184,7 @@ const removeParticipant = (email: string) => {
         @keyup.enter="handleParticipantEnter()"
       />
     </div>
-    <div class="space-y-3">
+    <div :class="compact ? '' : 'space-y-3'">
       <template v-if="variant === 'inline' && isSearching">
         <button
           v-for="option in options"
@@ -218,6 +219,7 @@ const removeParticipant = (email: string) => {
         v-else
         :participants="visibleParticipants"
         :invitee-status="inviteeStatus"
+        :compact="compact"
         @remove-participant="removeParticipant"
       />
     </div>

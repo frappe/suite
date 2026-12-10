@@ -1,6 +1,11 @@
 import type { InputOf } from '@/api'
 import type { api } from '@/apps/calendar/client/api'
-import { fromEventZone, fromWallClock, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
+import {
+  fromEventZone,
+  fromWallClock,
+  inUserTimeZone,
+  shiftedMasterStart,
+} from '@/apps/calendar/utils/datetime'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
 import { reanchoredRule } from '@/apps/calendar/utils/recurrence'
@@ -12,7 +17,7 @@ export type EventFields = Omit<
   'account' | 'send_scheduling_messages'
 >
 
-type FormAlert =
+export type FormAlert =
   | { type: 'AbsoluteTrigger'; action: string; date: string; time: string }
   | {
       type: 'OffsetTrigger'
@@ -65,6 +70,19 @@ export const formStart = (form: EventForm) =>
   dayjs(`${form.startDate}T${form.isAllDay ? '00:00' : form.startTime}`)
 
 export const DEFAULT_DURATION_MINUTES = 60
+
+/** The alert a new event starts with: 9 am on the day for an all-day event, else 10 minutes before. */
+export const defaultAlert = (isAllDay: boolean, startDate: string): FormAlert =>
+  isAllDay
+    ? { type: 'AbsoluteTrigger', action: 'Display', date: startDate, time: '09:00' }
+    : {
+        type: 'OffsetTrigger',
+        action: 'Display',
+        number: 10,
+        unit: 'minutes',
+        direction: -1,
+        relative_to: 'Start',
+      }
 
 export function endFollowingStart(
   form: EventForm,
@@ -212,5 +230,69 @@ export function gridEventFields(event: GridEvent): EventFields {
     participants: event.participants,
     alerts: event.alerts,
     use_default_alerts: !!event.use_default_alerts,
+  }
+}
+
+/** A saved alert as the form edits it: an offset in one unit, or a date and time. */
+export function parseAlert(alert: {
+  type: string
+  action: string
+  when?: string
+  offset?: string
+  relative_to?: string
+}): FormAlert {
+  if (alert.type === 'AbsoluteTrigger') {
+    const when = inUserTimeZone(alert.when ?? '')
+    return {
+      type: 'AbsoluteTrigger',
+      action: alert.action,
+      date: when.format('YYYY-MM-DD'),
+      time: when.format('HH:mm'),
+    }
+  }
+  const offset = alert.offset ?? 'PT0S'
+  const parts = dayjs.duration(offset) as unknown as { $d: Record<string, number> }
+  const unit = ['weeks', 'days', 'hours', 'minutes'].find((name) => parts.$d[name]) ?? 'minutes'
+  return {
+    type: 'OffsetTrigger',
+    action: alert.action,
+    number: Math.abs(parts.$d[unit] ?? 0),
+    unit,
+    direction: offset.startsWith('-') ? -1 : 1,
+    relative_to: alert.relative_to,
+  }
+}
+
+/** The fields whose value differs between two writes, with the time zone kept beside a new start. */
+export function changedFields(
+  current: Record<string, unknown>,
+  original: Record<string, unknown>,
+): Record<string, unknown> {
+  const keys = new Set([...Object.keys(current), ...Object.keys(original)])
+  const changed = Object.fromEntries(
+    [...keys].flatMap((key) =>
+      JSON.stringify(current[key]) !== JSON.stringify(original[key]) ? [[key, current[key]]] : [],
+    ),
+  )
+  if ('start' in changed && !('time_zone' in changed)) changed.time_zone = current.time_zone
+  if ('alerts' in changed) changed.use_default_alerts = false
+  return changed
+}
+
+/**
+ * A change to one occurrence: no calendar move, and a timed start given in the series' own zone.
+ */
+export function instancePatch(
+  changed: Record<string, unknown>,
+  { eventZone, isAllDay }: { eventZone?: string | null; isAllDay?: boolean },
+): Record<string, unknown> {
+  const { time_zone: zone, calendar_ids: _, ...rest } = changed
+  if (!('start' in rest) || !eventZone || isAllDay) return rest
+  return {
+    ...rest,
+    start: dayjs
+      .tz(String(rest.start), String(zone || userTimeZone()))
+      .tz(eventZone)
+      .format('YYYY-MM-DD[T]HH:mm:ss'),
   }
 }

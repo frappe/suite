@@ -3553,6 +3553,248 @@
       "bytes": false
     },
     {
+      "id": "frappe_account_leave_form",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveForm",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "LeaveFormQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "LeaveApprover": {
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "full_name"
+            ],
+            "title": "LeaveApprover",
+            "type": "object"
+          },
+          "LeaveType": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "balance": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Balance"
+              }
+            },
+            "required": [
+              "name",
+              "balance"
+            ],
+            "title": "LeaveType",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "leave_types": {
+            "items": {
+              "$ref": "#/$defs/LeaveType"
+            },
+            "title": "Leave Types",
+            "type": "array"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LeaveApprover"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "leave_types",
+          "approver"
+        ],
+        "title": "LeaveForm",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_days",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveDays",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave/days",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "leave_type": {
+            "title": "Leave Type",
+            "type": "string"
+          },
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "half_day_date": {
+            "title": "Half Day Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leave_type",
+          "from",
+          "to"
+        ],
+        "title": "LeaveDaysQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "number"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "LeaveDays",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_apply",
+      "kind": "mutation",
+      "publicName": "frappeAccount.applyLeave",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "frappe-account/leave",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "leave_type": {
+            "title": "Leave Type",
+            "type": "string"
+          },
+          "from_date": {
+            "title": "From Date",
+            "type": "string"
+          },
+          "to_date": {
+            "title": "To Date",
+            "type": "string"
+          },
+          "half_day_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Half Day Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leave_type",
+          "from_date",
+          "to_date",
+          "half_day_date",
+          "reason"
+        ],
+        "title": "LeaveRequest",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "url"
+        ],
+        "title": "LeaveApplied",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "calendar.get_calendar_events",
       "kind": "query",
       "publicName": "events.window",

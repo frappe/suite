@@ -9,8 +9,8 @@ export const TIME_OFF_HOURS = `${TIME_OFF}-hours`
 export const timeOffIcons = {
   [TIME_OFF]: () => h(TreePalm, { class: 'time-off-mark' }),
   [TIME_OFF_HOURS]: () => h(TreePalm, { class: 'time-off-mark' }),
-  [FRAPPE_HOLIDAYS]: () => h(TreePalm),
-  [FRAPPE_LEAVE]: () => h(TreePalm),
+  [FRAPPE_HOLIDAYS]: () => h(TreePalm, { class: 'leading-mark' }),
+  [FRAPPE_LEAVE]: () => h(TreePalm, { class: 'leading-mark' }),
 } satisfies Record<string, FunctionalComponent>
 
 const marked = (type: string): type is keyof typeof timeOffIcons => type in timeOffIcons

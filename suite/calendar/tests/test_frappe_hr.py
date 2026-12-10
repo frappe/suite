@@ -11,6 +11,7 @@ from suite.calendar import frappe_hr
 from suite.calendar.api import EventSearchFilters
 from suite.calendar.booking.busy import HostEvents, taken_spans
 from suite.calendar.booking.slots import Host, Span
+from suite.suite_core import frappe_account
 from suite.suite_core.frappe_account import oauth
 from suite.suite_core.test_frappe_account import SITE, FakeFrappeSite, FrappeAccountTestCase
 
@@ -175,3 +176,92 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
         self.assertEqual({event["id"] for event in everywhere}, {"holiday-20261002", "leave-LV-1"})
         self.assertEqual([event["id"] for event in holidays_only], ["holiday-20261002"])
         self.assertEqual([event["id"] for event in by_title], ["holiday-20261002"])
+
+
+class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
+    """Applying for leave on the connected site from Calendar."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.leave: list[dict] = []
+        self.addCleanup(frappe.cache.delete_keys, frappe_hr.CACHE_PREFIX)
+        self.site.pages = {
+            frappe_hr.EMPLOYEE_INFO: {"message": {"name": "HR-EMP-0001"}},
+            frappe_hr.EMPLOYEE_HOLIDAYS: {"message": []},
+            frappe_hr.LEAVE_APPLICATIONS: {"data": self.leave},
+            frappe_hr.LEAVE_DETAILS: {
+                "message": {
+                    "leave_allocation": {
+                        "Casual Leave": {"total_leaves": 12, "remaining_leaves": 4.5},
+                        "Sick Leave": {"total_leaves": 8, "remaining_leaves": 8},
+                    },
+                    "lwps": ["Leave Without Pay"],
+                }
+            },
+            frappe_hr.LEAVE_APPROVER: {
+                "message": {"leave_approver": "jordan@erp.example.com", "leave_approver_name": "Jordan Ellis"}
+            },
+        }
+        self.connect()
+
+    def drawn(self) -> list[dict]:
+        with self.site.serving():
+            return frappe_hr.events_in_window(self.user, "2026-12-01", "2026-12-31")
+
+    def apply(self, **fields) -> frappe_hr.LeaveApplied:
+        request: frappe_hr.LeaveRequest = {
+            "leave_type": "Casual Leave",
+            "from_date": "2026-12-21",
+            "to_date": "2026-12-23",
+            "half_day_date": None,
+            "reason": "Family visit",
+            **fields,
+        }
+        with self.site.serving():
+            return frappe_hr.apply_for_leave(self.user, request)
+
+    def test_the_form_offers_each_leave_type_held_with_what_is_left_and_leave_without_pay(self):
+        with self.site.serving():
+            form = frappe_hr.leave_form(self.user, "2026-12-21")
+
+        self.assertEqual(
+            form["leave_types"],
+            [
+                {"name": "Casual Leave", "balance": 4.5},
+                {"name": "Sick Leave", "balance": 8.0},
+                {"name": "Leave Without Pay", "balance": None},
+            ],
+        )
+        self.assertEqual(form["approver"], {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"})
+
+    def test_an_application_goes_to_the_approver_as_open_and_is_drawn_at_once(self):
+        self.assertEqual(self.drawn(), [])
+        self.site.made[frappe_hr.LEAVE_APPLICATIONS] = {"data": {"name": "LV-9", "status": "Open"}}
+
+        applied = self.apply(to_date="2026-12-24", half_day_date="2026-12-24")
+        self.leave.append(leave("LV-9", "2026-12-21", "2026-12-24", status="Open"))
+
+        sent = dict(self.site.posted)[frappe_hr.LEAVE_APPLICATIONS]
+        self.assertEqual(
+            {key: sent[key] for key in ("employee", "status", "leave_approver", "half_day", "half_day_date")},
+            {
+                "employee": "HR-EMP-0001",
+                "status": "Open",
+                "leave_approver": "jordan@erp.example.com",
+                "half_day": 1,
+                "half_day_date": "2026-12-24",
+            },
+        )
+        self.assertEqual(applied["url"], f"{SITE}/app/leave-application/LV-9")
+        self.assertEqual(
+            [(event["id"], event["status"]) for event in self.drawn()], [("leave-LV-9", "Tentative")]
+        )
+
+    def test_a_refusal_by_hr_is_passed_on_in_its_own_words(self):
+        self.site.refused[frappe_hr.LEAVE_APPLICATIONS] = (
+            "Insufficient leave balance for Leave Type <b>Sick Leave</b>"
+        )
+
+        with self.assertRaises(frappe_account.SiteSaidNo) as refused:
+            self.apply(leave_type="Sick Leave")
+        self.assertEqual(str(refused.exception), "Insufficient leave balance for Leave Type Sick Leave")

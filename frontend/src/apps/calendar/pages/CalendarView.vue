@@ -19,6 +19,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, useMutation, useQuery } from '@/api'
 import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client/generated'
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
+import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
+import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
 import FrappeConnectDialog from '@/apps/calendar/components/FrappeConnectDialog.vue'
@@ -27,7 +29,6 @@ import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
 import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
-import TimeOffDialog from '@/apps/calendar/components/TimeOffDialog.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
@@ -43,6 +44,7 @@ import {
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
+import calendarDayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { eventPeople, eventPlace, eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
@@ -443,20 +445,31 @@ const visibleTodayEvents = computed(
 )
 
 const showEditEvent = ref(false)
+// Each opened event gets a fresh form.
+const editKey = ref(0)
+const EDIT_START = { day: new Date(), kind: 'event' as const }
 
-const event = reactive({})
+const event = reactive<{ calendarEvent?: any; [key: string]: unknown }>({})
 
 const withActualTitle = (event) => ({ ...event, title: event.actualTitle })
 
+const SLOT_TIME_FORMATS = ['h:mm a', 'h a', 'HH:mm']
+
 const handleOpenEvent = async (e) => {
-  if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
-  if (isTimeOff(e.calendarEvent)) {
-    timeOffEvent.value = e.calendarEvent
-    showTimeOff.value = true
-    return closeEventDetail()
+  if (!e.calendarEvent && !e.prefill) {
+    const time =
+      !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null
+    return openDatesFirst({
+      day: calendarDayjs(e.date).toDate(),
+      time,
+      allDay: e.isFullDay === true,
+      kind: 'event',
+    })
   }
+  if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
+  editKey.value += 1
   showEditEvent.value = true
 
   await closeEventDetail()
@@ -546,13 +559,13 @@ const newEventDate = () => {
   return range.view === 'Month' ? start.add(1, 'week').startOf('month').toDate() : start.toDate()
 }
 
-const showTimeOff = ref(false)
-const timeOffDay = ref(new Date())
-const timeOffEvent = ref(null)
-const openTimeOff = (date: Date) => {
-  timeOffDay.value = date
-  timeOffEvent.value = null
-  showTimeOff.value = true
+const openTimeOff = (date: Date) => openDatesFirst({ day: date, kind: 'time-off' })
+
+const showDatesFirst = ref(false)
+const datesFirst = ref<{ key: number; start: DatesFirstStart } | null>(null)
+const openDatesFirst = (start: DatesFirstStart) => {
+  datesFirst.value = { key: (datesFirst.value?.key ?? 0) + 1, start }
+  showDatesFirst.value = true
 }
 
 const openNewEventFromRoute = (flag) => {
@@ -773,10 +786,14 @@ watch(
   { immediate: true },
 )
 
+// The link of a form just closed: the events a save reloads must not open it again before the
+// address loses it.
+let closedEdit: unknown = null
 watch(
   () => showEditEvent.value,
   (val) => {
     if (val) return
+    closedEdit = route.query.edit ?? null
     if (route.query.edit) {
       const { edit: _edit, editRecurrence: _rec, account: _account, ...query } = route.query
       router.replace({ query })
@@ -788,10 +805,11 @@ watch(
   [() => eventRows.value, () => route.query.edit, () => route.query.editRecurrence],
   ([data, id, recurrence]) => {
     if (!id) {
+      closedEdit = null
       if (showEditEvent.value && event.calendarEvent) showEditEvent.value = false
       return
     }
-    if (showEditEvent.value) return
+    if (showEditEvent.value || id === closedEdit) return
     const match = findLinkedEvent([data], id, recurrence)
     if (match) handleOpenEvent({ calendarEvent: match })
   },
@@ -1168,15 +1186,29 @@ const NOTIFY_MODAL_OPTIONS = {
     @reload-events="reloadEvents"
     @email-participants="emailParticipants"
   />
-  <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
+  <DatesFirstDialog
+    v-if="event.calendarEvent"
+    :key="`edit-${editKey}`"
+    v-model:open="showEditEvent"
+    :start="EDIT_START"
+    :event="event.calendarEvent"
+    @saved="reloadEvents"
+  />
+  <EventModal
+    v-else
+    v-model="showEditEvent"
+    :selected-event="event"
+    @reload-events="reloadEvents"
+  />
   <TimeOffGround
     :rows="visibleEvents.filter(takesTheDay)"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
-  <TimeOffDialog
-    v-model:open="showTimeOff"
-    :day="timeOffDay"
-    :event="timeOffEvent"
+  <DatesFirstDialog
+    v-if="datesFirst"
+    :key="datesFirst.key"
+    v-model:open="showDatesFirst"
+    :start="datesFirst.start"
     @saved="reloadEvents"
   />
   <RecurringScopeModal

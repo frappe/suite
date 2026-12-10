@@ -5,6 +5,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api, useQuery, type OutputOf } from '@/api'
 import {
   calendarColor,
+  calendarLabel,
   carriedVisibility,
   isFromFrappe,
   type SharedVisibility,
@@ -123,7 +124,8 @@ export const userStore = defineStore('calendar-user', () => {
   const calendarOptions = computed(() => {
     const accounts: UserAccount[] = userResource.data?.all_accounts ?? []
     return (calendars.data ?? []).map((cal) => ({
-      label: cal._name,
+      // As the sidebar names it: without the server's "(address)" after a default calendar.
+      label: calendarLabel(cal).label,
       description:
         cal.account === accountId.value
           ? undefined

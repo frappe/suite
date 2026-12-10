@@ -8,7 +8,7 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  Globe,
+  Link,
   Lock,
   Mail,
   MapPin,
@@ -561,7 +561,7 @@ const openInDesk = () =>
               class="flex items-start gap-2.5 px-4.5 py-2"
             >
               <component
-                :is="locationUrl(location._name) ? Globe : MapPin"
+                :is="locationUrl(location._name) ? Link : MapPin"
                 class="icon text-ink-gray-5 mt-0.5 size-4 shrink-0"
               />
               <a

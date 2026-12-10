@@ -13,6 +13,8 @@ import frappe
 import requests
 from frappe import _
 
+from suite.utils import convert_html_to_text
+
 TIMEOUT = (10, 30)
 
 MAX_RESPONSE_BYTES = 25 * 1024 * 1024
@@ -26,6 +28,11 @@ class SiteRefused(frappe.ValidationError):
 
 class SiteNotFound(frappe.ValidationError):
     """The Frappe site has no such method or record, such as an HR method on a site without HR."""
+
+
+class SiteSaidNo(frappe.ValidationError):
+    """The Frappe site would not do what was asked, and said why: a rule of its own, such as a leave
+    balance too small, or a permission the person lacks there. Carries the site's own words."""
 
 
 class SiteRejected(frappe.ValidationError):
@@ -71,6 +78,8 @@ def call_site(
         )
     if response.status_code == 404:
         raise SiteNotFound(_("The Frappe site has nothing at {0}.").format(path))
+    if response.status_code in (403, 417) and (said := _said(body)):
+        raise SiteSaidNo(said)
     if response.status_code == 400:
         frappe.throw(_("The Frappe site answered 400 for {0}.").format(path), SiteRejected)
     if response.status_code not in (200, 201):
@@ -82,6 +91,17 @@ def call_site(
         return json.loads(body)
     except ValueError:
         frappe.throw(_("The Frappe site's answer for {0} is not a Frappe API answer.").format(path))
+
+
+def _said(body: bytes) -> str:
+    """The message a Frappe site put on a refusal, as plain text, or nothing."""
+
+    try:
+        messages = json.loads(json.loads(body)["_server_messages"])
+        said = [json.loads(message).get("message") or "" for message in messages]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return ""
+    return convert_html_to_text(" ".join(said)).strip()[:500]
 
 
 def validate_site_url(site_url: str | None) -> str:

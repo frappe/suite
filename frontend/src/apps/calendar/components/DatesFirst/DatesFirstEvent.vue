@@ -1,0 +1,524 @@
+<template>
+  <div class="flex flex-col gap-4">
+    <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
+      <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
+    </Teleport>
+    <FormControl
+      v-model="form.title"
+      :aria-label="__('Title')"
+      :placeholder="__('Add title')"
+      :autofocus="!touch && !editing"
+    />
+
+    <SectionCard icon="lucide-users" :title="__('Guests')">
+      <template #actions>
+        <!-- As wide as the field's end padding and chevron, so the count sits over them and the ✕s. -->
+        <span class="w-8 shrink-0 text-center text-sm text-ink-gray-5">
+          {{ guests.length }}
+        </span>
+      </template>
+      <!-- A long list scrolls under the field and fades out at its lower edge. -->
+      <div class="p-3.5" :class="guests.length ? 'pb-0' : ''">
+        <ParticipantSelector
+          v-model="guests"
+          :account="account"
+          :excluded-emails="ownAddresses()"
+          :invitee-status="inviteeStatus"
+          :placeholder="__('Add people by name or email')"
+          label=""
+          compact
+          class="[&>:empty]:hidden [&>:last-child]:-me-3.5 [&>:last-child]:max-h-60 [&>:last-child]:overflow-y-auto [&>:last-child]:pb-3.5 [&>:last-child]:pe-3.5 [&>:last-child]:[mask-image:linear-gradient(to_bottom,black_calc(100%-0.875rem),transparent)]"
+        />
+      </div>
+    </SectionCard>
+
+    <SectionCard icon="lucide-globe" :title="__('Call and place')">
+      <div class="flex flex-col px-3.5 py-1.5">
+        <div class="flex h-9 items-center gap-3">
+          <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
+          <span class="flex-1 text-base text-ink-gray-7">{{ __('Meet video call') }}</span>
+          <!-- Once the event has its call, the row names it; there is nothing left to pick. -->
+          <a
+            v-if="keptMeet"
+            :href="meetUrl"
+            target="_blank"
+            rel="noopener"
+            class="min-w-0 truncate text-base text-ink-gray-7 hover:text-ink-gray-9 hover:underline"
+          >
+            {{ meetUrl.replace(/^https?:\/\//, '') }}
+          </a>
+          <Switch
+            v-else
+            :model-value="meetOn"
+            :aria-label="__('Meet video call')"
+            @update:model-value="setMeet"
+          />
+        </div>
+        <div v-if="meetOn && !editing" class="flex h-9 items-center gap-3">
+          <span class="lucide-link size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+          <span class="flex-1 text-base text-ink-gray-7">{{ __('Link') }}</span>
+          <div class="-me-2 flex min-w-0 shrink">
+            <MeetRoomPicker
+              :label="meetAddress(meetUrl) || __('New for this event')"
+              :url="meetUrl"
+              :rooms="defaultInvite.data?.rooms ?? []"
+              @pick="pickRoom"
+            />
+          </div>
+        </div>
+        <EventLocations v-model="locations" />
+      </div>
+    </SectionCard>
+
+    <SectionCard
+      v-model:open="showOptions"
+      icon="lucide-sliders-horizontal"
+      :title="__('Options')"
+      collapsible
+    >
+      <template #summary>
+        <span class="min-w-0 truncate">{{ labelOf(calendarOptions, calendar) }}</span>
+        <span class="shrink-0 whitespace-pre"> · {{ optionsSummary }}</span>
+      </template>
+      <template #closed-icon>
+        <span
+          class="size-2.5 rounded-full"
+          :style="{ background: eventColor(colorOf(calendar)) }"
+          aria-hidden="true"
+        />
+      </template>
+      <dl class="flex flex-col px-3.5 py-1.5">
+        <div v-if="calendarOptions.length" class="flex h-9 items-center gap-3">
+          <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+          <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
+          <dd class="-me-2 flex min-w-0 shrink items-center">
+            <Select
+              v-model="calendar"
+              variant="ghost"
+              :options="calendarOptions"
+              :aria-label="__('Calendar')"
+              class="w-auto min-w-0 max-w-48 [&_.grid]:grid-cols-[minmax(0,1fr)]"
+            >
+              <template #item-prefix="{ item }">
+                <span
+                  class="size-2.5 shrink-0 rounded-full"
+                  :style="{ background: eventColor(colorOf(item.value)) }"
+                />
+              </template>
+            </Select>
+          </dd>
+        </div>
+        <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
+          <span :class="[row.icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
+          <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ row.label }}</dt>
+          <dd class="-me-2 flex min-w-0 shrink items-center">
+            <Select
+              :model-value="row.value.value"
+              variant="ghost"
+              :options="row.options.value"
+              :aria-label="row.label"
+              class="w-auto min-w-0"
+              @update:model-value="row.set"
+            />
+          </dd>
+        </div>
+        <EventAlerts v-model="alerts" :is-all-day="when.isAllDay" :start-date="range.first" />
+      </dl>
+    </SectionCard>
+
+    <FormControl
+      v-model="form.description"
+      type="textarea"
+      :aria-label="__('Description')"
+      :placeholder="__('Add description')"
+      :rows="3"
+    />
+
+    <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
+      <Button
+        v-if="touch"
+        variant="solid"
+        size="md"
+        :label="guests.length && (!editing || editing.isDraft) ? __('Send') : __('Save')"
+        :disabled="problem || (!editing && !identity) || unchanged"
+        :loading="busy === 'send'"
+        class="w-full"
+        @click="save(false)"
+      />
+      <div v-else class="ml-auto flex gap-2">
+        <Button variant="outline" :label="__('Cancel')" @click="emit('cancel')" />
+        <Button
+          v-if="!editing || editing.isDraft"
+          variant="subtle"
+          :label="__('Save draft')"
+          :disabled="problem || (!editing && !identity) || unchanged"
+          :loading="busy === 'draft'"
+          @click="save(true)"
+        />
+        <Button
+          variant="solid"
+          :label="guests.length && (!editing || editing.isDraft) ? __('Send invites') : __('Save')"
+          :disabled="problem || (!editing && !identity) || unchanged"
+          :loading="busy === 'send'"
+          class="min-w-16"
+          @click="save(false)"
+        />
+      </div>
+    </Teleport>
+    <template v-if="updating">
+      <RecurringScopeModal
+        v-model="updating.askScope.value"
+        v-bind="updating.scopeModal.value"
+        @confirm="updating.pickScope"
+      />
+      <AdaptiveDialog
+        v-model:open="updating.askNotify.value"
+        v-bind="updating.NOTIFY_MODAL"
+        :actions="notifyActions(updating.submit, isMobile)"
+      />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Button, FormControl, Select, Switch, toast } from 'frappe-ui'
+import { computed, reactive, ref, watch } from 'vue'
+
+import { api, useMutation, useQuery } from '@/api'
+import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
+import { alertKey, alertPresets } from '@/apps/calendar/components/DatesFirst/alertPresets'
+import EventAlerts from '@/apps/calendar/components/DatesFirst/EventAlerts.vue'
+import EventLocations from '@/apps/calendar/components/DatesFirst/EventLocations.vue'
+import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
+import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
+import {
+  useEventUpdate,
+  type EditedEvent,
+} from '@/apps/calendar/components/DatesFirst/useEventUpdate'
+import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
+import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
+import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { userStore } from '@/apps/calendar/stores/user'
+import { getMeetUrl } from '@/apps/calendar/utils'
+import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
+import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
+import { eventColor } from '@/apps/calendar/utils/color'
+import { endsBeforeStart, type DayRange } from '@/apps/calendar/utils/dayRange'
+import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
+import {
+  defaultAlert,
+  formEventFields,
+  parseAlert,
+  type EventForm,
+  type FormAlert,
+  type FormParticipant,
+} from '@/apps/calendar/utils/eventWrite'
+import { formatAlertPhrase } from '@/apps/calendar/utils/format'
+import { seatOrganizer } from '@/apps/calendar/utils/newEventDraft'
+import { notifyActions } from '@/apps/calendar/utils/notifyActions'
+import { MeetIcon } from '@/apps/meet'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useScreenSize } from '@/platform/phone-width'
+import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
+
+const {
+  range,
+  when,
+  touch = false,
+  footerTo = null,
+  asideTo = null,
+  active = true,
+  editing = null,
+} = defineProps<{
+  range: DayRange
+  when: When
+  touch?: boolean
+  footerTo?: HTMLElement | null
+  asideTo?: HTMLElement | null
+  active?: boolean
+  /** The event being edited; none for a new one. */
+  editing?: EditedEvent | null
+}>()
+const emit = defineEmits<{ saved: []; cancel: [] }>()
+
+const store = userStore()
+const account = computed(() => editing?.account ?? store.accountId)
+const form = reactive({ title: '', description: '', privacy: 'Public' })
+const guests = ref<FormParticipant[]>([])
+
+const times = computed(() => ({
+  isAllDay: when.isAllDay,
+  startDate: range.first,
+  endDate: range.last,
+  startTime: when.startTime,
+  endTime: when.endTime,
+}))
+const problem = computed(() => endsBeforeStart(range, when))
+
+const ownAddresses = () =>
+  [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
+    (identity) => identity.email,
+  )
+const identity = computed(() => store.organizerIdentity)
+
+const { conflicts } = useAvailability({
+  span: () => formSpan(times.value),
+  account: () => account.value,
+  uid: () => editing?.uid,
+  calendars: () => store.calendars.data,
+  ownEmails: ownAddresses,
+})
+const inviteeStatus = useInviteeStatus({
+  span: () => formSpan(times.value),
+  account: () => account.value,
+  uid: () => editing?.uid,
+  emails: () => guests.value.map((guest) => guest.email),
+  ownEmails: () => (store.participantIdentities.data ?? []).map((own) => own.email),
+})
+
+// Meet: the remembered room goes in from the start; "New for this event" mints one on save.
+const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () => (editing ? false : {}))
+const rememberRoom = useMutation(api.meet.rooms.setDefaultInvite)
+const createMeetLink = useMutation(api.meet.rooms.createLink, { silent: true })
+const minted = ref<string | null>(null)
+const mintMeetLink = async () => {
+  if (!addMeetLink.value || minted.value) return
+  minted.value = (
+    await createMeetLink.run({ account: account.value, title: form.title.trim() })
+  ).meeting_url
+}
+const meetLink = ref<string | null | undefined>(undefined)
+const addMeetLink = ref(false)
+const meetUrl = computed(() => {
+  const href = meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value
+  return href ? getMeetUrl(href) || href : ''
+})
+const locations = ref<string[]>([])
+
+const meetOn = computed(() => !!meetUrl.value || addMeetLink.value)
+
+const setMeet = (on: boolean) => {
+  addMeetLink.value = false
+  meetLink.value = on ? defaultInvite.data?.meeting_url || null : null
+  if (on && !meetLink.value) addMeetLink.value = true
+}
+const meetAddress = (url: string) => url.match(/\/meet\/[^/?#]+/)?.[0].slice(1)
+const pickRoom = (url: string | null) => {
+  if (url === null) {
+    meetLink.value = null
+    addMeetLink.value = true
+    void rememberRoom.run({ room: null }).catch(() => {})
+    return
+  }
+  const room = defaultInvite.data?.rooms.find((option) => option.meeting_url === url)
+  meetLink.value = url
+  addMeetLink.value = false
+  if (room) void rememberRoom.run({ room: room.room }).catch(() => {})
+}
+
+// Alerts follow All day and the first day until someone changes them.
+const chosenAlerts = ref<FormAlert[] | null>(null)
+// An event saved with no alerts of its own follows the account's, until someone picks some.
+const followsDefaults = ref(false)
+const alerts = computed({
+  get: () => chosenAlerts.value ?? [defaultAlert(when.isAllDay, range.first)],
+  set: (picked: FormAlert[]) => {
+    chosenAlerts.value = picked
+    followsDefaults.value = false
+  },
+})
+
+const AVAILABILITY_OPTIONS = [
+  { label: __('Busy'), value: 'Busy' },
+  { label: __('Free'), value: 'Free' },
+]
+const chosenFreeBusy = ref<string | null>(null)
+const freeBusy = computed(() => chosenFreeBusy.value ?? defaultFreeBusy(when.isAllDay))
+
+const OPTION_ROWS = [
+  {
+    icon: 'lucide-briefcase',
+    label: __('Availability'),
+    value: freeBusy,
+    options: computed(() => AVAILABILITY_OPTIONS),
+    set: (value: unknown) => (chosenFreeBusy.value = String(value)),
+  },
+  {
+    icon: 'lucide-eye',
+    label: __('Visibility'),
+    value: computed(() => form.privacy),
+    options: computed(() => VISIBILITY_OPTIONS),
+    set: (value: unknown) => (form.privacy = String(value)),
+  },
+]
+
+const calendar = ref('')
+const calendarOptions = computed(() =>
+  destinationOptions(store.calendarOptions, calendar.value).filter(
+    (option) => option.account === account.value,
+  ),
+)
+const showOptions = ref(false)
+// Closed, the Options card reads back what is set: the calendar first, after its colour dot,
+// and only its name is cut short.
+const labelOf = (options: { label: string; value: unknown }[], value: unknown) =>
+  options.find((option) => option.value === value)?.label
+const alertLabel = (item: FormAlert) =>
+  alertPresets(when.isAllDay, range.first).find(
+    ([preset]) => alertKey(preset) === alertKey(item),
+  )?.[2] ?? formatAlertPhrase(item)
+const optionsSummary = computed(() =>
+  [
+    labelOf(AVAILABILITY_OPTIONS, freeBusy.value),
+    labelOf(VISIBILITY_OPTIONS, form.privacy),
+    alerts.value.length
+      ? alerts.value.length > 1
+        ? __('{0} alerts', [alerts.value.length])
+        : alertLabel(alerts.value[0])
+      : __('No alert'),
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
+const colorOf = (value: unknown) =>
+  calendarOptions.value.find((option) => option.value === value)?.color
+watch(
+  () => store.calendars.data,
+  (calendars) => {
+    const fallback = defaultCalendar(calendars)
+    if (!calendar.value && fallback) calendar.value = `${account.value}|${fallback.id}`
+  },
+  { immediate: true },
+)
+
+const eventForm = (): EventForm => {
+  if (editing) return editedForm()
+  const meeting = addMeetLink.value ? (minted.value ?? '') : meetUrl.value
+  const organizer = identity.value
+  const user = store.userResource.data
+  const participants = organizer
+    ? seatOrganizer(guests.value, {
+        email: organizer.email,
+        user_image: user?.user_image,
+        _name: organizer._name || user?.full_name,
+        participation_status: 'ACCEPTED',
+      })
+    : guests.value
+  return {
+    ...times.value,
+    title: form.title.trim(),
+    organizer: organizer?.email,
+    calendar_ids: [calendar.value.split('|')[1]].filter((id): id is string => !!id),
+    recurrence_rule: when.recurrence_rule,
+    privacy: form.privacy,
+    free_busy_status: freeBusy.value,
+    description: form.description,
+    locations: locations.value.map((place) => place.trim()).filter(Boolean),
+    links: meeting ? [{ href: meeting, content_type: 'text/html' }] : [],
+    participants,
+    alerts: alerts.value,
+  }
+}
+
+const create = useMutation(api.calendar.events.create, { silent: true })
+const saving = ref<'draft' | 'send' | null>(null)
+
+// Editing: the form opens on the event as it is, and saving writes only what changed.
+const sameEmail = (a?: string, b?: string) => !!a && a.toLowerCase() === b?.toLowerCase()
+const editedForm = (): EventForm => {
+  const event = editing as EditedEvent
+  const organizer = event.participants?.find((person) =>
+    sameEmail(person.email, event.organizer),
+  ) ?? { email: event.organizer ?? '' }
+  const seated = event.organizer && (guests.value.length || event.participants?.length)
+  return {
+    ...times.value,
+    title: form.title.trim(),
+    organizer: event.organizer,
+    calendar_ids: [calendar.value.split('|')[1]].filter((id): id is string => !!id),
+    recurrence_rule: when.recurrence_rule,
+    privacy: form.privacy,
+    free_busy_status: freeBusy.value,
+    description: form.description,
+    locations: locations.value.map((place) => place.trim()).filter(Boolean),
+    links: [
+      ...(event.links ?? []),
+      ...(addMeetLink.value && minted.value
+        ? [{ href: minted.value, content_type: 'text/html' }]
+        : []),
+    ],
+    participants: seated ? seatOrganizer(guests.value, organizer) : guests.value,
+    alerts: alerts.value,
+    followsDefaults: followsDefaults.value,
+  }
+}
+const meetIn = (event: EditedEvent) =>
+  (event.links ?? [])
+    .map((link) => link.href)
+    .find((href): href is string => typeof href === 'string' && href.includes('/meet/')) ??
+  event.description?.match(/https?:\/\/\S+\/meet\/[a-zA-Z0-9-]+|\/meet\/[a-zA-Z0-9-]+/)?.[0] ??
+  null
+if (editing) {
+  form.title = editing.title ?? ''
+  form.description = editing.description ?? ''
+  form.privacy = editing.privacy || 'Public'
+  guests.value = (editing.participants ?? []).filter(
+    (person) => !sameEmail(person.email, editing.organizer),
+  )
+  locations.value = (editing.locations ?? []).flatMap((place) => place._name || [])
+  meetLink.value = meetIn(editing)
+  chosenAlerts.value = (editing.alerts ?? []).map(parseAlert)
+  followsDefaults.value = !!editing.use_default_alerts && !editing.alerts?.length
+  chosenFreeBusy.value = editing.free_busy_status || null
+  const id = editing.calendars?.[0]?.calendar_id
+  if (id) calendar.value = `${editing.account}|${id}`
+}
+// An event that already has a call keeps it; editing can only add one.
+const keptMeet = !!editing && !!meetUrl.value
+const original = editing && formEventFields(editedForm(), { occurrence: editing, scope: 'series' })
+const updating =
+  editing && original
+    ? useEventUpdate({
+        edited: editing,
+        fields: (scope) => formEventFields(editedForm(), { occurrence: editing, scope }),
+        original: () => original,
+        extraChange: () => addMeetLink.value,
+        prepare: mintMeetLink,
+        onSaved: () => emit('saved'),
+      })
+    : null
+const busy = computed(() => updating?.saving.value ?? saving.value)
+const unchanged = computed(() => !!updating && !updating.dirty.value && !editing?.isDraft)
+const { isMobile } = useScreenSize()
+
+async function save(asDraft: boolean) {
+  if (problem.value || saving.value) return
+  if (updating) return updating.save(asDraft)
+  saving.value = asDraft ? 'draft' : 'send'
+  const sending = (async () => {
+    await mintMeetLink()
+    return create.run({
+      account: account.value,
+      ...formEventFields(eventForm(), { scope: 'series' }),
+      draft: asDraft,
+      send_scheduling_messages: !asDraft && guests.value.length > 0,
+    })
+  })()
+  toast.promise(sending, {
+    loading: asDraft ? __('Saving draft…') : __('Creating event…'),
+    success: asDraft ? __('Draft saved') : __('Event created'),
+    error: (error: unknown) =>
+      (error instanceof TransportError && error.type !== 'NetworkError'
+        ? __(error.message)
+        : null) || __('Could not save the event'),
+  })
+  const saved = await sending.then(
+    () => true,
+    () => false,
+  )
+  saving.value = null
+  if (saved) emit('saved')
+}
+</script>

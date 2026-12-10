@@ -174,7 +174,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   const deleteOption = computed(() => ({
     label: __('Delete'),
     icon: Trash2,
-    theme: 'red',
+    theme: 'red' as const,
     onClick: requestDelete,
   }))
 

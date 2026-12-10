@@ -20,24 +20,24 @@ const day = (calendar: string, title: string, status = 'Confirmed') => ({
   calendars: [{ calendar: `frappe|${calendar}` }],
 })
 
-function lines(conflicts: object[]) {
+function lines(conflicts: object[], dated = false) {
   const root = document.createElement('div')
-  const app = createApp({ setup: () => () => h(ConflictNote, { conflicts }) })
+  const app = createApp({ setup: () => () => h(ConflictNote, { conflicts, dated }) })
   app.mount(root)
   cleanup = () => app.unmount()
   return [...root.querySelectorAll('p')].map((line) => line.textContent?.trim())
 }
 
 describe('ConflictNote', () => {
-  it('says a holiday and leave as days the writer is away, not as events they overlap', () => {
-    const standup = {
-      account: 'a1',
-      title: 'Standup',
-      start: '2026-10-02T10:00:00',
-      duration: 'PT30M',
-      time_zone: 'UTC',
-    }
+  const standup = {
+    account: 'a1',
+    title: 'Standup',
+    start: '2026-10-02T10:00:00',
+    duration: 'PT30M',
+    time_zone: 'UTC',
+  }
 
+  it('says a holiday and leave as days the writer is away, not as events they overlap', () => {
     expect(
       lines([
         day('holidays', 'Gandhi Jayanti'),
@@ -45,10 +45,45 @@ describe('ConflictNote', () => {
         standup,
       ]),
     ).toEqual([
-      "You're off for Gandhi Jayanti",
-      "You're on Casual Leave, awaiting approval",
-      expect.stringMatching(/^Overlaps Standup, /),
+      "You're off",
+      'Gandhi Jayanti',
+      'Casual Leave (awaiting approval)',
+      'Overlaps',
+      expect.stringMatching(/^Standup, \d/),
     ])
     expect(lines([day('leave', 'Privilege Leave')])).toEqual(["You're on Privilege Leave"])
+    const more = ['Review', 'Retro', 'Demo'].map((title) => ({ ...standup, title }))
+    expect(lines([standup, ...more])).toEqual([
+      'Overlaps',
+      expect.stringMatching(/^Standup, \d/),
+      expect.stringMatching(/^Review, \d/),
+      'and 2 more',
+    ])
+  })
+
+  it('names the day of each clash when the form spans several days', () => {
+    expect(
+      lines(
+        [day('holidays', 'Gandhi Jayanti'), day('leave', 'Casual Leave', 'Tentative'), standup],
+        true,
+      ),
+    ).toEqual([
+      "You're off",
+      'Gandhi Jayanti, Fri 2 Oct',
+      'Casual Leave (awaiting approval), Fri 2 Oct',
+      'Overlaps',
+      'Standup, Fri 2 Oct',
+    ])
+    expect(lines([standup], true)).toEqual([
+      expect.stringMatching(/^Overlaps Standup, Fri 2 Oct, \d+:\d\d–\d+:\d\d [AP]M$/),
+    ])
+    expect(lines([day('holidays', 'Gandhi Jayanti')], true)).toEqual([
+      "You're off on Fri 2 Oct for Gandhi Jayanti",
+    ])
+    expect(lines([standup, { ...standup, title: 'Review' }], true)).toEqual([
+      'Overlaps',
+      'Standup, Fri 2 Oct',
+      'Review, Fri 2 Oct',
+    ])
   })
 })

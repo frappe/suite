@@ -10,9 +10,19 @@ from typing import TypedDict
 import frappe
 
 from suite.suite_core.frappe_account import oauth
-from suite.suite_core.frappe_account.site import SiteNotFound, SiteRefused, call_site
+from suite.suite_core.frappe_account.site import SiteNotFound, SiteRefused, SiteSaidNo, call_site
 
-__all__ = ["SiteNotFound", "SiteRefused", "Status", "available", "connection", "get", "status"]
+__all__ = [
+    "SiteNotFound",
+    "SiteRefused",
+    "SiteSaidNo",
+    "Status",
+    "available",
+    "connection",
+    "get",
+    "post",
+    "status",
+]
 
 
 class Status(TypedDict):
@@ -57,12 +67,25 @@ def get(user: str, path: str, params: dict | None = None):
     site may have revoked it before it was due to run out.
     """
 
+    return _as(user, "GET", path, params=params)
+
+
+def post(user: str, path: str, body: dict):
+    """The Frappe site's answer to a POST of `body` to `path`, sent as `user`.
+
+    Sent again only when the site refused the access token, so it did nothing with the first.
+    """
+
+    return _as(user, "POST", path, json_body=body)
+
+
+def _as(user: str, method: str, path: str, **request):
     site_url = oauth.settings().site_url
     try:
-        return _get(site_url, path, params, oauth.access_token(user))
+        return _call(site_url, method, path, oauth.access_token(user), request)
     except SiteRefused:
-        return _get(site_url, path, params, oauth.access_token(user, force_refresh=True))
+        return _call(site_url, method, path, oauth.access_token(user, force_refresh=True), request)
 
 
-def _get(site_url: str, path: str, params: dict | None, token: str):
-    return call_site(site_url, "GET", path, params=params, headers={"Authorization": f"Bearer {token}"})
+def _call(site_url: str, method: str, path: str, token: str, request: dict):
+    return call_site(site_url, method, path, headers={"Authorization": f"Bearer {token}"}, **request)

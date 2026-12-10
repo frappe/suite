@@ -225,13 +225,11 @@
     @update:open="(value: boolean) => !value && (editingAlert = undefined)"
   >
     <div v-if="editedAlert" class="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-      <Dropdown :options="alertFieldOptions('action')" align="end">
-        <button :class="SHEET_ROW">
-          <span class="flex-1 text-left">{{ __('Type') }}</span>
-          <span :class="VALUE">{{ labelOf(ALERT_ACTION_OPTIONS, editedAlert.action) }}</span>
-          <ChevronDown :class="CHEVRON" />
-        </button>
-      </Dropdown>
+      <!-- Email alerts are not offered for now; one already on the event keeps its kind. -->
+      <div v-if="editedAlert.action === 'Email'" :class="SHEET_ROW">
+        <span class="flex-1">{{ __('Type') }}</span>
+        <span :class="VALUE">{{ __('Email') }}</span>
+      </div>
       <Dropdown :options="alertFieldOptions('when')" align="end">
         <button :class="SHEET_ROW">
           <span class="flex-1 text-left">{{ __('When') }}</span>
@@ -348,7 +346,6 @@ import type { BusyCandidate, InviteeStatus } from '@/apps/calendar/utils/availab
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
-  ALERT_ACTION_OPTIONS,
   DIRECTION_OPTIONS,
   RELATIVE_TO_OPTIONS,
   UNIT_OPTIONS,
@@ -555,13 +552,12 @@ const alertWhen = computed(() =>
 const labelOf = (options: { label: string; value: string | number }[], value: unknown) =>
   options.find((option) => option.value === value)?.label ?? ''
 
-type AlertField = 'action' | 'when' | 'unit' | 'direction' | 'relative_to'
+type AlertField = 'when' | 'unit' | 'direction' | 'relative_to'
 
 const ALERT_FIELDS: Record<
   AlertField,
   { options: { label: string; value: string | number }[]; current: () => unknown }
 > = {
-  action: { options: ALERT_ACTION_OPTIONS, current: () => editedAlert.value?.action },
   when: { options: ALERT_WHEN_OPTIONS, current: () => alertWhen.value },
   unit: { options: UNIT_OPTIONS, current: () => editedAlert.value?.unit },
   direction: { options: DIRECTION_OPTIONS, current: () => editedAlert.value?.direction },

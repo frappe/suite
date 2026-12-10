@@ -3,11 +3,6 @@ export const VISIBILITY_OPTIONS = [
   { label: __('Private'), value: 'Private' },
 ]
 
-export const ALERT_ACTION_OPTIONS = [
-  { label: __('Notification'), value: 'Display' },
-  { label: __('Email'), value: 'Email' },
-]
-
 export const UNIT_OPTIONS = [
   { label: __('Minutes'), value: 'minutes' },
   { label: __('Hours'), value: 'hours' },

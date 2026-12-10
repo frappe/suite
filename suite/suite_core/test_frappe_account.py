@@ -36,6 +36,8 @@ class FakeFrappeSite:
         self.issued = 0
         self.asked: list[str] = []
         self.posted: list[tuple[str, dict]] = []
+        self.made: dict[str, dict] = {}
+        self.refused: dict[str, str] = {}
 
     def get(self, url, params=None, headers=None, **kwargs):
         path = urlparse(url).path
@@ -44,6 +46,8 @@ class FakeFrappeSite:
             raise site.requests.ConnectionError
         if path == oauth.USERINFO:
             return answer({"email": self.signed_in, "sub": "abc"})
+        if path in self.refused:
+            return self.refusal(path)
         if path in self.pages:
             return answer(self.pages[path])
         return answer({}, 404)
@@ -66,7 +70,17 @@ class FakeFrappeSite:
                     "expires_in": 3600,
                 }
             )
+        if path in self.refused:
+            return self.refusal(path)
+        if path in self.made:
+            return answer(self.made[path])
         return answer({})
+
+    def refusal(self, path: str) -> MagicMock:
+        """A rule of the site's own refusing, as Frappe answers a ValidationError."""
+
+        said = json.dumps([json.dumps({"message": self.refused[path], "indicator": "red"})])
+        return answer({"exc_type": "ValidationError", "_server_messages": said}, 417)
 
     def serving(self):
         return patch.multiple(site.requests, get=self.get, post=self.post)

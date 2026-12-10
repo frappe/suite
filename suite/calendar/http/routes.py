@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import get_datetime, get_system_timezone, get_url
 from pydantic import BaseModel
 
-from suite.calendar import booking
+from suite.calendar import booking, frappe_hr
 from suite.calendar.api import (
     _declined_by_viewer,
     _own_emails,
@@ -135,6 +135,20 @@ EventsQuery = TypedDict(
 UpcomingQuery = TypedDict("UpcomingQuery", {"from": str, "to": str})
 
 SlotWindow = TypedDict("SlotWindow", {"from": str, "to": str})
+
+
+class LeaveFormQuery(TypedDict):
+    on: str
+
+
+LeaveDaysQuery = TypedDict(
+    "LeaveDaysQuery",
+    {"leave_type": str, "from": str, "to": str, "half_day_date": NotRequired[str]},
+)
+
+
+class LeaveDays(TypedDict):
+    days: float
 
 
 class BookingHost(TypedDict):
@@ -893,6 +907,36 @@ ROUTES = (
         kind="query",
         public_name="frappeAccount.events",
     ),
+    Route(
+        "GET",
+        "frappe-account/leave",
+        "frappe_account_leave_form",
+        errors=(BadRequest,),
+        query=LeaveFormQuery,
+        output=frappe_hr.LeaveForm,
+        kind="query",
+        public_name="frappeAccount.leaveForm",
+    ),
+    Route(
+        "GET",
+        "frappe-account/leave/days",
+        "frappe_account_leave_days",
+        errors=(BadRequest,),
+        query=LeaveDaysQuery,
+        output=LeaveDays,
+        kind="query",
+        public_name="frappeAccount.leaveDays",
+    ),
+    Route(
+        "POST",
+        "frappe-account/leave",
+        "frappe_account_leave_apply",
+        body=frappe_hr.LeaveRequest,
+        errors=(BadRequest,),
+        output=frappe_hr.LeaveApplied,
+        kind="mutation",
+        public_name="frappeAccount.applyLeave",
+    ),
 )
 
 
@@ -1446,8 +1490,55 @@ CONTRACT_ROUTES += (
 def frappe_account_events(to: Given = None, **kwargs: Given) -> list[CalendarEvent]:
     """The signed-in user's holidays and leave from their Frappe account in [from, to]."""
 
-    from suite.calendar import frappe_hr
-
     return frappe_hr.events_in_window(
         frappe.session.user, _required_text(kwargs.get("from"), "from"), _required_text(to, "to")
+    )
+
+
+@frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
+def frappe_account_leave_form(on: Given = None) -> frappe_hr.LeaveForm:
+    """The leave types the signed-in user may apply for from `on`, with their balances, and their
+    leave approver, from Frappe HR on their connected site."""
+
+    return frappe_hr.leave_form(frappe.session.user, _required_text(on, "on"))
+
+
+@frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
+def frappe_account_leave_days(
+    leave_type: Given = None, to: Given = None, half_day_date: Given = None, **kwargs: Given
+) -> LeaveDays:
+    """How many days Frappe HR counts for leave of `leave_type` in [from, to]."""
+
+    days = frappe_hr.leave_days(
+        frappe.session.user,
+        _required_text(leave_type, "leave_type"),
+        _required_text(kwargs.get("from"), "from"),
+        _required_text(to, "to"),
+        str(half_day_date) if half_day_date else None,
+    )
+    return {"days": days}
+
+
+@frappe.whitelist(methods=["POST"])
+@refusals_as_bad_request
+def frappe_account_leave_apply(
+    leave_type: Given = None,
+    from_date: Given = None,
+    to_date: Given = None,
+    half_day_date: Given = None,
+    reason: Given = None,
+) -> frappe_hr.LeaveApplied:
+    """Apply for leave on the signed-in user's connected Frappe site, Open, for their approver."""
+
+    return frappe_hr.apply_for_leave(
+        frappe.session.user,
+        {
+            "leave_type": _required_text(leave_type, "leave_type"),
+            "from_date": _required_text(from_date, "from_date"),
+            "to_date": _required_text(to_date, "to_date"),
+            "half_day_date": str(half_day_date) if half_day_date else None,
+            "reason": str(reason or ""),
+        },
     )

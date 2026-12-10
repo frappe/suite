@@ -14,7 +14,7 @@ person's time, so wherever their busy time is read they are busy then (specs/cal
 """
 
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
@@ -57,6 +57,43 @@ LEAVE_SINCE_DAYS = 400
 EMPLOYEE_INFO = "/api/method/hrms.api.get_current_employee_info"
 EMPLOYEE_HOLIDAYS = "/api/method/hrms.api.get_holidays_for_employee"
 LEAVE_APPLICATIONS = "/api/resource/Leave Application"
+LEAVE_DETAILS = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_leave_details"
+LEAVE_DAYS = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_number_of_leave_days"
+LEAVE_APPROVER = "/api/method/hrms.api.get_leave_approval_details"
+
+
+class NotAnEmployee(frappe.ValidationError):
+    """The person's account on the Frappe site has no employee record in Frappe HR, or the site has
+    no Frappe HR."""
+
+
+class LeaveType(TypedDict):
+    name: str
+    balance: float | None
+
+
+class LeaveApprover(TypedDict):
+    email: str
+    full_name: str
+
+
+class LeaveForm(TypedDict):
+    leave_types: list[LeaveType]
+    approver: LeaveApprover | None
+
+
+class LeaveRequest(TypedDict):
+    leave_type: str
+    from_date: str
+    to_date: str
+    half_day_date: str | None
+    reason: str
+
+
+class LeaveApplied(TypedDict):
+    name: str
+    status: str
+    url: str
 
 
 def calendar_rows(user: str) -> list[dict]:
@@ -133,6 +170,111 @@ def search(
     return found
 
 
+def leave_form(user: str, on: str) -> LeaveForm:
+    """What the person may apply for from `on`: each leave type they hold, with what is left of it,
+    and leave without pay, which has no balance; and who approves their leave, as HR names them.
+
+    Read from the site at each ask, as the person, so a balance is never one the site has moved
+    on from. Refuses with `NotAnEmployee` when the site has no employee record for them.
+    """
+
+    employee = _employee(user)
+    details = _message(frappe_account.get(user, LEAVE_DETAILS, {"employee": employee, "date": on})) or {}
+    held = details.get("leave_allocation") or {}
+    types: list[LeaveType] = [
+        {"name": name, "balance": float(held[name].get("remaining_leaves") or 0)} for name in held
+    ]
+    types += [{"name": name, "balance": None} for name in details.get("lwps") or [] if name not in held]
+
+    approval = _message(frappe_account.get(user, LEAVE_APPROVER, {"employee": employee})) or {}
+    approver: LeaveApprover | None = None
+    if email := approval.get("leave_approver"):
+        approver = {"email": email, "full_name": approval.get("leave_approver_name") or email}
+    return {"leave_types": types, "approver": approver}
+
+
+def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_day_date: str | None) -> float:
+    """How many days of `leave_type` HR counts from `from_date` to `to_date`: holidays are not
+    counted unless the leave type counts them, and a half day counts as half."""
+
+    employee = _employee(user)
+    days = frappe_account.get(
+        user,
+        LEAVE_DAYS,
+        {
+            "employee": employee,
+            "leave_type": leave_type,
+            "from_date": from_date,
+            "to_date": to_date,
+            "half_day": 1 if half_day_date else 0,
+            "half_day_date": half_day_date or "",
+        },
+    )
+    return float(_message(days) or 0)
+
+
+def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
+    """Applies for leave on the Frappe site as the person, as HR's own form would: Open, sent to
+    the leave approver HR names for them. HR checks it by its own rules (balance, overlapping
+    leave, a missing approver) and its refusal is passed on in its words, as `SiteSaidNo`.
+
+    The leave calendar is read afresh afterwards, so the application shows there at once, as
+    awaiting approval.
+    """
+
+    employee = _employee(user)
+    approver = leave_form(user, request["from_date"])["approver"]
+    half_day_date = request.get("half_day_date")
+    applied = _message(
+        frappe_account.post(
+            user,
+            LEAVE_APPLICATIONS,
+            {
+                "employee": employee,
+                "leave_type": request["leave_type"],
+                "from_date": request["from_date"],
+                "to_date": request["to_date"],
+                "half_day": 1 if half_day_date else 0,
+                "half_day_date": half_day_date or None,
+                "description": request.get("reason") or "",
+                "leave_approver": approver["email"] if approver else None,
+                "status": "Open",
+                "posting_date": nowdate(),
+            },
+        ),
+        key="data",
+    )
+    if not isinstance(applied, dict) or not applied.get("name"):
+        frappe.throw(_("The Frappe site did not say it took the leave application."))
+
+    if connection := frappe_account.connection(user):
+        frappe.cache.delete_value(_cache_key(user, connection))
+    site_url = frappe_account.status(user)["site_url"]
+    return {
+        "name": applied["name"],
+        "status": applied.get("status") or "Open",
+        "url": f"{site_url}/app/leave-application/{applied['name']}",
+    }
+
+
+def _employee(user: str) -> str:
+    try:
+        employee = _message(frappe_account.get(user, EMPLOYEE_INFO))
+    except frappe_account.SiteNotFound:
+        employee = None
+    if not isinstance(employee, dict) or not employee.get("name"):
+        raise NotAnEmployee(_("You have no employee record in Frappe HR on the connected site."))
+    return employee["name"]
+
+
+def _message(answer, key: str = "message"):
+    return answer.get(key) if isinstance(answer, dict) else None
+
+
+def _cache_key(user: str, connection: str) -> str:
+    return f"{CACHE_PREFIX}{user}|{connection}"
+
+
 def _wall_clock(value: str, zone: ZoneInfo) -> date | None:
     if not value:
         return None
@@ -163,7 +305,7 @@ def _read(user: str) -> dict | None:
     connection = frappe_account.connection(user)
     if connection is None:
         return None
-    key = f"{CACHE_PREFIX}{user}|{connection}"
+    key = _cache_key(user, connection)
     if cached := frappe.cache.get_value(key):
         return cached
     try:

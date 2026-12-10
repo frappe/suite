@@ -106,7 +106,8 @@ const daysOff = computed(() => {
 .event .time-off-mark {
   color: var(--ink-gray-5);
 }
-.calendar-row span:has(> .time-off-mark) {
+/* The palm leads the name, on time off and on holidays and leave alike. */
+.calendar-row span:has(> .time-off-mark, > .leading-mark) {
   order: -1;
   align-self: center;
 }

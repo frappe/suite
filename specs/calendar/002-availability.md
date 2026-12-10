@@ -73,7 +73,10 @@ no mail to anyone, tagged as time off (the event's `time-off` keyword, which oth
 keep). Because it is a Busy event, everything that reads busy time follows it: the conflict
 note above, [booking pages](003-booking-pages.md), other mail clients and anyone the calendar
 is shared with. Editing repeating time off changes the whole series: the form opens with the
-series' days and times even from an occurrence moved on its own, and Save waits for a change.
+series' days and times even from an occurrence moved on its own, and Save waits for a change. On
+the desktop the room beside the month says in a line what time off does: people who invite you see
+you aren't free, your booking pages skip it (said only when a booking page is on), and nobody is
+sent anything. The phone's sheet leaves it out.
 Moving one occurrence "and following" keeps the tag on the rest.
 
 Time off is drawn as a flat grey pill with the time-off icon and muted text, and its calendar's

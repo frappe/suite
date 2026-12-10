@@ -26,6 +26,21 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 - A site without HR, or a person who is no employee there, shows nothing, and stays connected.
 - They have no reminders and nobody else is on them.
 
+## Applying for leave
+
+- Making something new starts with the days. A month grid picks a single day or a range,
+  which can cross months, and tabs pick what it is: **Event**, **Time off**, or **Leave
+  application**. The last shows only while an ERPNext account is connected. Editing keeps the
+  full event form.
+- A leave application asks for the leave type, with the balance left for each, a half day and
+  which day it falls on when more than one day counts, and a reason. It shows how many days
+  count, the holidays and weekly offs left out, how far it goes past the balance, the day the
+  person is back, and the approver HR names.
+- **Submit for approval** creates an Open leave application on the site for that approver,
+  and Calendar draws it at once as awaiting approval. When HR refuses, such as for an overlap
+  or too little balance, the person sees HR's own words.
+- On the phone it is a sheet, with the tabs as its first row.
+
 ## Freshness
 
 Nothing is copied into this site and no job reads the Frappe site. The calendar asks for the
@@ -36,6 +51,6 @@ connected. Connecting again reads the site afresh.
 
 ## Out of scope
 
-- Applying for or approving leave from Calendar.
+- Approving or cancelling leave from Calendar.
 - Birthdays and work anniversaries, which need everyone's employee records.
 - Being told of a change on the Frappe site the moment it happens.

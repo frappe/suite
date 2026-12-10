@@ -902,6 +902,99 @@ const operationFrappeAccountEvents: QueryRef<
   loadValidators: async () => (await import('./validators')).operationFrappeAccountEvents,
 }
 
+export type FrappeAccountLeaveFormOutputLeaveApprover = { email: string; full_name: string }
+
+export type FrappeAccountLeaveFormOutputLeaveType = { name: string; balance: number | null }
+
+export type FrappeAccountLeaveFormInput = { on: string }
+
+export type FrappeAccountLeaveFormOutput = {
+  leave_types: Array<FrappeAccountLeaveFormOutputLeaveType>
+  approver: FrappeAccountLeaveFormOutputLeaveApprover | null
+}
+
+export type FrappeAccountLeaveFormError = 'BadRequest'
+
+const operationFrappeAccountLeaveForm: QueryRef<
+  FrappeAccountLeaveFormInput,
+  FrappeAccountLeaveFormOutput,
+  FrappeAccountLeaveFormError
+> = {
+  id: 'frappe_account_leave_form',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'frappeAccount.leaveForm',
+  method: 'GET',
+  path: 'frappe-account/leave',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveForm,
+}
+
+export type FrappeAccountLeaveDaysInput = {
+  leave_type: string
+  from: string
+  to: string
+  half_day_date?: string
+}
+
+export type FrappeAccountLeaveDaysOutput = { days: number }
+
+export type FrappeAccountLeaveDaysError = 'BadRequest'
+
+const operationFrappeAccountLeaveDays: QueryRef<
+  FrappeAccountLeaveDaysInput,
+  FrappeAccountLeaveDaysOutput,
+  FrappeAccountLeaveDaysError
+> = {
+  id: 'frappe_account_leave_days',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'frappeAccount.leaveDays',
+  method: 'GET',
+  path: 'frappe-account/leave/days',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveDays,
+}
+
+export type FrappeAccountLeaveApplyInput = {
+  leave_type: string
+  from_date: string
+  to_date: string
+  half_day_date: string | null
+  reason: string
+}
+
+export type FrappeAccountLeaveApplyOutput = { name: string; status: string; url: string }
+
+export type FrappeAccountLeaveApplyError = 'BadRequest'
+
+const operationFrappeAccountLeaveApply: MutationRef<
+  FrappeAccountLeaveApplyInput,
+  FrappeAccountLeaveApplyOutput,
+  FrappeAccountLeaveApplyError
+> = {
+  id: 'frappe_account_leave_apply',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'frappeAccount.applyLeave',
+  method: 'POST',
+  path: 'frappe-account/leave',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveApply,
+}
+
 export type CalendarGetCalendarEventsOutputCalendarEvent = {
   name: string
   account: string
@@ -2079,6 +2172,9 @@ export const api = {
   },
   frappeAccount: {
     events: operationFrappeAccountEvents,
+    leaveForm: operationFrappeAccountLeaveForm,
+    leaveDays: operationFrappeAccountLeaveDays,
+    applyLeave: operationFrappeAccountLeaveApply,
   },
   availability: {
     participants: operationGetParticipantAvailability,

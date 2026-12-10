@@ -43,16 +43,19 @@ import { getMeetUrl, getReorderedParticipants } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
-import { inUserTimeZone } from '@/apps/calendar/utils/datetime'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
 import {
+  changedFields,
   DEFAULT_DURATION_MINUTES,
+  defaultAlert,
   endFollowingStart,
   formEventFields,
   formStart,
+  instancePatch as instancePatchOf,
   occurrenceStart,
+  parseAlert,
   startBeforeEnd,
   type EventForm,
 } from '@/apps/calendar/utils/eventWrite'
@@ -73,7 +76,6 @@ import {
 } from '@/apps/calendar/utils/recurringScope'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -142,23 +144,6 @@ const getEventData = () => {
     addMeetLink: hasMeetLink(ev),
   }
 }
-
-const defaultAlert = (isAllDay: boolean, startDate: string) =>
-  isAllDay
-    ? {
-        type: 'AbsoluteTrigger',
-        action: 'Display',
-        date: startDate,
-        time: '09:00',
-      }
-    : {
-        type: 'OffsetTrigger',
-        action: 'Display',
-        number: 10,
-        unit: 'minutes',
-        direction: -1,
-        relative_to: 'Start',
-      }
 
 const defaultStartTime = (date: string) =>
   dayjs(date).isToday() ? dayjs().add(1, 'hour').startOf('hour').format('HH:mm') : '10:00'
@@ -259,40 +244,8 @@ const participants = computed(() =>
 const eventParams = computed(() =>
   formEventFields(event, { occurrence: selectedEvent?.calendarEvent, scope: editScope.value }),
 )
-const patch = computed(() => {
-  const current: Record<string, unknown> = eventParams.value
-  const changed = Object.fromEntries(
-    [...new Set([...Object.keys(current), ...Object.keys(originalParams)])].flatMap((k) =>
-      JSON.stringify(current[k]) !== JSON.stringify(originalParams[k]) ? [[k, current[k]]] : [],
-    ),
-  )
-  if ('start' in changed && !('time_zone' in changed))
-    changed.time_zone = eventParams.value.time_zone
-  if ('alerts' in changed) changed.use_default_alerts = false
-  return changed
-})
+const patch = computed(() => changedFields(eventParams.value, originalParams))
 
-const parseAlert = (a: any) => {
-  if (a.type === 'AbsoluteTrigger')
-    return {
-      type: a.type,
-      action: a.action,
-      date: inUserTimeZone(a.when).format('YYYY-MM-DD'),
-      time: inUserTimeZone(a.when).format('HH:mm'),
-    }
-  const d = dayjs.duration(a.offset).$d
-  const units = ['weeks', 'days', 'hours', 'minutes']
-  const unit = units.find((u) => d[u]) ?? 'minutes'
-  const number = d[unit]
-  return {
-    type: a.type,
-    action: a.action,
-    number: Math.abs(number),
-    unit,
-    direction: a.offset.startsWith('-') ? -1 : 1,
-    relative_to: a.relative_to,
-  }
-}
 const hasParticipantsOtherThanUser = (participants: any[]) =>
   participants?.some((p) => participantIdentities.data.every((i) => i.email !== p.email)) ?? false
 const hasMeetLink = (ev: any) =>
@@ -513,18 +466,12 @@ async function createMeetEventSubmit({ sendEmail }: { sendEmail: boolean }) {
   return result
 }
 
-const instancePatch = computed(() => {
-  const { time_zone: zone, calendar_ids: _, ...rest } = patch.value
-  const eventZone = selectedEvent.calendarEvent?.time_zone
-  if (!('start' in rest) || !eventZone || !dayjs?.tz || event.isAllDay) return rest
-  return {
-    ...rest,
-    start: dayjs
-      .tz(rest.start, zone || userTimeZone())
-      .tz(eventZone)
-      .format('YYYY-MM-DD[T]HH:mm:ss'),
-  }
-})
+const instancePatch = computed(() =>
+  instancePatchOf(patch.value, {
+    eventZone: selectedEvent.calendarEvent?.time_zone,
+    isAllDay: event.isAllDay,
+  }),
+)
 const editEventInstance = useMutation(api.calendar.events.updateInstance, {
   silent: true,
 })
