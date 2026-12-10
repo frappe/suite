@@ -246,9 +246,9 @@ export class Objects {
       } else if (by(axis) > 0 || taken?.[axis]) {
         const isFree = (id: string) => line.pos(id) >= 0 && !ledger.added.has(id)
         const made = fromRuns(taken?.[axis] ?? []).filter(isFree)
-        if (by(axis) > made.length) {
-          const absorbed = Math.min(ledger.kept, now[axis])
-          ledger.kept = 0
+        const absorbed = Math.min(ledger.kept, now[axis])
+        ledger.kept = 0
+        if (by(axis) + absorbed > made.length) {
           const count = by(axis) - made.length + absorbed
           const skip = new Set([...ledger.added, ...made])
           made.push(...idsFrom(line, now[axis] - absorbed, count, skip))

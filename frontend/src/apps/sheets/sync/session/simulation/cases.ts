@@ -1,4 +1,4 @@
-import type { Run } from '../../ids'
+import type { Axis, Run } from '../../ids'
 import type { Tab } from '../../lists'
 import type { Session } from '../session'
 import type { Edit, EditResult } from '../types'
@@ -62,16 +62,17 @@ const fillColumnA = (_: Session, tab: Tab): Edit => ({
     text: 'x'.repeat(500),
   })),
 })
-const deleteRows =
-  (from: number, through: number) =>
+const deleteLines =
+  (axis: Axis, from: number, through: number) =>
   (_: Session, tab: Tab): Edit => ({
     op: 'delete',
     sheet: tab.id,
-    axis: 'row',
-    ids: tab.rows.between(from, through),
+    axis,
+    ids: (axis === 'row' ? tab.rows : tab.cols).between(from, through),
   })
-const addRows =
-  (count: number) =>
+const deleteRows = (from: number, through: number) => deleteLines('row', from, through)
+const addLines =
+  (axis: Axis, count: number) =>
   (session: Session, tab: Tab): Edit => {
     const { rows, cols } = session.workbook.shownExtent(tab.id)
     return {
@@ -79,16 +80,23 @@ const addRows =
       sheet: tab.id,
       type: 'extent',
       id: `${tab.id}/extent`,
-      value: { rows: rows + count, cols },
+      value: axis === 'row' ? { rows: rows + count, cols } : { rows, cols: cols + count },
     }
   }
+const addRows = (count: number) => addLines('row', count)
 const rowsOf = ({ sizes }: Result) => sizes.Main?.rows
 
-function sizeAfterEachStep(people: PersonScript[], sizes: number[], rows?: number): Case {
+function sizeAfterEachStep(
+  people: PersonScript[],
+  sizes: number[],
+  rows?: number,
+  axis: Axis = 'row',
+): Case {
+  const field = axis === 'row' ? 'rows' : 'cols'
   const seen: (number | undefined)[] = []
   const look = (step: number) =>
     doing(1500 + step * 1000, (session, tab) => {
-      seen[step] = session.workbook.savedExtent(tab.id).rows
+      seen[step] = session.workbook.savedExtent(tab.id)[field]
       return null
     })
   return {
@@ -96,9 +104,28 @@ function sizeAfterEachStep(people: PersonScript[], sizes: number[], rows?: numbe
     ...(rows && { rows }),
     people: [...people, person(sizes.map((_, step) => look(step)))],
     check: (result) =>
-      sizes.every((size, step) => seen[step] === size) && rowsOf(result) === sizes.at(-1),
+      sizes.every((size, step) => seen[step] === size) &&
+      result.sizes.Main?.[field] === sizes.at(-1),
   }
 }
+
+const aroundEmptySheet = (axis: Axis, count: number, sizes: number[]) =>
+  sizeAfterEachStep(
+    [
+      person([edit(1000, deleteLines(axis, 0, count - 1)), did(6000, 'undo')]),
+      person([
+        edit(2000, addLines(axis, 5)),
+        did(3000, 'undo'),
+        did(4000, 'redo'),
+        did(5000, 'undo'),
+        edit(7000, addLines(axis, 3)),
+        did(8000, 'undo'),
+      ]),
+    ],
+    sizes,
+    undefined,
+    axis,
+  )
 
 export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
@@ -799,6 +826,10 @@ const CASES = {
       ],
       [21, 21, 21, 21, 21, 16],
     ),
+  'more rows added, undone and redone on an emptied sheet, then a later add undone':
+    aroundEmptySheet('row', 16, [1, 6, 1, 6, 1, 16, 19, 16]),
+  'more columns added, undone and redone on an emptied sheet, then a later add undone':
+    aroundEmptySheet('col', 9, [1, 6, 1, 6, 1, 9, 12, 9]),
 } satisfies Record<string, Case>
 
 function trim(world: World): void {
