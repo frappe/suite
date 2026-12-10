@@ -206,7 +206,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.conf.meet_media_platform["transcription"] = True
         call = {
             "id": "call-1",
-            "project": self.project,
+            "project": "suite-project",
             "room": self.room.name,
             "session": "sess-1",
             "incarnation": 1,
@@ -215,7 +215,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         }
         fake_grant = {
             "protocol": 1,
-            "project": self.project,
+            "project": "suite-project",
             "room": self.room.name,
             "session": "sess-1",
             "incarnation": 1,
@@ -226,14 +226,14 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             patch("suite.meet.api.media.chat_access", return_value={}),
             patch("suite.meet.api.media.media_route.public_route", return_value={}),
         ):
-            media.issue(self.room, call, self.owner, None, {"endpoint": "ep-1"})
+            media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
             host_actions = platform.call_args.kwargs["actions"]
             self.assertIn("capture_video", host_actions)
             self.assertIn("capture_transcription", host_actions)
 
             frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
             frappe.clear_cache(doctype="Meet Settings")
-            media.issue(self.room, call, self.owner, None, {"endpoint": "ep-1"})
+            media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
             disabled_actions = platform.call_args.kwargs["actions"]
             self.assertNotIn("capture_video", disabled_actions)
             self.assertNotIn("capture_transcription", disabled_actions)
