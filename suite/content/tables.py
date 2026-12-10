@@ -182,6 +182,7 @@ def ensure_session_table(app: str) -> None:
         """,
     )
     add_columns(session_table, SESSION_COLUMNS)
+    _add_index(session_table, "recent_push", "`doc_id`, `last_push_at`")
 
 
 def ensure_checkpoint_table(app: str) -> None:
