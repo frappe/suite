@@ -210,21 +210,48 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
         frappe.clear_cache(doctype="Meet Settings")
         frappe.conf.meet_media_platform["transcription"] = True
-        call = {"id": "c1", "project": "suite-project", "room": self.room.name, "session": "s1", "incarnation": 1, "signaling_url": "wss://f/s", "connections": {}}
-        fake_grant = {"protocol": 1, "project": "suite-project", "room": self.room.name, "session": "s1", "incarnation": 1, "token": "t"}
+        call = {
+            "id": "c1",
+            "project": "suite-project",
+            "room": self.room.name,
+            "session": "s1",
+            "incarnation": 1,
+            "signaling_url": "wss://f/s",
+            "connections": {},
+        }
+        fake_grant = {
+            "protocol": 1,
+            "project": "suite-project",
+            "room": self.room.name,
+            "session": "s1",
+            "incarnation": 1,
+            "token": "t",
+        }
         with (
             patch("suite.meet.api.media.media_route.platform", return_value=fake_grant) as platform,
             patch("suite.meet.api.media.chat_access", return_value={}),
             patch("suite.meet.api.media.media_route.public_route", return_value={}),
         ):
             media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
-            self.assertTrue({"capture_video", "capture_transcription"} <= set(platform.call_args.kwargs["actions"]))
-            media.issue(self.room, call, "guest-1", frappe._dict(guest_name="G", expires_at=int(time.time()) + 300), {"endpoint": "ep-2"})
-            self.assertFalse({"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"]))
+            self.assertTrue(
+                {"capture_video", "capture_transcription"} <= set(platform.call_args.kwargs["actions"])
+            )
+            media.issue(
+                self.room,
+                call,
+                "guest-1",
+                frappe._dict(guest_name="G", expires_at=int(time.time()) + 300),
+                {"endpoint": "ep-2"},
+            )
+            self.assertFalse(
+                {"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"])
+            )
             frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
             frappe.clear_cache(doctype="Meet Settings")
             media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
-            self.assertFalse({"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"]))
+            self.assertFalse(
+                {"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"])
+            )
 
     def test_transcription_is_offered_only_where_the_site_attached_it_and_recording_is_allowed(self):
         frappe.db.set_single_value("Meet Settings", "enable_recording", 1)
