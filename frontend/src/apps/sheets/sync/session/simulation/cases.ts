@@ -126,6 +126,38 @@ const aroundEmptySheet = (axis: Axis, count: number, sizes: number[]) =>
     undefined,
     axis,
   )
+const redoAfterSheetCameBack = (axis: Axis, count: number, sizes: number[]) =>
+  sizeAfterEachStep(
+    [
+      person([edit(1000, deleteLines(axis, 0, count - 1)), did(4000, 'undo')]),
+      person([
+        edit(2000, addLines(axis, 5)),
+        did(3000, 'undo'),
+        did(5000, 'redo'),
+        did(6000, 'undo'),
+      ]),
+    ],
+    sizes,
+    undefined,
+    axis,
+  )
+const redoAcrossEmptying = (axis: Axis, count: number, sizes: number[]) =>
+  sizeAfterEachStep(
+    [
+      person([
+        edit(1000, addLines(axis, 5)),
+        did(2000, 'undo'),
+        did(4000, 'redo'),
+        did(5000, 'undo'),
+        did(7000, 'redo'),
+        did(8000, 'undo'),
+      ]),
+      person([edit(3000, deleteLines(axis, 0, count - 1)), did(6000, 'undo')]),
+    ],
+    sizes,
+    undefined,
+    axis,
+  )
 
 export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
@@ -830,6 +862,14 @@ const CASES = {
     aroundEmptySheet('row', 16, [1, 6, 1, 6, 1, 16, 19, 16]),
   'more columns added, undone and redone on an emptied sheet, then a later add undone':
     aroundEmptySheet('col', 9, [1, 6, 1, 6, 1, 9, 12, 9]),
+  'more rows added on an emptied sheet, undone, redone after the rows came back, undone again':
+    redoAfterSheetCameBack('row', 16, [1, 6, 1, 16, 21, 16]),
+  'more columns added on an emptied sheet, undone, redone after the columns came back, undone again':
+    redoAfterSheetCameBack('col', 9, [1, 6, 1, 9, 14, 9]),
+  'more rows redone across someone emptying the sheet and bringing the rows back':
+    redoAcrossEmptying('row', 16, [21, 16, 1, 6, 1, 16, 21, 16]),
+  'more columns redone across someone emptying the sheet and bringing the columns back':
+    redoAcrossEmptying('col', 9, [14, 9, 1, 6, 1, 9, 14, 9]),
 } satisfies Record<string, Case>
 
 function trim(world: World): void {

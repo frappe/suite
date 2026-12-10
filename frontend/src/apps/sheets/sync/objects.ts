@@ -244,7 +244,11 @@ export class Objects {
       } else if (by(axis) < 0) {
         next[axis] = Math.min(now[axis], Math.max(now[axis] + by(axis), usedEnd(axis)))
       } else if (by(axis) > 0 || taken?.[axis]) {
-        const isFree = (id: string) => line.pos(id) >= 0 && !ledger.added.has(id)
+        const end = now[axis] + by(axis)
+        const isFree = (id: string) => {
+          const at = line.pos(id)
+          return at >= 0 && at < end && !ledger.added.has(id)
+        }
         const made = fromRuns(taken?.[axis] ?? []).filter(isFree)
         const absorbed = Math.min(ledger.kept, now[axis])
         ledger.kept = 0
@@ -254,7 +258,7 @@ export class Objects {
           made.push(...idsFrom(line, now[axis] - absorbed, count, skip))
         }
         for (const id of made) ledger.added.add(id)
-        next[axis] = now[axis] + by(axis)
+        next[axis] = end
         if (made.length) credited[axis] = sortedRuns(made)
       }
     }
