@@ -122,6 +122,7 @@ ROUTES = (
 )
 
 EXPECTED_USER_HEADER = "X-Expected-User"
+COLLAB_SID_HEADER = "X-Collab-Sid"
 COMPRESS_MIN_BYTES = 256
 FAST_COMPRESS_THRESHOLD = 256 * 1024
 COMPRESS_LEVEL = 5
@@ -154,7 +155,8 @@ def document_get(node: str) -> Response:
         app = authorize_node(node, drive.READ, frappe.get_request_header(EXPECTED_USER_HEADER))
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)
         accepts_gzip = frappe.request.accept_encodings["gzip"] > 0
-        return content.open_document(app, node, can_write=can_write, accepts_gzip=accepts_gzip)
+        sid = frappe.get_request_header(COLLAB_SID_HEADER)
+        return content.open_document(app, node, can_write=can_write, accepts_gzip=accepts_gzip, sid=sid)
 
     response = respond_or_refuse(answer)
     response.vary.add("Accept-Encoding")

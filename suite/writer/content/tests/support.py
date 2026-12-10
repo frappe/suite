@@ -47,14 +47,15 @@ def call_route(
     expected_user: str | None = None,
     links: str | None = None,
     accept_encoding: str | None = None,
+    headers: dict[str, str] | None = None,
 ):
-    headers = {routes.EXPECTED_USER_HEADER: expected_user or frappe.session.user}
+    request_headers = {routes.EXPECTED_USER_HEADER: expected_user or frappe.session.user, **(headers or {})}
     if accept_encoding:
-        headers["Accept-Encoding"] = accept_encoding
+        request_headers["Accept-Encoding"] = accept_encoding
     if links:
-        headers["X-Drive-Links"] = links
+        request_headers["X-Drive-Links"] = links
     method = "GET" if handler.__name__.endswith("_get") else "POST"
-    environ = EnvironBuilder(method=method, data=body, headers=headers).get_environ()
+    environ = EnvironBuilder(method=method, data=body, headers=request_headers).get_environ()
     frappe.local.request = Request(environ)
     frappe.local.form_dict = frappe._dict()
 
