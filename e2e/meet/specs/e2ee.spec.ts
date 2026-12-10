@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { appUrl, expect, joinFromPreview, joinHostAndGuest, test } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
 
 async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guestName: string): Promise<void> {
@@ -101,6 +102,7 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
+	test.skip(isFlockBackend, "E2EE rooms stay on the Meet SFU backend");
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";

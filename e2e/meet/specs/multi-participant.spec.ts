@@ -1,6 +1,7 @@
 import { test, expect, joinFromPreview, appUrl } from "../fixtures/test";
 import { meetHost, meetHostName } from "../helpers/auth";
 import { loginViaApi } from "../../shared/auth";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving } from "../helpers/media";
 
 declare global {
@@ -32,6 +33,7 @@ test.describe("Multi participant", () => {
 	test("loopback SFU override preserves a non-default HTTPS port", async ({
 		createMeeting, createParticipant,
 	}) => {
+		test.skip(isFlockBackend, "Tests legacy SFU preview URL override");
 		const meetingId = await createMeeting();
 		const previousEndpoint = process.env.MEET_TEST_SFU_URL;
 		let guest;

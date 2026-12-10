@@ -38,3 +38,43 @@ def provision_host() -> dict[str, str]:
 def clear_rate_limits() -> None:
     """Clear Meet API rate-limit buckets shared by E2E browser contexts."""
     frappe.cache.delete_keys("rl:suite.meet.api.meeting.*")
+
+
+def configure_flock_backend(flock_url: str, flock_project: str, flock_secret: str) -> None:
+    """Store a local Flock connection for E2E runs on sites with allow_tests enabled."""
+    if not frappe.conf.get("allow_tests"):
+        frappe.throw("configure_flock_backend requires allow_tests", frappe.PermissionError)
+
+    from suite.meet import flock
+    from suite.suite_core.utils import get_suite_cloud_config
+
+    source = flock._get_source(*get_suite_cloud_config(("suite_cloud_url", "suite_cloud_tenant")))
+    flock._save(
+        {
+            "flock_url": flock_url.strip().rstrip("/"),
+            "flock_project": flock_project,
+            "flock_secret": flock_secret,
+            "flock_connection_source": source,
+        }
+    )
+    frappe.db.commit()
+
+
+@whitelist_for_tests(methods=["POST"])
+def set_media_backend(backend: str = "sfu") -> dict[str, str]:
+    """Select whether non-E2EE Meet E2E rooms route to the legacy SFU or Flock."""
+    frappe.only_for("System Manager")
+    if backend not in ("sfu", "flock"):
+        frappe.throw(f"Unsupported Meet E2E backend: {backend}", frappe.ValidationError)
+
+    from suite.meet import flock, media_route
+
+    if backend == "flock":
+        if not isinstance(frappe.conf.get("meet_media_platform"), dict):
+            frappe.throw("meet_media_platform is not configured on this site", frappe.ValidationError)
+        flock.get_client()
+        frappe.cache.set_value(media_route.E2E_ALL_ROOMS_CACHE_KEY, 1)
+    else:
+        frappe.cache.delete_value(media_route.E2E_ALL_ROOMS_CACHE_KEY)
+
+    return {"backend": backend}
