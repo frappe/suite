@@ -680,17 +680,20 @@ export function useExportImport({
     }
     out.flush()
 
-    ;(ws.columns || []).forEach((col, c) => {
-      const w = col.isCustomWidth && colWidthFromXlsx(col.width)
+    const cols = ws.columns || []
+    const colCount = Math.max(cols.length, ws.columnCount)
+    for (let c = 0; c < colCount; c++) {
+      const col = cols[c]
+      const w = col?.isCustomWidth && colWidthFromXlsx(col.width)
       if (w && w !== defaultW && !(col.hidden && w < MIN_COL_W))
         view.colW[c] = Math.max(MIN_COL_W, w)
-      if (col.hidden) view.hiddenCols.push(c)
+      if (col?.hidden) view.hiddenCols.push(c)
       const f = _withNumFmt(
-        styleFromXlsx(col.style, opts),
-        fromXlsxCell({ z: _shortDate(col.style?.numFmt) }).fmt,
+        { valign: 'bottom', ...styleFromXlsx(col?.style, opts) },
+        fromXlsxCell({ z: _shortDate(col?.style?.numFmt) }).fmt,
       )
-      if (f) formats?.setCol(c, f, name)
-    })
+      formats?.setCol(c, f, name)
+    }
     if (formats) {
       ws.eachRow({ includeEmpty: true }, (row) => {
         const f = _withNumFmt(

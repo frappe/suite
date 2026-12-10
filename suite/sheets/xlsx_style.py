@@ -625,12 +625,28 @@ class SheetStyles:
                 lines[style_id] = (fmt, len(json.dumps(fmt)) + LINE_ENTRY_BYTES if fmt else 0)
             return lines[style_id]
 
+        last_column = min(
+            MAX_COLUMN,
+            max(
+                max(self.cell_columns, default=0),
+                max((column_end + 1 for _, _, _, column_end in merges or ()), default=0),
+                max(column_styles, default=0),
+            ),
+        )
+        columns: dict[int, tuple[dict, int]] = {}
+
+        def column_format(style_id: int) -> tuple[dict, int]:
+            if style_id not in columns:
+                fmt = {"valign": "bottom", **(line_format(style_id)[0] or {})}
+                columns[style_id] = (fmt, len(json.dumps(fmt)) + LINE_ENTRY_BYTES)
+            return columns[style_id]
+
         cost = sum(
             count * (len(json.dumps(mapped[key])) + CELL_ENTRY_BYTES)
             for key, count in counts.items()
             if mapped[key]
         )
-        cost += sum(line_format(style_id)[1] for style_id in column_styles.values())
+        cost += sum(column_format(column_styles.get(column, 0))[1] for column in range(1, last_column + 1))
         cost += sum(line_format(self.row_styles[index])[1] for _number, index in self._row_order({}))
         if cost > max_bytes:
             return None, 0, 0
@@ -638,11 +654,10 @@ class SheetStyles:
         for number, column, key in self._visits(covers, column_styles, styled_columns):
             if mapped[key]:
                 cells[f"{column_label(column - 1)}{number}"] = mapped[key]
-        cols = {}
-        for column, style_id in column_styles.items():
-            fmt = line_format(style_id)[0]
-            if fmt:
-                cols[str(column - 1)] = fmt
+        cols = {
+            str(column - 1): dict(column_format(column_styles.get(column, 0))[0])
+            for column in range(1, last_column + 1)
+        }
         rows = {}
         for number, index in self._row_order({}):
             fmt = line_format(self.row_styles[index])[0]

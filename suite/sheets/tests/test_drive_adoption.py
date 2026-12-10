@@ -475,7 +475,7 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(cells["A3"], {"numberFormat": "text"})
 
     def test_a_general_format_is_not_recorded_at_all(self):
-        self.assertNotIn("Data", self._import(simple_workbook()).get("formats", {}))
+        self.assertEqual(self._import(simple_workbook())["formats"]["Data"]["cells"], {})
 
     def test_an_unknown_format_code_is_preserved_verbatim(self):
         def build(book):
@@ -886,11 +886,40 @@ class TestSheetsWorkbook(unittest.TestCase):
             }
         )
 
-    def test_a_file_with_no_styles_imports_no_formats(self):
+    def test_a_file_with_no_styles_imports_only_excels_bottom_alignment(self):
         imported = self._import(simple_workbook())
         self.assertNotIn("hiddenGridlines", imported)
         self.assertNotIn("tabColors", imported)
-        self.assertEqual(imported["formats"], {})
+        self.assertEqual(
+            imported["formats"],
+            {
+                "Data": {
+                    "cells": {},
+                    "cols": {"0": {"valign": "bottom"}, "1": {"valign": "bottom"}},
+                    "rows": {},
+                }
+            },
+        )
+
+    def test_a_cell_with_no_vertical_alignment_sits_at_the_bottom(self):
+        formats = self._styled_sheet(
+            '<cols><col min="2" max="3" width="9" style="4"/></cols>'
+            '<sheetData><row r="1"><c r="A1" s="1"><v>1</v></c><c r="B1"><v>1</v></c>'
+            '<c r="C1" s="5"><v>1</v></c><c r="D1" s="4"><v>1</v></c><c r="E1"><v>1</v></c></row></sheetData>'
+        )
+        self.assertEqual(
+            formats["cols"],
+            {
+                "0": {"valign": "bottom"},
+                "1": {"align": "center", "valign": "middle", "textWrap": "wrap"},
+                "2": {"align": "center", "valign": "middle", "textWrap": "wrap"},
+                "3": {"valign": "bottom"},
+                "4": {"valign": "bottom"},
+            },
+        )
+        self.assertNotIn("valign", formats["cells"]["A1"])
+        self.assertEqual(formats["cells"]["C1"]["valign"], "top")
+        self.assertEqual(formats["cells"]["D1"]["valign"], "middle")
 
     def test_styles_that_put_the_workbook_over_the_limit_are_dropped(self):
         styled = sheets._workbook_from_xlsx(self._style_fixture_workbook())
@@ -1047,7 +1076,11 @@ class TestSheetsWorkbook(unittest.TestCase):
             imported = self._import(self._style_fixture_workbook())
         self.assertEqual(
             imported["formats"]["Sheet"],
-            {"cells": {"C2": {"numberFormat": "percentage:1"}}, "cols": {}, "rows": {}},
+            {
+                "cells": {"C2": {"numberFormat": "percentage:1"}},
+                "cols": {str(column): {"valign": "bottom"} for column in range(6)},
+                "rows": {},
+            },
         )
         self.assertEqual(imported["hiddenGridlines"], {"Sheet": True})
         self.assertEqual(imported["tabColors"], {"Sheet": "#00b050"})

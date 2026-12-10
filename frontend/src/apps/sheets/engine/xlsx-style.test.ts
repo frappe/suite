@@ -52,9 +52,10 @@ describe('styleToXlsx / styleFromXlsx', () => {
     expect(styleFromXlsx(x)).toEqual(fmt)
   })
 
-  it('writes nothing for an unformatted cell', () => {
-    expect(styleToXlsx({})).toEqual({})
-    expect(styleToXlsx({ numberFormat: 'number' })).toEqual({})
+  it('writes an unformatted cell centred vertically, where the grid draws it', () => {
+    expect(styleToXlsx({})).toEqual({ alignment: { vertical: 'middle' } })
+    expect(styleToXlsx({ numberFormat: 'number' })).toEqual({ alignment: { vertical: 'middle' } })
+    expect(styleToXlsx({ valign: 'bottom' })).toEqual({ alignment: { vertical: 'bottom' } })
   })
 
   it('spells out the default font around a partial one', () => {
