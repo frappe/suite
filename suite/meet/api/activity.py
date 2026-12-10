@@ -8,7 +8,7 @@ from frappe import _
 
 from suite.meet import media_route
 from suite.meet.api.call_admission import admit
-from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult, is_emoji
+from suite.meet.api.chat import JS_STRING_TRIM_WHITESPACE, ChatResult
 from suite.meet.chat_history import Poll
 from suite.utils.rate_limiter import dynamic_rate_limit
 
@@ -32,7 +32,7 @@ def react(
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if not emoji:
         return {"ok": True}
-    if not isinstance(emoji, str) or not is_emoji(emoji):
+    if not isinstance(emoji, str) or len(emoji) > 64:
         frappe.throw(_("Invalid reaction emoji"))
     admitted.history.broadcast_reaction(
         {

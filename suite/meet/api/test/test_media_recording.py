@@ -58,7 +58,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
         self.webhook.start()
         self.commit = patch.object(frappe.db, "commit")
         self.commit.start()
-        self.isolation = patch("suite.drive.begin_drive_write")
+        self.isolation = patch.object(drive, "begin_drive_write")
         self.begin_drive_write = self.isolation.start()
 
     def tearDown(self):

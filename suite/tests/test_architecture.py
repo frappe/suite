@@ -695,6 +695,7 @@ class TestArchitecture(unittest.TestCase):
                 "adopt_media",
                 "agent_columns",
                 "agent_for_request",
+                "begin_drive_write",
                 "bind_legacy_storage_reservation",
                 "check",
                 "comment_threads",
