@@ -1,4 +1,4 @@
-import { Editor } from '@tiptap/core'
+import { Editor, type Content } from '@tiptap/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { writerEditorExtensions } from '../editor-extensions'
@@ -13,7 +13,7 @@ afterEach(() => {
   editor = undefined
 })
 
-function writerEditor(content: string) {
+function writerEditor(content: Content) {
   const element = document.createElement('div')
   document.body.append(element)
   editor = new Editor({
@@ -256,5 +256,62 @@ describe('link and highlight look', () => {
     expect(editor.isActive('namedHighlight')).toBe(true)
     highlight()
     expect(editor.isActive('namedHighlight')).toBe(false)
+  })
+})
+
+describe('the end of a tab', () => {
+  const line = (text = '') => ({
+    type: 'paragraph',
+    content: text ? [{ type: 'text', text }] : [],
+  })
+  const tab = (...content: object[]) => ({ type: 'tab', attrs: { id: 't1' }, content })
+  const doc = (...content: object[]) => ({ type: 'doc', content })
+  const table = {
+    type: 'table',
+    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [line()] }] }],
+  }
+
+  function tabEnd(editor: Editor) {
+    let end = 0
+    editor.state.doc.forEach((node, offset) => {
+      if (node.type.name === 'tab') end = offset + node.nodeSize - 1
+    })
+    return end
+  }
+
+  const tabBlocks = (editor: Editor) =>
+    editor
+      .getJSON()
+      .content?.find((block) => block.type === 'tab')
+      ?.content?.map((block) => block.type)
+
+  it.each([
+    { name: 'video', block: { type: 'video', attrs: { src: '/files/clip.mp4' } } },
+    { name: 'divider', block: { type: 'horizontalRule' } },
+    { name: 'page break', block: { type: 'pageBreak' } },
+  ])('keeps a line to type on after a $name that ends a tab', ({ block }) => {
+    const editor = writerEditor(doc(line('intro'), tab(block, line())))
+    editor.commands.setTextSelection(tabEnd(editor) - 1)
+    press(editor, 'Backspace')
+
+    expect(tabBlocks(editor)).toEqual([block.type, 'paragraph'])
+  })
+
+  it('keeps a line to type on after a video right before a tab', () => {
+    const video = { type: 'video', attrs: { src: '/files/clip.mp4' } }
+    const editor = writerEditor(doc(video, line(), tab(line('next'))))
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1)
+    press(editor, 'Backspace')
+
+    expect(blocks(editor)).toEqual(['video:', 'paragraph:', 'tab:next'])
+  })
+
+  it('adds one line after a table that ends a tab, and none after a line', () => {
+    const editor = writerEditor(doc(line('intro'), tab(line('a'))))
+    editor.commands.insertContentAt(tabEnd(editor), table)
+    expect(tabBlocks(editor)).toEqual(['paragraph', 'table', 'paragraph'])
+
+    editor.commands.insertContentAt(tabEnd(editor), line('b'))
+    expect(tabBlocks(editor)).toEqual(['paragraph', 'table', 'paragraph', 'paragraph'])
   })
 })
