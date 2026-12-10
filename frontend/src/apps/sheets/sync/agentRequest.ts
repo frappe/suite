@@ -1,5 +1,9 @@
+import { gunzipSync } from 'node:zlib'
+
 import {
   checked,
+  checkReadEntries,
+  checkReadSize,
   checkValues,
   INPUT_MAX,
   placer,
@@ -18,30 +22,121 @@ import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
 import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
-import { NEW_TAB, toRuns, type Axis } from './ids'
+import type { SavedCopy } from './copy'
+import { openFast } from './fastFile'
+import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
 import { cellsIn, openParts, unpacked } from './nextCopy'
 import type { Change, DateOrder, FormatStep, Step } from './steps'
+import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
 
-interface WriteRequest {
+interface Asked {
   revs: number[]
+  fast?: true
+}
+
+interface WriteRequest extends Asked {
   kind: 'write'
   write: unknown
   browser: number
   isNew: boolean
 }
 
-export type AgentRequest = WriteRequest | { revs: number[]; kind: 'read' | 'values' }
+export type AgentRequest = WriteRequest | (Asked & { kind: 'read' | 'values' })
+
+function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
+  if (!fast) return null
+  try {
+    return openFast(head, gunzipSync(fast), APPLY_VERSION)
+  } catch {
+    return null
+  }
+}
+
+const KEEPS_CELLS = new Set<Step['op']>([
+  'format',
+  'size',
+  'insert',
+  'name',
+  'move',
+  'sort',
+  'version',
+])
+
+interface Emptied {
+  cells: number
+  rows: number
+  cols: number
+  tab: boolean
+}
+
+function emptiedBy(changes: readonly Change[]): Map<string, Emptied> | null {
+  const emptied = new Map<string, Emptied>()
+  const of = (sheet: string) => {
+    const counts = emptied.get(sheet) ?? { cells: 0, rows: 0, cols: 0, tab: false }
+    emptied.set(sheet, counts)
+    return counts
+  }
+  for (const { ops } of changes)
+    for (const step of ops) {
+      if (step.op === 'set' || step.op === 'paste') {
+        of(step.sheet).cells +=
+          'cells' in step
+            ? step.cells.length
+            : fromRuns(step.rows).length * fromRuns(step.cols).length
+        if (step.cut) of(step.cut.sheet).cells += step.cut.cells.length
+      } else if (step.op === 'delete') {
+        const counts = of(step.sheet)
+        if (step.axis === 'row') counts.rows += fromRuns(step.ids).length
+        else counts.cols += fromRuns(step.ids).length
+      } else if (step.op === 'restore') of(step.sheet).cells += step.cells.length
+      else if (step.op === 'tab') {
+        if (step.do === 'delete') of(step.sheet).tab = true
+      } else if (step.op === 'put') {
+        if (step.type === 'pivot' || step.type === 'slicer') return null
+      } else if (!KEEPS_CELLS.has(step.op)) return null
+    }
+  return emptied
+}
+
+function checkSavedSize(kind: 'read' | 'values', copy: SavedCopy, changes: readonly Change[]) {
+  const emptied = emptiedBy(changes)
+  if (!emptied) return
+  let values = 0
+  let entries = 0
+  for (const tab of copy.head.tabs) {
+    const gone = emptied.get(tab.id) ?? { cells: 0, rows: 0, cols: 0, tab: false }
+    if (!tab.alive || gone.tab) continue
+    let cells = 0
+    const rows = new Set<string>()
+    const cols = new Set<string>()
+    for (const { row, col, text } of cellsIn(copy, tab)) {
+      if (text === '' || !col) continue
+      cells++
+      rows.add(row)
+      cols.add(col)
+    }
+    const kept = Math.max(0, cells - gone.cells - gone.rows * cols.size - gone.cols * rows.size)
+    values += kept
+    entries += kept + (kept && Math.ceil(kept / cols.size))
+  }
+  if (kind === 'values' && values > VALUES_MAX) refuse('too_many_values')
+  if (kind === 'read') checkReadEntries(entries)
+}
 
 export async function agentRequest(request: AgentRequest, parts: readonly Uint8Array[]) {
-  const { copy, changes, oldCopy } = openParts(parts, request.revs.length)
-  const workbook = new SharedWorkbook(copy, oldCopy)
-  for (const packed of changes) {
-    const change: Change = unpacked(packed)
-    workbook.apply(change)
-  }
+  const fast = request.fast ? parts.at(-1) : undefined
+  const {
+    copy,
+    changes: packed,
+    oldCopy,
+  } = openParts(fast ? parts.slice(0, -1) : parts, request.revs.length)
+  const changes: Change[] = packed.map(unpacked)
   try {
+    if (request.kind !== 'write') checkSavedSize(request.kind, copy, changes)
+    const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
+    for (const change of changes) workbook.apply(change)
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
     if (request.kind === 'values' && workbook.hasTypedOver(VALUES_MAX)) refuse('too_many_values')
@@ -54,16 +149,13 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
 }
 
 function typedSheets(workbook: SharedWorkbook): TypedSheet[] {
-  const copy = workbook.save(0)
+  checkReadSize(workbook.lists.live().map((tab) => workbook.typedWidths(tab.id)))
   const place = placer()
   const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
   return workbook.lists.live().map((tab) => {
     const rows: string[][] = []
-    const saved = copy.head.tabs.find(({ id }) => id === tab.id)
-    for (const { row, at, col } of saved ? cellsIn(copy, saved) : []) {
-      const text = workbook.cellText(tab.id, row, col)
-      if (text) place(rows, tab.rows.pos(row), at, asTyped(text))
-    }
+    for (const { row, col, text } of workbook.typedCells(tab.id))
+      place(rows, row, col, asTyped(text))
     return { name: tab.name, rows }
   })
 }
@@ -195,7 +287,7 @@ class AgentWrite {
     for (const [url, ranges] of linked)
       this.ops.push({ op: 'format', sheet, ranges, set: { hyperlink: url } })
     if (unlinked.length)
-      this.ops.push({ op: 'format', sheet, ranges: unlinked, unset: ['hyperlink'] })
+      this.ops.push({ op: 'format', sheet, ranges: unlinked, set: {}, unset: ['hyperlink'] })
   }
 
   private reach(tab: Tab, axis: Axis, length: number) {

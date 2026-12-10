@@ -196,6 +196,23 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
   return sheets.map((s) => ({ name: s.name, rows: grids.get(s.id)! }))
 }
 
+export function checkReadSize(tabs: Iterable<Map<number, number>>) {
+  let entries = 0
+  for (const widths of tabs) {
+    let rows = 0
+    for (const [row, width] of widths) {
+      entries += width
+      rows = Math.max(rows, row + 1)
+    }
+    entries += rows
+  }
+  checkReadEntries(entries)
+}
+
+export function checkReadEntries(entries: number) {
+  if (entries > READ_MAX) refuse('too_large')
+}
+
 export function placer() {
   let entries = 0
   return (grid: string[][], row: number, col: number, value: string) => {
