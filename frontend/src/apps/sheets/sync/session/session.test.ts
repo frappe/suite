@@ -625,6 +625,23 @@ describe('what the server answers to a change', () => {
     expect(tab.session.status).toMatchObject({ trouble: 'new-version', unsent: 1 })
   })
 
+  it('a deploy of newer code while a tab is open: the old tab asks for a reload and saves nothing', async () => {
+    const net = new Net()
+    const tab = await net.open()
+    tab.type('A1', 'before')
+    await settle(100)
+    net.server.apply = APPLY_VERSION + 1
+    net.server.epoch++
+    tab.type('A1', 'after')
+    tab.session.heard({ kind: 'visible' })
+    await settle(2000)
+    expect([tab.session.status.trouble, tab.session.status.unsent, net.server.head]).toEqual([
+      'new-version',
+      1,
+      1,
+    ])
+  })
+
   it('a push that is too large: sends its changes one by one', async () => {
     const net = new Net()
     const tab = await net.open()

@@ -12,6 +12,15 @@ const isCount = (value: unknown): value is number => Number.isInteger(value) && 
 const isRename = (value: unknown): value is [string, string] =>
   Array.isArray(value) && value.length === 2 && value.every(isText)
 
+const isCellId = (value: unknown): value is string =>
+  isText(value) && /^[A-Z]{1,3}[1-9]\d{0,6}$/.test(value)
+
+function topLeftIn(value: unknown): Record<string, string> | null {
+  if (!isRecord(value)) return null
+  const at = Object.entries(value).filter((entry): entry is [string, string] => isCellId(entry[1]))
+  return at.length ? Object.fromEntries(at) : null
+}
+
 function notesIn(value: unknown): ImportNotes | null {
   if (!isRecord(value)) return null
   const { source, renamed, unknown, unknownCount, skipped } = value
@@ -23,7 +32,13 @@ function notesIn(value: unknown): ImportNotes | null {
     unknown.every(isText) &&
     isCount(unknownCount) &&
     isCount(skipped)
-  return isRead ? { source, renamed, unknown, unknownCount, skipped } : null
+  if (!isRead) return null
+  const topLeft = topLeftIn(value.topLeft)
+  return { source, renamed, unknown, unknownCount, skipped, ...(topLeft && { topLeft }) }
+}
+
+export function hasImportChanges(notes: ImportNotes): boolean {
+  return notes.renamed.length > 0 || notes.unknownCount > 0 || notes.skipped > 0
 }
 
 export async function readImportNotes(page: Page): Promise<ImportNotes | null> {

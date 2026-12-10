@@ -1,4 +1,4 @@
-import { fromRuns, runsHave } from '../../ids'
+import { fromRuns, GRID, runsHave } from '../../ids'
 import type { Lists, Tab } from '../../lists'
 import {
   carry,
@@ -266,6 +266,8 @@ export class Judge {
     const undone = this.undone
     const was = undone === undefined ? undefined : this.sortedCells.get(undone)
     for (const [key, cell] of this.cells) {
+      const [sheet, , c] = partsOf(key)
+      if (sheet !== step.sheet || (step.cols && !runsHave(step.cols, c))) continue
       const held = was?.get(key)
       const isOwn = cell.rev === held?.rev || cell.by === author.who
       if (held?.token === cell.token && isOwn) cell.truth = held.truth
@@ -360,6 +362,20 @@ export class Judge {
   end(workbook: SharedWorkbook): void {
     const { lists } = workbook
     let filled = 0
+    for (const { id, rows, cols } of lists.live()) {
+      const size = workbook.savedExtent(id)
+      const isFit = (n: number, most: number) => n >= 1 && n <= most
+      if (
+        !isFit(size.rows, GRID.row) ||
+        !isFit(size.cols, GRID.col) ||
+        !rows.length ||
+        !cols.length
+      )
+        this.fail('SIZE', 'a tab has no rows or columns, or more than the grid', { id, size })
+      for (const [r, c] of workbook.filled(id))
+        if (rows.pos(r) >= size.rows || cols.pos(c) >= size.cols)
+          this.fail('SIZE', 'a filled cell is outside the sheet', { id, r, c, size })
+    }
     for (const { id } of lists.live())
       for (const [r, c] of workbook.filled(id)) {
         filled++

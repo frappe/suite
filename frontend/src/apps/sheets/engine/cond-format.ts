@@ -107,7 +107,11 @@ export function createCondFormatEngine({ readStats, onStats }: CondFormatOptions
     if (!rules) return
     const idx = rules.findIndex((r) => r.id === id)
     const current = rules[idx]
-    if (current) rules[idx] = { ...current, ...patch }
+    if (!current) return
+    rules[idx] = { ...current, ...patch }
+    const { r0, c0, r1, c1 } = current.range
+    const next = rules[idx].range
+    if (next.r0 !== r0 || next.c0 !== c0 || next.r1 !== r1 || next.c1 !== c1) _invalidateStats()
   }
 
   function removeRule(id: number, sheet = 'Sheet1') {

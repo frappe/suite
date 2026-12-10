@@ -1,5 +1,6 @@
 import { createViewModel } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { isWrapText } from '../utils/text-wrap.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createGeometry } from './geometry.js'
@@ -22,7 +23,7 @@ import { planRowRefit } from './row-refit.js'
 import { createScrollbars } from './scrollbars.js'
 import { createSelection } from './selection.js'
 import { watchTheme } from './theme-watch.js'
-import type { CellBlock, CellValue, Grid, GridOptions, RowHeightChange } from './types.js'
+import type { Cell, CellBlock, CellValue, Grid, GridOptions, RowHeightChange } from './types.js'
 import { createViewport, watchPixelRatio } from './viewport.js'
 
 export type * from './types.js'
@@ -143,13 +144,14 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const id = cellId(r, c)
       const val = getValue(id) ?? ''
       const style = cells.getStyle?.(id) || {}
-      const text = cellText(id, String(val), style, cells.getCondFormat?.(id, val), cells)
-      return {
-        ...text.fmt,
-        autoAlign: text.align,
-        insetLeft: text.iconInset,
-        insetRight: text.rightInset,
-      }
+      const { fmt, drawnAlign, iconInset, rightInset } = cellText(
+        id,
+        String(val),
+        style,
+        cells.getCondFormat?.(id, val),
+        cells,
+      )
+      return { ...fmt, drawnAlign, iconInset, rightInset }
     },
     getZoom: () => vm.zoom,
     canEdit,
@@ -247,6 +249,28 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     editor.reposition()
   }
 
+  function keepSelectionOnSheet(): boolean {
+    const last = { r: vm.totalRows - 1, c: vm.totalCols - 1 }
+    const isGone = (p: Cell) => p.r > last.r || p.c > last.c
+    const onSheet = (p: Cell): Cell => ({ r: Math.min(p.r, last.r), c: Math.min(p.c, last.c) })
+    if (!isGone(S.anchor) && !isGone(S.head)) return false
+    if (isGone(S.anchor) && isGone(S.head)) {
+      const { r, c } = onSheet(S.anchor)
+      S.moveTo(r, c)
+    } else {
+      S.anchor = onSheet(S.anchor)
+      S.head = onSheet(S.head)
+    }
+    return true
+  }
+
+  function isWhollyShown(r: number, c: number): boolean {
+    const [x, y] = [geo.colX(c), geo.rowY(r)]
+    const left = ROW_HEADER_W + (c < vm.freeze.cols ? 0 : geo.frozenW())
+    const top = COL_HEADER_H + (r < vm.freeze.rows ? 0 : geo.frozenH())
+    return x >= left && y >= top && x + geo.cw(c) <= vp.cssW && y + geo.rh(r) <= vp.cssH
+  }
+
   function relayout(now = true): void {
     applyCanvasSize()
     if (now) render()
@@ -333,18 +357,39 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
+  const pendingRefits = new Set<{ moved: number }>()
+  let historyHolds = 0
+  let onHistorySettled: (() => void)[] = []
+  function historySettled(): Promise<void> {
+    if (!historyHolds) return Promise.resolve()
+    return new Promise<void>((settle) => onHistorySettled.push(settle)).then(historySettled)
+  }
   async function readShown(ids: string[]): Promise<((id: string) => CellValue) | null> {
     const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
     return shown && ((id) => shown.get(id) ?? getValue(id))
   }
-  async function autoFitCol(c: number, last = c): Promise<void> {
+  function linesWithData(axis: 'row' | 'col', lo: number, hi: number): Set<number> {
+    const lines = new Set<number>()
+    for (const id of cellIds()) {
+      const p = parseCellId(id)
+      if (!p) continue
+      const [along, across] = axis === 'row' ? [p.row, p.col] : [p.col, p.row]
+      if (along >= lo && along <= hi) lines.add(across)
+    }
+    return lines
+  }
+  async function autoFitCol(c: number, last = c, { dataInSelection = false } = {}): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
     const [lo, hi] =
       last > c
         ? [c, last]
         : resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
-    const fits = (col: number) => col >= lo && col <= hi
+    const ofRows =
+      dataInSelection && S.mode === 'row' ? linesWithData('row', range.r0, range.r1) : null
+    const fits = ofRows
+      ? (col: number) => col === c || ofRows.has(col)
+      : (col: number) => col >= lo && col <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1)))
     if (!shownAt) return
     const widths = fit.fitColWidths(fits, shownAt)
@@ -352,14 +397,18 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     refitForCols(new Set(widths.keys()))
     relayout()
   }
-  async function autoFitRow(r: number, last = r): Promise<void> {
+  async function autoFitRow(r: number, last = r, { dataInSelection = false } = {}): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
     const [lo, hi] =
       last > r
         ? [r, last]
         : resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
-    const fits = (row: number) => row >= lo && row <= hi
+    const ofCols =
+      dataInSelection && S.mode === 'col' ? linesWithData('col', range.c0, range.c1) : null
+    const fits = ofCols
+      ? (row: number) => row === r || ofCols.has(row)
+      : (row: number) => row >= lo && row <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.row ?? -1)))
     if (!shownAt) return
     const measured = fit.measureRows(fits, {}, shownAt)
@@ -371,11 +420,21 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     relayout()
   }
 
+  let viewRestores = 0
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
+    valueAt?: (id: string) => CellValue,
   ): RowHeightChange | null {
-    const measured = fit.measureRows(match, writes)
+    const measured = fit.measureRows(match, writes, valueAt)
+    let unfitted = false
+    for (const k of Object.keys(vm.fitRowH)) {
+      const r = Number(k)
+      if (!match(r) || measured.get(r)?.tall) continue
+      vm.setRowFit(r, null)
+      unfitted = true
+    }
+    if (unfitted) relayout()
     const rows = new Set(measured.keys())
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
     const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
@@ -397,8 +456,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
   return {
     resize(w, h) {
+      const { r, c } = S.anchor
+      const wasShown = isWhollyShown(r, c)
       vp.setViewportSize(w, h)
-      relayout()
+      applyCanvasSize()
+      if (wasShown) {
+        vp.ensureVisible(r, c)
+        editor.reposition()
+      }
+      render()
     },
     render,
     setCell(id, value) {
@@ -430,6 +496,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
     moveTo: act.moveSel,
+    scrollToTopLeft(r, c) {
+      vp.scrollToTopLeft(r, c)
+      editor.reposition()
+      render()
+    },
 
     getColWidth: (c) => vm.colWidth(c),
     setColWidth(c, w) {
@@ -527,8 +598,60 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
     autoFitCol,
     autoFitRow,
-    refitRows(r0, r1) {
-      refitWhere((r) => r >= r0 && r <= r1)
+    async refitRows(r0, r1) {
+      const history = { moved: 0 }
+      const inRows = (r: number) => r >= r0 && r <= r1
+      const ids = cellIds().filter((id) => inRows(parseCellId(id)?.row ?? -1))
+      const was = new Map(ids.map((id) => [id, getValue(id)]))
+      pendingRefits.add(history)
+      const shownAt = await readShown(ids).catch(() => null)
+      await historySettled()
+      pendingRefits.delete(history)
+      if (!shownAt || history.moved) return
+      const now = (id: string) =>
+        was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
+      refitWhere(inRows, undefined, now)
+    },
+    async fitWrappedRows() {
+      const unsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
+      const rows = new Set<number>()
+      for (const id of cellIds()) {
+        const r = parseCellId(id)?.row ?? -1
+        if (unsized(r) && isWrapText(cells.getStyle?.(id) || {})) rows.add(r)
+      }
+      for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
+      if (!rows.size) return false
+      const restoresBefore = viewRestores
+      const shownAt = await readShown(
+        cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)),
+      ).catch(() => null)
+      if (!shownAt || viewRestores !== restoresBefore) return false
+      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt)
+      let changed = false
+      for (const r of rows) {
+        const m = measured.get(r)
+        const h = unsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+        if ((vm.fitRowH[r] ?? null) === h) continue
+        vm.setRowFit(r, h)
+        changed = true
+      }
+      if (changed) relayout()
+      return changed
+    },
+    holdRefits() {
+      historyHolds++
+      const waiting = [...pendingRefits]
+      let released = false
+      return (step) => {
+        if (released) return
+        released = true
+        const moved = step === 'undo' ? -1 : step === 'redo' ? 1 : 0
+        for (const history of waiting) history.moved += moved
+        if (--historyHolds) return
+        const settled = onHistorySettled
+        onHistorySettled = []
+        for (const settle of settled) settle()
+      }
     },
     refitRowsFor(writes) {
       const rows = new Set<number>()
@@ -560,10 +683,15 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getZoom: () => vm.zoom,
 
     viewSnapshot: () => vm.serialize(),
-    viewRestore(snap) {
+    viewRestore(snap, opts = {}) {
       if (!snap) return
+      viewRestores++
+      const before = { rows: vm.totalRows, cols: vm.totalCols }
       vm.restore(snap)
+      const hasShrunk = vm.totalRows < before.rows || vm.totalCols < before.cols
+      const isMoved = !!opts.sameSheet && hasShrunk && keepSelectionOnSheet()
       relayout()
+      if (isMoved) host.onSelect?.(act.activeId())
     },
     setLazyValues(on) {
       lazy = !!on && typeof cells.getDisplay === 'function'

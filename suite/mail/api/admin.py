@@ -14,8 +14,8 @@ from typing import Any, Literal
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Count, IfNull, Max
-from frappe.utils import cint, flt, validate_email_address
+from frappe.query_builder.functions import Coalesce, Count, IfNull, Max, NullIf
+from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 from pypika import Case, Order
 
 from suite.mail import mailroom, suite_cloud
@@ -58,7 +58,9 @@ def check_admin_permission(action: str, target: Any = None) -> str:
     user = frappe.session.user
     if (user != "Administrator" and not is_suite_admin(user)) or not is_user_enabled(user):
         frappe.throw(
-            _("User {0} does not have permission to {1}.").format(frappe.bold(user), action),
+            _("User {0} does not have permission to {1}.").format(
+                frappe.bold(get_user_display_id(user)), action
+            ),
             frappe.PermissionError,
         )
     mailroom.is_configured(raise_exception=True)
@@ -82,10 +84,15 @@ def check_member_target(member_id: str) -> str:
     if not member_id or member_id in frappe.STANDARD_USERS:
         frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
     if not frappe.db.exists("User Settings", {"user": member_id, "username": ["is", "set"]}):
-        frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
+        frappe.throw(
+            _("{0} is not a mail account.").format(frappe.bold(get_user_display_id(member_id))),
+            frappe.PermissionError,
+        )
     if is_system_manager(member_id) and not is_system_manager(frappe.session.user):
         frappe.throw(
-            _("You do not have permission to act on {0}.").format(frappe.bold(member_id)),
+            _("You do not have permission to act on {0}.").format(
+                frappe.bold(get_user_display_id(member_id))
+            ),
             frappe.PermissionError,
         )
     return member_id
@@ -575,7 +582,8 @@ def add_member(
     ``username``/``domain`` are the primary address (becomes the User); ``aliases`` are additional
     full email addresses attached to the same account. ``groups`` and ``mailing_lists`` are the
     addresses of groups and lists the account joins once it is created — right away when invites
-    are off, on verification otherwise. ``quota_gb`` unset or 0 means no disk limit.
+    are off, on verification otherwise. Suite sets no disk quota: the account takes the default
+    of the site's Mail Tenant.
     ``disable_receiving`` makes the account send-only: mail addressed to it bounces back.
 
     ``locale`` and ``time_zone``, like the name and password, only apply when the account is created
@@ -805,6 +813,7 @@ def get_members(
         .on(USER.name == USER_SETTINGS.user)
         .select(
             USER.name,
+            USER.email,
             USER.full_name,
             USER.user_image,
             USER.last_active,
@@ -818,7 +827,11 @@ def get_members(
     if is_enabled is not None:
         query = query.where(USER.enabled == (1 if is_enabled else 0))
     if search:
-        query = query.where(USER.name.like(f"%{search}%") | USER.full_name.like(f"%{search}%"))
+        query = query.where(
+            USER.name.like(f"%{search}%")
+            | USER.email.like(f"%{search}%")
+            | USER.full_name.like(f"%{search}%")
+        )
     if is_admin is not None:
         query = query.having(is_admin_expr == (1 if is_admin else 0))
 
@@ -831,9 +844,9 @@ def get_members(
         .run(as_dict=True)
     )
     for user in users:
-        user["full_name"] = user.get("full_name") or user["name"]
+        user["full_name"] = _display_name(user)
         if not user.get("user_image"):
-            user["user_image"] = get_avatar_url(user["name"])
+            user["user_image"] = get_avatar_url(user["email"])
         user["is_admin"] = bool(user.get("is_admin"))
         user["enabled"] = bool(user.get("enabled"))
         user["last_active"] = to_utc_z(user.get("last_active"))
@@ -935,18 +948,19 @@ def get_member(member_id: str) -> dict:
     user = frappe.db.get_value(
         "User",
         member_id,
-        ["name", "full_name", "user_image", "last_active", "enabled", "creation"],
+        ["name", "email", "full_name", "user_image", "last_active", "enabled", "creation"],
         as_dict=True,
     )
     if not user:
         frappe.throw(_("Account not found"), frappe.DoesNotExistError)
 
     is_admin = bool(frappe.db.exists("Has Role", {"parent": member_id, "role": "Suite Admin"}))
-    full_name = user.full_name or user.name
+    full_name = _display_name(user)
     result = {
         "name": user.name,
+        "email": user.email,
         "full_name": full_name,
-        "user_image": user.user_image or get_avatar_url(user.name),
+        "user_image": user.user_image or get_avatar_url(user.email),
         "description": full_name,
         "last_active": to_utc_z(user.last_active),
         "joined_on": to_utc_z(user.creation),
@@ -992,15 +1006,21 @@ def get_account_requests(
     start, page_length = _paging(start, page_length)
 
     ACC_REQ = frappe.qb.DocType("Mail Account Request")
+    USER = frappe.qb.DocType("User")
     failed = (ACC_REQ.is_verified == 0) & (ACC_REQ.send_invite == 0) & (IfNull(ACC_REQ.invited_by, "") != "")
     query = (
         frappe.qb.from_(ACC_REQ)
+        .left_join(USER)
+        .on(USER.name == ACC_REQ.invited_by)
         .select(
             ACC_REQ.name,
             ACC_REQ.account,
             ACC_REQ.is_admin,
             ACC_REQ.backup_email,
-            ACC_REQ.invited_by,
+            Case()
+            .when(ACC_REQ.invited_by.isin(frappe.STANDARD_USERS), ACC_REQ.invited_by)
+            .else_(Coalesce(NullIf(USER.email, ""), ACC_REQ.invited_by))
+            .as_("invited_by"),
             ACC_REQ.is_verified,
             Case()
             .when(ACC_REQ.is_verified == 1, "Accepted")
@@ -1166,8 +1186,6 @@ def update_member(
     changes = {}
     if description:
         changes["display_name"] = description
-    if quota_gb is not None:
-        changes["disk_quota_gb"] = 0
     if locale is not None:
         changes["locale"] = locale or ""
     if time_zone is not None:
@@ -1347,12 +1365,26 @@ def get_groups(search: str | None = None, start: int = 0, page_length: int = DEF
 def get_group(group_id: str) -> dict:
     check_admin_permission("view groups")
     group = get_client().call("mail.groups.get_group", email=group_id)
+    members = group.get("members") or []
+    users = {
+        username.lower(): user
+        for username, user in (
+            frappe.get_all(
+                "User Settings",
+                filters={"username": ("in", members)},
+                fields=["username", "user"],
+                as_list=True,
+            )
+            if members
+            else ()
+        )
+    }
     return {
         **_group_row(group),
         "email_addresses": _email_addresses(
             group["email"], group.get("description"), group.get("aliases") or []
         ),
-        "members": [_address_ref(m) for m in group.get("members") or []],
+        "members": [{**_address_ref(m), "user": users.get(m.lower())} for m in members],
         "quota": _quota_usage(group),
     }
 
@@ -1379,7 +1411,6 @@ def add_group(
         email=email,
         description=description,
         members=_listify(members) or None,
-        disk_quota_gb=0,
         disable_receiving=bool(disable_receiving) or None,
     )
     if disable_receiving and not group.get("disable_receiving"):
@@ -1396,8 +1427,6 @@ def update_group(group_id: str, description: str | None = None, quota_gb: float 
     changes = {}
     if description is not None:
         changes["description"] = description
-    if quota_gb is not None:
-        changes["disk_quota_gb"] = 0
     if changes:
         get_client().call("mail.groups.update_group", email=group_id, **changes)
 
@@ -1706,13 +1735,18 @@ def _disabled_accounts() -> list[dict]:
         frappe.qb.from_(USER)
         .join(USER_SETTINGS)
         .on(USER.name == USER_SETTINGS.user)
-        .select(USER.name, USER.full_name)
+        .select(USER.name, USER.email, USER.full_name)
         .where((IfNull(USER_SETTINGS.username, "") != "") & (USER.enabled == 0))
         .orderby(USER.name, order=Order.asc)
     ).run(as_dict=True)
     for row in rows:
-        row["full_name"] = row["full_name"] or row["name"]
+        row["full_name"] = _display_name(row)
     return rows
+
+
+def _display_name(user: dict) -> str:
+    """A member's full name, else their email, else their user ID."""
+    return user.get("full_name") or user.get("email") or user["name"]
 
 
 def _recent_accounts(limit: int) -> list[dict]:
@@ -1724,14 +1758,14 @@ def _recent_accounts(limit: int) -> list[dict]:
         frappe.qb.from_(USER)
         .join(USER_SETTINGS)
         .on(USER.name == USER_SETTINGS.user)
-        .select(USER.name, USER.full_name, USER.user_image, USER.enabled, USER.creation)
+        .select(USER.name, USER.email, USER.full_name, USER.user_image, USER.enabled, USER.creation)
         .where(IfNull(USER_SETTINGS.username, "") != "")
         .orderby(USER.creation, order=Order.desc)
         .limit(limit)
     ).run(as_dict=True)
     for row in rows:
-        row["full_name"] = row.get("full_name") or row["name"]
-        row["user_image"] = row.get("user_image") or get_avatar_url(row["name"])
+        row["full_name"] = _display_name(row)
+        row["user_image"] = row.get("user_image") or get_avatar_url(row["email"])
         row["enabled"] = bool(row["enabled"])
         row["joined_on"] = to_utc_z(row.pop("creation"))
     return rows

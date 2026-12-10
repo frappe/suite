@@ -24,6 +24,7 @@ export interface RemoteCursor {
   label: string | null
   labelPeers: string[]
   moveKey: string
+  idle: boolean
 }
 
 export interface Person {
@@ -59,11 +60,12 @@ export function readPresence(
   me: string,
   person: (user: string) => Person,
 ): ReadPresenceResult {
-  const states: Map<number, { cursor?: unknown }> = presence.awareness.getStates()
+  const states: Map<number, { cursor?: unknown; typed?: unknown }> = presence.awareness.getStates()
   return peopleHere(presence, me, person, ({ pid }) => {
-    const saved = readSavedSelection(states.get(pid)?.cursor)
+    const state = states.get(pid)
+    const saved = readSavedSelection(state?.cursor)
     const selection = selectionFromIds(doc, saved)
-    return selection && { selection, moveKey: JSON.stringify(saved) }
+    return selection && { selection, moveKey: JSON.stringify([saved, state?.typed ?? null]) }
   })
 }
 
@@ -99,6 +101,7 @@ export function peopleHere<Here extends Peer>(
     const first = fullName.trim().split(/\s+/)[0] || fullName
     const colour = colours.get(peer.pid)!
     const key = personKey(peer.user, peer.pid)
+    const idleSince = personIdleSince(peers, peer.pid)
     const place = placeOf(peer)
     const sel = place?.selection
     if (sel) {
@@ -112,6 +115,7 @@ export function peopleHere<Here extends Peer>(
         label: null,
         labelPeers: [],
         moveKey: place.moveKey,
+        idle: idleSince !== null,
       }
       cursors.set(pid, cursor)
       const name = peer.user === GUEST_USER ? fullName : first
@@ -131,7 +135,7 @@ export function peopleHere<Here extends Peer>(
       full_name: fullName,
       first_name: first,
       colour,
-      idleSince: personIdleSince(peers, peer.pid),
+      idleSince,
       sub_sheet: sel?.sheet ?? null,
     })
   }
@@ -140,6 +144,11 @@ export function peopleHere<Here extends Peer>(
     labelled.labelPeers = peers
   }
   return { users, cursors }
+}
+
+export function sendTyping(presence: Pick<RoomPresence, 'awareness'>): void {
+  const typed = Number(presence.awareness.getLocalState()?.typed ?? 0)
+  presence.awareness.setLocalStateField('typed', typed + 1)
 }
 
 export function sendSelection(

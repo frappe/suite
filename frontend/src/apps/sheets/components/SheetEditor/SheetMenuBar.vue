@@ -163,12 +163,17 @@ const primitives = {
 .sn-menubar-narrow {
   display: none;
 }
-@container sn-topbar (max-width: 640px) {
+@container sn-topbar (max-width: 900px) {
   .sn-menubar-wide {
     display: none;
   }
   .sn-menubar-narrow {
     display: flex;
+  }
+}
+@container sn-topbar (max-width: 400px) {
+  .sn-menubar-narrow :deep(.sn-menubar-trigger .truncate) {
+    display: none;
   }
 }
 </style>

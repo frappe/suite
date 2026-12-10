@@ -1,10 +1,10 @@
 import { colLabel } from '../../utils/cells.js'
 import {
-  AC_FUN_KEYS,
   AC_FUNS,
   describeSignature,
   detectAdjacentRange,
   isNumericText,
+  matchFunctions,
   parseAcToken,
   parseSignatureContext,
   shouldSuggestRange,
@@ -103,7 +103,7 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
       return
     }
     const up = token.tok.toUpperCase()
-    const fns = AC_FUN_KEYS.filter((n) => n.startsWith(up)).slice(0, MAX_FUNCTIONS)
+    const fns = matchFunctions(up, MAX_FUNCTIONS)
     const sheets = o
       .sheetNames()
       .filter((n) => n.toUpperCase().startsWith(up) && !fns.includes(n.toUpperCase()))

@@ -2,6 +2,9 @@ export type DateOrder = 'dmy' | 'mdy'
 
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
 const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/
+const READ_AS_VALUE =
+  /^[-=+']|^#[A-Z0/_]+[!?]?$|^\s*(?:true|false)\s*$|^[\d\s.,+\-$€₹£%e]*\d[\d\s.,+\-$€₹£%e]*$/i
 const SLASHED_NAME = /^(?:(\d{1,2})\/([a-z]+)|([a-z]+)\/(\d{1,2}))\/(\d{4}|\d{2})$/i
 const FORMULA_PART = /"(?:[^"]|"")*"|'(?:[^']|'')*'|([A-Za-z_][\w.]*)\s*\(|[(){},;]/g
 const CRITERION = /^(<=|>=|<>|<|>|=)?(.*)$/s
@@ -25,6 +28,23 @@ const DATE_ARGS = new Set([
   'WORKDAY.INTL',
   'YEARFRAC',
 ])
+const READS_DATE = new Set([...DATE_ARGS, 'VALUE'])
+const PASSES_TEXT = new Set([
+  '',
+  'TRIM',
+  'CLEAN',
+  'UPPER',
+  'LOWER',
+  'PROPER',
+  'T',
+  'IF',
+  'IFS',
+  'IFERROR',
+  'IFNA',
+  'CHOOSE',
+  'SWITCH',
+])
+const ARITHMETIC = /^[-+*/^]$/
 const ODD_ARG = (arg: number) => arg % 2 === 1
 const EVEN_ARG = (arg: number) => arg > 0 && arg % 2 === 0
 const SECOND_ARG = (arg: number) => arg === 1
@@ -71,7 +91,7 @@ export function dateOrderIn(timeZone: string): DateOrder {
   return PLACE.test(timeZone) && !MONTH_FIRST_ZONES.test(timeZone) ? 'dmy' : 'mdy'
 }
 
-function isDay(day: string, month: string, year: string): boolean {
+export function isDay(day: string, month: string, year: string): boolean {
   const y = Number(year.length === 2 ? `20${year}` : year)
   const m = Number(month)
   const d = Number(day)
@@ -112,10 +132,26 @@ interface Call {
   from: number
 }
 
-function dateRole(call: Call | undefined): Role | null {
-  const name = call?.name.replace(/^_XLFN\./, '') ?? ''
-  if (DATE_ARGS.has(name)) return 'date'
-  return call && CRITERIA_AT.get(name)?.(call.arg) ? 'criterion' : null
+const nameOf = (call: Call) => call.name.replace(/^_XLFN\./, '')
+
+function readsDate(calls: Call[]): boolean {
+  for (const call of calls.toReversed()) {
+    if (READS_DATE.has(nameOf(call))) return true
+    if (!PASSES_TEXT.has(nameOf(call))) return false
+  }
+  return false
+}
+
+function dateRole(calls: Call[]): Role | null {
+  const call = calls.at(-1)
+  if (readsDate(calls)) return 'date'
+  return call && CRITERIA_AT.get(nameOf(call))?.(call.arg) ? 'criterion' : null
+}
+
+function isOperand(formula: string, from: number, to: number): boolean {
+  const before = formula.slice(0, from).trimEnd().at(-1) ?? ''
+  const after = formula.slice(to).trimStart().at(0) ?? ''
+  return ARITHMETIC.test(before) || ARITHMETIC.test(after)
 }
 
 function swapLiteral(literal: string, role: Role, swap: Swap): string {
@@ -135,10 +171,10 @@ function inFormula(formula: string, swap: Swap): string {
     const end = part.index + token.length
     const call = calls.at(-1)
     if (token.startsWith('"')) {
-      const role = dateRole(call)
       const whole =
         !formula.slice(call?.from, part.index).trim() && /^\s*[,;)]/.test(formula.slice(end))
-      if (!role || !whole) continue
+      const role = isOperand(formula, part.index, end) ? 'date' : whole && dateRole(calls)
+      if (!role) continue
       out += formula.slice(last, part.index) + swapLiteral(token, role, swap)
       last = end
     } else if (name) calls.push({ name: name.toUpperCase(), arg: 0, from: end })
@@ -156,8 +192,22 @@ export function typedInput(text: string, order: DateOrder): string {
   return slashedName(text) ?? (order === 'dmy' ? fromDayFirst(text) : text)
 }
 
+export function shownInput(text: string, order: DateOrder): string {
+  const shown = order === 'dmy' ? toDayFirst(text) : text
+  return slashedName(shown) ? `'${shown}` : shown
+}
+
 export function importedInput(text: string, order: DateOrder): string {
   return order === 'dmy' ? valueFromDayFirst(text) : text
+}
+
+export function importedText(text: string, order: DateOrder): string {
+  const [, year = '', month = '', day = ''] = ISO_DATE.exec(text) ?? []
+  const asDate =
+    (order === 'mdy' ? swapMonthFirst(text) : monthFirst(text)) ??
+    slashedName(text) ??
+    (year && isDay(day, month, year) ? text : null)
+  return asDate || READ_AS_VALUE.test(text) ? `'${text}` : text
 }
 
 export function isOrderedDateCode(code: string): boolean {
@@ -228,6 +278,11 @@ function valueToDayFirst(text: string): string {
 
 export function swapDayMonth(text: string): string {
   return text.replace(SHOWN_DATE, '$3$2$1$2')
+}
+
+export function reorderedDate(text: string, from: DateOrder, to: DateOrder): string {
+  if (from === to) return text
+  return (from === 'dmy' ? swapDayFirst(text) : swapMonthFirst(text)) ?? text
 }
 
 export function copiedDayFirst(text: string): string {

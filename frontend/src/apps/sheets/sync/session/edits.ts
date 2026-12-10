@@ -1,7 +1,7 @@
 import { fromRuns } from '../ids'
 import type { Lists } from '../lists'
 import { fromIds, isFormula, toIds, type CellText, type Formula } from '../refs'
-import type { ObjectValue } from '../steps'
+import type { FormatStep, ObjectValue } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { isWrite, type FormCell, type FormStep, type WriteForm } from './forms'
 import type { CellArea, CellPlace, Edit } from './types'
@@ -228,6 +228,42 @@ export function movedBack(
     ),
   )
   return form
+}
+
+interface StillOwn {
+  form: FormStep[]
+  isCut: boolean
+}
+
+export function stillOwn(undo: readonly FormStep[], workbook: SharedWorkbook): StillOwn {
+  let isCut = false
+  const form = undo.flatMap((step): FormStep[] => {
+    if (isWrite(step)) {
+      const cells = step.cells.flatMap((cell) => ownNumFmt(step.sheet, cell, workbook))
+      isCut ||= cells.length < step.cells.length
+      return cells.length ? [{ ...step, cells }] : []
+    }
+    if (step.op !== 'format' || !step.expect) return [step]
+    const { prop, value } = step.expect
+    const owned = workbook.ownedFormat(step, prop, value)
+    isCut ||= owned.isCut
+    return owned.steps.map((one): FormatStep => {
+      const now = one.set?.[prop]
+      return one === owned.steps[0] || now === undefined
+        ? one
+        : { ...one, expect: { prop, value: now } }
+    })
+  })
+  return { form, isCut }
+}
+
+function ownNumFmt(sheet: string, cell: FormCell, workbook: SharedWorkbook): FormCell[] {
+  if (cell.numFmtNow === undefined || workbook.numFmt(sheet, cell.r, cell.c) === cell.numFmtNow)
+    return [cell]
+  const now = workbook.cellText(sheet, cell.r, cell.c) ?? ''
+  if (fromIds(cell.text, sheet, workbook.lists) === now) return []
+  const { numFmtNow: _numFmtNow, ...rest } = cell
+  return [{ ...rest, numFmt: workbook.numFmt(sheet, cell.r, cell.c) }]
 }
 
 type Ref = Exclude<Formula[number], string | { ghost: unknown }>

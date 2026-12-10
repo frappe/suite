@@ -216,7 +216,11 @@ export function buildMenuBar(a) {
       group: 'Number',
       hideLabel: true,
       options: [
-        submenu(__('Number'), 'lucide-hash', a.numberFormatOptions),
+        submenu(
+          __('Number'),
+          'lucide-hash',
+          a.numberFormatOptions.filter((g) => g.group !== 'Currency'),
+        ),
         submenu(__('Currency'), 'lucide-dollar-sign', a.currencyOptions),
         item(__('Percent'), 'lucide-percent', () => a.numberFormat('percentage')),
         item(__('Thousands separator'), 'lucide-hash', () => a.numberFormat('number')),

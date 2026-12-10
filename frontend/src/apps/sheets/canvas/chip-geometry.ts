@@ -1,3 +1,4 @@
+import { DEFAULT_FONT_SIZE } from './constants.js'
 import type { CellFormat, ValidationRule } from './types.js'
 
 export const CHIP = {
@@ -29,7 +30,7 @@ export function chipPaletteColor(i: number): string {
 export function chipFont(fmt: CellFormat = {}): string {
   const weight = fmt.bold ? 'bold' : 'normal'
   const style = fmt.italic ? 'italic' : 'normal'
-  const px = Math.max(8, Math.min(72, fmt.fontSize || 13))
+  const px = Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
   const family = fmt.fontFamily || 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
   return `${style} ${weight} ${px}px ${family}`
 }

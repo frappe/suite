@@ -124,6 +124,27 @@ export class Grid {
     }
   }
 
+  dataEnd(tab: TabView, saved = false): Record<Axis, number> {
+    const end = { row: 0, col: 0 }
+    const { usedCols, shownByPivot } = tab.content
+    const kept = (row: number, c: string) => !shownByPivot.has(tab.rows.at(row) ?? '', c)
+    for (const c of usedCols) {
+      const col = tab.cols.pos(c)
+      const last =
+        col < 0
+          ? -1
+          : saved
+            ? this.engine
+                .rowsWithData(tab.sheet, col)
+                .reduce((top, row) => (kept(row, c) ? Math.max(top, row) : top), -1)
+            : this.engine.lastRowWithData(tab.sheet, col)
+      if (last < 0) continue
+      end.row = Math.max(end.row, last + 1)
+      end.col = Math.max(end.col, col + 1)
+    }
+    return end
+  }
+
   hasText(place: Place): boolean {
     const { typed, formulas, shownByPivot } = place.tab.content
     const { r, c } = place

@@ -59,9 +59,18 @@ describe('clearTypedFormats', () => {
 })
 
 describe('insertedLineFormat', () => {
-  it.each(['dd/mm/yyyy', 'mm/dd/yyyy', 'm/d/yyyy', 'dd-mm-yy', 'mm/dd/yyyy hh:mm'])(
+  it.each(['dd-mm-yy', 'mm/dd/yyyy hh:mm', 'm-d-yyyy'])(
     'leaves the typed date format %s to the engine, so it follows the date order',
     (code) => expect(insertedLineFormat(code)).toBe(''),
+  )
+
+  it.each([
+    ['m/d/yyyy', 'date:short'],
+    ['d/m/yyyy', 'date:short'],
+    ['mm/dd/yyyy', 'date:padded'],
+    ['dd/mm/yyyy', 'date:padded'],
+  ])('copies the short date %s in the sheet order', (code, numberFormat) =>
+    expect(insertedLineFormat(code)).toBe(numberFormat),
   )
 
   it.each([

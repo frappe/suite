@@ -3,6 +3,7 @@ import { createWorkbookClient } from '../../core/client'
 import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
+import { inheritFormats, showsTypedFormat } from '../../engine/formula-format.js'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
 import {
@@ -11,7 +12,7 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
-import { cellId, parseCellId } from '../../utils/cells.js'
+import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
 
 const MAX_FORMAT_CELLS = 10000
 
@@ -25,6 +26,7 @@ export function useWorkbook({
   onUsedExtent,
   onCrash,
   numberFormatOf,
+  setNumberFormat,
   isDayFirst = () => false,
 }) {
   let engine = null
@@ -142,6 +144,17 @@ export function useWorkbook({
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
     writeInputs(sn, writes)
+    if (setNumberFormat && numberFormatOf)
+      inheritFormats(writes, sn, { numberFormatOf, hasTypedFormat, setNumberFormat, sheetNamed })
+  }
+
+  function hasTypedFormat(id, sn = currentSheet.value) {
+    return showsTypedFormat(isNumberAt(id, sn), displayValue(id, sn))
+  }
+
+  function sheetNamed(name) {
+    const lower = name.toLowerCase()
+    return sheetNames().find((sheet) => sheet.toLowerCase() === lower) ?? null
   }
 
   async function overwriteInputs(sn, map) {
@@ -327,6 +340,7 @@ export function useWorkbook({
   }
 
   let usedIds = []
+  let usedKeys = new Float64Array(0)
   let usedMax = null
   let usedReading = false
   let usedStale = false
@@ -343,18 +357,26 @@ export function useWorkbook({
       .then(({ cells }) => {
         if (currentSheet.value !== sn) return
         const ids = []
+        const keys = new Float64Array(cells.length >> 1)
+        let sorted = true
         let maxRow = -1,
           maxCol = -1
         for (let i = 0; i < cells.length; i += 2) {
           const r = cells[i] - 1,
             c = cells[i + 1] - 1
           ids.push(cellId(r, c))
+          const key = cellKey(r, c)
+          if (i && keys[(i >> 1) - 1] > key) sorted = false
+          keys[i >> 1] = key
           if (r > maxRow) maxRow = r
           if (c > maxCol) maxCol = c
         }
+        if (!sorted) keys.sort()
         usedIds = ids
+        usedKeys = keys
         usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
+        getGrid()?.render?.()
       })
       .catch((e) => {
         if (engine && currentSheet.value === sn)
@@ -371,6 +393,10 @@ export function useWorkbook({
 
   function usedCellIds() {
     return usedIds
+  }
+
+  function usedCellKeys() {
+    return usedKeys
   }
 
   function usedExtent() {
@@ -473,8 +499,10 @@ export function useWorkbook({
     readInput,
     displayValue,
     isNumberAt,
+    hasTypedFormat,
     refreshUsedCells,
     usedCellIds,
+    usedCellKeys,
     usedExtent,
     sheetExtent,
     usedCells,

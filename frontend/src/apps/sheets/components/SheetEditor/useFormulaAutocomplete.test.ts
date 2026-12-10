@@ -21,6 +21,12 @@ describe('updateAc', () => {
     expect(acItems.value.every((i) => i.kind === 'fn')).toBe(true)
   })
 
+  it('lists SUM first for =SU', () => {
+    const { acItems, updateAc } = makeAc()
+    updateAc('=SU', 3)
+    expect(acItems.value[0]).toEqual({ name: 'SUM', kind: 'fn' })
+  })
+
   it('clears acItems when no match', () => {
     const { acItems, updateAc } = makeAc()
     updateAc('=SU', 3)

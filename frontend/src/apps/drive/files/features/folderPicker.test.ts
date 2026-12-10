@@ -49,7 +49,7 @@ const net = vi.hoisted(() => {
     content_doctype: null,
     content_docname: null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null },
+    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
     creation: null,
     modified: null,
     content_modified: null,
@@ -395,7 +395,7 @@ describe('Moving into a folder that widens access', () => {
 })
 
 describe('move access change', () => {
-  const person = { id: 'theo@example.com', full_name: 'Theo Park', user_image: null }
+  const person = { id: 'theo@example.com', full_name: 'Theo Park', user_image: null, email: null }
 
   function moveAccessChange(answers: NodeMovePreviewOutput[], workspace: string) {
     const items = answers.map((answer, index) => {

@@ -1,3 +1,5 @@
+import { DEFAULT_FONT_SIZE } from '../core/view-model.js'
+
 export type WrapMode = 'overflow' | 'clip' | 'wrap'
 
 interface WrapFormat {
@@ -24,7 +26,7 @@ export function isWrapText(fmt: WrapFormat | null | undefined): boolean {
 }
 
 export function lineHeightFor(fmt: WrapFormat | null | undefined): number {
-  return Math.round((fmt?.fontSize || 13) * 1.25)
+  return Math.round((fmt?.fontSize || DEFAULT_FONT_SIZE) * 1.25)
 }
 
 export function wrapLines(val: unknown, maxW: number, measure: (text: string) => number): string[] {

@@ -41,7 +41,13 @@
         :label="__('Replace')"
         @click="replaceCurrent"
       />
-      <Button class="fr-grow" variant="outline" size="sm" :label="__('All')" @click="replaceAll" />
+      <Button
+        class="fr-grow"
+        variant="outline"
+        size="sm"
+        :label="__('Replace all')"
+        @click="replaceAll"
+      />
     </div>
     <div v-if="status" class="fr-status">{{ status }}</div>
   </div>

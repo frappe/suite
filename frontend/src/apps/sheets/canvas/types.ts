@@ -77,6 +77,7 @@ export interface CellProvider {
   getDisplay?(id: string): CellValue
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
+  getUsedKeys?(): Float64Array
   readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
@@ -148,6 +149,7 @@ export interface Grid {
   setSelection(range?: Partial<SelRange>): void
   getPreMousedownSel(): SelRange | null
   moveTo(r: number, c: number): void
+  scrollToTopLeft(r: number, c: number): void
 
   getColWidth(c: number): number
   setColWidth(c: number, w: number): void
@@ -181,9 +183,11 @@ export interface Grid {
   setDiffOverlay(diffBySheet: { [sheet: string]: { [id: string]: boolean } } | null): void
   setActiveDiffSheet(sheet: string | null): void
 
-  autoFitCol(c: number, last?: number): Promise<void>
-  autoFitRow(r: number, last?: number): Promise<void>
-  refitRows(r0: number, r1: number): void
+  autoFitCol(c: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
+  autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
+  refitRows(r0: number, r1: number): Promise<void>
+  fitWrappedRows(): Promise<boolean>
+  holdRefits(): (step: 'undo' | 'redo' | null) => void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
   expandRows(by?: number): void
@@ -195,7 +199,7 @@ export interface Grid {
   getZoom(): number
 
   viewSnapshot(): ViewSnapshot
-  viewRestore(snap: Partial<ViewSnapshot> | null | undefined): void
+  viewRestore(snap: Partial<ViewSnapshot> | null | undefined, opts?: { sameSheet?: boolean }): void
   setLazyValues(on: boolean): void
   isLazyValues(): boolean
   destroy(): void

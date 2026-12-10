@@ -11,6 +11,7 @@ import { createMergeEngine } from '../../engine/merge.js'
 import { createSheetValues } from '../../engine/sheet-values'
 import { createValidationEngine } from '../../engine/validation.js'
 import layoutFixture from '../../engine/xlsx-layout.fixture.json'
+import styleFixture from '../../engine/xlsx-style.fixture.json'
 import { useExportImport } from './useExportImport.js'
 
 vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
@@ -455,7 +456,10 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
 })
 
 describe('xlsx layout: hidden rows and columns, freeze and default sizes', () => {
-  function editor(views: Record<string, unknown> = {}) {
+  function editor(
+    views: Record<string, unknown> = {},
+    openAt?: (at: Record<string, string>) => void,
+  ) {
     const state = { views }
     const out = useExportImport({
       cells: {
@@ -477,11 +481,12 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       switchSheet: vi.fn(),
       syncFlags: vi.fn(),
       isDirty: { value: false },
+      openAt,
     })
     return { ...out, state }
   }
 
-  async function imported(body: string) {
+  async function imported(body: string, openAt?: (at: Record<string, string>) => void) {
     const wb = new ExcelJS.Workbook()
     wb.addWorksheet('Sheet').getCell('A1').value = 'x'
     const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
@@ -490,7 +495,7 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${body}</worksheet>`,
     )
-    const back = editor()
+    const back = editor({}, openAt)
     await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
     return back.state.views.Sheet
   }
@@ -500,6 +505,20 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
 
   it('imports the layout fixture as the Drive import reads it', async () => {
     expect(await imported(layoutFixture.worksheet)).toMatchObject(layoutFixture.view)
+  })
+
+  it('opens a sheet where the file was saved scrolled to, and keeps that out of its view', async () => {
+    const opened = vi.fn()
+    const at = '<sheetViews><sheetView workbookViewId="0" topLeftCell="A50"/></sheetViews>'
+    expect(await imported(at + cell, opened)).not.toHaveProperty('topLeft')
+    expect(opened).toHaveBeenCalledWith({ Sheet: 'A50' })
+
+    const frozen = vi.fn()
+    const pane = '<pane ySplit="1" topLeftCell="A50" state="frozen"/>'
+    await imported(at.replace('"A50"/>', `"A50">${pane}</sheetView>`) + cell, frozen)
+    const plain = vi.fn()
+    await imported(cell, plain)
+    expect([frozen, plain].map((f) => f.mock.calls.length)).toEqual([0, 0])
   })
 
   it('takes the default row height only when Excel marks it changed', async () => {
@@ -540,6 +559,86 @@ describe('xlsx layout: hidden rows and columns, freeze and default sizes', () =>
       defaultRowHeight: 30,
       defaultColWidth: 20,
     })
+  })
+
+  const rowsBut = (end: number, shown: number[]) =>
+    Array.from({ length: end }, (_, r) => r).filter((r) => !shown.includes(r))
+
+  async function exported(view: Record<string, unknown>, inputs: string[][] = [['x']]) {
+    const exporter = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs, displays: inputs, numFmts: [] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => ['Sheet1'],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getViews: () => ({ Sheet1: view }),
+    })
+    const buf = await exporter.buildXLSX()
+    const zip = await JSZip.loadAsync(buf)
+    const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
+    const rows = [...xml.matchAll(/<row\b[^>]*>/g)].map(([tag]) => tag)
+    const back = editor()
+    await back.importXLSX(file(buf))
+    return {
+      format: xml.match(/<sheetFormatPr\b[^>]*>/)?.[0] ?? '',
+      listed: rows.map((tag) => Number(tag.match(/\br="(\d+)"/)?.[1])),
+      hidden: rows.flatMap((tag) =>
+        / hidden="1"/.test(tag) ? [Number(tag.match(/\br="(\d+)"/)?.[1])] : [],
+      ),
+      back: back.state.views.Sheet1,
+    }
+  }
+
+  it('hides every row the file does not list when Excel hides rows by default', async () => {
+    const view = await imported(
+      '<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/><sheetData>' +
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>' +
+        '<row r="3" ht="30" customHeight="1"/><row r="4" hidden="1"/><row r="6"/></sheetData>',
+    )
+    expect(view).toMatchObject({ hiddenRows: rowsBut(1000, [0, 2, 5]), rowH: { 2: 40 } })
+  })
+
+  it('hides rows by default through the last row the file lists', async () => {
+    const view = await imported(
+      `<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>${cell.replace('</sheetData>', '<row r="1500"/></sheetData>')}`,
+    )
+    expect(view).toMatchObject({ hiddenRows: rowsBut(1500, [0, 1499]) })
+  })
+
+  it('exports rows hidden through the last row as hidden by default, and imports them back', async () => {
+    const hiddenRows = rowsBut(1000, [0, 2, 3, 4])
+    const out = await exported({ hiddenRows, rowH: { 2: 40 }, manualRows: [2] })
+    expect(out.format).toContain('zeroHeight="1"')
+    expect(out.listed).toEqual([1, 2, 3, 4, 5])
+    expect(out.hidden).toEqual([2])
+    expect(out.back).toMatchObject({ hiddenRows, rowH: { 2: 40 } })
+  })
+
+  it('keeps the rows after the last grid row as they were when hiding rows through it', async () => {
+    const inputs = Array.from({ length: 1200 }, (_, r) => (r === 0 || r === 1199 ? ['x'] : []))
+    const hiddenRows = Array.from({ length: 991 }, (_, r) => r + 9)
+    const out = await exported({ hiddenRows }, inputs)
+    expect(out.back.hiddenRows).toEqual(hiddenRows)
+  })
+
+  it('exports hidden rows that stop before the last row one by one, as before', async () => {
+    const out = await exported({ hiddenRows: [1, 2] })
+    expect(out.format).not.toContain('zeroHeight')
+    expect(out.hidden).toEqual([2, 3])
+    expect(out.back).toMatchObject({ hiddenRows: [1, 2] })
+  })
+
+  it('keeps every default row height through an export and an import, 15 pt too', async () => {
+    for (const defaultRowH of [20, 40]) {
+      const out = await exported({ defaultRowH })
+      expect(out.format).toContain('customHeight="1"')
+      expect(out.back).toMatchObject({ defaultRowH })
+    }
+    expect((await exported({})).back).not.toHaveProperty('defaultRowH')
   })
 })
 
@@ -777,5 +876,52 @@ describe('print', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/allow pop-ups/i))
     expect(readSheet).not.toHaveBeenCalled()
     open.mockRestore()
+  })
+})
+
+describe('xlsx styles: what File > Import keeps', () => {
+  it('imports the style fixture as the Drive import reads it', async () => {
+    const formats = createFormatsEngine()
+    const hiddenGridlines = createSheetValues<boolean>()
+    const tabColors = createSheetValues<string>()
+    const back = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [], displays: [], numFmts: [] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => [],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getFormats: () => formats,
+      getMerge: () => createMergeEngine(),
+      getCondFormat: () => createCondFormatEngine(),
+      getHiddenGridlines: () => hiddenGridlines,
+      getTabColors: () => tabColors,
+      getViews: () => ({}),
+      setViews: vi.fn(),
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+    })
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('Sheet').getCell('A1').value = 1
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+    zip.file('xl/styles.xml', styleFixture.styles)
+    zip.file('xl/theme/theme1.xml', styleFixture.theme)
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${styleFixture.worksheet}</worksheet>`,
+    )
+    await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
+    expect({
+      formats: formats.snapshot().Sheet,
+      hiddenGridlines: hiddenGridlines.snapshot(),
+      tabColors: tabColors.snapshot(),
+    }).toEqual(styleFixture.imported)
   })
 })

@@ -577,7 +577,7 @@ jobs:
             --suite-site mail_site \
             --suite-cloud-url http://suite-cloud.test:8000 \
             --mailroom-url http://mailroom.test:8000 \
-            --stalwart-url http://127.0.0.1:8080 \
+            --stalwart-url http://mail.example.test:8080 \
             --stalwart-user admin \
             --stalwart-password admin \
             --relay-port 5870

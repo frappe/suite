@@ -9,7 +9,7 @@ import {
   saveStateOf,
   undoneChangeNotice,
 } from './messages'
-import { readPresence, sendSelection } from './presence'
+import { readPresence, sendSelection, sendTyping } from './presence'
 import { restoreVersion } from './restore'
 import { openSheetRoom, type OpenSheetOptions, type SheetRoom } from './room'
 import { isDocDayFirst, roots, setDateOrder } from './schema'
@@ -90,6 +90,9 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
     shareSelection(selection) {
       selected = selectionToIds(doc, selection)
       if (room.presence) sendSelection(room.presence, doc, selection)
+    },
+    shareTyping() {
+      if (room.presence) sendTyping(room.presence)
     },
     sharedSelection: () => selectionFromIds(doc, selected),
     typedInputs: (name) => typedInputs(doc, name),

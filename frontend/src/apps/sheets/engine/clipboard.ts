@@ -4,6 +4,7 @@ import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
+import { inheritFormats } from './formula-format.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
@@ -42,6 +43,7 @@ export interface ClipboardDeps {
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
   isDayFirst?: () => boolean
+  hasTypedFormat?: (id: string, sheet: string) => boolean
 }
 
 interface Target {
@@ -67,6 +69,7 @@ export function createClipboard({
   createPivotFromPaste = null,
   protection = null,
   isDayFirst = () => false,
+  hasTypedFormat = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -373,6 +376,12 @@ export function createClipboard({
         }
       }
     }
+    if (kind === 'all' && _mode === 'copy' && formats)
+      inheritFormats(writes, sh, {
+        numberFormatOf: (id, tab) => formats.get(id, tab)['numberFormat'],
+        hasTypedFormat,
+        setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
+      })
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
       const rows = _srcSel.r1 - _srcSel.r0,
         cols = _srcSel.c1 - _srcSel.c0

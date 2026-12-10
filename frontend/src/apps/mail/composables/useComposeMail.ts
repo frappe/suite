@@ -133,7 +133,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       identityMatching(mailDetails?.from_email) ??
       identityMatching(defaultOutgoingEmail) ??
       identityEmails[0] ??
-      user.data.name
+      user.data.email
     )
   }
   const mail = reactive({

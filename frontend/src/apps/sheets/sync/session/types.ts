@@ -90,6 +90,7 @@ export type NoticeKind =
   | 'name-taken'
   | 'renamed'
   | 'last-tab'
+  | 'last-line'
   | 'no-version'
   | 'too-old'
   | 'refused'
@@ -103,7 +104,7 @@ export interface Notice {
 }
 
 export type EditResult =
-  | { state: 'shown' | 'pending'; memo?: unknown }
+  | { state: 'shown' | 'pending'; memo?: unknown; tabs?: string[] }
   | { state: 'nothing' }
   | { state: 'refused'; notice: Notice }
 
@@ -237,6 +238,7 @@ export interface SheetPeer {
   arrival: number | null
   idleSince: number | null
   selection: PeerSelection | null
+  typed: number | null
 }
 
 export interface SheetPresence {
@@ -244,5 +246,6 @@ export interface SheetPresence {
   readonly ownPid: number
   readonly ownArrival: number | null
   select(selection: PeerSelection | null): void
+  type(): void
   onChange(listener: () => void): () => void
 }

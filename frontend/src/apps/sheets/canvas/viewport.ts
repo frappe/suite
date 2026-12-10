@@ -55,6 +55,7 @@ export interface Viewport {
   scrollTo(x: number, y: number): void
   clampScroll(): void
   ensureVisible(r: number, c: number): void
+  scrollToTopLeft(r: number, c: number): void
   scrollModel(): ScrollModel
   readonly cssW: number
   readonly cssH: number
@@ -78,6 +79,7 @@ export function createViewport(o: ViewportOptions): Viewport {
     viewH = 0
   let rightBar = 0,
     bottomBar = 0
+  let pending: { r: number; c: number; atTopLeft: boolean } | null = null
 
   function recomputeExtent(): void {
     let w = 0
@@ -115,6 +117,12 @@ export function createViewport(o: ViewportOptions): Viewport {
     const styleH = cssH * zoom
     const dpr = pixelRatio()
     clampScroll()
+    if (pending && cssW > 0 && cssH > 0) {
+      const { r, c, atTopLeft } = pending
+      pending = null
+      if (atTopLeft) scrollToTopLeft(r, c)
+      else ensureVisible(r, c)
+    }
     return {
       cssW,
       cssH,
@@ -126,6 +134,11 @@ export function createViewport(o: ViewportOptions): Viewport {
   }
 
   function ensureVisible(r: number, c: number): void {
+    if (cssW <= 0 || cssH <= 0) {
+      pending = { r, c, atTopLeft: false }
+      return
+    }
+    pending = null
     const freeze = o.getFreeze()
     if (c >= (freeze.cols || 0)) {
       const minX = o.rowHeaderW + (o.geo.frozenW?.() ?? 0)
@@ -144,6 +157,17 @@ export function createViewport(o: ViewportOptions): Viewport {
     clampScroll()
   }
 
+  function scrollToTopLeft(r: number, c: number): void {
+    if (cssW <= 0 || cssH <= 0) {
+      pending = { r, c, atTopLeft: true }
+      return
+    }
+    pending = null
+    o.scroll.x += o.geo.colX(c) - o.rowHeaderW - (o.geo.frozenW?.() ?? 0)
+    o.scroll.y += o.geo.rowY(r) - o.colHeaderH - (o.geo.frozenH?.() ?? 0)
+    clampScroll()
+  }
+
   recomputeExtent()
 
   return {
@@ -153,12 +177,14 @@ export function createViewport(o: ViewportOptions): Viewport {
     },
     layout,
     scrollTo(x, y) {
+      pending = null
       o.scroll.x = x
       o.scroll.y = y
       clampScroll()
     },
     clampScroll,
     ensureVisible,
+    scrollToTopLeft,
     scrollModel: () => ({
       x: { pos: o.scroll.x, max: maxScrollX(), view: cssW, content: contentW },
       y: { pos: o.scroll.y, max: maxScrollY(), view: cssH, content: contentH },

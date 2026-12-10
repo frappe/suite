@@ -13,6 +13,7 @@ import {
 	runTag,
 	type DriveNode,
 } from "../../helpers/drive";
+import { ensureUserWithPassword } from "../../helpers/person";
 
 test.describe.configure({ mode: "serial" });
 
@@ -231,20 +232,9 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 
 const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
 
-async function ensureLinkOnlyUser(): Promise<void> {
-	const path = `/api/resource/User/${encodeURIComponent(LINK_ONLY.email)}`;
-	if ((await api.get(path)).status() === 404) {
-		const created = await api.post("/api/resource/User", {
-			data: { email: LINK_ONLY.email, first_name: "Link only", send_welcome_email: 0 },
-		});
-		expect(created.ok()).toBe(true);
-	}
-	const updated = await api.put(path, { data: { new_password: LINK_ONLY.password } });
-	expect(updated.ok()).toBe(true);
-}
 
 test("a person who holds only an edit link opens and saves the sheet", async ({ browser, baseURL }) => {
-	await ensureLinkOnlyUser();
+	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
 	const response = await api.put(`${DRIVE}/nodes/${sheet.name}/grants/$LINK`, { data: { role: 40 } });
 	expect(response.ok()).toBe(true);
 	// SAFETY: this successful Suite endpoint returns its owned threads/principal projection; subsequent assertions check the expected test fixture.
@@ -306,6 +296,80 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 		expect(box.x, name).toBeGreaterThanOrEqual(edge.x);
 		expect(box.x + box.width, name).toBeLessThanOrEqual(edge.x + edge.width);
 		expect(await bar.evaluate((element) => element.scrollWidth <= element.clientWidth), row).toBe(true);
+	}
+});
+
+function topAreaLayout(page: Page) {
+	return page.evaluate(() => {
+		const width = document.documentElement.clientWidth;
+		const clip = (element: Element) => {
+			const box = element.getBoundingClientRect();
+			let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom];
+			for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+				const style = getComputedStyle(parent);
+				if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+				const edge = parent.getBoundingClientRect();
+				[left, right, top, bottom] = [
+					Math.max(left, edge.left),
+					Math.min(right, edge.right),
+					Math.max(top, edge.top),
+					Math.min(bottom, edge.bottom),
+				];
+			}
+			return { left, right, top, bottom };
+		};
+		const controls = [...document.querySelectorAll(".sheets-header, .sn-toolbar")].flatMap((row) =>
+			[...row.querySelectorAll("button, input, [role='menuitem'], .document-title")].flatMap((element) => {
+				if (
+					element.parentElement?.closest(".document-title") ||
+					!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+				)
+					return [];
+				const box = clip(element);
+				if (box.right - box.left < 1 || box.bottom - box.top < 1) return [];
+				return [
+					{
+						element,
+						name: element.getAttribute("aria-label") || element.textContent!.trim(),
+						box,
+						raw: element.getBoundingClientRect(),
+					},
+				];
+			}),
+		);
+		const overlaps: string[] = [];
+		for (const [index, a] of controls.entries()) {
+			for (const b of controls.slice(index + 1)) {
+				if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+				const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+				const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+				if (x > 0.5 && y > 0.5) overlaps.push(`${a.name} / ${b.name}`);
+			}
+		}
+		const tools = document.querySelector(".sn-tools-scroll");
+		return {
+			overlaps,
+			offscreen: controls.flatMap(({ raw, name }) => (raw.left < -0.5 || raw.right > width + 0.5 ? [name] : [])),
+			pageScrolls: document.documentElement.scrollWidth > width,
+			toolbarScrollbar:
+				!tools || (tools.scrollWidth > tools.clientWidth && getComputedStyle(tools).scrollbarWidth !== "none"),
+		};
+	});
+}
+
+test("the top area doesn't overlap itself or leave the screen in narrow windows", async ({ page }) => {
+	await openSheet(page);
+	const toolbar = page.locator(".sn-toolbar");
+	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
+	for (const width of [320, 768, 800, 850, 1000, 1080, 1160, 1180]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect
+			.poll(() => topAreaLayout(page), { message: `${width} px` })
+			.toEqual({ overlaps: [], offscreen: [], pageScrolls: false, toolbarScrollbar: false });
+	}
+	await page.setViewportSize({ width: 800, height: 800 });
+	for (const name of ["Sort", "Filter", "Format"]) {
+		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
 	}
 });
 

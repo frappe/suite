@@ -4409,6 +4409,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -4479,6 +4483,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name",
               "user_image",
               "last_active",
@@ -10461,7 +10466,7 @@
             "title": "Address",
             "type": "object"
           },
-          "AddressRef": {
+          "GroupMember": {
             "properties": {
               "id": {
                 "title": "Id",
@@ -10474,14 +10479,26 @@
               "email": {
                 "title": "Email",
                 "type": "string"
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User"
               }
             },
             "required": [
               "id",
               "name",
-              "email"
+              "email",
+              "user"
             ],
-            "title": "AddressRef",
+            "title": "GroupMember",
             "type": "object"
           },
           "Quota": {
@@ -10586,7 +10603,7 @@
           },
           "members": {
             "items": {
-              "$ref": "#/$defs/AddressRef"
+              "$ref": "#/$defs/GroupMember"
             },
             "title": "Members",
             "type": "array"
@@ -10922,6 +10939,10 @@
             "title": "Name",
             "type": "string"
           },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
           "full_name": {
             "title": "Full Name",
             "type": "string"
@@ -11035,6 +11056,7 @@
         },
         "required": [
           "name",
+          "email",
           "full_name",
           "user_image",
           "description",
@@ -14031,6 +14053,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -14038,6 +14064,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name"
             ],
             "title": "DisabledAccount",
@@ -14116,6 +14143,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -14149,6 +14180,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name",
               "user_image",
               "enabled",

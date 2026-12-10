@@ -1,5 +1,5 @@
 import { cellId, parseCellId } from '../utils/cells.js'
-import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
+import { FONT_FAMILY_STACK, ownFontName } from '../utils/font-stacks.js'
 import { displayNumber } from '../utils/format-number.js'
 import { isBorderStyle } from './borders.js'
 import type { CfCondition, CfRule } from './cond-format.js'
@@ -159,13 +159,7 @@ const VALIGN_FROM = new Map<string, string>(
 function _fontName(stack: unknown): string | null {
   if (typeof stack !== 'string' || !stack) return null
   if (stack in STACK_NAME) return STACK_NAME[stack]!
-  if (stack === FONT_FAMILY_STACK.system) return null
-  return (
-    stack
-      .split(',')[0]!
-      .trim()
-      .replace(/^["']|["']$/g, '') || null
-  )
+  return ownFontName(stack)
 }
 
 function _fontStack(name: string): string {
@@ -317,6 +311,46 @@ export function customHeightRows(sheetXml: string): Set<number> {
 export function customDefaultHeight(sheetXml: string): boolean {
   const tag = sheetXml.match(/<(?:\w+:)?sheetFormatPr\b[^>]*>/)?.[0] ?? ''
   return /\bcustomHeight="(1|true)"/.test(tag)
+}
+
+export function savedTopLeft(sheetXml: string): string | null {
+  const views = sheetXml.match(/<(?:\w+:)?sheetViews\b[\s\S]*?<\/(?:\w+:)?sheetViews>/)?.[0] ?? ''
+  if (/<(?:\w+:)?pane\b[^>]*\bstate="frozen(?:Split)?"/.test(views)) return null
+  const first = views.match(/<(?:\w+:)?sheetView\b[^>]*>/)?.[0] ?? ''
+  const ref = first.match(/\btopLeftCell="\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})"/)
+  if (!ref) return null
+  const cell = `${ref[1]!.toUpperCase()}${ref[2]}`
+  return cell === 'A1' ? null : cell
+}
+
+export function rowsShownByDefault(
+  sheetXml: string,
+): { shown: Set<number>; listed: number } | null {
+  const tag = sheetXml.match(/<(?:\w+:)?sheetFormatPr\b[^>]*>/)?.[0] ?? ''
+  if (!/\bzeroHeight="(1|true)"/.test(tag)) return null
+  const shown = new Set<number>()
+  let listed = 0
+  let previous = 0
+  for (const [row] of sheetXml.matchAll(/<(?:\w+:)?row\b[^>]*>/g)) {
+    const r = Number(row.match(/\br="(\d+)"/)?.[1]) || previous + 1
+    previous = r
+    listed = Math.max(listed, r)
+    if (!/\bhidden="(1|true)"/.test(row)) shown.add(r - 1)
+  }
+  return { shown, listed }
+}
+
+export function withSheetFormat(
+  sheetXml: string,
+  { zeroHeight, customHeight }: { zeroHeight?: boolean; customHeight?: boolean },
+): string {
+  return sheetXml.replace(/<sheetFormatPr\b[^>]*?(\/?)>/, (tag, end: string) => {
+    const add = [
+      zeroHeight && !/\bzeroHeight=/.test(tag) ? ' zeroHeight="1"' : '',
+      customHeight && !/\bcustomHeight=/.test(tag) ? ' customHeight="1"' : '',
+    ].join('')
+    return `${tag.slice(0, tag.length - end.length - 1)}${add}${end}>`
+  })
 }
 
 const OPERATOR = new Map<string, string>(

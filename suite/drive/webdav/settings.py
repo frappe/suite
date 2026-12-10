@@ -12,7 +12,7 @@ spelling.
 
 import frappe
 from frappe import _
-from frappe.utils import cint
+from frappe.utils import cint, get_user_display_id
 
 from suite.drive._core.errors import DriveForbidden, rollback_savepoint
 from suite.drive.webdav import ALLOWED_METHODS, parse_webdav_methods
@@ -116,7 +116,7 @@ def webdav_access() -> dict:
     if enabled:
         access |= {
             "server_url": frappe.utils.get_url("/dav/"),
-            "username": user,
+            "username": get_user_display_id(user),
             "enabled_for_user": user_webdav_enabled(user),
             "two_factor_blocked": bool(should_run_2fa(user)),
             "api_key": frappe.db.get_value("User", user, "api_key"),

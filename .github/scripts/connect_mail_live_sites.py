@@ -74,17 +74,21 @@ def connect_mailroom(stalwart_url: str, stalwart_user: str, stalwart_password: s
     frappe.db.commit()
     cluster.connect()
 
-    frappe.get_doc(
-        {
-            "doctype": "User",
-            "email": MAILROOM_CLIENT,
-            "first_name": "Suite Cloud",
-            "send_welcome_email": 0,
-            "roles": [{"role": "Mailroom Client"}],
-        }
-    ).insert()
-    secret = generate_keys(MAILROOM_CLIENT)["api_secret"]
-    return Credentials(frappe.db.get_value("User", MAILROOM_CLIENT, "api_key"), secret)
+    user = (
+        frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": MAILROOM_CLIENT,
+                "first_name": "Suite Cloud",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Mailroom Client"}],
+            }
+        )
+        .insert()
+        .name
+    )
+    secret = generate_keys(user)["api_secret"]
+    return Credentials(frappe.db.get_value("User", user, "api_key"), secret)
 
 
 def connect_suite_cloud(mailroom_url: str, client: Credentials, relay_port: int) -> Credentials:
@@ -116,21 +120,25 @@ def connect_suite_cloud(mailroom_url: str, client: Credentials, relay_port: int)
     frappe.db.commit()
     settings.test_mailroom_connection()
 
-    frappe.get_doc(
-        {
-            "doctype": "User",
-            "email": TENANT_OWNER,
-            "first_name": "Owner",
-            "send_welcome_email": 0,
-            "roles": [{"role": TENANT_ROLE}],
-        }
-    ).insert()
+    owner = (
+        frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": TENANT_OWNER,
+                "first_name": "Owner",
+                "send_welcome_email": 0,
+                "roles": [{"role": TENANT_ROLE}],
+            }
+        )
+        .insert()
+        .name
+    )
     tenant = frappe.get_doc(
         {
             "doctype": "Suite Tenant",
             "title": "Mail Live Tests",
             "tenant_type": TENANT_TYPE,
-            "user": TENANT_OWNER,
+            "user": owner,
             "contact_email": TENANT_OWNER,
         }
     ).insert()
