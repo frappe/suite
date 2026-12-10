@@ -2032,6 +2032,7 @@ watch(
     immediate: true,
   },
 )
+const isInitialLoad = ref(true)
 _sheetTabs = useSheetTabs({
   names: () => _client()?.sheets ?? [currentSheet.value],
   run: (type, payload) => _dispatch(_command(type, payload)),
@@ -2063,6 +2064,7 @@ _sheetTabs = useSheetTabs({
     _fitWrappedRowsSoon()
     _showSavedTopLeft()
   },
+  isLoading: () => isInitialLoad.value,
 })
 const {
   sheetNames,
@@ -2750,10 +2752,11 @@ function _afterWorkbookLoaded() {
   const last = _lastTab() ?? legacyCurrent.value
   if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
   _rememberTab = true
-  activeCell.value = 'A1'
-  _showInputInFormulaBar('A1')
+  const active = grid.getActiveCell()
+  activeCell.value = active
+  _showInputInFormulaBar(active)
   refreshActiveFormat()
-  _syncNumberFormat('A1')
+  _syncNumberFormat(active)
   syncFlags()
   _fitWrappedRowsSoon()
 }
@@ -2821,7 +2824,6 @@ async function _loadInitialData() {
   }
 }
 
-const isInitialLoad = ref(true)
 let _markLoaded
 const _loaded = new Promise((resolve) => (_markLoaded = resolve))
 onMounted(async () => {
