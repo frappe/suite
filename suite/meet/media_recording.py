@@ -29,6 +29,7 @@ from frappe import _
 
 from suite import drive
 from suite.meet import flock, media_route
+from suite.meet.api import recording as stock_recording
 
 MAX_EVENT_BYTES = 16 * 1024
 MAX_RECORDING_BYTES = 3 * 1024**3 // 2
@@ -39,19 +40,27 @@ MAX_TRANSCRIPT_CHARS = 8 * 1024**2
 HEADER_PREFIX = "X-Flock"
 
 
+def _base_allowed(room) -> str | None:
+    if not (frappe.get_cached_doc("Meet Settings").enable_recording and not room.e2ee_enabled):
+        return None
+    return drive.personal_root_for(room.owner) or None
+
+
 def allowed(room) -> bool:
     """Whether a host may start recording in this room's alternate media call."""
-    return bool(
-        frappe.get_cached_doc("Meet Settings").enable_recording
-        and not room.e2ee_enabled
-        and drive.personal_root_for(room.owner)
-    )
+    root = _base_allowed(room)
+    if not root:
+        return False
+    try:
+        return stock_recording._get_free_bytes_for_root(root) >= stock_recording.MINIMUM_BUDGET_BYTES
+    except drive.DriveError:
+        return False
 
 
 def transcription_allowed(room) -> bool:
     """Whether a host may also transcribe: the site attached a batch transcription worker."""
     config = frappe.conf.get("meet_media_platform") or {}
-    return bool(config.get("transcription")) and allowed(room)
+    return bool(config.get("transcription")) and bool(_base_allowed(room))
 
 
 def _enqueue_delivery(output, capture: str, payload: dict) -> None:

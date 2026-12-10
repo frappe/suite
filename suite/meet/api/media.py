@@ -124,6 +124,12 @@ def issue(room, call, user, lease, slot):
         ttl = min(ttl, guest_access.remaining_authorization_ttl(lease))
     if ttl <= 0:
         media_route.access_denied()
+    actions = ["publish_audio", "publish_video", "publish_screen", "subscribe", "use_captions"]
+    if not lease and (host or cohost):
+        if media_recording.allowed(room):
+            actions.append("capture_video")
+        if media_recording.transcription_allowed(room):
+            actions.append("capture_transcription")
     grant = media_route.platform(
         call,
         "grants",
@@ -134,7 +140,7 @@ def issue(room, call, user, lease, slot):
         role="guest" if lease else "host" if host else "cohost" if cohost else "member",
         display_name=name,
         approved=True,
-        actions=["publish_audio", "publish_video", "publish_screen", "subscribe", "use_captions"],
+        actions=actions,
         caption_title=make_hints(room.title, ())["title"],
         ttl=ttl,
         operation_id=uuid4().hex,
