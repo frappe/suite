@@ -71,7 +71,7 @@ import {
   type ComponentPublicInstance,
 } from 'vue'
 
-import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
+import { owningAreaId, type AreaBadge, type AreaDefinition } from '@/platform/contracts'
 import { useWorkspace } from '@/platform/workspace'
 import AccountMenu from '@/shell/AccountMenu.vue'
 import { useAreaProgress } from '@/shell/areaProgress'
@@ -92,10 +92,7 @@ const railAreas = computed(() =>
   props.areas.filter((area) => (area.placement ?? 'rail') === 'rail'),
 )
 const workspaceAreas = computed(() => props.areas.filter((area) => area.placement === 'workspace'))
-const railArea = computed(() => {
-  const active = props.areas.find((area) => area.id === props.activeArea)
-  return active?.placement === 'nested' ? active.parent : props.activeArea
-})
+const railArea = computed(() => owningAreaId(props.areas, props.activeArea))
 
 defineSlots<{ bell?: () => unknown }>()
 

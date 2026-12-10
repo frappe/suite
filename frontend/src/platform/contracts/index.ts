@@ -65,6 +65,14 @@ export type AreaDefinition = AreaBase &
 
 export type AccountSheetArea = Extract<AreaDefinition, { menuIcon: string }>
 
+export function owningAreaId(
+  areas: readonly AreaDefinition[],
+  areaId: string | undefined,
+): string | undefined {
+  const active = areas.find((area) => area.id === areaId)
+  return active?.placement === 'nested' ? active.parent : areaId
+}
+
 export interface DocumentTypeDefinition {
   key: string
   contentDoctype: string

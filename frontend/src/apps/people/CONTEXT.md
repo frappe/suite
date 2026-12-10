@@ -16,5 +16,5 @@ account. An explicit account in the Contacts URL takes precedence. Switching
 accounts returns to the corresponding list because the open contact or address
 book belongs to the previous account. From one Mail account, the Contacts row
 opens that account's contacts. From All accounts it opens `/contacts`, which
-picks the last selected account. Back to Mail opens `/mail`, which returns to
-the last Mail view.
+picks the last selected account. Back to Mail opens `/mail` (the default
+mailbox or All Inboxes).

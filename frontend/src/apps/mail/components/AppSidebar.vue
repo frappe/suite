@@ -452,7 +452,10 @@ const contactsSection = computed<SidebarSection[]>(() =>
             {
               label: __('Contacts'),
               icon: ContactRound,
-              to: isUnified.value ? '/contacts' : `/contacts/account/${store.accountId}/contacts`,
+              to:
+                isUnified.value || !store.accountId
+                  ? '/contacts'
+                  : `/contacts/account/${encodeURIComponent(store.accountId)}/contacts`,
             },
           ],
         },

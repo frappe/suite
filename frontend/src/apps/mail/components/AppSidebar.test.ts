@@ -104,7 +104,7 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRoute: () => current.route,
   useRouter: () => ({ push: () => {} }),
 }))
-const subscription = vi.hoisted(() => ({ subscribed: true, jmap: true }))
+const subscription = vi.hoisted(() => ({ subscribed: true, jmap: true, accountId: 'acc' }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   const folder = (id: string, name: string, role: string | null) => ({
     id,
@@ -119,7 +119,9 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@/apps/mail/stores/user')>()),
     userStore: () => ({
-      accountId: 'acc',
+      get accountId() {
+        return subscription.accountId
+      },
       mailboxIds: {},
       mailboxes: {
         data: [
@@ -152,6 +154,7 @@ afterEach(() => {
 beforeEach(() => {
   subscription.subscribed = true
   subscription.jmap = true
+  subscription.accountId = 'acc'
   current.route = { name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }
   localStorage.clear()
   Object.assign(held, { undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 })
@@ -262,6 +265,12 @@ describe('the way to Contacts', () => {
 
     expect(sidebar.labels().at(-1)).toBe('Contacts')
     expect(sidebar.row('Contacts')!.dataset.to).toBe('/contacts/account/acc/contacts')
+
+    cleanup?.()
+    subscription.accountId = 'a/b#c?d'
+    expect((await mount()).row('Contacts')!.dataset.to).toBe(
+      '/contacts/account/a%2Fb%23c%3Fd/contacts',
+    )
   })
 
   it('opens Contacts in the last used account from All accounts', async () => {

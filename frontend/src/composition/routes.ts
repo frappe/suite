@@ -172,11 +172,7 @@ export const routes: RouteRecordRaw[] = [
   },
   {
     path: '/people/:pathMatch(.*)*',
-    redirect: (to) => ({
-      path: to.path.replace(/^\/people/i, '/contacts'),
-      query: to.query,
-      hash: to.hash,
-    }),
+    redirect: (to) => to.fullPath.replace(/^\/people/i, '/contacts'),
   },
   {
     path: '/draw',

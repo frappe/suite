@@ -14,12 +14,15 @@ const mailboxProps = (route: RouteLocationNormalized) => ({
   ),
 })
 
+const encodeParam = (value: string | string[]) =>
+  encodeURIComponent(Array.isArray(value) ? (value[0] ?? '') : value)
+
 const peopleLocation = (list: 'contacts' | 'address-books', params: RouteParamsGeneric) => {
   const item = params.contactName ?? params.addressBookName
   const path = params.accountId
-    ? `/contacts/account/${params.accountId}/${list}`
+    ? `/contacts/account/${encodeParam(params.accountId)}/${list}`
     : `/contacts/${list}`
-  return item ? `${path}/${item}` : path
+  return item ? `${path}/${encodeParam(item)}` : path
 }
 
 const ShortcutRedirect = { render: () => null }

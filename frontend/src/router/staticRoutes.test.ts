@@ -202,10 +202,11 @@ describe('suite route table', () => {
   it.each([
     ['/people', '/contacts'],
     [
-      '/people/account/maya%40example.com/contacts/contact-1?view=card#notes',
-      '/contacts/account/maya%40example.com/contacts/contact-1?view=card#notes',
+      '/people/account/maya%40example.com/contacts/contact-1?view=card&q=a%26b#a%20b',
+      '/contacts/account/maya%40example.com/contacts/contact-1?view=card&q=a%26b#a%20b',
     ],
     ['/People/address-books/', '/contacts/address-books/'],
+    ['/mail/account/a%2Fb/contacts/c%23d', '/contacts/account/a%2Fb/contacts/c%23d'],
   ])('sends the old People link %s to %s', async (old, contacts) => {
     expect((await settle(old))?.fullPath).toBe(contacts)
   })
