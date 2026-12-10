@@ -783,6 +783,14 @@ const CASES = {
     [400, 1, 101, 501, 400, 1000],
     1000,
   ),
+  'a redo of more rows after a colleague added some of the same rows, then both undone':
+    sizeAfterEachStep(
+      [
+        person([edit(1000, addRows(5)), did(2000, 'undo'), did(4000, 'redo'), did(5000, 'undo')]),
+        person([edit(3000, addRows(2)), did(6000, 'undo')]),
+      ],
+      [21, 16, 18, 23, 18, 16],
+    ),
   'an undo of more rows that data a colleague typed keeps in the sheet stays for redo':
     sizeAfterEachStep(
       [

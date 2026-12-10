@@ -248,7 +248,8 @@ export class TestServer {
       this.checkSorted(step, at) ??
       this.checkAlive(step, at, tab) ??
       this.checkSort(step, at, tab) ??
-      this.checkEmpty(step, at)
+      this.checkEmpty(step, at) ??
+      checkRepeats(step)
     )
   }
 
@@ -465,4 +466,11 @@ function isAlive(step: Step, lists: Lists, tab: Tab | undefined): boolean {
       return all(line, step.ids) && !(before !== null && runsHave(step.ids, before))
     }
   }
+}
+
+function checkRepeats(step: Step): string | null {
+  if (step.op !== 'put' || step.sheet === null) return null
+  const lines = [step.added, step.taken].flatMap((one) => Object.values(one ?? {}))
+  const repeats = (runs: Run[]) => new Set(fromRuns(runs)).size !== fromRuns(runs).length
+  return lines.some(repeats) ? 'malformed' : null
 }

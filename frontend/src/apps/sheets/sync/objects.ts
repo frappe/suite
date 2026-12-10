@@ -1,6 +1,6 @@
 import { DEFAULT_TOTAL_COLS, DEFAULT_TOTAL_ROWS } from '../core/view-model'
 import type { Grid } from './grid'
-import { fromRuns, GRID, runsHave, toRuns, type Axis, type Line, type Run } from './ids'
+import { fromRuns, GRID, runsHave, sortedRuns, type Axis, type Line, type Run } from './ids'
 import { boxIn } from './lists'
 import {
   fromIds,
@@ -45,14 +45,16 @@ interface PutResult {
 
 interface Ledger {
   added: Set<string>
-  held: Set<string>
+  deleted: Set<string>
   undone: Set<string>
   kept: number
 }
 
 type Ledgers = Record<Axis, Ledger>
 
-export interface Restored {
+interface Restored {
+  axis: Axis
+  ids: readonly Run[]
   inside?: number
   kept?: number
 }
@@ -81,7 +83,7 @@ const EXTENT_FIELD = { row: 'rows', col: 'cols' } as const
 const NEW_EXTENT: Record<Axis, number> = { row: DEFAULT_TOTAL_ROWS, col: DEFAULT_TOTAL_COLS }
 
 const AXES = ['row', 'col'] as const
-const LEDGER_SETS = ['added', 'held', 'undone'] as const
+const LEDGER_SETS = ['added', 'deleted', 'undone'] as const
 
 function extentIn(value: ObjectValue | null | undefined, axis: Axis): number {
   const held = value?.[EXTENT_FIELD[axis]]
@@ -97,28 +99,18 @@ const isRun = (run: unknown): run is Run =>
   Array.isArray(run) && run.length === 3 && run.every((part) => typeof part === 'number')
 
 function ledgerIn(value: ObjectValue | null | undefined, axis: Axis): Ledger {
-  const held = fieldOf(value?.counted, axis)
+  const counted = fieldOf(value?.counted, axis)
   const ids = (name: string) => {
-    const runs = fieldOf(held, name)
+    const runs = fieldOf(counted, name)
     return new Set(Array.isArray(runs) && runs.every(isRun) ? fromRuns(runs) : [])
   }
-  const kept = fieldOf(held, 'kept')
+  const kept = fieldOf(counted, 'kept')
   return {
     added: ids('added'),
-    held: ids('held'),
+    deleted: ids('deleted'),
     undone: ids('undone'),
     kept: typeof kept === 'number' && kept > 0 ? kept : 0,
   }
-}
-
-function sortedRuns(ids: Iterable<string>): Run[] {
-  const order = (id: string) => id.split('.').map(Number)
-  return toRuns(
-    [...ids].sort((a, b) => {
-      const [[ab = 0, an = 0], [bb = 0, bn = 0]] = [order(a), order(b)]
-      return ab - bb || an - bn
-    }),
-  )
 }
 
 function countedOf(ledgers: Ledgers): Json | null {
@@ -130,6 +122,24 @@ function countedOf(ledgers: Ledgers): Json | null {
     return Object.keys(part).length ? [[axis, part] as const] : []
   })
   return parts.length ? Object.fromEntries(parts) : null
+}
+
+const sizeIn = (axis: Axis, size: number) => Math.min(Math.max(Math.round(size), 1), GRID[axis])
+
+function grownBy(
+  inside: number | undefined,
+  kept: number,
+  dead: readonly { slot: number; count: number }[],
+  end: number,
+): number {
+  const realEnd = inside === undefined ? end : Math.max(0, end - kept)
+  let [surelyInside, maybeInside] = [0, 0]
+  for (const { slot, count } of dead) {
+    if (slot < realEnd) surelyInside += count
+    if (slot <= realEnd) maybeInside += count
+  }
+  if (inside === undefined) return maybeInside
+  return realEnd - end + Math.min(Math.max(inside, surelyInside), maybeInside)
 }
 
 function idsFrom(line: Line, from: number, count: number, skip: ReadonlySet<string>): string[] {
@@ -225,10 +235,10 @@ export class Objects {
         const back = ids.filter((id) => ledger.added.has(id))
         for (const id of ids) {
           ledger.added.delete(id)
-          if (ledger.held.delete(id)) ledger.undone.add(id)
+          if (ledger.deleted.delete(id)) ledger.undone.add(id)
         }
         const target = Math.max(now[axis] - back.length, usedEnd(axis), 0)
-        if (!target) ledger.kept += 1
+        ledger.kept += sizeIn(axis, target) - target
         next[axis] = Math.min(now[axis], target)
         if (back.length) takenBack[axis] = sortedRuns(back)
       } else if (by(axis) < 0) {
@@ -240,7 +250,8 @@ export class Objects {
           const absorbed = Math.min(ledger.kept, now[axis])
           ledger.kept = 0
           const count = by(axis) - made.length + absorbed
-          made.push(...idsFrom(line, now[axis] - absorbed, count, ledger.added))
+          const skip = new Set([...ledger.added, ...made])
+          made.push(...idsFrom(line, now[axis] - absorbed, count, skip))
         }
         for (const id of made) ledger.added.add(id)
         next[axis] = now[axis] + by(axis)
@@ -260,37 +271,37 @@ export class Objects {
     }
   }
 
-  deleteLines(sheet: string, axis: Axis, inside: readonly string[]): number {
+  linesDeleted(sheet: string, axis: Axis, inside: readonly string[]): number {
     const now = this.extent(sheet)
     const ledgers = this.ledgers(sheet)
     const ledger = ledgers[axis]
-    const kept = Math.max(0, 1 - (now[axis] - inside.length))
+    const target = now[axis] - inside.length
+    const kept = sizeIn(axis, target) - target
     ledger.kept += kept
-    for (const id of inside) if (ledger.added.delete(id)) ledger.held.add(id)
-    this.setExtent(sheet, { ...now, [axis]: now[axis] - inside.length }, ledgers)
+    for (const id of inside) if (ledger.added.delete(id)) ledger.deleted.add(id)
+    this.setExtent(sheet, { ...now, [axis]: target }, ledgers)
     return kept
   }
 
-  restoreLines(
+  linesRestored(
     sheet: string,
-    axis: Axis,
-    ids: readonly string[],
-    restored: Restored,
-    grownBy: (restored: Restored) => number,
+    { axis, ids, inside, kept = 0 }: Restored,
+    dead: readonly { slot: number; count: number }[],
   ): void {
     const tab = this.grid.lists.tab(sheet)
     if (!tab) return
     const now = this.extent(sheet)
     const ledgers = this.ledgers(sheet)
     const ledger = ledgers[axis]
-    const lost = ids.filter((id) => ledger.undone.delete(id)).length
-    const kept = Math.min(restored.kept ?? 0, ledger.kept)
-    ledger.kept -= kept
-    const inside = restored.inside === undefined ? undefined : Math.max(0, restored.inside - lost)
-    const size = { ...now, [axis]: now[axis] + grownBy({ inside, kept }) }
+    const back = fromRuns(ids)
+    const lost = back.filter((id) => ledger.undone.delete(id)).length
+    const stillKept = Math.min(kept, ledger.kept)
+    ledger.kept -= stillKept
+    const counted = inside === undefined ? undefined : Math.max(0, inside - lost)
+    const size = { ...now, [axis]: now[axis] + grownBy(counted, stillKept, dead, now[axis]) }
     const line = axis === 'row' ? tab.rows : tab.cols
-    for (const id of ids) {
-      if (!ledger.held.delete(id)) continue
+    for (const id of back) {
+      if (!ledger.deleted.delete(id)) continue
       const at = line.pos(id)
       if (at >= 0 && at < size[axis]) ledger.added.add(id)
     }
@@ -305,11 +316,9 @@ export class Objects {
   private setExtent(sheet: string, next: Record<Axis, number>, ledgers?: Ledgers): boolean {
     const held = this.items.get(`${sheet}/extent`)?.value
     const now = this.extent(sheet)
-    const [rows, cols] = AXES.map((axis) =>
-      Math.min(Math.max(Math.round(next[axis]), 1), GRID[axis]),
-    )
+    const [rows, cols] = AXES.map((axis) => sizeIn(axis, next[axis]))
     const counted = ledgers ? countedOf(ledgers) : held?.counted
-    const isSame = !ledgers || canonical(countedOf(this.ledgers(sheet))) === canonical(counted)
+    const isSame = canonical(held?.counted ?? null) === canonical(counted ?? null)
     if (rows === now.row && cols === now.col && isSame) return false
     const value: ObjectValue = { rows, cols, ...(counted != null && { counted }) }
     this.store(`${sheet}/extent`, { type: 'extent', sheet, value })

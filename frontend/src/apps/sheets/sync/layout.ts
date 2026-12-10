@@ -3,7 +3,7 @@ import { changesWhenShifted, type Span } from './engine'
 import type { Grid, HeldFormula, Place, TabView } from './grid'
 import { fromRuns, toRuns, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
-import type { NameResult, Objects, Restored } from './objects'
+import type { NameResult, Objects } from './objects'
 import {
   fromIds,
   hasDead,
@@ -169,7 +169,7 @@ export class Layout {
       },
       affected,
     )
-    const kept = this.objects.deleteLines(tab.id, axis, insideIds)
+    const kept = this.objects.linesDeleted(tab.id, axis, insideIds)
     const ids = toRuns(gone)
     if (!ids.length) return []
     const inside = insideIds.length
@@ -205,7 +205,6 @@ export class Layout {
     if (!tab) return
     const dead = lineOf(tab, step.axis).deadOf(step.ids)
     const added = dead.reduce((sum, { count }) => sum + count, 0)
-    const end = this.objects.extent(tab.id)[step.axis]
     const edge = this.edgeOf(tab, step.axis, added)
     this.run(
       step,
@@ -219,9 +218,7 @@ export class Layout {
       },
       edge.anchors,
     )
-    this.objects.restoreLines(tab.id, step.axis, fromRuns(step.ids), step, (restored) =>
-      grownBy(restored, dead, end),
-    )
+    this.objects.linesRestored(tab.id, step, dead)
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
@@ -384,21 +381,6 @@ export class Layout {
 }
 
 const lineOf = (tab: TabView, axis: Axis): Line => (axis === 'row' ? tab.rows : tab.cols)
-
-function grownBy(
-  { inside, kept = 0 }: Restored,
-  dead: readonly { slot: number; count: number }[],
-  end: number,
-): number {
-  const realEnd = inside === undefined ? end : Math.max(0, end - kept)
-  let [surelyInside, maybeInside] = [0, 0]
-  for (const { slot, count } of dead) {
-    if (slot < realEnd) surelyInside += count
-    if (slot <= realEnd) maybeInside += count
-  }
-  if (inside === undefined) return maybeInside
-  return realEnd - end + Math.min(Math.max(inside, surelyInside), maybeInside)
-}
 
 export function waitingCells(content: TabContent): HeldCell[] {
   const cells = [...content.waiting.entries()]
