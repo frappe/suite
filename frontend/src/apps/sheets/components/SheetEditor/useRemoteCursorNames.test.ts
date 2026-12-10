@@ -225,6 +225,33 @@ describe('a remote cursor name', () => {
       expect(names.labelStyle(shown.value[0]!, gridOf(800))).toEqual({})
     })
 
+    it('ends at the edge of the grid when measured with the font the label is drawn in', () => {
+      const grid = gridOf(1300)
+      grid.setAttribute('data-v-editor', '')
+      const drawnWidth = 171.5
+      const spy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const asLabel =
+            this.classList.contains('sn-remote-cursor-label') &&
+            this.hasAttribute('data-v-editor') &&
+            this.parentElement === grid
+          return new DOMRect(0, 0, asLabel ? drawnWidth : 0, 16)
+        })
+      const name = 'Bartholomew-Featherstonehaugh'
+      const cursors = shallowRef(new Map([['7', { moveKey: 'A1' }]]))
+      const shown = shallowRef<Shown[]>([
+        { user: '7', label: name, labelPeers: ['7'], x: 1250, y: 50 },
+      ])
+      const scope = effectScope()
+      const names = scope.run(() => useRemoteCursorNames(cursors, shown))!
+      const style = names.labelStyle(shown.value[0]!, grid)
+      spy.mockRestore()
+      scope.stop()
+      expect(style).toEqual({ '--rc-label-left': `${1300 - 1250 - (drawnWidth + 12) - 1}px` })
+      expect(grid.children).toHaveLength(0)
+    })
+
     it('leaves the label alone before the grid is on the page', () => {
       const { names, shown } = setup({ '7': solo('A1') }, { x: 790, y: 50 })
       expect(names.labelStyle(shown.value[0]!, null)).toEqual({})

@@ -7,16 +7,21 @@ const DOT_REACH = 6
 const LABEL_PADDING = 12
 const LABEL_LEFT = -1
 
-let nameRuler: CanvasRenderingContext2D | null = null
 const nameWidths = new Map<string, number>()
 
 function nameWidth(name: string, grid: HTMLElement) {
   const known = nameWidths.get(name)
   if (known !== undefined) return known
-  nameRuler ??= document.createElement('canvas').getContext('2d')
-  if (!nameRuler) return 0
-  nameRuler.font = `500 11px ${getComputedStyle(grid).fontFamily}`
-  const width = nameRuler.measureText(name).width
+  const ruler = document.createElement('span')
+  ruler.className = 'sn-remote-cursor-label'
+  for (const { name: attribute } of grid.attributes) {
+    if (attribute.startsWith('data-v-')) ruler.setAttribute(attribute, '')
+  }
+  ruler.style.cssText = 'visibility: hidden; padding: 0; max-width: none'
+  ruler.textContent = name
+  grid.append(ruler)
+  const width = ruler.getBoundingClientRect().width
+  ruler.remove()
   nameWidths.set(name, width)
   return width
 }
