@@ -227,12 +227,15 @@ describe('a remote cursor name', () => {
 
     it('ends at the edge of the grid when measured with the font the label is drawn in', () => {
       const grid = gridOf(1300)
+      grid.setAttribute('data-v-editor', '')
       const drawnWidth = 171.5
       const spy = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function (this: HTMLElement) {
           const asLabel =
-            this.classList.contains('sn-remote-cursor-label') && this.parentElement === grid
+            this.classList.contains('sn-remote-cursor-label') &&
+            this.hasAttribute('data-v-editor') &&
+            this.parentElement === grid
           return new DOMRect(0, 0, asLabel ? drawnWidth : 0, 16)
         })
       const name = 'Bartholomew-Featherstonehaugh'

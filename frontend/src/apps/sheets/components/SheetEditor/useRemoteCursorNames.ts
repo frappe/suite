@@ -14,6 +14,9 @@ function nameWidth(name: string, grid: HTMLElement) {
   if (known !== undefined) return known
   const ruler = document.createElement('span')
   ruler.className = 'sn-remote-cursor-label'
+  for (const { name: attribute } of grid.attributes) {
+    if (attribute.startsWith('data-v-')) ruler.setAttribute(attribute, '')
+  }
   ruler.style.cssText = 'visibility: hidden; padding: 0; max-width: none'
   ruler.textContent = name
   grid.append(ruler)
