@@ -4582,7 +4582,7 @@ onBeforeUnmount(() => {
           </span>
         </template>
       </Select>
-      <Tooltip text="Bold" placement="top"
+      <Tooltip text="Bold"
         ><Button
           class="property-tool"
           size="sm"
@@ -4601,7 +4601,7 @@ onBeforeUnmount(() => {
           "
           ><Icon :name="Bold" class="property-tool-icon" :stroke-width="1.5" /></Button
       ></Tooltip>
-      <Tooltip text="Italic" placement="top"
+      <Tooltip text="Italic"
         ><Button
           class="property-tool"
           size="sm"
@@ -4622,7 +4622,7 @@ onBeforeUnmount(() => {
           "
           ><Icon :name="Italic" class="property-tool-icon" :stroke-width="1.5" /></Button
       ></Tooltip>
-      <Tooltip text="Underline" placement="top"
+      <Tooltip text="Underline"
         ><Button
           class="property-tool"
           size="sm"
@@ -4644,7 +4644,7 @@ onBeforeUnmount(() => {
           "
           ><Icon :name="Underline" class="property-tool-icon" :stroke-width="1.5" /></Button
       ></Tooltip>
-      <Tooltip :text="propertyTextAlignOption.label" placement="top"
+      <Tooltip :text="propertyTextAlignOption.label"
         ><Button
           class="property-tool"
           size="sm"
@@ -4659,7 +4659,7 @@ onBeforeUnmount(() => {
             class="property-tool-icon"
             :stroke-width="1.5" /></Button
       ></Tooltip>
-      <Tooltip text="Bring forward" placement="top"
+      <Tooltip text="Bring forward"
         ><Button
           class="property-tool"
           size="sm"
@@ -4670,7 +4670,7 @@ onBeforeUnmount(() => {
           @click="reorderSelectedShapes('forward')"
           ><Icon :name="ChevronUp" class="property-tool-icon" :stroke-width="1.5" /></Button
       ></Tooltip>
-      <Tooltip text="Send backward" placement="top"
+      <Tooltip text="Send backward"
         ><Button
           class="property-tool"
           size="sm"
@@ -4730,7 +4730,7 @@ onBeforeUnmount(() => {
       />
       <div class="viewport-controls" role="group" :aria-label="__('Canvas zoom controls')">
         <TooltipProvider>
-          <Tooltip text="Zoom out" placement="top">
+          <Tooltip text="Zoom out">
             <Button
               size="md"
               variant="ghost"
@@ -4742,7 +4742,7 @@ onBeforeUnmount(() => {
               <Minus class="viewport-control-icon" aria-hidden="true" />
             </Button>
           </Tooltip>
-          <Tooltip text="Reset zoom to 100%" placement="top">
+          <Tooltip text="Reset zoom to 100%">
             <Button
               class="zoom-reset"
               size="md"
@@ -4754,7 +4754,7 @@ onBeforeUnmount(() => {
               <span class="zoom-label">{{ zoomLabel }}</span>
             </Button>
           </Tooltip>
-          <Tooltip text="Zoom in" placement="top">
+          <Tooltip text="Zoom in">
             <Button
               size="md"
               variant="ghost"

@@ -243,7 +243,7 @@ function addComment() {
     return props.commentOnSelection()
   }
 
-  toast.warning(__("New comments aren't supported on this doc"), { duration: 1 })
+  toast.warning(__("New comments aren't supported on this doc"), { duration: 1000 })
 }
 
 function manualSave(func?: () => void) {

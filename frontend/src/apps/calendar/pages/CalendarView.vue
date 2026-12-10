@@ -1091,7 +1091,7 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <AdaptiveDropdown :options="createOptions" placement="right">
+                <AdaptiveDropdown :options="createOptions" align="end">
                   <Button
                     variant="subtle"
                     icon-left="lucide-calendar-plus"
