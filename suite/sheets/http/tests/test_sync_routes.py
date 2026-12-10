@@ -440,6 +440,14 @@ class TestSyncRoutes(IntegrationTestCase):
                     "added": {"row": [[0, 1001, 5]]},
                 }
             ],
+            [
+                {
+                    **extent,
+                    "value": {"rows": 1005, "cols": 26},
+                    "before": {"rows": 1000, "cols": 26},
+                    "taken": {"row": [[0, 1001, 5]]},
+                }
+            ],
             [{**fill, "set": {"bold": True}}],
             [{**fill, "set": {}, "unset": ["bold"], "expect": {"prop": "bold", "value": True}}],
         ]
@@ -495,6 +503,14 @@ class TestSyncRoutes(IntegrationTestCase):
                 "id": "0.1/extent",
                 "value": {},
                 "added": {"x": []},
+            },
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "taken": {"row": 5},
             },
             {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": {"prop": 1}},
             {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": "fill"},

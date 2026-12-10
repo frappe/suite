@@ -154,7 +154,7 @@ export class Layout {
     const gone = fromRuns(step.ids).filter((id) => line.pos(id) >= 0)
     const positions = blocks(gone.map((id) => line.pos(id)))
     const end = this.objects.extent(tab.id)[axis]
-    const inside = gone.filter((id) => line.pos(id) < end).length
+    const insideIds = gone.filter((id) => line.pos(id) < end)
     const { cells, lines } = this.takeLines(tab, axis, gone)
     const affected = [
       ...grid.formulas((formula) =>
@@ -169,9 +169,10 @@ export class Layout {
       },
       affected,
     )
-    const kept = inside + this.objects.resize(tab.id, axis, -inside)
+    const kept = this.objects.linesDeleted(tab.id, axis, insideIds)
     const ids = toRuns(gone)
     if (!ids.length) return []
+    const inside = insideIds.length
     return [{ op: 'restore', sheet: step.sheet, axis, ids, cells, lines, inside, kept }]
   }
 
@@ -204,7 +205,6 @@ export class Layout {
     if (!tab) return
     const dead = lineOf(tab, step.axis).deadOf(step.ids)
     const added = dead.reduce((sum, { count }) => sum + count, 0)
-    const end = this.objects.extent(tab.id)[step.axis]
     const edge = this.edgeOf(tab, step.axis, added)
     this.run(
       step,
@@ -218,7 +218,7 @@ export class Layout {
       },
       edge.anchors,
     )
-    this.objects.resize(tab.id, step.axis, grownBy(step, dead, end))
+    this.objects.linesRestored(tab.id, step, dead)
     this.setLines(tab.content, step.axis, step.lines ?? [])
     this.fill(step.sheet, step.cells)
   }
@@ -381,21 +381,6 @@ export class Layout {
 }
 
 const lineOf = (tab: TabView, axis: Axis): Line => (axis === 'row' ? tab.rows : tab.cols)
-
-function grownBy(
-  { inside, kept = 0 }: { inside?: number; kept?: number },
-  dead: readonly { slot: number; count: number }[],
-  end: number,
-): number {
-  const realEnd = inside === undefined ? end : Math.max(0, end - kept)
-  let [surelyInside, maybeInside] = [0, 0]
-  for (const { slot, count } of dead) {
-    if (slot < realEnd) surelyInside += count
-    if (slot <= realEnd) maybeInside += count
-  }
-  if (inside === undefined) return maybeInside
-  return realEnd - end + Math.min(Math.max(inside, surelyInside), maybeInside)
-}
 
 export function waitingCells(content: TabContent): HeldCell[] {
   const cells = [...content.waiting.entries()]

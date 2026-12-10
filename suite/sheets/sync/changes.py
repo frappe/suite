@@ -201,14 +201,15 @@ def read_put(op: dict) -> Step:
             corners is None or (isinstance(corners, list) and len(corners) == 4 and all(map(is_id, corners)))
         )
 
-    added: Any = op.get("added")
-    require(
-        added is None
-        or (
-            isinstance(added, dict)
-            and all(axis in ids.GRID and is_runs(runs) for axis, runs in added.items())
+    for name in ("added", "taken"):
+        lines: Any = op.get(name)
+        require(
+            lines is None
+            or (
+                isinstance(lines, dict)
+                and all(axis in ids.GRID and is_runs(runs) for axis, runs in lines.items())
+            )
         )
-    )
     return Step(op, formula=formula_in(texts))
 
 

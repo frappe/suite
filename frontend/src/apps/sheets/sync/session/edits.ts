@@ -52,7 +52,8 @@ export function toForm(edits: readonly Edit[], workbook: SharedWorkbook): FormSt
         }
         const { saw, ...put } = edit
         const { sheet } = put
-        const held = saw === undefined ? heldObject(workbook, edit) : saw
+        const seen = saw === undefined ? heldObject(workbook, edit) : saw
+        const held = put.type === 'extent' && seen ? { rows: seen.rows, cols: seen.cols } : seen
         const ids = (value: ObjectValue | null) =>
           isFormula(value?.formula)
             ? { ...value, formula: toIds(value.formula, sheet, lists) }

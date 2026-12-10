@@ -83,6 +83,23 @@ const addRows =
     }
   }
 const rowsOf = ({ sizes }: Result) => sizes.Main?.rows
+
+function sizeAfterEachStep(people: PersonScript[], sizes: number[], rows?: number): Case {
+  const seen: (number | undefined)[] = []
+  const look = (step: number) =>
+    doing(1500 + step * 1000, (session, tab) => {
+      seen[step] = session.workbook.savedExtent(tab.id).rows
+      return null
+    })
+  return {
+    isSized: true,
+    ...(rows && { rows }),
+    people: [...people, person(sizes.map((_, step) => look(step)))],
+    check: (result) =>
+      sizes.every((size, step) => seen[step] === size) && rowsOf(result) === sizes.at(-1),
+  }
+}
+
 export const isTold = ({ notices }: Result, who: number, kind: string) =>
   notices.some((notice) => notice.who === who && notice.kind === kind)
 
@@ -721,6 +738,67 @@ const CASES = {
     ],
     check: (result) => rowsOf(result) === 1000,
   },
+  'two add more rows, one deletes and brings back their own, then both undo the adds':
+    sizeAfterEachStep(
+      [
+        person([
+          edit(2000, addRows(4)),
+          edit(3000, deleteRows(24, 27)),
+          did(5000, 'undo'),
+          did(6000, 'undo'),
+        ]),
+        person([edit(1000, addRows(8)), did(4000, 'undo')]),
+      ],
+      [24, 28, 24, 16, 16, 16],
+    ),
+  'two add more rows, one undoes, then someone deletes added rows outside the end':
+    sizeAfterEachStep(
+      [
+        person([edit(2000, addRows(4)), did(5000, 'undo')]),
+        person([edit(1000, addRows(8)), did(3000, 'undo')]),
+        person([edit(4000, deleteRows(24, 26))]),
+      ],
+      [24, 28, 20, 20, 16],
+    ),
+  'a delete across old and added rows, the add undone before the delete': sizeAfterEachStep(
+    [
+      person([edit(1000, addRows(4)), did(3000, 'undo')]),
+      person([edit(2000, deleteRows(14, 17)), did(4000, 'undo')]),
+    ],
+    [20, 16, 14, 16],
+  ),
+  'a delete across old and added rows, the delete undone before the add': sizeAfterEachStep(
+    [
+      person([edit(1000, addRows(4)), did(4000, 'undo')]),
+      person([edit(2000, deleteRows(14, 17)), did(3000, 'undo')]),
+    ],
+    [20, 16, 20, 16],
+  ),
+  'more rows added after two deletes emptied the sheet, then everything undone': sizeAfterEachStep(
+    [
+      person([edit(1000, deleteRows(0, 599)), did(6000, 'undo')]),
+      person([edit(2000, deleteRows(0, 399)), did(4000, 'undo')]),
+      person([edit(3000, addRows(100)), did(5000, 'undo')]),
+    ],
+    [400, 1, 101, 501, 400, 1000],
+    1000,
+  ),
+  'a redo of more rows after a colleague added some of the same rows, then both undone':
+    sizeAfterEachStep(
+      [
+        person([edit(1000, addRows(5)), did(2000, 'undo'), did(4000, 'redo'), did(5000, 'undo')]),
+        person([edit(3000, addRows(2)), did(6000, 'undo')]),
+      ],
+      [21, 16, 18, 23, 18, 16],
+    ),
+  'an undo of more rows that data a colleague typed keeps in the sheet stays for redo':
+    sizeAfterEachStep(
+      [
+        person([edit(1000, addRows(5)), did(3000, 'undo'), did(4000, 'redo'), did(6000, 'undo')]),
+        person([type(2000, 20, 0, 'mine'), type(5000, 20, 0, '')]),
+      ],
+      [21, 21, 21, 21, 21, 16],
+    ),
 } satisfies Record<string, Case>
 
 function trim(world: World): void {
