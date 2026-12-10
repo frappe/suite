@@ -110,35 +110,67 @@ class Reader:
 
     def uint(self) -> int:
         """Read an unsigned varint, refusing one past `MAX_SAFE_INTEGER`."""
-        value = 0
-        factor = 1
+        buffer = self.buffer
+        position = self.position
+        length = len(buffer)
+        if position >= length:
+            raise ValueError("unexpected end of update")
+
+        byte = buffer[position]
+        if byte < VARINT_CONTINUE:
+            self.position = position + 1
+            return byte
+
+        value = byte & VARINT_LOW_BITS
+        shift = 7
+        position += 1
         while True:
-            byte = self.byte()
-            value += (byte & VARINT_LOW_BITS) * factor
-            factor *= 128
+            if position >= length:
+                raise ValueError("unexpected end of update")
+
+            byte = buffer[position]
+            position += 1
+            value |= (byte & VARINT_LOW_BITS) << shift
             if value > MAX_SAFE_INTEGER:
                 raise ValueError("integer out of range")
 
             if byte < VARINT_CONTINUE:
+                self.position = position
                 return value
+
+            shift += 7
 
     def skip_signed(self) -> None:
         """Read past a signed varint, refusing one past `MAX_SAFE_INTEGER`."""
-        byte = self.byte()
-        value = byte & 0x3F
-        factor = 64
-        if byte & VARINT_CONTINUE == 0:
+        buffer = self.buffer
+        position = self.position
+        length = len(buffer)
+        if position >= length:
+            raise ValueError("unexpected end of update")
+
+        byte = buffer[position]
+        position += 1
+        if byte < VARINT_CONTINUE:
+            self.position = position
             return
 
+        value = byte & 0x3F
+        shift = 6
         while True:
-            byte = self.byte()
-            value += (byte & VARINT_LOW_BITS) * factor
-            factor *= 128
+            if position >= length:
+                raise ValueError("unexpected end of update")
+
+            byte = buffer[position]
+            position += 1
+            value |= (byte & VARINT_LOW_BITS) << shift
             if value > MAX_SAFE_INTEGER:
                 raise ValueError("integer out of range")
 
             if byte < VARINT_CONTINUE:
+                self.position = position
                 return
+
+            shift += 7
 
     def read_bytes(self, length: builtins.int) -> bytes:
         """Read the next `length` bytes."""
