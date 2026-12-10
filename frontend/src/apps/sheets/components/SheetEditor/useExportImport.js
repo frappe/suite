@@ -26,6 +26,7 @@ import {
   rowHeightFromXlsx,
   rowHeightToXlsx,
   rowsShownByDefault,
+  savedActiveCell,
   savedTopLeft,
   styleFromXlsx,
   styleToXlsx,
@@ -104,6 +105,7 @@ async function _customHeights(zip) {
         sheet: customDefaultHeight(xml),
         byDefault: rowsShownByDefault(xml),
         topLeft: savedTopLeft(xml),
+        active: savedActiveCell(xml),
       })
     }
     return out
@@ -176,7 +178,7 @@ function _cellIn(cell) {
  * @param {() => void}    opts.recordUndoStep  – record the workbook as one undo step
  * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
- * @param {(at: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to
+ * @param {(at: Record<string, string>, active: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to, with the cell it had active
  */
 export function useExportImport({
   cells,
@@ -535,6 +537,7 @@ export function useExportImport({
     }
     const views = {}
     const savedAt = {}
+    const savedActive = {}
     let firstAdded = null
     try {
       for (const ws of wb.worksheets) {
@@ -543,8 +546,9 @@ export function useExportImport({
         blank = null
         if (!firstAdded) firstAdded = name
         views[name] = await _ingestWorksheet(ws, stores, name, renames, heights?.get(ws.name))
-        const topLeft = heights?.get(ws.name)?.topLeft
-        if (topLeft) savedAt[name] = topLeft
+        const saved = heights?.get(ws.name)
+        if (saved?.topLeft) savedAt[name] = saved.topLeft
+        if (saved?.topLeft && saved.active) savedActive[name] = saved.active
       }
       if (zip) await _ingestCharts(zip, renames, views)
     } finally {
@@ -553,7 +557,7 @@ export function useExportImport({
       if (setViews && Object.keys(views).length) setViews({ ...getViews?.(), ...views })
       if (firstAdded) {
         switchSheet?.(firstAdded)
-        if (Object.keys(savedAt).length) openAt?.(savedAt)
+        if (Object.keys(savedAt).length) openAt?.(savedAt, savedActive)
         recordUndoStep?.()
         syncFlags()
         isDirty.value = true

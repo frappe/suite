@@ -59,6 +59,18 @@ describe('the notes of an imported sheet', () => {
     expect(await readImportNotes(sheet)).toEqual({ ...notes, topLeft: { Q1_Q2: 'A50' } })
   })
 
+  it('keep the active cell each tab was saved with, and only the cells they can read', async () => {
+    const topLeft = { Q1_Q2: 'A50' }
+    const activeCell = { Q1_Q2: 'B52', Plan: 'nowhere' }
+    const { page: sheet } = page(json({ notes: { ...notes, topLeft, activeCell } }))
+
+    expect(await readImportNotes(sheet)).toEqual({
+      ...notes,
+      topLeft,
+      activeCell: { Q1_Q2: 'B52' },
+    })
+  })
+
   it('tell a banner-worthy change from a scroll place alone', () => {
     const quiet = { ...notes, renamed: [], unknown: [], unknownCount: 0, skipped: 0 }
 

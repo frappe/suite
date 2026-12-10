@@ -15,7 +15,7 @@ const isRename = (value: unknown): value is [string, string] =>
 const isCellId = (value: unknown): value is string =>
   isText(value) && /^[A-Z]{1,3}[1-9]\d{0,6}$/.test(value)
 
-function topLeftIn(value: unknown): Record<string, string> | null {
+function cellsIn(value: unknown): Record<string, string> | null {
   if (!isRecord(value)) return null
   const at = Object.entries(value).filter((entry): entry is [string, string] => isCellId(entry[1]))
   return at.length ? Object.fromEntries(at) : null
@@ -33,8 +33,17 @@ function notesIn(value: unknown): ImportNotes | null {
     isCount(unknownCount) &&
     isCount(skipped)
   if (!isRead) return null
-  const topLeft = topLeftIn(value.topLeft)
-  return { source, renamed, unknown, unknownCount, skipped, ...(topLeft && { topLeft }) }
+  const topLeft = cellsIn(value.topLeft)
+  const activeCell = cellsIn(value.activeCell)
+  return {
+    source,
+    renamed,
+    unknown,
+    unknownCount,
+    skipped,
+    ...(topLeft && { topLeft }),
+    ...(topLeft && activeCell && { activeCell }),
+  }
 }
 
 export function hasImportChanges(notes: ImportNotes): boolean {

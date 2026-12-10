@@ -50,6 +50,11 @@ describe('the notes of an import', () => {
     expect(notesOf({ ...tabs, openAt: { 'Q1:Q2': 'A50', Plan: 'C7' } })).toMatchObject({
       topLeft: { Q1_Q2: 'A50', Plan: 'C7' },
     })
+    const active = { openAt: { 'Q1:Q2': 'A50' }, activeAt: { 'Q1:Q2': 'B52', Plan: 'C9' } }
+    expect(notesOf({ ...tabs, ...active })).toMatchObject({
+      topLeft: { Q1_Q2: 'A50' },
+      activeCell: { Q1_Q2: 'B52' },
+    })
 
     const plain = file({ Sheet: { rows: { '0': ['a'] } } })
     const scrolled = { ...plain, openAt: { Sheet: 'A50' } }

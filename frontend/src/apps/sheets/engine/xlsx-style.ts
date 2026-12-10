@@ -323,6 +323,15 @@ export function savedTopLeft(sheetXml: string): string | null {
   return cell === 'A1' ? null : cell
 }
 
+export function savedActiveCell(sheetXml: string): string | null {
+  const views = sheetXml.match(/<(?:\w+:)?sheetViews\b[\s\S]*?<\/(?:\w+:)?sheetViews>/)?.[0] ?? ''
+  const first =
+    views.match(/<(?:\w+:)?sheetView\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?sheetView>)/)?.[0] ?? ''
+  const selection = first.match(/<(?:\w+:)?selection\b[^>]*>/)?.[0] ?? ''
+  const ref = selection.match(/\bactiveCell="\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})"/)
+  return ref ? `${ref[1]!.toUpperCase()}${ref[2]}` : null
+}
+
 export function rowsShownByDefault(
   sheetXml: string,
 ): { shown: Set<number>; listed: number } | null {

@@ -56,6 +56,7 @@ export interface Viewport {
   clampScroll(): void
   ensureVisible(r: number, c: number): void
   scrollToTopLeft(r: number, c: number): void
+  shows(r: number, c: number): boolean
   scrollModel(): ScrollModel
   readonly cssW: number
   readonly cssH: number
@@ -168,6 +169,18 @@ export function createViewport(o: ViewportOptions): Viewport {
     clampScroll()
   }
 
+  function shows(r: number, c: number): boolean {
+    if (cssW <= 0 || cssH <= 0) return false
+    const x = o.geo.colX(c),
+      y = o.geo.rowY(r)
+    return (
+      x >= o.rowHeaderW + (o.geo.frozenW?.() ?? 0) &&
+      x + o.geo.cw(c) <= cssW &&
+      y >= o.colHeaderH + (o.geo.frozenH?.() ?? 0) &&
+      y + o.geo.rh(r) <= cssH
+    )
+  }
+
   recomputeExtent()
 
   return {
@@ -185,6 +198,7 @@ export function createViewport(o: ViewportOptions): Viewport {
     clampScroll,
     ensureVisible,
     scrollToTopLeft,
+    shows,
     scrollModel: () => ({
       x: { pos: o.scroll.x, max: maxScrollX(), view: cssW, content: contentW },
       y: { pos: o.scroll.y, max: maxScrollY(), view: cssH, content: contentH },

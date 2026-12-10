@@ -577,7 +577,9 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
 
     try:
         names = list(book.sheetnames)[:MAX_IMPORT_SHEETS]
-        merges, views, sheet_styles, open_at = _worksheet_layout(raw, _worksheet_parts(book, names))
+        merges, views, sheet_styles, open_at, active_at = _worksheet_layout(
+            raw, _worksheet_parts(book, names)
+        )
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
@@ -604,7 +606,11 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
         merged,
         source_title,
         views,
-        settings={**settings, **({"openAt": open_at} if open_at else {})},
+        settings={
+            **settings,
+            **({"openAt": open_at} if open_at else {}),
+            **({"activeAt": active_at} if active_at else {}),
+        },
         plain_formats=formats,
     )
 
@@ -728,7 +734,8 @@ def _workbook_json(
 ) -> str:
     """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit.
 
-    `settings` adds `hiddenGridlines`, `tabColors` and `openAt`, each `{sheet name: value}`.
+    `settings` adds `hiddenGridlines`, `tabColors`, `openAt` and `activeAt`, each
+    `{sheet name: value}`.
     When the styled `formats` put the workbook over the limit and
     `plain_formats` is given, the workbook is written with those instead.
     """
@@ -964,7 +971,9 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
 
 def _worksheet_layout(
     raw: bytes, parts: dict[str, str]
-) -> tuple[dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles], dict[str, str]]:
+) -> tuple[
+    dict[str, tuple], dict[str, dict], dict[str, xlsx_style.SheetStyles], dict[str, str], dict[str, str]
+]:
     """Read every worksheet's merge ranges and layout out of the xlsx package.
 
     openpyxl's read-only worksheet carries none of it, and loading the workbook
@@ -987,9 +996,10 @@ def _worksheet_layout(
     The same pass collects each part's cell, row, and column style ids, its
     `<sheetView showGridLines>` and its `<tabColor>` into an
     `xlsx_style.SheetStyles`, and the cell its first `<sheetView topLeftCell>`
-    was saved scrolled to, for a sheet without a frozen pane. That cell goes
-    beside the views, not in them: the browser shows it on the first open and
-    never saves it (`savedTopLeft` in `xlsx-style.ts` reads it the same way).
+    was saved scrolled to, for a sheet without a frozen pane, with the
+    `<selection activeCell>` of that view. Those cells go beside the views, not
+    in them: the browser shows them on the first open and never saves them
+    (`savedTopLeft` and `savedActiveCell` in `xlsx-style.ts` read them the same way).
 
     The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
     `<sheetData>`, so the default sizes are known before the first row or
@@ -1002,6 +1012,7 @@ def _worksheet_layout(
     views: dict[str, dict] = {}
     styles: dict[str, xlsx_style.SheetStyles] = {}
     open_at: dict[str, str] = {}
+    active_at: dict[str, str] = {}
     sized = 0
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
@@ -1052,6 +1063,9 @@ def _worksheet_layout(
                             sheet.read_view(element.get("showGridLines"))
                             if not layout.in_data and layout.top_left is None:
                                 layout.top_left = _saved_top_left(element.get("topLeftCell"))
+                        elif tag == "selection":
+                            if not layout.in_data and layout.top_left is None and layout.active is None:
+                                layout.active = _cell_ref(element.get("activeCell"))
                         elif tag == "tabColor":
                             sheet.read_tab_color(element)
                         elif tag == "sheetData":
@@ -1086,9 +1100,11 @@ def _worksheet_layout(
                     views[name] = view
                 if layout.top_left and layout.freeze is None:
                     open_at[name] = layout.top_left
+                    if layout.active:
+                        active_at[name] = layout.active
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
-        return {}, {}, {}, {}
-    return merges, views, styles, open_at
+        return {}, {}, {}, {}, {}
+    return merges, views, styles, open_at, active_at
 
 
 def _row_number(ref: str | None, previous: int) -> int:
@@ -1114,6 +1130,7 @@ class _SheetLayout:
     default_col: int | None = None
     freeze: tuple[int, int] | None = None
     top_left: str | None = None
+    active: str | None = None
     in_data: bool = False
     zero_height: bool = False
 
@@ -1221,10 +1238,15 @@ def _sheet_view(
     return view
 
 
+def _cell_ref(ref: str | None) -> str:
+    """A cell reference like `$c$7` as a plain cell id like `C7`, or `""` when unreadable."""
+    found = _TOP_LEFT.fullmatch(ref or "")
+    return f"{found.group(1).upper()}{found.group(2)}" if found else ""
+
+
 def _saved_top_left(ref: str | None) -> str:
     """A `topLeftCell` as a plain cell id like `A50`, or `""` for A1 or anything unreadable."""
-    found = _TOP_LEFT.fullmatch(ref or "")
-    cell = f"{found.group(1).upper()}{found.group(2)}" if found else ""
+    cell = _cell_ref(ref)
     return "" if cell == "A1" else cell
 
 

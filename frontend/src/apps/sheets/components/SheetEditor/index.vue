@@ -1553,7 +1553,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   recordUndoStep: () => history.push(),
   isDirty,
   isDayFirst: () => isDayFirst.value,
-  openAt: (at) => _openAt(at),
+  openAt: (at, active) => _openAt(at, active),
 })
 
 let grid = null
@@ -2681,20 +2681,24 @@ watch(currentSheet, (sn) => {
 async function _readImportNotes() {
   const notes = await readImportNotes(props.collabSession)
   importNotes.value = notes && hasImportChanges(notes) ? notes : null
-  if (notes?.topLeft) _openAt(notes.topLeft)
+  if (notes?.topLeft) _openAt(notes.topLeft, notes.activeCell)
 }
 
 let _savedTopLeft = {}
-function _openAt(at) {
+let _savedActive = {}
+function _openAt(at, active) {
   _savedTopLeft = { ..._savedTopLeft, ...at }
+  _savedActive = { ..._savedActive, ...active }
   _showSavedTopLeft()
 }
 
 function _showSavedTopLeft() {
   const sheet = currentSheet.value
   const at = parseCellId(_savedTopLeft[sheet] || '')
+  const active = parseCellId(_savedActive[sheet] || '')
   delete _savedTopLeft[sheet]
-  if (at) grid?.scrollToTopLeft(at.row, at.col)
+  delete _savedActive[sheet]
+  if (at) grid?.openAt({ r: at.row, c: at.col }, active && { r: active.row, c: active.col })
 }
 
 function _closeImportNotes() {
