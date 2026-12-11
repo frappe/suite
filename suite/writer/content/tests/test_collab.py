@@ -10,7 +10,10 @@ import frappe
 import pycrdt
 from frappe.utils.logging import connection_for
 
+from suite import drive
 from suite.content.http import routes
+from suite.drive._core.access import grant
+from suite.drive._core.principals import Principals
 from suite.tests.utils import delete_error_logs
 from suite.writer import content as writer_content
 from suite.writer.content.tests.support import (
@@ -254,7 +257,9 @@ class TestWriterCollab(CollabCase):
         bad_response = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: "x" * 31})
         self.assertNotIn("client_id", read_frame(bad_response.get_data())[0])
 
-        self.share_with(node, READER, read=1, write=0)
+        grant(node, READER, drive.READ, Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",)))
+        frappe.db.commit()
         frappe.set_user(READER)
         reader_response = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: "b" * 32})
         self.assertNotIn("client_id", read_frame(reader_response.get_data())[0])
+        frappe.set_user(WRITER)
