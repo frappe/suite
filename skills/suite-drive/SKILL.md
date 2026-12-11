@@ -20,7 +20,7 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else `MCP`.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends with each call, else `MCP`.
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
@@ -36,10 +36,10 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a search answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
-- In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` says which app owns it: `frappe/writer` or `frappe/sheet`.
+- In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` says which app owns it: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - Open any item in a browser at `$SITE/d/<node>`.
 
-Sharing, renaming and trashing are HTTP only. The suite-writer and suite-sheets guides show them.
+Sharing, renaming and trashing are HTTP only. The suite-writer, suite-sheets and suite-slides guides show them.
 
 ## Upload a local file
 
