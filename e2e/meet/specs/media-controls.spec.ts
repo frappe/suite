@@ -1,5 +1,5 @@
 import { test, expect, joinHostAndGuest } from "../fixtures/test";
-import { meetHostName } from "../helpers/auth";
+import { meetHost, meetHostName } from "../helpers/auth";
 import {
 	expectRemoteVideoReceiving,
 	expectVideoReceiving,
@@ -25,12 +25,10 @@ test.describe("Media controls", () => {
 		await hostPage.getByRole("button", { name: /Toggle video/ }).click();
 		await hostPage.getByRole("button", { name: /Toggle audio/ }).click();
 
-		const hostTile = guest.page.locator("[data-testid^='participant-tile-']", {
-			hasText: meetHostName,
-		});
-		await expect(hostTile).toBeVisible({ timeout: 45_000 });
-		await expect(hostTile).toHaveAttribute("data-audio-enabled", "false", { timeout: 45_000 });
-		await expect(hostTile).toHaveAttribute("data-video-enabled", "false", { timeout: 45_000 });
+		const hostTile = guest.page.getByTestId(`participant-tile-${meetHost.email}`);
+		await expect(hostTile).toBeVisible();
+		await expect(hostTile).toHaveAttribute("data-audio-enabled", "false");
+		await expect(hostTile).toHaveAttribute("data-video-enabled", "false");
 	});
 
 	test("screen sharing creates a dedicated remote tile", async ({
