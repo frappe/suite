@@ -193,6 +193,10 @@ class TestAdminLifecycle(IntegrationTestCase):
     def test_replacement_invalidates_predecessor_and_expiry_blocks_login(self):
         first = self.create()
         second = mail.administer_account("replace_temporary", user=first["user"])
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
+        update_user(first["user"], enabled=False)
+        update_user(first["user"], enabled=True)
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
         with self.assertRaises(frappe.AuthenticationError):
             check_password(first["user"], first["temporary_password"])
         self.assertEqual(check_password(first["user"], second["temporary_password"]), first["user"])
@@ -784,10 +788,10 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual([row["success"] for row in results], [True, False])
         self.assertEqual(frappe.db.get_value("User", second["user"], "enabled"), 1)
 
-    def test_changing_a_reset_password_enables_mail_without_giving_it_the_password(self):
+    def test_changing_a_temporary_password_unlocks_mail_an_earlier_one_locked(self):
         user = self.create()["user"]
         created = mail.administer_account("replace_temporary", user=user)
-        self.assertFalse(self.provider.accounts[self.address]["enabled"])
+        self.provider.accounts[self.address]["enabled"] = False  # as a temporary password used to leave it
         permanent = "Unique-permanent-passphrase-43!"
         with (
             self.set_user(user),

@@ -95,7 +95,6 @@ def replace_temporary_password(user: str) -> dict:
     current = read(user)
     if not current.get("account") or current.get("status") in ("Deleted", "Deletion failed", "Setup failed"):
         frappe.throw(_("Complete Mail account setup before issuing credentials"))
-    set_account_enabled(user, False)
     credential = issue_temporary_password(user)
     clear_jmap_session(user)
     return credential
@@ -162,9 +161,10 @@ def invalidate_measurements(user: str, address: str) -> None:
 
 
 def complete_password_change(user: str, *, allow_expired: bool = False) -> None:
-    """End a temporary password and unlock the Mail account, which a password reset locks until then.
+    """End a temporary password, and unlock a Mail account that one still locks.
 
-    The Suite password itself never reaches the mail server. Login could not heal the push
+    A temporary password no longer locks Mail, since the Suite password never reaches the mail
+    server; an account it locked before that is unlocked here. Login could not heal the push
     subscription of a locked account, so the unlock queues it.
     """
     current = read(user)

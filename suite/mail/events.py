@@ -180,10 +180,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
     ):
         return
 
-    from suite.suite_core.account_state import read
-
-    if not read(doc.name).get("must_change_password"):
-        set_account_enabled(doc.name, True)
+    set_account_enabled(doc.name, True)
 
 
 def delete_account(doc: Document, method: str | None = None) -> None:
