@@ -161,6 +161,6 @@ suite.mail.patches.screen_every_personal_account
 suite.mail.patches.keep_jmap_url_from_site_config
 # Sign-up codes and reset links are also counted per address or request, not only per IP.
 suite.mail.patches.add_signup_target_rate_limits
-# Push is counted per IP, and the site's push URL carries a per-user token the endpoint checks.
+# Push is counted per user and address, and the site's push URL carries a per-user token the endpoint checks.
 suite.mail.patches.add_push_notification_rate_limit
-suite.mail.patches.resubscribe_push_with_url_token
+suite.mail.patches.heal_push_subscriptions_for_url_token
