@@ -240,20 +240,28 @@ def create(
     if not global_settings.allow_guest:
         allow_guest = False
 
-    with _meet_create_transaction():
+    meeting: MeetRoom | None = None
+    for attempt in range(3):
         try:
-            meeting: MeetRoom = frappe.get_doc(
-                {
-                    "doctype": "Meet Room",
-                    "title": title,
-                    "meeting_type": meeting_type,
-                    "allow_guest": allow_guest,
-                }
-            ).insert(set_name=link)
-        except frappe.DuplicateEntryError:
-            if link is not None:
-                refuse_link("taken")
-            raise
+            with _meet_create_transaction():
+                try:
+                    meeting = frappe.get_doc(
+                        {
+                            "doctype": "Meet Room",
+                            "title": title,
+                            "meeting_type": meeting_type,
+                            "allow_guest": allow_guest,
+                        }
+                    ).insert(set_name=link)
+                except frappe.DuplicateEntryError:
+                    if link is not None:
+                        refuse_link("taken")
+                    raise
+        except frappe.QueryDeadlockError:
+            if attempt + 1 == 3:
+                raise
+            continue
+        break
     return meeting.name
 
 

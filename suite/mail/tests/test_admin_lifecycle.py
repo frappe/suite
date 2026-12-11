@@ -48,6 +48,12 @@ from suite.suite_core.storage import (
 )
 from suite.tests.utils import ensure_user
 
+_enqueue = frappe.enqueue
+
+
+def run_queued_job_now(method, **kwargs):
+    return _enqueue(method, **{**kwargs, "now": True, "enqueue_after_commit": False})
+
 
 def capture_enqueue(queued: list):
     def capture(method, **kwargs):
@@ -229,12 +235,9 @@ class TestAdminLifecycle(IntegrationTestCase):
         check_addition(policy, measurements, user="no-mailbox@example.test", **addition)
 
     def commit_and_run_jobs(self):
-        """Stand in for the commit and a worker: run the after-commit pushes, then the jobs they queued."""
-        queued = []
-        with patch("frappe.enqueue", side_effect=capture_enqueue(queued)):
-            frappe.db.after_commit.run()
-        for job in queued:
-            run_captured_enqueue(job)
+        """Stand in for the commit and a worker: run after-commit jobs immediately, as a worker would."""
+        with patch("frappe.enqueue", side_effect=run_queued_job_now):
+            frappe.db.commit()
 
     def test_a_new_member_can_add_drive_files_as_soon_as_the_change_is_committed(self):
         from suite import drive
@@ -255,9 +258,12 @@ class TestAdminLifecycle(IntegrationTestCase):
 
         mail.refresh_storage()
         self.provider.used_bytes[self.address] = 10_900
-        user = self.create()["user"]
+        created = self.create()
+        self.assertTrue(created["success"], created)
+        user = created["user"]
         update_limits([user], 10_000)
         self.commit_and_run_jobs()
+        self.assertTrue(frappe.db.exists("User", user))
 
         root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
         with self.set_user(user), self.assertRaisesRegex(drive.DriveOverQuota, "user's storage cap"):
