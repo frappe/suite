@@ -29,7 +29,7 @@ def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
     command = [node_path, "--permission", f"--allow-fs-read={bundle}", f"--max-old-space-size={HEAP_MB}"]
     frames = checker.framed([json.dumps(header).encode(), *parts])
     try:
-        done = subprocess.run(
+        done = checker.subprocess.run(
             [*command, str(bundle)], input=frames, capture_output=True, timeout=timeout_s, env={}, check=True
         )
         answer = json.loads(done.stdout)

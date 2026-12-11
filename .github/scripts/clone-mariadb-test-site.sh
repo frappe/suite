@@ -45,12 +45,13 @@ SQL
   pids+=("$!")
 fi
 
-for index in {1..5} rehearsal tail; do
+jq '. + {root_login: "root", root_password: "root"}' sites/common_site_config.json > "$RUNNER_TEMP/common_site_config.json"
+mv "$RUNNER_TEMP/common_site_config.json" sites/common_site_config.json
+
+for index in rehearsal tail; do
   (
-    site="test_site_$index"
+    site="${index}_site"
     database="suitetest$index"
-    if [[ $index == rehearsal ]]; then site=rehearsal_site; fi
-    if [[ $index == tail ]]; then site=tail_site; fi
     mariadb "${client[@]}" <<SQL
 DROP DATABASE IF EXISTS \`$database\`;
 CREATE DATABASE \`$database\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
