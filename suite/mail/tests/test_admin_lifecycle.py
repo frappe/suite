@@ -791,7 +791,7 @@ class TestAdminLifecycle(IntegrationTestCase):
     def test_changing_a_temporary_password_unlocks_mail_an_earlier_one_locked(self):
         user = self.create()["user"]
         created = mail.administer_account("replace_temporary", user=user)
-        self.provider.accounts[self.address]["enabled"] = False  # as a temporary password used to leave it
+        self.provider.accounts[self.address]["enabled"] = False
         permanent = "Unique-permanent-passphrase-43!"
         with (
             self.set_user(user),

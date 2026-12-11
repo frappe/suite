@@ -95,7 +95,7 @@ class TestCredentials(SuiteCloudTestCase):
             self.assertRaises(frappe.ValidationError),
         ):
             api.renew_member_suite_login(self.member)
-        frappe.db.after_commit.reset()  # as the failed request's rollback does
+        frappe.db.after_commit.reset()
         self.assertIn(before, self.fake.credentials[(self.member, "app_password")])
         self.assertEqual(settings.get_password("app_password"), f"secret-{before['id']}")
 
