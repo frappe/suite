@@ -108,7 +108,7 @@ export function sparkGeometry(
 }
 
 const SPARK_RE =
-  /^=\s*SPARKLINE\s*\(\s*(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?\s*(?:,\s*"([^"]*)"\s*)?(?:,\s*"([^"]*)"\s*)?\)\s*$/i
+  /^=\s*SPARKLINE\s*\(\s*(?:('(?:[^']|'')+'|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_.]*)!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?\s*(?:,\s*"([^"]*)"\s*)?(?:,\s*"([^"]*)"\s*)?\)\s*$/iu
 
 function _colIndex(letters: string): number {
   let n = 0

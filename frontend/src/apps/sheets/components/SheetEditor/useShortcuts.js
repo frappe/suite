@@ -7,8 +7,8 @@ import { translate as __ } from '@/platform/translation'
 /**
  * Keyboard shortcut dispatch for SheetEditor.
  *
- * App-level shortcuts are registered through frappe-ui's `useShortcut` registry
- * so they are the single source of truth for the `<KeyboardShortcutsModal>` — the
+ * App-level shortcuts are registered through frappe-ui's `useKeyboardShortcut` registry
+ * so they are the single source of truth for the `<KeyboardShortcutsDialog>` — the
  * shortcut description lives next to its handler, so the help dialog can never
  * drift. Grid navigation/edit shortcuts stay in the canvas (they need the canvas
  * element + edit-mode state); they're registered here as *display-only* entries
@@ -41,6 +41,7 @@ import { translate as __ } from '@/platform/translation'
  *   clearFormatting: () => void, hideRows: () => void, hideCols: () => void,
  *   enterText: (text: string) => void,
  *   shortcutsOpen: import('vue').Ref<boolean>,
+ *   focusNameBox?: () => void,
  *   readOnly?: () => boolean,
  * }} actions
  */
@@ -112,6 +113,7 @@ export function useShortcuts(actions) {
     hideCols,
     enterText,
     shortcutsOpen,
+    focusNameBox,
     readOnly = () => false,
   } = actions
 
@@ -171,6 +173,12 @@ export function useShortcuts(actions) {
       group: 'View',
       allowInInput: true,
       handler: openFind,
+    },
+    {
+      combo: 'Mod+G',
+      description: __('Go to a cell or range'),
+      group: 'Navigation',
+      handler: () => focusNameBox?.(),
     },
     {
       combo: 'Mod+Backtick',

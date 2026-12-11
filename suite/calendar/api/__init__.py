@@ -12,7 +12,7 @@ from icalendar.prop import vRecur
 from jmap import MethodError
 from pydantic import BaseModel
 
-from suite.calendar import external_search, jmap_events
+from suite.calendar import external_search, frappe_hr, jmap_events
 from suite.calendar.api.rsvp import record_rsvp
 from suite.calendar.doctype.calendar.calendar import (
     add_calendar,
@@ -35,6 +35,7 @@ from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_re
 from suite.calendar.external import EXTERNAL_ACCOUNT
 from suite.calendar.external import calendar_rows as external_calendar_rows
 from suite.calendar.external import events_in_window as external_events
+from suite.mail import account_owner
 from suite.mail.jmap import (
     format_method_error,
     get_account_client,
@@ -42,6 +43,7 @@ from suite.mail.jmap import (
     get_participant_identities,
 )
 from suite.mail.utils.dt import normalize_utc_z
+from suite.utils import log_error
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import parse, without_blanks
 
@@ -153,7 +155,8 @@ def get_calendars_with_shared(account: str) -> list[dict]:
             row for row in _calendar_rows(each) if calendar_ids is None or row["id"] in calendar_ids
         ],
     )
-    return rows + external_calendar_rows(frappe.session.user)
+    user = frappe.session.user
+    return rows + external_calendar_rows(user) + frappe_hr.calendar_rows(user)
 
 
 @frappe.whitelist()
@@ -351,6 +354,9 @@ def search_calendar_events_with_shared(
     if calendar_account == EXTERNAL_ACCOUNT:
         events = []
         external = external_search.search(user, text, limit, filters, time_zone, [calendar_id])
+    elif calendar_account == frappe_hr.ACCOUNT:
+        events = []
+        external = frappe_hr.search(user, text, filters, time_zone, calendar_id)
     elif filters.calendar:
         events = _search_calendar_events(calendar_account, text, limit, time_zone, [calendar_id], filters)
         external = []
@@ -362,6 +368,7 @@ def search_calendar_events_with_shared(
             ),
         )
         external = external_search.search(user, text, limit, filters, time_zone)
+        external += frappe_hr.search(user, text, filters, time_zone)
 
     if not (filters.after and filters.before):
         events = _expanded_upcoming(events, limit, time_zone)
@@ -703,7 +710,7 @@ def _event_density(
 def _density_row(event: dict, own_emails: set[str]) -> dict:
     """What a tick on the mini month is made of, wherever the event came from.
 
-    A decline gives the time back, so a declined event is not density.
+    A decline or a cancellation gives the time back, so neither is density.
     """
 
     return {
@@ -712,7 +719,7 @@ def _density_row(event: dict, own_emails: set[str]) -> dict:
         "time_zone": event.get("time_zone"),
         "show_without_time": event.get("show_without_time"),
         "calendars": [cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")],
-        "is_declined": _declined_by_viewer(event, own_emails),
+        "is_declined": _gives_time_back(event, own_emails),
     }
 
 
@@ -732,6 +739,92 @@ def get_calendar_event_density_with_shared(
     )
     external = external_events(frappe.session.user, from_date, to_date)
     return rows + [_density_row(event, own_emails) for event in external]
+
+
+MAX_AVAILABILITY_PEOPLE = 20
+MAX_AVAILABILITY_SPAN = timedelta(days=14)
+AVAILABILITY_SLOT = timedelta(minutes=15)
+
+
+@frappe.whitelist()
+@dynamic_rate_limit()
+def get_participant_availability(
+    account: str, emails: list[str], utc_start: str, utc_end: str, uid: str | None = None
+) -> list[dict]:
+    """Which of the people invited are busy between the two instants, and which of those are away
+    then (002 §Who is invited).
+
+    Each one with a personal account on this site is read from their own events, as its owner,
+    by the rules that make the writer busy, as a booking page reads its host. Only whether they
+    are busy or away leaves the server, never what they are doing. The window is widened to whole
+    15-minute slots, so repeated asks cannot place a colleague's meetings any finer than that.
+    Anyone else is left out, so a missing person is not a free one; so is anyone whose calendar
+    could not be read, which is logged and not told to the writer. `uid` is the event being
+    planned, which every invitee already holds once asked.
+    """
+
+    from suite.calendar.booking.busy import taken_spans
+    from suite.calendar.booking.slots import Host
+
+    start, end = _availability_window(utc_start, utc_end)
+
+    client = get_account_client(account)
+    own = _own_emails(account)
+    wanted = list(dict.fromkeys(e.strip().lower().removeprefix("mailto:") for e in emails if e))
+    wanted = [e for e in wanted if e not in own]
+    if len(wanted) > MAX_AVAILABILITY_PEOPLE:
+        frappe.throw(
+            _("Availability is looked up for at most {0} people.").format(MAX_AVAILABILITY_PEOPLE),
+            frappe.ValidationError,
+        )
+
+    try:
+        principals = jmap_events.principal_ids_by_email(client, wanted)
+    except MethodError as e:
+        frappe.throw(_(format_method_error(e)), title=_("Availability Error"))
+
+    answer = []
+    for email, principal in principals.items():
+        user = account_owner(principal)
+        if principal == account or not user:
+            continue
+        told = len(frappe.local.message_log)
+        try:
+            taken = taken_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+        except Exception:
+            del frappe.local.message_log[told:]
+            log_error("calendar", title=f"Availability of {principal} could not be read")
+            continue
+        answer.append({"email": email, "busy": bool(taken), "away": any(away for _span, away in taken)})
+    return answer
+
+
+def _availability_window(utc_start: str, utc_end: str) -> tuple[datetime, datetime]:
+    """The asked window widened out to whole 15-minute slots, so never shorter than one.
+
+    Refuses what is not a pair of times, an end that is not after the start and a window
+    longer than 14 days.
+    """
+
+    try:
+        start = datetime.fromisoformat(normalize_utc_z(utc_start))
+        end = datetime.fromisoformat(normalize_utc_z(utc_end))
+    except (TypeError, ValueError):
+        frappe.throw(_("The start and end must be times."), frappe.ValidationError)
+    if end <= start:
+        frappe.throw(_("The end must be after the start."), frappe.ValidationError)
+    if end - start > MAX_AVAILABILITY_SPAN:
+        frappe.throw(_("Availability is looked up for at most 14 days."), frappe.ValidationError)
+
+    epoch = datetime(2000, 1, 1, tzinfo=UTC)
+    return start - (start - epoch) % AVAILABILITY_SLOT, end + -(end - epoch) % AVAILABILITY_SLOT
+
+
+def _gives_time_back(event: dict, own_emails: set[str]) -> bool:
+    """True when the event no longer takes the viewer's time: it is cancelled, or one of the
+    account's own addresses declined it."""
+
+    return (event.get("status") or "").lower() == "cancelled" or _declined_by_viewer(event, own_emails)
 
 
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
@@ -913,9 +1006,9 @@ def enrich_participants_with_avatars(events: list[dict]) -> None:
         return
 
     user_data = frappe.db.get_all(
-        "User", filters={"name": ["in", list(unique_emails)]}, fields=["name", "user_image"]
+        "User", filters={"email": ["in", list(unique_emails)]}, fields=["email", "user_image"]
     )
-    user_images = {u.name: u.user_image for u in user_data if u.user_image}
+    user_images = {u.email: u.user_image for u in user_data if u.user_image}
 
     for event in events:
         for participant in event["participants"]:
@@ -1001,6 +1094,7 @@ def edit_calendar_event(account: str, id: str, send_scheduling_messages: bool = 
         _with_name(resolve("participants")),
         resolve("alerts"),
         resolve("use_default_alerts"),
+        resolve("keywords"),
         send_scheduling_messages,
     )
 
@@ -1026,6 +1120,9 @@ def split_calendar_event_series(
     new series still falls on their dates; move the series and they are drawn by the new rule
     like every other occurrence, since there is no date left to hang them on.
 
+    The new series keeps the original's keywords unless the edit names its own, so repeating time
+    off stays time off from the split on.
+
     Returns the id of the series that now owns this occurrence.
     """
 
@@ -1044,6 +1141,7 @@ def split_calendar_event_series(
     if not fields.get("calendar_ids"):
         fields["calendar_ids"] = [calendar["calendar_id"] for calendar in master.get("calendars") or []]
     fields.setdefault("organizer", master.get("organizer"))
+    fields.setdefault("keywords", master.get("keywords") or None)
 
     before = _occurrences_before(rule, master["start"], recurrence_id)
     if rule.get("count") is not None and before is None:

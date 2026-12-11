@@ -19,7 +19,7 @@
             <AdaptiveDropdown :options align="end">
               <Button variant="ghost" class="touch-target !size-8" :aria-label="__('More')">
                 <template #icon>
-                  <Ellipsis class="text-ink-gray-5 icon !size-[18px]" />
+                  <Ellipsis class="text-ink-gray-5 icon !size-4.5" />
                 </template>
               </Button>
             </AdaptiveDropdown>

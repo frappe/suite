@@ -52,12 +52,14 @@ class DomainRow(TypedDict):
     sub_addressing: bool
     allow_relaying: bool
     is_verified: bool
+    is_hosted: bool
     last_verified_at: str | None
     created_at: str | None
 
 
 class MemberRow(TypedDict):
     name: str
+    email: str
     full_name: str
     user_image: str | None
     last_active: str | None

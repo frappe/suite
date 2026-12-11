@@ -6,12 +6,12 @@ import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 import type { CellFormat, CondFormat } from './types.js'
 
 const DARK_TOKENS = {
-  '--ink-gray-7': '#b5b5b5',
+  '--ink-gray-8': '#b5b5b5',
   '--ink-gray-9': '#f5f5f5',
   '--surface-base': '#1f1f1f',
 }
 const LIGHT_TOKENS = {
-  '--ink-gray-7': '#404040',
+  '--ink-gray-8': '#404040',
   '--ink-gray-9': '#171717',
   '--surface-base': '#ffffff',
 }
@@ -87,15 +87,15 @@ describe('cell text stays readable on a fill', () => {
 
   it('keeps the themed ink on an unfilled cell', () => {
     setTheme(DARK_TOKENS)
-    expect(inkPaintedFor({})).toBe(DARK_TOKENS['--ink-gray-7'])
+    expect(inkPaintedFor({})).toBe(DARK_TOKENS['--ink-gray-8'])
     setTheme(LIGHT_TOKENS)
-    expect(inkPaintedFor({})).toBe(LIGHT_TOKENS['--ink-gray-7'])
+    expect(inkPaintedFor({})).toBe(LIGHT_TOKENS['--ink-gray-8'])
   })
 
   it('keeps the themed ink when a rule sets no fill at all', () => {
     setTheme(DARK_TOKENS)
     const condFmt = { icon: { shape: 'arrow-up', color: '#16a34a' } }
-    expect(inkPaintedFor({ condFmt })).toBe(DARK_TOKENS['--ink-gray-7'])
+    expect(inkPaintedFor({ condFmt })).toBe(DARK_TOKENS['--ink-gray-8'])
   })
 
   it('never overrides a text colour the user chose', () => {
@@ -139,7 +139,7 @@ describe('overflow text from a filled cell', () => {
     const draws = overflowDraws({ backgroundColor: '#262626' })
     expect(draws).toHaveLength(2)
     const inside = draws.find((d) => d.ink === INK_ON_DARK)
-    const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-7'])
+    const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-8'])
     expect(inside?.x1).toBeLessThanOrEqual(150)
     expect(spill?.x0).toBeGreaterThanOrEqual(150)
   })
@@ -147,7 +147,7 @@ describe('overflow text from a filled cell', () => {
   it('splits leftwards too for right-aligned text', () => {
     const draws = overflowDraws({ backgroundColor: '#262626', align: 'right' }, 4)
     const inside = draws.find((d) => d.ink === INK_ON_DARK)
-    const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-7'])
+    const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-8'])
     expect(inside?.x0).toBeGreaterThanOrEqual(450)
     expect(spill?.x1).toBeLessThanOrEqual(450)
   })

@@ -19,7 +19,7 @@ const server = vi.hoisted(() => ({
     { name: 'reports', title: 'Reports', kind: 'folder' },
   ],
 }))
-const person = (id: string, full_name: string) => ({ id, full_name, user_image: null })
+const person = (id: string, full_name: string) => ({ id, full_name, user_image: null, email: null })
 const grant = (principal: string, extra: Record<string, unknown> = {}) => ({
   node: 'report',
   principal,
@@ -107,7 +107,7 @@ const spreadsheets: DocumentTypeDefinition = {
   key: 'sheets',
   contentDoctype: 'Sheet',
   newLabel: () => 'Spreadsheet',
-  icon: { render: () => null },
+  icon: 'sheets',
   loadSurface: async () => ({ render: () => null }),
 }
 

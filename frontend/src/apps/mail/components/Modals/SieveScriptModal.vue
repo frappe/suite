@@ -42,7 +42,6 @@
           :title="__('Only one can be on at a time')"
           :description="turnsOffLine(activeScript)"
           theme="amber"
-          :dismissable="false"
         />
       </div>
     </template>

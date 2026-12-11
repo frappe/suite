@@ -559,13 +559,23 @@ class DriveContent:
         super().__init_subclass__(**kwargs)
         _guard_hook(cls, "before_insert", DriveContent.before_insert)
         _guard_hook(cls, "validate", DriveContent.validate)
+        _guard_hook(cls, "on_trash", DriveContent.on_trash)
+        _guard_hook(cls, "before_rename", DriveContent.before_rename)
 
     def before_insert(self) -> None:
+        refuse_plain_mcp_write(self)
         require_node(self)
 
     def validate(self) -> None:
+        refuse_plain_mcp_write(self)
         refuse_node_change(self)
         refuse_legacy_field_write(self)
+
+    def on_trash(self) -> None:
+        refuse_plain_mcp_write(self)
+
+    def before_rename(self, old: str, new: str, merge: bool = False) -> None:
+        refuse_plain_mcp_write(self)
 
     @property
     def node(self) -> str:
@@ -614,9 +624,9 @@ class DriveContent:
     def drive_take_version(self, *, kind: str = "auto", label: str | None = None) -> int:
         """Store the current body as an immutable version and return its seq."""
         from suite.drive._core.versions import take_version
-        from suite.drive.framework import principals_for
+        from suite.drive.framework import principals_for_request
 
-        return take_version(principals_for(), self.node, kind=kind, label=label)
+        return take_version(principals_for_request(), self.node, kind=kind, label=label)
 
 
 def _guard_hook(cls, name: str, guard) -> None:
@@ -631,12 +641,19 @@ def _guard_hook(cls, name: str, guard) -> None:
         return
 
     @functools.wraps(declared)
-    def guarded(self) -> None:
-        guard(self)
-        declared(self)
+    def guarded(self: DriveContent, *args: object) -> object:
+        guard(self, *args)
+        return declared(self, *args)
 
     guarded._drive_node_guard = True
     setattr(cls, name, guarded)
+
+
+def refuse_plain_mcp_write(doc: DriveContent) -> None:
+    """Refuse a write MCP makes outside a Suite method, so no change is stored without its agent."""
+    from suite.drive import framework
+
+    framework.refuse_plain_mcp_write(doc)
 
 
 def node_field_of(doc) -> str:

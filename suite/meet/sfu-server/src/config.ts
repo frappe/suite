@@ -23,6 +23,7 @@ export interface SFUConfig {
 	mediasoup: MediasoupConfig;
 	persistence: {
 		recordingGrantFile?: string;
+		mediaExclusionDirectory?: string;
 		e2eeRosterDirectory?: string;
 	};
 	runtime: {
@@ -333,6 +334,7 @@ export function loadConfig(
 			webRtcServer,
 		},
 		persistence: {
+			mediaExclusionDirectory: optional(env, 'MEET_MEDIA_EXCLUSION_DIRECTORY'),
 			recordingGrantFile: optional(env, 'RECORDING_GRANT_PERSISTENCE_FILE'),
 			e2eeRosterDirectory: optional(env, 'E2EE_ROSTER_PERSISTENCE_DIR'),
 		},

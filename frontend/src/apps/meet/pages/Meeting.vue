@@ -304,7 +304,6 @@
 import { Badge, Button, Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
-  h,
   onMounted,
   onScopeDispose,
   onUnmounted,
@@ -327,7 +326,6 @@ import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
-import MeetAvatar from '../components/MeetAvatar.vue'
 import MeetingHeader from '../components/MeetingHeader.vue'
 import MeetingLayout from '../components/MeetingLayout.vue'
 import MeetingPictureInPicture from '../components/MeetingPictureInPicture.vue'
@@ -348,6 +346,7 @@ import { useChatStore } from '../composables/useChatStore'
 import { useConnectionState } from '../composables/useConnectionState'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useE2EEState } from '../composables/useE2EEState'
+import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
 import { useGridLayout } from '../composables/useGridLayout'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useLobby } from '../composables/useLobby'
@@ -360,6 +359,7 @@ import {
 } from '../composables/useMediaState'
 import { provideMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingHandlers } from '../composables/useMeetingHandlers'
+import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useNetworkQuality } from '../composables/useNetworkQuality'
 import { useNoiseCancellation } from '../composables/useNoiseCancellation'
 import { useParticipantStore } from '../composables/useParticipantStore'
@@ -964,83 +964,11 @@ const {
   handleReportProblem,
   handleDeviceChanged,
 } = handlers
-const showMeetingNotification = (notification: {
-  message: string
-  fromUser: string
-  fromName: string
-  type: 'chat' | 'poll'
-}) => {
-  const participant = participantStore.participants[notification.fromUser]
-  const openChat = () => {
-    if (!chatStore.isChatOpen) toggleChat()
-  }
-  let toastId: string | number
-  const removeToastId = () => meetingNotificationIds.delete(toastId)
-  const handleClick = () => {
-    toast.dismiss(toastId)
-    openChat()
-  }
-  toastId = toast.custom(
-    () =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline-none',
-          onClick: handleClick,
-        },
-        [
-          h(MeetAvatar, {
-            image: participant?.avatar,
-            label: notification.fromName,
-            size: 'lg',
-          }),
-          h(
-            'span',
-            {
-              class: 'min-w-0 flex-1',
-            },
-            [
-              h(
-                'span',
-                {
-                  class: 'block truncate text-p-base font-medium text-ink-base',
-                },
-                notification.type === 'poll'
-                  ? __('{0} started a poll', [notification.fromName])
-                  : notification.fromName,
-              ),
-              h(
-                'span',
-                {
-                  class: 'block truncate text-p-base text-ink-base',
-                },
-                notification.message,
-              ),
-            ],
-          ),
-        ],
-      ),
-    {
-      position: 'top-right',
-      duration: 5000,
-      onDismiss: removeToastId,
-      onAutoClose: removeToastId,
-    },
-  )
-  meetingNotificationIds.add(toastId)
-}
-const meetingNotificationIds = new Set<string | number>()
-const clearMeetingNotifications = () => {
-  for (const id of meetingNotificationIds) toast.dismiss(id)
-  meetingNotificationIds.clear()
-}
-watch(
-  () => chatStore.isChatOpen,
-  (isOpen) => {
-    if (isOpen) clearMeetingNotifications()
-  },
-)
+const { showMeetingNotification, clearMeetingNotifications } = useMeetingNotifications({
+  chatOpen: () => chatStore.isChatOpen,
+  toggleChat,
+  avatarFor: (id) => participantStore.participants[id]?.avatar,
+})
 
 const togglePeople = () => {
   isPeopleOpen.value = !isPeopleOpen.value
@@ -1195,83 +1123,7 @@ watch(
     }
   },
 )
-let previousTheme: string | null = null
-let previousThemeMode: string | null = null
-let previousBodyTheme: string | null = null
-let previousBodyThemeMode: string | null = null
-let themeObserver: MutationObserver | null = null
-let userChangedTheme = false
-const forceDarkTheme = () => {
-  if (document.documentElement.getAttribute('data-theme') !== 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark')
-  }
-  if (document.body.getAttribute('data-theme') !== 'dark') {
-    document.body.setAttribute('data-theme', 'dark')
-  }
-}
-onMounted(() => {
-  previousTheme = document.documentElement.getAttribute('data-theme')
-  previousThemeMode = document.documentElement.getAttribute('data-theme-mode')
-  previousBodyTheme = document.body.getAttribute('data-theme')
-  previousBodyThemeMode = document.body.getAttribute('data-theme-mode')
-  forceDarkTheme()
-  document.documentElement.setAttribute('data-theme-mode', 'dark')
-  document.body.setAttribute('data-theme-mode', 'dark')
-  themeObserver = new MutationObserver(forceDarkTheme)
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
-  })
-  themeObserver.observe(document.body, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
-  })
-  const modeObserver = new MutationObserver(() => {
-    userChangedTheme = true
-  })
-  modeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme-mode'],
-  })
-})
-onUnmounted(() => {
-  themeObserver?.disconnect()
-  themeObserver = null
-  if (userChangedTheme) {
-    const mode = document.documentElement.getAttribute('data-theme-mode') || 'light'
-    const resolved =
-      mode === 'automatic'
-        ? window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light'
-        : mode
-    document.documentElement.setAttribute('data-theme', resolved)
-    document.documentElement.setAttribute('data-theme-mode', mode)
-    document.body.setAttribute('data-theme', resolved)
-    document.body.setAttribute('data-theme-mode', mode)
-  } else {
-    if (previousTheme) {
-      document.documentElement.setAttribute('data-theme', previousTheme)
-    } else {
-      document.documentElement.removeAttribute('data-theme')
-    }
-    if (previousThemeMode) {
-      document.documentElement.setAttribute('data-theme-mode', previousThemeMode)
-    } else {
-      document.documentElement.removeAttribute('data-theme-mode')
-    }
-    if (previousBodyTheme) {
-      document.body.setAttribute('data-theme', previousBodyTheme)
-    } else {
-      document.body.removeAttribute('data-theme')
-    }
-    if (previousBodyThemeMode) {
-      document.body.setAttribute('data-theme-mode', previousBodyThemeMode)
-    } else {
-      document.body.removeAttribute('data-theme-mode')
-    }
-  }
-})
+useForcedDarkTheme()
 </script>
 
 <style>

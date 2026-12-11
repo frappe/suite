@@ -1,4 +1,5 @@
 import { test, expect, joinHostAndGuest } from "../fixtures/test";
+import { isFlockBackend } from "../helpers/backend";
 
 test.describe("Host controls", () => {
 	test("host can mute a guest participant", async ({
@@ -12,7 +13,8 @@ test.describe("Host controls", () => {
 
 		await joinHostAndGuest(hostPage, guest, meetingId, guestName);
 		const guestSelfTile = guest.page
-			.locator("[data-testid^='participant-tile-guest_']")
+			.locator("[data-testid^='participant-tile-']")
+			.filter({ hasText: guestName })
 			.first();
 		if ((await guestSelfTile.getAttribute("data-audio-enabled")) === "false") {
 			await guest.page.getByRole("button", { name: /Toggle audio/ }).click();
@@ -39,11 +41,7 @@ test.describe("Host controls", () => {
 		await hostPage.getByRole("menuitem", { name: "Mute" }).click();
 
 		await expect(guestTileOnHost).toHaveAttribute("data-audio-enabled", "false");
-		await expect(
-			guest.page.locator(
-				"[data-testid^='participant-tile-guest_'][data-audio-enabled='false']",
-			),
-		).toHaveCount(1);
+		await expect(guestSelfTile).toHaveAttribute("data-audio-enabled", "false");
 	});
 
 	test("host can remove a guest participant", async ({
@@ -80,6 +78,10 @@ test.describe("Host controls", () => {
 
 		await expect(guestTileOnHost).toHaveCount(0);
 		await expect(guest.page.getByTestId("meeting-layout")).toHaveCount(0);
+		if (isFlockBackend) {
+			await expect(guest.page.getByText("You were removed from the meeting.")).toBeVisible();
+			return;
+		}
 		await expect
 			.poll(async () => {
 				const url = guest.page.url();

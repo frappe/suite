@@ -32,6 +32,7 @@ export interface LineChange {
 
 export interface ServerEdits {
   startTyping(cell: SheetCell | null): void
+  followTyping(text: string): string
   arrange(change: LineChange): Promise<boolean>
   sort(request: SortRequest): boolean
   moveCells(from: SheetRect, to: SheetCell): boolean
@@ -62,6 +63,7 @@ export interface SheetSync {
   setDayFirst(isDayFirst: boolean): void
   people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence>
   shareSelection(selection: Selection | null): void
+  shareTyping(): void
   sharedSelection(): Selection | null
   typedInputs(sheet: string): TypedInputs | null
   docState(): Promise<Uint8Array | null>

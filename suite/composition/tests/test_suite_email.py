@@ -95,7 +95,7 @@ class TestSuiteEmailProvider(IntegrationTestCase):
         self.assertEqual(method, "suite.suite_core.suite_email.send_in_background")
         self.assertTrue(kwargs.pop("enqueue_after_commit"))
         request_key = kwargs["request_key"]
-        unavailable = SuiteCloudUnavailableError("Suite Cloud is unreachable; try again shortly.")
+        unavailable = SuiteCloudUnavailableError("The service is unreachable; try again shortly.")
         with fake_suite_cloud() as cloud:
             with patch.object(cloud, "send_email", side_effect=unavailable):
                 with self.assertRaises(frappe.RetryBackgroundJobError) as raised:

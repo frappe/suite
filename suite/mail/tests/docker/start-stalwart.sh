@@ -2,11 +2,12 @@
 # Boots a bootstrapped Stalwart server for the mail/calendar integration tests.
 # Mirrors the production sequence in the Suite Cloud app's deploy-mail-server.yml playbook:
 # start container -> wait for :8080 -> stalwart-cli apply bootstrap.ndjson -> restart -> wait.
+# Then it adds the relay listener of relay.ndjson and restarts once more.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-STALWART_VERSION="${STALWART_VERSION:-v0.16.20}"
+STALWART_VERSION="${STALWART_VERSION:-v0.16.27}"
 STALWART_CLI_VERSION="${STALWART_CLI_VERSION:-v1.0.12}"
 STALWART_ADMIN_USER="${STALWART_ADMIN_USER:-admin}"
 STALWART_ADMIN_PASSWORD="${STALWART_ADMIN_PASSWORD:-admin}"
@@ -84,14 +85,16 @@ wait_for_http
 
 download_stalwart_cli
 
-# Tolerate an already-bootstrapped server (same condition as the deploy playbook).
-set +e
-apply_output="$(
+apply_plan() {
     STALWART_URL="$STALWART_URL" \
     STALWART_USER="$STALWART_ADMIN_USER" \
     STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD" \
-        "$STALWART_CLI" apply --file "$SCRIPT_DIR/bootstrap.ndjson" --json 2>&1
-)"
+        "$STALWART_CLI" apply --file "$SCRIPT_DIR/$1" --json 2>&1
+}
+
+# Tolerate an already-bootstrapped server (same condition as the deploy playbook).
+set +e
+apply_output="$(apply_plan bootstrap.ndjson)"
 apply_rc=$?
 set -e
 echo "$apply_output"
@@ -100,6 +103,12 @@ if [ $apply_rc -ne 0 ] && ! echo "$apply_output" | grep -q "This operation is on
     exit 1
 fi
 
+docker compose -f "$SCRIPT_DIR/docker-compose.yml" restart stalwart
+wait_for_http
+
+# The first normal start above opened Stalwart's own listeners, which it does only while it has
+# none. The relay listener is added after it, and binds on the next start.
+apply_plan relay.ndjson
 docker compose -f "$SCRIPT_DIR/docker-compose.yml" restart stalwart
 wait_for_http
 

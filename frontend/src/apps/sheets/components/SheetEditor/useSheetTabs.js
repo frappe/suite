@@ -11,6 +11,7 @@ export function useSheetTabs({
   showInput,
   refreshActiveFormat,
   onSwitch,
+  isLoading,
 }) {
   const sheetNames = ref(names())
 
@@ -23,10 +24,10 @@ export function useSheetTabs({
     if (snap) _viewBySheet[cs] = snap
   }
 
-  function _applyViewFor(name) {
+  function _applyViewFor(name, opts) {
     const grid = getGrid()
     if (!grid) return
-    grid.viewRestore?.(_viewBySheet[name] || {})
+    grid.viewRestore?.(_viewBySheet[name] || {}, opts)
   }
 
   function switchSheet(name, { preserveEdit = false } = {}) {
@@ -35,9 +36,10 @@ export function useSheetTabs({
     currentSheet.value = name
     _applyViewFor(name)
     if (!preserveEdit) {
-      activeCell.value = 'A1'
-      showInput('A1')
-      getGrid()?.moveTo(0, 0)
+      const kept = isLoading?.() ? getGrid()?.getActiveCell() : null
+      activeCell.value = kept || 'A1'
+      showInput(kept || 'A1')
+      if (!kept) getGrid()?.moveTo(0, 0)
     }
     refreshActiveFormat()
     onSwitch?.()
@@ -130,7 +132,7 @@ export function useSheetTabs({
     for (const k of Object.keys(_viewBySheet)) delete _viewBySheet[k]
     const active = currentSheet.value
     if (!snap) {
-      _applyViewFor(active)
+      _applyViewFor(active, { sameSheet: true })
       return
     }
     const isLegacy = 'colW' in snap || 'rowH' in snap || 'freezeRows' in snap
@@ -139,7 +141,7 @@ export function useSheetTabs({
     } else {
       Object.assign(_viewBySheet, JSON.parse(JSON.stringify(snap)))
     }
-    _applyViewFor(active)
+    _applyViewFor(active, { sameSheet: true })
   }
 
   return {

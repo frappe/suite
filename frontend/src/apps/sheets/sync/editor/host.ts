@@ -1,9 +1,10 @@
-import { DEFAULT_TOTAL_COLS, DEFAULT_TOTAL_ROWS } from '../../core/view-model'
 import { bytesIn, createWorkerHost } from '../../core/worker'
 import { fromRuns, toRuns, type Run } from '../ids'
 import { Lists } from '../lists'
+import { fromIds } from '../refs'
 import type {
   CellPlace,
+  DroppedCell,
   Edit,
   EditResult,
   OpenSheet,
@@ -13,7 +14,7 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import type { DateOrder, Step, Style } from '../steps'
+import type { DateOrder, HeldObject, Step, Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
 import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
@@ -117,6 +118,7 @@ export class SyncHost {
         this.used.forget()
         this.show(this.everything(session))
       },
+      dropped: (cells) => this.unsee(session, cells),
       noticed: (notice) => {
         this.used.forget()
         this.post({ kind: 'notice', notice })
@@ -219,8 +221,23 @@ export class SyncHost {
     const { workbook } = session
     const { row, col } = cell
     const sheet = this.idOf(session, cell.sheet)
-    const meaning = JSON.stringify(workbook.cellMeaning(sheet, row, col))
+    const meaning = JSON.stringify(workbook.cellMeaning(sheet, row, col) ?? '')
     return { sheet, row, col, text: workbook.cellText(sheet, row, col) ?? '', meaning }
+  }
+
+  private unsee({ workbook }: SheetSession, cells: readonly DroppedCell[]): void {
+    const { typing } = this
+    if (!typing) return
+    const refused = cells.find(
+      ({ sheet, row, col, text }) =>
+        sheet === typing.sheet &&
+        row === typing.row &&
+        col === typing.col &&
+        JSON.stringify(text) === typing.meaning,
+    )
+    if (!refused) return
+    const text = fromIds(refused.before, refused.sheet, workbook.lists)
+    this.typing = { ...typing, text, meaning: JSON.stringify(refused.before) }
   }
 
   private asSeen(session: SheetSession, sheet: string, cell: TypedCell): TypedCell {
@@ -232,9 +249,12 @@ export class SyncHost {
   }
 
   private edit(session: SheetSession, edits: readonly PageEdit[]): EditResult {
+    const { workbook } = session
     const before = this.waitingTabs.length
     const real = edits.flatMap((edit) => this.realEdits(session, edit))
     if (!real.length) return { state: 'nothing' }
+    if (real.some((edit) => edit.op === 'delete' && !this.leavesALine(workbook, edit)))
+      return { state: 'refused', notice: { kind: 'last-line', action: '', cells: [] } }
     if (!this.isActing) session.begin()
     this.isActing = true
     const result = this.ownWork(() => session.edit([...real, ...this.firstOrder(session, real)]))
@@ -292,22 +312,34 @@ export class SyncHost {
         return [step]
       }
       case 'put':
-        return edit.type === 'extent' && !this.isWider(workbook, edit) ? [] : [edit]
+        return edit.type === 'extent' ? this.grown(workbook, edit) : [edit]
       default:
         return [edit]
     }
   }
 
-  private isWider(workbook: SharedWorkbook, { sheet, value }: Edit & { op: 'put' }): boolean {
-    const tab = sheet === null ? undefined : workbook.lists.tab(sheet)
-    if (!tab || !value || !('rows' in value)) return false
-    const [rows, cols] = [Number(value.rows), Number(value.cols)]
-    let [lastRow, lastCol] = [DEFAULT_TOTAL_ROWS, DEFAULT_TOTAL_COLS]
-    for (const [r, c] of workbook.filled(tab.id)) {
-      lastRow = Math.max(lastRow, tab.rows.pos(r) + 1)
-      lastCol = Math.max(lastCol, tab.cols.pos(c) + 1)
+  private grown(workbook: SharedWorkbook, edit: Edit & { op: 'put' }): Edit[] {
+    const { sheet, value } = edit
+    if (!workbook.lists.tab(sheet) || !value) return []
+    const [shown, saved] = [workbook.shownExtent(sheet), workbook.savedExtent(sheet)]
+    const wanted = { rows: Number(value.rows), cols: Number(value.cols) }
+    const isWider = (axis: 'rows' | 'cols') => wanted[axis] > shown[axis]
+    if (!isWider('rows') && !isWider('cols')) return []
+    const size = (axis: 'rows' | 'cols') => (isWider(axis) ? wanted[axis] : saved[axis])
+    return [{ ...edit, value: { rows: size('rows'), cols: size('cols') } }]
+  }
+
+  private leavesALine(workbook: SharedWorkbook, edit: Edit & { op: 'delete' }): boolean {
+    const tab = workbook.lists.tab(edit.sheet)
+    if (!tab) return true
+    const line = edit.axis === 'row' ? tab.rows : tab.cols
+    const end = workbook.shownExtent(edit.sheet)[edit.axis === 'row' ? 'rows' : 'cols']
+    let inside = 0
+    for (const id of fromRuns(edit.ids)) {
+      const at = line.pos(id)
+      if (at >= 0 && at < end) inside++
     }
-    return rows > lastRow || cols > lastCol
+    return inside < end
   }
 
   private addedLines(
@@ -411,9 +443,9 @@ export class SyncHost {
       if (!look) return []
       const { cells, rows, cols } = look
       const isRestyled = looks.includes(id)
-      return [
-        { id, objects: workbook.objects(id), rows, cols, looks: isRestyled ? [...cells] : null },
-      ]
+      const extent: HeldObject = [`${id}/extent`, 'extent', workbook.shownExtent(id)]
+      const objects = [...workbook.objects(id).filter(([, type]) => type !== 'extent'), extent]
+      return [{ id, objects, rows, cols, looks: isRestyled ? [...cells] : null }]
     })
     return {
       seen: this.seen,

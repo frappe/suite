@@ -4,7 +4,7 @@ How an agent, or any script, finds, writes, reads and shares a Writer document w
 
 ## The loop
 
-Sign in as the user the agent works for, here with an API key. History and versions name that user. The calls below use:
+Sign in as the user the agent works for, here with an API key. History and versions name that user, and the agent too once every call sends the header in [The agent mark](#the-agent-mark). The calls below use:
 
 ```sh
 SITE=https://suite.example.com
@@ -82,6 +82,13 @@ curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" 
 - `replace` detaches comments: a comment on a removed block is left with no text to point at.
 - A heading gets an id of its own, as a typed heading does, so a repeated heading never shares one.
 - In a document with tabs, `append` lands at the end of the first tab, and `replace` removes every tab.
+
+## The agent mark
+
+- Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
+- Without the header, a call is the user's own. A call from a signed-in browser tab always is.
+- Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. Send the header there too, to name it. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
 
 ## Markdown
 

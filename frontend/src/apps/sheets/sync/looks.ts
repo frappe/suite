@@ -136,6 +136,52 @@ export function applyFormat(grid: Grid, step: FormatStep): Step[] {
   return steps
 }
 
+export interface OwnedFormat {
+  steps: FormatStep[]
+  isCut: boolean
+}
+
+export function ownedFormat(grid: Grid, step: FormatStep, prop: string, value: Value): OwnedFormat {
+  const tab = grid.view(step.sheet)
+  if (!tab) return { steps: [step], isCut: false }
+  const { styles, lines } = tab.content
+  const isOwn = (now: Value) => JSON.stringify(now) === JSON.stringify(value)
+  const isCellOwn = (r: string, c: string) =>
+    tab.rows.pos(r) < 0 ||
+    tab.cols.pos(c) < 0 ||
+    isOwn({ ...lines.col.style.get(c), ...lines.row.style.get(r), ...styles.get(r, c) }[prop])
+  let isCut = false
+  const ranges: FormatStep['ranges'] = []
+  const kept: FormatStep[] = []
+  for (const [rows, cols] of step.ranges) {
+    if (rows && cols) {
+      const rowIds = fromRuns(rows)
+      const columns = fromRuns(cols).map((c) => ({ c, ids: rowIds.filter((r) => isCellOwn(r, c)) }))
+      if (columns.every(({ ids }) => ids.length === rowIds.length)) {
+        ranges.push([rows, cols])
+        continue
+      }
+      isCut = true
+      for (const { c, ids } of columns) if (ids.length) ranges.push([toRuns(ids), toRuns([c])])
+      continue
+    }
+    const [axis, line] = rows ? (['row', tab.rows] as const) : (['col', tab.cols] as const)
+    const all = fromRuns(rows ?? cols ?? [])
+    const ids = all.filter((id) => line.pos(id) < 0 || isOwn(lines[axis].style.get(id)?.[prop]))
+    isCut ||= ids.length < all.length
+    if (!ids.length) continue
+    ranges.push(axis === 'row' ? [toRuns(ids), null] : [null, toRuns(ids)])
+    for (const id of ids)
+      for (const [r, c, style] of styles.inLine(axis, id)) {
+        const now = style[prop]
+        if (now === undefined || isOwn(now)) continue
+        const at: [Run[], Run[]] = [toRuns([r]), toRuns([c])]
+        kept.push({ op: 'format', sheet: step.sheet, ranges: [at], set: { [prop]: now } })
+      }
+  }
+  return { steps: ranges.length ? [{ ...step, ranges }, ...kept] : [], isCut }
+}
+
 export function applySize(grid: Grid, step: SizeStep): Step[] {
   const tab = grid.view(step.sheet)
   if (!tab) return []

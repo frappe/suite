@@ -113,8 +113,8 @@ const displayStrokeStyle = computed(() => firstEditableElement.value.strokeStyle
 const setStrokeStyle = (value) => setElementProperty('strokeStyle', value)
 
 const lineTypes = [
-  { value: 'straight', tooltip: 'Straight', icon: LineStraight },
-  { value: 'elbow', tooltip: 'Elbow', icon: LineElbow },
+  { value: 'straight', label: 'Straight', icon: LineStraight },
+  { value: 'elbow', label: 'Elbow', icon: LineElbow },
 ]
 
 const setLineType = (route) => {

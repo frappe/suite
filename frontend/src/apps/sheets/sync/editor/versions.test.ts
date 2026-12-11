@@ -29,14 +29,14 @@ beforeEach(() => vi.mocked(client.mutation).mockClear())
 afterEach(() => vi.useRealTimers())
 
 it('asks the server for the version and keeps the current sheet before handing back its rev', async () => {
-  const { page: sheet, sent } = page(json({ rev: 9 }))
+  const { page: sheet, sent } = page(json({ rev: 9, label: 'Before restoring “Draft”' }))
 
   expect(await prepareRestore(sheet, 3)).toEqual({ rev: 9 })
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('node1/sync/versions/3')
   expect(client.mutation).toHaveBeenCalledWith(
     'drive.versions.create',
-    { node: 'node1', kind: 'auto' },
+    { node: 'node1', kind: 'milestone', label: 'Before restoring “Draft”' },
     { silent: true },
   )
 })
@@ -78,17 +78,43 @@ it('fails without keeping a version when the server refuses', async () => {
   expect(client.mutation).not.toHaveBeenCalled()
 })
 
-it('fills the copy from the version of the sheet it was made from', async () => {
-  const { page: sheet, sent } = page(json({ rev: 2 }))
+it('says a version from before the sheet moved cannot be restored', async () => {
+  const { page: sheet } = page(json({ collab: 'old_version' }, 409))
 
-  await fillCopy(sheet, 'node-copy', 3)
+  expect(await prepareRestore(sheet, 3)).toEqual({ refused: 'old' })
+  expect(client.mutation).not.toHaveBeenCalled()
+})
+
+it('fills the copy from the version of the sheet it was made from', async () => {
+  const { page: sheet, sent } = page(json({ started: true }))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toBe('filled')
 
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('node-copy/sync/versions/node1/3')
 })
 
-it('tells the caller when the server could not fill the copy', async () => {
-  const { page: sheet } = page(json({ error: 'busy' }, 409))
+it('says when the copy is on the old sync, which the old way fills', async () => {
+  const { page: sheet } = page(json({ collab: 'old' }, 409))
 
-  await expect(fillCopy(sheet, 'node-copy', 3)).rejects.toThrow('The server refused the copy')
+  expect(await fillCopy(sheet, 'node-copy', 3)).toBe('old-sync')
+})
+
+it('names the reason when the server refuses to fill the copy', async () => {
+  const { page: sheet } = page(json({ collab: 'old_version' }, 409), json({ collab: 'busy' }, 409))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'old_version' })
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'busy' })
+})
+
+it('counts a refusal without a reason as a failure', async () => {
+  const { page: sheet } = page(json({ error: 'forbidden' }, 403))
+
+  expect(await fillCopy(sheet, 'node-copy', 3)).toEqual({ refused: 'failed' })
+})
+
+it('lets a failure to reach the server through to the caller', async () => {
+  const { page: sheet } = page(new TypeError('Failed to fetch'))
+
+  await expect(fillCopy(sheet, 'node-copy', 3)).rejects.toThrow('Failed to fetch')
 })

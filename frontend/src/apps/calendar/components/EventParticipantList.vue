@@ -1,15 +1,24 @@
 <script setup lang="ts">
-import { Avatar, Button } from 'frappe-ui'
+import { Avatar, Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { userStore } from '@/apps/calendar/stores/user'
 import { participationStatusDisplay } from '@/apps/calendar/utils'
+import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
 
-const { participants, dontShowRemove } = defineProps<{
+const {
+  participants,
+  dontShowRemove,
+  inviteeStatus = {},
+} = defineProps<{
   participants: any[]
   dontShowRemove?: boolean
+  inviteeStatus?: Record<string, InviteeStatus>
 }>()
+
+const statusOf = (participant: { email?: string }) =>
+  inviteeStatus[(participant.email ?? '').replace('mailto:', '').toLowerCase()]
 
 defineEmits(['removeParticipant'])
 
@@ -51,6 +60,8 @@ const showRemoveParticipant = (participant: any) =>
                 class="h-3 w-3"
               />
             </div>
+            <Badge v-if="statusOf(p) === 'away'" :label="__('Away')" theme="gray" size="sm" />
+            <Badge v-else-if="statusOf(p)" :label="__('Busy')" theme="amber" size="sm" />
           </div>
           <span class="text-ink-gray-5 text-p-sm">{{ p.email }}</span>
         </div>

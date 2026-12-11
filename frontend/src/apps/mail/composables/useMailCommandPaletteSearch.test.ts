@@ -9,6 +9,7 @@ const accounts = vi.hoisted(() => ({ value: ['work', 'personal'] }))
 const searches = vi.hoisted(() => fromPartial<Record<string, unknown>[]>([]))
 
 const answer = vi.hoisted(() => ({ value: async (_rows?: unknown[], _matched?: number) => {} }))
+const refuse = vi.hoisted(() => ({ value: async () => {} }))
 const engines = vi.hoisted(() => ({ dispose: () => {} }))
 vi.mock('@vueuse/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
@@ -26,7 +27,11 @@ vi.mock('@/api', async () => {
           request: async (reference, input) => {
             if (!reference.path.endsWith('search_mails')) return []
             searches.push(input)
-            return await new Promise((resolve) => {
+            return await new Promise((resolve, reject) => {
+              refuse.value = async () => {
+                reject(new Error('The mail server did not answer'))
+                await new Promise((done) => setTimeout(done, 0))
+              }
               answer.value = async (rows = [], total = 0) => {
                 resolve({
                   rows: rows.map((row) => ({ attachments: [], mailboxes: [], ...row })),
@@ -521,6 +526,28 @@ describe('whether the results are the answer', () => {
     await settle()
 
     expect(search.pending.value).toBe(false)
+  })
+})
+
+describe('a search that failed', () => {
+  it('says it failed rather than finding nothing, and asks again on retry', async () => {
+    const search = openSearch()
+    search.query.value = 'invoice'
+    search.search('invoice', 'work')
+    await settle()
+
+    await refuse.value()
+    expect(search.failed.value).toBe(true)
+
+    const asked = searches.length
+    void search.retry()
+    await settle()
+    expect(searches.length).toBe(asked + 1)
+    expect(search.failed.value).toBe(false)
+
+    await answer.value([], 0)
+    expect(search.failed.value).toBe(false)
+    expect(search.results.value).toHaveLength(0)
   })
 })
 

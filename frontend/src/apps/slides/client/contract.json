@@ -165,12 +165,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -575,12 +587,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -975,12 +999,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"

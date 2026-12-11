@@ -104,7 +104,7 @@ class NoteAppCase(IntegrationTestCase):
         self.doc_id = log.create(note.EDITOR.app, self.node)
         frappe.db.commit()
         self.sid = uuid.uuid4().hex
-        self.client_id = content.issue_session(note.EDITOR.app, self.doc_id, self.sid, "Administrator")
+        self.client_id = content.issue_session(note.EDITOR.app, self.doc_id, self.sid, "Administrator", None)
 
     def remove_note(self, node: str) -> None:
         doc_id = log.mark_purged(note.EDITOR.app, node)

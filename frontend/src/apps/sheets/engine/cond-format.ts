@@ -2,6 +2,7 @@ import { parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { displayNumber } from '../utils/format-number.js'
 import { newItemNumber } from './item-id.js'
+import { movedRect, type CellMove } from './move-refs.js'
 import { remapRect } from './ref-remap.js'
 import type { IndexMap, Rect } from './types.js'
 
@@ -106,7 +107,11 @@ export function createCondFormatEngine({ readStats, onStats }: CondFormatOptions
     if (!rules) return
     const idx = rules.findIndex((r) => r.id === id)
     const current = rules[idx]
-    if (current) rules[idx] = { ...current, ...patch }
+    if (!current) return
+    rules[idx] = { ...current, ...patch }
+    const { r0, c0, r1, c1 } = current.range
+    const next = rules[idx].range
+    if (next.r0 !== r0 || next.c0 !== c0 || next.r1 !== r1 || next.c1 !== c1) _invalidateStats()
   }
 
   function removeRule(id: number, sheet = 'Sheet1') {
@@ -304,6 +309,36 @@ export function createCondFormatEngine({ readStats, onStats }: CondFormatOptions
     }
   }
 
+  function moveRules(move: CellMove, destRect: Rect) {
+    const { sheet: from, rect } = move.from
+    const rules = store[from]
+    if (!rules) return
+    const placed = rules.map((rule) => ({ rule, range: movedRect(rule.range, move) }))
+    const parts = placed.flatMap(({ rule, range }) =>
+      !range &&
+      rule.range.r0 <= rect.r1 &&
+      rule.range.r1 >= rect.r0 &&
+      rule.range.c0 <= rect.c1 &&
+      rule.range.c1 >= rect.c0
+        ? [rule]
+        : [],
+    )
+    if (move.to === from)
+      store[from] = placed.map(({ rule, range }) => (range ? { ...rule, range } : rule))
+    else {
+      store[from] = placed.flatMap(({ rule, range }) => (range ? [] : [rule]))
+      for (const { rule, range } of placed)
+        if (range) ensure(move.to).push({ ...deepClone(rule), range, id: newItemNumber() })
+    }
+    for (const rule of parts) {
+      const clone: Omit<CfRule, 'id'> & { id?: number } = deepClone(rule)
+      clone.range = { ...destRect }
+      delete clone.id
+      addRule(clone, move.to)
+    }
+    _invalidateStats()
+  }
+
   function extendRulesToRange(srcRect: Rect, newTotal: Rect, sheet = 'Sheet1') {
     const rules = store[sheet]
     if (!rules) return
@@ -421,6 +456,7 @@ export function createCondFormatEngine({ readStats, onStats }: CondFormatOptions
     getFormatOverride,
     loadStats,
     addRulesForRange,
+    moveRules,
     extendRulesToRange,
     insertRow,
     deleteRow,

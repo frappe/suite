@@ -1,9 +1,11 @@
 import { fromDayFirst, toDayFirst } from '../core/date-order.js'
 import type { SelMode } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { parseNumberFmt } from '../utils/format-number.js'
 import type { CondFormatEngine } from './cond-format.js'
 import type { Format, FormatsEngine } from './formats.js'
 import { adjustFormula } from './formula-adjust.js'
+import { inheritFormats, sureLook, type FormatLook, type ReadTyped } from './formula-format.js'
 import { detectHyperlink } from './links.js'
 import { moveRefs, type CellMove } from './move-refs.js'
 import type { ProtectionEngine } from './protection.js'
@@ -35,12 +37,15 @@ export interface ClipboardDeps {
   }
   getCurrentSheet: () => string
   formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
-  condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
+  condFormat?: Pick<CondFormatEngine, 'addRulesForRange' | 'moveRules'> | null
+  followMove?: ((move: CellMove) => void) | null
   validation?: Pick<ValidationEngine, 'get' | 'set' | 'clear'> | null
   getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
   isDayFirst?: () => boolean
+  hasTypedFormat?: (id: string, sheet: string) => boolean | undefined
+  readTypedFormats?: ReadTyped
 }
 
 interface Target {
@@ -55,16 +60,23 @@ export type Clipboard = ReturnType<typeof createClipboard>
 const COPIED_ORDER = 'sheets:copied-date-order'
 const DATE_CODE = /^[md]{1,2}[-/.]/i
 
+export class SystemClipboardError extends Error {
+  override name = 'SystemClipboardError'
+}
+
 export function createClipboard({
   cells,
   getCurrentSheet,
   formats,
   condFormat = null,
+  followMove = null,
   validation = null,
   getPivotAt = null,
   createPivotFromPaste = null,
   protection = null,
   isDayFirst = () => false,
+  hasTypedFormat = () => false,
+  readTypedFormats,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
@@ -117,7 +129,9 @@ export function createClipboard({
               _dateTexts.add(key)
             const engineFmt = numFmtFromEngine(code)
             const fmt = fmts[key]
-            if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
+            if (engineFmt && fmt && !fmt.numberFormat)
+              fmt.numberFormat =
+                parseNumberFmt(engineFmt).type === 'number' ? `custom:${code}` : engineFmt
           }
         }
       },
@@ -130,7 +144,7 @@ export function createClipboard({
     return ready
   }
 
-  function _writeSystem(sel: Rect) {
+  async function _writeSystem(sel: Rect): Promise<void> {
     const shown = _shown
     if (!shown) return
     const rows = []
@@ -144,12 +158,12 @@ export function createClipboard({
       const text = rows.join('\n')
       _keepDateOrder(text)
       const ready = _ready
-      navigator.clipboard
-        ?.writeText(text)
-        .then(() => {
-          if (_ready === ready) _systemText = text
-        })
-        .catch(() => {})
+      try {
+        await navigator.clipboard?.writeText(text)
+      } catch (error) {
+        throw new SystemClipboardError(error instanceof Error ? error.message : String(error))
+      }
+      if (navigator.clipboard && _ready === ready) _systemText = text
     }
   }
 
@@ -201,12 +215,12 @@ export function createClipboard({
 
   async function copy(sel: Selected) {
     await _capture(sel, 'copy')
-    if (_srcSel === sel) _writeSystem(sel)
+    if (_srcSel === sel) await _writeSystem(sel)
   }
 
   async function cut(sel: Selected) {
     await _capture(sel, 'cut')
-    if (_srcSel === sel) _writeSystem(sel)
+    if (_srcSel === sel) await _writeSystem(sel)
   }
 
   function _resolveTargets(
@@ -320,6 +334,10 @@ export function createClipboard({
     }
 
     const writes: Record<string, string> = {}
+    let look: FormatLook = {
+      numberFormatOf: (id, tab) => formats?.get(id, tab)['numberFormat'],
+      hasTypedFormat,
+    }
     const isMoved =
       _mode === 'cut' &&
       kind === 'all' &&
@@ -349,10 +367,15 @@ export function createClipboard({
           }
         }
       }
+      if (kind === 'all' && _mode === 'copy' && formats)
+        look = await sureLook(writes, sh, look, readTypedFormats)
       if (kind === 'all') cells.write(sh, writes)
       else await cells.overwrite(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
+    const [first] = targets
+    const cutMove = _mode === 'cut' && wantValues && first ? _moveTo(first, sh) : null
+    if (cutMove) followMove?.(cutMove)
 
     if ((kind === 'all' || kind === 'formats') && (formats || validation)) {
       const fmts = _fmts
@@ -368,11 +391,20 @@ export function createClipboard({
         }
       }
     }
+    if (kind === 'all' && _mode === 'copy' && formats)
+      inheritFormats(writes, sh, {
+        ...look,
+        setNumberFormat: (id, tab, numberFormat) => formats.set(id, { numberFormat }, tab),
+      })
     if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
       const rows = _srcSel.r1 - _srcSel.r0,
         cols = _srcSel.c1 - _srcSel.c0
-      const dest = { r0: anch.row, c0: anch.col, r1: anch.row + rows, c1: anch.col + cols }
-      condFormat.addRulesForRange(_srcSel, dest, sh)
+      const [r0, c0] = cutMove
+        ? [_srcSel.r0 + cutMove.dr, _srcSel.c0 + cutMove.dc]
+        : [anch.row, anch.col]
+      const dest = { r0, c0, r1: r0 + rows, c1: c0 + cols }
+      if (cutMove && kind === 'all') condFormat.moveRules(cutMove, dest)
+      else condFormat.addRulesForRange(_srcSel, dest, sh)
     }
     if (
       _mode === 'cut' &&

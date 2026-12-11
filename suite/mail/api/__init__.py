@@ -4,10 +4,13 @@ from frappe.translate import get_all_translations
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_signup_settings() -> dict:
-    """Returns client signup settings."""
+    """Returns client signup settings. Without a mail directory a visitor signs up with their own email."""
+
+    from suite.mail import mailroom
 
     return {
         "allow_signup": frappe.db.get_single_value("Suite Settings", "allow_signup"),
+        "has_mail_directory": mailroom.is_configured(),
     }
 
 

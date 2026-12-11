@@ -32,6 +32,7 @@ import {
 import { forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 import { createEditorBody } from '@/apps/mail/utils/editorBody'
 import { embeddedImagesIn, uploadEmbeddedImages } from '@/apps/mail/utils/embeddedImages'
+import { inertHtml } from '@/apps/mail/utils/html'
 import { createMentionSuggestion, type MentionCandidate } from '@/apps/mail/utils/mentionSuggestion'
 import { QuotedContentExtension } from '@/apps/mail/utils/quotedContentExtension'
 import {
@@ -132,7 +133,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       identityMatching(mailDetails?.from_email) ??
       identityMatching(defaultOutgoingEmail) ??
       identityEmails[0] ??
-      user.data.name
+      user.data.email
     )
   }
   const mail = reactive({
@@ -162,8 +163,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
     moveRecipientBetweenFields(mail, recipient.email, from, to)
   const isBodyEmpty = computed(() => {
     if (!mail.html_body) return true
-    const element = document.createElement('div')
-    element.innerHTML = mail.html_body
+    const element = inertHtml(mail.html_body)
     return !element.textContent?.trim() && element.querySelector('img, video, svg') === null
   })
   const isMailEmpty = computed(
@@ -209,11 +209,7 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       : ''
   }
   const imageCount = (html: string) => (html?.match(/<img\b/gi) ?? []).length
-  const bodyText = (html: string) => {
-    const element = document.createElement('div')
-    element.innerHTML = html || ''
-    return element.textContent?.trim() ?? ''
-  }
+  const bodyText = (html: string) => inertHtml(html || '').textContent?.trim() ?? ''
 
   const isSavedDraft = !!mailDetails?.id || !!mailDetails?.composed
 

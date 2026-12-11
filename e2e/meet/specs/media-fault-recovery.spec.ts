@@ -9,9 +9,11 @@ import {
 	setBrowserLifecycle,
 	stopLatestLocalTrack,
 } from "../helpers/faults";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving } from "../helpers/media";
 
 test.describe("Media fault recovery", () => {
+	test.skip(({ browserName }) => browserName === "firefox", "Synthetic media fault injection runs on Chromium");
 	test(
 		"recovers an ended camera while healthy media keeps advancing",
 		async ({ hostPage, createMeeting, createParticipant }) => {
@@ -47,6 +49,7 @@ test.describe("Media fault recovery", () => {
 	test(
 		"recreates only a zero-byte consumer while healthy media keeps advancing",
 		async ({ hostPage, createMeeting, createParticipant }) => {
+			test.skip(isFlockBackend, "Tests legacy SFU receiver.getStats() consumer recovery");
 			test.setTimeout(120_000);
 			const meetingId = await createMeeting();
 			const target = await createParticipant();
@@ -86,6 +89,7 @@ test.describe("Media fault recovery", () => {
 	test(
 		"recreates only a decode-stalled consumer",
 		async ({ hostPage, createMeeting, createParticipant }) => {
+			test.skip(isFlockBackend, "Tests legacy SFU receiver.getStats() consumer recovery");
 			test.setTimeout(120_000);
 			const meetingId = await createMeeting();
 			const target = await createParticipant();
@@ -128,6 +132,7 @@ test.describe("Media fault recovery", () => {
 	test(
 		"defers media repair while hidden, then recovers only the stalled consumer",
 		async ({ hostPage, createMeeting, createParticipant }) => {
+			test.skip(isFlockBackend, "Tests legacy SFU receiver.getStats() consumer recovery");
 			test.setTimeout(120_000);
 			const meetingId = await createMeeting();
 			const target = await createParticipant();

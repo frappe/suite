@@ -71,13 +71,17 @@ class TestPushEndpoint(IntegrationTestCase):
     def _synced_accounts(self) -> list[str]:
         return [call.args[1] for call in self.synced.call_args_list]
 
-    def test_a_push_for_someone_who_is_not_a_user_starts_nothing(self):
-        result = self._push(
-            "nobody@example.test", {"@type": "StateChange", "changed": {HELD: {"Email": "s2"}}}
-        )
+    def test_a_push_for_someone_who_is_not_a_user_starts_nothing_and_is_answered_like_any_other(self):
+        payload = {"@type": "StateChange", "changed": {HELD: {"Email": "s2"}}}
 
-        self.assertEqual(result["status"], "error")
+        stranger = self._push("nobody@example.test", payload)
         self.synced.assert_not_called()
+
+        self.assertEqual(stranger, self._push(USER, payload))
+        alert = {"@type": "CalendarAlert", "calendarEventId": "e7", "uid": "u", "alertId": "a1"}
+        for body in ({}, {**alert, "accountId": NOT_HELD}):
+            with self.subTest(body=body):
+                self.assertEqual(self._push("nobody@example.test", body), self._push(USER, body))
 
     def test_a_push_syncs_only_the_accounts_the_user_holds(self):
         payload = {
@@ -88,9 +92,8 @@ class TestPushEndpoint(IntegrationTestCase):
             with self.subTest(username=username):
                 self.synced.reset_mock()
 
-                result = self._push(username, payload)
+                self._push(username, payload)
 
-                self.assertEqual(result["status"], "processed")
                 self.assertEqual(self._synced_accounts(), [HELD])
 
     def test_a_calendar_alert_for_an_account_the_user_does_not_hold_alerts_nothing(self):

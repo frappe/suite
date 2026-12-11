@@ -107,6 +107,7 @@ const net = vi.hoisted(() => {
     creation: '2026-12-01 00:00:00',
     modified: '2026-12-01 00:00:00',
     sequence: 0,
+    keywords: [],
     links: [],
     participants: [],
   } satisfies FoundEvent
@@ -124,6 +125,7 @@ const net = vi.hoisted(() => {
     setup_required: false,
     needs_welcome: false,
     get_started_hidden: false,
+    frappe_account: false,
   }
   const contact = {
     id: 'contact-1',
@@ -145,7 +147,7 @@ const net = vi.hoisted(() => {
     content_doctype: contentDoctype,
     content_docname: contentDoctype ? `${name}-content` : null,
     is_template: 0,
-    owner: { id: 'me@example.com', full_name: 'Me', user_image: null },
+    owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
     creation: null,
     modified: null,
     content_modified: null,

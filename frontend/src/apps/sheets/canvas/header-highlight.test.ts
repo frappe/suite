@@ -1,26 +1,28 @@
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
-import { createMockCtx, createMockGeo } from './painters/test-utils.js'
+import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
 function rowHeaders() {
   const ctx = createMockCtx()
   const tint: Record<string, string> = {}
   const ink: Record<string, string> = {}
   const font: Record<string, string> = {}
+  const spacing: Record<string, string> = {}
   ctx.fillRect = (_x: number, y: number) => {
     tint[Math.round((y - COL_HEADER_H) / 24) + 1] = String(ctx.fillStyle)
   }
   ctx.fillText = (text: string) => {
     ink[text] = String(ctx.fillStyle)
     font[text] = ctx.font
+    spacing[text] = ctx.letterSpacing
   }
   const hp = createHeaderPainter(ctx, createMockGeo())
   const range = { r0: 1, c0: 1, r1: 2, c1: 1 }
   hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, 'cell')
-  return { tint, ink, font }
+  return { tint, ink, font, spacing }
 }
 
 describe('selection headers', () => {
@@ -29,7 +31,7 @@ describe('selection headers', () => {
     for (const row of ['2', '3']) {
       expect(tint[row], `row ${row}`).toBe(COLORS.activeHeader)
       expect(ink[row], `row ${row}`).toBe(COLORS.activeHeaderText)
-      expect(font[row], `row ${row}`).toMatch(/^600 /)
+      expect(font[row], `row ${row}`).toMatch(/^600 12px /)
     }
   })
 
@@ -37,8 +39,15 @@ describe('selection headers', () => {
     const { ink, font } = rowHeaders()
     for (const row of ['1', '4']) {
       expect(ink[row], `row ${row}`).toBe(COLORS.headerText)
-      expect(font[row], `row ${row}`).not.toMatch(/^600 /)
+      expect(font[row], `row ${row}`).toMatch(/^500 12px /)
     }
+  })
+
+  it('tracks every label 0.02em, as Suite text does', () => {
+    vi.stubGlobal('CanvasRenderingContext2D', TrackingCanvas)
+    const { spacing } = rowHeaders()
+    vi.unstubAllGlobals()
+    for (const row of ['1', '2', '3', '4']) expect(spacing[row], `row ${row}`).toBe('0.24px')
   })
 })
 
@@ -76,11 +85,13 @@ describe('the grid\u2019s quiet colours', () => {
   it.each(['light', 'dark'] as const)('read the design tokens in %s mode', (theme) => {
     applyTheme(theme)
     const token = (name: string) => style.getPropertyValue(name).trim()
-    expect(COLORS.headerBg).toBe(token('--surface-gray-1'))
+    expect(COLORS.headerBg).toBe(token('--surface-base'))
     expect(COLORS.gridLine).toBe(token('--outline-gray-2'))
+    expect(COLORS.headerText).toBe(token('--ink-gray-7'))
     expect(COLORS.activeHeaderText).toBe(token('--ink-gray-9'))
-    expect(COLORS.cellText).toBe(token('--ink-gray-7'))
-    expect(COLORS.activeHeader).toBe(token('--surface-gray-4'))
+    expect(COLORS.cellText).toBe(token('--ink-gray-8'))
+    expect(COLORS.activeHeader).toBe(token('--surface-gray-2'))
+    expect(COLORS.fullHeader).toBe(token('--surface-gray-3'))
   })
 
   it.each(['light', 'dark'] as const)('keep gridlines off the background in %s mode', (theme) => {
@@ -171,20 +182,15 @@ describe('the header frame', () => {
     style.cssText = ''
   })
 
-  it.each(['light', 'dark'] as const)('sits on its own background in %s mode', (theme) => {
+  it.each(['light', 'dark'] as const)('shares the cells\u2019 background in %s mode', (theme) => {
     applyTheme(theme)
-    expect(gap(COLORS.headerBg, COLORS.white)).toBeGreaterThanOrEqual(0.02)
+    expect(COLORS.headerBg).toBe(COLORS.white)
   })
 
-  it.each(['light', 'dark'] as const)('ends at a visible line in %s mode', (theme) => {
+  it.each(['light', 'dark'] as const)('ends at a plain grid line in %s mode', (theme) => {
     applyTheme(theme)
     const { bottom, right } = edges()
-    for (const line of [bottom, right]) {
-      expect(line).toBe(COLORS.headerEdge)
-      expect(line).not.toBe(COLORS.gridLine)
-    }
-    expect(gap(COLORS.headerEdge, COLORS.headerBg)).toBeGreaterThanOrEqual(0.1)
-    expect(gap(COLORS.headerEdge, COLORS.white)).toBeGreaterThanOrEqual(0.1)
+    for (const line of [bottom, right]) expect(line).toBe(COLORS.gridLine)
   })
 })
 
@@ -223,7 +229,7 @@ describe('selected header fill', () => {
 
   it.each(['light', 'dark'] as const)('is clear against the header in %s mode', (theme) => {
     applyTheme(theme)
-    expect(gap(COLORS.activeHeader, COLORS.headerBg)).toBeGreaterThanOrEqual(0.06)
+    expect(gap(COLORS.activeHeader, COLORS.headerBg)).toBeGreaterThanOrEqual(0.03)
   })
 
   it.each(['light', 'dark'] as const)('is full on wholly selected rows in %s mode', (theme) => {
@@ -234,7 +240,7 @@ describe('selected header fill', () => {
     expect(rows['1']).toBe('')
     expect(cols['A']).toBe(COLORS.activeHeader)
     expect(gap(COLORS.fullHeader, COLORS.headerBg)).toBeGreaterThan(
-      gap(COLORS.activeHeader, COLORS.headerBg) + 0.05,
+      gap(COLORS.activeHeader, COLORS.headerBg) + 0.01,
     )
     expect(lines['2']).toBe(COLORS.fullHeaderLine)
     expect(gap(COLORS.fullHeaderLine, COLORS.fullHeader)).toBeGreaterThanOrEqual(0.08)

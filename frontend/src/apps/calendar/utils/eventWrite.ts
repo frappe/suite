@@ -64,6 +64,38 @@ export const occurrenceStart = (occurrence: OpenedOccurrence) =>
 export const formStart = (form: EventForm) =>
   dayjs(`${form.startDate}T${form.isAllDay ? '00:00' : form.startTime}`)
 
+export const DEFAULT_DURATION_MINUTES = 60
+
+export function endFollowingStart(
+  form: EventForm,
+  previous: { date: string; time?: string },
+): Pick<EventForm, 'endDate' | 'endTime'> | null {
+  if (form.isAllDay) {
+    const days = dayjs(form.endDate).diff(dayjs(previous.date), 'day')
+    return {
+      endDate: dayjs(form.startDate).add(Math.max(days, 0), 'day').format('YYYY-MM-DD'),
+      endTime: form.endTime,
+    }
+  }
+  const start = dayjs(`${form.startDate}T${form.startTime}`)
+  if (!start.isValid()) return null
+  const gap = dayjs(`${form.endDate}T${form.endTime}`).diff(
+    dayjs(`${previous.date}T${previous.time}`),
+    'minute',
+  )
+  const end = start.add(gap > 0 ? gap : DEFAULT_DURATION_MINUTES, 'minute')
+  return { endDate: end.format('YYYY-MM-DD'), endTime: end.format('HH:mm') }
+}
+
+export function startBeforeEnd(form: EventForm): Pick<EventForm, 'startDate' | 'startTime'> | null {
+  if (!form.startDate || !form.endDate) return null
+  if (form.isAllDay) return form.endDate < form.startDate ? { startDate: form.endDate } : null
+  const end = dayjs(`${form.endDate}T${form.endTime}`)
+  if (!end.isValid() || end.isAfter(formStart(form))) return null
+  const start = end.subtract(DEFAULT_DURATION_MINUTES, 'minute')
+  return { startDate: start.format('YYYY-MM-DD'), startTime: start.format('HH:mm') }
+}
+
 const formDuration = (form: EventForm) => {
   if (form.isAllDay) {
     const days = dayjs(form.endDate).diff(dayjs(form.startDate), 'day') + 1

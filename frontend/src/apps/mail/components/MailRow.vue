@@ -42,8 +42,8 @@
       ]"
       :style="rowStyle"
       :draggable="draggable || undefined"
-      @mouseenter="isHovered = true"
-      @mouseleave="isHovered = false"
+      @mouseenter="onPointerOver(true)"
+      @mouseleave="onPointerOver(false)"
       @touchstart="onTouchStart"
       @touchmove="rowSwipe.onTouchMove"
       @touchend="onTouchEnd"
@@ -60,12 +60,13 @@
       >
         <div
           v-if="showCheckbox"
-          class="checkbox-hitbox -m-3 cursor-pointer p-3"
-          :class="{ flex: isFullWidth }"
-          @click.stop.prevent="emit('setSelected', !isSelected)"
+          class="checkbox-hitbox -m-3 p-3"
+          :class="{ flex: isFullWidth, 'cursor-pointer': !locked }"
+          @click.stop.prevent="pick(!isSelected)"
         >
           <Checkbox
             :model-value="isSelected"
+            :disabled="locked"
             size="md"
             class="pointer-events-none"
             :aria-label="selectLabel"
@@ -84,11 +85,11 @@
             :image="avatarImage"
             size="xl"
             class="hitbox max-sm:!h-10 max-sm:!w-10"
-            @click.stop.prevent="emit('setSelected', !isSelected)"
+            @click.stop.prevent="pick(!isSelected)"
           />
           <span
             v-if="isSelected"
-            class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-[18px] items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
+            class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-4.5 items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
           >
             <Check class="text-ink-base size-3 stroke-[3.5px]" />
           </span>
@@ -115,7 +116,7 @@
             class="mr-2 flex items-center space-x-1.5 truncate"
             :class="{ 'mt-0.5': !isFullWidth }"
           >
-            <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-blue-500" />
+            <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-surface-blue-6" />
             <h3
               class="truncate text-[15px] !font-medium sm:text-base"
               :class="{ '!font-semibold': unread }"
@@ -144,7 +145,7 @@
         >
           <span
             v-if="unread && !showSender"
-            class="bg-blue-500 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
+            class="bg-surface-blue-6 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
           />
           <slot name="subject" />
         </h4>
@@ -215,6 +216,7 @@ const {
   to,
   isSelected,
   selectable = true,
+  locked = false,
   unread = false,
   hideSender = false,
   avatarLabel,
@@ -232,6 +234,7 @@ const {
   to?: RouteLocationRaw
   isSelected: boolean
   selectable?: boolean
+  locked?: boolean
   unread?: boolean
   hideSender?: boolean
   avatarLabel: string
@@ -253,6 +256,7 @@ const emit = defineEmits<{
   dragStart: [event: DragEvent]
   dragEnd: []
   swipe: [side: SwipeSide]
+  hoverIntent: []
 }>()
 
 const { isMobile, isFullWidth, showCheckbox, showAvatar, showLeading } = useRowLayout(() => ({
@@ -308,6 +312,13 @@ const rowStyle = computed(() => {
 const pillsBelow = computed(() => isFullWidth.value && hasExtra)
 
 const isHovered = ref(false)
+const HOVER_INTENT_MS = 150
+let hoverIntent: ReturnType<typeof setTimeout> | undefined
+const onPointerOver = (over: boolean) => {
+  isHovered.value = over
+  clearTimeout(hoverIntent)
+  if (over) hoverIntent = setTimeout(() => emit('hoverIntent'), HOVER_INTENT_MS)
+}
 
 const onDragStart = (e: DragEvent) => {
   e.dataTransfer?.setData('text/plain', '')
@@ -334,7 +345,11 @@ const onRowClick = (e: MouseEvent) => {
   if (checkedEventTarget.closest('button')) return
   e.preventDefault()
   e.stopPropagation()
-  emit('setSelected', !isSelected)
+  pick(!isSelected)
+}
+
+const pick = (selected: boolean) => {
+  if (!locked || !selected) emit('setSelected', selected)
 }
 
 const showSender = computed(() => !hideSender || isFullWidth.value)
@@ -363,7 +378,7 @@ const onTouchStart = (e: TouchEvent) => {
   touchTimer = setTimeout(() => {
     if (touchMoved) return
     longPressed = true
-    emit('setSelected', !isSelected)
+    pick(!isSelected)
   }, 450)
 }
 

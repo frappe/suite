@@ -47,18 +47,21 @@ def _mail_admin_method(method: str) -> bool:
 
 
 def require_access(user: str, *, method: str = "", page: bool = False) -> None:
-    if user in ("Guest", "Administrator") or not mail.is_directory_configured():
+    """A temporary password gates every site. The suspension and the Mail account gate need a mail
+    directory: without one nobody suspends the site and no user owes a Mail account."""
+    if user in ("Guest", "Administrator"):
         return
-    if mail.provider_health()["suspended"]:
-        frappe.throw(
-            _("This site is suspended by Suite Cloud. Contact your provider."), frappe.PermissionError
-        )
+    has_directory = mail.is_directory_configured()
+    if has_directory and mail.provider_health()["suspended"]:
+        frappe.throw(_("This site is suspended. Contact your administrator."), frappe.PermissionError)
     current = read(user)
     if current.get("must_change_password"):
         require_temporary_valid(user)
         if method in _PASSWORD_METHODS or page:
             return
         frappe.throw(_("Change your temporary password before using Suite"), PasswordChangeRequired)
+    if not has_directory:
+        return
     if not method.startswith(_MAIL_ACCOUNT_METHODS) or method.startswith(_SPAM_SCAN_METHODS):
         return
     failed = current.get("status") in ("Setup failed", "Deleted", "Deletion failed")
@@ -83,10 +86,11 @@ def authenticated_request() -> None:
 
 def on_login(login_manager) -> None:
     user = login_manager.user
-    if user not in ("Guest", "Administrator") and mail.is_directory_configured():
-        require_temporary_valid(user)
-        if mail.provider_health()["suspended"]:
-            frappe.throw(_("This site is suspended by Suite Cloud"), frappe.AuthenticationError)
+    if user in ("Guest", "Administrator"):
+        return
+    require_temporary_valid(user)
+    if mail.is_directory_configured() and mail.provider_health()["suspended"]:
+        frappe.throw(_("This site is suspended. Contact your administrator."), frappe.AuthenticationError)
 
 
 def before_login(login_manager) -> None:

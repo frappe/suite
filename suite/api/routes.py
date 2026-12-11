@@ -22,6 +22,7 @@ from suite.api.admin_lifecycle import (
     onboarding_get,
     onboarding_post,
     temporary_password_post,
+    users_post,
 )
 from suite.api.admin_storage import ROUTES as STORAGE_ROUTES
 from suite.api.admin_storage import (
@@ -33,6 +34,8 @@ from suite.api.admin_transfer import ROUTES as TRANSFER_ROUTES
 from suite.api.admin_transfer import shared_drives_list, user_transfer, user_transfer_preview
 from suite.api.errors import ROUTES as ERROR_ROUTES
 from suite.api.errors import errors_post
+from suite.api.frappe_account import ROUTES as FRAPPE_ACCOUNT_ROUTES
+from suite.api.frappe_account import frappe_account_connect, frappe_account_delete, frappe_account_get
 from suite.api.preferences import (
     Language,
     PreferenceChanges,
@@ -44,6 +47,7 @@ from suite.api.preferences import (
 )
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
+from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
 from suite.utils.user import generate_user_keys
 
@@ -68,6 +72,7 @@ class Account(TypedDict):
     setup_required: bool
     needs_welcome: bool
     get_started_hidden: bool
+    frappe_account: bool
 
 
 class AccountUpdate(TypedDict):
@@ -126,6 +131,10 @@ class Invitation(TypedDict):
 
 class InviteUsers(TypedDict):
     emails: str
+
+
+class SignupRequest(TypedDict):
+    email: str
 
 
 class InvitationResult(TypedDict):
@@ -305,6 +314,7 @@ ROUTES = (
     *TRANSFER_ROUTES,
     *STORAGE_ROUTES,
     *ERROR_ROUTES,
+    *FRAPPE_ACCOUNT_ROUTES,
     Route(
         "GET",
         "preferences",
@@ -406,6 +416,17 @@ ROUTES = (
         public_name="invitations.create",
     ),
     Route(
+        "POST",
+        "signup",
+        "signup_post",
+        body=SignupRequest,
+        errors=(BadRequest,),
+        output=type(None),
+        allow_guest=True,
+        kind="mutation",
+        public_name="signup.request",
+    ),
+    Route(
         "GET",
         "people",
         "people_get",
@@ -452,6 +473,7 @@ def account_get() -> Account | None:
         ),
         "needs_welcome": needs_welcome(row["name"]),
         "get_started_hidden": get_started_hidden(row["name"]),
+        "frappe_account": frappe_account.available(),
         "roles": {
             "system_manager": "System Manager" in row.get("roles", []),
             "suite_admin": row["name"] == "Administrator" or "Suite Admin" in row.get("roles", []),
@@ -544,6 +566,12 @@ def invitations_get() -> list[Invitation]:
 @frappe.whitelist(methods=["POST"])
 def invitations_post(emails: Given = None) -> InvitationResult:
     return account.invite_users(_required_text(emails, "emails"))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@refusals_as_bad_request
+def signup_post(email: Given = None) -> None:
+    account.request_signup(_required_text(email, "email"))
 
 
 @frappe.whitelist(methods=["GET"])

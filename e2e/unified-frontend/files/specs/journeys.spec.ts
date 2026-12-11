@@ -17,7 +17,7 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-import { PERSON, personContext } from "../../helpers/person";
+import { ensurePerson, personContext } from "../../helpers/person";
 
 function ensureOrganizationRoot(): void {
 	const bench = process.env.BENCH_PATH ?? "/home/faris/benches/suite-bench";
@@ -203,7 +203,7 @@ test("a share link still opens after logout while private folders require sign-i
 test("another user's rename refreshes an open shared folder without navigation", async ({ page, browser, baseURL }) => {
 	if (!baseURL) throw new Error("Playwright baseURL is required");
 	const context = await personContext(browser, baseURL);
-	await grantRole(api, home.name, PERSON, 10);
+	await grantRole(api, home.name, ensurePerson(), 10);
 	const file = await uploadFile(
 		api,
 		home.name,

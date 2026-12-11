@@ -4,6 +4,7 @@ import type { AreaDefinition } from '@/platform/contracts'
 import { translate as __ } from '@/platform/translation'
 
 export { default as MeetIcon } from './AreaIcon.vue'
+export { default as NewMeetDialog } from './components/NewMeetDialog.vue'
 export { default as ScheduleMeetingDialog } from './components/ScheduleMeetingDialog.vue'
 
 export type {

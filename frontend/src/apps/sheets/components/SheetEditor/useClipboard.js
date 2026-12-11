@@ -1,4 +1,8 @@
+import { translate as __ } from '@/platform/translation'
+
+import { SystemClipboardError } from '../../engine/clipboard.js'
 import { isCanvasClipboardTarget } from '../../utils/clipboard-target.js'
+import { showFailure } from './feedback'
 
 export function useClipboard({
   clipboard,
@@ -46,7 +50,16 @@ export function useClipboard({
     if (!_canvasActive()) return
     e.preventDefault()
     const src = getGrid().getSelection()
-    clipboard.copy(src).catch((err) => console.error('[sheets] copy failed', err))
+    clipboard
+      .copy(src)
+      .catch((err) =>
+        showFailure(
+          err instanceof SystemClipboardError
+            ? __('Copied in this sheet only')
+            : __("Couldn't copy"),
+          err,
+        ),
+      )
     clipboardHas.value = true
     getGrid().setMarchingAnts(src)
   }
@@ -58,7 +71,14 @@ export function useClipboard({
     const src = getGrid().getSelection()
     const sn = currentSheet.value
     if (_rectBlocked(src, sn)) return
-    clipboard.cut(src).catch((err) => console.error('[sheets] cut failed', err))
+    clipboard
+      .cut(src)
+      .catch((err) =>
+        showFailure(
+          err instanceof SystemClipboardError ? __('Cut in this sheet only') : __("Couldn't cut"),
+          err,
+        ),
+      )
     clipboardHas.value = true
     getGrid().setMarchingAnts(src)
   }
@@ -102,6 +122,7 @@ export function useClipboard({
     const beforeFmt = Object.assign({}, ...rects.map((r) => _captureFormatsRange(r, sn)))
     const beforeVal = Object.assign({}, ...rects.map((r) => _captureValidationRange(r, sn)))
     const cfBefore = condFormat?.getRules?.(sn)?.length ?? 0
+    const wasCut = clipboard.getMode?.() === 'cut'
     let pasted = false
     if (clipboard.hasData()) {
       if ((await clipboard.paste(activeCell.value, () => {}, 'all', destSel))?.blocked) {
@@ -143,7 +164,7 @@ export function useClipboard({
       const cfAfter = condFormat?.getRules?.(sn)?.length ?? 0
       const refs = _diffRefs(before, after)
       const rowH = refitRowsFor?.(sn, after)
-      if (refs.length || cfBefore !== cfAfter) {
+      if (refs.length || cfBefore !== cfAfter || wasCut) {
         _pushPasteHistory({
           opType: 'paste',
           subSheet: sn,
@@ -176,6 +197,7 @@ export function useClipboard({
     const beforeFmt = Object.assign({}, ...rects.map((r) => _captureFormatsRange(r, sn)))
     const beforeVal = Object.assign({}, ...rects.map((r) => _captureValidationRange(r, sn)))
     const cfBefore = condFormat?.getRules?.(sn)?.length ?? 0
+    const wasCut = clipboard.getMode?.() === 'cut'
     if ((await clipboard.paste(activeCell.value, () => {}, kind, destSel))?.blocked) {
       _flashProtected(sn)
       return
@@ -195,7 +217,7 @@ export function useClipboard({
     const cfAfter = condFormat?.getRules?.(sn)?.length ?? 0
     const refs = _diffRefs(before, after)
     const rowH = refitRowsFor?.(sn, after)
-    if (refs.length || cfBefore !== cfAfter) {
+    if (refs.length || cfBefore !== cfAfter || wasCut) {
       _pushPasteHistory({
         opType: 'paste',
         subSheet: sn,

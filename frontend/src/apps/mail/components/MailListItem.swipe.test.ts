@@ -60,7 +60,12 @@ const thread = (folder: string) => {
     mailboxes,
     attachments: [],
     received_at: '2026-11-06T10:00:00Z',
-    messages: [fromPartial({ from_name: 'Dana', from_email: 'dana@example.com', mailboxes })],
+    participants: [{ name: 'Dana', email: 'dana@example.com' }],
+    message_count: 1,
+    filed_in: mailboxes,
+    holds_received: 1,
+    can_archive: folder === 'ar' ? 0 : 1,
+    can_unarchive: folder === 'ar' ? 1 : 0,
   })
 }
 

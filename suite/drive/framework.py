@@ -19,13 +19,13 @@ import frappe
 from frappe import _
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
 from frappe.model.document import Document
-from frappe.utils import now, validate_email_address
+from frappe.utils import now
 
 from suite.composition.http import HttpOwner
 from suite.drive._core import content
 from suite.drive._core.access import SITE_TIER, check, own_tier
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
-from suite.drive._core.principals import Principals, parse_link_header
+from suite.drive._core.principals import Agent, Principals, parse_link_header
 from suite.drive._core.roles import DEFAULT_PTYPE_ROLE, EDIT, PTYPE_ROLE, READ
 
 ACCESS_NODE_FIELDS = ("name", "kind", "root", "path", "state")
@@ -65,6 +65,8 @@ def handle_http_request() -> None:
 
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+AGENT_HEADER = "X-Frappe-Agent"
+AGENT_NAME_LENGTH = 140
 DRIVE_METHOD_PREFIX = "/api/v2/method/suite.drive."
 
 
@@ -105,7 +107,54 @@ def is_drive_admin(user: str | None = None) -> bool:
 
 def principals_for_request() -> Principals:
     """Build the caller's identity principals once at the framework boundary."""
-    return principals_for(frappe.session.user)
+    return dataclasses.replace(principals_for(frappe.session.user), agent=agent_for_request())
+
+
+def agent_for_request() -> Agent | None:
+    """Name the agent this request works through, by Frappe's mark or by its rule where Frappe sets none."""
+    mark = frappe.session.data.get("agent")
+    if mark:
+        return named_agent(mark.via, mark.name)
+
+    session = getattr(frappe.local, "session_obj", None)
+    by_key = session and session.sid == "Guest" and frappe.session.user != "Guest"
+    name = ""
+    if by_key and getattr(frappe.local, "request", None) and frappe.get_request_header("Authorization"):
+        name = frappe.get_request_header(AGENT_HEADER, "").strip()[:AGENT_NAME_LENGTH]
+
+    if getattr(frappe.local, "mcp_request", None):
+        return named_agent("MCP", name)
+
+    if name:
+        return named_agent("API", name)
+
+    return None
+
+
+def named_agent(via: str, name: str | None) -> Agent:
+    """Build the agent, with no name when the name only repeats its path, as Frappe's MCP default does."""
+    if name == via:
+        name = None
+
+    return Agent(via=via, name=name or None)
+
+
+def refuse_plain_mcp_write(doc: Document, method: str | None = None) -> None:
+    """Refuse a content row MCP writes by anything but a function a Suite module defines."""
+    if not getattr(frappe.local, "mcp_request", None):
+        return
+
+    call = frappe.request.get_json()["params"]
+    if call["name"] == "call_method":
+        called = frappe.override_whitelisted_method(call["arguments"]["method"])
+        if called.startswith("suite.") and frappe.get_attr(called).__module__.startswith("suite."):
+            return
+
+    raise DriveForbidden(
+        _(
+            "MCP cannot write a {0} as a plain document. Use the call_method tool with a Suite method instead."
+        ).format(_(doc.doctype))
+    )
 
 
 def principals_for(user: str | None = None) -> Principals:
@@ -166,9 +215,9 @@ def principals_for_principal(principal: str) -> Principals:
     locked, the same rule `require` applies on every other surface (§4.8);
     `has_password` on the listed grant row is what names the password itself.
 
-    The five spellings are §4.4's exactly, the same set `grant` accepts. A User
-    whose docname is not an address - `Administrator`, `Guest` - can hold no
-    grant, so explaining one would answer a question no grant row can pose.
+    The five spellings are §4.4's exactly, the same set `grant` accepts.
+    `Administrator` and `Guest` can hold no grant, so explaining one would
+    answer a question no grant row can pose.
     """
     if not isinstance(principal, str) or not principal.strip():
         frappe.throw(_("A Drive principal is required"), frappe.ValidationError)
@@ -179,7 +228,7 @@ def principals_for_principal(principal: str) -> Principals:
         return Principals(user=principal, own=(), open=("$PUBLIC", principal), is_admin=False)
     if principal == "$GENERAL" or principal.startswith("$GROUP:"):
         return Principals(user=principal, own=(principal,), open=("$PUBLIC",), is_admin=False)
-    if principal.startswith("$") or validate_email_address(principal) != principal:
+    if principal.startswith("$") or principal in frappe.STANDARD_USERS:
         frappe.throw(
             _("Drive principal {0} is not a known spelling").format(principal), frappe.ValidationError
         )
@@ -553,8 +602,10 @@ def _parent_allows(node: str, role: int, user: str | None) -> bool:
 
 
 def _document_node_of(doc, spec) -> str:
+    """Return the document's node; refuse MCP first, as Frappe checks permission before `before_insert`."""
     node = doc.get(spec.node_field)
     if not node:
+        refuse_plain_mcp_write(doc)
         raise DriveConflict(_("A Drive content document requires its node"))
     return node
 

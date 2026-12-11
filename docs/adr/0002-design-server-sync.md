@@ -134,7 +134,7 @@ The browser gets the changes it missed, adjusts its own and sends them again in 
 | Table | Holds |
 |---|---|
 | `__sheets_sync_doc` | One row per sheet: node, lineage, newest rev and chain, `last_layout_rev`, last trimmed rev, epoch, apply version, newest saved copy, next browser number, state |
-| `__sheets_sync_change` | Rev, session, sequence, user, time, chain, labels, the change (gzipped) |
+| `__sheets_sync_change` | Rev, session, sequence, user, time, chain, labels, the change (gzipped), the agent it was made through |
 | `__sheets_sync_session` | Browser number, user, last sequence, last id counter |
 | `__sheets_sync_lines` | Per tab: its name, whether it is alive, the row runs and the column runs |
 | `__sheets_sync_copy` | Saved copies: rev, chunk number, checksum, the gzipped chunk |
@@ -144,7 +144,7 @@ The browser gets the changes it missed, adjusts its own and sends them again in 
 
 - A sheet is on server sync if it has a live row in `__sheets_sync_doc`. The server decides, never the browser (`suite/sheets/sync/systems.py`).
 - Its row in the old table then has the mode `moved`. Both are written in one transaction.
-- The site setting `sheets_new_sync` says which sheets may start using it: `off` (the default), `test` (chosen sheets) or `new` (new sheets too). Turning it off does not change a sheet that already moved.
+- The site setting `sheets_new_sync` says which sheets may start using it: `off`, `test` (chosen sheets) or `new` (new sheets too, the default where the site sets nothing). Turning it off does not change a sheet that already moved. On update, a site on `new` queues the convert of its other sheets once.
 - Creating, copying and importing a sheet on server sync also writes its old row as `moved`. Otherwise the background converter would turn it into a Yjs sheet.
 
 ### Drive

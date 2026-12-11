@@ -204,6 +204,15 @@ def a_tab_is_left(check: Check) -> str | None:
     return None
 
 
+def a_line_is_left(check: Check) -> str | None:
+    """It doesn't delete every row or every column of a tab."""
+    if check.kind != "delete" or not check.tab:
+        return None
+
+    line = check.tab.line(check.op["axis"])
+    return "last-line" if ids.count_of(check.op["ids"]) >= line.length else None
+
+
 def formulas_are_current(check: Check) -> str | None:
     """Rule a: no formula text is from before a layout change, and none kept as ids from before a move."""
     if check.step.formula is None:
@@ -331,6 +340,7 @@ RULES: tuple[Callable[[Check], str | None], ...] = (
     formulas_are_current,
     cells_were_not_sorted,
     named_ids_are_alive,
+    a_line_is_left,
     copy_exists,
     grid_has_room,
     sorted_rows_are_current,

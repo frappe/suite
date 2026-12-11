@@ -1,7 +1,5 @@
 import { reactive, watch } from 'vue'
 
-const MENU_HEIGHT_EST = { cell: 660, colHeader: 240, rowHeader: 240 }
-
 /**
  * @param {{ getGrid: () => object, getViewport?: () => { width: number, height: number },
  *   refocusGrid?: () => void }} opts
@@ -15,9 +13,6 @@ export function useContextMenu({
     open: false,
     x: 0,
     y: 0,
-    bottom: 0,
-    useBottom: false,
-    maxH: 0,
     targetRow: 0,
     targetCol: 0,
     mode: 'cell',
@@ -61,14 +56,8 @@ export function useContextMenu({
       hit.headerCol != null ? 'colHeader' : hit.headerRow != null ? 'rowHeader' : 'cell'
 
     const vp = getViewport()
-    const spaceBelow = vp.height - e.clientY
-    const spaceAbove = e.clientY
-    contextMenu.useBottom =
-      spaceBelow < (MENU_HEIGHT_EST[contextMenu.mode] ?? 300) && spaceAbove > spaceBelow
     contextMenu.x = Math.min(e.clientX, vp.width - 260)
     contextMenu.y = e.clientY
-    contextMenu.bottom = vp.height - e.clientY
-    contextMenu.maxH = (contextMenu.useBottom ? spaceAbove : spaceBelow) - 8
     contextMenu.open = true
   }
 

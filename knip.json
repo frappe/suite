@@ -1,7 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [
-    "frappe-ui/**"
+    "frappe-ui/**",
+    "flock/**"
   ],
   "ignoreIssues": {
     "e2e/meet/network/run.mjs": ["unlisted"]
@@ -23,7 +24,7 @@
         "frontend/src/apps/sheets/collab/converter-entry.ts",
         "frontend/src/apps/sheets/engine/difftest/compare-engines.js",
         "frontend/src/apps/sheets/engine/difftest/run.js",
-        "scripts/generate-pwa-assets.mjs"
+        "scripts/generate-brand-assets.mjs"
       ],
       "project": [
         "realtime/**/*.js",

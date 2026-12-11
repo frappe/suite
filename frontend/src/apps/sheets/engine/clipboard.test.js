@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { colLabel } from '../utils/cells.js'
-import { createClipboard } from './clipboard.js'
+import { createClipboard, SystemClipboardError } from './clipboard.js'
 
 function makeSheet(initial = {}) {
   const store = { ...initial }
@@ -279,6 +279,19 @@ describe('clipboard — refs pasted off the sheet become #REF! (ISSUES #151)', (
     expect(sheet.getCell('F7')).toBe('=D5+$B5+E$2+$A$1+Sheet2!D5+SUM(D5:E6)')
   })
 
+  it.each([
+    ['=A1&"Q1"', '=A2&"Q1"'],
+    ['=LOG10(A1)', '=LOG10(A2)'],
+    ['=ATAN2(A1,B1)', '=ATAN2(A2,B2)'],
+    ["='Q1 Data'!A5", "='Q1 Data'!A6"],
+  ])('pasting %s one row down moves only real references (SHT-85)', async (from, to) => {
+    const sheet = makeSheet({ C1: from })
+    const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })
+    await cb.copy({ r0: 0, c0: 2, r1: 0, c1: 2 })
+    await cb.paste('C2', null, 'all')
+    expect(sheet.getCell('C2')).toBe(to)
+  })
+
   it('cut-paste near the top edge gives no #REF!', async () => {
     const sheet = makeSheet({ A6: '=SUM(A1:A5)' })
     const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })
@@ -372,6 +385,63 @@ describe('clipboard — reading the source', () => {
     ])
   })
 
+  it('a cut pasted over a target picked from the bottom moves its rules with its cells', async () => {
+    const sheet = makeSheet({ A1: '1', A2: '2' })
+    const condFormat = { addRulesForRange: vi.fn(), moveRules: vi.fn() }
+    const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1', condFormat })
+    await cb.cut({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D4', null, 'all', { r0: 0, c0: 3, r1: 3, c1: 3 })
+    expect(sheet.getCell('D1')).toBe('1')
+    expect(condFormat.moveRules).toHaveBeenCalledWith(expect.objectContaining({ dr: 0, dc: 3 }), {
+      r0: 0,
+      c0: 3,
+      r1: 1,
+      c1: 3,
+    })
+  })
+
+  it('a cut moves the ranges that point at the cells and their whole format rules; a copy does not', async () => {
+    const sheet = makeSheet({ A1: '1', A2: '2' })
+    const followMove = vi.fn()
+    const condFormat = { addRulesForRange: vi.fn(), moveRules: vi.fn() }
+    const cb = createClipboard({
+      cells: sheet,
+      getCurrentSheet: () => 'Sheet1',
+      followMove,
+      condFormat,
+    })
+    await cb.copy({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D1', null, 'all')
+    expect(followMove).not.toHaveBeenCalled()
+    expect(condFormat.moveRules).not.toHaveBeenCalled()
+    await cb.cut({ r0: 0, c0: 0, r1: 1, c1: 0 })
+    await cb.paste('D1', null, 'all')
+    const move = {
+      from: { sheet: 'Sheet1', rect: { r0: 0, c0: 0, r1: 1, c1: 0 } },
+      to: 'Sheet1',
+      dr: 0,
+      dc: 3,
+    }
+    expect(followMove).toHaveBeenCalledWith(move)
+    expect(condFormat.moveRules).toHaveBeenCalledWith(move, { r0: 0, c0: 3, r1: 1, c1: 3 })
+    expect(condFormat.addRulesForRange).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cut that the server moves still moves the ranges that point at it', async () => {
+    const sheet = makeSheet({ A1: '1' })
+    const followMove = vi.fn()
+    const cells = { ...sheet, move: () => true }
+    const cb = createClipboard({ cells, getCurrentSheet: () => 'Sheet1', followMove })
+    await cb.cut({ r0: 0, c0: 0, r1: 0, c1: 0 })
+    await cb.paste('B2', null, 'all')
+    expect(followMove).toHaveBeenCalledWith({
+      from: { sheet: 'Sheet1', rect: { r0: 0, c0: 0, r1: 0, c1: 0 } },
+      to: 'Sheet1',
+      dr: 1,
+      dc: 1,
+    })
+  })
+
   it('paste values writes what a formula showed when copied', async () => {
     const written = {}
     const cells = {
@@ -426,6 +496,83 @@ describe('clipboard — carries the format IronCalc gave a typed value', () => {
   })
 })
 
+describe('clipboard — a pasted formula takes the number format of the first cell it uses', () => {
+  function setup(fmtStore, typed = new Set(), cells = { A1: '5', A2: '7', B1: '=A1*2' }) {
+    const sheet = makeSheet(cells)
+    const formats = {
+      get: (id) => fmtStore[id] ?? {},
+      set: (id, f) => (fmtStore[id] = { ...fmtStore[id], ...f }),
+      clear: (id) => delete fmtStore[id],
+    }
+    return {
+      sheet,
+      cb: createClipboard({
+        cells: sheet,
+        getCurrentSheet: () => 'Sheet1',
+        formats,
+        hasTypedFormat: (id) => typed.has(id),
+      }),
+    }
+  }
+
+  it('when its source has none', async () => {
+    const fmtStore = { A2: { numberFormat: 'currency:USD:2' } }
+    const { sheet, cb } = setup(fmtStore)
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2*2')
+    expect(fmtStore.B2).toEqual({ numberFormat: 'currency:USD:2' })
+  })
+
+  it('keeps the format it copies from its source, and a values paste takes none', async () => {
+    const fmtStore = { A2: { numberFormat: 'currency:USD:2' }, B1: { numberFormat: 'number:1' } }
+    const { cb } = setup(fmtStore)
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(fmtStore.B2).toEqual({ numberFormat: 'number:1' })
+    delete fmtStore.B1
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('C2', null, 'formulas')
+    expect(fmtStore.C2).toBeUndefined()
+  })
+
+  it('takes none when the first cell it uses has a typed format', async () => {
+    const fmtStore = { B3: { numberFormat: 'currency:USD:2' } }
+    const { sheet, cb } = setup(fmtStore, new Set(['A2']), { A1: '5', A2: '7', B1: '=A1+B2' })
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2+B3')
+    expect(fmtStore.B2?.numberFormat).toBeUndefined()
+  })
+})
+
+describe('clipboard — a pasted formula reads typed formats it cannot see', () => {
+  it('takes none when IronCalc says the first cell it uses has one', async () => {
+    const fmtStore = { B3: { numberFormat: 'number:in' } }
+    const sheet = makeSheet({ A1: '5', A2: '7', B1: '=A1+B2' })
+    const read = []
+    const cb = createClipboard({
+      cells: sheet,
+      getCurrentSheet: () => 'Sheet1',
+      formats: {
+        get: (id) => fmtStore[id] ?? {},
+        set: (id, f) => (fmtStore[id] = { ...fmtStore[id], ...f }),
+        clear: (id) => delete fmtStore[id],
+      },
+      hasTypedFormat: () => undefined,
+      readTypedFormats: async (areas) => {
+        read.push(...areas)
+        return new Set(['Sheet1!A2'])
+      },
+    })
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2+B3')
+    expect(read[0]).toEqual({ sheet: 'Sheet1', r0: 1, c0: 0, r1: 1, c1: 0 })
+    expect(fmtStore.B2?.numberFormat).toBeUndefined()
+  })
+})
+
 describe('clipboard — is the system clipboard still ours', () => {
   it('matches the text the copy wrote, and nothing else', async () => {
     const written = []
@@ -444,5 +591,20 @@ describe('clipboard — is the system clipboard still ours', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('Sheets: copying when the system clipboard refuses the text', () => {
+  it('fails the copy, so the user can be told pasting elsewhere will not work', async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error('Document is not focused.')
+    })
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const cb = createClipboard({ cells: makeSheet({ A1: 'x' }), getCurrentSheet: () => 'Sheet1' })
+    const sel = { r0: 0, c0: 0, r1: 0, c1: 0 }
+    await expect(cb.copy(sel)).rejects.toThrow(SystemClipboardError)
+    await expect(cb.cut(sel)).rejects.toThrow('Document is not focused.')
+    expect(cb.hasData()).toBe(true)
+    vi.unstubAllGlobals()
   })
 })

@@ -18,6 +18,7 @@ from suite.sheets import content as sheets_content
 from suite.sheets import fill_new_sheet
 from suite.sheets.content.tests.test_pushes import call_route, opened
 from suite.sheets.sync.old_log import mark_moved
+from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync, remove_test_users
 from suite.tests.utils import ensure_user
 
 APP = sheets_content.APP
@@ -75,12 +76,14 @@ class TestMovedSheet(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER)
         ensure_user(OWNER)
         logged.ensure_tables()
         frappe.db.commit()
 
     def setUp(self):
         super().setUp()
+        keep_new_sheets_on_todays_sync(self)
         self.hold_jobs()
         sheets_content.turn_on()
         frappe.set_user(OWNER)

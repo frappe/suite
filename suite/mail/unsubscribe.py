@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import frappe
 from frappe import _
 
+from suite.mail.conversations import READ_LIMIT
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import chunked_get, get_account_client, get_mailbox_id_by_role
 from suite.mail.utils import log_mail_error
@@ -50,15 +51,19 @@ class UnsubscribeFailed(frappe.ValidationError):
 
 def options(account: str, ids: list[str]) -> dict[str, Option]:
     """How each of the given messages can be unsubscribed from, keyed by id. A message offering no
-    way, or lying in Junk, has no entry. Reads only."""
+    way, or lying in Junk, has no entry. Reads only, and up to `READ_LIMIT` messages at once: the
+    header isn't indexed, so the mail server opens each message to read it."""
 
     _check_owner(account)
+    ids = list(dict.fromkeys(ids or []))
     if not ids:
         return {}
+    if len(ids) > READ_LIMIT:
+        raise frappe.ValidationError(_("At most {0} messages can be read at once.").format(READ_LIMIT))
     junk = get_mailbox_id_by_role(account, "junk")
     return {
         email["id"]: option
-        for email in _read(account, list(dict.fromkeys(ids)), ["keywords", "mailboxIds"])
+        for email in _read(account, ids, ["keywords", "mailboxIds"])
         if not _is_junk(email, junk) and (option := _option(email))
     }
 

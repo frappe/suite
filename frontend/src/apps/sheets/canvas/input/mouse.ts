@@ -72,6 +72,7 @@ export interface MouseOptions {
 
 export interface Mouse {
   colDrag(): ColDrag | null
+  selecting(): boolean
   preMousedownSel(): SelRange | null
   destroy(): void
 }
@@ -82,7 +83,16 @@ export function createMouse(o: MouseOptions): Mouse {
   const { canvas, geo, hits, picker, editor, sel: S, host } = o
 
   let dragging = false
+  let pressed: Cell | null = null
+  let moved = false
   let preSel: SelRange | null = null
+  let headersOfCells: { cells: SelRange; made: SelRange } | null = null
+  const sameRange = (a: SelRange, b: SelRange) =>
+    a.mode === b.mode && a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1
+  function cellsBehind(mode: 'row' | 'col'): SelRange | null {
+    const was = headersOfCells
+    return was && was.made.mode === mode && sameRange(was.made, S.range()) ? was.cells : null
+  }
   let pendingListOpen: {
     id: string
     rule: ValidationRule
@@ -130,6 +140,7 @@ export function createMouse(o: MouseOptions): Mouse {
   function onMouseDown(e: MouseEvent): void {
     const rect = rectOf()
     preSel = S.range()
+    if (e.button !== 2) headersOfCells = null
 
     if (e.button === 2) {
       const h = geo.hitTest(e.clientX, e.clientY, rect)
@@ -215,11 +226,14 @@ export function createMouse(o: MouseOptions): Mouse {
         const inBlock =
           S.mode === 'col' && range.c1 > range.c0 && col >= range.c0 && col <= range.c1
         if (!inBlock && !e.shiftKey) {
-          const ofCells = e.button === 2 && S.mode === 'cell' && col >= range.c0 && col <= range.c1
-          const [c0, c1] = ofCells ? [range.c0, range.c1] : [col, col]
+          const behind = e.button === 2 ? cellsBehind('row') : null
+          const cells = e.button === 2 && S.mode === 'cell' ? range : behind
+          const ofCells = !!cells && col >= cells.c0 && col <= cells.c1
+          const [c0, c1] = cells && ofCells ? [cells.c0, cells.c1] : [col, col]
           S.mode = 'col'
           S.anchor = { r: 0, c: c0 }
           S.head = { r: o.totalRows() - 1, c: c1 }
+          headersOfCells = cells && ofCells ? { cells, made: S.range() } : null
           host.onSelect?.(colLabel(c0) + ':' + colLabel(c1))
         }
         if (o.canEdit() && host.onColMove) {
@@ -243,9 +257,12 @@ export function createMouse(o: MouseOptions): Mouse {
           selectWhole('row', S.anchor, { r: row, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
           return
         }
-        const ofCells = e.button === 2 && S.mode === 'cell' && row >= range.r0 && row <= range.r1
-        const [r0, r1] = ofCells ? [range.r0, range.r1] : [row, row]
+        const behind = e.button === 2 ? cellsBehind('col') : null
+        const cells = e.button === 2 && S.mode === 'cell' ? range : behind
+        const ofCells = !!cells && row >= cells.r0 && row <= cells.r1
+        const [r0, r1] = cells && ofCells ? [cells.r0, cells.r1] : [row, row]
         selectWhole('row', { r: r0, c: 0 }, { r: r1, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
+        headersOfCells = cells && ofCells ? { cells, made: S.range() } : null
         return
       }
       case 'none':
@@ -307,6 +324,8 @@ export function createMouse(o: MouseOptions): Mouse {
 
     dragging = true
     const m = o.resolveMaster(r, c)
+    pressed = m
+    moved = false
     if (e.shiftKey) o.extendSel(m.r, m.c)
     else {
       o.resetTabAnchor()
@@ -391,7 +410,10 @@ export function createMouse(o: MouseOptions): Mouse {
     }
     if (!dragging) return
     const h = geo.hitTest(e.clientX, e.clientY, rect)
-    if (h) o.extendSel(h.r, h.c)
+    if (!h) return
+    const m = o.resolveMaster(h.r, h.c)
+    if (!pressed || m.r !== pressed.r || m.c !== pressed.c) moved = true
+    o.extendSel(h.r, h.c)
   }
 
   function onMouseUp(e: MouseEvent): void {
@@ -405,7 +427,16 @@ export function createMouse(o: MouseOptions): Mouse {
         if (h && h.r === p.r && h.c === p.c) host.onDropdownClick?.(p.id, p.rule, p.pos)
       }
     }
+    endSelecting()
+  }
+
+  function endSelecting(): void {
+    if (!dragging) return
     dragging = false
+    const wasMoved = moved
+    moved = false
+    pressed = null
+    if (wasMoved) o.render()
   }
 
   function onMouseLeave(): void {
@@ -427,10 +458,15 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
+  document.addEventListener('mouseup', endSelecting)
 
   return {
     colDrag: () => drags.colDrag(),
+    selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
-    destroy: () => drags.destroy(),
+    destroy: () => {
+      document.removeEventListener('mouseup', endSelecting)
+      drags.destroy()
+    },
   }
 }

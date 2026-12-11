@@ -66,7 +66,7 @@ export function* cellsIn({ chunks }: SavedCopy, tab: SavedCopy['head']['tabs'][n
       let at = 0
       for (const text of texts) {
         if (typeof text === 'number') at += text
-        else yield { row, at, col: cols.at(at++) ?? '' }
+        else yield { row, at, col: cols.at(at++) ?? '', text }
       }
     }
 }
@@ -118,7 +118,7 @@ export function openParts(parts: readonly Uint8Array[], changeCount: number): Op
   const left = [...parts]
   const copy = takeCopy(left)
   const changes = left.splice(0, changeCount)
-  const old = new Map<number, SavedCopy>()
+  const old = new Map<number, SavedCopy>([[copy.head.rev, copy]])
   while (left.length) {
     const loaded = takeCopy(left)
     old.set(loaded.head.rev, loaded)

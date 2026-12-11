@@ -11,7 +11,7 @@ import type {
   GetScreenedAddressesOutput,
 } from '../client/generated'
 
-interface AccountScope {
+export interface AccountScope {
   accountId: ComputedRef<string>
   account: ComputedRef<UserAccount | undefined>
   mailboxes: ComputedRef<QueryState<GetMailboxesOutput>>

@@ -9,6 +9,8 @@
   "content",
   "author",
   "author_name",
+  "agent_via",
+  "agent_name",
   "mentions",
   "client_id"
  ],
@@ -45,6 +47,16 @@
    "fieldname": "author_name",
    "fieldtype": "Data",
    "label": "Author Name"
+  },
+  {
+   "fieldname": "agent_via",
+   "fieldtype": "Data",
+   "label": "Agent Via"
+  },
+  {
+   "fieldname": "agent_name",
+   "fieldtype": "Data",
+   "label": "Agent Name"
   },
   {
    "fieldname": "mentions",

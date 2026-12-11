@@ -33,6 +33,11 @@ const OPERATIONS: Record<SyncRequest['address'], Operation> = {
   copy: api.sync.copyFile,
   version: api.sync.prepareVersion,
   copyVersion: api.sync.startFromVersion,
+  importNotes: api.sync.importNotes,
+}
+
+function readTyped(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isSafeInteger(raw) ? raw : null
 }
 
 function readSelection(raw: unknown): PeerSelection | null {
@@ -121,6 +126,7 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
       return presence.peers.map((peer): SheetPeer => ({
         ...peer,
         selection: readSelection(states.get(peer.pid)?.cursor),
+        typed: readTyped(states.get(peer.pid)?.typed),
       }))
     },
     get ownPid() {
@@ -130,6 +136,10 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
       return presence.ownArrival
     },
     select: (selection) => presence.awareness.setLocalStateField('cursor', selection),
+    type() {
+      const typed = readTyped(presence.awareness.getLocalState()?.typed) ?? 0
+      presence.awareness.setLocalStateField('typed', typed + 1)
+    },
     onChange: (listener) => presence.onChange(listener),
   }
 }

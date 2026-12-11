@@ -15,10 +15,30 @@ export const calendarsByOwner = <T extends Pick<CalendarRow, 'account'>>(
   account: string,
 ) => ({
   own: calendars.filter((calendar) => calendar.account === account),
-  shared: calendars.filter((calendar) => calendar.account !== account),
+  shared: calendars.filter((calendar) => calendar.account !== account && !isFromFrappe(calendar)),
+  frappe: calendars.filter(isFromFrappe),
 })
 
+export const calendarLabel = (calendar: { _name?: string }) => {
+  const match = /^(.*?)\s*\(([^()]*@[^()]*)\)$/.exec(calendar._name || '')
+  return match ? { label: match[1], email: match[2] } : { label: calendar._name ?? '', email: '' }
+}
+
 export const EXTERNAL_ACCOUNT = 'external'
+export const FRAPPE_ACCOUNT = 'frappe'
+export const FRAPPE_HOLIDAYS = 'holidays'
+export const FRAPPE_LEAVE = 'leave'
+
+export const isFromFrappe = (row: { account?: string }) => row.account === FRAPPE_ACCOUNT
+
+export const drawnAsDraft = (event: {
+  account?: string
+  draft?: unknown
+  status?: string | null
+}) => !!event.draft || (isFromFrappe(event) && event.status === 'Tentative')
+
+const isSourceAccount = (account: string) =>
+  account === EXTERNAL_ACCOUNT || account === FRAPPE_ACCOUNT
 
 export type SharedVisibility = Record<string, 0 | 1>
 
@@ -29,7 +49,7 @@ export const carriedVisibility = (
 ) => ({
   ...Object.fromEntries(
     calendars.flatMap((cal) =>
-      cal.may_write_all || cal.account === EXTERNAL_ACCOUNT
+      cal.may_write_all || isSourceAccount(cal.account)
         ? []
         : [[cal.name, hidden.includes(cal.name) ? (0 as const) : (1 as const)]],
     ),

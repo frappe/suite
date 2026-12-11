@@ -10,7 +10,7 @@ from uuid import uuid7
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, today
+from frappe.utils import cint, get_user_display_id, today
 from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 from jmap import MethodError
@@ -116,7 +116,7 @@ class PushSubscription(Document):
         if self.url and not self.url.startswith("https://"):
             frappe.throw(_("The URL must start with 'https://'."))
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def renew(self) -> None:
         """Renews the push subscription subscription."""
 
@@ -176,7 +176,7 @@ def is_push_subscription_disabled(user: str, raise_exception: bool = False) -> b
     if disabled and raise_exception:
         frappe.throw(
             _("Push subscriptions are disabled for user {0} in their User Settings.").format(
-                frappe.bold(user)
+                frappe.bold(get_user_display_id(user))
             ),
             title=_("Push Subscriptions Disabled"),
         )
@@ -184,7 +184,7 @@ def is_push_subscription_disabled(user: str, raise_exception: bool = False) -> b
     return disabled
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete(names: JSONList[str]) -> None:
     """Deletes multiple push subscriptions given their names."""
 
@@ -314,7 +314,7 @@ def queue_push_subscription_healing(user: str) -> None:
     )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_push_subscription(
     user: str,
     device_client_id: str | None = None,
@@ -370,7 +370,7 @@ def _add_push_subscription(
         frappe.throw(
             _(
                 "Push subscriptions for {0} are currently being updated. Please try again in a few moments."
-            ).format(frappe.bold(user)),
+            ).format(frappe.bold(get_user_display_id(user))),
             title=_("Push Subscription Creation Error"),
         )
 
@@ -464,7 +464,7 @@ def get_push_subscription(user: str, id: str, raise_exception: bool = True) -> d
     if raise_exception:
         frappe.throw(
             _("Push Subscription with ID {0} not found for user {1}.").format(
-                frappe.bold(id), frappe.bold(user)
+                frappe.bold(id), frappe.bold(get_user_display_id(user))
             ),
             title=_("Push Subscription Not Found"),
         )
@@ -490,7 +490,7 @@ def verify_push_subscription(user: str, id: str, verification_code: str) -> None
         frappe.throw(_(format_set_error(result.not_updated.get(id))), title=title)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def renew_push_subscription(user: str, id: str) -> None:
     """Renews a push subscription subscription for the given user and subscription ID."""
 
@@ -555,18 +555,22 @@ def renew_expiring_push_subscriptions() -> None:
                 errors = "<br>".join(f"{id}: {format_set_error(error)}" for id, error in not_updated.items())
                 log_mail_error(
                     _("Push Subscription Renewal Failed"),
-                    _("Failed to renew push subscriptions for user {0}:<br>{1}").format(user, errors),
+                    _("Failed to renew push subscriptions for user {0}:<br>{1}").format(
+                        get_user_display_id(user), errors
+                    ),
                 )
         except LockTimeoutError:
             continue
         except Exception as e:
             log_mail_error(
                 _("Push Subscription Renewal Failed"),
-                _("Failed to renew push subscriptions for user {0}: {1}").format(user, str(e)),
+                _("Failed to renew push subscriptions for user {0}: {1}").format(
+                    get_user_display_id(user), str(e)
+                ),
             )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_push_subscriptions(user: str, ids: list[str]) -> None:
     """Deletes push subscriptions for the given user and list of subscription IDs."""
 

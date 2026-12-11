@@ -1,10 +1,10 @@
-import type { SavedCopy } from '../copy'
+import type { OpenedCopy, SavedCopy } from '../copy'
 import type { Run } from '../ids'
 import { Lists, type TabLines } from '../lists'
 import type { Change, Step } from '../steps'
 import { SharedWorkbook, type StepResult } from '../workbook'
 import { composeSteps, shownSteps } from './compose'
-import { toForm } from './edits'
+import { cellKey, movedBack, movesIn, stillOwn, toForm, type Moved } from './edits'
 import {
   changesLists,
   follow,
@@ -13,13 +13,15 @@ import {
   movesForms,
   sheetsOf,
   touch,
+  touchLooks,
   undoForm,
   waitsForServer,
+  type FormCell,
   type FormStep,
   type SavedChange,
 } from './forms'
 import { LandedWork, type LandedText } from './landed'
-import type { CellPlace, Edit, Notice, NoticeKind, SheetUpdate } from './types'
+import type { CellPlace, DroppedCell, Edit, Notice, NoticeKind, SheetUpdate } from './types'
 
 export interface Sender {
   sid: string
@@ -67,6 +69,7 @@ interface Done {
   form: FormStep[]
   rev: number
   memo: unknown
+  moves: Moved[]
 }
 
 interface Shown {
@@ -77,11 +80,13 @@ interface Shown {
 
 export interface ReplicaOptions {
   copy: SavedCopy
+  opened?: OpenedCopy
   copies: ReadonlyMap<number, SavedCopy>
   apply: number
   own: Sender
   badRev?: number
   tell(told: Told): void
+  dropped(cells: readonly DroppedCell[], rewritten: readonly Unsent[]): void
   updated(update: SheetUpdate): void
 }
 
@@ -130,7 +135,7 @@ export class Replica {
   constructor(private readonly options: ReplicaOptions) {
     const { copy, copies } = options
     this.senders = [options.own]
-    this.workbook = new SharedWorkbook(copy, (rev) => {
+    this.workbook = new SharedWorkbook(options.opened ?? copy, (rev) => {
       const found = copies.get(rev)
       if (!found) throw new Error(`No saved copy at ${rev}`)
       return found
@@ -233,11 +238,11 @@ export class Replica {
     return unsent
   }
 
-  private remember(unsent: Unsent): void {
+  private remember(unsent: Unsent, moves = movesIn(unsent.form, this.workbook)): void {
     if (!this.unsent.includes(unsent)) return
     if (unsent.kind === 'edit') this.undone = []
     const stack = unsent.kind === 'undo' ? this.undone : this.done
-    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo })
+    stack.push({ unsent, form: [], rev: 0, memo: unsent.memo, moves })
   }
 
   next(kind: 'undo' | 'redo'): FormStep[] {
@@ -279,13 +284,21 @@ export class Replica {
       return { state: 'pending', unsent }
     }
     stack.splice(stack.indexOf(last), 1)
-    const form = unsent
+    const undo = unsent
       ? (shown ?? []).toReversed().flatMap(({ steps, results }) => this.undoOf(steps, results))
       : last.form
-    if (!form.length) return wanted ? NOTHING : this.again(kind)
+    const { moves } = last
+    const back = kind === 'undo' && moves.length ? movedBack(moves, undo, this.workbook) : undo
+    if (!back) {
+      this.options.tell({ kind: 'cant-undo', action: '', cells: cellsOf(undo) })
+      return NOTHING
+    }
+    const { form, isCut } = stillOwn(back, this.workbook)
+    if (isCut) this.options.tell({ kind: 'cant-undo', action: '', cells: [] })
+    if (!form.length) return wanted || isCut ? NOTHING : this.again(kind)
     const made = this.add(kind, form, unsent ? undefined : last.rev)
     made.memo = last.memo
-    this.remember(made)
+    this.remember(made, moves)
     this.tellShown(made)
     return this.stateOf(made)
   }
@@ -364,8 +377,28 @@ export class Replica {
 
   private drop(unsent: Unsent, kind: NoticeKind | null): void {
     const cells = cellsOf(unsent.form)
+    const dropped = droppedCells(unsent.form)
+    const rewritten = this.unwrite(unsent, dropped)
     this.remove(unsent)
+    this.options.dropped(dropped, rewritten)
     if (kind) this.options.tell({ kind, action: actionOf(unsent), cells, unsent })
+  }
+
+  private unwrite(unsent: Unsent, dropped: readonly DroppedCell[]): Unsent[] {
+    const later = new Map<string, { cell: FormCell; owner: Unsent }>()
+    for (const owner of this.unsent.slice(this.unsent.indexOf(unsent) + 1))
+      for (const { sheet, cell } of writtenCells(owner.form)) {
+        const key = cellKey(sheet, cell.r, cell.c)
+        if (!later.has(key)) later.set(key, { cell, owner })
+      }
+    const rewritten = new Set<Unsent>()
+    for (const { sheet, row, col, text, before } of dropped) {
+      const next = later.get(cellKey(sheet, row, col))
+      if (!next || JSON.stringify(next.cell.before) !== JSON.stringify(text)) continue
+      next.cell.before = before
+      rewritten.add(next.owner)
+    }
+    return [...rewritten]
   }
 
   nextPush(most = PUSHED_CHANGES): { from: Sender; changes: PushedChange[] } | null {
@@ -512,6 +545,13 @@ export class Replica {
       const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
       if (wrote.length && 'sheet' in step && step.sheet !== null)
         for (const form of forms) touch(form, step.sheet, wrote)
+      for (const unsent of this.unsent)
+        if (
+          unsent.kind !== 'edit' &&
+          (unsent.after ?? 0) < rev &&
+          touchLooks(unsent.form, step, wrote)
+        )
+          this.options.tell({ kind: 'cant-undo', action: actionOf(unsent), cells: [] })
     }
     if (!movesForms(step) || result.status === 'skip' || result.status === 'stopped') return
     this.landed.follow(step)
@@ -647,6 +687,25 @@ export function cellsOf(form: readonly FormStep[]): CellPlace[] {
   return form.flatMap((step) =>
     isWrite(step) ? step.cells.map(({ r, c }) => ({ sheet: step.sheet, row: r, col: c })) : [],
   )
+}
+
+function writtenCells(form: readonly FormStep[]): { sheet: string; cell: FormCell }[] {
+  return form.flatMap((step) => {
+    if (!isWrite(step)) return []
+    const { sheet, cells, cut } = step
+    const moved = cut ? cut.cells.map((cell) => ({ sheet: cut.sheet, cell })) : []
+    return [...cells.map((cell) => ({ sheet, cell })), ...moved]
+  })
+}
+
+function droppedCells(form: readonly FormStep[]): DroppedCell[] {
+  const cells = new Map<string, DroppedCell>()
+  for (const { sheet, cell } of writtenCells(form)) {
+    const key = cellKey(sheet, cell.r, cell.c)
+    const before = cells.get(key)?.before ?? cell.before
+    cells.set(key, { sheet, row: cell.r, col: cell.c, text: cell.text, before })
+  }
+  return [...cells.values()]
 }
 
 function skippedCells(steps: readonly Step[], results: readonly StepResult[]): CellPlace[] {

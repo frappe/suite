@@ -158,12 +158,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -573,12 +585,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -973,12 +997,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -1386,12 +1422,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -1967,12 +2015,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -2355,12 +2415,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -2752,12 +2824,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -3146,12 +3230,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -3544,12 +3640,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -3937,12 +4045,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4251,12 +4371,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4707,12 +4839,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -4931,12 +5075,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -5331,12 +5487,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -6177,12 +6345,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -6514,6 +6694,16 @@
                 ],
                 "title": "Client"
               },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "detail": {
                 "additionalProperties": true,
                 "title": "Detail",
@@ -6528,9 +6718,36 @@
               "at",
               "via_link",
               "client",
+              "agent",
               "detail"
             ],
             "title": "ActivityShape",
+            "type": "object"
+          },
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
             "type": "object"
           }
         },
@@ -6934,12 +7151,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7116,12 +7345,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7323,12 +7564,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -7483,12 +7736,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8071,12 +8336,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8179,6 +8456,32 @@
       "body": null,
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -8199,12 +8502,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8246,6 +8561,16 @@
                 "title": "Actor",
                 "type": "string"
               },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "person": {
                 "$ref": "#/$defs/Person"
               },
@@ -8284,6 +8609,7 @@
               "label",
               "pinned",
               "actor",
+              "agent",
               "person",
               "deleted_author",
               "size",
@@ -8366,6 +8692,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -8386,12 +8738,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8433,6 +8797,16 @@
             "title": "Actor",
             "type": "string"
           },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "person": {
             "$ref": "#/$defs/Person"
           },
@@ -8471,6 +8845,7 @@
           "label",
           "pinned",
           "actor",
+          "agent",
           "person",
           "deleted_author",
           "size",
@@ -8523,6 +8898,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -8543,12 +8944,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8590,6 +9003,16 @@
             "title": "Actor",
             "type": "string"
           },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "person": {
             "$ref": "#/$defs/Person"
           },
@@ -8628,6 +9051,7 @@
           "label",
           "pinned",
           "actor",
+          "agent",
           "person",
           "deleted_author",
           "size",
@@ -8742,6 +9166,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -8762,12 +9212,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -8809,6 +9271,16 @@
                 "title": "Actor",
                 "type": "string"
               },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "person": {
                 "$ref": "#/$defs/Person"
               },
@@ -8847,6 +9319,7 @@
               "label",
               "pinned",
               "actor",
+              "agent",
               "person",
               "deleted_author",
               "size",
@@ -8903,6 +9376,32 @@
       "body": null,
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "CommentShape": {
             "properties": {
               "name": {
@@ -8935,6 +9434,16 @@
                   }
                 ],
                 "title": "Author Name"
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "person": {
                 "$ref": "#/$defs/Person"
@@ -8976,6 +9485,7 @@
               "content",
               "author",
               "author_name",
+              "agent",
               "mentions",
               "creation",
               "modified"
@@ -9003,12 +9513,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9155,6 +9677,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "CommentShape": {
             "properties": {
               "name": {
@@ -9187,6 +9735,16 @@
                   }
                 ],
                 "title": "Author Name"
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "person": {
                 "$ref": "#/$defs/Person"
@@ -9228,6 +9786,7 @@
               "content",
               "author",
               "author_name",
+              "agent",
               "mentions",
               "creation",
               "modified"
@@ -9255,12 +9814,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9382,6 +9953,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "CommentShape": {
             "properties": {
               "name": {
@@ -9414,6 +10011,16 @@
                   }
                 ],
                 "title": "Author Name"
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "person": {
                 "$ref": "#/$defs/Person"
@@ -9455,6 +10062,7 @@
               "content",
               "author",
               "author_name",
+              "agent",
               "mentions",
               "creation",
               "modified"
@@ -9482,12 +10090,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9621,6 +10241,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "CommentShape": {
             "properties": {
               "name": {
@@ -9653,6 +10299,16 @@
                   }
                 ],
                 "title": "Author Name"
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "person": {
                 "$ref": "#/$defs/Person"
@@ -9694,6 +10350,7 @@
               "content",
               "author",
               "author_name",
+              "agent",
               "mentions",
               "creation",
               "modified"
@@ -9721,12 +10378,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9848,6 +10517,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -9868,12 +10563,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -9910,6 +10617,16 @@
               }
             ],
             "title": "Author Name"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "person": {
             "$ref": "#/$defs/Person"
@@ -9951,6 +10668,7 @@
           "content",
           "author",
           "author_name",
+          "agent",
           "mentions",
           "creation",
           "modified"
@@ -9995,6 +10713,32 @@
       },
       "output": {
         "$defs": {
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
+            "type": "object"
+          },
           "Person": {
             "properties": {
               "id": {
@@ -10015,12 +10759,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"
@@ -10057,6 +10813,16 @@
               }
             ],
             "title": "Author Name"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "person": {
             "$ref": "#/$defs/Person"
@@ -10098,6 +10864,7 @@
           "content",
           "author",
           "author_name",
+          "agent",
           "mentions",
           "creation",
           "modified"
@@ -10250,6 +11017,16 @@
                 ],
                 "title": "Client"
               },
+              "agent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentShape"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "detail": {
                 "additionalProperties": true,
                 "title": "Detail",
@@ -10264,9 +11041,36 @@
               "at",
               "via_link",
               "client",
+              "agent",
               "detail"
             ],
             "title": "ActivityShape",
+            "type": "object"
+          },
+          "AgentShape": {
+            "description": "The agent that made a change for its person: the path it came by and its name, when it gave one.",
+            "properties": {
+              "via": {
+                "title": "Via",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              }
+            },
+            "required": [
+              "via",
+              "name"
+            ],
+            "title": "AgentShape",
             "type": "object"
           },
           "DownloadNotificationShape": {
@@ -10553,12 +11357,24 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Email"
               }
             },
             "required": [
               "id",
               "full_name",
-              "user_image"
+              "user_image",
+              "email"
             ],
             "title": "Person",
             "type": "object"

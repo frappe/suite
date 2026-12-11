@@ -36,7 +36,7 @@ vi.mock('@/platform/feedback', () => ({
 }))
 vi.mock('@/api', async (importOriginal) => ({
   api: (await importOriginal<typeof import('@/api')>()).api,
-  useQuery: () => ({ data: { name: 'me@example.com', full_name: 'Me' } }),
+  useQuery: () => ({ data: { name: 'a1b2c3d4e5', email: 'me@example.com', full_name: 'Me' } }),
   useMutation: () => ({ run: state.run, isPending: false }),
 }))
 vi.mock('@/apps/calendar', async (importOriginal) => ({
@@ -49,7 +49,8 @@ vi.mock('@/apps/calendar', async (importOriginal) => ({
     userResource: {
       get data() {
         return {
-          name: 'me@example.com',
+          name: 'a1b2c3d4e5',
+          email: 'me@example.com',
           full_name: 'Me',
           accounts: calendarState.account ? [{ id: calendarState.account }] : [],
         }

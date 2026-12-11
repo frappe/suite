@@ -15,7 +15,7 @@ function setup(over: Partial<KeyboardOptions> = {}, host: KeyboardHost = {}) {
   })
   let keyPicking = false
   const picker = {
-    target: vi.fn((): HTMLInputElement | null => null),
+    target: vi.fn((): HTMLInputElement | HTMLTextAreaElement | null => null),
     isKeyPicking: () => keyPicking,
     keyStart: vi.fn(() => {
       keyPicking = true
@@ -234,7 +234,8 @@ describe('afterEdit', () => {
 describe('formula bar picking', () => {
   function withBar() {
     const h = setup()
-    const bar = document.createElement('input')
+    const bar = document.createElement('textarea')
+    bar.dataset.refPick = ''
     bar.value = '=SUM('
     document.body.appendChild(bar)
     h.picker.target.mockReturnValue(bar)

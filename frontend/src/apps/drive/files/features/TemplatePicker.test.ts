@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 
 import type { DriveNode } from '@/apps/drive/client/types'
+import type { AppIconName } from '@/platform/app-icons'
 import { DOCUMENT_TYPES_KEY, type DocumentTypeDefinition } from '@/platform/contracts'
 import { createApiClient, installApiErrorHandler } from '@/platform/server-state'
 import { translationPlugin } from '@/platform/translation'
@@ -41,7 +42,7 @@ const template: DriveNode = {
   content_doctype: 'Writer Document',
   content_docname: 'notes',
   is_template: 1,
-  owner: { id: 'alice', full_name: 'Alice', user_image: null },
+  owner: { id: 'alice', full_name: 'Alice', user_image: null, email: null },
   creation: null,
   modified: null,
   content_modified: null,
@@ -67,7 +68,7 @@ afterEach(() => {
 })
 
 function documentType(
-  key: string,
+  key: AppIconName,
   contentDoctype: string,
   label: string,
   hasTemplates?: true,
@@ -76,7 +77,7 @@ function documentType(
     key,
     contentDoctype,
     newLabel: () => label,
-    icon: {},
+    icon: key,
     loadSurface: async () => ({}),
     hasTemplates,
   }

@@ -30,7 +30,7 @@ function accountData(): LegacyAccount | null {
   return {
     ...current,
     name: current.id,
-    email: current.email ?? current.id,
+    email: current.email,
     full_name: current.fullName,
     avatar: current.avatar,
     user_image: current.avatar,
@@ -185,9 +185,7 @@ export function useCurrentUser() {
     isLoggedIn: computed(() => !!platformSession.user.value),
     fullName,
     imageURL,
-    email: computed(
-      () => platformSession.user.value?.email ?? platformSession.user.value?.id ?? '',
-    ),
+    email: computed(() => platformSession.user.value?.email ?? ''),
     systemUser,
     isSystemManager: systemUser,
     jmapUser,

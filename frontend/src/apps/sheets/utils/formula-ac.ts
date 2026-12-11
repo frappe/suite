@@ -71,6 +71,7 @@ export const AC_FUNS = new Map<string, string>(
     SUM: '(number1, ...)',
     SUMIF: '(range, criteria, [sum_range])',
     SUMIFS: '(sum_range, range1, criteria1, ...)',
+    SUMPRODUCT: '(array1, ...)',
     TEXT: '(value, format_text)',
     TEXTJOIN: '(delimiter, ignore_empty, text1, ...)',
     TIME: '(hour, minute, second)',
@@ -93,6 +94,49 @@ export interface SignatureContext {
 }
 
 export const AC_FUN_KEYS: readonly string[] = [...AC_FUNS.keys()].sort()
+
+const COMMON_FUNS = [
+  'SUM',
+  'AVERAGE',
+  'COUNT',
+  'IF',
+  'MAX',
+  'MIN',
+  'VLOOKUP',
+  'SUMIF',
+  'COUNTIF',
+  'IFERROR',
+  'ROUND',
+  'COUNTA',
+  'SUMIFS',
+  'COUNTIFS',
+  'AVERAGEIF',
+  'XLOOKUP',
+  'INDEX',
+  'MATCH',
+  'SUMPRODUCT',
+  'TODAY',
+  'AND',
+  'OR',
+  'CONCATENATE',
+  'LEFT',
+  'RIGHT',
+  'LEN',
+  'TEXT',
+  'DATE',
+  'NOW',
+  'TRIM',
+]
+
+const COMMON_RANK = new Map(COMMON_FUNS.map((name, i) => [name, i]))
+
+export function matchFunctions(prefix: string, limit: number): string[] {
+  const up = prefix.toUpperCase()
+  const rank = (name: string) => (name === up ? -1 : (COMMON_RANK.get(name) ?? COMMON_FUNS.length))
+  return AC_FUN_KEYS.filter((n) => n.startsWith(up))
+    .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, limit)
+}
 
 export function parseAcToken(
   value: string,

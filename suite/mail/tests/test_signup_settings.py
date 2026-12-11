@@ -7,7 +7,9 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.api import get_signup_domains, get_signup_settings
-from suite.mail.api.account import signup
+from suite.mail.api.account import signup, validate_email_assigned
+
+EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
 
 class TestSignupSettings(IntegrationTestCase):
@@ -20,7 +22,7 @@ class TestSignupSettings(IntegrationTestCase):
     def test_visitors_are_offered_the_domains_saved_in_suite_settings(self) -> None:
         with self.change_settings("Suite Settings", allow_signup=1, signup_domains=" Example.test \n"):
             with self.set_user("Guest"):
-                self.assertEqual(get_signup_settings(), {"allow_signup": 1})
+                self.assertEqual(get_signup_settings(), {"allow_signup": 1, "has_mail_directory": True})
                 self.assertEqual(get_signup_domains(), ["example.test"])
                 self.assertRaisesRegex(
                     frappe.ValidationError,
@@ -32,7 +34,7 @@ class TestSignupSettings(IntegrationTestCase):
                 )
 
         with self.set_user("Guest"):
-            self.assertEqual(get_signup_settings(), {"allow_signup": 0})
+            self.assertEqual(get_signup_settings(), {"allow_signup": 0, "has_mail_directory": True})
             self.assertEqual(get_signup_domains(), [])
             self.assertRaisesRegex(
                 frappe.ValidationError,
@@ -48,3 +50,27 @@ class TestSignupSettings(IntegrationTestCase):
         settings.allow_signup = 1
         settings.signup_domains = "example.test\nelsewhere.test"
         self.assertRaisesRegex(frappe.ValidationError, "elsewhere.test", settings.save)
+
+    def test_the_name_check_answers_only_for_addresses_on_a_signup_domain(self) -> None:
+        frappe.get_doc(
+            {"doctype": "User", "name": "taken@example.test", "email": "taken@example.test"}
+        ).db_insert()
+        self.assertTrue(frappe.db.exists("User", {"email": "test1@example.com"}))
+
+        def answer(email: str) -> str:
+            try:
+                validate_email_assigned(email)
+            except frappe.ValidationError as refusal:
+                return str(refusal)
+            return ""
+
+        with self.change_settings("Suite Settings", allow_signup=1, signup_domains="example.test"):
+            with self.set_user("Guest"):
+                self.assertEqual(answer("taken@example.test"), "Username already taken.")
+                self.assertEqual(answer("free@example.test"), "")
+                self.assertEqual(answer("test1@example.com"), answer("nobody@example.com"))
+                self.assertNotIn("taken", answer("test1@example.com"))
+
+        with self.set_user("Guest"):
+            self.assertEqual(answer("taken@example.test"), answer("free@example.test"))
+            self.assertNotIn("taken", answer("taken@example.test"))

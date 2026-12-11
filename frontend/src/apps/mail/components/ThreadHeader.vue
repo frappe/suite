@@ -8,7 +8,7 @@
       @click="action.onClick"
     >
       <template #icon>
-        <component :is="action.icon" class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+        <component :is="action.icon" class="icon max-sm:!size-4.5" />
       </template>
     </Button>
   </DefineAction>
@@ -62,11 +62,11 @@
       @click="$router.push(backRoute)"
     >
       <template #icon>
-        <ChevronLeft class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+        <ChevronLeft class="icon max-sm:!size-4.5" />
       </template>
     </Button>
     <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:justify-end max-sm:gap-2">
-      <template v-if="thread?.length">
+      <LockedActions v-if="thread?.length" :locked>
         <div class="flex min-w-0 items-center gap-2 max-sm:gap-1.5">
           <div v-if="visibleActions.length" class="flex items-center space-x-2">
             <ReuseAction v-for="action in visibleActions" :key="action.label" :action />
@@ -81,7 +81,7 @@
                 :aria-label="__('Move To')"
               >
                 <template #icon>
-                  <FolderInput class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+                  <FolderInput class="icon max-sm:!size-4.5" />
                 </template>
               </Button>
             </AdaptiveDropdown>
@@ -97,7 +97,7 @@
                 :aria-label="__('Folders')"
               >
                 <template #icon>
-                  <Folders class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+                  <Folders class="icon max-sm:!size-4.5" />
                 </template>
               </Button>
             </AdaptiveDropdown>
@@ -144,11 +144,11 @@
             :aria-label="__('More')"
           >
             <template #icon>
-              <Ellipsis class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+              <Ellipsis class="icon max-sm:!size-4.5" />
             </template>
           </Button>
         </AdaptiveDropdown>
-      </template>
+      </LockedActions>
       <ThreadActionsOutline v-else-if="!failed" class="animate-pulse" :drafts="inDrafts" />
       <div v-if="threads.includes(threadID) && !isMobile" class="!ml-auto flex space-x-2">
         <Button
@@ -216,6 +216,7 @@ import {
 import { computed, h, ref, type Component } from 'vue'
 import { useRoute } from 'vue-router'
 
+import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import ThreadActionsOutline from '@/apps/mail/components/ThreadActionsOutline.vue'
@@ -226,7 +227,7 @@ import type { Mail, MailboxData } from '@/apps/mail/types'
 import { getIcon, getMailboxName, isMac } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { useScreenSize } from '@/apps/mail/utils/composables'
-import { folderTicks } from '@/apps/mail/utils/folderTicks'
+import { filedOf, folderTicks } from '@/apps/mail/utils/folderTicks'
 import { canMoveToMailbox, commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
 import { archivable, holdsReceivedMail, unarchivable } from '@/apps/mail/utils/receivedMail'
 import { GROUP_LINE } from '@/apps/mail/utils/toolbarGroups'
@@ -239,8 +240,9 @@ import {
 } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
-const { thread, threads, threadsLoading, canGoNext, remindable } = defineProps<{
+const { thread, threads, threadsLoading, canGoNext, remindable, locked } = defineProps<{
   thread: Mail[]
+  locked?: boolean
   threads: string[]
   threadsLoading?: boolean
   canGoNext?: boolean
@@ -492,7 +494,7 @@ const fileableFolders = computed(() =>
 const folderOptions = computed(() => {
   const mails = (thread ?? []).filter((mail: Mail) => mail.id)
   const ticks = folderTicks(
-    [mails],
+    [filedOf(mails)],
     fileableFolders.value.map((m) => m.id),
   )
   return fileableFolders.value.map((mailbox, i) => {

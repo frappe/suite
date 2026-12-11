@@ -28,6 +28,7 @@ export function usePersistence({
 }) {
   const loadError = ref(null)
   const legacyCurrent = ref(null)
+  const importedFrom = ref(null)
   const sideStores = [
     merge,
     comments,
@@ -111,6 +112,8 @@ export function usePersistence({
       engine.syncDefinedNames?.()
     }
     legacyCurrent.value = plan?.current ?? null
+    importedFrom.value =
+      typeof saved.imported_from === 'string' && saved.imported_from ? saved.imported_from : null
   }
 
   async function _startEngine(saved) {
@@ -157,6 +160,7 @@ export function usePersistence({
   return {
     loadError,
     legacyCurrent,
+    importedFrom,
     loadSheet,
     loadBody,
     workbookJson,

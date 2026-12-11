@@ -15,7 +15,7 @@ from suite.sheets.drive import docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab, typed
 from suite.sheets.sync import rows, starts
 from suite.sheets.sync.systems import system_of
-from suite.sheets.sync.tests.support import delete_sheet
+from suite.sheets.sync.tests.support import delete_sheet, remove_test_users
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-starts-owner@example.com"
@@ -33,6 +33,11 @@ def download(tab: Tab, path: str) -> tuple[int, dict]:
 
 
 class TestStarts(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER, STRANGER)
+
     def setUp(self):
         super().setUp()
         for user in (OWNER, STRANGER):
@@ -42,10 +47,13 @@ class TestStarts(IntegrationTestCase):
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    def set_new_sync(self, setting: str) -> None:
-        changed = patch.dict(frappe.local.conf, sheets_new_sync=setting)
+    def set_new_sync(self, setting: str | None) -> None:
+        changed = patch.dict(frappe.local.conf)
         changed.start()
         self.addCleanup(changed.stop)
+        frappe.local.conf.pop("sheets_new_sync", None)
+        if setting is not None:
+            frappe.local.conf["sheets_new_sync"] = setting
 
     def create(self) -> str:
         home = drive.personal_root_for(OWNER) or drive.ensure_personal_root(OWNER)
@@ -59,11 +67,11 @@ class TestStarts(IntegrationTestCase):
 
     def test_the_setting_decides_where_a_new_sheet_starts(self):
         systems = {}
-        for setting in ("off", "test", "new"):
+        for setting in (None, "off", "test", "new"):
             self.set_new_sync(setting)
             systems[setting] = system_of(self.create())
 
-        self.assertEqual(systems, {"off": "old", "test": "old", "new": "new"})
+        self.assertEqual(systems, {None: "new", "off": "old", "test": "old", "new": "new"})
 
     def test_a_chosen_sheet_starts_on_the_new_sync_only_when_the_site_allows_it(self):
         self.set_new_sync("off")

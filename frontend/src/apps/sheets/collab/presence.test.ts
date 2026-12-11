@@ -1,11 +1,12 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
+import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
 import type { Peer } from '@/platform/collab'
 import { roomColours } from '@/platform/collab/colours'
 
-import { readPresence, sendSelection } from './presence'
+import { readPresence, sendSelection, sendTyping } from './presence'
 import { addSheet, axis, initDoc } from './schema'
 import { readSavedSelection, selectionToIds } from './selection'
 
@@ -26,9 +27,17 @@ const peer = (pid: number, user: string, arrival: number): Peer => ({
   idleSince: null,
 })
 
-function presenceOf(doc: Y.Doc, peers: Peer[], cursors: Record<number, unknown>) {
+function presenceOf(
+  doc: Y.Doc,
+  peers: Peer[],
+  cursors: Record<number, unknown>,
+  typed: Record<number, number> = {},
+) {
   const states = new Map<number, unknown>(
-    Object.entries(cursors).map(([pid, cursor]) => [Number(pid), { cursor }]),
+    Object.entries(cursors).map(([pid, cursor]) => [
+      Number(pid),
+      { cursor, typed: typed[Number(pid)] },
+    ]),
   )
   return {
     peers,
@@ -73,6 +82,18 @@ describe('presence', () => {
       const before = moveOf(doc, cursor)
       axis(doc, doc.getArray<string>('sheets').get(0), 'rows').insert(0, 2)
       expect(moveOf(doc, cursor)).toBe(before)
+    })
+
+    it('changes each time the peer types into the cell they are on', () => {
+      const doc = sheetDoc()
+      const cursor = selectionToIds(doc, at)
+      const typedOf = (typed: number) => {
+        const p = presenceOf(doc, [peer(7, 'ann@x', 2)], { 7: cursor }, { 7: typed })
+        return readPresence(p, doc, 'me@x', names).cursors.get('7')!.moveKey
+      }
+      expect(typedOf(1)).not.toBe(moveOf(doc, cursor))
+      expect(typedOf(2)).not.toBe(typedOf(1))
+      expect(typedOf(2)).toBe(typedOf(2))
     })
 
     it('changes when the peer extends their range from the same cell', () => {
@@ -125,6 +146,24 @@ describe('presence', () => {
     ])
   })
 
+  it("dims a person's box while every tab of theirs is idle, and not once one moves or types", () => {
+    const doc = sheetDoc()
+    const cursor = selectionToIds(doc, { sheet: 'Sheet1', r0: 1, c0: 1, r1: 1, c1: 1 })
+    const idleAt = (ownTab: number | null, otherTab: number | null) => {
+      const peers = [
+        { ...peer(3, 'ann@x', 2), idleSince: ownTab },
+        { ...peer(4, 'ann@x', 3), idleSince: otherTab },
+      ]
+      return readPresence(presenceOf(doc, peers, { 3: cursor }), doc, 'me@x', names).cursors.get(
+        '3',
+      )?.idle
+    }
+    expect(idleAt(null, null)).toBe(false)
+    expect(idleAt(500, null)).toBe(false)
+    expect(idleAt(500, 900)).toBe(true)
+    expect(idleAt(null, 900)).toBe(false)
+  })
+
   it('tells two guests apart', () => {
     const doc = sheetDoc()
     const p = presenceOf(doc, [peer(36, 'Guest', 2), peer(37, 'Guest', 3)], {})
@@ -169,6 +208,15 @@ describe('presence', () => {
     const [field, sent] = setLocalStateField.mock.calls[0]!
     expect(field).toBe('cursor')
     expect(readSavedSelection(sent)).toMatchObject({ r0: 0, c0: 0, r1: 0, c1: 0 })
+  })
+
+  it('counts each keystroke typed in this tab, as Writer does', () => {
+    const awareness = new Awareness(new Y.Doc())
+    awareness.setLocalStateField('cursor', 'kept')
+    sendTyping({ awareness })
+    sendTyping({ awareness })
+    expect(awareness.getLocalState()).toEqual({ cursor: 'kept', typed: 2 })
+    awareness.destroy()
   })
 
   describe('the name label on a cell', () => {

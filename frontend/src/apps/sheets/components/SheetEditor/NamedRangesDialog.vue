@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="__('Named ranges')" size="lg">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Add, edit or remove names for cell ranges.')
+      }}</DialogDescription>
       <div class="nr-section">
         <p class="nr-label">{{ editing ? __('Edit named range') : __('Add named range') }}</p>
         <div class="nr-form">
@@ -95,6 +98,7 @@
 
 <script setup>
 import { Button, Dialog, dialog, FormControl } from 'frappe-ui'
+import { DialogDescription } from 'reka-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
@@ -189,7 +193,7 @@ function _submit() {
   margin-bottom: 20px;
 }
 .nr-label {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-6);
   text-transform: uppercase;
@@ -197,23 +201,22 @@ function _submit() {
   margin: 0 0 6px;
 }
 .nr-hint {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-gray-5);
   margin: 8px 0 0;
   line-height: 1.5;
 }
 .nr-error {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-red-5);
   margin: 8px 0 0;
 }
 .nr-empty {
-  font-size: 13px;
+  @apply text-sm rounded-4;
   color: var(--ink-gray-5);
   padding: 16px;
   text-align: center;
   background: var(--surface-gray-1);
-  border-radius: 8px;
 }
 
 .nr-form {
@@ -228,25 +231,25 @@ function _submit() {
 }
 
 .nr-list {
+  @apply rounded-4;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   overflow: hidden;
 }
 .nr-row {
+  @apply text-sm;
   display: grid;
   grid-template-columns: 1.2fr 1fr 1fr auto;
   gap: 12px;
   align-items: center;
   padding: 8px 12px;
   border-bottom: 1px solid var(--outline-gray-2);
-  font-size: 13px;
   color: var(--ink-gray-8);
 }
 .nr-row:last-child {
   border-bottom: 0;
 }
 .nr-row--head {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-5);
   text-transform: uppercase;
@@ -255,8 +258,8 @@ function _submit() {
 }
 .nr-name code,
 .nr-range code {
+  @apply text-xs;
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
   color: var(--ink-gray-9);
 }
 .nr-sheet {

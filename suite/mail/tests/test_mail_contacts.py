@@ -147,18 +147,13 @@ class TestMailContacts(StalwartIntegrationTestCase):
                     for name in names
                 ],
             )
-            cards = self.wait_until(
-                lambda: (
-                    [
-                        c
-                        for c in get_contact_cards(self.account, {"text": "Bulk "})["rows"] or []
-                        if c["full_name"] in names
-                    ]
-                    or None
-                ),
-                message="Bulk-added contact cards not found.",
-            )
-            self.assertEqual(len(cards), 2)
+
+            def find_cards() -> list[dict] | None:
+                rows = get_contact_cards(self.account, {"text": "Bulk "})["rows"] or []
+                cards = [c for c in rows if c["full_name"] in names]
+                return cards if len(cards) == len(names) else None
+
+            cards = self.wait_until(find_cards, message="Bulk-added contact cards not found.")
 
             target_book = add_address_book(self.account, unique_name("book"))
             contact_card_move_to_address_book(self.account, [c["id"] for c in cards], target_book)

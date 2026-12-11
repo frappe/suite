@@ -13,6 +13,7 @@ from frappe.utils import (
     flt,
     get_datetime,
     get_url,
+    get_user_display_id,
     now,
     now_datetime,
     random_string,
@@ -109,12 +110,6 @@ class MailAccountRequest(Document):
         """Returns the ids of the mailing lists the account is added to on creation."""
 
         return _lines(self.mailing_lists)
-
-    @property
-    def _quota_gb(self) -> float | None:
-        """Mail is unlimited regardless of historical quota settings (§6.3)."""
-
-        return 0
 
     def before_insert(self) -> None:
         mailroom.is_configured(raise_exception=True)
@@ -323,13 +318,15 @@ class MailAccountRequest(Document):
             "invited_by_name": frappe.utils.get_fullname(inviter) if inviter else "",
             "invited_by_image": frappe.db.get_value("User", inviter, "user_image") if inviter else None,
             "invited_by_email": (
-                frappe.db.get_value("User Settings", {"user": inviter}, "username") or inviter
+                frappe.db.get_value("User Settings", {"user": inviter}, "username")
+                or frappe.utils.get_email_address(inviter)
+                or ""
                 if inviter
                 else ""
             ),
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def send_verification_email(self) -> None:
         """Send verification email to the user."""
 
@@ -384,7 +381,7 @@ class MailAccountRequest(Document):
             "account-invite",
             self.backup_email,
             {
-                "inviter": self.invited_by,
+                "inviter": self.invited_by and get_user_display_id(self.invited_by),
                 "link": link,
                 "invited_by_name": inviter,
                 "workspace_name": workspace,
@@ -414,7 +411,7 @@ class MailAccountRequest(Document):
         if is_suite_admin(frappe.session.user) or is_system_manager(frappe.session.user):
             log_admin_action("send invite email", self.account)
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def force_verify_and_create_account(
         self,
         first_name: str,
@@ -483,7 +480,9 @@ class MailAccountRequest(Document):
 
         self.validate_account()
         identity = self.suite_user or self.account
-        if not self.suite_user and frappe.db.exists("User", identity):
+        if not self.suite_user and frappe.get_all(
+            "User", or_filters={"name": identity, "email": identity}, limit=1
+        ):
             identity = f"suite-{self.name}@identity.test"
         existing = read(identity)
         with setup_stage("drive"):
@@ -556,7 +555,6 @@ class MailAccountRequest(Document):
                     aliases=self._aliases,
                     groups=groups,
                     mailing_lists=mailing_lists,
-                    disk_quota_gb=self._quota_gb,
                     locale=locale,
                     time_zone=time_zone,
                     disable_receiving=bool(self.disable_receiving),
@@ -567,7 +565,7 @@ class MailAccountRequest(Document):
 
             if self.disable_receiving and not account.get("disable_receiving"):
                 self._discard_cluster_account()
-                frappe.throw(_("Mailroom cannot create accounts with receiving disabled yet."))
+                frappe.throw(_("Accounts with receiving disabled are not supported yet."))
             return account
 
         return execute_with_logging(
@@ -642,7 +640,6 @@ def create_user(
     user.last_name = last_name
     user.username = email
     user.email = email
-    user.owner = email
     user.send_welcome_email = 0
     if roles:
         user.append_roles(*roles)

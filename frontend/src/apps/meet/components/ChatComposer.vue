@@ -20,7 +20,7 @@
         />
       </div>
       <div
-        class="chat-composer relative flex cursor-text items-center gap-2 rounded-5 border border-outline-gray-2 bg-surface-base py-1.5 pe-2 transition-colors hover:border-outline-gray-3 hover:shadow-sm focus-within:border-outline-gray-4 focus-within:shadow-sm"
+        class="chat-composer relative flex cursor-text items-end gap-1 rounded-5 border border-outline-gray-2 bg-surface-base py-[3px] pe-[3px] transition-colors hover:border-outline-gray-3 hover:shadow-sm focus-within:border-outline-gray-4 focus-within:shadow-sm"
         @click="focusInput"
       >
         <div
@@ -53,7 +53,7 @@
           v-model="draft"
           rows="1"
           :placeholder="__('Type a message')"
-          class="chat-composer-input min-h-7 min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-base text-ink-gray-8 shadow-none outline-none ring-0 placeholder-ink-gray-4 focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+          class="chat-composer-input min-h-6 min-w-0 flex-1 resize-none border-0 bg-transparent px-2.5 py-[3px] text-sm leading-[18px] text-ink-gray-8 shadow-none outline-none ring-0 placeholder-ink-gray-4 focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
           @input="onInput"
           @keydown="onKeydown"
         />
@@ -61,12 +61,12 @@
           type="submit"
           variant="subtle"
           theme="gray"
-          size="sm"
+          size="xs"
           :label="__('Send message')"
           :loading="sending"
         >
           <template #icon>
-            <lucide-send class="h-4 w-4" />
+            <lucide-send class="size-3.5" />
           </template>
         </Button>
       </div>

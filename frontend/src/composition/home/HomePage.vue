@@ -168,7 +168,7 @@
           <UpcomingEventList
             v-else
             :events="upcomingRows"
-            :current-user="session.user.value?.id"
+            :current-user="session.user.value?.email"
             data-testid="upcoming-rows"
           />
           <LoadFailed
@@ -189,7 +189,7 @@
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
 import { Button, PageHeader, PageHeaderTitle, ScrollArea, Skeleton, Spinner } from 'frappe-ui'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, h, ref, useTemplateRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
@@ -212,6 +212,7 @@ import { ScheduleMeetingDialog } from '@/apps/meet'
 import { documentTypes } from '@/composition/documentRegistry'
 import GetStarted from '@/composition/home/GetStarted.vue'
 import { formatEventTime, groupHomeEvents, homeEventWindow } from '@/composition/home/homeTime'
+import { AppIcon } from '@/platform/app-icons'
 import { Dropdown } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useRestoredScroll } from '@/platform/scroll-restoration'
@@ -271,7 +272,7 @@ const upcomingRows = computed(() =>
 const scheduleDialog = useTemplateRef<InstanceType<typeof ScheduleMeetingDialog>>('schedule-dialog')
 const newMenuItems = documentTypes.map((definition) => ({
   label: definition.newLabel(),
-  icon: definition.icon,
+  icon: () => h(AppIcon, { name: definition.icon }),
   onClick: () => createDocument(definition.contentDoctype),
 }))
 const meetMenuItems = [

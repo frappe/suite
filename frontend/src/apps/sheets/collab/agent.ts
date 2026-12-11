@@ -32,7 +32,7 @@ export const SHEETS_MAX = 200
 const HEIGHTS_MAX = 10_000
 const ROW_H_MAX = 400
 const READ_MAX = 1_000_000
-const VALUES_MAX = 50_000
+export const VALUES_MAX = 50_000
 const READ_CHUNK = 10_000
 
 export type Value = string | number | boolean | null
@@ -194,6 +194,23 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
     put(grids.get(cell.sheetId)!, row, col, typed)
   })
   return sheets.map((s) => ({ name: s.name, rows: grids.get(s.id)! }))
+}
+
+export function checkReadSize(tabs: Iterable<Map<number, number>>) {
+  let entries = 0
+  for (const widths of tabs) {
+    let rows = 0
+    for (const [row, width] of widths) {
+      entries += width
+      rows = Math.max(rows, row + 1)
+    }
+    entries += rows
+  }
+  checkReadEntries(entries)
+}
+
+export function checkReadEntries(entries: number) {
+  if (entries > READ_MAX) refuse('too_large')
 }
 
 export function placer() {

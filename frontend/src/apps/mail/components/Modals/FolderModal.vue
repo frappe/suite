@@ -62,7 +62,6 @@
                 :title="__('Folder automation is off')"
                 :description="__('Nothing on this tab runs until you turn it on.')"
                 theme="amber"
-                :dismissable="false"
               >
                 <template #actions>
                   <Button

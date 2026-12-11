@@ -13,6 +13,11 @@ function setup(
   fmts: Record<string, Format> = {},
   refitRowsFor = vi.fn(() => fromPartial<RowHeightChange | null>(null)),
   engineFmts: Record<string, string> = {},
+  dayFirst = false,
+  typedFormats: {
+    hasTypedFormat?: () => boolean | undefined
+    readTypedFormats?: () => Promise<Set<string>>
+  } = {},
 ) {
   const cells = { ...inputs }
   const formatStore = { ...fmts } satisfies Record<string, Format>
@@ -52,6 +57,8 @@ function setup(
       [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => a[id] !== b[id]),
     rectBlocked: () => false,
     refitRowsFor,
+    dateOrder: () => (dayFirst ? 'dmy' : 'mdy'),
+    ...typedFormats,
     readEngineFormats: async (rect: Rect) => {
       const out: Record<string, string> = {}
       for (const id of Object.keys(readRect(rect))) if (engineFmts[id]) out[id] = engineFmts[id]
@@ -132,6 +139,47 @@ describe('IronCalc formats', () => {
   })
 })
 
+describe('a filled formula', () => {
+  it('takes the number format of the first cell it uses when its source has none', async () => {
+    const currency = { numberFormat: 'currency:USD:2' }
+    const t = setup({ A1: '5', A2: '7', B1: '=A1*2' }, { A2: currency })
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
+    expect(t.formatStore.B2).toEqual(currency)
+    expect(t.history.pushOp.mock.calls[0]?.[0].afterFormats.B2).toEqual(currency)
+  })
+
+  it('takes none when IronCalc says the first cell it uses, off screen, has a typed format', async () => {
+    const t = setup(
+      { A1: '5', A2: '7', B1: '=A1+C2' },
+      { C3: { numberFormat: 'number:in' } },
+      undefined,
+      {},
+      false,
+      {
+        hasTypedFormat: () => undefined,
+        readTypedFormats: async () => new Set(['Sheet1!A2']),
+      },
+    )
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2+C3'))
+    expect(t.formatStore.B2).toBeUndefined()
+  })
+
+  it('keeps the format it copies from its source', async () => {
+    const t = setup(
+      { A1: '5', A2: '7', B1: '=A1*2' },
+      { A2: { numberFormat: 'currency:USD:2' }, B1: { numberFormat: 'number:1' } },
+    )
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
+    expect(t.formatStore.B2).toEqual({ numberFormat: 'number:1' })
+  })
+})
+
 describe('wrapped rows', () => {
   it('refit to the filled values, and the height change undoes with the fill', async () => {
     const change = { before: { 1: 24 }, after: { 1: 54 } }
@@ -158,5 +206,19 @@ describe('wrapped rows', () => {
     t.fill.fillDown()
     await vi.waitFor(() => expect(t.history.pushOp).toHaveBeenCalledTimes(1))
     expect(t.history.pushOp.mock.calls[0]?.[0]).not.toHaveProperty('beforeRowH')
+  })
+})
+
+describe('fill handle with dates', () => {
+  it('fills the next day in a month-first sheet', async () => {
+    const t = setup({ A1: '3/4/2026' })
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 2, c1: 0 })
+    expect([t.cells.A2, t.cells.A3]).toEqual(['3/5/2026', '3/6/2026'])
+  })
+
+  it('fills the next day in a day-first sheet', async () => {
+    const t = setup({ A1: '3/4/2026' }, {}, undefined, {}, true)
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 2, c1: 0 })
+    expect([t.cells.A2, t.cells.A3]).toEqual(['4/4/2026', '5/4/2026'])
   })
 })

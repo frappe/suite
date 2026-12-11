@@ -53,6 +53,16 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
 
         self.meeting = self._create_meeting(self.host_email, meeting_type="restricted")
 
+    def test_the_creator_joins_their_room_in_the_same_write(self):
+        name = self._create_meeting(self.host_email, meeting_type="restricted").name
+
+        members = frappe.get_all(
+            "Meet Room User", filters={"parent": name, "parentfield": "members"}, pluck="user"
+        )
+        self.assertEqual(members, [self.host_email])
+        creation, modified = frappe.db.get_value("Meet Room", name, ["creation", "modified"])
+        self.assertEqual(modified, creation)
+
     def test_member_can_get_sfu_connection_details(self):
         self.meeting.add_user_to_table("members", self.member_email, save=True, ignore_permissions=True)
 
@@ -730,6 +740,12 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         )
         self.assertEqual(refreshed["expires_in"], 120)
         self.assertEqual(decoded["exp"], now + guest_access.LEASE_TTL)
+
+    def test_disallowed_guest_join_keeps_the_stock_validation_error(self):
+        self.meeting.db_set("allow_guest", 0)
+        frappe.set_user("Guest")
+        with self.assertRaisesRegex(frappe.ValidationError, "Guests are not allowed"):
+            join_meeting_as_guest(self.meeting.name, "Policy Guest")
 
     def test_approved_guest_rechecks_current_guest_policy(self):
         frappe.set_user("Guest")

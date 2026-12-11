@@ -1,12 +1,13 @@
 from unittest.mock import patch
 
+import frappe
 from frappe.installer import update_site_config
 
 from suite.sheets.content import agent
 from suite.sheets.http import routes
 from suite.sheets.http.tests import test_spreadsheet_writes
+from suite.sheets.sync import copy_jobs, fast_copies, rows
 from suite.sheets.sync import node as node_child
-from suite.sheets.sync import rows
 from suite.sheets.sync.tests.support import OpenSheet, typed
 
 
@@ -28,6 +29,10 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         super().setUpClass()
         update_site_config("sheets_new_sync", "new")
         cls.addClassCleanup(update_site_config, "sheets_new_sync", "None")
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
 
     def cells(self, node: str) -> dict[str, dict[str, str]]:
         return {
@@ -63,6 +68,50 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         agent.add_sheet(node, "Later", [[4], [5]])
         shown = routes.spreadsheet_values(node)["sheets"]
         self.assertEqual(shown[0]["rows"], [["7", "21"], [], ["1", "9"], ["2"]])
+
+    def test_a_big_sheet_is_read_from_its_fast_file_with_the_changes_after_it(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        node = self.create([{"name": "Data", "rows": [["first"]]}])
+        self.open_in_a_tab(node)
+        self.save(
+            {
+                "op": "set",
+                "sheet": "0.1",
+                "cells": [[f"0.{row}", "0.1", str(row), None, None] for row in range(1, 20_001)],
+            }
+        )
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(B1="=A2*2"))
+        fast = fast_copies.load(self.doc_id, int(self.doc.copy_rev))
+        ask = node_child.ask
+        sent = []
+
+        def ask_and_keep(header: dict, parts: list[bytes], *args) -> dict:
+            sent.append((header["agent"].get("fast"), parts[-1]))
+            return ask(header, parts, *args)
+
+        with patch.object(node_child, "ask", ask_and_keep):
+            typed_rows = routes.spreadsheet_read(node)["sheets"][0]["rows"]
+            shown_rows = routes.spreadsheet_values(node)["sheets"][0]["rows"]
+            routes.spreadsheet_cells_write(node, "Data", "C2", [["=B1+1"]])
+
+        self.assertIsNotNone(fast)
+        self.assertEqual(sent, [(True, fast), (True, fast), (True, fast)])
+        self.assertEqual(self.cells(node)["Data"]["C2"], "=B1+1")
+        self.assertEqual(
+            (typed_rows[0], typed_rows[19_999], len(typed_rows)), (["1", "=A2*2"], ["20000"], 20_000)
+        )
+        self.assertEqual((shown_rows[0], shown_rows[19_999]), (["1", "4"], ["20000"]))
+
+    def test_plain_text_written_over_a_link_is_saved_without_the_link(self):
+        node = self.create([{"name": "Data", "rows": [["https://example.com"]]}])
+        self.open_in_a_tab(node)
+
+        routes.spreadsheet_cells_write(node, "Data", "A1", [["plain text"]])
+
+        formats = [op for op in self.open()["changes"][-1]["change"]["ops"] if op["op"] == "format"]
+        self.assertEqual(self.cells(node)["Data"]["A1"], "plain text")
+        self.assertEqual([op.get("unset") for op in formats], [["hyperlink"]])
 
     def test_a_write_follows_the_rows_that_a_tab_adds_meanwhile(self):
         node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])

@@ -28,6 +28,8 @@ describe('reference text', () => {
     expect(refReplaceStart('=SUM(', 5)).toBe(5)
     expect(refReplaceStart('=SUM(A1:B', 9)).toBe(5)
     expect(refReplaceStart("=SUM('My Sheet'!A1", 18)).toBe(5)
+    expect(refReplaceStart('=SUM(जून!A1', 11)).toBe(5)
+    expect(refReplaceStart('=SUM(มิถุนายน!A1', 16)).toBe(5)
     expect(refReplaceStart('=A1+', 4)).toBe(4)
     expect(refReplaceStart('=SUM(B:B', 8)).toBe(5)
     expect(refReplaceStart('=SUM(3:3', 8)).toBe(5)
@@ -103,6 +105,17 @@ describe('range picker', () => {
       const p = make()
       typed(editor, '=SUM(')
       expect(p.target()).toBe(editor)
+    })
+
+    it('is a multi-line formula bar, a textarea marked for ref picking', () => {
+      const p = make()
+      const bar = document.createElement('textarea')
+      bar.dataset.refPick = ''
+      document.body.append(bar)
+      typed(bar, '=SUM(')
+      expect(p.target()).toBe(bar)
+      p.pickCell(bar, 1, 1, false)
+      expect(bar.value).toBe('=SUM(B2')
     })
 
     it('ignores any other textarea, e.g. a comment box', () => {

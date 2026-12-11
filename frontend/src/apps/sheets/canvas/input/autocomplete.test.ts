@@ -65,6 +65,17 @@ describe('autocomplete', () => {
     expect(ac.items.some((i) => i.kind === 'sheet' && i.name === 'Summary')).toBe(true)
   })
 
+  it('ranks the common functions first for a short prefix, hiding none', () => {
+    const { ac, type } = setup()
+    type('=SU')
+    const fns = ac.items.filter((i) => i.kind === 'fn').map((i) => i.name)
+    expect(fns).toEqual(['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'SUBSTITUTE'])
+    type('=C')
+    expect(ac.items[0]?.name).toBe('COUNT')
+    type('=SUMIF')
+    expect(ac.items.map((i) => i.name)).toEqual(['SUMIF', 'SUMIFS'])
+  })
+
   it('Tab accepts a function with () and the caret inside', () => {
     const { ac, input, type, key, onInput } = setup()
     type('=SUMI')

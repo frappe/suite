@@ -158,12 +158,12 @@ const options = computed(() => [
         !staged.value.some(
           (entry) =>
             entry.principal ===
-            (person.kind === 'user' ? person.email : groupPrincipal(person.name)),
+            (person.kind === 'user' ? person.name : groupPrincipal(person.name)),
         ),
     )
     .map((person) => ({
       type: 'custom' as const,
-      key: person.kind === 'user' ? `user:${person.email}` : `group:${person.name}`,
+      key: `${person.kind}:${person.name}`,
       slot: 'person',
       label: person.kind === 'user' ? person.full_name || person.email : person.name,
       kind: person.kind,
@@ -174,7 +174,7 @@ const options = computed(() => [
           : person.member_count === 1
             ? __('1 member')
             : __('{0} members', [person.member_count]),
-      onClick: () => pick(person.kind === 'user' ? `user:${person.email}` : `group:${person.name}`),
+      onClick: () => pick(`${person.kind}:${person.name}`),
     })),
   {
     type: 'custom' as const,
@@ -241,13 +241,13 @@ function pick(value: string | number | null | undefined) {
   if (typeof value !== 'string') return
   const [kind, ...rest] = value.split(':')
   const id = rest.join(':')
-  const person = rows.value.find((row) => (row.kind === 'user' ? row.email : row.name) === id)
+  const person = rows.value.find((row) => row.kind === kind && row.name === id)
   const picked: PickedPerson =
     kind === 'user'
       ? {
           principal: id,
           kind: 'user',
-          label: person?.kind === 'user' ? person.full_name || id : id,
+          label: person?.kind === 'user' ? person.full_name || person.email : id,
           name: person?.kind === 'user' ? person.full_name : null,
         }
       : { principal: groupPrincipal(id), kind: 'group', label: id, name: null }

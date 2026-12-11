@@ -32,6 +32,27 @@ const operationAdminHealthGet: QueryRef<
   loadValidators: async () => (await import('./validators')).operationAdminHealthGet,
 }
 
+export type UsersPostInput = { email: string; first_name: string; last_name?: string }
+
+export type UsersPostOutput = { user: string; temporary_password: string; expires_at: string }
+
+export type UsersPostError = 'BadRequest' | 'PermissionError'
+
+const operationUsersPost: MutationRef<UsersPostInput, UsersPostOutput, UsersPostError> = {
+  id: 'users_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'users.create',
+  method: 'POST',
+  path: 'users',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationUsersPost,
+}
+
 export type TemporaryPasswordPostInput = { user: string }
 
 export type TemporaryPasswordPostOutput = {
@@ -512,6 +533,85 @@ const operationErrorsPost: MutationRef<ErrorsPostInput, ErrorsPostOutput, Errors
   loadValidators: async () => (await import('./validators')).operationErrorsPost,
 }
 
+export type FrappeAccountGetInput = Record<string, never>
+
+export type FrappeAccountGetOutput = {
+  available: boolean
+  site_url: string | null
+  site_user: string | null
+}
+
+export type FrappeAccountGetError = 'PermissionError'
+
+const operationFrappeAccountGet: QueryRef<
+  FrappeAccountGetInput,
+  FrappeAccountGetOutput,
+  FrappeAccountGetError
+> = {
+  id: 'frappe_account_get',
+  owner: 'suite',
+  kind: 'query',
+  publicName: 'frappeAccount.get',
+  method: 'GET',
+  path: 'account/frappe',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountGet,
+}
+
+export type FrappeAccountConnectInput = { return_to?: string }
+
+export type FrappeAccountConnectOutput = { authorize_url: string }
+
+export type FrappeAccountConnectError = 'BadRequest'
+
+const operationFrappeAccountConnect: MutationRef<
+  FrappeAccountConnectInput,
+  FrappeAccountConnectOutput,
+  FrappeAccountConnectError
+> = {
+  id: 'frappe_account_connect',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'frappeAccount.connect',
+  method: 'POST',
+  path: 'account/frappe/connect',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountConnect,
+}
+
+export type FrappeAccountDeleteInput = Record<string, never>
+
+export type FrappeAccountDeleteOutput = { count: number }
+
+export type FrappeAccountDeleteError = 'PermissionError'
+
+const operationFrappeAccountDelete: MutationRef<
+  FrappeAccountDeleteInput,
+  FrappeAccountDeleteOutput,
+  FrappeAccountDeleteError
+> = {
+  id: 'frappe_account_delete',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'frappeAccount.disconnect',
+  method: 'DELETE',
+  path: 'account/frappe',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountDelete,
+}
+
 export type GetPreferencesInput = Record<string, never>
 
 export type GetPreferencesOutput = {
@@ -622,6 +722,7 @@ export type AccountGetOutputAccount = {
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
+  frappe_account: boolean
 }
 
 export type AccountGetOutputAccountRoles = { system_manager: boolean; suite_admin: boolean }
@@ -664,6 +765,7 @@ export type AccountPatchOutput = {
   setup_required: boolean
   needs_welcome: boolean
   get_started_hidden: boolean
+  frappe_account: boolean
 }
 
 export type AccountPatchError = 'BadRequest'
@@ -923,6 +1025,28 @@ const operationInvitationsPost: MutationRef<
   entity: null,
   errors: ['BadRequest', 'PermissionError'],
   loadValidators: async () => (await import('./validators')).operationInvitationsPost,
+}
+
+export type SignupPostInput = { email: string }
+
+export type SignupPostOutput = null
+
+export type SignupPostError = 'BadRequest'
+
+const operationSignupPost: MutationRef<SignupPostInput, SignupPostOutput, SignupPostError> = {
+  id: 'signup_post',
+  owner: 'suite',
+  kind: 'mutation',
+  publicName: 'signup.request',
+  empty: true,
+  method: 'POST',
+  path: 'signup',
+  prefix: '/api/suite/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationSignupPost,
 }
 
 export type PeopleGetOutputPersonGroup = { kind: 'group'; name: string; member_count: number }
@@ -1257,6 +1381,7 @@ export const api = {
     },
   },
   users: {
+    create: operationUsersPost,
     replaceTemporaryPassword: operationTemporaryPasswordPost,
     recreateMail: operationMailAccountPost,
     deleteMail: operationMailAccountDelete,
@@ -1281,6 +1406,11 @@ export const api = {
   errors: {
     report: operationErrorsPost,
   },
+  frappeAccount: {
+    get: operationFrappeAccountGet,
+    connect: operationFrappeAccountConnect,
+    disconnect: operationFrappeAccountDelete,
+  },
   preferences: {
     get: operationGetPreferences,
     update: operationUpdatePreferences,
@@ -1300,6 +1430,9 @@ export const api = {
   invitations: {
     list: operationInvitationsGet,
     create: operationInvitationsPost,
+  },
+  signup: {
+    request: operationSignupPost,
   },
   people: {
     list: operationPeopleGet,

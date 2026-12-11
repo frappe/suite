@@ -40,8 +40,6 @@ suite.slides.doctype.presentation.patches.set_default_theme
 # T3-21: media uploaded as Files after Build. It only reads decks already linked to nodes;
 # on a site Build has not reached, none are, and Build converts their media itself.
 suite.slides.patches.move_file_media_to_drive
-# --- sheets ---
-suite.sheets.patches.v0_1.migrate_blob_to_cells
 # --- drive (legacy tree, before Build) ---
 # Build walks the legacy `File` tree by `folder`, which core leaves unindexed.
 suite.drive.patches.index_file_folder
@@ -63,6 +61,8 @@ suite.writer.patches.turn_collaboration_on
 # After Writer's, for the same reason
 suite.sheets.patches.turn_collaboration_on
 suite.sheets.patches.create_sync_tables
+suite.sheets.patches.add_agent_to_sync_changes
+suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
@@ -112,8 +112,12 @@ suite.mail.patches.classify_mail_at_delivery
 suite.mail.patches.drop_cached_drafts
 # Every existing account starts with the default message cache quota.
 suite.mail.patches.set_default_message_cache_quota
+# The auto-reply moves into the automation Sieve script, so turning it on no longer stops the rules.
+suite.mail.patches.move_vacation_into_automation_sieve
 # --- calendar ---
 suite.calendar.patches.add_booking_page_rate_limits
+suite.calendar.patches.add_booking_page_rate_limits #2026-12-02 booking, codes and the booker's link
+suite.calendar.patches.add_participant_availability_rate_limit
 # --- suite_core ---
 # Existing, already-set-up sites shouldn't be sent through Suite's onboarding.
 suite.suite_core.patches.grant_suite_admin_to_system_managers
@@ -145,6 +149,8 @@ suite.drive.patches.migrate_preview_size_unit #2026-10-06
 suite.drive.patches.build
 suite.drive.patches.adopt_drawings
 suite.drive.patches.cleanup
+# The old Sheets tables go once Build has read them; refused, and tried again, until it has.
+suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
 suite.drive.patches.grant_admin_creators_edit
 # A notification may point at a download instead of an activity.
@@ -153,3 +159,5 @@ suite.drive.patches.optional_notification_activity
 suite.mail.patches.screen_every_personal_account
 # The site config no longer names the JMAP server.
 suite.mail.patches.keep_jmap_url_from_site_config
+# Sign-up codes and reset links are also counted per address or request, not only per IP.
+suite.mail.patches.add_signup_target_rate_limits

@@ -32,7 +32,6 @@ function _skeletonMatches(a: readonly Token[], b: readonly Token[]): boolean {
 }
 
 function _stepFor(values: readonly number[]): number | null {
-  if (values.length < 2) return 1
   const step = (values[1] ?? 0) - (values[0] ?? 0)
   for (let i = 2; i < values.length; i++) {
     if ((values[i] ?? 0) - (values[i - 1] ?? 0) !== step) return null
@@ -56,6 +55,7 @@ export const textNumberDetector: Detector = {
     const numIdx: number[] = []
     for (let i = 0; i < head.length; i++) if (head[i]?.kind === 'num') numIdx.push(i)
 
+    const lastSlot = numIdx[numIdx.length - 1]
     const stepsBySlot: number[] = []
     for (const i of numIdx) {
       const colVals = tokens.map((t) => {
@@ -63,7 +63,7 @@ export const textNumberDetector: Detector = {
         if (token?.kind !== 'num') throw new Error('Numeric pattern slot is missing')
         return token.value
       })
-      const step = _stepFor(colVals)
+      const step = colVals.length === 1 ? Number(i === lastSlot) : _stepFor(colVals)
       if (step === null) return null
       stepsBySlot.push(step)
     }

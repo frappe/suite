@@ -2,8 +2,12 @@ import { webcrypto } from 'node:crypto'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { client } from '@/api'
+import type { SocketLike } from '@/platform/realtime'
+
+import { createPlatformChat } from '../../media/platformChat'
 import { E2EEMeeting } from '../../utils/media/E2EEMeeting'
 import { useChat } from '../useChat'
 import { useChatStore, type ChatMessage, type ChatStore } from '../useChatStore'
@@ -83,53 +87,6 @@ async function cipher(key: CryptoKey, text: string) {
 }
 
 describe('useChat reconnect', () => {
-  it('restores missed chat and replaces stale reaction counts without notifying or duplicating messages', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = useChatStore(createPinia())
-    const sfuClient = makeSFUClient({ isE2EERequired: () => false })
-    const notify = vi.fn()
-    useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    }).setupChatEvents(notify)
-
-    const original = { messageId: 'm1', message: 'Original', fromUser: 'bob', fromName: 'Bob' }
-    chatStore.addMessage({
-      id: 1,
-      messageId: 'm1',
-      message: 'Original',
-      user_id: 'bob',
-      user_name: 'Bob',
-      timestamp: '2026-11-24T12:00:00Z',
-    })
-    chatStore.setReactions({ messageId: 'm1', reactions: [{ emoji: '👍', userIds: ['alice'] }] })
-    sfuClient.emitSnapshot({
-      messages: [
-        original,
-        {
-          messageId: 'm2',
-          message: 'Reply while you were away',
-          fromUser: 'bob',
-          fromName: 'Bob',
-          replyTo: original,
-        },
-      ],
-      reactions: [{ messageId: 'm2', reactions: [{ emoji: '❤️', userIds: ['bob'] }] }],
-      pinnedId: null,
-      pinnedRetained: false,
-      hostOnlyChat: true,
-    })
-
-    await vi.waitFor(() =>
-      expect(chatStore.chatMessages.map(({ messageId }) => messageId)).toEqual(['m1', 'm2']),
-    )
-    expect(chatStore.chatMessages[1]?.replyTo?.message).toBe('Original')
-    expect(chatStore.reactionsByMessage).toEqual({ m2: [{ emoji: '❤️', userIds: ['bob'] }] })
-    expect(chatStore.hostOnlyChat).toBe(true)
-    expect(notify).not.toHaveBeenCalled()
-  })
-
   it('restores only readable encrypted history and retries when the meeting key becomes available', async () => {
     const oldKey = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
       'encrypt',
@@ -337,21 +294,146 @@ describe('useChat E2EE gating', () => {
       })
     })
   })
+})
+
+describe.each(['stock', 'Jetbridge'] as const)('useChat plaintext over %s', (backend) => {
+  function setup(chatStore: ChatStore, notify = vi.fn()) {
+    E2EEMeeting.instance = new E2EEMeeting()
+    let afterSetup = () => {}
+    let emitSnapshot: (value: unknown) => void
+    let emitChatMessage: (value: unknown) => void
+    let send: ReturnType<typeof vi.fn>
+    let deps: Parameters<typeof useChat>[0]
+    const shared = {
+      chatStore,
+      currentUser: fromPartial<Parameters<typeof useChat>[0]['currentUser']>(currentUser),
+    }
+    let disposeTransport = () => {}
+    if (backend === 'stock') {
+      const sfuClient = makeSFUClient({ isE2EERequired: () => false })
+      deps = { ...shared, sfuClient: fromPartial(sfuClient) }
+      emitSnapshot = sfuClient.emitSnapshot
+      emitChatMessage = sfuClient.emitChatMessage
+      send = sfuClient.sendChatMessage
+    } else {
+      const listeners = new Map<string, (value: unknown) => void>()
+      const socket: SocketLike = {
+        connected: true,
+        on(event, listener) {
+          listeners.set(event, listener)
+          return this
+        },
+        off(event) {
+          listeners.delete(event)
+          return this
+        },
+        emit() {
+          return this
+        },
+      }
+      let revision = 0
+      let snapshot = {
+        channel: 'channel',
+        revision,
+        messages: [],
+        reactions: [],
+        pinned: null,
+        pinnedId: null,
+        pinnedRetained: false,
+        hostOnlyChat: false,
+      }
+      send = vi.fn()
+      const mutation = vi.spyOn(client, 'mutation').mockImplementation(async (operation, input) => {
+        return operation.publicName === 'chat.history' ? snapshot : send(input)
+      })
+      const platform = createPlatformChat(
+        () => ({ meeting_id: 'meeting', call_id: 'call', connection_id: 'connection' }),
+        () => socket,
+      )
+      const access = () => ({
+        channel: 'channel',
+        participantId: 'alice@example.com',
+        hostOnlyChat: false,
+        revision,
+      })
+      deps = { ...shared, transport: platform.transport }
+      emitSnapshot = (value) => {
+        snapshot = { ...snapshot, ...fromPartial<typeof snapshot>(value), revision: ++revision }
+        platform.setAccess(access())
+      }
+      emitChatMessage = (value) => {
+        listeners.get('meet_chat')?.({
+          channel: 'channel',
+          revision: ++revision,
+          events: [['chat:message', value]],
+        })
+      }
+      afterSetup = () => platform.setAccess(access())
+      disposeTransport = () => {
+        platform.setAccess(undefined)
+        mutation.mockRestore()
+      }
+    }
+    const chat = useChat(deps)
+    const disposeEvents = chat.setupChatEvents(notify)
+    afterSetup()
+    onTestFinished(() => {
+      disposeEvents()
+      disposeTransport()
+    })
+    return { chat, emitSnapshot, emitChatMessage, send }
+  }
+
+  it('restores missed chat and replaces stale reaction counts without notifying or duplicating messages', async () => {
+    const chatStore = useChatStore(createPinia())
+    const notify = vi.fn()
+    const { emitSnapshot } = setup(chatStore, notify)
+    await Promise.resolve()
+
+    const original = { messageId: 'm1', message: 'Original', fromUser: 'bob', fromName: 'Bob' }
+    chatStore.addMessage({
+      id: 1,
+      messageId: 'm1',
+      message: 'Original',
+      user_id: 'bob',
+      user_name: 'Bob',
+      timestamp: '2026-11-24T12:00:00Z',
+    })
+    chatStore.setReactions({ messageId: 'm1', reactions: [{ emoji: '👍', userIds: ['alice'] }] })
+    emitSnapshot({
+      messages: [
+        original,
+        {
+          messageId: 'm2',
+          message: 'Reply while you were away',
+          fromUser: 'bob',
+          fromName: 'Bob',
+          replyTo: original,
+        },
+      ],
+      reactions: [{ messageId: 'm2', reactions: [{ emoji: '❤️', userIds: ['bob'] }] }],
+      pinnedId: null,
+      pinnedRetained: false,
+      hostOnlyChat: true,
+    })
+
+    await vi.waitFor(() =>
+      expect(chatStore.chatMessages.map(({ messageId }) => messageId)).toEqual(['m1', 'm2']),
+    )
+    expect(chatStore.chatMessages[1]?.replyTo?.message).toBe('Original')
+    expect(chatStore.reactionsByMessage).toEqual({ m2: [{ emoji: '❤️', userIds: ['bob'] }] })
+    expect(chatStore.hostOnlyChat).toBe(true)
+    expect(notify).not.toHaveBeenCalled()
+  })
 
   it('notifies for inbound messages while chat is closed', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
+    const chatStore = useChatStore(createPinia())
     chatStore.isChatOpen = false
-    const sfuClient = makeSFUClient({ isE2EERequired: vi.fn(() => false) })
     const notify = vi.fn()
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
-    chat.setupChatEvents(notify)
+    const { emitChatMessage } = setup(chatStore, notify)
+    await Promise.resolve()
 
-    sfuClient.emitChatMessage({
+    emitChatMessage({
       fromUser: 'bob@example.com',
       fromName: 'Bob',
       message: 'Hello',
@@ -367,56 +449,30 @@ describe('useChat E2EE gating', () => {
   })
 
   it('shows an error without sending an oversized draft', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient({ isE2EERequired: () => false })
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
+    const chatStore = useChatStore(createPinia())
+    const { chat, send } = setup(chatStore)
 
     await expect(chat.onSendChat('🙂'.repeat(8192) + '!')).resolves.toBe(false)
     expect(toast.error).toHaveBeenCalledWith('This message is too long. Shorten it and try again.')
-    expect(sfuClient.sendChatMessage).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
     expect(chatStore.chatMessages).toEqual([])
   })
 
   it('reports a rejected send as failed and leaves it out of the timeline', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
-    const sfuClient = makeSFUClient({
-      isE2EERequired: () => false,
-      sendChatMessage: vi.fn().mockRejectedValue(new Error('Connection lost')),
-    })
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
+    const chatStore = useChatStore(createPinia())
+    const { chat, send } = setup(chatStore)
+    send.mockRejectedValue(new Error('Connection lost'))
 
     await expect(chat.onSendChat('Please keep this draft')).resolves.toBe(false)
-    expect(sfuClient.sendChatMessage).toHaveBeenCalled()
+    expect(send).toHaveBeenCalled()
     expect(chatStore.chatMessages).toEqual([])
   })
 
   it('uses the server timestamp for locally sent messages', async () => {
-    E2EEMeeting.instance = new E2EEMeeting()
-    const chatStore = makeChatStore()
+    const chatStore = useChatStore(createPinia())
     const timestamp = '2026-07-28T12:02:00.000Z'
-    const sfuClient = makeSFUClient({
-      isE2EERequired: vi.fn(() => false),
-      sendChatMessage: vi.fn(async () => ({
-        success: true,
-        timestamp,
-        messageId: 'msg-1',
-      })),
-    })
-    const chat = useChat({
-      chatStore,
-      currentUser: fromPartial(currentUser),
-      sfuClient: fromPartial(sfuClient),
-    })
+    const { chat, send } = setup(chatStore)
+    send.mockResolvedValue({ success: true, timestamp, messageId: 'msg-1' })
 
     await chat.onSendChat('After the poll')
 

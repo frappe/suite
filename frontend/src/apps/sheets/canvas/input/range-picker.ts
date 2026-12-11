@@ -9,6 +9,13 @@ export interface PickRect {
 
 export type PickInput = HTMLInputElement | HTMLTextAreaElement
 
+export function isRefInput(el: unknown): el is PickInput {
+  return (
+    el instanceof HTMLInputElement ||
+    (el instanceof HTMLTextAreaElement && el.dataset.refPick !== undefined)
+  )
+}
+
 export interface RangePickerOptions {
   activeElement(): Element | null
   editorElement: HTMLTextAreaElement
@@ -26,7 +33,7 @@ export interface RangePickerOptions {
 }
 
 const REF_BEFORE_CARET =
-  /(?:'(?:[^']|'')*'!|[A-Za-z_][A-Za-z0-9_]*!)?(?:[A-Z]+\d+(?::[A-Z]*\d*)?|[A-Z]+:[A-Z]*\d*|\d+:\d*)$/i
+  /(?:'(?:[^']|'')*'!|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_]*!)?(?:[A-Z]+\d+(?::[A-Z]*\d*)?|[A-Z]+:[A-Z]*\d*|\d+:\d*)$/iu
 
 export function refReplaceStart(value: string, caret: number): number {
   const m = value.slice(0, caret).match(REF_BEFORE_CARET)
@@ -125,8 +132,8 @@ export function createRangePicker(o: RangePickerOptions): RangePicker {
 
   function target(): PickInput | null {
     const el = o.activeElement()
-    if (!(el instanceof HTMLInputElement) && el !== o.editorElement) return null
-    const input = el instanceof HTMLInputElement ? el : o.editorElement
+    if (!isRefInput(el) && el !== o.editorElement) return null
+    const input = isRefInput(el) ? el : o.editorElement
     if (key?.target === input) return input
     return canInsertRef(input.value, caretOf(input)) ? input : null
   }

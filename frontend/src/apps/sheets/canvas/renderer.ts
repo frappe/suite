@@ -19,6 +19,7 @@ export interface RenderOptions {
   selEnd: Cell
   selMode: SelMode
   editing: boolean
+  dragging?: boolean
   freeze: { readonly rows: number; readonly cols: number }
   getDiffFor: ((id: string) => boolean) | null
   marchAnts: CellBlock | null
@@ -40,6 +41,7 @@ interface RegionState {
   cells: CellProvider
   getDiffFor: ((id: string) => boolean) | null
   editing: boolean
+  dragging: boolean
   sel: Cell
   range: CellBlock
   fillRange: CellBlock
@@ -47,6 +49,7 @@ interface RegionState {
   marchPhase: number
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
+  frozenCols: number
 }
 
 export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry): Renderer {
@@ -68,6 +71,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     selEnd,
     selMode,
     editing,
+    dragging = false,
     freeze: frz,
     getDiffFor,
     marchAnts,
@@ -104,6 +108,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       cells,
       getDiffFor,
       editing,
+      dragging,
       sel,
       range,
       fillRange,
@@ -111,6 +116,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       marchPhase,
       pickerRect,
       filterRect,
+      frozenCols: fc,
     }
 
     const edgeX = Math.min(cssW, Math.max(mainX, sheetRight) + 1),
@@ -182,6 +188,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       cells,
       getDiffFor,
       editing,
+      dragging,
       sel,
       range,
       fillRange,
@@ -196,14 +203,26 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.clip()
     if (pickerRect) selPainter.drawPickerFill(pickerRect)
     if (!cells.hidesGridlines?.()) gridPainter.drawGridLines(r0, c0, r1, c1, cssW, cssH)
-    cellPainter.drawRegionCells(r0, c0, r1, c1, getValue, cells, getDiffFor, editing ? sel : null)
+    const paneStart = c0 >= state.frozenCols ? state.frozenCols : c0
+    cellPainter.drawRegionCells(
+      r0,
+      c0,
+      r1,
+      c1,
+      getValue,
+      cells,
+      getDiffFor,
+      editing ? sel : null,
+      paneStart,
+      c1 < state.frozenCols ? c1 : Infinity,
+    )
     cellPainter.drawRegionBorders(r0, c0, r1, c1, cells)
     if (filterRect) selPainter.drawFilterOutline(filterRect)
     if (!editing) {
       const active = fillRange === range ? sel : null
       const getMergeInfo = (id: string) => cells.getMergeInfo?.(id)
       selPainter.drawSelFill(fillRange, active, getMergeInfo)
-      selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (!dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
     }
     if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
     if (pickerRect) selPainter.drawPickerBorder(pickerRect)
@@ -211,7 +230,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
   }
 
   function _repaintHeaderEdges(state: RegionState): void {
-    const { cssW, cssH, editing, sel, range, fillRange, filterRect, cells } = state
+    const { cssW, cssH, editing, dragging, sel, range, fillRange, filterRect, cells } = state
     const { marchAnts, marchPhase, pickerRect } = state
     if (!filterRect && editing && !marchAnts && !pickerRect) return
     const active = fillRange === range ? sel : null
@@ -226,7 +245,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       ctx.rect(x, y, w, h)
       ctx.clip()
       if (filterRect) selPainter.drawFilterOutline(filterRect)
-      if (!editing) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (!editing && !dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
       if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
       if (pickerRect) selPainter.drawPickerBorder(pickerRect)
       ctx.restore()

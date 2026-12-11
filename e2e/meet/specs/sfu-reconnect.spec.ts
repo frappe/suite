@@ -1,5 +1,6 @@
 import { appUrl, expect, joinHostAndGuest, test } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving } from "../helpers/media";
 
 const disconnectTestEnabled =
@@ -27,6 +28,7 @@ test("media fault fixture follows native network availability", async ({ createP
 });
 
 test.describe("SFU reconnect", () => {
+	test.skip(({ browserName }) => isFlockBackend || browserName === "firefox", "Tests legacy SFU socket disconnect recovery on Chromium");
 	test.skip(
 		!disconnectTestEnabled,
 		"Requires the SFU E2E socket timeout configuration",

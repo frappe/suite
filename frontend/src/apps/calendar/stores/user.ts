@@ -6,6 +6,7 @@ import { api, useQuery, type OutputOf } from '@/api'
 import {
   calendarColor,
   carriedVisibility,
+  isFromFrappe,
   type SharedVisibility,
 } from '@/apps/calendar/utils/calendars'
 import { useSession } from '@/platform/session'
@@ -86,7 +87,7 @@ export const userStore = defineStore('calendar-user', () => {
         ? cal
         : {
             ...cal,
-            visible: sharedVisibility.value[cal.name] ?? 0,
+            visible: sharedVisibility.value[cal.name] ?? (isFromFrappe(cal) ? 1 : 0),
           },
     ),
   )

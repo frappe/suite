@@ -13,6 +13,7 @@ import {
 	runTag,
 	type DriveNode,
 } from "../../helpers/drive";
+import { ensureUserWithPassword } from "../../helpers/person";
 
 test.describe.configure({ mode: "serial" });
 
@@ -32,7 +33,8 @@ test.afterEach(async () => {
 	await api.dispose();
 });
 
-const PUSH = /^POST .*\/content\/[^/]+\/updates/;
+const SAVES = /\/content\/[^/]+\/updates|\/api\/suite\/sheets\/[^/]+\/sync\/changes/;
+const PUSH = new RegExp(`^POST .*(${SAVES.source})`);
 
 function watchPage(page: Page) {
 	const requests: string[] = [];
@@ -68,7 +70,8 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	await title.press("Enter");
 	await expect.poll(async () => (await getNode(api, sheet.name)).title).toBe("Renamed sheet");
 
-	await page.locator(".sn-toolbar").getByRole("button", { name: "Comment", exact: true }).click();
+	await page.locator(".sn-toolbar").getByRole("button", { name: "More tools" }).click();
+	await page.locator(".sn-more").getByRole("button", { name: "Comment", exact: true }).click();
 	const comments = page.getByRole("complementary", { name: "Comments" });
 	await comments.getByLabel("Add a comment on the cell", { exact: true }).fill("Check the A1 total");
 	await comments.getByRole("button", { name: "Comment", exact: true }).click();
@@ -96,14 +99,19 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	expect(order[0]).toMatch(PUSH);
 	expect(order.at(-1)).toContain("/versions");
 
+	const listed = versions.locator("button[aria-pressed]");
+	const journey = versions.getByRole("button", { name: /^Journey version/ });
 	const before = versions.getByRole("button", { name: /^Before restoring “Journey version”/ });
+	await expect(journey).toHaveCount(1);
 	await expect(before).toHaveCount(0);
-	await versions.getByRole("button", { name: /^Journey version/ }).hover();
+	const listedBefore = await listed.count();
+	await journey.hover();
 	await versions.getByRole("button", { name: "Restore this version" }).click();
 	await page.getByRole("dialog", { name: "Restore this version?" }).getByRole("button", { name: "Restore" }).click();
 	await expect(page.getByText("Version restored")).toBeVisible();
+	await expect(listed).toHaveCount(listedBefore + 1);
 	await expect(before).toHaveCount(1);
-	await expect(versions.locator("button[aria-pressed]").nth(1)).toContainText("Before restoring “Journey version”");
+	await expect(listed.nth(1)).toContainText("Before restoring “Journey version”");
 	await expect(page.getByRole("textbox", { name: "Spreadsheet title" })).toHaveValue("Renamed sheet");
 
 	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
@@ -128,7 +136,7 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	await page.clock.install();
 	await openSheet(page);
 
-	await page.route(/\/content\/[^/]+\/updates/, (route) =>
+	await page.route(SAVES, (route) =>
 		route.request().method() === "POST" ? route.abort("failed") : route.continue(),
 	);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });
@@ -225,20 +233,9 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 
 const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
 
-async function ensureLinkOnlyUser(): Promise<void> {
-	const path = `/api/resource/User/${encodeURIComponent(LINK_ONLY.email)}`;
-	if ((await api.get(path)).status() === 404) {
-		const created = await api.post("/api/resource/User", {
-			data: { email: LINK_ONLY.email, first_name: "Link only", send_welcome_email: 0 },
-		});
-		expect(created.ok()).toBe(true);
-	}
-	const updated = await api.put(path, { data: { new_password: LINK_ONLY.password } });
-	expect(updated.ok()).toBe(true);
-}
 
 test("a person who holds only an edit link opens and saves the sheet", async ({ browser, baseURL }) => {
-	await ensureLinkOnlyUser();
+	await ensureUserWithPassword(api, { ...LINK_ONLY, firstName: "Link only" });
 	const response = await api.put(`${DRIVE}/nodes/${sheet.name}/grants/$LINK`, { data: { role: 40 } });
 	expect(response.ok()).toBe(true);
 	// SAFETY: this successful Suite endpoint returns its owned threads/principal projection; subsequent assertions check the expected test fixture.
@@ -275,7 +272,9 @@ test("a person who holds only an edit link opens and saves the sheet", async ({ 
 });
 
 test("a sheet whose room can't open keeps the rail", async ({ page }) => {
-	await page.route(/\/content\/[^/]+\/sessions$/, (route) => route.fulfill({ status: 500 }));
+	await page.route(/\/content\/[^/]+\/sessions$|\/api\/suite\/sheets\/[^/]+\/sync(\?|$)/, (route) =>
+		route.fulfill({ status: 500 }),
+	);
 	await page.goto(`/d/${sheet.name}`);
 
 	await expect(page.getByText("Couldn't open this sheet")).toBeVisible({ timeout: 20_000 });
@@ -288,7 +287,7 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 	const controls = [
 		[".sheets-header", "button", "More actions"],
 		[".sheets-header", "button", "Share"],
-		[".sheets-menus", "menuitem", "Menu"],
+		[".sn-toolbar", "menuitem", "Menu"],
 	] as const;
 	for (const [row, role, name] of controls) {
 		const bar = page.locator(row);
@@ -298,6 +297,106 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 		expect(box.x, name).toBeGreaterThanOrEqual(edge.x);
 		expect(box.x + box.width, name).toBeLessThanOrEqual(edge.x + edge.width);
 		expect(await bar.evaluate((element) => element.scrollWidth <= element.clientWidth), row).toBe(true);
+	}
+});
+
+function topAreaLayout(page: Page) {
+	return page.evaluate(() => {
+		const width = document.documentElement.clientWidth;
+		const clip = (element: Element) => {
+			const box = element.getBoundingClientRect();
+			let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom];
+			for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+				const style = getComputedStyle(parent);
+				if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+				const edge = parent.getBoundingClientRect();
+				[left, right, top, bottom] = [
+					Math.max(left, edge.left),
+					Math.min(right, edge.right),
+					Math.max(top, edge.top),
+					Math.min(bottom, edge.bottom),
+				];
+			}
+			return { left, right, top, bottom };
+		};
+		const controls = [...document.querySelectorAll(".sheets-header, .sn-toolbar")].flatMap((row) =>
+			[...row.querySelectorAll("button, input, [role='menuitem'], .document-title")].flatMap((element) => {
+				if (
+					element.parentElement?.closest(".document-title") ||
+					!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+				)
+					return [];
+				const box = clip(element);
+				if (box.right - box.left < 1 || box.bottom - box.top < 1) return [];
+				return [
+					{
+						element,
+						name: element.getAttribute("aria-label") || element.textContent!.trim(),
+						box,
+						raw: element.getBoundingClientRect(),
+					},
+				];
+			}),
+		);
+		const overlaps: string[] = [];
+		for (const [index, a] of controls.entries()) {
+			for (const b of controls.slice(index + 1)) {
+				if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+				const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+				const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+				if (x > 0.5 && y > 0.5) overlaps.push(`${a.name} / ${b.name}`);
+			}
+		}
+		const pill = document.querySelector(".sn-toolbar")?.getBoundingClientRect();
+		return {
+			overlaps,
+			offscreen: controls.flatMap(({ raw, name }) => (raw.left < -0.5 || raw.right > width + 0.5 ? [name] : [])),
+			pageScrolls: document.documentElement.scrollWidth > width,
+			toolsCut: pill
+				? controls.flatMap(({ element, raw, name }) =>
+						element.closest(".sn-toolbar") && (raw.left < pill.left - 0.5 || raw.right > pill.right + 0.5) ? [name] : [],
+					)
+				: ["no toolbar"],
+		};
+	});
+}
+
+test("the top area doesn't overlap itself or leave the screen in narrow windows", async ({ page }) => {
+	await openSheet(page);
+	const toolbar = page.locator(".sn-toolbar");
+	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
+	for (const width of [320, 768, 800, 850, 1000, 1024, 1080, 1160, 1180, 1280, 1440]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect
+			.poll(() => topAreaLayout(page), { message: `${width} px` })
+			.toEqual({ overlaps: [], offscreen: [], pageScrolls: false, toolsCut: [] });
+	}
+	const menus = toolbar.getByRole("navigation", { name: "Spreadsheet menus" });
+	await page.setViewportSize({ width: 800, height: 800 });
+	for (const name of ["File", "Edit", "View", "Insert", "Format", "Data"]) {
+		await expect(menus.getByRole("menuitem", { name, exact: true })).toBeVisible();
+	}
+	await expect(toolbar.getByRole("button", { name: "Filter", exact: true })).toBeHidden();
+	await toolbar.getByRole("button", { name: "More tools" }).click();
+	const more = page.locator(".sn-more");
+	for (const name of ["Merge cells", "Link", "Chart", "Filter"]) {
+		await expect(more.getByRole("button", { name, exact: true })).toBeVisible();
+	}
+	await toolbar.getByRole("button", { name: "More tools" }).click();
+	await expect(more).toBeHidden();
+	const inPill = () =>
+		toolbar.locator(".sn-toolbar-tools > [data-tool-group]:not(.sn-out)").evaluateAll((groups) =>
+			groups.map((group) => group.getAttribute("data-tool-group")),
+		);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect.poll(inPill).toEqual(["history", "number", "font", "size", "text", "colour"]);
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await expect.poll(async () => (await inPill()).slice(0, 4)).toEqual(["history", "number", "font", "size"]);
+	await expect.poll(async () => (await inPill()).includes("cells")).toBe(false);
+	await page.setViewportSize({ width: 1680, height: 800 });
+	await expect(toolbar.getByRole("button", { name: "More tools" })).toHaveCount(0);
+	for (const name of ["Clear formatting", "Underline", "Merge cells", "Link", "Chart", "Filter"]) {
+		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
 	}
 });
 
@@ -397,4 +496,52 @@ test("font size steps with − and +, takes a typed size and lists common sizes,
 	await expect(page.locator(".sn-font-sizes")).toHaveCount(0);
 	await undo.click();
 	await expect(size).toHaveValue("13");
+});
+
+test("changing the font, size or number format moves no toolbar tool", async ({ page }) => {
+	await openSheet(page);
+	const toolbar = page.locator(".sn-toolbar");
+	const size = toolbar.getByRole("spinbutton", { name: "Font size" });
+	const fontButton = toolbar.locator(".sn-font-family");
+	const tools = () =>
+		toolbar.locator(".sn-toolbar-tools > [data-tool-group]:not(.sn-out) :is(button, input)").evaluateAll((controls) =>
+			controls.map((control) => {
+				const box = control.getBoundingClientRect();
+				return `${control.getAttribute("aria-label")?.replace(/: .*/, "")} ${box.left.toFixed(1)} ${box.width.toFixed(1)}`;
+			}),
+		);
+	const pick = async (trigger: ReturnType<typeof toolbar.locator>, name: string) => {
+		await trigger.click();
+		await page.getByRole("menuitem", { name, exact: true }).click();
+	};
+
+	for (const width of [1440, 1024]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(fontButton).toHaveAccessibleName("Font: Inter");
+		await expect(size).toHaveValue("13");
+		const start = await tools();
+		expect(start.length).toBeGreaterThan(10);
+		for (const font of ["Mono", "Serif", "System", "Inter"]) {
+			await pick(fontButton, font);
+			await expect(fontButton).toHaveAccessibleName(`Font: ${font}`);
+			expect(await tools(), font).toEqual(start);
+		}
+		for (const [typed, shown] of [
+			["9", "9"],
+			["72", "72"],
+			["100", "72"],
+			["13", "13"],
+		]) {
+			await size.fill(typed);
+			await size.press("Enter");
+			await expect(size).toHaveValue(shown);
+			expect(await tools(), `size ${typed}`).toEqual(start);
+		}
+		const numberFormat = toolbar.getByRole("button", { name: /^Number format/ });
+		for (const format of ["Percent", "15 Jan 2025", "Plain text", "General"]) {
+			await pick(numberFormat, format);
+			await expect(numberFormat).toHaveAccessibleName(`Number format: ${format}`);
+			expect(await tools(), format).toEqual(start);
+		}
+	}
 });

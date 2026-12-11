@@ -16,7 +16,7 @@ const PLAIN_WORDS = /^(?!true$|false$)[a-z]+(?: [a-z]+)*$/i
 const PLAIN_NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/
 const KEPT_DIGITS = 15
 const TEXT_OR_LONG_NUMBER =
-  /"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\p{N}_.])[\d.]{16,}(?:e[+-]?\d+)?/giu
+  /"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{Alphabetic}\p{N}_.])[\d.]{16,}(?:e[+-]?\d+)?/giu
 
 export function isPlain(text: string): boolean {
   if (text.length > 16 || !PLAIN_NUMBER.test(text)) return PLAIN_WORDS.test(text)
@@ -28,6 +28,10 @@ function withKeptDigits(formula: string): string {
     const number = Number(Number(part).toPrecision(KEPT_DIGITS))
     return Number.isFinite(number) ? String(number) : part
   })
+}
+
+export function losesDigits(formula: string): boolean {
+  return withKeptDigits(formula) !== formula
 }
 
 export function changesWhenShifted(text: string): boolean {
@@ -137,6 +141,12 @@ export class Engine {
 
   rowsWithData(sheet: number, col: number): number[] {
     return Array.from(this.model.getRowsWithData(sheet, col + 1), (row) => row - 1)
+  }
+
+  lastRowWithData(sheet: number, col: number): number {
+    let last = -1
+    for (const row of this.model.getRowsWithData(sheet, col + 1)) last = Math.max(last, row - 1)
+    return last
   }
 
   numFmt({ sheet, row, col }: Cell): string {

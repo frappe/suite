@@ -13,23 +13,43 @@ team pages, which come later. Booking pages follow the busy rules of
 - A page has a list of **hosts**. Each host is a user and the calendar their bookings go to.
   v1 allows exactly one host per page.
 - Only a page's hosts can change it. A team admin comes later.
-- A host makes and changes their pages in Calendar's settings, on the desktop and on the
-  phone. Each page can be switched off, and its link can be copied from there.
+- A host makes and changes their pages in Calendar's sidebar on the desktop. Each page can be
+  switched off, and its link can be copied from there. On the phone, the sidebar lists the
+  pages. Tapping one shows its settings, and the host can copy or open its link. Pages are not
+  made or changed there.
+- A host sees a page's bookings on the desktop, by clicking the page in the sidebar, in three
+  tabs grouped by day. Upcoming means not yet over and not cancelled, soonest first; past
+  shows the ones that are over and were not cancelled, from the latest 50. Cancelled shows the cancelled ones: those not
+  yet due first, soonest first, then the rest, latest first. Opening one shows the booker's
+  email, the time, their answers and any reason for cancelling. The phone does not list
+  bookings.
+- The list follows the events, past bookings too: a booking whose event the host deleted reads
+  as cancelled, and one the host moved shows the event's time and sits in the tab for that
+  time. What the list learns is kept on the booking, so the cap and the host's cancel use it too.
+  The event's "Booked through" link follows the event the same way.
+- The host can cancel an upcoming booking from there, with an optional reason. The event is
+  cancelled and the booker gets a cancellation email that says the host cancelled and gives
+  the reason, which is the host's own words. The host gets no email for it.
+- The host can start a mail to the booker from a booking. It opens Mail's compose window.
+- A booking links to its event (Show in calendar), and the event says which page it was
+  booked through and opens the booking. Editing the page is in the page's menu.
 
 ## The link
 
 - A page is at `/book/<slug>`, for example `suite.frappe.io/book/akash-onboarding`. The slug is
   unique on the site and names no person, so a team page later takes a slug in the same space.
 - The host picks the slug. It starts from the page's title.
-- A changed slug breaks the old link. The settings say so before the change is saved.
+- A changed slug breaks the old link. The settings say so below the link while it is changed.
 - The page works without signing in. A page that is switched off answers as one that does not
   exist.
+- The page and the booker's reschedule page carry a small Frappe Calendar mark at the bottom.
+  The host leads the page; the product does not.
 
 ## Settings
 
 - **Title** and a short **description**, shown to the booker with the host's name and photo.
-- **Length**: one per page, for example 60 minutes. Letting the booker pick from several comes
-  later.
+- **Length**: one per page, for example 60 minutes, and at least 5 minutes. Letting the booker
+  pick from several comes later.
 - **Slots start** every N minutes within the weekly hours. N starts equal to the length, so a
   60-minute page offers 9:00, 10:00 and 11:00. The other choices are 15 and 30.
 - **Buffer**: a slot is offered only when the host is also free for this many minutes before
@@ -40,10 +60,15 @@ team pages, which come later. Booking pages follow the busy rules of
   14:00–18:00. They start as Monday to Friday, 9:00–17:00.
 - **Time zone** of the weekly hours. It starts as the host's. Minimum notice and how far ahead
   count days in this zone too.
-- **No bookings on holidays**, on by default. See [Free time](#free-time).
+- **Calendar** the bookings go to: one of the host's own calendars that they can add events to.
+  It starts as their default calendar. The host can make a new calendar for the page from the same list;
+  it is named after the page. Its bookings can then be shown, hidden and coloured in the
+  sidebar like any calendar. A hidden calendar still blocks times. Deleting the page keeps the
+  calendar.
 - **Verify the booker's email**, off by default. See [Abuse](#abuse).
-- Hours for one date, or a day off, come later. Until then a host takes a day off with a Busy
-  all-day event.
+- A host takes days off with **Time off** in Calendar
+  ([Availability](002-availability.md#time-off)): a Busy all-day event, which the page skips
+  like any busy time. Hours for one date come later.
 
 ## Free time
 
@@ -58,10 +83,6 @@ team pages, which come later. Booking pages follow the busy rules of
   wrong, Suite applies these rules to the host's events itself instead.
 - The mail server tells nothing about busy time beyond start and end, so a page cannot show
   what the host is doing.
-- **No bookings on holidays**: a page picks times for its host, so unlike the event form it
-  treats holidays as days off. A day on a holiday calendar the host can see offers no slots.
-  A source of site calendars says which of its calendars are days off. Birthday calendars never
-  block. The host can turn this off for a page.
 - A slot is offered when it lies inside the weekly hours, starts on the page's grid, meets the
   minimum notice and how far ahead, and every host is free for it with the buffer on each side.
 
@@ -73,17 +94,19 @@ team pages, which come later. Booking pages follow the busy rules of
 
 ## Questions
 
-- Every booker gives their **name** and **email**.
-- **Phone** is asked by default and is optional. The host can make it required or take it off.
-- The host adds their own questions, each short text or long text, and each required or not.
-  A Frappe Cloud site URL is a short-text question. Choice lists and checkboxes come later.
+- Every booker gives their **name** and **email**. Nothing else is asked by default.
+- The host adds their own questions, each short text, long text or a phone number, and each
+  required or not. A Frappe Cloud site URL is a short-text question. Choice lists and
+  checkboxes come later.
 
 ## Where
 
-- **A new Meet room for each booking**, the default, or **one Meet room** the host picks. With
-  one room, everyone who ever booked keeps a link that works for later calls too, so the
+- A **Frappe Meet video call** is on by default, with **a new room for each booking**. The
+  host can pick **one room** instead, or switch the call off. With it off, the event and the
+  emails carry no link, and the host can ask for a phone number to call instead.
+- With one room, everyone who ever booked keeps a link that works for later calls too, so the
   settings say so.
-- Other places (another video link, a phone call, an address) come later.
+- Other places (another video link, an address) come later.
 
 ## A booking
 
@@ -111,8 +134,13 @@ team pages, which come later. Booking pages follow the busy rules of
 - Pick another time offers the page's free slots and moves the same event. The booking's own
   time does not count as busy while it is being moved.
 - Cancel takes an optional reason. It cancels the event.
-- Both work until the minimum notice before the start. After that the page says to contact the
-  host.
+- Both work until the minimum notice before the start. After that the page says it is too late
+  and to contact the host.
+- While the page is switched off or deleted, the booker can still cancel while the event is
+  there, but cannot pick another time; the page says so. While the host cannot sign in, neither
+  works, and the page says the host is not taking changes. Each case says to contact the host.
+- Deleting a page asks first and names how many upcoming bookings it has. They stay on the
+  host's calendar, and their bookers can still cancel them.
 - The host gets an email for either, with the reason when one is given. The booker gets the
   moved or cancelled invitation.
 - A link stops working once the booking has started or is cancelled.
@@ -123,12 +151,17 @@ The page is public and sends mail, so it is limited. Google, Calendly and Cal.co
 same: limits and bot checks for everyone, and an emailed code the host can ask for.
 
 - Slot lookups and bookings are rate limited per IP address.
-- One email holds at most 2 upcoming bookings on a page.
+- One email holds at most 2 upcoming bookings on a page. A cancelled booking does not count,
+  whether the booker cancelled it, the host did, or the host deleted its event. On a page that
+  verifies email the cap is checked only after the code, and the refusal does not say the email
+  has bookings.
+- The booker's email is one bare address: no list, no display name.
 - The form has a hidden field that people do not fill in. A booking that fills it is dropped as
   if it were made.
 - **Verify the booker's email**: when it is on, the booker types a 6-digit code mailed to them,
   and only then is the booking made. The code mail carries nothing the booker typed. Codes are
-  rate limited per address and per IP address.
+  rate limited per address and per IP address. A code is used up only when the booking is made,
+  so a slot taken meanwhile leaves it good for another time.
 - At worst, someone books a fake slot and the host cancels it.
 
 ## Later
@@ -143,3 +176,6 @@ Not in version one:
 - A CAPTCHA, and a blocklist of emails and domains.
 - Reminders to the booker, and putting a page on another website.
 - An old slug that still leads to its page.
+- No bookings on holidays: a page switch, on by default, that treats days on the holiday
+  calendars the host can see as days off, while birthday calendars never block. It waits for a
+  source that marks its holiday calendars as days off, such as the Frappe HR sync.

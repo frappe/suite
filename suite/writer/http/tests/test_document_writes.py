@@ -6,18 +6,20 @@ import re
 import tempfile
 import threading
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import frappe
 import pycrdt
 from bs4 import BeautifulSoup
-from frappe.utils import now_datetime
+from frappe.tests.test_api import make_request
+from frappe.utils import get_test_client, now_datetime
 from frappe.utils.logging import connection_for
 from frappe.utils.synchronization import filelock
 
 from suite import content, drive
+from suite.api.test_people import token_for
 from suite.content import capacity, checker, convert, copies, jobs, scheduling, steps
 from suite.content.http import routes
 from suite.tests.utils import ensure_user
@@ -36,6 +38,8 @@ from suite.writer.http import routes as writer_routes
 
 
 class TestDocumentWrites(DriveCallbackCase):
+    CLIENT = get_test_client(use_cookies=False)
+
     def setUp(self):
         super().setUp()
         if not checker.usable_node(convert.NODE_MIN) or not writer_content.CONVERTER_BUILD.is_file():
@@ -727,6 +731,52 @@ class TestDocumentWrites(DriveCallbackCase):
             "Drive Node Version", filters={"node": node, "kind": "auto"}, pluck="actor", order_by="seq"
         )
         self.assertEqual(actors, [WRITER, OUTSIDER])
+
+    def append_by_key(self, node: str, markdown: str) -> None:
+        headers = {"Authorization": self.key, "X-Frappe-Agent": "Claude"}
+        sent = {"method": "POST", "headers": headers, "json": {"markdown": markdown, "mode": "append"}}
+        path = f"/api/suite/writer/documents/{node}/body"
+        response = make_request(target=self.CLIENT.open, args=(path,), kwargs=sent)
+        frappe.db.rollback()
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+
+    def type_in_a_tab(self, node: str) -> None:
+        self.push_edit(node, lambda body: body.children[0].children[0].insert(0, "Typed. "))
+
+    def sweep_at(self, at: datetime) -> None:
+        frappe.set_user("Administrator")
+        with self.frozen_clock(at), patch.object(scheduling, "enqueue"):
+            jobs.sweep()
+
+        frappe.set_user(WRITER)
+
+    def test_the_automatic_version_of_a_mixed_run_credits_whoever_sent_the_most(self):
+        frappe.set_user("Administrator")
+        self.key = token_for(WRITER)
+        frappe.db.commit()
+        frappe.set_user(WRITER)
+        node = self.create("First.")
+        start = now_datetime().replace(microsecond=0) + timedelta(hours=1)
+        with self.frozen_clock(start):
+            self.type_in_a_tab(node)
+
+        with self.frozen_clock(start + timedelta(minutes=1)):
+            self.append_by_key(node, "Second.")
+            self.append_by_key(node, "Third.")
+            self.type_in_a_tab(node)
+
+        self.sweep_at(start + timedelta(minutes=10))
+        with self.frozen_clock(start + timedelta(minutes=11)):
+            self.append_by_key(node, "Fourth.")
+            self.type_in_a_tab(node)
+            self.type_in_a_tab(node)
+
+        self.sweep_at(start + timedelta(minutes=20))
+
+        agents = frappe.get_all(
+            "Drive Node Version", filters={"node": node, "kind": "auto"}, pluck="agent_name", order_by="seq"
+        )
+        self.assertEqual(agents, [None, None, "Claude", None])
 
     def test_a_tabs_edit_made_before_an_append_lands_with_it(self):
         node = self.create("First.")

@@ -21,6 +21,7 @@ from frappe.utils import (
     create_batch,
     get_datetime,
     get_datetime_str,
+    get_user_display_id,
     now,
     now_datetime,
     time_diff_in_seconds,
@@ -161,7 +162,7 @@ class MailQueue(OwnerFromUser, Document):
             if not has_file_permission(file, "read", user=user):
                 frappe.throw(
                     _("User {0} do not have permission to access the file <code>{1}</code>.").format(
-                        frappe.bold(user or frappe.session.user), name or file_url
+                        frappe.bold(get_user_display_id(user)), name or file_url
                     )
                 )
 
@@ -435,7 +436,9 @@ class MailQueue(OwnerFromUser, Document):
 
         if not is_jmap_configured(self.user):
             frappe.throw(
-                _("User {0} does not have JMAP settings configured.").format(frappe.bold(self.user)),
+                _("User {0} does not have JMAP settings configured.").format(
+                    frappe.bold(get_user_display_id(self.user))
+                ),
                 frappe.PermissionError,
             )
 
@@ -689,7 +692,7 @@ class MailQueue(OwnerFromUser, Document):
                 _("Failed to fetch forwarded email Message-ID"), frappe.get_traceback(with_context=True)
             )
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def retry(self) -> None:
         """Retries Create, Update or Submit the Email."""
 
@@ -1022,7 +1025,7 @@ class MailQueue(OwnerFromUser, Document):
         self.db_set(kwargs, update_modified=update_modified, notify=notify, commit=commit)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_retry(names: JSONList[str]) -> None:
     """Retries the emails with the given names."""
 

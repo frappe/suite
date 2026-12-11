@@ -74,6 +74,8 @@ describe('text sink', () => {
     expect(el.style.top).toBe('20px')
     expect(el.style.width).toBe('100px')
     expect(el.style.opacity).toBe('1')
+    expect(el.style.fontWeight).toBe('420')
+    expect(el.style.fontSize).toBe('13px')
     el.dispatchEvent(new CompositionEvent('compositionend', { data: 'क' }))
     expect(el.style.opacity).toBe('0')
   })

@@ -12,6 +12,8 @@ import {
   refToRects,
   rowHeightFromXlsx,
   rowHeightToXlsx,
+  savedActiveCell,
+  savedTopLeft,
   styleFromXlsx,
   styleToXlsx,
   themePalette,
@@ -50,9 +52,10 @@ describe('styleToXlsx / styleFromXlsx', () => {
     expect(styleFromXlsx(x)).toEqual(fmt)
   })
 
-  it('writes nothing for an unformatted cell', () => {
-    expect(styleToXlsx({})).toEqual({})
-    expect(styleToXlsx({ numberFormat: 'number' })).toEqual({})
+  it('writes an unformatted cell centred vertically, where the grid draws it', () => {
+    expect(styleToXlsx({})).toEqual({ alignment: { vertical: 'middle' } })
+    expect(styleToXlsx({ numberFormat: 'number' })).toEqual({ alignment: { vertical: 'middle' } })
+    expect(styleToXlsx({ valign: 'bottom' })).toEqual({ alignment: { vertical: 'bottom' } })
   })
 
   it('spells out the default font around a partial one', () => {
@@ -128,6 +131,51 @@ describe('customHeightRows', () => {
       '<sheetData><row r="1" ht="30" customHeight="1"><c r="A1"/></row>' +
       '<row r="2" ht="21"><c r="A2"/></row><row customHeight="true" ht="40" r="5"/></sheetData>'
     expect([...customHeightRows(xml)]).toEqual([0, 4])
+  })
+})
+
+describe('savedTopLeft', () => {
+  const view = (inner: string, attrs = ' topLeftCell="A50"') =>
+    `<sheetViews><sheetView workbookViewId="0"${attrs}>${inner}</sheetView></sheetViews><sheetData/>`
+
+  it('reads the cell a sheet was saved scrolled to', () => {
+    expect(savedTopLeft(view('<selection activeCell="B52"/>'))).toBe('A50')
+    expect(savedTopLeft(view('', ' topLeftCell="$c$7"').replace('></sheetView>', '/>'))).toBe('C7')
+  })
+
+  it('leaves out A1, a missing or unreadable cell, and a sheet with frozen panes', () => {
+    expect(savedTopLeft(view('', ' topLeftCell="A1"'))).toBeNull()
+    expect(savedTopLeft(view('', ''))).toBeNull()
+    expect(savedTopLeft(view('', ' topLeftCell="nowhere"'))).toBeNull()
+    expect(savedTopLeft(view('<pane ySplit="2" topLeftCell="A60" state="frozen"/>'))).toBeNull()
+    expect(savedTopLeft('<sheetData/>')).toBeNull()
+  })
+
+  it('reads only the first view', () => {
+    const two =
+      '<sheetViews><sheetView workbookViewId="0"/>' +
+      '<sheetView workbookViewId="1" topLeftCell="A50"/></sheetViews>'
+    expect(savedTopLeft(two)).toBeNull()
+  })
+})
+
+describe('savedActiveCell', () => {
+  const view = (inner: string) =>
+    `<sheetViews><sheetView workbookViewId="0" topLeftCell="A50">${inner}</sheetView></sheetViews>`
+
+  it('reads the active cell of the first view', () => {
+    expect(savedActiveCell(view('<selection activeCell="$b$52" sqref="B52:C53"/>'))).toBe('B52')
+    expect(savedActiveCell(view('<selection activeCell="A1"/>'))).toBe('A1')
+  })
+
+  it('leaves out a missing or unreadable cell and a later view', () => {
+    expect(savedActiveCell(view(''))).toBeNull()
+    expect(savedActiveCell(view('<selection activeCell="nowhere"/>'))).toBeNull()
+    expect(savedActiveCell('<sheetData/>')).toBeNull()
+    const two =
+      '<sheetViews><sheetView workbookViewId="0"/>' +
+      '<sheetView workbookViewId="1"><selection activeCell="B52"/></sheetView></sheetViews>'
+    expect(savedActiveCell(two)).toBeNull()
   })
 })
 

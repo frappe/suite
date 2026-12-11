@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="show" :title="chartId ? __('Edit chart') : __('Insert chart')" size="4xl">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose the data range and the type of the chart.')
+      }}</DialogDescription>
       <div class="cd-body">
         <div class="cd-section">
           <p class="cd-label">{{ __('Source range') }}</p>
@@ -232,6 +235,7 @@
 <script setup>
 import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 
 import {
@@ -566,7 +570,7 @@ function _autoDetectRange() {
   margin-bottom: 18px;
 }
 .cd-label {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-6);
   text-transform: uppercase;
@@ -586,12 +590,12 @@ function _autoDetectRange() {
   flex-shrink: 0;
 }
 .cd-error {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-red-5);
   margin: 4px 0 0;
 }
 .cd-hint {
-  font-size: 11px;
+  @apply text-2xs;
   color: var(--ink-gray-5);
   margin: 5px 0 0;
   line-height: 1.4;
@@ -611,9 +615,8 @@ function _autoDetectRange() {
   cursor: pointer;
   background: var(--surface-base);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   font: inherit;
-  font-size: 12px;
+  @apply rounded-4 text-xs;
   color: var(--ink-gray-7);
   transition:
     background 0.12s,
@@ -656,8 +659,8 @@ function _autoDetectRange() {
   margin-bottom: 6px;
 }
 .cd-series-count {
+  @apply text-2xs;
   font-weight: 500;
-  font-size: 11px;
   color: var(--ink-gray-5);
   margin-left: 6px;
   letter-spacing: 0;
@@ -667,8 +670,8 @@ function _autoDetectRange() {
 }
 
 .cd-series-list {
+  @apply rounded-4;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   padding: 6px;
   max-height: 220px;
   overflow-y: auto;
@@ -677,12 +680,11 @@ function _autoDetectRange() {
   gap: 2px;
 }
 .cd-series-row {
+  @apply rounded-1 text-sm;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 5px 6px;
-  border-radius: 4px;
-  font-size: 13px;
   color: var(--ink-gray-8);
   cursor: pointer;
 }
@@ -690,15 +692,13 @@ function _autoDetectRange() {
   background: var(--surface-gray-2);
 }
 .cd-series-row--master {
+  @apply shadow-sm rounded-tl-4 rounded-tr-4;
   position: sticky;
   top: -6px;
   background: var(--surface-elevation-2, #fff);
   border-bottom: 1px solid var(--outline-gray-2);
-  box-shadow: 0 2px 4px -2px rgba(0, 0, 0, 0.08);
   margin: -6px -6px 4px;
   padding: 8px 12px;
-  border-top-left-radius: 8px;
-  border-top-right-radius: 8px;
   z-index: 2;
 }
 .cd-series-row--master strong {
@@ -722,17 +722,16 @@ function _autoDetectRange() {
   white-space: nowrap;
 }
 .cd-series-tag {
-  font-size: 10px;
+  @apply text-2xs rounded-1;
   padding: 1px 5px;
-  border-radius: 3px;
   background: var(--surface-gray-2);
   color: var(--ink-gray-6);
   font-weight: 600;
 }
 .cd-series-empty {
+  @apply text-xs;
   padding: 12px 6px;
   text-align: center;
-  font-size: 12px;
   color: var(--ink-gray-5);
 }
 
@@ -755,6 +754,7 @@ function _autoDetectRange() {
   gap: 6px;
 }
 .cd-palette {
+  @apply rounded-3;
   display: flex;
   overflow: hidden;
   cursor: pointer;
@@ -763,7 +763,6 @@ function _autoDetectRange() {
   padding: 0;
   background: none;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 6px;
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
@@ -786,30 +785,30 @@ function _autoDetectRange() {
   margin-top: 8px;
 }
 .cd-series-color {
+  @apply text-sm;
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 13px;
   color: var(--ink-gray-8);
   min-width: 0;
 }
 .cd-color-input {
+  @apply rounded-2;
   width: 22px;
   height: 22px;
   flex-shrink: 0;
   padding: 0;
   background: none;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 5px;
   cursor: pointer;
 }
 .cd-color-input::-webkit-color-swatch-wrapper {
   padding: 2px;
 }
 .cd-color-input::-webkit-color-swatch {
+  @apply rounded-1;
   border: none;
-  border-radius: 3px;
 }
 .cd-series-color-label {
   overflow: hidden;
@@ -824,10 +823,10 @@ function _autoDetectRange() {
   min-height: 0;
 }
 .cd-preview-frame {
+  @apply rounded-4;
   flex: 1;
   background: var(--surface-gray-1);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   min-height: 320px;
   display: flex;
   align-items: stretch;
@@ -841,7 +840,7 @@ function _autoDetectRange() {
   min-height: 0;
 }
 .cd-preview-placeholder {
+  @apply text-xs;
   color: var(--ink-gray-5);
-  font-size: 12px;
 }
 </style>

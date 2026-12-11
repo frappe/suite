@@ -1,4 +1,5 @@
 import { DRIVE_ROLES, formatDriveBytes, type DriveNotification } from '@/apps/drive'
+import { agentAuthor } from '@/platform/collab/agentMark'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
@@ -71,7 +72,8 @@ export function notificationParts(
     return parts(__('{0} is ready to download'), [title])
   }
   const sentence = SENTENCES[notification.activity.action]
-  return sentence(notification.actor.full_name, notification.node_title, notification, reader)
+  const actor = agentAuthor(notification.actor.full_name, notification.activity.agent)
+  return sentence(actor, notification.node_title, notification, reader)
 }
 
 export function notificationSentence(notification: DriveNotification, reader?: string): string {

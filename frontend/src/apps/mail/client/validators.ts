@@ -5,6 +5,8 @@ import { assertSchema } from '@/platform/transport/schema'
 import type {
   AccountPreferencesInput,
   AccountPreferencesOutput,
+  ActOnConversationsInput,
+  ActOnConversationsOutput,
   AddAddressBookInput,
   AddAddressBookOutput,
   AddContactCardInput,
@@ -167,6 +169,8 @@ import type {
   GetContactCardsOutput,
   GetContactsInput,
   GetContactsOutput,
+  GetConversationActionProgressInput,
+  GetConversationActionProgressOutput,
   GetDeliveryStatusInput,
   GetDeliveryStatusOutput,
   GetDmarcReportInput,
@@ -241,8 +245,6 @@ import type {
   GetSubmissionsOutput,
   GetTabCountsInput,
   GetTabCountsOutput,
-  GetThreadInput,
-  GetThreadOutput,
   GetThreadsInput,
   GetThreadsOutput,
   GetTlsReportInput,
@@ -279,10 +281,14 @@ import type {
   OngoingCalendarExchangeOutput,
   OngoingExchangeInput,
   OngoingExchangeOutput,
+  OpenConversationInput,
+  OpenConversationOutput,
   PinMailsInput,
   PinMailsOutput,
   ReactInput,
   ReactOutput,
+  ReadMessagesInput,
+  ReadMessagesOutput,
   RebuildAutomationScriptForAccountInput,
   RebuildAutomationScriptForAccountOutput,
   RegionalPreferencesInput,
@@ -367,6 +373,8 @@ import type {
   SubscribeMailboxOutput,
   SyncChangesInput,
   SyncChangesOutput,
+  UndoConversationActionInput,
+  UndoConversationActionOutput,
   UndoScreeningVerdictInput,
   UndoScreeningVerdictOutput,
   UnscreenEmailAddressesInput,
@@ -2364,6 +2372,7 @@ export const operationGetDomains: Validators<GetDomainsInput, GetDomainsOutput> 
               sub_addressing: { title: 'Sub Addressing', type: 'boolean' },
               allow_relaying: { title: 'Allow Relaying', type: 'boolean' },
               is_verified: { title: 'Is Verified', type: 'boolean' },
+              is_hosted: { title: 'Is Hosted', type: 'boolean' },
               last_verified_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Last Verified At',
@@ -2380,6 +2389,7 @@ export const operationGetDomains: Validators<GetDomainsInput, GetDomainsOutput> 
               'sub_addressing',
               'allow_relaying',
               'is_verified',
+              'is_hosted',
               'last_verified_at',
               'created_at',
             ],
@@ -2428,6 +2438,7 @@ export const operationGetMembers: Validators<GetMembersInput, GetMembersOutput> 
           MemberRow: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               last_active: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Last Active' },
@@ -2439,6 +2450,7 @@ export const operationGetMembers: Validators<GetMembersInput, GetMembersOutput> 
             },
             required: [
               'name',
+              'email',
               'full_name',
               'user_image',
               'last_active',
@@ -3403,8 +3415,11 @@ export const operationGetSignupSettings: Validators<
     assertSchema(
       value,
       {
-        properties: { allow_signup: { enum: [0, 1], title: 'Allow Signup', type: 'integer' } },
-        required: ['allow_signup'],
+        properties: {
+          allow_signup: { enum: [0, 1], title: 'Allow Signup', type: 'integer' },
+          has_mail_directory: { title: 'Has Mail Directory', type: 'boolean' },
+        },
+        required: ['allow_signup', 'has_mail_directory'],
         title: 'SignupSettings',
         type: 'object',
       },
@@ -5044,6 +5059,7 @@ export const operationGetDomain: Validators<GetDomainInput, GetDomainOutput> = {
           sub_addressing: { title: 'Sub Addressing', type: 'boolean' },
           allow_relaying: { title: 'Allow Relaying', type: 'boolean' },
           is_verified: { title: 'Is Verified', type: 'boolean' },
+          is_hosted: { title: 'Is Hosted', type: 'boolean' },
           last_verified_at: {
             anyOf: [{ type: 'string' }, { type: 'null' }],
             title: 'Last Verified At',
@@ -5070,6 +5086,7 @@ export const operationGetDomain: Validators<GetDomainInput, GetDomainOutput> = {
           'sub_addressing',
           'allow_relaying',
           'is_verified',
+          'is_hosted',
           'last_verified_at',
           'created_at',
           'dns_record_groups',
@@ -5235,14 +5252,15 @@ export const operationGetGroup: Validators<GetGroupInput, GetGroupOutput> = {
             title: 'Address',
             type: 'object',
           },
-          AddressRef: {
+          GroupMember: {
             properties: {
               id: { title: 'Id', type: 'string' },
               name: { title: 'Name', type: 'string' },
               email: { title: 'Email', type: 'string' },
+              user: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User' },
             },
-            required: ['id', 'name', 'email'],
-            title: 'AddressRef',
+            required: ['id', 'name', 'email', 'user'],
+            title: 'GroupMember',
             type: 'object',
           },
           Quota: {
@@ -5280,7 +5298,7 @@ export const operationGetGroup: Validators<GetGroupInput, GetGroupOutput> = {
             title: 'Email Addresses',
             type: 'array',
           },
-          members: { items: { $ref: '#/$defs/AddressRef' }, title: 'Members', type: 'array' },
+          members: { items: { $ref: '#/$defs/GroupMember' }, title: 'Members', type: 'array' },
           quota: { $ref: '#/$defs/Quota' },
         },
         required: [
@@ -5450,6 +5468,7 @@ export const operationGetMember: Validators<GetMemberInput, GetMemberOutput> = {
         },
         properties: {
           name: { title: 'Name', type: 'string' },
+          email: { title: 'Email', type: 'string' },
           full_name: { title: 'Full Name', type: 'string' },
           user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
           description: { title: 'Description', type: 'string' },
@@ -5476,6 +5495,7 @@ export const operationGetMember: Validators<GetMemberInput, GetMemberOutput> = {
         },
         required: [
           'name',
+          'email',
           'full_name',
           'user_image',
           'description',
@@ -5709,6 +5729,7 @@ export const operationSetDomainEnabled: Validators<SetDomainEnabledInput, SetDom
             sub_addressing: { title: 'Sub Addressing', type: 'boolean' },
             allow_relaying: { title: 'Allow Relaying', type: 'boolean' },
             is_verified: { title: 'Is Verified', type: 'boolean' },
+            is_hosted: { title: 'Is Hosted', type: 'boolean' },
             last_verified_at: {
               anyOf: [{ type: 'string' }, { type: 'null' }],
               title: 'Last Verified At',
@@ -5725,6 +5746,7 @@ export const operationSetDomainEnabled: Validators<SetDomainEnabledInput, SetDom
             'sub_addressing',
             'allow_relaying',
             'is_verified',
+            'is_hosted',
             'last_verified_at',
             'created_at',
           ],
@@ -5961,6 +5983,7 @@ export const operationUpdateDomain: Validators<UpdateDomainInput, UpdateDomainOu
               sub_addressing: { title: 'Sub Addressing', type: 'boolean' },
               allow_relaying: { title: 'Allow Relaying', type: 'boolean' },
               is_verified: { title: 'Is Verified', type: 'boolean' },
+              is_hosted: { title: 'Is Hosted', type: 'boolean' },
               last_verified_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Last Verified At',
@@ -5987,6 +6010,7 @@ export const operationUpdateDomain: Validators<UpdateDomainInput, UpdateDomainOu
               'sub_addressing',
               'allow_relaying',
               'is_verified',
+              'is_hosted',
               'last_verified_at',
               'created_at',
               'dns_record_groups',
@@ -6010,6 +6034,7 @@ export const operationUpdateDomain: Validators<UpdateDomainInput, UpdateDomainOu
               sub_addressing: { title: 'Sub Addressing', type: 'boolean' },
               allow_relaying: { title: 'Allow Relaying', type: 'boolean' },
               is_verified: { title: 'Is Verified', type: 'boolean' },
+              is_hosted: { title: 'Is Hosted', type: 'boolean' },
               last_verified_at: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Last Verified At',
@@ -6026,6 +6051,7 @@ export const operationUpdateDomain: Validators<UpdateDomainInput, UpdateDomainOu
               'sub_addressing',
               'allow_relaying',
               'is_verified',
+              'is_hosted',
               'last_verified_at',
               'created_at',
             ],
@@ -6782,9 +6808,10 @@ export const operationGetOverview: Validators<GetOverviewInput, GetOverviewOutpu
           DisabledAccount: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
             },
-            required: ['name', 'full_name'],
+            required: ['name', 'email', 'full_name'],
             title: 'DisabledAccount',
             type: 'object',
           },
@@ -6821,12 +6848,13 @@ export const operationGetOverview: Validators<GetOverviewInput, GetOverviewOutpu
           RecentAccount: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               enabled: { title: 'Enabled', type: 'boolean' },
               joined_on: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Joined On' },
             },
-            required: ['name', 'full_name', 'user_image', 'enabled', 'joined_on'],
+            required: ['name', 'email', 'full_name', 'user_image', 'enabled', 'joined_on'],
             title: 'RecentAccount',
             type: 'object',
           },
@@ -7296,6 +7324,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
           account: { title: 'Account', type: 'string' },
           limit: { title: 'Limit', type: 'integer' },
           start: { title: 'Start', type: 'integer' },
+          cursor: { title: 'Cursor', type: 'string' },
           filter_by: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filter By' },
           category: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Category' },
           mailbox: { title: 'Mailbox', type: 'string' },
@@ -7312,6 +7341,23 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -7319,7 +7365,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               size: { title: 'Size', type: 'integer' },
               blob_id: { title: 'Blob Id', type: 'string' },
               disposition: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Disposition' },
-              cid: { title: 'Cid', type: 'string' },
+              cid: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cid' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
               part_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Part Id' },
               charset: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Charset' },
@@ -7328,6 +7374,21 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
             },
             required: ['filename', 'type', 'size', 'blob_id', 'disposition', 'cid', 'url'],
             title: 'Attachment',
+            type: 'object',
+          },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
             type: 'object',
           },
           Copy: {
@@ -7401,12 +7462,13 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               pinned_in: { items: { type: 'string' }, title: 'Pinned In', type: 'array' },
               reacts_with: { items: { type: 'string' }, title: 'Reacts With', type: 'array' },
               reactions: { items: { $ref: '#/$defs/Reaction' }, title: 'Reactions', type: 'array' },
+              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+              has_body: { enum: [0, 1], title: 'Has Body', type: 'integer' },
               mailing_list: { enum: [0, 1], title: 'Mailing List', type: 'integer' },
               cannot_react: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Cannot React',
               },
-              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
               html_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Html Body' },
               text_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Text Body' },
               preview: { title: 'Preview', type: 'string' },
@@ -7444,17 +7506,19 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               'message_id',
               'in_reply_to',
               'reacts_with',
-              'mailing_list',
               'subject',
-              'html_body',
-              'text_body',
-              'preview',
-              'recipients',
-              'reply_to',
-              'attachments',
-              'dsn_blob_id',
+              'has_body',
             ],
             title: 'Message',
+            type: 'object',
+          },
+          Participant: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
+            },
+            required: ['name', 'email'],
+            title: 'Participant',
             type: 'object',
           },
           Reaction: {
@@ -7517,6 +7581,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -7545,8 +7610,33 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              participants: {
+                items: { $ref: '#/$defs/Participant' },
+                title: 'Participants',
+                type: 'array',
+              },
+              participant_count: { title: 'Participant Count', type: 'integer' },
+              message_count: { title: 'Message Count', type: 'integer' },
+              latest_received_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Latest Received At',
+              },
+              lone_sender: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Lone Sender' },
+              filed_in: { items: { $ref: '#/$defs/MailboxRef' }, title: 'Filed In', type: 'array' },
+              folder_ids: { items: { type: 'string' }, title: 'Folder Ids', type: 'array' },
+              sole_folder_ids: {
+                items: { type: 'string' },
+                title: 'Sole Folder Ids',
+                type: 'array',
+              },
+              holds_received: { enum: [0, 1], title: 'Holds Received', type: 'integer' },
+              can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
+              can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
+              draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
+              draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
             required: [
               'name',
@@ -7564,7 +7654,18 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               'preview',
               'recipients',
               'attachments',
-              'messages',
+              'participants',
+              'participant_count',
+              'message_count',
+              'latest_received_at',
+              'lone_sender',
+              'filed_in',
+              'folder_ids',
+              'sole_folder_ids',
+              'holds_received',
+              'can_archive',
+              'can_unarchive',
+              'draft_ids',
             ],
             title: 'Thread',
             type: 'object',
@@ -7574,8 +7675,10 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
           rows: { items: { $ref: '#/$defs/Thread' }, title: 'Rows', type: 'array' },
           mailbox: { title: 'Mailbox', type: 'string' },
           has_more: { title: 'Has More', type: 'boolean' },
+          next_cursor: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Next Cursor' },
+          query_state: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Query State' },
         },
-        required: ['rows', 'mailbox', 'has_more'],
+        required: ['rows', 'mailbox', 'has_more', 'next_cursor', 'query_state'],
         title: 'ThreadPage',
         type: 'object',
       },
@@ -7596,6 +7699,7 @@ export const operationGetUnifiedThreads: Validators<
         properties: {
           limit: { title: 'Limit', type: 'integer' },
           start: { title: 'Start', type: 'integer' },
+          cursor: { title: 'Cursor', type: 'string' },
           filter_by: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filter By' },
           category: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Category' },
           folder: { title: 'Folder', type: 'string' },
@@ -7612,6 +7716,23 @@ export const operationGetUnifiedThreads: Validators<
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -7619,7 +7740,7 @@ export const operationGetUnifiedThreads: Validators<
               size: { title: 'Size', type: 'integer' },
               blob_id: { title: 'Blob Id', type: 'string' },
               disposition: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Disposition' },
-              cid: { title: 'Cid', type: 'string' },
+              cid: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cid' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
               part_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Part Id' },
               charset: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Charset' },
@@ -7628,6 +7749,21 @@ export const operationGetUnifiedThreads: Validators<
             },
             required: ['filename', 'type', 'size', 'blob_id', 'disposition', 'cid', 'url'],
             title: 'Attachment',
+            type: 'object',
+          },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
             type: 'object',
           },
           Copy: {
@@ -7701,12 +7837,13 @@ export const operationGetUnifiedThreads: Validators<
               pinned_in: { items: { type: 'string' }, title: 'Pinned In', type: 'array' },
               reacts_with: { items: { type: 'string' }, title: 'Reacts With', type: 'array' },
               reactions: { items: { $ref: '#/$defs/Reaction' }, title: 'Reactions', type: 'array' },
+              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+              has_body: { enum: [0, 1], title: 'Has Body', type: 'integer' },
               mailing_list: { enum: [0, 1], title: 'Mailing List', type: 'integer' },
               cannot_react: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Cannot React',
               },
-              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
               html_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Html Body' },
               text_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Text Body' },
               preview: { title: 'Preview', type: 'string' },
@@ -7744,17 +7881,19 @@ export const operationGetUnifiedThreads: Validators<
               'message_id',
               'in_reply_to',
               'reacts_with',
-              'mailing_list',
               'subject',
-              'html_body',
-              'text_body',
-              'preview',
-              'recipients',
-              'reply_to',
-              'attachments',
-              'dsn_blob_id',
+              'has_body',
             ],
             title: 'Message',
+            type: 'object',
+          },
+          Participant: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
+            },
+            required: ['name', 'email'],
+            title: 'Participant',
             type: 'object',
           },
           Reaction: {
@@ -7817,6 +7956,7 @@ export const operationGetUnifiedThreads: Validators<
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -7845,8 +7985,33 @@ export const operationGetUnifiedThreads: Validators<
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              participants: {
+                items: { $ref: '#/$defs/Participant' },
+                title: 'Participants',
+                type: 'array',
+              },
+              participant_count: { title: 'Participant Count', type: 'integer' },
+              message_count: { title: 'Message Count', type: 'integer' },
+              latest_received_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Latest Received At',
+              },
+              lone_sender: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Lone Sender' },
+              filed_in: { items: { $ref: '#/$defs/MailboxRef' }, title: 'Filed In', type: 'array' },
+              folder_ids: { items: { type: 'string' }, title: 'Folder Ids', type: 'array' },
+              sole_folder_ids: {
+                items: { type: 'string' },
+                title: 'Sole Folder Ids',
+                type: 'array',
+              },
+              holds_received: { enum: [0, 1], title: 'Holds Received', type: 'integer' },
+              can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
+              can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
+              draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
+              draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
             required: [
               'name',
@@ -7864,7 +8029,18 @@ export const operationGetUnifiedThreads: Validators<
               'preview',
               'recipients',
               'attachments',
-              'messages',
+              'participants',
+              'participant_count',
+              'message_count',
+              'latest_received_at',
+              'lone_sender',
+              'filed_in',
+              'folder_ids',
+              'sole_folder_ids',
+              'holds_received',
+              'can_archive',
+              'can_unarchive',
+              'draft_ids',
             ],
             title: 'Thread',
             type: 'object',
@@ -7873,8 +8049,14 @@ export const operationGetUnifiedThreads: Validators<
         properties: {
           rows: { items: { $ref: '#/$defs/Thread' }, title: 'Rows', type: 'array' },
           has_more: { title: 'Has More', type: 'boolean' },
+          next_cursor: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Next Cursor' },
+          unavailable_accounts: {
+            items: { type: 'string' },
+            title: 'Unavailable Accounts',
+            type: 'array',
+          },
         },
-        required: ['rows', 'has_more'],
+        required: ['rows', 'has_more', 'next_cursor'],
         title: 'UnifiedThreadPage',
         type: 'object',
       },
@@ -7913,9 +8095,20 @@ export const operationGetTabCounts: Validators<GetTabCountsInput, GetTabCountsOu
                 type: 'string',
               },
               unread_threads: { title: 'Unread Threads', type: 'integer' },
+              newest: { items: { $ref: '#/$defs/TabMail' }, title: 'Newest', type: 'array' },
             },
-            required: ['category', 'unread_threads'],
+            required: ['category', 'unread_threads', 'newest'],
             title: 'TabCount',
+            type: 'object',
+          },
+          TabMail: {
+            properties: {
+              received_at: { title: 'Received At', type: 'string' },
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { title: 'From Email', type: 'string' },
+            },
+            required: ['received_at', 'from_name', 'from_email'],
+            title: 'TabMail',
             type: 'object',
           },
         },
@@ -7957,9 +8150,20 @@ export const operationGetUnifiedTabCounts: Validators<
                 type: 'string',
               },
               unread_threads: { title: 'Unread Threads', type: 'integer' },
+              newest: { items: { $ref: '#/$defs/TabMail' }, title: 'Newest', type: 'array' },
             },
-            required: ['category', 'unread_threads'],
+            required: ['category', 'unread_threads', 'newest'],
             title: 'TabCount',
+            type: 'object',
+          },
+          TabMail: {
+            properties: {
+              received_at: { title: 'Received At', type: 'string' },
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { title: 'From Email', type: 'string' },
+            },
+            required: ['received_at', 'from_name', 'from_email'],
+            title: 'TabMail',
             type: 'object',
           },
         },
@@ -8031,24 +8235,273 @@ export const operationClearList: Validators<ClearListInput, ClearListOutput> = {
   },
 }
 
-export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
-  validateInput(value: unknown): asserts value is GetThreadInput {
+export const operationOpenConversation: Validators<OpenConversationInput, OpenConversationOutput> =
+  {
+    validateInput(value: unknown): asserts value is OpenConversationInput {
+      assertSchema(
+        value,
+        {
+          type: 'object',
+          properties: {
+            account: { title: 'Account', type: 'string' },
+            thread_id: { title: 'Thread Id', type: 'string' },
+            view: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'View' },
+            match: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Match' },
+            contents: { title: 'Contents', type: 'boolean' },
+          },
+          required: ['account', 'thread_id'],
+          additionalProperties: false,
+          $defs: {},
+        },
+        'open_conversation input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is OpenConversationOutput {
+      assertSchema(
+        value,
+        {
+          $defs: {
+            Acting: {
+              properties: {
+                token: { title: 'Token', type: 'string' },
+                action: { title: 'Action', type: 'string' },
+                mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+                state: {
+                  enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                  title: 'State',
+                  type: 'string',
+                },
+                done: { title: 'Done', type: 'integer' },
+                total: { title: 'Total', type: 'integer' },
+              },
+              required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+              title: 'Acting',
+              type: 'object',
+            },
+            Attachment: {
+              properties: {
+                filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
+                type: { title: 'Type', type: 'string' },
+                size: { title: 'Size', type: 'integer' },
+                blob_id: { title: 'Blob Id', type: 'string' },
+                disposition: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Disposition',
+                },
+                cid: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cid' },
+                url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
+                part_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Part Id' },
+                charset: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Charset' },
+                language: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Language' },
+                location: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Location' },
+              },
+              required: ['filename', 'type', 'size', 'blob_id', 'disposition', 'cid', 'url'],
+              title: 'Attachment',
+              type: 'object',
+            },
+            CopyEntry: {
+              description:
+                "A copy of a message in a conversation's index: what changes on it, and where it is filed.",
+              properties: {
+                id: { title: 'Id', type: 'string' },
+                received_at: { title: 'Received At', type: 'string' },
+                seen: { enum: [0, 1], title: 'Seen', type: 'integer' },
+                draft: { enum: [0, 1], title: 'Draft', type: 'integer' },
+                flagged: { enum: [0, 1], title: 'Flagged', type: 'integer' },
+                junk: { enum: [0, 1], title: 'Junk', type: 'integer' },
+                mailbox_ids: { items: { type: 'string' }, title: 'Mailbox Ids', type: 'array' },
+              },
+              required: ['id', 'received_at', 'seen', 'draft', 'flagged', 'junk', 'mailbox_ids'],
+              title: 'CopyEntry',
+              type: 'object',
+            },
+            IndexEntry: {
+              description:
+                'A message of a conversation as its view lists it, oldest first, with every copy of it.',
+              properties: {
+                id: { title: 'Id', type: 'string' },
+                received_at: { title: 'Received At', type: 'string' },
+                seen: { enum: [0, 1], title: 'Seen', type: 'integer' },
+                draft: { enum: [0, 1], title: 'Draft', type: 'integer' },
+                flagged: { enum: [0, 1], title: 'Flagged', type: 'integer' },
+                junk: { enum: [0, 1], title: 'Junk', type: 'integer' },
+                mailbox_ids: { items: { type: 'string' }, title: 'Mailbox Ids', type: 'array' },
+                unscreened: { enum: [0, 1], title: 'Unscreened', type: 'integer' },
+                pinned_in: { items: { type: 'string' }, title: 'Pinned In', type: 'array' },
+                reactions: {
+                  items: { $ref: '#/$defs/Reaction' },
+                  title: 'Reactions',
+                  type: 'array',
+                },
+                duplicates: {
+                  items: { $ref: '#/$defs/CopyEntry' },
+                  title: 'Duplicates',
+                  type: 'array',
+                },
+              },
+              required: [
+                'id',
+                'received_at',
+                'seen',
+                'draft',
+                'flagged',
+                'junk',
+                'mailbox_ids',
+                'unscreened',
+              ],
+              title: 'IndexEntry',
+              type: 'object',
+            },
+            MessageContent: {
+              description:
+                'What a message says, which never changes: read once, kept by the browser for the session.',
+              properties: {
+                name: { title: 'Name', type: 'string' },
+                id: { title: 'Id', type: 'string' },
+                thread_id: { title: 'Thread Id', type: 'string' },
+                message_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Message Id' },
+                in_reply_to: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'In Reply To',
+                },
+                from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+                from_email: { title: 'From Email', type: 'string' },
+                subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+                received_at: { title: 'Received At', type: 'string' },
+                has_body: { enum: [0, 1], title: 'Has Body', type: 'integer' },
+                clipped: { enum: [0, 1], title: 'Clipped', type: 'integer' },
+                reacts_with: { items: { type: 'string' }, title: 'Reacts With', type: 'array' },
+                mailing_list: { enum: [0, 1], title: 'Mailing List', type: 'integer' },
+                cannot_react: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Cannot React',
+                },
+                html_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Html Body' },
+                text_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Text Body' },
+                preview: { title: 'Preview', type: 'string' },
+                recipients: {
+                  items: { $ref: '#/$defs/Recipient' },
+                  title: 'Recipients',
+                  type: 'array',
+                },
+                reply_to: {
+                  items: { $ref: '#/$defs/ReplyAddress' },
+                  title: 'Reply To',
+                  type: 'array',
+                },
+                attachments: {
+                  items: { $ref: '#/$defs/Attachment' },
+                  title: 'Attachments',
+                  type: 'array',
+                },
+                dsn_blob_id: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Dsn Blob Id',
+                },
+                user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+              },
+              required: [
+                'name',
+                'id',
+                'thread_id',
+                'message_id',
+                'in_reply_to',
+                'from_name',
+                'from_email',
+                'subject',
+                'received_at',
+                'has_body',
+                'clipped',
+                'reacts_with',
+                'mailing_list',
+                'html_body',
+                'text_body',
+                'preview',
+                'recipients',
+                'reply_to',
+                'attachments',
+                'dsn_blob_id',
+              ],
+              title: 'MessageContent',
+              type: 'object',
+            },
+            Reaction: {
+              properties: {
+                emoji: { title: 'Emoji', type: 'string' },
+                from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+                from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              },
+              required: ['emoji', 'from_name', 'from_email'],
+              title: 'Reaction',
+              type: 'object',
+            },
+            Recipient: {
+              properties: {
+                type: { enum: ['To', 'Cc', 'Bcc'], title: 'Type', type: 'string' },
+                email: { title: 'Email', type: 'string' },
+                display_name: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Display Name',
+                },
+              },
+              required: ['type', 'email', 'display_name'],
+              title: 'Recipient',
+              type: 'object',
+            },
+            ReplyAddress: {
+              properties: {
+                email: { title: 'Email', type: 'string' },
+                display_name: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Display Name',
+                },
+              },
+              required: ['email', 'display_name'],
+              title: 'ReplyAddress',
+              type: 'object',
+            },
+          },
+          description:
+            "A conversation as a view opens it: the index of what it shows, and the open messages' content.",
+          properties: {
+            thread_id: { title: 'Thread Id', type: 'string' },
+            subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+            acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
+            index: { items: { $ref: '#/$defs/IndexEntry' }, title: 'Index', type: 'array' },
+            messages: {
+              items: { $ref: '#/$defs/MessageContent' },
+              title: 'Messages',
+              type: 'array',
+            },
+          },
+          required: ['thread_id', 'subject', 'index', 'messages'],
+          title: 'OpenedConversation',
+          type: 'object',
+        },
+        'open_conversation output',
+      )
+    },
+  }
+
+export const operationReadMessages: Validators<ReadMessagesInput, ReadMessagesOutput> = {
+  validateInput(value: unknown): asserts value is ReadMessagesInput {
     assertSchema(
       value,
       {
         type: 'object',
         properties: {
           account: { title: 'Account', type: 'string' },
-          thread_id: { title: 'Thread Id', type: 'string' },
+          ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
+          full: { title: 'Full', type: 'boolean' },
         },
-        required: ['account', 'thread_id'],
+        required: ['account', 'ids'],
         additionalProperties: false,
         $defs: {},
       },
-      'get_thread input',
+      'read_messages input',
     )
   },
-  validateOutput(value: unknown): asserts value is GetThreadOutput {
+  validateOutput(value: unknown): asserts value is ReadMessagesOutput {
     assertSchema(
       value,
       {
@@ -8060,7 +8513,7 @@ export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
               size: { title: 'Size', type: 'integer' },
               blob_id: { title: 'Blob Id', type: 'string' },
               disposition: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Disposition' },
-              cid: { title: 'Cid', type: 'string' },
+              cid: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cid' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
               part_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Part Id' },
               charset: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Charset' },
@@ -8071,83 +8524,27 @@ export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
             title: 'Attachment',
             type: 'object',
           },
-          Copy: {
+          MessageContent: {
+            description:
+              'What a message says, which never changes: read once, kept by the browser for the session.',
             properties: {
               name: { title: 'Name', type: 'string' },
               id: { title: 'Id', type: 'string' },
               thread_id: { title: 'Thread Id', type: 'string' },
-              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
-              from_email: { title: 'From Email', type: 'string' },
-              received_at: { title: 'Received At', type: 'string' },
-              mailboxes: {
-                items: { $ref: '#/$defs/MailboxRef' },
-                title: 'Mailboxes',
-                type: 'array',
-              },
-              seen: { enum: [0, 1], title: 'Seen', type: 'integer' },
-              junk: { enum: [0, 1], title: 'Junk', type: 'integer' },
-              flagged: { enum: [0, 1], title: 'Flagged', type: 'integer' },
-              draft: { enum: [0, 1], title: 'Draft', type: 'integer' },
-              unscreened: { enum: [0, 1], title: 'Unscreened', type: 'integer' },
-            },
-            required: [
-              'name',
-              'id',
-              'thread_id',
-              'from_name',
-              'from_email',
-              'received_at',
-              'mailboxes',
-              'seen',
-              'junk',
-              'flagged',
-              'draft',
-            ],
-            title: 'Copy',
-            type: 'object',
-          },
-          MailboxRef: {
-            properties: {
-              mailbox: { title: 'Mailbox', type: 'string' },
-              mailbox_id: { title: 'Mailbox Id', type: 'string' },
-              mailbox_name: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Mailbox Name',
-              },
-            },
-            required: ['mailbox', 'mailbox_id', 'mailbox_name'],
-            title: 'MailboxRef',
-            type: 'object',
-          },
-          Message: {
-            properties: {
-              name: { title: 'Name', type: 'string' },
-              id: { title: 'Id', type: 'string' },
-              thread_id: { title: 'Thread Id', type: 'string' },
-              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
-              from_email: { title: 'From Email', type: 'string' },
-              received_at: { title: 'Received At', type: 'string' },
-              mailboxes: {
-                items: { $ref: '#/$defs/MailboxRef' },
-                title: 'Mailboxes',
-                type: 'array',
-              },
-              seen: { enum: [0, 1], title: 'Seen', type: 'integer' },
-              junk: { enum: [0, 1], title: 'Junk', type: 'integer' },
-              flagged: { enum: [0, 1], title: 'Flagged', type: 'integer' },
-              draft: { enum: [0, 1], title: 'Draft', type: 'integer' },
-              unscreened: { enum: [0, 1], title: 'Unscreened', type: 'integer' },
               message_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Message Id' },
               in_reply_to: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'In Reply To' },
-              pinned_in: { items: { type: 'string' }, title: 'Pinned In', type: 'array' },
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { title: 'From Email', type: 'string' },
+              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+              received_at: { title: 'Received At', type: 'string' },
+              has_body: { enum: [0, 1], title: 'Has Body', type: 'integer' },
+              clipped: { enum: [0, 1], title: 'Clipped', type: 'integer' },
               reacts_with: { items: { type: 'string' }, title: 'Reacts With', type: 'array' },
-              reactions: { items: { $ref: '#/$defs/Reaction' }, title: 'Reactions', type: 'array' },
               mailing_list: { enum: [0, 1], title: 'Mailing List', type: 'integer' },
               cannot_react: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Cannot React',
               },
-              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
               html_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Html Body' },
               text_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Text Body' },
               preview: { title: 'Preview', type: 'string' },
@@ -8167,26 +8564,22 @@ export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
                 type: 'array',
               },
               dsn_blob_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Dsn Blob Id' },
-              duplicates: { items: { $ref: '#/$defs/Copy' }, title: 'Duplicates', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
             },
             required: [
               'name',
               'id',
               'thread_id',
-              'from_name',
-              'from_email',
-              'received_at',
-              'mailboxes',
-              'seen',
-              'junk',
-              'flagged',
-              'draft',
               'message_id',
               'in_reply_to',
+              'from_name',
+              'from_email',
+              'subject',
+              'received_at',
+              'has_body',
+              'clipped',
               'reacts_with',
               'mailing_list',
-              'subject',
               'html_body',
               'text_body',
               'preview',
@@ -8195,17 +8588,7 @@ export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
               'attachments',
               'dsn_blob_id',
             ],
-            title: 'Message',
-            type: 'object',
-          },
-          Reaction: {
-            properties: {
-              emoji: { title: 'Emoji', type: 'string' },
-              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
-              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
-            },
-            required: ['emoji', 'from_name', 'from_email'],
-            title: 'Reaction',
+            title: 'MessageContent',
             type: 'object',
           },
           Recipient: {
@@ -8234,10 +8617,10 @@ export const operationGetThread: Validators<GetThreadInput, GetThreadOutput> = {
             type: 'object',
           },
         },
-        items: { $ref: '#/$defs/Message' },
+        items: { $ref: '#/$defs/MessageContent' },
         type: 'array',
       },
-      'get_thread output',
+      'read_messages output',
     )
   },
 }
@@ -8310,6 +8693,23 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -8317,7 +8717,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               size: { title: 'Size', type: 'integer' },
               blob_id: { title: 'Blob Id', type: 'string' },
               disposition: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Disposition' },
-              cid: { title: 'Cid', type: 'string' },
+              cid: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Cid' },
               url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Url' },
               part_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Part Id' },
               charset: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Charset' },
@@ -8326,6 +8726,21 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
             },
             required: ['filename', 'type', 'size', 'blob_id', 'disposition', 'cid', 'url'],
             title: 'Attachment',
+            type: 'object',
+          },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
             type: 'object',
           },
           Copy: {
@@ -8399,12 +8814,13 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               pinned_in: { items: { type: 'string' }, title: 'Pinned In', type: 'array' },
               reacts_with: { items: { type: 'string' }, title: 'Reacts With', type: 'array' },
               reactions: { items: { $ref: '#/$defs/Reaction' }, title: 'Reactions', type: 'array' },
+              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+              has_body: { enum: [0, 1], title: 'Has Body', type: 'integer' },
               mailing_list: { enum: [0, 1], title: 'Mailing List', type: 'integer' },
               cannot_react: {
                 anyOf: [{ type: 'string' }, { type: 'null' }],
                 title: 'Cannot React',
               },
-              subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
               html_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Html Body' },
               text_body: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Text Body' },
               preview: { title: 'Preview', type: 'string' },
@@ -8442,17 +8858,19 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               'message_id',
               'in_reply_to',
               'reacts_with',
-              'mailing_list',
               'subject',
-              'html_body',
-              'text_body',
-              'preview',
-              'recipients',
-              'reply_to',
-              'attachments',
-              'dsn_blob_id',
+              'has_body',
             ],
             title: 'Message',
+            type: 'object',
+          },
+          Participant: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
+            },
+            required: ['name', 'email'],
+            title: 'Participant',
             type: 'object',
           },
           Reaction: {
@@ -8515,6 +8933,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -8543,9 +8962,38 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
-              match_id: { title: 'Match Id', type: 'string' },
+              participants: {
+                items: { $ref: '#/$defs/Participant' },
+                title: 'Participants',
+                type: 'array',
+              },
+              participant_count: { title: 'Participant Count', type: 'integer' },
+              message_count: { title: 'Message Count', type: 'integer' },
+              latest_received_at: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Latest Received At',
+              },
+              lone_sender: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Lone Sender' },
+              filed_in: { items: { $ref: '#/$defs/MailboxRef' }, title: 'Filed In', type: 'array' },
+              folder_ids: { items: { type: 'string' }, title: 'Folder Ids', type: 'array' },
+              sole_folder_ids: {
+                items: { type: 'string' },
+                title: 'Sole Folder Ids',
+                type: 'array',
+              },
+              holds_received: { enum: [0, 1], title: 'Holds Received', type: 'integer' },
+              can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
+              can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
+              draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
+              draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
+              match_copies: {
+                items: { $ref: '#/$defs/Copy' },
+                title: 'Match Copies',
+                type: 'array',
+              },
             },
             required: [
               'name',
@@ -8559,12 +9007,24 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               'junk',
               'flagged',
               'draft',
+              'match_id',
               'subject',
               'preview',
               'recipients',
               'attachments',
-              'messages',
-              'match_id',
+              'participants',
+              'participant_count',
+              'message_count',
+              'latest_received_at',
+              'lone_sender',
+              'filed_in',
+              'folder_ids',
+              'sole_folder_ids',
+              'holds_received',
+              'can_archive',
+              'can_unarchive',
+              'draft_ids',
+              'match_copies',
             ],
             title: 'SearchRow',
             type: 'object',
@@ -9039,6 +9499,144 @@ export const operationDeleteMail: Validators<DeleteMailInput, DeleteMailOutput> 
   },
   validateOutput(value: unknown): asserts value is DeleteMailOutput {
     assertSchema(value, { type: 'null' }, 'delete_mail output')
+  },
+}
+
+export const operationActOnConversations: Validators<
+  ActOnConversationsInput,
+  ActOnConversationsOutput
+> = {
+  validateInput(value: unknown): asserts value is ActOnConversationsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          view: { title: 'View', type: 'string' },
+          thread_ids: { items: { type: 'string' }, title: 'Thread Ids', type: 'array' },
+          action: {
+            enum: [
+              'read',
+              'unread',
+              'star',
+              'unstar',
+              'pin',
+              'unpin',
+              'archive',
+              'unarchive',
+              'move',
+              'junk',
+              'not_junk',
+              'trash',
+              'snooze',
+              'unsnooze',
+              'add_to_folder',
+              'remove_from_folder',
+              'delete',
+              'discard',
+            ],
+            title: 'Action',
+            type: 'string',
+          },
+          mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+          ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
+          screen_action: {
+            anyOf: [{ enum: ['Spam', 'Accepted'], type: 'string' }, { type: 'null' }],
+            title: 'Screen Action',
+          },
+          leaves: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Leaves' },
+          until: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Until' },
+        },
+        required: ['account', 'view', 'thread_ids', 'action'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'act_on_conversations input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActOnConversationsOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
+          undo: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Undo' },
+          left_inbox: { title: 'Left Inbox', type: 'boolean' },
+          running: { title: 'Running', type: 'boolean' },
+        },
+        required: ['ids', 'undo', 'left_inbox', 'running'],
+        title: 'Acted',
+        type: 'object',
+      },
+      'act_on_conversations output',
+    )
+  },
+}
+
+export const operationUndoConversationAction: Validators<
+  UndoConversationActionInput,
+  UndoConversationActionOutput
+> = {
+  validateInput(value: unknown): asserts value is UndoConversationActionInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { title: 'Token', type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'undo_conversation_action input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UndoConversationActionOutput {
+    assertSchema(
+      value,
+      { items: { type: 'string' }, type: 'array' },
+      'undo_conversation_action output',
+    )
+  },
+}
+
+export const operationGetConversationActionProgress: Validators<
+  GetConversationActionProgressInput,
+  GetConversationActionProgressOutput
+> = {
+  validateInput(value: unknown): asserts value is GetConversationActionProgressInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { title: 'Token', type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_conversation_action_progress input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetConversationActionProgressOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          state: {
+            enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+            title: 'State',
+            type: 'string',
+          },
+          done: { title: 'Done', type: 'integer' },
+          total: { title: 'Total', type: 'integer' },
+          left_inbox: { title: 'Left Inbox', type: 'boolean' },
+        },
+        required: ['state', 'done', 'total', 'left_inbox'],
+        title: 'ActionProgress',
+        type: 'object',
+      },
+      'get_conversation_action_progress output',
+    )
   },
 }
 

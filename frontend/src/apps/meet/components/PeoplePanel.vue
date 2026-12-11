@@ -93,12 +93,14 @@ import { computed, ref } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 import type { Participant } from '../utils/media/ParticipantManager'
 import { getInitials } from '../utils/text'
 import PeopleParticipantTile from './PeopleParticipantTile.vue'
 import PeopleWaitingSection from './PeopleWaitingSection.vue'
 
 const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
 
 interface LobbyUser {
   userId: string
@@ -182,7 +184,8 @@ const filteredLobbyUsers = computed(() => {
 })
 
 const participantsList = computed(() => {
-  const raisedHands = meetingCtx?.raiseHandStore.raisedHands || {}
+  const raisedHands =
+    stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore.raisedHands ?? {}
 
   return Object.values(props.participants).sort((a, b) => {
     const aRaised = raisedHands[a.user_id]

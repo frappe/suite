@@ -18,15 +18,20 @@ class TestPeople(IntegrationTestCase):
         ensure_user(KNOWN)
         frappe.db.set_value("User", KNOWN, {"full_name": "Known Person", "user_image": "/files/known.png"})
 
-    def test_one_query_answers_every_distinct_id_and_a_stranger_falls_back_to_their_id(self):
+    def test_one_query_answers_every_distinct_id_and_a_stranger_is_unknown(self):
         with patch.object(frappe, "get_all", wraps=frappe.get_all) as lookup:
             answer = people([KNOWN, None, KNOWN, STRANGER, ""])
         self.assertEqual(lookup.call_count, 1)
         self.assertEqual(
             answer,
             {
-                KNOWN: {"id": KNOWN, "full_name": "Known Person", "user_image": "/files/known.png"},
-                STRANGER: {"id": STRANGER, "full_name": STRANGER, "user_image": None},
+                KNOWN: {
+                    "id": KNOWN,
+                    "full_name": "Known Person",
+                    "user_image": "/files/known.png",
+                    "email": frappe.db.get_value("User", KNOWN, "email"),
+                },
+                STRANGER: {"id": STRANGER, "full_name": "Unknown", "user_image": None, "email": None},
             },
         )
 
@@ -37,6 +42,9 @@ class TestPeople(IntegrationTestCase):
 
     def test_a_blank_name_or_image_is_the_id_and_null(self):
         self.assertEqual(
-            person("x@example.com", "", ""),
-            {"id": "x@example.com", "full_name": "x@example.com", "user_image": None},
+            person("x@example.com", "", "", ""),
+            {"id": "x@example.com", "full_name": "x@example.com", "user_image": None, "email": None},
         )
+
+    def test_a_standard_user_never_publishes_an_email(self):
+        self.assertIsNone(people(["Administrator"])["Administrator"]["email"])

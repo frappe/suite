@@ -6,6 +6,9 @@
     :dismissible="pickerOpenCount === 0"
   >
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Choose the source range and the fields of the pivot table.')
+      }}</DialogDescription>
       <div class="pv-section">
         <p class="pv-label">{{ __('Source') }}</p>
         <div class="pv-range-row">
@@ -185,6 +188,7 @@
 <script setup>
 import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import { guessHasHeader } from '../../engine/data-shape.js'
@@ -393,7 +397,7 @@ function onConfirm() {
 }
 
 .pv-label {
-  font-size: 12px;
+  @apply text-xs;
   font-weight: 600;
   color: var(--ink-gray-6);
   text-transform: uppercase;
@@ -421,7 +425,7 @@ function onConfirm() {
 }
 
 .pv-error {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-red-5);
   margin: 4px 0 0;
 }
@@ -433,15 +437,15 @@ function onConfirm() {
   margin-bottom: 20px;
 }
 .pv-bucket {
+  @apply rounded-4;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   padding: 10px 10px 8px;
   min-height: 100px;
   display: flex;
   flex-direction: column;
 }
 .pv-bucket-label {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-5);
   text-transform: uppercase;
@@ -464,13 +468,12 @@ function onConfirm() {
 }
 
 .pv-chip {
+  @apply rounded-3 text-xs;
   display: flex;
   align-items: center;
   gap: 4px;
   background: var(--surface-gray-2);
-  border-radius: 6px;
   padding: 3px 6px 3px 8px;
-  font-size: 12px;
   color: var(--ink-gray-8);
 }
 .pv-chip--value {
@@ -483,6 +486,7 @@ function onConfirm() {
   text-overflow: ellipsis;
 }
 .pv-chip-x {
+  @apply rounded-1;
   background: none;
   border: none;
   cursor: pointer;
@@ -490,7 +494,6 @@ function onConfirm() {
   display: flex;
   align-items: center;
   color: var(--ink-gray-4);
-  border-radius: 3px;
   flex-shrink: 0;
 }
 .pv-chip-x:hover {
@@ -503,14 +506,13 @@ function onConfirm() {
 }
 
 .pv-agg-btn {
+  @apply rounded-1 text-2xs;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   background: var(--surface-gray-4);
   border: none;
-  border-radius: 4px;
   padding: 1px 4px 1px 5px;
-  font-size: 10px;
   font-weight: 700;
   color: var(--ink-gray-7);
   cursor: pointer;
@@ -531,8 +533,8 @@ function onConfirm() {
   margin-top: 2px;
 }
 .pv-add-btn :deep(button) {
+  @apply text-xs;
   color: var(--ink-gray-5);
-  font-size: 12px;
 }
 
 .pv-preview-hint {
@@ -542,16 +544,16 @@ function onConfirm() {
   color: var(--ink-gray-4);
 }
 .pv-preview-wrap {
+  @apply rounded-4;
   overflow-x: auto;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   max-height: 200px;
   overflow-y: auto;
 }
 .pv-preview-table {
+  @apply text-xs;
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
 }
 .pv-th {
   background: var(--surface-gray-2);

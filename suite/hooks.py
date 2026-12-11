@@ -47,6 +47,8 @@ website_route_rules = [
     {"from_route": "/notifications", "to_route": "suite"},
     {"from_route": "/join", "to_route": "suite"},
     {"from_route": "/join/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/book/<slug>", "to_route": "suite"},
+    {"from_route": "/book/<slug>/<token>", "to_route": "suite"},
 ]
 
 home_page = "suite"
@@ -121,14 +123,13 @@ permission_query_conditions = {
     "Slide": "suite.drive.framework.satellite_query_conditions",
     "Writer Document": "suite.drive.framework.doc_query_conditions",
     "Sheet": "suite.drive.framework.doc_query_conditions",
-    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
-    "Sheet Collab State": "suite.drive.framework.satellite_query_conditions",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition",
     "Mail Sync History": "suite.mail.doctype.mail_sync_history.mail_sync_history.get_permission_query_condition",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.get_permission_query_condition",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
+    "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.get_permission_query_condition",
     "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
 }
 
@@ -141,8 +142,6 @@ has_permission = {
     "Slide": "suite.drive.framework.satellite_has_permission",
     "Writer Document": "suite.drive.framework.doc_has_permission",
     "Sheet": "suite.drive.framework.doc_has_permission",
-    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
-    "Sheet Collab State": "suite.drive.framework.satellite_has_permission",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.has_permission",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.has_permission",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.has_permission",
@@ -225,8 +224,11 @@ user_invitation = {
 
 suite_email_provider = "suite.mail"
 suite_storage_measure = "suite.mail.refresh_storage"
+suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"]
 
 setup_wizard_url = "/suite/setup"
+
+email_as_user_id_in_tests = True
 
 on_login = [
     "suite.composition.access.on_login",
@@ -280,6 +282,7 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+            "suite.meet.media_recording.retry_queued_deliveries",
         ],
     },
 }

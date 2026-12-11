@@ -8,7 +8,8 @@ import frappe
 import orjson
 from frappe.utils.synchronization import filelock
 
-from suite.sheets.sync import contents, followups, node, rows, saves
+from suite import drive
+from suite.sheets.sync import contents, fast_copies, followups, node, rows, saves
 
 LOCK = "sheets_sync_agent"
 WAIT_S = 10
@@ -33,12 +34,19 @@ class Busy(Exception):
 
 
 def ask(doc_id: str, kind: str, timeout_s: float = node.TIMEOUT_S, **request: object) -> tuple[int, dict]:
-    """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now."""
+    """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now.
+
+    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does.
+    """
     now = contents.read(doc_id)
+    fast = fast_copies.load(doc_id, now.copy_rev)
     frappe.db.rollback()
-    header = {"agent": {"revs": now.applied_revs, "kind": kind, **request}}
+    header = {
+        "agent": {"revs": now.applied_revs, "kind": kind, **request, **({"fast": True} if fast else {})}
+    }
+    parts = contents.parts_of(now, now.applied_revs)
     with filelock(LOCK, timeout=WAIT_S):
-        answer = node.ask(header, contents.parts_of(now, now.applied_revs), timeout_s)
+        answer = node.ask(header, [*parts, fast] if fast else parts, timeout_s)
 
     if "refused" in answer:
         raise CellsRefused(answer["refused"])
@@ -68,7 +76,8 @@ def write(doc: frappe._dict, op: dict, *, is_new: bool = False) -> int:
             "session": browser,
             "changes": [{"seq": 1, "tries": tried, "change": change}],
         }
-        [saved] = saves.push_changes(doc.id, saves.read_push(orjson.dumps(push)), user)["answers"]
+        pushed = saves.read_push(orjson.dumps(push))
+        [saved] = saves.push_changes(doc.id, pushed, user, drive.agent_for_request())["answers"]
         if "rev" in saved:
             followups.touch(doc.node)
             return saved["rev"]

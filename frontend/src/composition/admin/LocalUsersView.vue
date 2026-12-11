@@ -12,7 +12,14 @@
         :label="__('Manage invitations')"
         route="/admin/users/invitations"
       />
-      <Button v-else variant="subtle" :label="__('Invite users')" @click="inviting = true" />
+      <template v-else>
+        <Button variant="subtle" :label="__('Invite users')" @click="inviting = true" />
+        <Button :label="__('Add user')" @click="adding = true">
+          <template #prefix>
+            <span class="lucide-user-plus size-4" aria-hidden="true" />
+          </template>
+        </Button>
+      </template>
     </template>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -239,7 +246,7 @@
               class="text-p-sm"
               :class="result.success ? 'text-ink-green-6' : 'text-ink-red-6'"
             >
-              {{ result.user }}:
+              {{ userEmail(result.user) }}:
               {{
                 result.success
                   ? lifecycleEnabled
@@ -323,6 +330,36 @@
       </template>
     </Dialog>
 
+    <Dialog v-model:open="adding" :title="__('Add user')" :dismissible="!createUser.isPending">
+      <template #default>
+        <form class="space-y-4" @submit.prevent="addUser">
+          <FormControl
+            v-model="newUser.email"
+            type="email"
+            :label="__('Email')"
+            :description="__('They sign in with this email and a temporary password.')"
+            autocomplete="off"
+          />
+          <FormControl v-model="newUser.firstName" :label="__('First name')" />
+          <FormControl v-model="newUser.lastName" :label="__('Last name (optional)')" />
+          <ErrorMessage :message="createUser.error?.message" />
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
+        </form>
+      </template>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <Button :label="__('Cancel')" :disabled="createUser.isPending" @click="adding = false" />
+          <Button
+            variant="solid"
+            :label="__('Add user')"
+            :loading="createUser.isPending"
+            :disabled="!canAddUser"
+            @click="addUser"
+          />
+        </div>
+      </template>
+    </Dialog>
+
     <Dialog
       v-model:open="profileOpen"
       :title="__('Edit user profile')"
@@ -354,9 +391,13 @@
         <div class="space-y-4">
           <p class="text-p-base text-ink-gray-7">
             {{
-              __(
-                'Share this password privately. It is shown once, expires after seven days, and cannot be used by Mail clients. The user must change it before normal access.',
-              )
+              storage.data?.has_mail_directory
+                ? __(
+                    'Share this password privately. It is shown once, expires after seven days, and cannot be used by Mail clients. The user must change it before normal access.',
+                  )
+                : __(
+                    'Share this password privately. It is shown once and expires after seven days. The user must change it before normal access.',
+                  )
             }}
           </p>
           <FormControl v-model="credential" readonly :label="__('Temporary password')" />
@@ -600,7 +641,7 @@ import {
   Tooltip,
 } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
-import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type OutputOf } from '@/api'
@@ -748,7 +789,9 @@ function setupNoteIcon(status: string): string {
   }
 }
 function setupNote(user: User): { label: string; icon: string } | undefined {
-  if (!storage.data?.has_mail_directory || user.setup_status === 'Active') return undefined
+  const owed = user.setup_status === 'Password change required'
+  if (user.setup_status === 'Active' || !(storage.data?.has_mail_directory || owed))
+    return undefined
   return {
     label: user.setup_status,
     icon: setupNoteIcon(user.setup_status),
@@ -756,7 +799,8 @@ function setupNote(user: User): { label: string; icon: string } | undefined {
 }
 
 const inviting = ref(false)
-defineExpose({ invite: () => (inviting.value = true) })
+const adding = ref(false)
+defineExpose({ invite: () => (inviting.value = true), add: () => (adding.value = true) })
 const inviteStep = useTemplateRef<InstanceType<typeof InviteStep>>('inviteStep')
 function onInvitesSent(summary: string) {
   inviting.value = false
@@ -790,6 +834,25 @@ const credentialOpen = computed({
 })
 async function replaceCredential(user: string) {
   const result = await replacePassword.run({ user })
+  credential.value = result.temporary_password
+}
+
+const newUser = reactive({ email: '', firstName: '', lastName: '' })
+const createUser = useMutation(api.suite.users.create, { silent: true })
+const canAddUser = computed(() => !!newUser.email.trim() && !!newUser.firstName.trim())
+watch(adding, (open) => {
+  if (open) return
+  Object.assign(newUser, { email: '', firstName: '', lastName: '' })
+  createUser.reset()
+})
+async function addUser() {
+  if (!canAddUser.value || createUser.isPending) return
+  const result = await createUser.run({
+    email: newUser.email.trim(),
+    first_name: newUser.firstName.trim(),
+    last_name: newUser.lastName.trim(),
+  })
+  adding.value = false
   credential.value = result.temporary_password
 }
 
@@ -913,6 +976,10 @@ const TRANSFER_BATCH = 50
 const me = computed(() => useSession().user.value?.id)
 function personName(email: string) {
   return users.data?.find((user) => user.name === email)?.full_name || email
+}
+
+function userEmail(user: string) {
+  return users.data?.find((entry) => entry.name === user)?.email || user
 }
 const itemsText = computed(() => {
   const preview = transferPreview.value
@@ -1043,15 +1110,19 @@ function userActions(user: User) {
       label: __('Replace temporary password'),
       icon: 'lucide-key-round',
       condition: () =>
-        !!storage.data?.has_mail_directory &&
-        !!user.account &&
-        !['Setup failed', 'Deletion failed'].includes(user.setup_status),
+        storage.data?.has_mail_directory
+          ? !!user.account && !['Setup failed', 'Deletion failed'].includes(user.setup_status)
+          : !!storage.data && user.name !== me.value,
       onClick: () =>
         dialog.confirm({
           title: __('Replace temporary password?'),
-          message: __(
-            'Existing credentials will be revoked. Mail stays locked until the user changes the new password.',
-          ),
+          message: storage.data?.has_mail_directory
+            ? __(
+                'Existing credentials will be revoked. Mail stays locked until the user changes the new password.',
+              )
+            : __(
+                'Existing credentials will be revoked. The user must change the new password before normal access.',
+              ),
           confirmLabel: __('Replace password'),
           onConfirm: () => replaceCredential(user.name),
         }),

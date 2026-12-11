@@ -30,6 +30,7 @@ export type SpreadsheetCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetCreateOutputPreviewShape = { url: string; expires: number }
@@ -134,6 +135,7 @@ export type SpreadsheetCellsWriteOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetCellsWriteOutputPreviewShape = { url: string; expires: number }
@@ -237,6 +239,7 @@ export type SpreadsheetRowsAppendOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: number }
@@ -339,6 +342,7 @@ export type SpreadsheetSheetAddOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: number }
@@ -441,6 +445,7 @@ export type SpreadsheetRowHeightsSetOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type SpreadsheetRowHeightsSetOutputPreviewShape = { url: string; expires: number }
@@ -758,7 +763,7 @@ const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCo
 
 export type SyncVersionPostInput = { node: string; seq: string; chunk: unknown } & { chunk: Blob }
 
-export type SyncVersionPostOutput = { [key: string]: number | null }
+export type SyncVersionPostOutput = { [key: string]: number | string | null }
 
 export type SyncVersionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
 
@@ -811,6 +816,32 @@ const operationSyncCopiedVersionPost: MutationRef<
   errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
   body: 'chunk',
   loadValidators: async () => (await import('./validators')).operationSyncCopiedVersionPost,
+}
+
+export type SyncImportNotesGetInput = { node: string }
+
+export type SyncImportNotesGetOutput = Blob
+
+export type SyncImportNotesGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncImportNotesGet: QueryRef<
+  SyncImportNotesGetInput,
+  SyncImportNotesGetOutput,
+  SyncImportNotesGetError
+> = {
+  id: 'sync_import_notes_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.importNotes',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync/import-notes',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncImportNotesGet,
 }
 
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
@@ -924,7 +955,13 @@ const operationSaveAiSettings: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSaveAiSettings,
 }
 
-export type AiAssistInput = { name: string; prompt: string; selection: string; cells?: string }
+export type AiAssistInput = {
+  name: string
+  prompt: string
+  selection: string
+  cells?: string
+  date_order?: 'dmy' | 'mdy'
+}
 
 export type AiAssistOutput = {
   actions: Array<{ [key: string]: unknown }>
@@ -1006,6 +1043,7 @@ export const api = {
     copyFile: operationSyncCopyGet,
     prepareVersion: operationSyncVersionPost,
     startFromVersion: operationSyncCopiedVersionPost,
+    importNotes: operationSyncImportNotesGet,
   },
   documents: {
     get: operationGetSheet,

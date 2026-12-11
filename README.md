@@ -81,11 +81,13 @@ Update Suite Cloud to a release that has `tenant.get_mail_settings` before you u
 older one, users can still read and send mail, but the mail admin features do not work.
 
 The two halves stand apart. Mail and Calendar need only the JMAP server: a site with `server_url`
-and no mail directory is fully usable by anyone who has an account. The Admin Dashboard, account
-creation and signup need the mail directory, which is Mailroom: through Suite Cloud, or through a
+and no mail directory is fully usable by anyone who has an account. Mail administration and Mail
+accounts need the mail directory, which is Mailroom: through Suite Cloud, or through a
 connection entered in Mail Settings. `suite.mail.is_directory_configured` tells which a site is.
-Without a directory the dashboard is hidden from admins, its routes lead back to the mailbox, and
-every endpoint in `suite/mail/api/admin.py` refuses.
+Without a directory the Mail pages of the dashboard are hidden from admins, their routes lead back
+to the mailbox, and every endpoint in `suite/mail/api/admin.py` refuses.
+
+A site without a mail directory still has users, who sign in with their own email and have no Mail account. An admin invites them, or adds one directly in Admin → Users: Suite shows a temporary password once, and the user must change it at first sign-in. With signup allowed in Suite Settings, a visitor whose email is at one of the Signup Domains asks for an invitation on the signup page. The link in that email proves the address is theirs. Invitations and signup need an outgoing Email Account.
 
 A site with an entered connection and no Suite Cloud manages its accounts as one with Suite Cloud
 does, and every user needs a business mailbox. Three things stay Suite Cloud's alone. Such a site has

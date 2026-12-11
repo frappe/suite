@@ -43,7 +43,7 @@
                 class="sn-tab-trigger"
                 :class="{ 'sn-tab-trigger--renaming': isRenaming(name) }"
                 @mousedown="emit('tab-mousedown', $event, name)"
-                @click="emit('tab-click', name)"
+                @click="name !== currentSheet && emit('tab-click', name)"
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >
@@ -198,7 +198,8 @@ function submitRename() {
 
 function leaveRename() {
   if (!renamingName.value) return
-  applyRename()
+  if (!applyRename() && !renameRejected.value)
+    toast.error(__('A sheet with this name already exists'))
   stopRenaming(false)
 }
 
@@ -256,10 +257,10 @@ function formatStat(n: number) {
   max-width: 100%;
 }
 .sn-tab-colour {
+  @apply rounded-1;
   align-self: end;
   height: 3px;
   margin: 0 6px;
-  border-radius: 2px;
   pointer-events: none;
 }
 .sn-tab-trigger--renaming {
@@ -271,7 +272,7 @@ function formatStat(n: number) {
 
 .sn-tab-name-field,
 .sn-tab-name-field:focus {
-  @apply w-0 min-w-full rounded-[7px] border-0 bg-transparent px-2 py-0 text-base leading-tighter text-ink-gray-8 shadow-none outline-none ring-1 ring-inset ring-outline-gray-3;
+  @apply w-0 min-w-full rounded-4 border-0 bg-transparent px-2 py-0 text-base leading-tighter text-ink-gray-8 shadow-none outline-none ring-1 ring-inset ring-outline-gray-3;
 }
 .sn-tab-name-field--rejected,
 .sn-tab-name-field--rejected:focus {
@@ -287,15 +288,15 @@ function formatStat(n: number) {
   gap: 2px;
 }
 .sn-tab-peer-dot {
+  @apply rounded-full;
   display: inline-block;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   background: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc-ink);
 }
 .sn-tab-peer-more {
-  font-size: 9px;
+  @apply text-2xs;
   font-weight: 600;
   color: var(--ink-gray-7);
   margin-left: 2px;
@@ -324,11 +325,11 @@ function formatStat(n: number) {
 }
 
 .sn-stats {
+  @apply text-2xs;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 0 14px;
-  font-size: 11px;
   letter-spacing: 0.02em;
   color: var(--ink-gray-6);
   flex-shrink: 0;

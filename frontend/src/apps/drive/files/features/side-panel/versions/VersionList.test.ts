@@ -74,7 +74,7 @@ function version(seq: number, label: string | null, takenAt: Date) {
     kind,
     label,
     actor: 'ana@example.com',
-    person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
+    person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null, email: null },
     deleted_author: null,
     creation: takenAt.toISOString(),
   }
@@ -201,7 +201,7 @@ describe('the versions list', () => {
 })
 
 describe('who took a version', () => {
-  const guest = { id: 'Guest', full_name: 'Guest', user_image: null }
+  const guest = { id: 'Guest', full_name: 'Guest', user_image: null, email: null }
   const takenAt = (hour: number) => new Date(2026, 9, 15, hour).toISOString()
 
   it('names the deleted author of a ported version, and keeps Guest for a guest’s own', () => {
@@ -228,6 +228,17 @@ describe('who took a version', () => {
     )
 
     expect(bylines).toEqual(['gone@example.com', 'Guest', 'Ana Silva'])
+  })
+
+  it('names the agent a version came through, then the person, and no path', () => {
+    const throughClaude = fromPartial<DocumentVersion>({
+      ...automatic,
+      agent: { via: 'MCP', name: 'Claude' },
+    })
+    const { host } = mountList({ versions: [throughClaude] })
+    const byline = host.querySelector('button[aria-pressed] p:last-child')
+
+    expect(byline?.textContent).toBe('Claude for Ana Silva')
   })
 })
 

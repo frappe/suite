@@ -9,21 +9,26 @@ from unittest import mock
 
 import frappe
 import httpx
+from frappe.handler import execute_cmd
 from jmap import MethodError
 from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
-from suite.mail import classification
+from suite.mail import classification, conversations
 from suite.mail.api import mail as mail_api
 from suite.mail.classification import Category, classify
 from suite.mail.doctype.mail_message import mail_message
 from suite.mail.jmap import SuiteJMAPClient
+from suite.tests.utils import ABSENT, restore_local
 
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
 ACCOUNT = "c9"
 USER = "user@example.test"
+CLEAR_LIST = "suite.mail.api.mail.clear_list"
 
 MAILBOXES = [
     {"id": "inbox", "name": "Inbox", "role": "inbox", "isSubscribed": True},
@@ -283,7 +288,10 @@ class _Mail:
             get_cached_mailboxes=mock.Mock(return_value=MAILBOXES),
             _get_cached_messages=lambda account, ids: {id: self.cache.get(id) for id in ids},
             _cache_messages=lambda account, messages: self.cache.update(messages),
-            _remove_cached_messages=lambda account, ids: [self.cache.pop(id, None) for id in ids],
+            _remove_cached_messages=lambda account, ids, **_: [self.cache.pop(id, None) for id in ids],
+            _patch_cached=lambda account, ids, patch: {
+                id for id in ids if id in self.cache and patch(self.cache[id]) is None
+            },
             get_sync_state=mock.Mock(return_value="s1"),
             update_sync_state=mock.Mock(),
         )
@@ -575,24 +583,24 @@ class ClassificationEcho(unittest.TestCase):
         self.assertIn("e1", mail.cache)
         self.assertEqual(announced, [])
 
-    def test_a_message_changed_elsewhere_as_well_is_evicted(self):
+    def test_a_message_changed_elsewhere_as_well_is_patched_and_announced(self):
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.fetch()
         mail.emails["e1"]["keywords"]["$seen"] = True
 
         announced = mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
+        self.assertEqual(mail.cache["e1"]["seen"], 1)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
-    def test_a_message_moved_elsewhere_as_well_is_evicted(self):
+    def test_a_message_moved_elsewhere_as_well_is_patched_into_its_folder(self):
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.fetch()
         mail.emails["e1"]["mailboxIds"] = {"projects": True}
 
         mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
+        self.assertEqual([mb["mailbox_id"] for mb in mail.cache["e1"]["mailboxes"]], ["projects"])
 
     def test_only_the_first_change_after_classifying_is_taken_for_the_echo(self):
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
@@ -601,7 +609,6 @@ class ClassificationEcho(unittest.TestCase):
 
         announced = mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
     def test_other_updates_in_the_same_run_are_still_evicted(self):
@@ -614,17 +621,17 @@ class ClassificationEcho(unittest.TestCase):
         announced = mail.sync("e1", "e2")
 
         self.assertIn("e1", mail.cache)
-        self.assertNotIn("e2", mail.cache)
+        self.assertIn("e2", mail.cache)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
-    def test_an_update_that_is_no_echo_costs_no_extra_request(self):
+    def test_a_run_of_changes_costs_one_request(self):
         mail = _Mail(_email("e1", sender="alice@example.org", keywords={"category_primary": True}))
         mail.fetch()
         mail.server.requests.clear()
 
         mail.sync("e1")
 
-        self.assertEqual(mail.calls("Email/get"), [])
+        self.assertEqual(len(mail.server.requests), 1)
 
 
 class CategoryFilter(unittest.TestCase):
@@ -634,13 +641,16 @@ class CategoryFilter(unittest.TestCase):
         """The JMAP filter `get_threads` queries the inbox with when asked for `filter_by`."""
 
         with (
-            mock.patch.object(mail_api, "fetch_threads", return_value={}) as fetch_threads,
+            mock.patch.object(
+                mail_api.conversations, "list_pages", return_value=[conversations.Page([], 0, None, False)]
+            ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, filter_by=filter_by)
 
-        return fetch_threads.call_args.args[1]
+        return list_pages.call_args.args[0][0].filter
 
     def test_each_category_filters_by_its_keyword(self):
         for category in Category:
@@ -711,13 +721,16 @@ class InboxTabs(unittest.TestCase):
         """What `get_threads` adds to its inbox filter for `tab`."""
 
         with (
-            mock.patch.object(mail_api, "fetch_threads", return_value={}) as fetch_threads,
+            mock.patch.object(
+                mail_api.conversations, "list_pages", return_value=[conversations.Page([], 0, None, False)]
+            ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, category=tab)
 
-        inbox, tab_filter = fetch_threads.call_args.args[1]["conditions"]
+        inbox, tab_filter = list_pages.call_args.args[0][0].filter["conditions"]
         self.assertEqual(inbox, {"inMailbox": "inbox"})
         return tab_filter
 
@@ -742,15 +755,28 @@ class InboxTabs(unittest.TestCase):
                 self.tab_filter(category)
 
     def test_an_inbox_whose_mail_is_not_classified_has_no_tabs(self):
-        with mock.patch.object(classification, "is_enabled", return_value=False):
+        with (
+            mock.patch.object(classification, "is_enabled", return_value=False),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
+        ):
             self.assertEqual(mail_api.get_tab_counts(ACCOUNT, "inbox"), [])
             with self.assertRaises(frappe.ValidationError):
                 self.tab_filter("primary")
 
     def test_all_accounts_add_up_their_tabs_leaving_out_accounts_that_fail(self):
-        counts = {
-            "a": {Category.PRIMARY: 2, Category.UPDATES: 5},
-            "b": {Category.PRIMARY: 1, Category.FORUMS: 3},
+        def mail(at: str, sender: str) -> dict:
+            return {"received_at": at, "from_name": sender, "from_email": f"{sender}@example.test"}
+
+        states = {
+            "a": {
+                Category.PRIMARY: {"unread": 2, "newest": []},
+                Category.UPDATES: {"unread": 5, "newest": [mail("2026-11-03T00:00:00Z", "ann")]},
+            },
+            "b": {
+                Category.PRIMARY: {"unread": 1, "newest": []},
+                Category.UPDATES: {"unread": 0, "newest": [mail("2026-11-04T00:00:00Z", "bob")]},
+                Category.FORUMS: {"unread": 3, "newest": [mail("2026-11-01T00:00:00Z", "cy")]},
+            },
         }
 
         def mailboxes(account):
@@ -758,10 +784,10 @@ class InboxTabs(unittest.TestCase):
                 raise MethodError("accountNotFound", "c0", {})
             return MAILBOXES
 
-        def count(account, _mailboxes):
+        def read(account, _mailboxes):
             if account == "broken":
                 raise MethodError("serverFail", "c0", {})
-            return counts[account]
+            return states[account]
 
         with (
             mock.patch.object(
@@ -770,20 +796,83 @@ class InboxTabs(unittest.TestCase):
                 return_value=[{"name": "a"}, {"name": "broken"}, {"name": "revoked"}, {"name": "b"}],
             ),
             mock.patch.object(mail_api, "get_cached_mailboxes", side_effect=mailboxes),
-            mock.patch.object(mail_api, "count_unread_by_tab", side_effect=count),
+            mock.patch.object(mail_api, "read_tabs", side_effect=read),
         ):
             totals = mail_api.get_unified_tab_counts("inbox")
 
         self.assertEqual(
-            totals,
-            [
-                {"category": "primary", "unread_threads": 3},
-                {"category": "updates", "unread_threads": 5},
-                {"category": "forums", "unread_threads": 3},
-                {"category": "promotions", "unread_threads": 0},
-                {"category": "social", "unread_threads": 0},
-            ],
+            [(tab["category"], tab["unread_threads"]) for tab in totals],
+            [("primary", 3), ("updates", 5), ("forums", 3), ("promotions", 0), ("social", 0)],
         )
+        newest = {tab["category"]: [mail["from_name"] for mail in tab["newest"]] for tab in totals}
+        self.assertEqual(newest["updates"], ["bob", "ann"])
+        self.assertEqual(newest["forums"], ["cy"])
+        self.assertEqual(newest["social"], [])
+
+
+class TabNewest(unittest.TestCase):
+    """A tab's count carries its newest conversations, for a phone's card and a desktop's tab order."""
+
+    def setUp(self):
+        from contextlib import ExitStack
+
+        from suite.mail.tests.fake_mail_server import ACCOUNT as FAKE_ACCOUNT
+        from suite.mail.tests.fake_mail_server import FakeEmail, FakeMailServer
+
+        self.account = FAKE_ACCOUNT
+        self.server = FakeMailServer()
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(self.server.patched())
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=True))
+        stack.enter_context(
+            mock.patch.object(classification, "chosen_tabs", return_value=(True, classification.INBOX_TABS))
+        )
+        for id, at, sender, category in [
+            ("u1", "2026-11-01T09:00:00Z", "ann", Category.UPDATES),
+            ("u2", "2026-11-03T09:00:00Z", "bob", Category.UPDATES),
+            ("p1", "2026-11-04T09:00:00Z", "cy", None),
+        ]:
+            self.server.add(
+                FakeEmail(
+                    id=id,
+                    thread_id=f"T{id}",
+                    received_at=at,
+                    mailbox_ids={"inbox": True},
+                    keywords={category.keyword: True} if category else {},
+                    sender=(sender.title(), f"{sender}@example.test"),
+                )
+            )
+
+    def tab(self, category: str) -> dict:
+        return next(
+            tab for tab in mail_api.get_tab_counts(self.account, "inbox") if tab["category"] == category
+        )
+
+    def test_a_tab_names_its_newest_conversations_newest_first(self):
+        newest = self.tab("updates")["newest"]
+
+        self.assertEqual([mail["from_email"] for mail in newest], ["bob@example.test", "ann@example.test"])
+        self.assertEqual(
+            newest[0],
+            {"received_at": "2026-11-03T09:00:00Z", "from_name": "Bob", "from_email": "bob@example.test"},
+        )
+
+    def test_primary_has_no_card(self):
+        self.assertEqual(self.tab("primary")["newest"], [])
+
+    def test_a_tab_with_no_mail_names_none(self):
+        self.assertEqual(self.tab("social")["newest"], [])
+
+    def test_a_system_manager_outside_the_account_is_refused_who_wrote(self):
+        def user_for(account, allow_system_manager=True, raise_exception=False):
+            if not allow_system_manager:
+                raise frappe.PermissionError
+            return "admin@example.test"
+
+        with mock.patch.object(mail_api, "get_user_for_jmap_account", side_effect=user_for):
+            with self.assertRaises(frappe.PermissionError):
+                mail_api.get_tab_counts(self.account, "inbox")
 
 
 class ChosenInboxTabs(unittest.TestCase):
@@ -848,6 +937,22 @@ class ClearingAList(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
+
+    def test_a_get_request_cannot_clear_a_list(self):
+        for name, value in (
+            (
+                "request",
+                Request(EnvironBuilder(path="/api/method/" + CLEAR_LIST, method="GET").get_environ()),
+            ),
+            ("form_dict", frappe._dict(action="read", account=ACCOUNT, mailbox="inbox")),
+        ):
+            self.addCleanup(restore_local, name, getattr(frappe.local, name, ABSENT))
+            setattr(frappe.local, name, value)
+
+        with mock.patch.object(mail_api, "query_message_ids", return_value={"ids": []}) as query:
+            with self.assertRaises(frappe.PermissionError):
+                execute_cmd(CLEAR_LIST)
+        query.assert_not_called()
 
     def cleared(self, action: str, *batches: list[str], **where):
         """What clearing asks the server for, what it returns, and the seen and move calls it makes, the

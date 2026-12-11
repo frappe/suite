@@ -122,6 +122,8 @@ def read_format(op: dict) -> Step:
             isinstance(one, list) and len(one) == 2 and all(runs is None or is_runs(runs) for runs in one)
         )
 
+    expect = op.get("expect")
+    require(expect is None or (isinstance(expect, dict) and isinstance(expect.get("prop"), str)))
     return Step(op)
 
 
@@ -144,6 +146,7 @@ def read_restore(op: dict) -> Step:
         require(is_name(op.get("name")))
     else:
         require(op["axis"] in ids.GRID and is_runs(op.get("ids")))
+        require(all(op.get(name) is None or is_count(op[name]) for name in ("inside", "kept")))
 
     cells = op.get("cells") or []
     check_cells(cells)
@@ -198,6 +201,15 @@ def read_put(op: dict) -> Step:
             corners is None or (isinstance(corners, list) and len(corners) == 4 and all(map(is_id, corners)))
         )
 
+    for name in ("added", "taken"):
+        lines: Any = op.get(name)
+        require(
+            lines is None
+            or (
+                isinstance(lines, dict)
+                and all(axis in ids.GRID and is_runs(runs) for axis, runs in lines.items())
+            )
+        )
     return Step(op, formula=formula_in(texts))
 
 

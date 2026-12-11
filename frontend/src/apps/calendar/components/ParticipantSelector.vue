@@ -6,6 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { api, useQuery } from '@/api'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import { newGuest } from '@/apps/calendar/utils'
+import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
 
 interface ContactSuggestion {
@@ -27,6 +28,7 @@ const props = withDefaults(
     placeholder?: string
     displayParticipants?: any[]
     excludedEmails?: string[]
+    inviteeStatus?: Record<string, InviteeStatus>
     variant?: 'dropdown' | 'inline'
   }>(),
   {
@@ -215,6 +217,7 @@ const removeParticipant = (email: string) => {
       <EventParticipantList
         v-else
         :participants="visibleParticipants"
+        :invitee-status="inviteeStatus"
         @remove-participant="removeParticipant"
       />
     </div>
