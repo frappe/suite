@@ -133,6 +133,7 @@ class Provider:
 class TestAdminLifecycle(IntegrationTestCase):
     def setUp(self):
         super().setUp()
+        frappe.db.after_commit.reset()
         frappe.set_user("Administrator")
         self.provider = Provider()
         for target in (
