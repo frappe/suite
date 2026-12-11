@@ -14,6 +14,7 @@ import { createMouse, type Mouse } from './input/mouse.js'
 import { createRangePicker } from './input/range-picker.js'
 import { createTextSink } from './input/text-sink.js'
 import { createTouchScroll } from './input/touch-scroll.js'
+import { stepScroll, type StepAxis } from './input/wheel-step.js'
 import { createMarchingAnts } from './marching-ants.js'
 import { createOverlay } from './overlay.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
@@ -244,6 +245,31 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     scrollTo(vm.scroll.x + dx, vm.scroll.y + dy)
   }
 
+  const rowAxis: StepAxis = {
+    get first() {
+      return vm.freeze.rows || 0
+    },
+    get last() {
+      return vm.totalRows - 1
+    },
+    edge: (r) => geo.rowY(r) - COL_HEADER_H - geo.frozenH() + vm.scroll.y,
+    size: (r) => geo.rh(r),
+  }
+  const colAxis: StepAxis = {
+    get first() {
+      return vm.freeze.cols || 0
+    },
+    get last() {
+      return vm.totalCols - 1
+    },
+    edge: (c) => geo.colX(c) - ROW_HEADER_W - geo.frozenW() + vm.scroll.x,
+    size: (c) => geo.cw(c),
+  }
+
+  function wheelStep(cols: number, rows: number): void {
+    scrollTo(stepScroll(colAxis, vm.scroll.x, cols), stepScroll(rowAxis, vm.scroll.y, rows))
+  }
+
   function applyCanvasSize(): void {
     const size = vp.layout()
     canvas.width = size.backingW
@@ -325,6 +351,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     autoFitCol,
     autoFitRow,
     scrollBy,
+    wheelStep,
     reveal: (r, c) => vp.ensureVisible(r, c),
     render: () => render(),
   })

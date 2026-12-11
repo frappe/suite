@@ -7,6 +7,7 @@ import type { Editor } from './editor.js'
 import { createFillHandle } from './fill-handle.js'
 import type { CanvasRect, HitGeometry, HitTester } from './hit-test.js'
 import type { RangePicker } from './range-picker.js'
+import { createWheelSort, ROWS_PER_NOTCH } from './wheel-step.js'
 
 export interface MouseGeometry extends Pick<
   HitGeometry,
@@ -70,6 +71,7 @@ export interface MouseOptions {
   autoFitCol(c: number): Promise<void>
   autoFitRow(r: number): Promise<void>
   scrollBy(dx: number, dy: number): void
+  wheelStep(cols: number, rows: number): void
   reveal(r: number, c: number): void
   render(): void
 }
@@ -92,6 +94,7 @@ export function createMouse(o: MouseOptions): Mouse {
   let pressed: Cell | null = null
   let moved = false
   let preSel: SelRange | null = null
+  const sortWheel = createWheelSort()
   let headersOfCells: { cells: SelRange; made: SelRange } | null = null
   const sameRange = (a: SelRange, b: SelRange) =>
     a.mode === b.mode && a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1
@@ -480,8 +483,15 @@ export function createMouse(o: MouseOptions): Mouse {
   function onWheel(e: WheelEvent): void {
     if (e.ctrlKey) return
     e.preventDefault()
-    const z = o.getZoom()
-    o.scrollBy(e.deltaX / z, e.deltaY / z)
+    if (sortWheel(e) === 'free') {
+      const z = o.getZoom()
+      o.scrollBy(e.deltaX / z, e.deltaY / z)
+      return
+    }
+    let dx = e.deltaX
+    let dy = e.deltaY
+    if (e.shiftKey && !dx) [dx, dy] = [dy, 0]
+    o.wheelStep(Math.sign(dx) * ROWS_PER_NOTCH, Math.sign(dy) * ROWS_PER_NOTCH)
   }
 
   canvas.addEventListener('mousedown', onMouseDown)
