@@ -201,6 +201,7 @@ import {
   type BackgroundEffectOptions,
 } from '../../composables/useBackgroundEffects'
 import { useMeetingContext } from '../../composables/useMeetingContext'
+import { useMeetingStage } from '../../composables/useMeetingStage'
 import {
   addCustomBackgroundImage,
   allBackgroundOptions,
@@ -241,8 +242,18 @@ const props = withDefaults(
 )
 
 const meetingContext = useMeetingContext()
-const isInMeeting = computed(() => !!meetingContext?.isInMeeting?.value)
-const processedStream = computed(() => meetingContext?.processedStream.value || null)
+const meetingStage = useMeetingStage()
+const stageVideoTrack = computed(() => {
+  const track = meetingStage?.tracks?.localVideo()
+  return track?.readyState === 'live' ? track : null
+})
+const stageVideoStream = computed(() =>
+  stageVideoTrack.value ? new MediaStream([stageVideoTrack.value]) : null,
+)
+const isInMeeting = computed(() => !!meetingContext?.isInMeeting?.value || !!stageVideoStream.value)
+const processedStream = computed(
+  () => meetingContext?.processedStream.value ?? stageVideoStream.value,
+)
 const onBackgroundEffectsChanged = meetingContext?.onBackgroundEffectsChanged
 
 const videoPreviewRef = ref<HTMLVideoElement | null>(null)

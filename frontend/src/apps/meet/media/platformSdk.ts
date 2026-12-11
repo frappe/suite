@@ -1,6 +1,17 @@
 export type Source = 'mic' | 'camera' | 'screen'
 export type LocalInput = 'mic' | 'camera'
 
+export interface ProcessorContext {
+  readonly onError: (cause: unknown) => void
+}
+
+export type MediaProcessor = (
+  raw: MediaStreamTrack,
+  context: ProcessorContext,
+) =>
+  | { track: MediaStreamTrack; dispose?: () => void }
+  | Promise<{ track: MediaStreamTrack; dispose?: () => void }>
+
 export interface MediaGrant {
   token: string
   project: string
@@ -95,6 +106,7 @@ export interface PlatformSession {
     outputs?: { video: boolean; transcription: boolean },
   ): Promise<unknown>
   setSource(source: Source, enabled: boolean, deviceId?: string): Promise<unknown>
+  setProcessor?(source: LocalInput, processor: MediaProcessor | undefined): Promise<unknown>
   selectDevice(source: 'mic' | 'camera', deviceId: string): Promise<unknown>
   selectSpeaker(deviceId: string): Promise<unknown>
   speakerSupported: boolean

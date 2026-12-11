@@ -24,6 +24,7 @@ export function usePlatformStage(
   const publications = computed(() => snapshot.value?.publications ?? [])
   const remoteTracks = computed(() => snapshot.value?.remoteTracks ?? [])
   const visible = ref<string[]>([])
+  const pipParticipant = ref<string | null>(null)
   const activeSpeakerIds = ref<string[]>([])
   const participants = computed<Record<string, Participant>>(() =>
     Object.fromEntries(
@@ -217,6 +218,7 @@ export function usePlatformStage(
     const pins = new Set(
       pinnedTiles.value.filter((tile) => tile.type === 'participant').map((tile) => tile.id),
     )
+    if (pipParticipant.value) pins.add(pipParticipant.value)
     const cameras = publications.value.filter((item) => item.source === 'camera')
     return {
       visible: cameras
@@ -325,6 +327,21 @@ export function usePlatformStage(
     audioStream: (id) => audioStreams.value.get(id) ?? null,
     setVisibleParticipants(ids) {
       visible.value = ids
+    },
+    tracks: {
+      localVideo: () => localTracks.value.camera ?? previewCamera.value ?? null,
+      localAudio: () => localTracks.value.mic ?? waitingTracks?.value.mic ?? null,
+      remoteVideo: (id) => peerTrack(id, 'camera') ?? null,
+      remoteAudio: (id) => peerTrack(id, 'mic') ?? null,
+      screenVideo: (share) =>
+        share.source === 'local'
+          ? (localTracks.value.screen ?? null)
+          : ((share.consumerId ? trackFor(share.consumerId) : undefined) ??
+            peerTrack(share.participantId, 'screen') ??
+            null),
+    },
+    setPictureInPictureParticipant(id) {
+      pipParticipant.value = id
     },
   })
   onScopeDispose(() => {

@@ -6,14 +6,14 @@ import { useMeetingStage } from '../composables/useMeetingStage'
 import type { MediaSnapshot, PlatformSession } from './platformSdk'
 import { usePlatformStage } from './usePlatformStage'
 
-it('requests full quality for a pinned camera within the automatic camera budget', async () => {
+function mountDemandStage(
+  publications: MediaSnapshot['publications'],
+  onStage: (stage: NonNullable<ReturnType<typeof useMeetingStage>>) => void,
+) {
   const snapshot = shallowRef<MediaSnapshot>({
     state: 'joined',
     participants: [{ connection: 'remote', subject: 'remote', name: 'Remote' }],
-    publications: [
-      { id: 'camera', source: 'camera', kind: 'video', connection: 'remote' },
-      { id: 'screen', source: 'screen', kind: 'video', connection: 'remote' },
-    ],
+    publications,
     remoteTracks: [],
     localTracks: {},
     visibleCameraLimit: 16,
@@ -32,9 +32,7 @@ it('requests full quality for a pinned camera within the automatic camera budget
   })
   const Stage = defineComponent({
     setup() {
-      const stage = useMeetingStage()!
-      stage.setVisibleParticipants(['remote'])
-      stage.grid.pinTile('participant', 'remote')
+      onStage(useMeetingStage()!)
       return () => null
     },
   })
@@ -45,15 +43,29 @@ it('requests full quality for a pinned camera within the automatic camera budget
       usePlatformStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
     },
   })
+  app.mount(document.createElement('div'))
+  return { setReceiverDemand, unmount: () => app.unmount() }
+}
+
+it('requests full quality for a pinned camera within the automatic camera budget', async () => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [
+      { id: 'camera', source: 'camera', kind: 'video', connection: 'remote' },
+      { id: 'screen', source: 'screen', kind: 'video', connection: 'remote' },
+    ],
+    (stage) => {
+      stage.setVisibleParticipants(['remote'])
+      stage.grid.pinTile('participant', 'remote')
+    },
+  )
   try {
-    app.mount(document.createElement('div'))
     await nextTick()
     expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
       visible: [],
       pins: [{ producerId: 'camera', spatialLayer: 2, temporalLayer: 2 }],
     })
   } finally {
-    app.unmount()
+    unmount()
   }
 })
 
@@ -121,5 +133,29 @@ it('offers playback recovery for every blocked microphone without a camera', asy
     expect(current.remoteAudioBlocked.value).toBe(false)
   } finally {
     app.unmount()
+  }
+})
+
+it('keeps the active PiP participant in receiver demand even when hidden from the grid', async () => {
+  let setPip!: (id: string | null) => void
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      setPip = stage.setPictureInPictureParticipant!
+    },
+  )
+  try {
+    await nextTick()
+    setPip('remote')
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [],
+      pins: [{ producerId: 'camera', spatialLayer: 2, temporalLayer: 2 }],
+    })
+    setPip(null)
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(2, { visible: [], pins: [] })
+  } finally {
+    unmount()
   }
 })
