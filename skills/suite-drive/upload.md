@@ -61,7 +61,7 @@ curl -X POST $SITE/api/suite/drive/nodes -H "$AUTH" -H "$AGENT" -H 'Content-Type
   -d '{"parent_node": "<folder node>", "title": "costs", "kind": "document", "content_doctype": "Sheet", "from_node": "<file node>"}'
 ```
 
-Over MCP, the same import is `suite.drive.http.routes.node_create` with those fields as `args`. It works on a file already in Drive.
+Over MCP, a System User can make the same import with `suite.drive.http.routes.node_create` and those fields as `args`. It works on a file already in Drive.
 
 - Give the title without the file's extension, as a person importing it does.
 - The answer is the new spreadsheet's row. Its `name` is the spreadsheet's node.

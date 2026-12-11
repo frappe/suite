@@ -9,7 +9,7 @@ A write takes Markdown, and a read gives Markdown back. Every field, limit and r
 
 ## Sign in
 
-Use the way in you have.
+Use HTTP with an API key. It works for every Suite user. MCP's `call_method` works only for a System User.
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -20,7 +20,7 @@ Use the way in you have.
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP.** Frappe's MCP server. Call the `call_method` tool with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. To name yourself in the mark, set the `X-Frappe-Agent` header on the MCP connection, if your client lets you. A document written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else `MCP`. A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 

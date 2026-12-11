@@ -9,7 +9,7 @@ A spreadsheet holds one or more sheets, the tabs along its bottom. A write types
 
 ## Sign in
 
-Use the way in you have.
+Use HTTP with an API key. It works for every Suite user. MCP's `call_method` works only for a System User.
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -20,7 +20,7 @@ Use the way in you have.
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP.** Frappe's MCP server. Call the `call_method` tool with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. To name yourself in the mark, set the `X-Frappe-Agent` header on the MCP connection, if your client lets you. A spreadsheet written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else `MCP`. A spreadsheet written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
@@ -49,7 +49,7 @@ Each MCP method is `suite.sheets.http.routes.<method>`, with the HTTP body as `a
 
 **Over HTTP,** upload the file to Drive, then import it. The suite-drive skill's `upload.md` shows both. The import keeps formulas, number formats, merges and styles.
 
-**Over MCP,** a local file's bytes can't be sent. When the file is already in Drive, import it with `suite.drive.http.routes.node_create`, as `upload.md` shows. Otherwise read the file yourself and create the spreadsheet from its rows. Each sheet of the file becomes one entry in `sheets`, with formulas as `=` text. Styles, number formats and merges are lost this way, so say so to the user.
+**Over MCP, as a System User,** a local file's bytes can't be sent. When the file is already in Drive, import it with `suite.drive.http.routes.node_create`, as `upload.md` shows. Otherwise read the file yourself and create the spreadsheet from its rows. Each sheet of the file becomes one entry in `sheets`, with formulas as `=` text. Styles, number formats and merges are lost this way, so say so to the user.
 
 One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a larger file, create with the first rows, then write each next block with `spreadsheet_cells_write`, its `start` at the first row not yet written, such as `A10001`. Add each further sheet with `spreadsheet_sheet_add`.
 

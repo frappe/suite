@@ -1198,7 +1198,7 @@ class TestContentWorkflows(IntegrationTestCase):
             begin_mcp_call("create_document", {"doctype": CONTENT_DOCTYPE, "data": blank})
             self.assertRaisesRegex(
                 DriveForbidden,
-                "call_method tool .* Suite's skills name the method",
+                "HTTP API with an API key, which works for every user. A System User can also use the call_method tool",
                 frappe.get_doc(blank).insert,
             )
             begin_mcp_call(*SUITE_MCP_CALL)

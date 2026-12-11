@@ -106,7 +106,7 @@ would reuse some of its tables.
 
 ## Agents
 
-`skills/` holds skills that show an agent how to work in Drive, Writer and Sheets. They cover two ways in: HTTP with an API key, and the `call_method` tool on Frappe's MCP server.
+`skills/` holds skills that show an agent how to work in Drive, Writer and Sheets. They cover two ways in: HTTP with an API key, which works for every user, and the `call_method` tool on Frappe's MCP server, which Frappe gives only to a System User.
 
 - From Frappe v16.64.0, the MCP server serves them: an MCP client lists them with `skills/list`.
 - On an older Frappe, or for an agent that calls over HTTP, install them into the agent with `npx skills add frappe/suite`.
