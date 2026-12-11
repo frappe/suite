@@ -212,7 +212,7 @@ jobs:
             env:
               E2E_SITE: meet.localhost
               SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
-              SITE_EXTRA_JSON: ${{ matrix.backend == 'flock' && '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","meet_media_platform":{"meet_sfu_url":"http://localhost:3000","transport":"direct-or-relay","grant_ttl":300},"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_api_key":"e2e","suite_cloud_api_secret":"e2e"}' || '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000"}' }}
+              SITE_EXTRA_JSON: ${{ matrix.backend == 'flock' && '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","meet_media_platform":{"meet_sfu_url":"http://localhost:3000","transport":"direct-or-relay","grant_ttl":300},"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_secret":"e2e"}' || '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000"}' }}
               POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
               ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && matrix.backend == 'sfu' && '1' || '0' }}
             run: bash .github/scripts/e2e-configure-site.sh
@@ -323,8 +323,8 @@ jobs:
           PORT: 3000
           HOST: 0.0.0.0
           JWT_SECRET: e2e-test-secret-key-12345
-          WEBRTC_LISTEN_IP: 0.0.0.0
-          WEBRTC_ANNOUNCED_IP: ""
+          WEBRTC_LISTEN_IP: 127.0.0.1
+          WEBRTC_ANNOUNCED_IP: 127.0.0.1
           MEDIASOUP_NUM_WORKERS: 2
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
