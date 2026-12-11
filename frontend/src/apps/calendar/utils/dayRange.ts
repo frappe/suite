@@ -1,13 +1,11 @@
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { timeOffReturn } from '@/apps/calendar/utils/timeOff'
 
-/** A run of whole days, first and last as `YYYY-MM-DD`, both included. */
 export interface DayRange {
   first: string
   last: string
 }
 
-/** A range while days are picked on the month grid, and whether its next pick ends it. */
 export interface DayPick {
   range: DayRange
   extending: boolean
@@ -32,7 +30,6 @@ export const rangeDates = (range: DayRange) =>
     dayjs(range.first).add(i, 'day').format('YYYY-MM-DD'),
   )
 
-/** The weekdays in the range, and the weekday after it: what time off takes and when it ends. */
 export const rangeWorkingDays = (range: DayRange) =>
   timeOffReturn({
     start: `${range.first}T00:00:00`,
@@ -40,7 +37,6 @@ export const rangeWorkingDays = (range: DayRange) =>
     show_without_time: 1,
   })
 
-/** "Wed 9 Dec", "2 – 27 Nov" or "28 Nov – 3 Dec", with the year when it is not this one. */
 export function rangeLabel({ first, last }: DayRange) {
   const start = dayjs(first)
   const end = dayjs(last)
@@ -52,7 +48,6 @@ export function rangeLabel({ first, last }: DayRange) {
   return `${head} – ${end.format('D MMM')}${year(end)}`
 }
 
-/** Whether times on the range end no later than they start: on the first day, until the last. */
 export const endsBeforeStart = (
   range: DayRange,
   when: { isAllDay: boolean; startTime: string; endTime: string },

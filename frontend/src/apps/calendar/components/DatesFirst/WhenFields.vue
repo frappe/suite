@@ -1,10 +1,5 @@
 <template>
-  <!-- Labels above filled fields, the way the time off and leave forms are laid out. -->
   <div class="flex flex-col gap-3 text-ink-gray-8" :class="{ 'border-t pt-3': !touch }">
-    <!-- The picked days in words, since the grid stops showing them once they run past the
-         month, with the switch that says whether they take times. On a phone the days are in the
-         card's heading, so the switch has this row to itself: its label at the start, under
-         which the fields' labels line up, and the switch at the end. -->
     <div class="flex items-center gap-3" :class="touch ? 'h-9' : 'h-7'">
       <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
         {{ rangeLabel(range) }}
@@ -22,8 +17,6 @@
         <span class="text-xs text-ink-gray-5">
           {{ dayOf(row.key) ? __('{0}, {1}', [row.label, dayOf(row.key)]) : row.label }}
         </span>
-        <!-- On a phone the browser's own time picker, which is made for a thumb. An emptied
-             field keeps the time it had: the form always has both times. -->
         <input
           v-if="touch"
           type="time"
@@ -44,9 +37,6 @@
       </div>
       <p v-if="endsTooSoon" class="col-span-2 text-p-sm text-ink-red-6">{{ ENDS_TOO_SOON }}</p>
     </div>
-    <!-- Every choice says what it is, so the field needs no label, only an icon. frappe-ui sizes
-         the value's grid column to its text, so a long repeat is cut off with no ellipsis; a column
-         that can shrink lets it truncate. -->
     <FormSelect
       v-model="repeat"
       :options="repeatOptions"
@@ -56,8 +46,6 @@
       <template #prefix>
         <span class="lucide-repeat size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
       </template>
-      <!-- The menu is as wide as its longest item, and a custom repeat can name every weekday:
-           past this width it wraps, so the menu stays narrow and still says it in full. -->
       <template #item-label="{ item }">
         <div class="max-w-64 leading-tighter">{{ item.label }}</div>
       </template>
@@ -100,7 +88,6 @@ const TIME_ROWS = [
   { key: 'endTime', label: __('Ends') },
 ] as const
 
-// Across several days a time alone does not say when, so each time names its day.
 type TimeKey = (typeof TIME_ROWS)[number]['key']
 const dayOf = (key: TimeKey) =>
   rangeLength(range) > 1
@@ -122,9 +109,6 @@ const presetOf = (rule: When['recurrence_rule']) =>
     (name) => JSON.stringify(PRESETS[name]()) === JSON.stringify(rule.frequency ? rule : {}),
   )
 
-// On one day a time moved past the other takes the other with it, an hour apart, so the event
-// never ends before it starts. Otherwise the other time stays as it was. Across days the two are
-// different days' times, and neither moves the other.
 const setTime = (key: TimeKey, picked: string) => {
   if (rangeLength(range) === 1) {
     if (key === 'startTime') when.value.endTime = adjustScheduleEndTime(picked, when.value.endTime)
@@ -138,8 +122,6 @@ const typeTime = (key: TimeKey, event: Event) => {
   else field.value = when.value[key]
 }
 
-// A repeat made in the custom dialog shows as what it says, with "Custom…" still under it to
-// open the dialog on it again.
 const repeat = computed({
   get: () => presetOf(when.value.recurrence_rule) ?? 'custom',
   set: (picked: string) => {
@@ -156,8 +138,6 @@ const repeatOptions = computed(() => {
     { label: __('Every 2 weeks'), value: 'two-weeks' },
     { label: __('Every month'), value: 'month' },
     ...(custom ? [{ label: getRepeatMessage(rule), value: 'custom' }] : []),
-    // Apart from the ready-made repeats, as the alert's own Custom… is: on the phone's sheet a
-    // line sets it off.
     { label: __('Custom…'), value: custom ? 'edit' : 'custom', apart: true },
   ]
 })

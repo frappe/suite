@@ -81,12 +81,9 @@ const daysOff = computed(() => {
 
 <style>
 :root {
-  /* Most of the way from the page to the faintest grey, which alone is too heavy across every
-     weekend. An image, not a colour, so a band of hours can mask it to the hours it covers. */
   --day-off-grey: color-mix(in oklch, var(--surface-base), var(--surface-gray-1) 70%);
   --day-off-shade: linear-gradient(var(--day-off-grey), var(--day-off-grey));
 }
-/* The palm leads the name, on time off and on holidays and leave alike. */
 .calendar-row span:has(> .leading-mark) {
   order: -1;
   align-self: center;

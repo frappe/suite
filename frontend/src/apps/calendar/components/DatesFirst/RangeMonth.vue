@@ -1,6 +1,5 @@
 <template>
   <div class="select-none text-ink-gray-8">
-    <!-- The name starts and the right arrow ends at the edges a picked range fills to. -->
     <div class="flex items-center gap-1 pb-2">
       <span class="flex-1 whitespace-nowrap text-base font-medium">
         {{ shown.format('MMMM YYYY') }}
@@ -23,8 +22,6 @@
     <div class="grid grid-cols-7 text-center text-xs text-ink-gray-5">
       <span v-for="name in weekdays" :key="name" class="pb-1.5">{{ name }}</span>
     </div>
-    <!-- Days are keyed by the month on show too, so a day that is in one month and faint in the next
-         is drawn anew rather than fading between the two. -->
     <div class="grid grid-cols-7 gap-y-1">
       <button
         v-for="day in cells"
@@ -40,8 +37,6 @@
         {{ day.date.date() }}
       </button>
     </div>
-    <!-- A range that runs past the month on show says where its ends are, one click away: where
-         it starts on the left, where it ends on the right. -->
     <div v-if="before || after" class="flex items-center pt-1">
       <Button
         v-if="before"
@@ -87,7 +82,6 @@ watch(
   },
 )
 
-// The ends of the range that lie outside the month on show.
 const before = computed(() => {
   const first = dayjs(range.first)
   return first.isBefore(shown.value, 'day') ? first : null
@@ -97,7 +91,6 @@ const after = computed(() => {
   return last.isAfter(shown.value.endOf('month'), 'day') ? last : null
 })
 
-// The weeks the month touches, and no more: a whole week of the next month reads as noise.
 const cells = computed(() => {
   const weeks = Math.ceil((shown.value.day() + shown.value.daysInMonth()) / 7)
   const start = shown.value.subtract(shown.value.day(), 'day')
@@ -107,16 +100,12 @@ const cells = computed(() => {
   })
 })
 
-// Days of the months either side stay faint, inside a picked range too.
 const isEnd = (day: { key: string }) => day.key === range.first || day.key === range.last
-// Today is in bold, unless it is an end of the range: the black fill already marks it there.
 const isToday = (day: { key: string }) => day.key === today && !isEnd(day)
 const look = (day: (typeof cells.value)[number]) => {
   const outside = !day.date.isSame(shown.value, 'month')
   const first = day.key === range.first
   const last = day.key === range.last
-  // The two ends are black, rounded only on their outer side, so the band runs from one to the
-  // other.
   if (isEnd(day))
     return [
       'bg-surface-gray-10 font-medium text-ink-gray-1',

@@ -12,8 +12,6 @@
       />
     </Teleport>
 
-    <!-- On a phone the guests are a card of their own that opens their own screen, the field and
-         its list there having the whole page. -->
     <template v-if="touch && subpage">
       <button
         type="button"
@@ -55,13 +53,10 @@
     </template>
     <SectionCard v-else icon="lucide-users" :title="GUESTS">
       <template #actions>
-        <!-- As wide as the field's end padding and chevron, so the count sits over them and the ✕s.
-             It counts the rows listed, the organiser's included. -->
         <span class="w-8 shrink-0 text-center text-sm text-ink-gray-5">
           {{ (listed ?? guests).length }}
         </span>
       </template>
-      <!-- A long list scrolls under the field and stops short of the card's lower edge. -->
       <div class="p-3.5">
         <ParticipantSelector
           v-model="guests"
@@ -79,10 +74,7 @@
 
     <SectionCard icon="lucide-globe" :title="__('Call and place')">
       <div class="flex flex-col px-3.5 py-1.5">
-        <!-- Once the event has its call there is nothing left to pick: the row names the call
-             under its label and joins it. -->
         <div class="flex items-center gap-3" :class="keptMeet ? 'py-1.5' : 'h-9'">
-          <!-- The logo sits on the label's line, and the address under the label. -->
           <div class="flex min-w-0 flex-1 flex-col">
             <div class="flex items-center gap-3">
               <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
@@ -131,8 +123,6 @@
       </div>
     </SectionCard>
 
-    <!-- On the phone the page scrolls and the closed summary has no room for the calendar's name,
-         so the options stay open there. -->
     <SectionCard
       v-model:open="showOptions"
       icon="lucide-sliders-horizontal"
@@ -150,8 +140,6 @@
           aria-hidden="true"
         />
       </template>
-      <!-- Each Select is pulled out by its own padding and 1px border (9px), so its chevron sits
-           under the header's. -->
       <dl class="flex flex-col px-3.5 py-1.5">
         <div v-if="calendarOptions.length" class="flex h-9 items-center gap-3">
           <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
@@ -210,7 +198,6 @@
         class="w-full"
         @click="save(false)"
       />
-      <!-- With no identity to organise from, the buttons are off and hovering them says why. -->
       <Tooltip v-else :text="NO_IDENTITY" :disabled="!noIdentity">
         <div class="ml-auto flex gap-2">
           <Button
@@ -317,22 +304,15 @@ const {
   touch?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
-  /** Where the title goes, when the form puts it before the days, as on a phone. */
   titleTo?: HTMLElement | null
   active?: boolean
-  /** The event being edited; none for a new one. */
   editing?: EditedEvent | null
-  /** What a new event starts with, when it is made from somewhere else, such as a mail. */
   draft?: NewEventDraft
-  /** Closing with something written asks first, rather than keeping a draft unasked. */
   askBeforeLeaving?: boolean
-  /** Offered on the toast of a newly created event. */
   createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }
 }>()
 const emit = defineEmits<{ saved: []; created: [event: CreatedEvent] }>()
 
-// Beside "Save draft" the main button says what it does, not "Save" again: it creates the event,
-// publishes a draft, or sends the invites. Only an event already published is plainly saved.
 const SEND_INVITES = __('Send invites')
 const saveLabel = computed(() => {
   if (editing && !editing.isDraft) return __('Save')
@@ -347,7 +327,6 @@ const guests = ref<FormParticipant[]>([])
 
 const GUESTS = __('Guests')
 const subpage = inject(FORM_SUBPAGE, null)
-// The rows the list shows, the organiser's included, as the card counts them.
 const shownGuests = computed(() => listed.value ?? guests.value)
 const guestFaces = computed(() =>
   shownGuests.value.slice(0, 3).map((person) => ({
@@ -395,7 +374,6 @@ const inviteeStatus = useInviteeStatus({
   ownEmails: () => (store.participantIdentities.data ?? []).map((own) => own.email),
 })
 
-// Meet: the remembered room goes in from the start; "New for this event" mints one on save.
 const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () => (editing ? false : {}))
 const rememberRoom = useMutation(api.meet.rooms.setDefaultInvite)
 const createMeetLink = useMutation(api.meet.rooms.createLink, { silent: true })
@@ -408,8 +386,6 @@ const mintMeetLink = async () => {
 }
 const meetLink = ref<string | null | undefined>(undefined)
 const addMeetLink = ref(false)
-// The room's full address is what is saved, so the link works from a guest's mail; the form
-// shows and opens it as a path on this site.
 const meetHref = computed(
   () => (meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value) || '',
 )
@@ -437,9 +413,7 @@ const pickRoom = (url: string | null) => {
   if (room) void rememberRoom.run({ room: room.room }).catch(() => {})
 }
 
-// Alerts follow All day and the first day until someone changes them.
 const chosenAlerts = ref<FormAlert[] | null>(null)
-// An event saved with no alerts of its own follows the account's, until someone picks some.
 const followsDefaults = ref(false)
 const alerts = computed({
   get: () => chosenAlerts.value ?? [defaultAlert(when.isAllDay, range.first)],
@@ -480,8 +454,6 @@ const calendarOptions = computed(() =>
   ),
 )
 const showOptions = ref(false)
-// Closed, the Options card reads back what is set: the calendar first, after its colour dot,
-// and only its name is cut short.
 const labelOf = (options: { label: string; value: unknown }[], value: unknown) =>
   options.find((option) => option.value === value)?.label
 const alertLabel = (item: FormAlert) =>
@@ -544,7 +516,6 @@ const eventForm = (): EventForm => {
 const create = useMutation(api.calendar.events.create, { silent: true })
 const saving = ref<'draft' | 'send' | null>(null)
 
-// Editing: the form opens on the event as it is, and saving writes only what changed.
 const sameEmail = (a?: string, b?: string) => !!a && a.toLowerCase() === b?.toLowerCase()
 const editedForm = (): EventForm => {
   const event = editing as EditedEvent
@@ -606,7 +577,6 @@ const copyMeetLink = async () => {
 const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
 }
-// An event that already has a call keeps it; editing can only add one.
 const keptMeet = !!editing && !!meetUrl.value
 const original = editing && formEventFields(editedForm(), { occurrence: editing, scope: 'series' })
 const updating =
@@ -624,10 +594,6 @@ const busy = computed(() => updating?.saving.value ?? saving.value)
 const unchanged = computed(() => !!updating && !updating.dirty.value && !editing?.isDraft)
 const { isMobile } = useScreenSize()
 
-// Closing the form with something written keeps it, as the old dialog did: a new event or a
-// draft is saved as a draft, with Discard on the toast, and a saved event asks before its edits
-// are lost. Resolves whether the form may close now.
-// A form opened from a mail starts with a title and guests; only what is added after counts.
 const content = () =>
   JSON.stringify([
     form.title.trim(),
@@ -639,8 +605,6 @@ const content = () =>
 const pristine = content()
 const written = computed(() => (updating ? updating.dirty.value : content() !== pristine))
 const discardDraft = useMutation(api.calendar.events.delete, { silent: true })
-// The list opens with whoever organises it once anyone is invited, and always on someone
-// else's event, so it is plain who the invitations come from.
 const organizerRow = computed<FormParticipant | null>(() => {
   if (editing) {
     const email = editing.organizer

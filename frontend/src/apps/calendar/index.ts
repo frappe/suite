@@ -67,7 +67,6 @@ export function useNewEventDialog(): (draft: NewEventDraft) => Promise<CreatedEv
         )
 }
 
-// On the phone the form is a page of its own, and Back returns to where it was asked from.
 const openNewEventPage = (router: Router, draft: NewEventDraft) =>
   new Promise<CreatedEvent | undefined>((resolve) => {
     void openEventFormPage(router, {

@@ -38,9 +38,7 @@ const {
   createdAction,
 } = defineProps<{
   start: DatesFirstStart
-  /** An event to edit: the form opens on it, without the kinds to pick from. */
   event?: EditedEvent | null
-  /** The account and its calendars are still coming: the dialog shows, the form waits. */
   loading?: boolean
   askBeforeLeaving?: boolean
   createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }

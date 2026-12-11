@@ -17,8 +17,6 @@ const {
   participants: any[]
   dontShowRemove?: boolean
   inviteeStatus?: Record<string, InviteeStatus>
-  // One line per person: the name, then the address in grey, which is cut short first. The
-  // remove button shows on hover, and always on a touch screen.
   compact?: boolean
 }>()
 
@@ -35,8 +33,6 @@ defineEmits(['removeParticipant'])
 const { participantIdentities } = userStore()
 const replied = (participant: { participation_status?: string }) =>
   !!participant.participation_status && participant.participation_status !== 'NEEDS-ACTION'
-// The reply mark as it reads beside a name, made small: green yes, amber maybe, red no. A hairline
-// in a deeper tint of the same colour, all three at one lightness, keeps it off the grey avatar.
 const REPLY_MARK: Record<string, string> = {
   ACCEPTED: 'bg-surface-green-2 text-ink-green-7',
   TENTATIVE: 'bg-surface-amber-2 text-ink-amber-7',
@@ -67,8 +63,6 @@ const showRemoveParticipant = (participant: any) =>
       "
     >
       <div class="flex min-w-0 items-center space-x-2">
-        <!-- On one line, the reply sits on the avatar's lower right corner, cut out of it by a ring in
-             the row's own colour. -->
         <span class="relative flex shrink-0">
           <Avatar :image="p.user_image" :label="p._name || p.email" :size="compact ? 'md' : 'lg'" />
           <span
@@ -116,7 +110,6 @@ const showRemoveParticipant = (participant: any) =>
           >
             {{ p.email }}
           </span>
-          <!-- On one line the badges follow the address, so the name and address read together. -->
           <Badge
             v-if="compact && p.email === organizer"
             :label="__('Organizer')"

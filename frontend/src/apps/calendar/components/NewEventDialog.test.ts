@@ -290,7 +290,6 @@ beforeEach(async () => {
     ],
   ])
   router = createRouter({
-    // The phone's form page goes back by the browser's own history.
     history: screenWidth < 640 ? createWebHistory() : createMemoryHistory(),
     routes: [
       { path: '/calendar/new', component: () => import('@/apps/calendar/pages/EventFormPage.vue') },
@@ -392,7 +391,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
 
     expect(titleField()?.value).toBe('Q4 planning')
-    // The organiser and the one guest, as listed.
     expect(guestCount()).toBe('2')
     expect(page.textContent).toBe('The mail')
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')

@@ -124,7 +124,6 @@ export const userStore = defineStore('calendar-user', () => {
   const calendarOptions = computed(() => {
     const accounts: UserAccount[] = userResource.data?.all_accounts ?? []
     return (calendars.data ?? []).map((cal) => ({
-      // As the sidebar names it: without the server's "(address)" after a default calendar.
       label: calendarLabel(cal).label,
       description:
         cal.account === accountId.value

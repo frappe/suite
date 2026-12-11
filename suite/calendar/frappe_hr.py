@@ -74,8 +74,6 @@ class NotAnEmployee(frappe.ValidationError):
 class LeaveType(TypedDict):
     name: str
     balance: float | None
-    # Whether HR counts holidays and weekly offs inside the leave as leave days; None when the
-    # site would not say.
     counts_holidays: bool | None
 
 
@@ -91,7 +89,6 @@ class LeaveForm(TypedDict):
 
 
 class DaysOff(TypedDict):
-    # Every holiday and weekly off in the year, or None when they could not be worked out.
     days_off: list[str] | None
 
 

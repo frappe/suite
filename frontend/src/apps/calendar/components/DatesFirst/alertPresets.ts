@@ -19,7 +19,6 @@ const at9 = (date: string): FormAlert => ({
 
 export const alertKey = (item: FormAlert) => JSON.stringify(item)
 
-// Each preset: the alert, its label in a list, and how the closed Options card says it.
 export type AlertPreset = [FormAlert, string, string]
 export const alertPresets = (isAllDay: boolean, firstDay: string): AlertPreset[] => {
   const day = dayjs(firstDay)

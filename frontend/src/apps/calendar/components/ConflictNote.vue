@@ -16,13 +16,11 @@ import { userTimeZone } from '@/platform/time-zone'
 
 type Conflict = BusyCandidate & { title?: string | null; keywords?: string[] | null }
 
-// dated: the form spans several days, so each note says which day it is about.
 const { conflicts, dated = false } = defineProps<{ conflicts: Conflict[]; dated?: boolean }>()
 
 const allDay = (conflict: Conflict) =>
   isAllDayEvent({ ...conflict, show_without_time: !!conflict.show_without_time })
 const DAY = 'ddd D MMM'
-// "Fri 2 Oct", "23 – 30 Oct" or "28 Oct – 3 Nov".
 const daysOf = (conflict: Conflict) => {
   const span = eventSpan(conflict)
   const start = span.start.tz(userTimeZone())
@@ -30,7 +28,6 @@ const daysOf = (conflict: Conflict) => {
   if (start.isSame(last, 'day')) return start.format(DAY)
   return `${start.format(start.isSame(last, 'month') ? 'D' : 'D MMM')} – ${last.format('D MMM')}`
 }
-// On a date, a same-day time range says AM or PM once: "Thu 17 Dec, 2:30–3:30 PM".
 const whenOf = (conflict: Conflict) => {
   if (!dated) return conflictWhen(conflict)
   if (allDay(conflict)) return daysOf(conflict)
@@ -47,14 +44,12 @@ const fromFrappe = (calendar: string) => (conflict: Conflict) =>
 const isHoliday = fromFrappe(FRAPPE_HOLIDAYS)
 const isLeave = fromFrappe(FRAPPE_LEAVE)
 
-// The days the writer is away, earliest first: their own time off, holidays and leave.
 const away = computed(() =>
   conflicts
     .filter((conflict) => isTimeOff(conflict) || isHoliday(conflict) || isLeave(conflict))
     .sort((a, b) => eventSpan(a).start.valueOf() - eventSpan(b).start.valueOf()),
 )
 
-// One day away reads as a sentence.
 const awaySentence = (conflict: Conflict) => {
   if (isHoliday(conflict)) {
     const name = conflict.title || __('a holiday')
@@ -73,10 +68,6 @@ const awaySentence = (conflict: Conflict) => {
   return dated ? __("You're off on {0}", [daysOf(conflict)]) : __("You're off on this day")
 }
 
-// Several read as a list under one "You're off": what each is, and when if that needs saying.
-// A list takes at most three lines: all of it when it fits, else two and a button for the rest,
-// so it never spends a line on "and 1 more" where the one would have fitted. The button opens
-// the whole list in place, and "Show less" folds it again.
 const MOST_LINES = 3
 const capped = (lines: string[], open: boolean) => {
   const hidden = open || lines.length <= MOST_LINES ? 0 : lines.length - MOST_LINES + 1
@@ -87,7 +78,6 @@ const capped = (lines: string[], open: boolean) => {
   }
 }
 const SHOW_LESS = __('Show less')
-// Reads as the line it replaces, underlined on hover to say it opens.
 const TOGGLE =
   'rounded-4 text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3'
 const awayOpen = ref(false)
@@ -108,16 +98,12 @@ const awayLine = (conflict: Conflict) => {
 }
 const awayList = computed(() => capped(away.value.map(awayLine), awayOpen.value))
 
-// The events it overlaps. One alone reads as a sentence; otherwise they list with when they are,
-// capped like the days off.
 const overlapping = computed(() =>
   conflicts.filter((conflict) => !isTimeOff(conflict) && !isFromFrappe(conflict)),
 )
 const titleOf = (conflict: Conflict) => conflict.title || __('Untitled event')
 const OVERLAPS = __('Overlaps')
-// Across several days the day is enough; a time on each line makes the list hard to scan.
 const listedWhen = (conflict: Conflict) => (dated ? daysOf(conflict) : whenOf(conflict))
-// Once either part is a list under a heading, both are, so the two read alike.
 const headed = computed(() => away.value.length > 1 || overlapping.value.length > 1)
 const listed = computed(() =>
   !overlapping.value.length || !headed.value

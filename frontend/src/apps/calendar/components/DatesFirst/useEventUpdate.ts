@@ -20,7 +20,6 @@ import {
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
-/** The opened event, as the calendar grid hands it over. */
 export interface EditedEvent extends OpenedOccurrence {
   account: string
   uid?: string
@@ -87,7 +86,6 @@ export function useEventUpdate({
     if (saving.value) return
     asDraft.value = draft
     scope.value = 'series'
-    // A new repeat rule rewrites the whole series, so there is nothing to ask.
     if (edited.recurrence_id && !('recurrence_rule' in patch.value)) askScope.value = true
     else afterScope()
   }
@@ -98,7 +96,6 @@ export function useEventUpdate({
   }
   function afterScope() {
     const guests = fields(scope.value).participants
-    // A draft goes out with its invites, as a new event does; a sent one asks first.
     if (edited.isDraft || asDraft.value) return void submit(!asDraft.value && others(guests))
     if (others(edited.participants) || others(guests)) askNotify.value = true
     else void submit(false)

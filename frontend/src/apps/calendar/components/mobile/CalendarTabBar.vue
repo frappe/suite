@@ -59,7 +59,6 @@ onMounted(() =>
   whenIdle(() => void import('@/apps/calendar/pages/ProfileView.vue').catch(() => undefined), 3000),
 )
 
-// The sheet's own tabs say what is being made.
 const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
 
 const tabs = computed(() => [

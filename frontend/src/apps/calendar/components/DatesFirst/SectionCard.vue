@@ -32,7 +32,6 @@
         aria-hidden="true"
       />
     </button>
-    <!-- A card with nothing under its heading is the heading alone, with no line under it. -->
     <div v-else class="flex h-10 items-center gap-3 border-b px-3.5 last:border-b-0">
       <span :class="[icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
       <h3 class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8">{{ title }}</h3>
@@ -43,8 +42,6 @@
 </template>
 
 <script setup lang="ts">
-// collapsible: the header opens and closes the card; closed, the summary (or #summary) takes
-// the title's place and #closed-icon, if given, the icon's.
 defineProps<{ icon: string; title: string; collapsible?: boolean; summary?: string }>()
 const open = defineModel<boolean>('open', { default: true })
 </script>

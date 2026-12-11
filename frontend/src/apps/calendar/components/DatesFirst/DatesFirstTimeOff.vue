@@ -1,10 +1,8 @@
 <template>
   <div class="flex min-h-full flex-col gap-4">
-    <!-- What already sits on these days, under the month as on the other tabs. -->
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
-    <!-- Left empty, it is called "Time off". -->
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
       <FormControl v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
     </Teleport>
@@ -22,8 +20,6 @@
       </template>
     </FormSelect>
     <p v-if="problem" class="text-p-sm text-ink-red-6">{{ problem }}</p>
-    <!-- What time off does, in the room the short form leaves beside the month. The phone's
-         sheet has no such room, so it would only push Save down. -->
     <div
       v-if="!touch"
       class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center"
@@ -83,7 +79,6 @@ import {
 } from '@/apps/calendar/utils/timeOff'
 import { translate as __ } from '@/platform/translation'
 
-// Booking pages come into it only for someone who has a page taking bookings.
 const pages = useQuery(api.calendar.bookingPages.list, {})
 const EXPLAINER = computed(() =>
   pages.data?.some((page) => page.enabled)
@@ -108,10 +103,8 @@ const {
   touch?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
-  /** Where the title goes, when the form puts it before the days, as on a phone. */
   titleTo?: HTMLElement | null
   active?: boolean
-  /** Time off being changed: its series, as it was saved. */
   editing?: EditedTimeOff | null
 }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -131,7 +124,6 @@ interface EditedTimeOff extends TimeOffOccurrence {
 
 const store = userStore()
 const account = computed(() => editing?.account ?? store.accountId)
-// The usual title shows as an empty field.
 const title = ref(editing?.title && editing.title !== __('Time off') ? editing.title : '')
 const timeOff = computed<TimeOffForm>(() => ({
   ...when,

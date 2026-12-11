@@ -71,7 +71,6 @@ export const formStart = (form: EventForm) =>
 
 export const DEFAULT_DURATION_MINUTES = 60
 
-/** The alert a new event starts with: 9 am on the day for an all-day event, else 10 minutes before. */
 export const defaultAlert = (isAllDay: boolean, startDate: string): FormAlert =>
   isAllDay
     ? { type: 'AbsoluteTrigger', action: 'Display', date: startDate, time: '09:00' }
@@ -233,7 +232,6 @@ export function gridEventFields(event: GridEvent): EventFields {
   }
 }
 
-/** A saved alert as the form edits it: an offset in one unit, or a date and time. */
 export function parseAlert(alert: {
   type: string
   action: string
@@ -263,7 +261,6 @@ export function parseAlert(alert: {
   }
 }
 
-/** The fields whose value differs between two writes, with the time zone kept beside a new start. */
 export function changedFields(
   current: Record<string, unknown>,
   original: Record<string, unknown>,
@@ -279,9 +276,6 @@ export function changedFields(
   return changed
 }
 
-/**
- * A change to one occurrence: no calendar move, and a timed start given in the series' own zone.
- */
 export function instancePatch(
   changed: Record<string, unknown>,
   { eventZone, isAllDay }: { eventZone?: string | null; isAllDay?: boolean },

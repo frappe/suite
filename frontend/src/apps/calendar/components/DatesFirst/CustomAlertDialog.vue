@@ -11,7 +11,6 @@
       :class="isMobile && 'px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]'"
     >
       <TabButtons v-model="when" :options="WHEN_BUTTONS" class="self-start" />
-      <!-- Equal widths; on a phone "Minutes" needs a little of the room "Start" has spare. -->
       <div
         v-if="draft.type === 'OffsetTrigger'"
         class="grid grid-cols-[3rem_1.2fr_1.05fr_0.85fr] gap-2 sm:grid-cols-[3rem_1fr_1fr_1fr]"
@@ -89,8 +88,6 @@ import { formatAlertPhrase } from '@/apps/calendar/utils/format'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
-// Edits one alert in full: any offset, or a fixed date and time. It keeps the alert's kind;
-// email alerts are not offered until their mail has its own template.
 const { alert, startDate } = defineProps<{ alert: FormAlert | null; startDate: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ save: [alert: FormAlert] }>()

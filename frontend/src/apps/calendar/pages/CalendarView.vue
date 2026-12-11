@@ -364,8 +364,6 @@ const withCalendarColor = (event) => {
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
 
-// Weekly offs, which HR does not list among the holidays, are lined with them while the Holidays
-// calendar shows, for each year the view on show touches.
 const holidaysShown = computed(
   () =>
     !!frappeConnectedAs.value &&
@@ -473,7 +471,6 @@ const visibleTodayEvents = computed(
 )
 
 const showEditEvent = ref(false)
-// Each opened event gets a fresh form.
 const editKey = ref(0)
 const EDIT_START = { day: new Date(), kind: 'event' as const }
 
@@ -516,8 +513,6 @@ const handleOpenEvent = async (e) => {
     })
 }
 
-// The phone edits on a page of its own. The calendar's address loses the open event first, so
-// Back from the page comes back to the calendar rather than to the event or its form again.
 const editOnPhone = async (opened: EditedEvent) => {
   railOpen.value = null
   const {
@@ -617,7 +612,6 @@ const openDatesFirst = (start: DatesFirstStart) => {
 const openNewEventFromRoute = async (flag) => {
   if (!flag) return
   const { new: _new, ...query } = route.query
-  // Settled before the phone's form page is pushed, so Back does not open the form again.
   await router.replace({ query })
   const date = isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate()
   if (flag === 'time-off') openTimeOff(date)
@@ -820,8 +814,6 @@ watch(
   { immediate: true },
 )
 
-// The link of a form just closed: the events a save reloads must not open it again before the
-// address loses it.
 let closedEdit: unknown = null
 watch(
   () => showEditEvent.value,
@@ -1140,7 +1132,6 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <!-- The form's own tabs say what is being made, so Create asks nothing first. -->
                 <Button
                   variant="subtle"
                   icon-left="lucide-calendar-plus"

@@ -20,13 +20,10 @@ export function useLeaveApplication(range: () => DayRange | null) {
     approver: '',
   })
 
-  // Asked once per year of the picked days, not per day: balances and approvers do not move with
-  // the day picked, and HR checks the balance again when the application is sent.
   const form = useQuery(api.calendar.frappeAccount.leaveForm, () => {
     const picked = range()
     return picked ? { on: balanceDate(picked.first) } : false
   })
-  // The last answers stay while new ones load, so the form does not blank at every pick.
   const formData = kept(() => form.data)
 
   watch(
@@ -38,7 +35,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
     { immediate: true },
   )
 
-  // Starts on the approver HR names, and goes back to them if the one picked is no longer offered.
   watch(
     () => formData.value,
     (data) => {
@@ -60,9 +56,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
     formData.value?.leave_types.find((type) => type.name === fields.leaveType),
   )
 
-  // Days are counted here, at once, from the person's days off for the year, as HR counts them.
-  // HR counts them instead when the days cross a year, the days off could not be worked out, or
-  // the site would not say how the leave type treats them.
   const daysOff = useQuery(api.calendar.frappeAccount.leaveDaysOff, () => {
     const picked = range()
     return picked ? { year: picked.first.slice(0, 4) } : false
@@ -89,8 +82,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
 
   const asked = kept(() => days.data?.days)
   const counting = computed(() => counted.value ?? asked.value)
-  // The days shown may be HR's last answer while it counts the new ones; only a count for the
-  // days picked now can be sent.
   const countReady = computed(() => counted.value !== undefined || days.data !== undefined)
   const balanceLeft = computed(() => {
     const balance = leaveType.value?.balance
@@ -124,8 +115,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
   }
 }
 
-/** The day HR reads balances on for leave starting on `first`: today in this year, else the
- * first day of a later year or the last day of an earlier one. */
 function balanceDate(first: string) {
   const today = dayjs().format('YYYY-MM-DD')
   const year = first.slice(0, 4)
@@ -133,7 +122,6 @@ function balanceDate(first: string) {
   return year > today ? `${year}-01-01` : `${year}-12-31`
 }
 
-/** The latest value `read` gave that was not undefined. */
 function kept<T>(read: () => T | undefined) {
   const last = shallowRef<T>()
   watch(read, (value) => value !== undefined && (last.value = value), { immediate: true })
@@ -142,10 +130,8 @@ function kept<T>(read: () => T | undefined) {
 
 export type LeaveApplication = ReturnType<typeof useLeaveApplication>
 
-/** The application the Dates first form holds, for the leave fields it shows. */
 export const LEAVE_APPLICATION: InjectionKey<LeaveApplication> = Symbol('leave application')
 
-/** The leave application of the form this is in. Call it in a component's setup. */
 export function useFormLeaveApplication(): LeaveApplication {
   const leave = inject(LEAVE_APPLICATION)
   if (!leave)

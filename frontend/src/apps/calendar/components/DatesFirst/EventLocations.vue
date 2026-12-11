@@ -13,8 +13,6 @@
       @update:model-value="(value: string | number) => set(i, String(value))"
       @blur="tidy"
     >
-      <!-- Inside the field, so every field runs the full width; nudged into the column of the guest
-           ✕s and the chevron above. Hovering darkens the mark only. -->
       <template v-if="place" #suffix>
         <button
           type="button"
@@ -35,8 +33,6 @@ import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-// Up to three places: a room, an address or a link each. Each is a row of its own, and there is
-// always one empty row to type the next place into. Empty ones are dropped on save.
 const locations = defineModel<string[]>({ required: true })
 
 const MOST = 3
@@ -50,7 +46,6 @@ const set = (at: number, value: string) => {
   locations.value = list
 }
 const remove = (at: number) => (locations.value = locations.value.filter((_, i) => i !== at))
-// Leaving a row that was emptied drops it, so the list closes up.
 const tidy = () => {
   const list = locations.value
   const kept = list.filter((place, i) => place.trim() || i === list.length - 1)

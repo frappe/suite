@@ -1,7 +1,4 @@
 <template>
-  <!-- One chip per alert: its menu changes it, its ✕ removes it, and the plus adds another. On a
-       phone the chip is one target and its sheet ends with Remove, since a ✕ that small sits too
-       near the label for a thumb. -->
   <div class="flex min-h-9 items-start gap-3 py-1">
     <span class="lucide-bell mt-1.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
     <dt class="flex h-7 items-center whitespace-nowrap text-base text-ink-gray-7">{{ title }}</dt>
@@ -30,7 +27,6 @@
           <span class="lucide-x size-3.5" aria-hidden="true" />
         </button>
       </span>
-      <!-- Pulled out so the plus, or the end of "Add", meets the chevrons in the rows above. -->
       <AdaptiveDropdown
         v-if="alerts.length < MOST"
         :options="addOptions"
@@ -68,7 +64,6 @@ import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
-// Up to three alerts, each picked from a short list; "Custom…" edits one in full.
 const { isAllDay, startDate } = defineProps<{ isAllDay: boolean; startDate: string }>()
 const alerts = defineModel<FormAlert[]>({ required: true })
 
@@ -77,7 +72,6 @@ const { isMobile } = useScreenSize()
 
 const title = computed(() => (alerts.value.length > 1 ? __('Alerts') : __('Alert')))
 const presets = computed(() => alertPresets(isAllDay, startDate))
-// A notification is the usual kind, so only an email alert says what it sends.
 const phraseOf = (item: FormAlert) => {
   const phrase = formatAlertPhrase(item)
   const lead = `${__('Notification')} `
@@ -91,13 +85,11 @@ const free = computed(() => {
   return presets.value.filter(([item]) => !taken.includes(alertKey(item)))
 })
 
-// Setting an alert to one already in the list leaves a single copy of it.
 const put = (at: number, picked: FormAlert) => {
   const list = [...alerts.value]
   list[at] = picked
   alerts.value = list.filter((item, i) => i === at || alertKey(item) !== alertKey(picked))
 }
-// With every preset taken, adding goes straight to a custom alert.
 const add = (picked = free.value[0]?.[0]) =>
   picked ? put(alerts.value.length, picked) : custom(alerts.value.length)
 const remove = (at: number) => (alerts.value = alerts.value.filter((_, i) => i !== at))
@@ -108,12 +100,10 @@ const custom = (at: number) => {
   editing.value = at
   customizing.value = true
 }
-// A new custom alert starts from the usual one, so the dialog has something to edit.
 const saveCustom = (picked: FormAlert) => {
   if (editing.value !== null) put(editing.value, picked)
 }
 
-// A chip's menu changes it; the plus lists what is not picked yet.
 const chipOptions = (at: number) => [
   {
     group: __('Alert'),
