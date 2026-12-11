@@ -117,9 +117,12 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
     @classmethod
     @contextmanager
     def mail_settings(cls, **overrides):
-        """Temporarily changes Mail Settings, keeping get_config's request cache honest."""
+        """Temporarily changes Mail Settings, keeping get_config's request cache honest.
 
-        with cls.change_settings("Mail Settings", **overrides):
+        Committed, so another process that refills the shared document cache reads the change.
+        """
+
+        with cls.change_settings("Mail Settings", commit=True, **overrides):
             frappe.local.request_cache.clear()
             try:
                 yield
@@ -333,7 +336,7 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             with cls.set_user("Guest"):
                 complete_signup(request.request_key, first_name, last_name, password)
         else:
-            complete_password_change(request.suite_user, password)
+            complete_password_change(request.suite_user)
 
         return frappe._dict(
             user=email,

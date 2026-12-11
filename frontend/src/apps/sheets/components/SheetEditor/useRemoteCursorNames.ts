@@ -4,6 +4,27 @@ import type { RemoteCursor } from '../../collab/presence'
 
 const NAME_SHOWN_MS = 3000
 const DOT_REACH = 6
+const LABEL_PADDING = 12
+const LABEL_LEFT = -1
+
+const nameWidths = new Map<string, number>()
+
+function nameWidth(name: string, grid: HTMLElement) {
+  const known = nameWidths.get(name)
+  if (known !== undefined) return known
+  const ruler = document.createElement('span')
+  ruler.className = 'sn-remote-cursor-label'
+  for (const { name: attribute } of grid.attributes) {
+    if (attribute.startsWith('data-v-')) ruler.setAttribute(attribute, '')
+  }
+  ruler.style.cssText = 'visibility: hidden; padding: 0; max-width: none'
+  ruler.textContent = name
+  grid.append(ruler)
+  const width = ruler.getBoundingClientRect().width
+  ruler.remove()
+  nameWidths.set(name, width)
+  return width
+}
 
 export interface DrawnCursor {
   user: string
@@ -14,8 +35,9 @@ export interface DrawnCursor {
 }
 
 export function useRemoteCursorNames(
-  cursors: Readonly<Ref<ReadonlyMap<string, Pick<RemoteCursor, 'moveKey'>>>>,
+  cursors: Readonly<Ref<ReadonlyMap<string, Pick<RemoteCursor, 'moveKey' | 'idle'>>>>,
   drawn: Readonly<Ref<DrawnCursor[]>>,
+  measure: (name: string, grid: HTMLElement) => number = nameWidth,
 ) {
   const named = reactive(new Set<string>())
   const lastMoves = new Map<string, string>()
@@ -87,5 +109,25 @@ export function useRemoteCursorNames(
     return !cursor.labelPeers.some((peer) => named.has(peer))
   }
 
-  return { isFolded, trackPointer, clearPointer }
+  function isIdle(cursor: DrawnCursor) {
+    return cursors.value.get(cursor.user)?.idle === true
+  }
+
+  function isLabelIdle(cursor: DrawnCursor) {
+    if (!cursor.label || !cursor.labelPeers.length) return false
+    return cursor.labelPeers.every((peer) => cursors.value.get(peer)?.idle === true)
+  }
+
+  function labelStyle(cursor: DrawnCursor, grid: HTMLElement | null | undefined) {
+    if (!cursor.label || !grid || isFolded(cursor) || cursor.x >= grid.clientWidth) return {}
+    const room = grid.clientWidth
+    const full = measure(cursor.label, grid) + LABEL_PADDING
+    const shift = Math.max(room - cursor.x - Math.min(full, room), -cursor.x)
+    const style: Record<string, string> = {}
+    if (shift < 0) style['--rc-label-left'] = `${shift + LABEL_LEFT}px`
+    if (full > room) style['--rc-label-max'] = `${room}px`
+    return style
+  }
+
+  return { isFolded, isIdle, isLabelIdle, trackPointer, clearPointer, labelStyle }
 }

@@ -17,9 +17,9 @@ interface PollAPI {
   submitVote: (pollId: string, optionId: string) => Promise<void>
 }
 
-export const pollKey: InjectionKey<PollAPI> = Symbol('poll')
+export const pollKey: InjectionKey<Pick<PollAPI, 'createPoll' | 'submitVote'>> = Symbol('poll')
 
-interface PollNotification {
+export interface PollNotification {
   message: string
   fromUser: string
   fromName: string
@@ -48,7 +48,7 @@ function isPollOption(value: unknown): value is PollPayloadFE['options'][number]
   )
 }
 
-function isPollPayload(value: unknown): value is PollPayloadFE {
+export function isPollPayload(value: unknown): value is PollPayloadFE {
   return (
     typeof value === 'object' &&
     value !== null &&

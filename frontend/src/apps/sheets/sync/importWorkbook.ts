@@ -1,4 +1,4 @@
-import { dateOrderIn, fromDayFirst } from '../core/date-order'
+import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
 import type { MergeSlice } from '../engine/merge'
 import { colLabel, parseCellId } from '../utils/cells'
 import { planLegacySheet, type LegacyPlan } from '../utils/legacy-sheet'
@@ -21,9 +21,16 @@ export interface ImportedView {
 
 export interface ImportedWorkbook {
   sheet: { sheets: Record<string, { rows: Record<string, unknown[]> }> }
-  formats?: Record<string, { cells: Record<string, Style> }> | null
+  formats?: Record<
+    string,
+    { cells: Record<string, Style>; rows?: Record<string, Style>; cols?: Record<string, Style> }
+  > | null
   merge?: Record<string, Pick<MergeSlice, 'masterMap'>> | null
   view?: Record<string, ImportedView> | null
+  hiddenGridlines?: Record<string, boolean> | null
+  tabColors?: Record<string, string> | null
+  openAt?: Record<string, string> | null
+  activeAt?: Record<string, string> | null
   time_zone?: string
   imported_from?: string
 }
@@ -39,6 +46,8 @@ export interface ImportNotes {
   unknown: string[]
   unknownCount: number
   skipped: number
+  topLeft?: Record<string, string>
+  activeCell?: Record<string, string>
 }
 
 const LISTED = 5
@@ -53,6 +62,8 @@ export interface TabContent {
   colFormats?: [at: number, style: Style][]
   view?: ImportedView
   merges?: MergeSlice['masterMap']
+  hiddenGridlines?: boolean
+  tabColor?: string
 }
 
 export const rowOf = (at: number) => `0.${at + 1}`
@@ -119,17 +130,20 @@ function formatSteps(sheet: string, cells: Record<string, Style>): Step[] {
   )
 }
 
-function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['masterMap']): Step[] {
+function objectSteps(sheet: string, tab: TabContent): Step[] {
   const steps: Step[] = []
+  const view = tab.view ?? {}
   const put = (type: ObjectType, value: ObjectValue) =>
     steps.push({ op: 'put', sheet, type, id: `${sheet}/${steps.length}`, value, before: null })
+  if (tab.hiddenGridlines) put('gridlines', { hidden: true })
+  if (tab.tabColor) put('tabColor', { color: tab.tabColor })
   const { freezeRows = 0, freezeCols = 0, defaultRowH, defaultColW } = view
   if (freezeRows || freezeCols) put('freeze', { rows: freezeRows, cols: freezeCols })
   const sizes: ObjectValue = {}
   if (defaultRowH) sizes.row = defaultRowH
   if (defaultColW) sizes.col = defaultColW
   if (defaultRowH || defaultColW) put('defaultSize', sizes)
-  for (const { r, c, rowSpan, colSpan } of Object.values(merges))
+  for (const { r, c, rowSpan, colSpan } of Object.values(tab.merges ?? {}))
     put('merge', {
       range: [rowOf(r), rowOf(c), rowOf(r + rowSpan - 1), rowOf(c + colSpan - 1)],
     })
@@ -138,7 +152,7 @@ function objectSteps(sheet: string, view: ImportedView, merges: MergeSlice['mast
 
 export function importWorkbook(saved: ImportedWorkbook): Imported {
   const order = dateOrderIn(saved.time_zone ?? '')
-  const plan = planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
+  const plan = planLegacySheet(saved.sheet, order === 'dmy' ? valueFromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
   const names = tabNames(saved, plan)
   const tabs = Object.keys(saved.sheet.sheets).map((from, i): TabContent => ({
@@ -147,8 +161,12 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
     rows: NEW_TAB.row,
     cols: NEW_TAB.col,
     formats: saved.formats?.[from]?.cells ?? {},
+    rowFormats: linesOf(saved.formats?.[from]?.rows),
+    colFormats: linesOf(saved.formats?.[from]?.cols),
     view: saved.view?.[from] ?? {},
     merges: saved.merge?.[from]?.masterMap ?? {},
+    hiddenGridlines: saved.hiddenGridlines?.[from] === true,
+    tabColor: saved.tabColors?.[from],
   }))
   const byName = new Map(tabs.map((tab) => [tab.name, tab]))
   for (const { payload } of plan.commands)
@@ -163,19 +181,25 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
     }
 
   const workbook = workbookOf(tabs, order === 'dmy')
-  return { workbook, notes: () => notesOf(saved.imported_from, workbook, plan, names) }
+  return { workbook, notes: () => notesOf(saved, workbook, plan, names) }
 }
 
+const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>
+  Object.entries(lines ?? {}).map(([at, style]) => [Number(at), style])
+
 function notesOf(
-  source: string | undefined,
+  saved: ImportedWorkbook,
   workbook: SharedWorkbook,
   plan: LegacyPlan,
   names: string[],
 ): ImportNotes | null {
+  const source = saved.imported_from
   if (!source) return null
   const unknown = plan.formulas.length ? unknownFormulas(workbook, plan, names) : []
   const renamed = Object.entries(plan.renamed)
-  if (!unknown.length && !renamed.length && !plan.skipped) return null
+  const topLeft = cellsOf(saved.openAt, saved, names)
+  const activeCell = cellsOf(saved.activeAt, saved, names, saved.openAt)
+  if (!unknown.length && !renamed.length && !plan.skipped && !topLeft) return null
   return {
     source,
     renamed,
@@ -184,7 +208,24 @@ function notesOf(
       .map(({ sheet, row, col }) => `${sheet}!${colLabel(col - 1)}${row}`),
     unknownCount: unknown.length,
     skipped: plan.skipped,
+    ...(topLeft && { topLeft }),
+    ...(topLeft && activeCell && { activeCell }),
   }
+}
+
+function cellsOf(
+  cells: Record<string, string> | null | undefined,
+  saved: ImportedWorkbook,
+  names: string[],
+  only?: Record<string, string> | null,
+): Record<string, string> | null {
+  const at = Object.keys(saved.sheet.sheets).flatMap((from, i): [string, string][] => {
+    const cell = cells?.[from]
+    return typeof cell === 'string' && (!only || typeof only[from] === 'string')
+      ? [[names[i]!, cell]]
+      : []
+  })
+  return at.length ? Object.fromEntries(at) : null
 }
 
 function unknownFormulas(workbook: SharedWorkbook, plan: LegacyPlan, names: string[]) {
@@ -236,7 +277,7 @@ export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): Shar
       ...lineSteps(id, 'row', tab.rowFormats ?? []),
       ...formatSteps(id, tab.formats ?? {}),
       ...sizeSteps(id, view),
-      ...objectSteps(id, view, tab.merges ?? {}),
+      ...objectSteps(id, tab),
     ]
     workbook.apply({ ops: steps })
   })

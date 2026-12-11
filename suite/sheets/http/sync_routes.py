@@ -167,7 +167,7 @@ def sync_changes_post(node: str) -> Response:
     try:
         doc = authorized_doc(node, drive.EDIT)
         push = saves.read_push(frappe.request.get_data())
-        saved = saves.push_changes(doc.id, push, frappe.session.user)
+        saved = saves.push_changes(doc.id, push, frappe.session.user, drive.agent_for_request())
         if any("rev" in answer for answer in saved["answers"]):
             followups.touch(node)
 

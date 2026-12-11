@@ -47,9 +47,9 @@ function createGeometry() {
     lastVisRow: () => 6,
     frozenW: () => 0,
     frozenH: () => 0,
-    isFilterHidden: () => false,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   }
 }
 
@@ -77,6 +77,8 @@ function paintWithPicker() {
       marchPhase: 0,
       pickerRect: { r0: 1, c0: 2, r1: 3, c1: 2 },
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     }),
   )

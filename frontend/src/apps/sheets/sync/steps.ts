@@ -69,6 +69,7 @@ export interface FormatStep {
   ranges: [rows: Run[] | null, cols: Run[] | null][]
   set?: Style
   unset?: string[]
+  expect?: { prop: string; value?: Json }
 }
 
 export interface SizeStep {
@@ -83,7 +84,14 @@ export type LineStep = { sheet: string; axis: Axis } & (
   | { op: 'insert'; ids: Run; before: string | null }
   | { op: 'delete'; ids: Run[]; if_empty?: 1 }
   | { op: 'move'; ids: Run[]; before: string | null }
-  | { op: 'restore'; ids: Run[]; cells: HeldCell[]; lines?: HeldLine[] }
+  | {
+      op: 'restore'
+      ids: Run[]
+      cells: HeldCell[]
+      lines?: HeldLine[]
+      inside?: number
+      kept?: number
+    }
 )
 
 export interface TabContents {
@@ -127,6 +135,8 @@ export interface PutStep {
   id: string
   value: ObjectValue | null
   before: ObjectValue | null
+  added?: Partial<Record<Axis, Run[]>>
+  taken?: Partial<Record<Axis, Run[]>>
 }
 
 export type DateOrder = 'dmy' | 'mdy'

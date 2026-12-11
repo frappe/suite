@@ -6,6 +6,11 @@ import { translationPlugin } from '@/platform/translation'
 import { buildOption } from '../../engine/chart-data'
 import ChartDialog from './ChartDialog.vue'
 
+vi.mock('reka-ui', async (original) => ({
+  ...(await original<object>()),
+  DialogDescription: { render: () => null },
+}))
+
 vi.mock('frappe-ui', () => ({
   Dialog: defineComponent({
     props: { open: Boolean },

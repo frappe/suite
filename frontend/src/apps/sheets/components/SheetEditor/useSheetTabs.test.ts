@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 import { useSheetTabs } from './useSheetTabs.js'
 
-function setup(initial = ['Sheet1']) {
+function setup(initial = ['Sheet1'], grid: Record<string, unknown> | null = null) {
   const list = [...initial]
   const sent: Array<[string, Record<string, unknown>]> = []
   const run = (type: string, payload: Record<string, unknown>) => sent.push([type, payload])
@@ -15,7 +15,7 @@ function setup(initial = ['Sheet1']) {
     run,
     currentSheet,
     formats: null,
-    getGrid: () => null,
+    getGrid: () => grid,
     activeCell,
     showInput,
     refreshActiveFormat: () => {},
@@ -79,5 +79,46 @@ describe('sheet tabs', () => {
     tabs.syncNames()
     expect(tabs.sheetNames.value).toEqual(['A', 'Renamed'])
     expect(currentSheet.value).toBe('A')
+  })
+
+  it('switching to another tab still opens it at A1', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs, activeCell, currentSheet } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet2')
+    expect(currentSheet.value).toBe('Sheet2')
+    expect(activeCell.value).toBe('A1')
+    expect(grid.moveTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('switching to the sheet already open still redraws it', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs, activeCell } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet1')
+    expect(grid.clearAll).toHaveBeenCalled()
+    expect(activeCell.value).toBe('A1')
+  })
+
+  it('marks a view restore of the open sheet as the same sheet, and a tab switch as not', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.viewRestore({ Sheet1: { totalRows: 39 } })
+    expect(grid.viewRestore).toHaveBeenLastCalledWith({ totalRows: 39 }, { sameSheet: true })
+    tabs.switchSheet('Sheet2', { preserveEdit: true })
+    expect(grid.viewRestore).toHaveBeenLastCalledWith({}, undefined)
   })
 })

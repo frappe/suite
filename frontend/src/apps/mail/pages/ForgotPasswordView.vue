@@ -13,7 +13,6 @@
       theme="red"
       :title="__('This reset link has expired or does not work')"
       :description="__('Enter your email to get a new one.')"
-      :dismissable="false"
     />
     <FormControl
       v-model="email"

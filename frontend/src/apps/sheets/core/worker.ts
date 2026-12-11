@@ -1,7 +1,7 @@
 import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
 import type { ViewportResult } from './client.js'
-import { dayFirstCode, dayFirstShown, toDayFirst } from './date-order.js'
+import { dayFirstCode, dayFirstShown, shownInput, toDayFirst } from './date-order.js'
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
 import { createWorkbook, WorkbookError, type Workbook } from './workbook.js'
 
@@ -98,6 +98,18 @@ function errorBody(e: unknown): ErrorBody {
   return isWasmTrap(e) || e instanceof EngineBrokenError ? { message, fatal: true } : { message }
 }
 
+function shownReads(
+  w: Workbook,
+  isDayFirst: boolean,
+): Pick<Workbook, 'getDisplayValue' | 'getInput' | 'getStyle'> {
+  if (isDayFirst) return dayFirstReads(w)
+  return {
+    getDisplayValue: (sheet, row, col) => w.getDisplayValue(sheet, row, col),
+    getInput: (sheet, row, col) => shownInput(w.getInput(sheet, row, col), 'mdy'),
+    getStyle: (sheet, row, col) => w.getStyle(sheet, row, col),
+  }
+}
+
 function dayFirstReads(w: Workbook): Pick<Workbook, 'getDisplayValue' | 'getInput' | 'getStyle'> {
   return {
     getDisplayValue(sheet, row, col) {
@@ -105,7 +117,7 @@ function dayFirstReads(w: Workbook): Pick<Workbook, 'getDisplayValue' | 'getInpu
       if (!/^\d{1,2}[-/.]\d/.test(shown) || !w.isNumber(sheet, row, col)) return shown
       return dayFirstShown(shown, w.getStyle(sheet, row, col).style.num_fmt)
     },
-    getInput: (sheet, row, col) => toDayFirst(w.getInput(sheet, row, col)),
+    getInput: (sheet, row, col) => shownInput(w.getInput(sheet, row, col), 'dmy'),
     getStyle(sheet, row, col) {
       const read = w.getStyle(sheet, row, col)
       return { ...read, style: { ...read.style, num_fmt: dayFirstCode(read.style.num_fmt) } }
@@ -181,7 +193,7 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
     const includeStyles = field(p, 'includeStyles') === true
     const includeInputs = field(p, 'includeInputs') === true
     const includeNumbers = field(p, 'includeNumbers') === true
-    const read = field(p, 'dayFirst') === true ? dayFirstReads(w) : w
+    const read = shownReads(w, field(p, 'dayFirst') === true)
 
     const values: string[][] = []
     const styles: ExtendedCellStyle[][] = []
@@ -218,7 +230,7 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
     const wantDisplay = what.includes('display')
     const wantInput = what.includes('input')
     const wantStyle = what.includes('style')
-    const read = field(p, 'dayFirst') === true ? dayFirstReads(w) : w
+    const read = shownReads(w, field(p, 'dayFirst') === true)
 
     return {
       cells: cells.map((cell: unknown): CellRead => {

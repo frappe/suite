@@ -353,8 +353,7 @@ function sourceTitle(row: UnifiedRow): string {
 }
 
 function rowDescription(row: UnifiedRow): string {
-  if (row.type === 'owner')
-    return row.person.full_name === row.person.id ? __('Owns this item') : row.person.id
+  if (row.type === 'owner') return row.person.email ?? __('Owns this item')
   if (row.type === 'general') {
     if (row.kind === 'public' && row.access.state === 'denied')
       return __('Public access blocked here')
@@ -364,10 +363,12 @@ function rowDescription(row: UnifiedRow): string {
   if (row.type === 'local' && row.grantRow.denied) return __('Denied here')
   if (row.type === 'local' && row.grantRow.expired)
     return __('Expired {0}', [formatDay(grant.expires_on ?? '')])
-  if (row.kind === 'user')
-    return grant.expires_on
-      ? __('{0} · Until {1}', [grant.principal, formatDay(grant.expires_on)])
-      : grant.principal
+  if (row.kind === 'user') {
+    const email = grant.person?.email
+    if (!grant.expires_on) return email ?? ''
+    const until = formatDay(grant.expires_on)
+    return email ? __('{0} · Until {1}', [email, until]) : __('Until {0}', [until])
+  }
   if (row.kind === 'group')
     return grant.expires_on ? __('Group · Until {0}', [formatDay(grant.expires_on)]) : __('Group')
   const details = [

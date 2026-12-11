@@ -45,6 +45,7 @@ import {
 import type {
   CellArea,
   CopiedCells,
+  DroppedCell,
   Edit,
   EditResult,
   KeptEdits,
@@ -221,6 +222,7 @@ export class Session implements SheetSession {
       apply: APPLY_VERSION,
       own: this.own,
       tell: (told: Told) => this.tell(told),
+      dropped: (cells, rewritten) => this.dropped(cells, rewritten),
       updated: (update: SheetUpdate) => this.updated(update),
       ...extra,
     })
@@ -315,7 +317,7 @@ export class Session implements SheetSession {
 
   private again(kind: 'undo' | 'redo'): EditResult {
     const refused = this.refusal(this.replica.next(kind).some(waitsForServer))
-    return refused ?? this.act(() => this.replica[kind]())
+    return refused ?? this.act(() => this.replica[kind](), kind)
   }
 
   private refusal(isLayout: boolean): EditResult | null {
@@ -325,7 +327,7 @@ export class Session implements SheetSession {
     return { state: 'refused', notice: { kind, action: '', cells: [] } }
   }
 
-  private act(work: () => Made): EditResult {
+  private act(work: () => Made, again?: 'undo' | 'redo'): EditResult {
     this.isActing = true
     const made = work()
     this.isActing = false
@@ -333,7 +335,9 @@ export class Session implements SheetSession {
     this.afterChange()
     if (made.state === 'nothing') return made
     const { memo } = made.unsent
-    return memo === undefined ? { state: made.state } : { state: made.state, memo }
+    const result: EditResult =
+      memo === undefined ? { state: made.state } : { state: made.state, memo }
+    return again ? { ...result, tabs: tabsBack(again, made) } : result
   }
 
   private afterChange(): void {
@@ -371,6 +375,11 @@ export class Session implements SheetSession {
     const notice: Notice = { kind, action, cells }
     if (!this.listeners.size) this.unheard.push(notice)
     this.each((events) => events.noticed?.(notice))
+  }
+
+  private dropped(cells: readonly DroppedCell[], rewritten: readonly Unsent[]): void {
+    for (const unsent of rewritten) this.stored.delete(actionOf(unsent))
+    this.each((events) => events.dropped?.(cells))
   }
 
   private setAside(unsent: readonly Unsent[], reason: KeptEdits['reason']): void {
@@ -943,4 +952,14 @@ export class Session implements SheetSession {
     for (const lock of this.locks) lock.release()
     this.replica.free()
   }
+}
+
+function tabsBack(kind: 'undo' | 'redo', { unsent }: Extract<Made, { unsent: Unsent }>): string[] {
+  const isWaiting = unsent.kind !== kind
+  return unsent.form.flatMap((step) => {
+    if (step.op === 'restore') return isWaiting || 'axis' in step ? [] : [step.sheet]
+    if (step.op !== 'tab') return []
+    const isBack = isWaiting ? step.do === 'delete' : step.do === 'add' || step.do === 'duplicate'
+    return isBack ? [step.sheet] : []
+  })
 }

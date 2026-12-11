@@ -1,26 +1,29 @@
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, HEADER_ACCENT_W, ROW_HEADER_W } from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
-import { createMockCtx, createMockGeo } from './painters/test-utils.js'
+import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
 function rowHeaders() {
   const ctx = createMockCtx()
   const tint: Record<string, string> = {}
   const ink: Record<string, string> = {}
   const font: Record<string, string> = {}
-  ctx.fillRect = (_x: number, y: number) => {
+  const spacing: Record<string, string> = {}
+  ctx.fillRect = (_x: number, y: number, w: number) => {
+    if (w <= HEADER_ACCENT_W) return
     tint[Math.round((y - COL_HEADER_H) / 24) + 1] = String(ctx.fillStyle)
   }
   ctx.fillText = (text: string) => {
     ink[text] = String(ctx.fillStyle)
     font[text] = ctx.font
+    spacing[text] = ctx.letterSpacing
   }
   const hp = createHeaderPainter(ctx, createMockGeo())
   const range = { r0: 1, c0: 1, r1: 2, c1: 1 }
   hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, 'cell')
-  return { tint, ink, font }
+  return { tint, ink, font, spacing }
 }
 
 describe('selection headers', () => {
@@ -29,7 +32,7 @@ describe('selection headers', () => {
     for (const row of ['2', '3']) {
       expect(tint[row], `row ${row}`).toBe(COLORS.activeHeader)
       expect(ink[row], `row ${row}`).toBe(COLORS.activeHeaderText)
-      expect(font[row], `row ${row}`).toMatch(/^600 /)
+      expect(font[row], `row ${row}`).toMatch(/^600 12px /)
     }
   })
 
@@ -37,8 +40,15 @@ describe('selection headers', () => {
     const { ink, font } = rowHeaders()
     for (const row of ['1', '4']) {
       expect(ink[row], `row ${row}`).toBe(COLORS.headerText)
-      expect(font[row], `row ${row}`).not.toMatch(/^600 /)
+      expect(font[row], `row ${row}`).toMatch(/^500 12px /)
     }
+  })
+
+  it('tracks every label 0.02em, as Suite text does', () => {
+    vi.stubGlobal('CanvasRenderingContext2D', TrackingCanvas)
+    const { spacing } = rowHeaders()
+    vi.unstubAllGlobals()
+    for (const row of ['1', '2', '3', '4']) expect(spacing[row], `row ${row}`).toBe('0.24px')
   })
 })
 
@@ -76,11 +86,14 @@ describe('the grid\u2019s quiet colours', () => {
   it.each(['light', 'dark'] as const)('read the design tokens in %s mode', (theme) => {
     applyTheme(theme)
     const token = (name: string) => style.getPropertyValue(name).trim()
-    expect(COLORS.headerBg).toBe(token('--surface-gray-1'))
+    expect(COLORS.headerBg).toBe(token('--surface-base'))
     expect(COLORS.gridLine).toBe(token('--outline-gray-2'))
+    expect(COLORS.headerText).toBe(token('--ink-gray-7'))
     expect(COLORS.activeHeaderText).toBe(token('--ink-gray-9'))
-    expect(COLORS.cellText).toBe(token('--ink-gray-7'))
-    expect(COLORS.activeHeader).toBe(token('--surface-gray-4'))
+    expect(COLORS.cellText).toBe(token('--ink-gray-8'))
+    expect(COLORS.activeHeader).toBe(token('--surface-gray-2'))
+    expect(COLORS.fullHeader).toBe(token('--ink-gray-9'))
+    expect(COLORS.fullHeaderText).toBe(token('--ink-base'))
   })
 
   it.each(['light', 'dark'] as const)('keep gridlines off the background in %s mode', (theme) => {
@@ -171,20 +184,15 @@ describe('the header frame', () => {
     style.cssText = ''
   })
 
-  it.each(['light', 'dark'] as const)('sits on its own background in %s mode', (theme) => {
+  it.each(['light', 'dark'] as const)('shares the cells\u2019 background in %s mode', (theme) => {
     applyTheme(theme)
-    expect(gap(COLORS.headerBg, COLORS.white)).toBeGreaterThanOrEqual(0.02)
+    expect(COLORS.headerBg).toBe(COLORS.white)
   })
 
-  it.each(['light', 'dark'] as const)('ends at a visible line in %s mode', (theme) => {
+  it.each(['light', 'dark'] as const)('ends at a plain grid line in %s mode', (theme) => {
     applyTheme(theme)
     const { bottom, right } = edges()
-    for (const line of [bottom, right]) {
-      expect(line).toBe(COLORS.headerEdge)
-      expect(line).not.toBe(COLORS.gridLine)
-    }
-    expect(gap(COLORS.headerEdge, COLORS.headerBg)).toBeGreaterThanOrEqual(0.1)
-    expect(gap(COLORS.headerEdge, COLORS.white)).toBeGreaterThanOrEqual(0.1)
+    for (const line of [bottom, right]) expect(line).toBe(COLORS.gridLine)
   })
 })
 
@@ -198,6 +206,7 @@ describe('selected header fill', () => {
     const rows: Record<string, string> = {}
     const cols: Record<string, string> = {}
     const lines: Record<string, string> = {}
+    const ink: Record<string, string> = {}
     let fill = ''
     let last = ''
     ctx.fillRect = () => {
@@ -206,6 +215,7 @@ describe('selected header fill', () => {
     ctx.fillText = (text: string) => {
       if (/^\d+$/.test(text)) rows[text] = fill
       else cols[text] = fill
+      ink[text] = String(ctx.fillStyle)
       fill = ''
       last = text
     }
@@ -218,12 +228,12 @@ describe('selected header fill', () => {
       mode === 'col' ? { r0: 0, c0: 1, r1: 999, c1: 2 } : { r0: 1, c0: 0, r1: 2, c1: 25 }
     hp.drawColHeaders(0, 3, 0, 50, 600, range, mode)
     hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, mode)
-    return { rows, cols, lines }
+    return { rows, cols, lines, ink }
   }
 
   it.each(['light', 'dark'] as const)('is clear against the header in %s mode', (theme) => {
     applyTheme(theme)
-    expect(gap(COLORS.activeHeader, COLORS.headerBg)).toBeGreaterThanOrEqual(0.06)
+    expect(gap(COLORS.activeHeader, COLORS.headerBg)).toBeGreaterThanOrEqual(0.03)
   })
 
   it.each(['light', 'dark'] as const)('is full on wholly selected rows in %s mode', (theme) => {
@@ -234,7 +244,7 @@ describe('selected header fill', () => {
     expect(rows['1']).toBe('')
     expect(cols['A']).toBe(COLORS.activeHeader)
     expect(gap(COLORS.fullHeader, COLORS.headerBg)).toBeGreaterThan(
-      gap(COLORS.activeHeader, COLORS.headerBg) + 0.05,
+      gap(COLORS.activeHeader, COLORS.headerBg) + 0.01,
     )
     expect(lines['2']).toBe(COLORS.fullHeaderLine)
     expect(gap(COLORS.fullHeaderLine, COLORS.fullHeader)).toBeGreaterThanOrEqual(0.08)
@@ -250,8 +260,111 @@ describe('selected header fill', () => {
   })
 
   it('stays the lighter tint for a cell range', () => {
-    const { rows, cols } = fills('cell')
+    const { rows, cols, ink } = fills('cell')
     expect(rows['2']).toBe(COLORS.activeHeader)
     expect(cols['A']).toBe(COLORS.activeHeader)
+    expect(ink['2']).toBe(COLORS.activeHeaderText)
+  })
+
+  it.each(['light', 'dark'] as const)(
+    'is near-black ink with a base label on whole rows and columns in %s mode',
+    (theme) => {
+      applyTheme(theme)
+      const token = (name: string) => style.getPropertyValue(name).trim()
+      for (const mode of ['row', 'col'] as const) {
+        const { rows, cols, ink } = fills(mode)
+        const label = mode === 'row' ? '2' : 'B'
+        const other = mode === 'row' ? 'A' : '1'
+        expect(mode === 'row' ? rows[label] : cols[label], mode).toBe(token('--ink-gray-9'))
+        expect(ink[label], mode).toBe(token('--ink-base'))
+        expect(ink[other], mode).toBe(COLORS.activeHeaderText)
+      }
+      expect(gap(COLORS.fullHeaderText, COLORS.fullHeader)).toBeGreaterThanOrEqual(0.6)
+    },
+  )
+
+  it.each(['light', 'dark'] as const)(
+    'is full on every header for select-all in %s mode',
+    (theme) => {
+      applyTheme(theme)
+      const ctx = createMockCtx()
+      const ink: Record<string, string> = {}
+      const fill: Record<string, string> = {}
+      let last = ''
+      ctx.fillRect = () => void (last = String(ctx.fillStyle))
+      ctx.fillText = (text: string) => {
+        ink[text] = String(ctx.fillStyle)
+        fill[text] = last
+      }
+      const hp = createHeaderPainter(ctx, createMockGeo())
+      const range = { r0: 0, c0: 0, r1: 999, c1: 25 }
+      hp.drawColHeaders(0, 3, 0, 50, 600, range, 'all')
+      hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, 'all')
+      for (const label of ['A', 'C', '1', '3']) {
+        expect(fill[label], label).toBe(COLORS.fullHeader)
+        expect(ink[label], label).toBe(COLORS.fullHeaderText)
+      }
+    },
+  )
+})
+
+describe('accent line on the selected headers', () => {
+  afterEach(() => {
+    style.cssText = ''
+  })
+
+  function accents(mode: 'cell' | 'row' | 'col' | 'all', range = { r0: 1, c0: 1, r1: 2, c1: 2 }) {
+    const ctx = createMockCtx()
+    const rects: [number, number, number, number][] = []
+    ctx.fillRect = (...r: [number, number, number, number]) => {
+      if (ctx.fillStyle === COLORS.selBorder && Math.min(r[2], r[3]) <= 3) rects.push(r)
+    }
+    const hp = createHeaderPainter(ctx, createMockGeo())
+    hp.drawColHeaders(0, 3, 0, 50, 600, range, mode)
+    hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, mode)
+    return rects
+  }
+
+  it.each(['light', 'dark'] as const)('is the selection ink in %s mode', (theme) => {
+    applyTheme(theme)
+    expect(COLORS.selBorder).toBe(style.getPropertyValue('--ink-gray-9').trim())
+    expect(accents('cell').length).toBeGreaterThan(0)
+  })
+
+  it('runs along the inner edge of only the selected headers', () => {
+    const w = HEADER_ACCENT_W
+    expect(accents('cell')).toEqual([
+      [150, COL_HEADER_H - w, 101, w],
+      [250, COL_HEADER_H - w, 101, w],
+      [ROW_HEADER_W - w, 48, w, 25],
+      [ROW_HEADER_W - w, 72, w, 25],
+    ])
+  })
+
+  it('stays unbroken across a frozen column, over the separators', () => {
+    const ctx = createMockCtx()
+    const last: { x: number; kind: string }[] = []
+    let at = 0
+    ctx.moveTo = (x: number) => void (at = x)
+    ctx.stroke = () => void last.push({ x: Math.floor(at), kind: 'separator' })
+    ctx.fillRect = (x: number, _y: number, w: number, h: number) => {
+      if (ctx.fillStyle !== COLORS.selBorder || h > 3) return
+      for (let px = x; px < x + w; px++) last.push({ x: px, kind: 'accent' })
+    }
+    const hp = createHeaderPainter(ctx, createMockGeo())
+    hp.drawColHeaders(1, 3, 1, 150, 600, { r0: 0, c0: 0, r1: 0, c1: 1 }, 'cell')
+    for (const px of [149, 150, 151, 250]) {
+      const final = last.filter((e) => e.x === px).at(-1)
+      expect(final?.kind, `pixel ${px}`).toBe('accent')
+    }
+  })
+
+  it('follows the selection as it grows', () => {
+    const grown = accents('cell', { r0: 1, c0: 1, r1: 3, c1: 3 })
+    expect(grown).toHaveLength(6)
+  })
+
+  it.each(['col', 'row', 'all'] as const)('is left off when a whole %s is selected', (mode) => {
+    expect(accents(mode)).toEqual([])
   })
 })

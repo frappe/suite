@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { TestWorkbook } from '../test-workbook'
-import { command, openEditor, settle, Sheet, shownIn, type } from './test-editors'
+import { command, openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
+import { isRecord } from './values'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
+
+const sizeIn = (editor: Editor) => {
+  const main = editor.stores.view.snapshot().Main
+  return isRecord(main) ? [main.totalRows, main.totalCols] : []
+}
+const addRows = async (editor: Editor, rows: number) => {
+  const views = editor.stores.view.snapshot()
+  const main = isRecord(views.Main) ? views.Main : {}
+  editor.stores.view.restore({ ...views, Main: { ...main, totalRows: rows } })
+  await editor.sync.commit()
+}
 
 async function two() {
   const sheet = new Sheet()
@@ -85,6 +97,21 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(await shownIn(ben)).toEqual({ A1: '1', A2: '2', A3: '3' })
   })
 
+  it('moves rows for everyone, with the formulas that use them, and undoes it', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '1', A2: '2', A3: '3', A4: '=A1*10' })
+    await settle()
+    const move = { type: 'moveRows' as const, sheet: 'Main', at: 0, count: 2, delta: 2 }
+    expect(await ann.sync.server?.arrange(move)).toBe(true)
+    await settle()
+    const moved = { A1: '3 3', A2: '=A3*10 10', A3: '1 1', A4: '2 2' }
+    for (const editor of [ann, ben]) expect(await shownIn(editor, 'Main', true)).toEqual(moved)
+    await ann.sync.undo()
+    await settle()
+    const back = { A1: '1 1', A2: '2 2', A3: '3 3', A4: '=A1*10 10' }
+    expect(await shownIn(ben, 'Main', true)).toEqual(back)
+  })
+
   it('sorts, and moves cut cells with the formulas that use them', async () => {
     const { ann, ben } = await two()
     await type(ann, { A1: '3', A2: '1', A3: '2', C1: '=A3*10' })
@@ -116,6 +143,46 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(orders).toEqual([{ order: 'dmy' }])
     const later = await openEditor(sheet, 'cas', 'mdy')
     expect([ben.sync.isDayFirst, later.sync.isDayFirst]).toEqual([true, true])
+  })
+
+  it('makes the sheet smaller for both when rows are deleted, and undo brings them back', async () => {
+    const { sheet, ann, ben } = await two()
+    await type(ann, { A1: 'x' })
+    await settle()
+    await ann.sync.server?.arrange({ type: 'deleteRows', sheet: 'Main', at: 1, count: 3 })
+    await ann.sync.server?.arrange({ type: 'deleteColumns', sheet: 'Main', at: 1, count: 2 })
+    await settle()
+    expect([sizeIn(ann), sizeIn(ben)]).toEqual([
+      [997, 24],
+      [997, 24],
+    ])
+    await ann.sync.undo()
+    await settle()
+    expect([sizeIn(ann), sizeIn(ben)]).toEqual([
+      [997, 26],
+      [997, 26],
+    ])
+    await addRows(ben, 1997)
+    await settle()
+    expect([sizeIn(ann), sizeIn(await openEditor(sheet, 'cas'))]).toEqual([
+      [1997, 26],
+      [1997, 26],
+    ])
+  })
+
+  it('does not delete every row of a sheet', async () => {
+    const { ann, ben } = await two()
+    await ann.sync.server?.arrange({ type: 'deleteRows', sheet: 'Main', at: 1, count: 3 })
+    await settle()
+    const isDone = await ann.sync.server?.arrange({
+      type: 'deleteRows',
+      sheet: 'Main',
+      at: 0,
+      count: 997,
+    })
+    await settle()
+    expect([isDone, sizeIn(ann), sizeIn(ben)]).toEqual([false, [997, 26], [997, 26]])
+    expect(toast.info).toHaveBeenCalledWith("You can't delete every row or column of a sheet")
   })
 
   it('says there is no room for text typed below the last row', async () => {
@@ -164,6 +231,105 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     await type(ann, { A4: 'mine' })
     await settle()
     expect(await shownIn(ben)).toEqual({ A2: '5', A4: 'mine' })
+  })
+
+  async function tooLargeWhileTypingA3() {
+    const maxChars = 4000
+    const sheet = new Sheet({ maxChars })
+    const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+    const answer = sheet.request.bind(sheet)
+    let reply = () => {}
+    const held = new Promise<void>((resolve) => (reply = resolve))
+    sheet.request = async (request) => {
+      if (request.address === 'push' && (request.body?.length ?? 0) > maxChars) await held
+      return answer(request)
+    }
+    const rows = Array.from({ length: 10 }, (_, i) => i + 1)
+    await type(ann, Object.fromEntries(rows.map((n) => [`A${n}`, 'x'.repeat(500)])))
+    ann.sync.server?.startTyping({ sheet: 'Main', row: 2, col: 0 })
+    await settle()
+    toast.info.mockClear()
+    return { ann, ben, reply }
+  }
+
+  it('keeps text typed in a cell of a too-large change refused while the editor was open', async () => {
+    const { ann, ben, reply } = await tooLargeWhileTypingA3()
+    reply()
+    await settle()
+    await type(ann, { A3: 'mine' })
+    await settle()
+    for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A3: 'mine' })
+    expect(toast.info.mock.calls).toEqual([[expect.stringContaining('too large')]])
+  })
+
+  it('still warns when someone else wrote that cell before the too-large change was refused', async () => {
+    const { ann, ben, reply } = await tooLargeWhileTypingA3()
+    await type(ben, { A3: 'theirs' })
+    await settle()
+    reply()
+    await settle()
+    await type(ann, { A3: 'mine' })
+    await settle()
+    for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ A3: 'theirs' })
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+  })
+
+  describe('a formula still open in the editor follows lines someone else changes', () => {
+    const typingInD1 = async () => {
+      const { ann, ben } = await two()
+      const rows = Array.from({ length: 10 }, (_, i) => i + 1)
+      await type(ann, {
+        ...Object.fromEntries(rows.map((n) => [`A${n}`, `row${n}`])),
+        ...Object.fromEntries(rows.map((n) => [`B${n}`, String(n * 10)])),
+        D2: '=B5*2',
+      })
+      await settle()
+      ann.sync.server?.startTyping({ sheet: 'Main', row: 0, col: 3 })
+      return { ann, ben }
+    }
+
+    it.each([
+      { change: 'insertRows', at: 2, cell: 'D1', entered: 'D2', shown: '=B6*2 100' },
+      { change: 'deleteRows', at: 4, cell: 'D1', entered: 'D2', shown: '=#REF!*2 #REF!' },
+      { change: 'insertColumns', at: 0, cell: 'E1', entered: 'E2', shown: '=C5*2 100' },
+      { change: 'deleteColumns', at: 1, cell: 'C1', entered: 'C2', shown: '=#REF!*2 #REF!' },
+    ] as const)('$change', async ({ change, at, cell, entered, shown }) => {
+      const { ann, ben } = await typingInD1()
+      await ben.sync.server?.arrange({ type: change, sheet: 'Main', at, count: 1 })
+      await settle()
+      const text = ann.sync.server?.followTyping('=B5*2') ?? ''
+      await type(ann, { [cell]: text })
+      await settle()
+      for (const editor of [ann, ben]) {
+        const inputs = await shownIn(editor, 'Main', true)
+        expect([inputs[cell], inputs[entered]]).toEqual([shown, shown])
+      }
+    })
+
+    it('leaves a formula typed after the change as it is typed', async () => {
+      const { ann, ben } = await typingInD1()
+      await ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 2, count: 1 })
+      await settle()
+      const server = ann.sync.server
+      expect(server?.followTyping('')).toBe('')
+      expect(server?.followTyping('=B5*2')).toBe('=B5*2')
+      await type(ann, { D1: '=B5*2' })
+      await settle()
+      expect((await shownIn(ben, 'Main', true)).D1).toBe('=B5*2 80')
+    })
+
+    it('leaves plain text as it is, in the cell that moved', async () => {
+      const { ann, ben } = await two()
+      await type(ann, { B5: '50' })
+      await settle()
+      ann.sync.server?.startTyping({ sheet: 'Main', row: 4, col: 1 })
+      await ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 2, count: 1 })
+      await settle()
+      const text = ann.sync.server?.followTyping('B5') ?? ''
+      await type(ann, { B6: text })
+      await settle()
+      expect(await shownIn(ben)).toEqual({ B6: 'B5' })
+    })
   })
 
   it('keeps your own format when someone else inserts a row meanwhile', async () => {
@@ -257,5 +423,24 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
       const seen = cells.map((cell) => `${opened.textAt(cell, copy)} ${opened.shownAt(cell, copy)}`)
       expect(seen).toEqual(['$7 $7', '50% 50%', '12345678901234567 1.23457E+16', '=A1*2 $14'])
     }
+  })
+
+  it('shows every digit of a long number in a formula, also after rows and columns move', async () => {
+    const { sheet, ann, ben } = await two()
+    const long = '=1234567890123456-1234567890123000'
+    await type(ann, { A5: long, B5: '=A5+1234567890123456', C5: '=0.1+2' })
+    await settle()
+    const typed = { A5: `${long} 460`, B5: '=A5+1234567890123456 1.23457E+15', C5: '=0.1+2 2.1' }
+    for (const editor of [ann, ben]) expect(await shownIn(editor, 'Main', true)).toEqual(typed)
+    const steps = [
+      { type: 'insertRows' as const, sheet: 'Main', at: 0, count: 1 },
+      { type: 'deleteRows' as const, sheet: 'Main', at: 0, count: 1 },
+      { type: 'insertColumns' as const, sheet: 'Main', at: 0, count: 1 },
+    ]
+    for (const step of steps) expect(await ann.sync.server?.arrange(step)).toBe(true)
+    await settle()
+    const moved = { B5: `${long} 460`, C5: '=B5+1234567890123456 1.23457E+15', D5: '=0.1+2 2.1' }
+    for (const editor of [ann, ben, await openEditor(sheet, 'cas')])
+      expect(await shownIn(editor, 'Main', true)).toEqual(moved)
   })
 })

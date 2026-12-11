@@ -49,10 +49,14 @@
             {{ __("You're in this meeting on another device") }}
           </p>
           <AvatarGroup
-            v-if="!isGuest && (!isCurrentUserPresent || otherParticipants.length)"
+            v-if="
+              !isGuest &&
+              (useStockAdmission || emptyRoom) &&
+              (!isCurrentUserPresent || otherParticipants.length)
+            "
             :participants="otherParticipants"
             :error="presenceError"
-            :loading="!hasFetchedParticipants"
+            :loading="useStockAdmission && !hasFetchedParticipants"
             :max-displayed="2"
             :show-text="true"
             alignment="left"
@@ -127,6 +131,8 @@ interface VideoElement {
 
 const props = defineProps<{
   meetingId: string
+  admission?: 'suite' | 'page'
+  emptyRoom?: boolean
   meetingTitle?: string
   isCameraOn?: boolean
   isMicOn?: boolean
@@ -147,9 +153,11 @@ const emit = defineEmits<{
   'toggle-camera': []
   'join-from-preview': [switchHere: boolean]
   'device-changed': [event: unknown]
+  'request-guest-join': [guestName: string]
   'guest-join-complete': [data: { guestName: string; joinResult: JoinPayload }]
 }>()
 
+const useStockAdmission = props.admission !== 'page'
 const guestName = ref('')
 const terminalGuestSession = ref<StoredGuestSession | null>(null)
 
@@ -196,7 +204,7 @@ const {
   isCurrentUserPresent,
   error: presenceError,
   hasFetchedParticipants,
-} = useMeetingPreviewPresence(props.meetingId)
+} = useMeetingPreviewPresence(props.meetingId, useStockAdmission)
 const otherParticipants = computed(() =>
   participants.value.filter((participant) => participant.user_id !== session.user?.sessionUser),
 )
@@ -216,6 +224,12 @@ const handleJoin = async () => {
   }
 
   if (joinGuestAPI.isPending || props.isConnecting) {
+    return
+  }
+
+  if (!useStockAdmission) {
+    if (isGuest.value) emit('request-guest-join', guestName.value.trim())
+    else emit('join-from-preview', false)
     return
   }
 

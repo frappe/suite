@@ -10,6 +10,8 @@
   "at",
   "via_link",
   "client",
+  "agent_via",
+  "agent_name",
   "detail"
  ],
  "fields": [
@@ -51,6 +53,16 @@
    "fieldtype": "Data",
    "label": "Client",
    "length": 255
+  },
+  {
+   "fieldname": "agent_via",
+   "fieldtype": "Data",
+   "label": "Agent Via"
+  },
+  {
+   "fieldname": "agent_name",
+   "fieldtype": "Data",
+   "label": "Agent Name"
   },
   {
    "fieldname": "detail",

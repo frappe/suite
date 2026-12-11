@@ -710,7 +710,7 @@ def _event_density(
 def _density_row(event: dict, own_emails: set[str]) -> dict:
     """What a tick on the mini month is made of, wherever the event came from.
 
-    A decline gives the time back, so a declined event is not density.
+    A decline or a cancellation gives the time back, so neither is density.
     """
 
     return {
@@ -719,7 +719,7 @@ def _density_row(event: dict, own_emails: set[str]) -> dict:
         "time_zone": event.get("time_zone"),
         "show_without_time": event.get("show_without_time"),
         "calendars": [cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")],
-        "is_declined": _declined_by_viewer(event, own_emails),
+        "is_declined": _gives_time_back(event, own_emails),
     }
 
 
@@ -818,6 +818,13 @@ def _availability_window(utc_start: str, utc_end: str) -> tuple[datetime, dateti
 
     epoch = datetime(2000, 1, 1, tzinfo=UTC)
     return start - (start - epoch) % AVAILABILITY_SLOT, end + -(end - epoch) % AVAILABILITY_SLOT
+
+
+def _gives_time_back(event: dict, own_emails: set[str]) -> bool:
+    """True when the event no longer takes the viewer's time: it is cancelled, or one of the
+    account's own addresses declined it."""
+
+    return (event.get("status") or "").lower() == "cancelled" or _declined_by_viewer(event, own_emails)
 
 
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
@@ -999,9 +1006,9 @@ def enrich_participants_with_avatars(events: list[dict]) -> None:
         return
 
     user_data = frappe.db.get_all(
-        "User", filters={"name": ["in", list(unique_emails)]}, fields=["name", "user_image"]
+        "User", filters={"email": ["in", list(unique_emails)]}, fields=["email", "user_image"]
     )
-    user_images = {u.name: u.user_image for u in user_data if u.user_image}
+    user_images = {u.email: u.user_image for u in user_data if u.user_image}
 
     for event in events:
         for participant in event["participants"]:

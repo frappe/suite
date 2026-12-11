@@ -35,7 +35,7 @@ from suite.drive._core.nodes import (
     page_of,
     require_replaceable,
 )
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Agent, Principals, agent_columns
 from suite.drive._core.quota import admit, release
 from suite.drive._core.roles import EDIT, MANAGE, READ
 from suite.drive._core.roots import reject_illegal_root_operation
@@ -48,6 +48,8 @@ VERSION_FIELDS = (
     "label",
     "pinned",
     "actor",
+    "agent_via",
+    "agent_name",
     "owner",
     "size",
     "blob",
@@ -74,6 +76,7 @@ def take_version(
     kind: str = "auto",
     label: str | None = None,
     actor: str | None = None,
+    agent: Agent | None = None,
     activity: bool = True,
     site_limit_only: bool = False,
 ) -> int:
@@ -96,6 +99,7 @@ def take_version(
             kind=kind,
             label=label,
             actor=actor,
+            agent=agent,
         )
         if activity:
             _record_activity(
@@ -619,7 +623,12 @@ def _insert_version(
     kind: str,
     label: str | None,
     actor: str | None = None,
+    agent: Agent | None = None,
 ) -> int:
+    if not actor:
+        actor = principals.user
+        agent = principals.agent
+
     seq = int(
         frappe.db.sql(
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM `tabDrive Node Version` WHERE node = %s FOR UPDATE",
@@ -633,7 +642,8 @@ def _insert_version(
             "seq": seq,
             "kind": kind,
             "label": label,
-            "actor": actor or principals.user,
+            "actor": actor,
+            **agent_columns(agent),
             "size": size,
             "blob": blob,
         }

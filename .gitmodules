@@ -1,3 +1,6 @@
 [submodule "frappe-ui"]
 	path = frappe-ui
 	url = https://github.com/frappe/frappe-ui
+[submodule "flock"]
+	path = flock
+	url = https://github.com/frappe/flock

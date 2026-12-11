@@ -13,6 +13,7 @@ from frappe.utils import (
     flt,
     get_datetime,
     get_url,
+    get_user_display_id,
     now,
     now_datetime,
     random_string,
@@ -22,8 +23,7 @@ from frappe.utils import (
 
 from suite.mail import mailroom
 from suite.mail.account_setup import InvitationClosed, setup_stage
-from suite.mail.directory import account_exists, create_account, delete_account_by_email, get_domains
-from suite.mail.mailroom import MailroomUnavailableError
+from suite.mail.directory import get_domains
 from suite.mail.utils import is_jmap_server_configured, log_mail_error
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.validation import is_subaddressed_email
@@ -109,12 +109,6 @@ class MailAccountRequest(Document):
         """Returns the ids of the mailing lists the account is added to on creation."""
 
         return _lines(self.mailing_lists)
-
-    @property
-    def _quota_gb(self) -> float | None:
-        """Mail is unlimited regardless of historical quota settings (§6.3)."""
-
-        return 0
 
     def before_insert(self) -> None:
         mailroom.is_configured(raise_exception=True)
@@ -323,7 +317,9 @@ class MailAccountRequest(Document):
             "invited_by_name": frappe.utils.get_fullname(inviter) if inviter else "",
             "invited_by_image": frappe.db.get_value("User", inviter, "user_image") if inviter else None,
             "invited_by_email": (
-                frappe.db.get_value("User Settings", {"user": inviter}, "username") or inviter
+                frappe.db.get_value("User Settings", {"user": inviter}, "username")
+                or frappe.utils.get_email_address(inviter)
+                or ""
                 if inviter
                 else ""
             ),
@@ -384,7 +380,7 @@ class MailAccountRequest(Document):
             "account-invite",
             self.backup_email,
             {
-                "inviter": self.invited_by,
+                "inviter": self.invited_by and get_user_display_id(self.invited_by),
                 "link": link,
                 "invited_by_name": inviter,
                 "workspace_name": workspace,
@@ -431,7 +427,7 @@ class MailAccountRequest(Document):
 
         import secrets
 
-        from suite.mail.account_lifecycle import replace_temporary_password
+        from suite.suite_core.administration import issue_temporary_password
         from suite.suite_core.storage import state
 
         state(lock=True)
@@ -445,11 +441,9 @@ class MailAccountRequest(Document):
             self.set_request_key()
             self.expires_at = add_to_date(now_datetime(), days=7)
         self.is_verified = 1
-        self.create_account(
-            first_name, last_name, secrets.token_urlsafe(48), locale, time_zone, temporary=True
-        )
+        self.create_account(first_name, last_name, secrets.token_urlsafe(48), locale, time_zone)
         self.save(ignore_permissions=True)
-        return replace_temporary_password(self.suite_user)
+        return issue_temporary_password(self.suite_user)
 
     def create_account(
         self,
@@ -458,8 +452,6 @@ class MailAccountRequest(Document):
         password: str,
         locale: str | None = None,
         time_zone: str | None = None,
-        *,
-        temporary: bool = False,
     ) -> None:
         """Create mail account for the user.
 
@@ -478,12 +470,13 @@ class MailAccountRequest(Document):
         mailroom.is_configured(raise_exception=True)
         is_jmap_server_configured(raise_exception=True)
         from suite.mail.account_lifecycle import invalidate_measurements, provision
-        from suite.mail.directory import set_account_enabled
         from suite.suite_core.account_state import read, write
 
         self.validate_account()
         identity = self.suite_user or self.account
-        if not self.suite_user and frappe.db.exists("User", identity):
+        if not self.suite_user and frappe.get_all(
+            "User", or_filters={"name": identity, "email": identity}, limit=1
+        ):
             identity = f"suite-{self.name}@identity.test"
         existing = read(identity)
         with setup_stage("drive"):
@@ -514,7 +507,6 @@ class MailAccountRequest(Document):
             provision(
                 user,
                 self.account,
-                password=password,
                 operation=self.name,
                 display_name=f"{first_name} {last_name}" if last_name else first_name,
                 aliases=self._aliases,
@@ -527,11 +519,6 @@ class MailAccountRequest(Document):
         with setup_stage("account"):
             settings = frappe.get_doc("User Settings", {"user": user})
             frappe.db.set_value("User Settings", settings.name, "backup_email", self.backup_email)
-            if not temporary:
-                from suite.mail.directory import update_password
-
-                update_password(user, password)
-                set_account_enabled(user, True)
             write(user, status="Active", must_change_password=0, temporary_expires_at=None)
         invalidate_measurements(user, self.account)
         if frappe.utils.get_url().startswith("https"):
@@ -540,42 +527,6 @@ class MailAccountRequest(Document):
                 title="Failed to create push subscription",
                 module="Mail",
             )
-
-    def _create_cluster_account(self, password, first_name, last_name, locale, time_zone) -> dict:
-        def create() -> dict:
-            groups = self._surviving("mail.groups.list_groups", self._groups)
-            mailing_lists = self._surviving("mail.mailing_lists.list_mailing_lists", self._mailing_lists)
-            if account_exists(self.account):
-                frappe.throw(_("A mail account {0} already exists.").format(frappe.bold(self.account)))
-
-            try:
-                account = create_account(
-                    email=self.account,
-                    password=password,
-                    display_name=f"{first_name} {last_name}" if last_name else first_name,
-                    aliases=self._aliases,
-                    groups=groups,
-                    mailing_lists=mailing_lists,
-                    disk_quota_gb=self._quota_gb,
-                    locale=locale,
-                    time_zone=time_zone,
-                    disable_receiving=bool(self.disable_receiving),
-                )
-            except MailroomUnavailableError:
-                self._discard_cluster_account()
-                raise
-
-            if self.disable_receiving and not account.get("disable_receiving"):
-                self._discard_cluster_account()
-                frappe.throw(_("Accounts with receiving disabled are not supported yet."))
-            return account
-
-        return execute_with_logging(
-            func=create,
-            title="Failed to create the mail account",
-            user_message=_("Failed to create the mail account, check error log for details."),
-            module="Mail",
-        )
 
     def _surviving(self, method: str, wanted: list[str]) -> list[str]:
         """The groups or lists named at invite time that still exist.
@@ -596,26 +547,6 @@ class MailAccountRequest(Document):
                 message=", ".join(missing),
             )
         return [address for address in wanted if address.lower() in existing]
-
-    def _discard_cluster_account(self) -> None:
-        """Best effort: a failure here is logged, the original error is what the caller sees."""
-
-        try:
-            delete_account_by_email(self.account)
-        except Exception:
-            log_mail_error(
-                title=f"Failed to remove the cluster account {self.account} after a failed creation",
-                message=frappe.get_traceback(),
-            )
-
-    def _update_user_settings(self, user: str, app_password: str) -> None:
-        """Updates the user settings with the app password and backup email."""
-
-        user_settings = frappe.get_doc("User Settings", {"user": user})
-        user_settings.username = self.account
-        user_settings.app_password = app_password
-        user_settings.backup_email = self.backup_email
-        user_settings.save(ignore_permissions=True)
 
     def _create_push_subscription(self, user: str) -> None:
         """Creates a push subscription for the user."""
@@ -642,7 +573,6 @@ def create_user(
     user.last_name = last_name
     user.username = email
     user.email = email
-    user.owner = email
     user.send_welcome_email = 0
     if roles:
         user.append_roles(*roles)

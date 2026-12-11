@@ -1,7 +1,9 @@
 import type { DocumentVersion } from '@/apps/drive/client/session'
+import { agentAuthor } from '@/platform/collab/agentMark'
 
 export function versionAuthor(
-  version: Pick<DocumentVersion, 'actor' | 'person' | 'deleted_author'>,
+  version: Pick<DocumentVersion, 'actor' | 'agent' | 'person' | 'deleted_author'>,
 ): string {
-  return version.deleted_author ?? (version.person.full_name || version.actor)
+  const person = version.deleted_author ?? (version.person.full_name || version.actor)
+  return agentAuthor(person, version.agent)
 }

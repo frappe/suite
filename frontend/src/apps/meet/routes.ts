@@ -24,7 +24,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: ':meetingId',
         name: 'meet-meeting',
-        component: () => import('@/apps/meet/pages/Meeting.vue'),
+        component: () => import('@/apps/meet/pages/MeetingMedia.vue'),
         meta: { allowGuest: true, frame: 'none' },
       },
     ],

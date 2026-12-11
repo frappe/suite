@@ -16,7 +16,9 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     hitTestColResize: () => null,
     hitTestRowResize: () => null,
     hitTestColHeader: () => null,
+    hitTestRowHeader: () => null,
     colInsertIndex: () => 4,
+    rowInsertIndex: () => 6,
     colX: (c) => c * 100,
     rowY: (r) => r * 20,
     cw: () => 100,
@@ -68,6 +70,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     autoFitCol: vi.fn(async () => {}),
     autoFitRow: vi.fn(async () => {}),
     scrollBy: vi.fn(),
+    reveal: vi.fn(),
     render: vi.fn(),
     ...over,
   }
@@ -95,6 +98,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
       fire(document, 'mouseup', init)
     },
     docMove: (init: MouseEventInit = {}) => fire(document, 'mousemove', init),
+    docUp: (init: MouseEventInit = {}) => fire(document, 'mouseup', init),
     dbl: () => fire(canvas, 'dblclick'),
   }
 }
@@ -120,6 +124,58 @@ describe('press', () => {
     h.over(5, 5)
     h.move()
     expect(h.sel.range()).toMatchObject({ r1: 3, c1: 2 })
+  })
+
+  it('reports a selecting drag until release and repaints on release', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 0, c: 0 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(false)
+    h.over(3, 2)
+    h.move()
+    expect(h.mouse.selecting()).toBe(true)
+    vi.mocked(h.opts.render).mockClear()
+    h.up()
+    expect(h.mouse.selecting()).toBe(false)
+    expect(h.opts.render).toHaveBeenCalled()
+  })
+
+  it('ends a selecting drag released outside the grid', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 0, c: 0 })
+    h.down()
+    h.over(3, 2)
+    h.move()
+    vi.mocked(h.opts.render).mockClear()
+    h.docUp()
+    expect(h.mouse.selecting()).toBe(false)
+    expect(h.opts.render).toHaveBeenCalled()
+  })
+
+  it('does not report a selecting drag for a press that has not moved', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 1, c: 1 })
+    h.down()
+    h.hit({ kind: 'cell', r: 4, c: 3 })
+    h.down({ shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 1, c0: 1, r1: 4, c1: 3 })
+    expect(h.mouse.selecting()).toBe(false)
+    h.over(4, 3)
+    h.move()
+    expect(h.mouse.selecting()).toBe(false)
+    h.over(5, 3)
+    h.move()
+    expect(h.mouse.selecting()).toBe(true)
+  })
+
+  it('does not report a selecting drag for header presses', () => {
+    const h = setup()
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(false)
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(false)
   })
 
   it('on a column header selects the column and reports it', () => {
@@ -288,6 +344,34 @@ describe('press', () => {
       h.down()
       expect(h.sel.range()).toEqual({ r0: 0, c0: 2, r1: 99, c1: 2, mode: 'col' })
     })
+
+    it('then a right-click on the other header selects the rows or columns of those cells', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 11, c1: 25, mode: 'row' })
+      h.sel.set({ r0: 0, c0: 0, r1: 11, c1: 5, mode: 'cell' })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 5, mode: 'col' })
+    })
+
+    it('a right-click on a row header after columns picked by hand selects only that row', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      h.hit({ kind: 'colHeader', col: 0 })
+      h.down()
+      h.hit({ kind: 'colHeader', col: 5 })
+      h.down({ shiftKey: true })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 4, c0: 0, r1: 4, c1: 25, mode: 'row' })
+    })
   })
 
   it.each<Hit>([
@@ -336,7 +420,10 @@ describe('fill handle', () => {
     h.move({ clientX: 2, clientY: 2 })
     expect(h.sel.range().r1).toBe(0)
     h.move({ clientX: 0, clientY: 40 })
+    expect(h.sel.range().r1).toBe(0)
+    expect(h.mouse.fillTarget()).toEqual({ r0: 0, c0: 0, r1: 4, c1: 0 })
     h.up()
+    expect(h.mouse.fillTarget()).toBeNull()
     expect(onFill).toHaveBeenCalledWith(
       { r0: 0, c0: 0, r1: 0, c1: 0 },
       expect.objectContaining({ r1: 4 }),
@@ -363,6 +450,91 @@ describe('column move', () => {
     h.hit({ kind: 'colHeader', col: 1 })
     h.down()
     expect(h.mouse.colDrag()).toBeNull()
+  })
+})
+
+describe('row move', () => {
+  it('drags a row header past the threshold and reports the drop row', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 2, r1: 2 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    expect(h.mouse.rowDrag()).toMatchObject({ fromRow: 2, moved: true, insertRow: 6 })
+    h.up()
+    expect(onRowMove).toHaveBeenCalledWith(2, 6, 1)
+    expect(h.mouse.rowDrag()).toBeNull()
+  })
+
+  it('moves a selected block of rows together', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 3 })
+    h.down({ shiftKey: true })
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 1, r1: 3 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    h.up()
+    expect(onRowMove).toHaveBeenCalledWith(1, 6, 3)
+  })
+
+  function blockOfRows(h: ReturnType<typeof setup>) {
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 3 })
+    h.down({ shiftKey: true })
+    h.up()
+  }
+
+  it('a click inside a selected block of rows selects just that row, released anywhere', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    blockOfRows(h)
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 1, r1: 3 })
+    h.docUp()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 2, r1: 2 })
+    expect(onRowMove).not.toHaveBeenCalled()
+  })
+
+  it('a block dropped off the grid leaves the next click alone', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    blockOfRows(h)
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    h.docUp()
+    expect(onRowMove).toHaveBeenCalledWith(1, 6, 3)
+    h.hit({ kind: 'cell', r: 7, c: 2 })
+    h.down()
+    h.up()
+    expect(h.sel.range()).toMatchObject({ mode: 'cell', r0: 7, c0: 2, r1: 7, c1: 2 })
+  })
+
+  it('a click on a row header still selects just that row', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 4 })
+    h.down()
+    h.up()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 4, r1: 4 })
+    expect(onRowMove).not.toHaveBeenCalled()
+  })
+
+  it('is not armed for viewers', () => {
+    const h = setup({ canEdit: () => false }, { onRowMove: vi.fn() })
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    expect(h.mouse.rowDrag()).toBeNull()
   })
 })
 

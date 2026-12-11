@@ -269,10 +269,6 @@ function viewOf(
   }
   for (const type of ['freeze', 'defaultSize', 'extent'] as const)
     Object.assign(view, viewFields(type, objects.setting(type) ?? {}))
-  for (const name of ['totalRows', 'totalCols'] as const) {
-    const total = Math.max(view[name] ?? 0, now[name] ?? 0)
-    if (total) view[name] = total
-  }
   if (now.zoom !== undefined) view.zoom = now.zoom
   return view
 }

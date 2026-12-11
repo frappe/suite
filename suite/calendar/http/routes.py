@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from suite.calendar import booking, frappe_hr
 from suite.calendar.api import (
-    _declined_by_viewer,
+    _gives_time_back,
     _own_emails,
     create_calendar,
     delete_calendar,
@@ -1023,9 +1023,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
         own_emails = _own_emails(account)
         upcoming = 0
         for event in get_calendar_events(account, from_value, to_value, get_system_timezone()):
-            if (event.get("status") or "").lower() == "cancelled":
-                continue
-            if _declined_by_viewer(event, own_emails):
+            if _gives_time_back(event, own_emails):
                 continue
             if TIME_OFF in event.get("keywords", ()):
                 continue
@@ -1046,7 +1044,7 @@ def _account_details(accounts: list[str]) -> dict[str, tuple[str, bool]]:
     return {row.name: (row._name or row.name, bool(row.is_personal)) for row in rows}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def booking_page_get(slug: Given = None) -> BookingPage:
     """A public booking page, for anyone with the link. Rate limited per IP address
@@ -1055,7 +1053,7 @@ def booking_page_get(slug: Given = None) -> BookingPage:
     return booking.public_page(_required_text(slug, "slug"))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_page_slots(slug: Given = None, to: Given = None, **kwargs: Given) -> BookingSlots:
@@ -1073,7 +1071,7 @@ def booking_page_slots(slug: Given = None, to: Given = None, **kwargs: Given) ->
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_page_code(slug: Given = None, email: Given = None) -> Sent:
@@ -1084,7 +1082,7 @@ def booking_page_code(slug: Given = None, email: Given = None) -> Sent:
     return {"sent": True}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_page_book(slug: Given = None, start: Given = None, **fields: Given) -> BookingMade:
@@ -1108,7 +1106,7 @@ def booking_page_book(slug: Given = None, start: Given = None, **fields: Given) 
     return {"start": _utc(made.start), "end": _utc(made.end), "time_zone": made.time_zone}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def booking_get(token: Given = None) -> BookingDetails:
     """The booking a booker's link leads to, or 404 once the link no longer works."""
@@ -1116,7 +1114,7 @@ def booking_get(token: Given = None) -> BookingDetails:
     return _booking_details(booking.booking_view(_required_text(token, "token")))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_slots(token: Given = None, to: Given = None, **kwargs: Given) -> BookingSlots:
@@ -1131,7 +1129,7 @@ def booking_slots(token: Given = None, to: Given = None, **kwargs: Given) -> Boo
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_move(token: Given = None, start: Given = None) -> BookingDetails:
@@ -1140,7 +1138,7 @@ def booking_move(token: Given = None, start: Given = None) -> BookingDetails:
     return _booking_details(booking.move_booking(_required_text(token, "token"), _instant(start, "start")))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_cancel(token: Given = None, reason: Given = None) -> BookingDetails:
@@ -1431,7 +1429,9 @@ def _recurrence_rule(value: object) -> dict | None:
     return value if isinstance(value, dict) and value else None
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Calendar address does not exist"))
 

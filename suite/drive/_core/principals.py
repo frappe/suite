@@ -30,6 +30,30 @@ class LinkCredential:
 
 
 @dataclass(frozen=True)
+class Agent:
+    """The agent a caller works through for its user: the path it came by and its name, when it gave one."""
+
+    via: str
+    name: str | None = None
+
+
+def agent_columns(agent: Agent | None) -> dict[str, str | None]:
+    """Return the columns a stored change keeps of its agent; both empty when a person made it."""
+    if agent is None:
+        return {"agent_via": None, "agent_name": None}
+
+    return {"agent_via": agent.via, "agent_name": agent.name}
+
+
+def stored_agent(via: str | None, name: str | None) -> Agent | None:
+    """Return the agent those columns name; None for a change a person made."""
+    if not via:
+        return None
+
+    return Agent(via, name)
+
+
+@dataclass(frozen=True)
 class Principals:
     """The identity principals and explicitly presented open principals of a caller."""
 
@@ -39,6 +63,7 @@ class Principals:
     is_admin: bool = False
     link_tickets: tuple[tuple[str, str, str], ...] = ()
     is_system: bool = False
+    agent: Agent | None = None
 
     def all(self) -> tuple[str, ...]:
         """Return principals in their structural own/open order."""

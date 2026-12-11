@@ -261,7 +261,6 @@ const unstableFrappeUIDebtGroups = [
       'sheets/components/SheetEditor/ChartOverlay.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/ColorPicker.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/ConditionalFormatDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/FilterPanel.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/PivotDialog.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/PivotFieldPicker.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/ValidationDialog.vue|frappe-ui/experimental',

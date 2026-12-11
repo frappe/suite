@@ -1,6 +1,9 @@
 <template>
   <Dialog v-model:open="cfDialog.open" :title="__('Conditional formatting')" size="sm">
     <template #default>
+      <DialogDescription class="sr-only">{{
+        __('Add or edit rules that change how the selected cells look.')
+      }}</DialogDescription>
       <div class="sn-form-stack">
         <div v-if="cfRulesForSheet.length" class="sn-cf-rule-list">
           <div class="sn-cf-rule-list-title">{{ __('Rules on this sheet') }}</div>
@@ -196,6 +199,7 @@
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { DialogDescription } from 'reka-ui'
 import { computed, reactive } from 'vue'
 
 import { colLabel } from '../../utils/cells.js'
@@ -511,10 +515,10 @@ const cfRulesForSheet = computed(() => {
 
 <style scoped>
 .sn-swatch-btn {
+  @apply rounded-3;
   position: relative;
   height: 28px;
   width: 28px;
-  border-radius: 6px;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -537,9 +541,9 @@ const cfRulesForSheet = computed(() => {
   pointer-events: none;
 }
 .sn-swatch-underline {
+  @apply rounded-none;
   width: 16px;
   height: 3px;
-  border-radius: 1px;
   pointer-events: none;
 }
 .sn-swatch-fill {
@@ -558,12 +562,12 @@ const cfRulesForSheet = computed(() => {
   gap: 12px;
 }
 .sn-cf-fmt-label {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-gray-6);
   flex: 1;
 }
 .sn-cf-hint {
-  font-size: 11px;
+  @apply text-2xs;
   color: var(--ink-gray-5);
   margin: 0;
   line-height: 1.4;
@@ -575,40 +579,40 @@ const cfRulesForSheet = computed(() => {
   align-items: flex-end;
 }
 .sn-cf-stop {
+  @apply text-2xs;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11px;
   color: var(--ink-gray-6);
 }
 .sn-cf-stop input {
+  @apply rounded-3;
   width: 32px;
   height: 28px;
   padding: 0;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 6px;
   cursor: pointer;
 }
 .sn-cf-scale-preview {
+  @apply rounded-1;
   height: 18px;
   width: 100%;
-  border-radius: 4px;
   border: 1px solid var(--outline-gray-2);
 }
 
 .sn-cf-bar-preview {
+  @apply rounded-3;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 6px;
   background: var(--surface-gray-1);
-  border-radius: 6px;
   border: 1px solid var(--outline-gray-2);
 }
 .sn-cf-bar-row {
+  @apply rounded-1;
   height: 14px;
   background: var(--surface-base);
-  border-radius: 3px;
   overflow: hidden;
 }
 .sn-cf-bar-fill {
@@ -617,16 +621,16 @@ const cfRulesForSheet = computed(() => {
 }
 
 .sn-cf-rule-list {
+  @apply rounded-3;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
   background: var(--surface-gray-1);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 6px;
 }
 .sn-cf-rule-list-title {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 500;
   color: var(--ink-gray-6);
   text-transform: uppercase;
@@ -639,13 +643,12 @@ const cfRulesForSheet = computed(() => {
   gap: 4px;
 }
 .sn-cf-rule-pick {
+  @apply text-xs rounded-2;
   flex: 1;
   text-align: left;
-  font-size: 12px;
   color: var(--ink-gray-8);
   background: var(--surface-base);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 5px;
   padding: 6px 8px;
   cursor: pointer;
 }

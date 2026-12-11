@@ -123,8 +123,6 @@ permission_query_conditions = {
     "Slide": "suite.drive.framework.satellite_query_conditions",
     "Writer Document": "suite.drive.framework.doc_query_conditions",
     "Sheet": "suite.drive.framework.doc_query_conditions",
-    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
-    "Sheet Collab State": "suite.drive.framework.satellite_query_conditions",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition",
@@ -144,8 +142,6 @@ has_permission = {
     "Slide": "suite.drive.framework.satellite_has_permission",
     "Writer Document": "suite.drive.framework.doc_has_permission",
     "Sheet": "suite.drive.framework.doc_has_permission",
-    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
-    "Sheet Collab State": "suite.drive.framework.satellite_has_permission",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.has_permission",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.has_permission",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.has_permission",
@@ -191,13 +187,11 @@ doc_events = {
             "suite.utils.user.assign_suite_role",
             "suite.composition.users.before_insert",
         ],
-        "before_validate": ["suite.mail.events.keep_new_password"],
         "after_insert": [
             "suite.composition.users.after_insert",
         ],
         "on_update": [
             "suite.mail.events.delete_push_subscriptions_on_disable",
-            "suite.mail.events.update_account_password",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
             "suite.mail.events.remove_disabled_account_role",
@@ -231,6 +225,8 @@ suite_storage_measure = "suite.mail.refresh_storage"
 suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"]
 
 setup_wizard_url = "/suite/setup"
+
+email_as_user_id_in_tests = True
 
 on_login = [
     "suite.composition.access.on_login",
@@ -284,6 +280,7 @@ scheduler_events = {
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+            "suite.meet.media_recording.retry_queued_deliveries",
         ],
     },
 }

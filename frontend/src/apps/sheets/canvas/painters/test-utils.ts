@@ -1,5 +1,11 @@
 import { vi } from 'vitest'
 
+export class TrackingCanvas {
+  get letterSpacing(): string {
+    return '0px'
+  }
+}
+
 export function createMockCtx() {
   return {
     save: vi.fn(),
@@ -23,6 +29,7 @@ export function createMockCtx() {
     strokeStyle: '',
     lineWidth: 1,
     font: '',
+    letterSpacing: '0px',
     textBaseline: '',
     textAlign: '',
     lineDashOffset: 0,
@@ -32,25 +39,18 @@ export function createMockCtx() {
 interface MockGeoOptions {
   colWidths?: { [c: number]: number }
   rowHeights?: { [r: number]: number }
-  filterHidden?: Set<number>
 }
 
-export function createMockGeo({
-  colWidths = {},
-  rowHeights = {},
-  filterHidden = new Set<number>(),
-}: MockGeoOptions = {}) {
+export function createMockGeo({ colWidths = {}, rowHeights = {} }: MockGeoOptions = {}) {
   const cw = vi.fn((c: number) => colWidths[c] ?? 100)
   const rh = vi.fn((r: number) => rowHeights[r] ?? 24)
   const colX = vi.fn((c: number) => 50 + c * 100)
   const rowY = vi.fn((r: number) => 24 + r * 24)
-  const isFilterHidden = vi.fn((r: number) => filterHidden.has(r))
   return {
     cw,
     rh,
     colX,
     rowY,
-    isFilterHidden,
     firstVisCol: vi.fn(() => 0),
     firstVisRow: vi.fn(() => 0),
     lastVisCol: vi.fn(() => 5),
@@ -59,5 +59,6 @@ export function createMockGeo({
     frozenH: vi.fn(() => 0),
     totalRows: vi.fn(() => 1000),
     totalCols: vi.fn(() => 26),
+    hiddenByHandFrom: vi.fn((r: number) => rh(r) === 0),
   }
 }

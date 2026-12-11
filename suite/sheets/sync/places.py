@@ -8,6 +8,8 @@ next one's. `queue_waiting` puts a calculation that started but didn't finish ba
 import json
 import secrets
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 from frappe.utils import cint
@@ -94,6 +96,21 @@ def take_place(redis: Redis, token: str) -> str | None:
             return place
 
     return None
+
+
+@contextmanager
+def place_now() -> Iterator[bool]:
+    """Hold a place while the caller calculates in its own request; False when all are taken."""
+    redis = get_redis_conn()
+    token = secrets.token_hex(16)
+    place = take_place(redis, token)
+    try:
+        yield place is not None
+    finally:
+        if place is not None:
+            redis.eval(RELEASE_SCRIPT, 1, place, token)
+            if redis.zcard(site_key("waiting")):
+                queue_worker()
 
 
 def start_oldest(redis: Redis, token: str) -> bytes | None:

@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants'
+import { chartBox } from '../../engine/charts.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { placeBeside } from '../../utils/place-floating.js'
 
@@ -16,6 +17,7 @@ export function useSlicers({
   getGrid,
   getGridOrigin = () => null,
   usedCellIds = () => [],
+  charts = () => [],
   detectContiguousBlock,
   repopulateGrid,
   applyHiddenRows,
@@ -144,17 +146,18 @@ export function useSlicers({
     }
     const range = sortFilter.getRange(sn)
     if (!range || col < range.c0 || col > range.c1) return
-    const { x, y } = _newSlicerPosition(range, slicers.list(sn).length * 28)
+    const { x, y } = _newSlicerPosition(range)
     slicers.add(col, x, y, sn)
     applyHiddenRows()
     getGrid()?.render?.()
     history.push()
     markDirty()
   }
-  function _newSlicerPosition(range, offset) {
+  function _newSlicerPosition(range) {
     const grid = getGrid()
     const origin = getGridOrigin()
-    if (!grid?.getCellRect || !origin) return { x: 96 + offset, y: 96 }
+    if (!grid?.getCellRect || !origin)
+      return { x: 96 + slicers.list(currentSheet.value).length * 28, y: 96 }
     const used = new Set(usedCellIds())
     const at = placeBeside({
       source: range,
@@ -163,9 +166,20 @@ export function useSlicers({
       hasValue: (r, c) => used.has(cellId(r, c)),
       view: grid.getViewportSize?.() ?? { w: Infinity, h: Infinity },
       min: { x: ROW_HEADER_W, y: COL_HEADER_H },
-      offset,
+      avoid: _boxesOn(currentSheet.value, origin),
     })
     return { x: Math.round(origin.left + at.x), y: Math.round(origin.top + at.y) }
+  }
+  function _boxesOn(sn, origin) {
+    const chartBoxes = charts()
+      .filter((c) => c.position?.sheet === sn)
+      .map((c) => chartBox(c.position))
+    const slicerBoxes = slicers.list(sn).map((sl) => ({
+      x: sl.x - origin.left,
+      y: sl.y - origin.top,
+      ...SLICER_SIZE,
+    }))
+    return [...chartBoxes, ...slicerBoxes]
   }
   function removeSlicer(sl) {
     const sn = currentSheet.value

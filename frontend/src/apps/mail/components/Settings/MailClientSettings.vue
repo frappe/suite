@@ -7,46 +7,58 @@
     :action="__('Show')"
     size="2xl"
   >
-    <div class="flex flex-col gap-4">
-      <p class="text-ink-gray-6 text-base">
-        {{
-          __(
-            'Use these details to connect a third-party mail client such as Thunderbird or the Gmail app.',
-          )
-        }}
-      </p>
+    <template #default="{ close }">
+      <div class="flex flex-col gap-4">
+        <p class="text-ink-gray-6 text-base">
+          {{
+            __(
+              'Use these details to connect a third-party mail client such as Thunderbird or the Gmail app.',
+            )
+          }}
+        </p>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div v-for="row in configRows" :key="row.key" class="space-y-3 rounded-6 border p-4">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-ink-gray-8 font-medium">{{ row.protocol }}</span>
-            <Badge :label="row.connection_security" theme="gray" variant="subtle" />
-          </div>
-          <div class="space-y-2 text-base">
-            <div
-              v-for="field in row.fields"
-              :key="field.label"
-              class="flex items-center justify-between gap-3"
-            >
-              <span class="text-ink-gray-5">{{ field.label }}</span>
-              <Tooltip :text="__('Copy')">
-                <span
-                  class="text-ink-gray-8 cursor-copy truncate"
-                  @click="copyToClipBoard(field.value)"
-                >
-                  {{ field.value }}
-                </span>
-              </Tooltip>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div v-for="row in configRows" :key="row.key" class="space-y-3 rounded-6 border p-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-ink-gray-8 font-medium">{{ row.protocol }}</span>
+              <Badge :label="row.connection_security" theme="gray" variant="subtle" />
+            </div>
+            <div class="space-y-2 text-base">
+              <div
+                v-for="field in row.fields"
+                :key="field.label"
+                class="flex items-center justify-between gap-3"
+              >
+                <span class="text-ink-gray-5">{{ field.label }}</span>
+                <Tooltip :text="__('Copy')">
+                  <span
+                    class="text-ink-gray-8 cursor-copy truncate"
+                    @click="copyToClipBoard(field.value)"
+                  >
+                    {{ field.value }}
+                  </span>
+                </Tooltip>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <CopyControl :label="__('Username')" :value="user.data?.email ?? ''" />
-      <p class="text-ink-gray-5 text-sm">
-        {{ __('Sign in using your existing mail account password.') }}
-      </p>
-    </div>
+        <CopyControl :label="__('Username')" :value="user.data?.email ?? ''" />
+        <template v-if="hasMailDirectory">
+          <p class="text-ink-gray-5 text-sm">
+            {{ __('Use an app password for authentication.') }}
+          </p>
+          <Button
+            class="self-start"
+            :label="__('Create an app password')"
+            @click="createAppPassword(close)"
+          />
+        </template>
+        <p v-else class="text-ink-gray-5 text-sm">
+          {{ __('Use your mail account password for authentication.') }}
+        </p>
+      </div>
+    </template>
   </SettingsDialogRow>
 
   <SettingsDialogRow
@@ -91,9 +103,17 @@ import { api, useMutation, useQuery } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
 import { copyToClipBoard } from '@/apps/mail/utils'
 import CopyControl from '@/components/CopyControl.vue'
+import { useSession } from '@/platform/session'
+import { openSettings } from '@/platform/settings'
 import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
 
 const user = userStore().userResource
+const session = useSession()
+const hasMailDirectory = computed(() => !!session.user.value?.is_mail_directory_configured)
+function createAppPassword(close: () => void) {
+  close()
+  openSettings('mail.advanced', 'app-passwords')
+}
 const apiAccess = computed(() => {
   if (user.data?.api_key) {
     return __('You have an API key.')

@@ -20,7 +20,7 @@ body:has(.sn-root) .menu-content::-webkit-scrollbar-track {
   background: transparent;
 }
 body:has(.sn-root) .menu-content::-webkit-scrollbar-thumb {
-  border-radius: 3px;
+  @apply rounded-1;
   background: var(--surface-gray-4);
 }
 body:has(.sn-slicer) .dropdown-content.dropdown-content,
@@ -60,8 +60,8 @@ body:has(.dialog-overlay) .sn-filter-overlay {
   pointer-events: none;
 }
 .sn-sb-thumb {
+  @apply rounded-1;
   position: absolute;
-  border-radius: 3px;
   background: var(--ink-gray-4);
   transition: background 0.12s ease;
   cursor: grab;

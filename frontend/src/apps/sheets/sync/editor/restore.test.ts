@@ -43,6 +43,19 @@ describe('restoring a version on a new-sync sheet', { timeout: 20_000 }, () => {
     expect(await shownIn(ann)).toEqual({ A1: '5' })
   })
 
+  it('says a version from before the move can be copied but not restored', async () => {
+    const { sheet, ann } = await two()
+    await type(ann, { A1: '5' })
+    await settle()
+    sheet.ready = { refused: 'old' }
+    const notice = await ann.sync.restore(1, new Uint8Array())
+    expect(notice.isRestored).toBe(false)
+    expect(notice.message).toBe(
+      "This version is from before the sheet moved to the new format, so it can't be restored. Make a copy of it instead.",
+    )
+    expect(await shownIn(ann)).toEqual({ A1: '5' })
+  })
+
   it('says the version is still being prepared, and keeps the sheet', async () => {
     const { sheet, ann } = await two()
     await type(ann, { A1: '5' })

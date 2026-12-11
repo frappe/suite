@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue'
 
 import { api, client } from '@/api'
+import { translate as __ } from '@/platform/translation'
 
 export interface Person {
   name: string
@@ -11,10 +12,13 @@ export interface Person {
 
 type FindPerson = (user: string) => Promise<Person[]>
 
+const READABLE_IDS = new Set(['Administrator', 'Guest'])
+
 export function createPeople(find: FindPerson) {
   const known = new Map<string, Person>()
   const version = shallowRef(0)
   const lookups = new Map<string, Promise<void>>()
+  const settled = new Set<string>()
 
   function remember(people: Person[]) {
     for (const person of people) {
@@ -31,9 +35,8 @@ export function createPeople(find: FindPerson) {
 
   async function fetchPerson(user: string) {
     const found = await find(user).catch(() => null)
-    if (found) {
-      remember(found)
-    }
+    settled.add(user)
+    remember(found ?? [])
   }
 
   function lookUp(user: string): Promise<void> {
@@ -52,7 +55,9 @@ export function createPeople(find: FindPerson) {
       void lookUp(user)
     }
 
-    return found?.full_name || user
+    if (found?.full_name) return found.full_name
+    if (READABLE_IDS.has(user)) return user
+    return found || settled.has(user) ? __('Unknown') : ''
   }
 
   return { remember, getUser, lookUp, fullName }

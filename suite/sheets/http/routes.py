@@ -70,6 +70,7 @@ class AssistInput(TypedDict):
     prompt: str
     selection: str
     cells: NotRequired[str]
+    date_order: NotRequired[Literal["dmy", "mdy"]]
 
 
 class AssistResult(TypedDict):
@@ -261,7 +262,7 @@ AGENT_GUIDE = Path(__file__).parents[1] / "agent-guide.md"
 GUIDE_SITE = "https://suite.example.com"
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
     return Response(
@@ -269,7 +270,9 @@ def agent_guide() -> Response:
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     """Answer an address no route names as not found."""
     raise frappe.DoesNotExistError(_("That Sheets address does not exist"))

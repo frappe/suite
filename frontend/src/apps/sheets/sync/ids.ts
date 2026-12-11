@@ -24,6 +24,13 @@ export function toRuns(ids: Iterable<string>): Run[] {
   return out
 }
 
+export function sortedRuns(ids: Iterable<string>): Run[] {
+  const out: Run[] = []
+  const parsed = [...ids].map(parseId).sort(([a, n], [b, m]) => a - b || n - m)
+  for (const [browser, n] of parsed) pushRun(out, browser, n, 1)
+  return out
+}
+
 export function fromRuns(runs: readonly Run[]): string[] {
   const out: string[] = []
   for (const [browser, first, count] of runs)

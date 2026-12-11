@@ -25,6 +25,7 @@ export type NodeCreateCreateFolderOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeCreateCreateFolderOutputPreviewShape = { url: string; expires: number }
@@ -103,6 +104,7 @@ export type NodeCreateCreateFileOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeCreateCreateFileOutputPreviewShape = { url: string; expires: number }
@@ -189,6 +191,7 @@ export type NodeCreateCreateLinkOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeCreateCreateLinkOutputPreviewShape = { url: string; expires: number }
@@ -272,6 +275,7 @@ export type NodeCreateCreateDocumentOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeCreateCreateDocumentOutputPreviewShape = { url: string; expires: number }
@@ -415,7 +419,12 @@ export type NodeGetOutputBreadcrumbShape = {
   role: number
 }
 
-export type NodeGetOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeGetOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeGetOutputPreviewShape = { url: string; expires: number }
 
@@ -489,6 +498,7 @@ export type NodePatchRenameOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodePatchRenameOutputPreviewShape = { url: string; expires: number }
@@ -580,7 +590,12 @@ export type NodePatchMoveOutputBreadcrumbShape = {
   role: number
 }
 
-export type NodePatchMoveOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodePatchMoveOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodePatchMoveOutputPreviewShape = { url: string; expires: number }
 
@@ -675,6 +690,7 @@ export type NodePatchTrashOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodePatchTrashOutputPreviewShape = { url: string; expires: number }
@@ -770,6 +786,7 @@ export type NodePatchRestoreOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodePatchRestoreOutputPreviewShape = { url: string; expires: number }
@@ -865,6 +882,7 @@ export type NodePatchStampOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodePatchStampOutputPreviewShape = { url: string; expires: number }
@@ -946,6 +964,7 @@ export type NodeMovePreviewOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeMovePreviewInput = { parent_node: string; node: string }
@@ -1047,7 +1066,12 @@ export type NodeChildrenOutputNodeShape = {
   favourite?: boolean
 }
 
-export type NodeChildrenOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeChildrenOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeChildrenOutputPreviewShape = { url: string; expires: number }
 
@@ -1110,7 +1134,12 @@ export type NodeCopyOutputBreadcrumbShape = {
   role: number
 }
 
-export type NodeCopyOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeCopyOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeCopyOutputPreviewShape = { url: string; expires: number }
 
@@ -1197,6 +1226,7 @@ export type NodePutContentOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodePutContentOutputPreviewShape = { url: string; expires: number }
@@ -1467,7 +1497,12 @@ export type UploadFinishOutputBreadcrumbShape = {
   role: number
 }
 
-export type UploadFinishOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type UploadFinishOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type UploadFinishOutputPreviewShape = { url: string; expires: number }
 
@@ -1551,8 +1586,11 @@ export type NodeActivityOutputActivityShape = {
   at: string | null
   via_link: string | null
   client: string | null
+  agent: NodeActivityOutputAgentShape | null
   detail: { [key: string]: unknown }
 }
+
+export type NodeActivityOutputAgentShape = { via: string; name: string | null }
 
 export type NodeActivityInput = { limit?: number; cursor?: string; node: string }
 
@@ -1693,7 +1731,12 @@ export type NodeGrantsOutputInheritedGrantShape = {
   source_title: string
 }
 
-export type NodeGrantsOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeGrantsOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeGrantsOutputRedactedGrantShape = {
   node: string
@@ -1730,7 +1773,12 @@ const operationNodeGrants: QueryRef<NodeGrantsInput, NodeGrantsOutput, NodeGrant
   loadValidators: async () => (await import('./validators')).operationNodeGrants,
 }
 
-export type NodePutGrantOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodePutGrantOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodePutGrantInput = {
   role: number
@@ -1799,7 +1847,12 @@ const operationNodeDeleteGrant: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeDeleteGrant,
 }
 
-export type GrantPatchOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type GrantPatchOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type GrantPatchInput = {
   role: number
@@ -1858,7 +1911,12 @@ const operationGrantDelete: MutationRef<GrantDeleteInput, GrantDeleteOutput, Gra
   loadValidators: async () => (await import('./validators')).operationGrantDelete,
 }
 
-export type GrantRotateOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type GrantRotateOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type GrantRotateInput = { grant: string }
 
@@ -1998,7 +2056,12 @@ export type ViewListOutputNodeShape = {
   favourite?: boolean
 }
 
-export type ViewListOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type ViewListOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type ViewListOutputPreviewShape = { url: string; expires: number }
 
@@ -2041,7 +2104,14 @@ const operationViewList: PageRef<
   loadValidators: async () => (await import('./validators')).operationViewList,
 }
 
-export type NodeVersionsOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeVersionsOutputAgentShape = { via: string; name: string | null }
+
+export type NodeVersionsOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeVersionsOutputVersionShape = {
   name: string
@@ -2051,6 +2121,7 @@ export type NodeVersionsOutputVersionShape = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionsOutputAgentShape | null
   person: NodeVersionsOutputPerson
   deleted_author: string | null
   size: number
@@ -2088,10 +2159,13 @@ const operationNodeVersions: PageRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersions,
 }
 
+export type NodeVersionCreateOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeVersionCreateInput = {
@@ -2108,6 +2182,7 @@ export type NodeVersionCreateOutput = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionCreateOutputAgentShape | null
   person: NodeVersionCreateOutputPerson
   deleted_author: string | null
   size: number
@@ -2136,10 +2211,13 @@ const operationNodeVersionCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionCreate,
 }
 
+export type NodeVersionPatchOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionPatchOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeVersionPatchInput = { label?: string; pinned?: boolean; node: string; seq: string }
@@ -2152,6 +2230,7 @@ export type NodeVersionPatchOutput = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionPatchOutputAgentShape | null
   person: NodeVersionPatchOutputPerson
   deleted_author: string | null
   size: number
@@ -2233,10 +2312,13 @@ const operationNodeVersionContent: QueryRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionContent,
 }
 
+export type NodeVersionRestoreOutputAgentShape = { via: string; name: string | null }
+
 export type NodeVersionRestoreOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeVersionRestoreOutputVersionShape = {
@@ -2247,6 +2329,7 @@ export type NodeVersionRestoreOutputVersionShape = {
   label: string | null
   pinned: number
   actor: string
+  agent: NodeVersionRestoreOutputAgentShape | null
   person: NodeVersionRestoreOutputPerson
   deleted_author: string | null
   size: number
@@ -2279,6 +2362,8 @@ const operationNodeVersionRestore: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeVersionRestore,
 }
 
+export type NodeThreadsOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadsOutputCommentShape = {
   name: string
   thread: string
@@ -2286,13 +2371,19 @@ export type NodeThreadsOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadsOutputAgentShape | null
   person?: NodeThreadsOutputPerson
   mentions: Array<string>
   creation: string | null
   modified: string | null
 }
 
-export type NodeThreadsOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type NodeThreadsOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type NodeThreadsOutputThreadShape = {
   name: string
@@ -2327,6 +2418,8 @@ const operationNodeThreads: QueryRef<NodeThreadsInput, NodeThreadsOutput, NodeTh
   loadValidators: async () => (await import('./validators')).operationNodeThreads,
 }
 
+export type NodeThreadCreateOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadCreateOutputCommentShape = {
   name: string
   thread: string
@@ -2334,6 +2427,7 @@ export type NodeThreadCreateOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadCreateOutputAgentShape | null
   person?: NodeThreadCreateOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2344,6 +2438,7 @@ export type NodeThreadCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeThreadCreateInput = {
@@ -2387,6 +2482,8 @@ const operationNodeThreadCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeThreadCreate,
 }
 
+export type NodeThreadsReanchorOutputAgentShape = { via: string; name: string | null }
+
 export type NodeThreadsReanchorOutputCommentShape = {
   name: string
   thread: string
@@ -2394,6 +2491,7 @@ export type NodeThreadsReanchorOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: NodeThreadsReanchorOutputAgentShape | null
   person?: NodeThreadsReanchorOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2404,6 +2502,7 @@ export type NodeThreadsReanchorOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NodeThreadsReanchorOutputThreadShape = {
@@ -2443,6 +2542,8 @@ const operationNodeThreadsReanchor: MutationRef<
   loadValidators: async () => (await import('./validators')).operationNodeThreadsReanchor,
 }
 
+export type ThreadPatchOutputAgentShape = { via: string; name: string | null }
+
 export type ThreadPatchOutputCommentShape = {
   name: string
   thread: string
@@ -2450,13 +2551,19 @@ export type ThreadPatchOutputCommentShape = {
   content: string
   author: string
   author_name: string | null
+  agent: ThreadPatchOutputAgentShape | null
   person?: ThreadPatchOutputPerson
   mentions: Array<string>
   creation: string | null
   modified: string | null
 }
 
-export type ThreadPatchOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type ThreadPatchOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type ThreadPatchInput = { resolved: boolean; thread: string }
 
@@ -2488,10 +2595,13 @@ const operationThreadPatch: MutationRef<ThreadPatchInput, ThreadPatchOutput, Thr
   loadValidators: async () => (await import('./validators')).operationThreadPatch,
 }
 
+export type ThreadCommentCreateOutputAgentShape = { via: string; name: string | null }
+
 export type ThreadCommentCreateOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type ThreadCommentCreateInput = {
@@ -2508,6 +2618,7 @@ export type ThreadCommentCreateOutput = {
   content: string
   author: string
   author_name: string | null
+  agent: ThreadCommentCreateOutputAgentShape | null
   person?: ThreadCommentCreateOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2535,7 +2646,14 @@ const operationThreadCommentCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationThreadCommentCreate,
 }
 
-export type CommentPatchOutputPerson = { id: string; full_name: string; user_image: string | null }
+export type CommentPatchOutputAgentShape = { via: string; name: string | null }
+
+export type CommentPatchOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
 
 export type CommentPatchInput = { text: string; comment: string }
 
@@ -2546,6 +2664,7 @@ export type CommentPatchOutput = {
   content: string
   author: string
   author_name: string | null
+  agent: CommentPatchOutputAgentShape | null
   person?: CommentPatchOutputPerson
   mentions: Array<string>
   creation: string | null
@@ -2614,8 +2733,11 @@ export type NotificationsListOutputActivityShape = {
   at: string | null
   via_link: string | null
   client: string | null
+  agent: NotificationsListOutputAgentShape | null
   detail: { [key: string]: unknown }
 }
+
+export type NotificationsListOutputAgentShape = { via: string; name: string | null }
 
 export type NotificationsListOutputDownloadNotificationShape = {
   name: string
@@ -2664,6 +2786,7 @@ export type NotificationsListOutputPerson = {
   id: string
   full_name: string
   user_image: string | null
+  email: string | null
 }
 
 export type NotificationsListInput = { limit?: number; cursor?: string; unread?: boolean }

@@ -37,6 +37,8 @@ import type { RecordingGrantManager } from './RecordingGrantManager';
 import { RoomLifecycleCoordinator } from './RoomLifecycleCoordinator';
 import { RoomRegistry } from './RoomRegistry';
 
+import type { RoomMediaExclusion } from './RoomMediaExclusion';
+
 const RECORDING_PROOF_TIMEOUT_MS = 10_000;
 const RECORDING_PROOF_KEYS = ['protocol_version', 'signature'] as const;
 
@@ -63,6 +65,7 @@ export class SocketHandlerManager {
 		coordinatorPersistence?: E2eeCoordinatorPersistence,
 		private readonly recordingGrantManager?: RecordingGrantManager,
 		sttManager?: SttManager,
+		mediaExclusion?: RoomMediaExclusion,
 	) {
 		this.io = io;
 		this.mediasoup = mediasoup;
@@ -101,6 +104,7 @@ export class SocketHandlerManager {
 			io,
 			registry: this.registry,
 			roomLifecycle: this.roomLifecycle,
+			mediaExclusion,
 			mediasoup,
 			authManager,
 			rateLimiter: this.rateLimiter,
@@ -202,6 +206,12 @@ export class SocketHandlerManager {
 				},
 			);
 		});
+	}
+
+	isMediaRoomOccupied(room: string): boolean {
+		return this.registry.hasHumanParticipants(room) ||
+			this.registry.getRecorderSockets(room).length > 0 ||
+			this.roomLifecycle.hasReconnectGrace(room);
 	}
 
 	setupSocketHandlers(): void {

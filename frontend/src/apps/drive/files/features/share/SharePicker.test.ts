@@ -52,14 +52,14 @@ const directory: PeopleGetOutput = {
   rows: [
     {
       kind: 'user',
-      name: 'maya@example.com',
+      name: 'u-maya',
       email: 'maya@example.com',
       full_name: 'Maya Fernandes',
       user_image: null,
     },
     {
       kind: 'user',
-      name: 'leah@example.com',
+      name: 'u-leah',
       email: 'leah@example.com',
       full_name: 'Leah Thomas',
       user_image: null,
@@ -156,7 +156,7 @@ describe('Share picker', () => {
   })
   it('shares selected recipients with notification off, retaining only failed recipients', async () => {
     const share = vi.fn(async (people: PickedPerson[]) =>
-      people.filter((person) => person.principal === 'leah@example.com'),
+      people.filter((person) => person.principal === 'u-leah'),
     )
     const input = mountPicker(share)
     clickRow(await type(input, 'ma'), 'Maya Fernandes')
@@ -176,12 +176,12 @@ describe('Share picker', () => {
     expect(share).toHaveBeenCalledWith(
       [
         {
-          principal: 'maya@example.com',
+          principal: 'u-maya',
           kind: 'user',
           label: 'Maya Fernandes',
           name: 'Maya Fernandes',
         },
-        { principal: 'leah@example.com', kind: 'user', label: 'Leah Thomas', name: 'Leah Thomas' },
+        { principal: 'u-leah', kind: 'user', label: 'Leah Thomas', name: 'Leah Thomas' },
       ],
       10,
       false,
@@ -266,7 +266,7 @@ describe('Share picker', () => {
     await vi.waitFor(() =>
       expect(share).toHaveBeenCalledWith(
         [
-          expect.objectContaining({ principal: 'maya@example.com', kind: 'user' }),
+          expect.objectContaining({ principal: 'u-maya', kind: 'user' }),
           { principal: 'guest@acme.com', kind: 'email', label: 'guest@acme.com', name: null },
         ],
         20,

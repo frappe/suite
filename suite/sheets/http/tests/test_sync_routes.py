@@ -13,8 +13,15 @@ from frappe.utils import get_test_client
 from suite import drive
 from suite.content import live
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import rows, rules, saves
-from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet, keep_new_sheets_on_todays_sync
+from suite.sheets.drive import _workbook_json
+from suite.sheets.sync import imports, places, rows, rules, saves, upgrades
+from suite.sheets.sync.tests.support import (
+    MAIN,
+    add_sheet,
+    delete_sheet,
+    keep_new_sheets_on_todays_sync,
+    remove_test_users,
+)
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-sync-owner@example.com"
@@ -67,7 +74,13 @@ class Tab:
             self.seq += 1
             sent.append({"seq": self.seq, "tries": 0, "change": change})
 
-        push = {"lineage": self.lineage, "epoch": 1, "apply": 1, "session": self.browser, "changes": sent}
+        push = {
+            "lineage": self.lineage,
+            "epoch": 1,
+            "apply": upgrades.APPLY_VERSION,
+            "session": self.browser,
+            "changes": sent,
+        }
         return gzip.compress(json.dumps(push).encode())
 
     def push(self, body: bytes) -> tuple[int, dict]:
@@ -84,6 +97,7 @@ class TestSyncRoutes(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.addClassCleanup(remove_test_users, OWNER, OTHER)
         for user in (OWNER, OTHER):
             ensure_user(user)
 
@@ -150,6 +164,41 @@ class TestSyncRoutes(IntegrationTestCase):
 
         self.assertEqual(answers, [(200, {"state": "old"}), *[(409, {"collab": "old"})] * 3])
 
+    def test_a_failed_import_shows_every_reader_what_was_imported_and_changes_nothing(self):
+        self.enterContext(patch.dict(frappe.local.conf, sheets_new_sync="new"))
+        self.enterContext(patch.object(places, "request_calculation"))
+        root = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")
+        self.node = drive.create_document(root, f"Import {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        imports.wait(
+            self.node, _workbook_json({"Sheet": {"rows": {"0": ["Budget", 5]}}}, {}, {}, "Forecast.xlsx")
+        )
+        frappe.db.commit()
+        frappe.cache.set_value(imports.FAILED_KEY.format(self.node), 1, expires_in_sec=imports.RETRY_S)
+        self.addCleanup(frappe.cache.delete_value, imports.FAILED_KEY.format(self.node))
+        self.share("PUT", OTHER, {"role": drive.READ})
+        kept = frappe.db.get_value(
+            "Sheet", {"node": self.node}, ["name", "sheets_data", "modified"], as_dict=True
+        )
+
+        for user, refused in ((OWNER, (409, {"collab": "old"})), (OTHER, (403, {"collab": "forbidden"}))):
+            tab = self.tab(user)
+            self.assertEqual(tab.ask("GET"), (200, {"state": "failed"}))
+            self.assertEqual(tab.ask("POST", "/changes", tab.body(typed("lost"))), refused)
+            response = make_request(
+                target=tab.client.open,
+                args=(f"/api/method/suite.sheets.api.get_sheet?name={kept.name}",),
+                kwargs={"method": "GET", "headers": tab.cookie},
+            )
+            body = json.loads(json.loads(response.get_data())["message"]["sheets_data"])
+            self.assertEqual(body["imported_from"], "Forecast.xlsx")
+            self.assertEqual(body["sheet"]["sheets"], {"Sheet": {"rows": {"0": ["Budget", 5]}}})
+
+        now = frappe.db.get_value(
+            "Sheet", {"node": self.node}, ["name", "sheets_data", "modified"], as_dict=True
+        )
+        self.assertEqual(now, kept)
+        self.assertTrue(imports.is_waiting(self.node), "the import can still be tried again")
+
     def test_a_viewer_reads_and_cannot_write_and_a_stranger_gets_nothing(self):
         self.move_to_new_sync()
         owner, other = self.tab().start(), self.tab(OTHER)
@@ -189,7 +238,7 @@ class TestSyncRoutes(IntegrationTestCase):
         push = saves.read_push(tab.body(typed("one"), typed("=A1", frame=9)))
         with patch.object(live, "time", wraps=live.time) as clock, patch("frappe.publish_realtime", hear):
             clock.time.return_value = 150 * 1000
-            saves.push_changes(doc_id, push, OWNER)
+            saves.push_changes(doc_id, push, OWNER, None)
             [room, _] = live.rooms(sheets_content.APP, doc_id, doc.lineage)["keys"]
 
         entry = {"rev": 1, "session": tab.browser, "seq": 1, "change": typed("one")}
@@ -232,7 +281,7 @@ class TestSyncRoutes(IntegrationTestCase):
         before = self.stored(doc_id)
 
         with patch.object(saves.Save, "move_head", side_effect=RuntimeError), self.assertRaises(RuntimeError):
-            saves.push_changes(doc_id, saves.read_push(body), OWNER)
+            saves.push_changes(doc_id, saves.read_push(body), OWNER, None)
 
         self.assertEqual(self.stored(doc_id), before)
         self.assertEqual(tab.push(body)[1]["answers"], [{"seq": 1, "rev": 1}, {"seq": 2, "rev": 2}])
@@ -257,7 +306,7 @@ class TestSyncRoutes(IntegrationTestCase):
             tab.browser, tab.lineage = browser, rows.find_doc(f"size-{len(runs)}").lineage
             push = saves.read_push(tab.body(typed("one", row=3)))
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as statements:
-                saves.push_changes(doc_id, push, OWNER)
+                saves.push_changes(doc_id, push, OWNER, None)
 
             counts.append(sum("sheets_sync" in str(call.args[0]) for call in statements.call_args_list))
 
@@ -267,7 +316,7 @@ class TestSyncRoutes(IntegrationTestCase):
     def saved_within_seconds(self, doc_id: str, body: bytes) -> list[dict]:
         push = saves.read_push(body)
         started = time.monotonic()
-        answers = saves.push_changes(doc_id, push, OWNER)["answers"]
+        answers = saves.push_changes(doc_id, push, OWNER, None)["answers"]
         self.assertLess(time.monotonic() - started, 10)
         return answers
 
@@ -296,7 +345,10 @@ class TestSyncRoutes(IntegrationTestCase):
         for row in range(2, 502, 2):
             sort = {"op": "sort", "sheet": "0.1", "rows": [[0, row, 1]], "cols": None, "order": [0]}
             saves.push_changes(
-                doc_id, saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})), OWNER
+                doc_id,
+                saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})),
+                OWNER,
+                None,
             )
 
         ranges = [[[[0, 9, 1]], [[0, 1, 1]]]] * 5000
@@ -370,6 +422,39 @@ class TestSyncRoutes(IntegrationTestCase):
         self.assertEqual(missed_it["answers"], [{"seq": 1, "rev": 2}])
         self.assertEqual(undone["answers"], [{"seq": 2, "rev": 3}])
 
+    def test_undo_steps_with_their_sizes_and_expected_formats_land(self):
+        self.move_to_new_sync()
+        tab = self.tab().start()
+        row = {"sheet": "0.1", "axis": "row", "ids": [[0, 5, 1]]}
+        extent = {"op": "put", "sheet": "0.1", "type": "extent", "id": "0.1/extent"}
+        fill = {"op": "format", "sheet": "0.1", "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]]}
+        changes = [
+            [{"op": "delete", **row}],
+            [{"op": "restore", **row, "cells": [], "inside": 1, "kept": 0}],
+            [{**extent, "value": {"rows": 1005, "cols": 26}, "before": {"rows": 1000, "cols": 26}}],
+            [
+                {
+                    **extent,
+                    "value": {"rows": 1000, "cols": 26},
+                    "before": {"rows": 1005, "cols": 26},
+                    "added": {"row": [[0, 1001, 5]]},
+                }
+            ],
+            [
+                {
+                    **extent,
+                    "value": {"rows": 1005, "cols": 26},
+                    "before": {"rows": 1000, "cols": 26},
+                    "taken": {"row": [[0, 1001, 5]]},
+                }
+            ],
+            [{**fill, "set": {"bold": True}}],
+            [{**fill, "set": {}, "unset": ["bold"], "expect": {"prop": "bold", "value": True}}],
+        ]
+        for frame, ops in enumerate(changes):
+            answer = tab.push(tab.body({"v": 1, "frame": frame, "ops": ops}))[1]
+            self.assertEqual(answer["answers"], [{"seq": tab.seq, "rev": frame + 1}])
+
     def test_what_a_browser_must_not_send_is_refused(self):
         self.move_to_new_sync()
         tab = self.tab().start()
@@ -401,6 +486,34 @@ class TestSyncRoutes(IntegrationTestCase):
                 "value": {"range": ["0.1", "0.1", "0.2", "0.1"]},
             },
             {"op": "put", "sheet": None, "type": "gridlines", "id": "gridlines", "value": {}},
+            {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]], "cells": [], "inside": "x"},
+            {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]], "cells": [], "kept": -1},
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "added": {"row": 5},
+            },
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "added": {"x": []},
+            },
+            {
+                "op": "put",
+                "sheet": "0.1",
+                "type": "extent",
+                "id": "0.1/extent",
+                "value": {},
+                "taken": {"row": 5},
+            },
+            {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": {"prop": 1}},
+            {"op": "format", "sheet": "0.1", "ranges": [[None, None]], "set": {}, "expect": "fill"},
             {"op": "put", "sheet": None, "type": ["dateOrder"], "id": "dateOrder", "value": {}},
             {"op": "name", "sheet": ["0.1"], "name": "Rate", "formula": "=A1"},
         ]

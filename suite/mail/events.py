@@ -11,7 +11,6 @@ from frappe.utils.data import sha256_hash
 from suite.mail import mailroom
 from suite.mail.directory import delete_account as delete_mail_account
 from suite.mail.directory import set_account_enabled
-from suite.mail.directory import update_password as update_mail_password
 from suite.mail.utils.user import is_jmap_configured
 from suite.utils import execute_with_logging
 
@@ -44,19 +43,10 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
 def update_password(
     new_password: str, logout_all_sessions: int = 0, key: str | None = None, old_password: str | None = None
 ) -> Any:
-    """Override the default update_password whitelisted method to update the password on Stalwart server when the user updates their password."""
+    """Frappe's update_password, except that the user's own password ends a temporary one.
 
-    previous = frappe.flags.in_update_password
-    frappe.flags.in_update_password = True
-    try:
-        return _update_password(new_password, logout_all_sessions, key, old_password)
-    finally:
-        frappe.flags.in_update_password = previous
+    The new password stays in Suite: the mail server never takes it."""
 
-
-def _update_password(
-    new_password: str, logout_all_sessions: int, key: str | None, old_password: str | None
-) -> Any:
     try:
         from frappe.utils.password import MAX_PASSWORD_SIZE
     except ImportError:
@@ -73,25 +63,16 @@ def _update_password(
     if user and read(user).get("must_change_password"):
         return _replace_temporary_password(user, new_password, key, old_password)
 
-    result = update_frappe_password(
+    return update_frappe_password(
         new_password=new_password, logout_all_sessions=logout_all_sessions, key=key, old_password=old_password
     )
-    if not mailroom.is_configured() or frappe.local.response.get("http_status_code") == 410:
-        return result
-
-    if user and is_jmap_configured(user):
-        from suite.mail.account_lifecycle import complete_password_change
-
-        complete_password_change(user, new_password, allow_expired=bool(key))
-
-    return result
 
 
 def _replace_temporary_password(
     user: str, new_password: str, key: str | None, old_password: str | None
 ) -> Any:
-    """The user's own password ends the temporary one. With a mail directory, the Mail account takes
-    the new password and is unlocked last."""
+    """The user's own password ends the temporary one. With a mail directory, the Mail account is
+    unlocked last."""
 
     from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
     from frappe.utils import today
@@ -116,7 +97,7 @@ def _replace_temporary_password(
     if mailroom.is_configured():
         from suite.mail.account_lifecycle import complete_password_change
 
-        complete_password_change(user, new_password, allow_expired=bool(key))
+        complete_password_change(user, allow_expired=bool(key))
     else:
         from suite.suite_core.account_state import end_temporary_password
 
@@ -124,34 +105,6 @@ def _replace_temporary_password(
     if frappe.session.user == "Guest":
         frappe.local.login_manager.login_as(user)
     return "/home"
-
-
-def keep_new_password(doc: Document, method: str | None = None) -> None:
-    """Frappe's User clears the new password before app ``on_update`` hooks run; kept here for
-    ``update_account_password``."""
-
-    doc.flags.new_password = doc.new_password
-
-
-def update_account_password(doc: Document, method: str | None = None) -> None:
-    """Updates the password on Stalwart server when the user updates their password."""
-
-    if (
-        frappe.flags.in_update_password
-        or doc.flags.in_insert
-        or not doc.enabled
-        or not mailroom.is_configured()
-        or not is_jmap_configured(doc.name)
-    ):
-        return
-
-    user = doc.name
-    new_password = doc.flags.new_password
-
-    if not new_password:
-        return
-
-    update_mail_password(user, new_password=new_password)
 
 
 def delete_push_subscriptions_on_disable(doc: Document, method: str | None = None) -> None:
@@ -227,10 +180,7 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
     ):
         return
 
-    from suite.suite_core.account_state import read
-
-    if not read(doc.name).get("must_change_password"):
-        set_account_enabled(doc.name, True)
+    set_account_enabled(doc.name, True)
 
 
 def delete_account(doc: Document, method: str | None = None) -> None:

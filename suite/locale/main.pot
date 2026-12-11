@@ -1244,10 +1244,8 @@ msgstr ""
 
 #. Label of the actor (Link) field in DocType 'Drive Activity'
 #. Label of the actor (Link) field in DocType 'Drive Node Version'
-#. Label of the actor (Link) field in DocType 'Sheet Op Log'
 #: suite/drive/doctype/drive_activity/drive_activity.json:33
 #: suite/drive/doctype/drive_node_version/drive_node_version.json:52
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:72
 msgid "Actor"
 msgstr ""
 
@@ -1782,11 +1780,6 @@ msgstr ""
 msgid "After occurrences"
 msgstr ""
 
-#. Label of the after_json (Long Text) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json
-msgid "After values (JSON map id→value)"
-msgstr ""
-
 #: frontend/src/apps/mail/utils/phoneSearch.ts:44
 #, python-brace-format
 msgid "After {0}"
@@ -1875,7 +1868,6 @@ msgstr ""
 #: suite/calendar/doctype/calendar/calendar.json:126
 #: suite/draw/doctype/drawing/drawing.json:23
 #: suite/sheets/doctype/sheet/sheet.json:78
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:100
 #: suite/slides/doctype/presentation/presentation.json:114
 #: suite/writer/doctype/writer_document/writer_document.json:74
 msgid "All"
@@ -3085,11 +3077,6 @@ msgstr ""
 msgid "Before restoring “{0}”"
 msgstr ""
 
-#. Label of the before_json (Long Text) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json
-msgid "Before values (JSON map id→value)"
-msgstr ""
-
 #: frontend/src/apps/mail/utils/phoneSearch.ts:43
 #, python-brace-format
 msgid "Before {0}"
@@ -4003,18 +3990,8 @@ msgstr ""
 msgid "Cell"
 msgstr ""
 
-#. Label of the cell_id (Data) field in DocType 'Sheet Cell'
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:38
-msgid "Cell ID"
-msgstr ""
-
 #: frontend/src/apps/writer/components/core-editor/table/TableControls.vue:51
 msgid "Cell options"
-msgstr ""
-
-#. Label of the cell_refs (Long Text) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:52
-msgid "Cell refs (JSON array)"
 msgstr ""
 
 #: frontend/src/apps/sheets/components/SheetEditor/index.vue:161
@@ -10755,11 +10732,6 @@ msgstr ""
 msgid "Format"
 msgstr ""
 
-#. Label of the format_json (Long Text) field in DocType 'Sheet Cell'
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:50
-msgid "Format JSON"
-msgstr ""
-
 #: frontend/src/apps/sheets/components/SheetEditor/index.vue:564
 msgid "Format code"
 msgstr ""
@@ -13311,12 +13283,6 @@ msgstr ""
 msgid "Last name (optional)"
 msgstr ""
 
-#. Label of the last_persisted_at (Datetime) field in DocType 'Sheet Collab
-#. State'
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:32
-msgid "Last persisted at"
-msgstr ""
-
 #. Label of the self_test_at (Datetime) field in DocType 'Suite Collab
 #. Settings'
 #: suite/content/doctype/suite_collab_settings/suite_collab_settings.json:29
@@ -15341,11 +15307,6 @@ msgstr ""
 msgid "Monospace"
 msgstr ""
 
-#. Description of the 'Op-log sequence' (Int) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:34
-msgid "Monotonic per-sheet sequence number."
-msgstr ""
-
 #: frontend/src/apps/calendar/components/Modals/EventRepeatSettingsModal.vue:141
 #: frontend/src/apps/calendar/utils/format.ts:64
 #: frontend/src/apps/calendar/utils/mobileView.ts:15
@@ -16038,11 +15999,6 @@ msgstr ""
 
 #: frontend/src/platform/phone-search/DateRangeSheet.vue:49
 msgid "Next month"
-msgstr ""
-
-#. Label of the next_seq (Int) field in DocType 'Sheet Seq'
-#: suite/sheets/doctype/sheet_seq/sheet_seq.json:24
-msgid "Next op-log sequence"
 msgstr ""
 
 #: frontend/src/apps/slides/surface/SlidesSurface.vue:1086
@@ -17355,16 +17311,6 @@ msgstr ""
 msgid "Only {0} files are supported for import."
 msgstr ""
 
-#. Label of the op_type (Data) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:45
-msgid "Op type"
-msgstr ""
-
-#. Label of the seq (Int) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:33
-msgid "Op-log sequence"
-msgstr ""
-
 #: frontend/src/apps/slides/components/AppearanceSection.vue:6
 #: frontend/src/apps/slides/components/AppearanceSection.vue:17
 #: frontend/src/apps/slides/components/ShadowSection.vue:25
@@ -17374,12 +17320,6 @@ msgstr ""
 #. Description of the 'Calendar Event' (Data) field in DocType 'Meet Room'
 #: suite/meet/doctype/meet_room/meet_room.json:63
 msgid "Opaque Calendar Event identifier used for recording estimates."
-msgstr ""
-
-#. Description of the 'Y.Doc binary state (base64)' (Long Text) field in
-#. DocType 'Sheet Collab State'
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:38
-msgid "Opaque base64-encoded Y.Doc binary update. Written and read exclusively by the collab server via the internal collab endpoints; never edited directly."
 msgstr ""
 
 #: frontend/src/apps/drive/files/features/UnlockScreen.vue:32
@@ -17857,11 +17797,6 @@ msgstr ""
 #. Label of the parent_node (Link) field in DocType 'Drive Node'
 #: suite/drive/doctype/drive_node/drive_node.json:36
 msgid "Parent Node"
-msgstr ""
-
-#. Label of the parent_sheet (Link) field in DocType 'Sheet Cell'
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:20
-msgid "Parent Sheet"
 msgstr ""
 
 #: suite/mail/doctype/sieve_script/sieve_script.py:875
@@ -19062,11 +18997,6 @@ msgstr ""
 #. Label of the raw_message (Code) field in DocType 'Mail Queue'
 #: suite/mail/doctype/mail_queue/mail_queue.json:279
 msgid "Raw Message"
-msgstr ""
-
-#. Label of the raw_value (Long Text) field in DocType 'Sheet Cell'
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:45
-msgid "Raw Value"
 msgstr ""
 
 #: frontend/src/apps/mail/composables/useMessageReactions.ts:75
@@ -21126,11 +21056,6 @@ msgstr ""
 msgid "Save recovered copy"
 msgstr ""
 
-#. Label of the request_id (Data) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:78
-msgid "Save request ID"
-msgstr ""
-
 #: frontend/src/apps/drive/files/features/side-panel/versions/VersionList.vue:176
 #: frontend/src/apps/drive/files/features/side-panel/versions/VersionList.vue:177
 #: frontend/src/apps/writer/surface/WriterDocumentMenu.vue:82
@@ -22375,27 +22300,11 @@ msgid "Shared with me"
 msgstr ""
 
 #. Name of a DocType
-#. Label of the sheet (Link) field in DocType 'Sheet Collab State'
-#. Label of the sheet (Link) field in DocType 'Sheet Op Log'
-#. Label of the sheet (Link) field in DocType 'Sheet Seq'
 #: frontend/src/apps/sheets/components/SheetEditor/NamedRangesDialog.vue:16
 #: frontend/src/apps/sheets/components/SheetEditor/NamedRangesDialog.vue:52
 #: frontend/src/apps/sheets/sync/editor/keptEdits.ts:17
 #: suite/sheets/doctype/sheet/sheet.json:54
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:18
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:23
-#: suite/sheets/doctype/sheet_seq/sheet_seq.json:16
 msgid "Sheet"
-msgstr ""
-
-#. Name of a DocType
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:58
-msgid "Sheet Cell"
-msgstr ""
-
-#. Name of a DocType
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:45
-msgid "Sheet Collab State"
 msgstr ""
 
 #. Name of a DocType
@@ -22406,21 +22315,6 @@ msgstr ""
 #. Label of the doc_id (Data) field in DocType 'Sheet Fast Copy'
 #: suite/sheets/doctype/sheet_fast_copy/sheet_fast_copy.json:19
 msgid "Sheet ID"
-msgstr ""
-
-#. Label of the sheet_name (Data) field in DocType 'Sheet Cell'
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:30
-msgid "Sheet Name"
-msgstr ""
-
-#. Name of a DocType
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:87
-msgid "Sheet Op Log"
-msgstr ""
-
-#. Name of a DocType
-#: suite/sheets/doctype/sheet_seq/sheet_seq.json:33
-msgid "Sheet Seq"
 msgstr ""
 
 #: frontend/src/apps/sheets/components/SheetEditor/SheetTabsBar.vue:81
@@ -23762,11 +23656,6 @@ msgstr ""
 msgid "Store entry {0} not found."
 msgstr ""
 
-#. Label of the byte_size (Int) field in DocType 'Sheet Collab State'
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:26
-msgid "Stored byte size"
-msgstr ""
-
 #. Label of the street (Small Text) field in DocType 'Contact Card Address'
 #: frontend/src/apps/people/components/Modals/AddContactAddressModal.vue:12
 #: frontend/src/apps/people/pages/ContactView.vue:378
@@ -23815,11 +23704,6 @@ msgstr ""
 
 #: frontend/src/apps/mail/pages/dashboard/DomainView.vue:299
 msgid "Sub-addressing on"
-msgstr ""
-
-#. Label of the sub_sheet (Data) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:40
-msgid "Sub-sheet name"
 msgstr ""
 
 #: suite/mail/utils/validation.py:94
@@ -24035,11 +23919,6 @@ msgstr ""
 msgid "Sum:"
 msgstr ""
 
-#. Label of the summary (Data) field in DocType 'Sheet Op Log'
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:67
-msgid "Summary"
-msgstr ""
-
 #. Option for the 'Weekday' (Select) field in DocType 'Booking Page Hours'
 #: suite/calendar/doctype/booking_page_hours/booking_page_hours.json:18
 msgid "Sunday"
@@ -24163,11 +24042,7 @@ msgstr ""
 #: suite/meet/doctype/meet_settings/meet_settings.json:57
 #: suite/meet/doctype/meet_transcription_job/meet_transcription_job.json:195
 #: suite/sheets/doctype/sheet/sheet.json:66
-#: suite/sheets/doctype/sheet_cell/sheet_cell.json:66
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:53
 #: suite/sheets/doctype/sheet_fast_copy/sheet_fast_copy.json:57
-#: suite/sheets/doctype/sheet_op_log/sheet_op_log.json:95
-#: suite/sheets/doctype/sheet_seq/sheet_seq.json:41
 #: suite/sheets/doctype/sheets_ai_settings/sheets_ai_settings.json:41
 #: suite/slides/doctype/presentation/presentation.json:106
 #: suite/suite_core/doctype/rate_limit/rate_limit.json:156
@@ -29173,11 +29048,6 @@ msgstr ""
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:33
 #: frontend/src/apps/sheets/components/SheetEditor/menubar.config.js:39
 msgid "XLSX"
-msgstr ""
-
-#. Label of the ydoc_state (Long Text) field in DocType 'Sheet Collab State'
-#: suite/sheets/doctype/sheet_collab_state/sheet_collab_state.json:37
-msgid "Y.Doc binary state (base64)"
 msgstr ""
 
 #: frontend/src/apps/calendar/components/Modals/EventRepeatSettingsModal.vue:142

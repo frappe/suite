@@ -12,6 +12,7 @@
    "column_break_1",
    "e2ee_section",
      "e2ee_enabled",
+    "media_call",
     "calendar_event",
     "users_section",
    "co_hosts",
@@ -60,6 +61,15 @@
     "read_only": 1
    },
    {
+    "fieldname": "media_call",
+    "fieldtype": "Long Text",
+    "hidden": 1,
+    "label": "Media Call Authority",
+    "no_copy": 1,
+    "permlevel": 1,
+    "read_only": 1
+   },
+  {
     "description": "Opaque Calendar Event identifier used for recording estimates.",
     "fieldname": "calendar_event",
     "fieldtype": "Data",

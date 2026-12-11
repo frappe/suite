@@ -1,3 +1,5 @@
+from typing import Literal
+
 import frappe
 from frappe import _
 
@@ -13,7 +15,7 @@ from suite.sheets.sync.systems import system_of
 MAX_TITLE_LEN = 280
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_sheet(name: str, compressed: int = 0) -> dict:
     sheets_drive.require_sheet(name)
     doc = frappe.get_doc("Sheet", name)
@@ -31,7 +33,7 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 
@@ -127,14 +129,17 @@ MAX_CONTEXT_VALUE_LEN = 500
 
 
 @frappe.whitelist()
-def ai_assist(name: str, prompt: str, selection: str, cells: str = "") -> dict:
+def ai_assist(
+    name: str, prompt: str, selection: str, cells: str = "", date_order: Literal["dmy", "mdy"] = "mdy"
+) -> dict:
     """Turn a plain-language request into a validated spreadsheet action plan.
 
     `selection` is a JSON string describing the active selection
     ({sheet, r0, c0, r1, c1, active}). `cells` is a JSON object of the
     selection's sheet as the editor shows it ({cellId: value}): the live room
     holds the sheet, and only the browser has formula results, so the server
-    never reads `sheets_data` for it. A compact context is assembled from it,
+    never reads `sheets_data` for it. `date_order` is the order the sheet
+    shows dates in: "dmy" or "mdy". A compact context is assembled from it,
     and the model is asked for actions — which are validated here before
     returning. We do NOT mutate the sheet: the
     frontend applies the actions through the engine, as one undoable edit
@@ -147,6 +152,8 @@ def ai_assist(name: str, prompt: str, selection: str, cells: str = "") -> dict:
         frappe.throw("Type what you'd like to do first.")
     if len(prompt) > MAX_PROMPT_LEN:
         frappe.throw("That request is too long.")
+    if date_order not in ("dmy", "mdy"):
+        frappe.throw(_("The date order must be dmy or mdy."))
 
     cfg = frappe.get_cached_doc(AI_SETTINGS)
     if not cfg.enabled:
@@ -164,7 +171,7 @@ def ai_assist(name: str, prompt: str, selection: str, cells: str = "") -> dict:
     from suite.sheets.ai import heuristics as ai_heuristics
     from suite.sheets.ai import validate as ai_validate
 
-    ctx = ai_context.build_context(cell_map, sheet_name, sel)
+    ctx = ai_context.build_context(cell_map, sheet_name, sel, date_order)
 
     raw = ai_heuristics.resolve(prompt, ctx, sel)
     source = "heuristic"

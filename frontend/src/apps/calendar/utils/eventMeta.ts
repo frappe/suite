@@ -1,6 +1,7 @@
 import { getRepeatMessage } from '@/apps/calendar/utils/format'
 
 interface MetaEvent {
+  status?: string
   locations?: Array<{ _name?: string }>
   links?: Array<{ href?: string }>
   recurrence_rule?: { frequency?: string }
@@ -26,6 +27,10 @@ const eventRepeat = (event: MetaEvent): string => {
 }
 
 const people = (event: MetaEvent) => event.participants ?? []
+
+export const givesTimeBack = (event: MetaEvent, isOwnEmail: (email: string) => boolean) =>
+  event.status === 'Cancelled' ||
+  people(event).some((p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email ?? ''))
 
 export const eventPeople = (event: MetaEvent): string => {
   const count = people(event).length

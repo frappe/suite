@@ -10,7 +10,7 @@ import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 import type { RemoteChange } from '../../collab/glue'
-import { notUpgradedBanner, upgradingBanner } from '../../collab/messages'
+import { notConvertedBanner, notUpgradedBanner, upgradingBanner } from '../../collab/messages'
 import { openSheetSync } from '../../collab/open-sync'
 import type { RestoreNotice } from '../../collab/restore'
 import type { Selection } from '../../collab/selection'
@@ -19,6 +19,7 @@ import type { GlueStores } from '../../collab/stores'
 import type { TypedInputs } from '../../collab/typed-inputs'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
+import { showFailure } from './feedback'
 
 export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
 
@@ -53,6 +54,7 @@ export function useCollabRoom({
   const sync = shallowRef<SheetSync | null>(null)
   const status = shallowRef<SyncStatus | null>(null)
   const conversion = shallowRef<SheetConversion | null>(null)
+  const failedImport = shallowRef<{ source: string | null } | null>(null)
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
@@ -172,7 +174,7 @@ export function useCollabRoom({
     commitThisTask ??= Promise.resolve().then(() => {
       commitThisTask = null
       const s = sync.value
-      return s?.commit().catch((e) => console.error('[sheets] collab commit failed', e))
+      return s?.commit().catch((e) => showFailure(__("Couldn't save your last change"), e))
     })
     return commitThisTask
   }
@@ -201,10 +203,11 @@ export function useCollabRoom({
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
-    if (conversion.value) return 'closed'
+    if (conversion.value || failedImport.value) return 'closed'
     return status.value?.editingState ?? 'editing'
   })
   const banner = computed(() => {
+    if (failedImport.value) return notConvertedBanner(failedImport.value.source)
     if (conversion.value?.state === 'refused')
       return notUpgradedBanner(conversion.value.outcome ?? null, conversion.value.reason ?? null)
     if (conversion.value) return upgradingBanner()
@@ -221,6 +224,10 @@ export function useCollabRoom({
 
   function shareSelection(sel: Selection | null) {
     sync.value?.shareSelection(sel)
+  }
+
+  function shareTyping() {
+    sync.value?.shareTyping()
   }
 
   function followSelection(): Selection | null {
@@ -265,6 +272,10 @@ export function useCollabRoom({
     await sync.value?.regainAccess(mayEdit)
   }
 
+  function showFailedImport(source: string | null) {
+    failedImport.value = { source }
+  }
+
   async function close() {
     closed = true
     clearTimeout(retry)
@@ -285,6 +296,7 @@ export function useCollabRoom({
     isDayFirst,
     setDayFirst,
     conversion,
+    showFailedImport,
     dispatch,
     server,
     commit,
@@ -302,6 +314,7 @@ export function useCollabRoom({
     users,
     cursors,
     shareSelection,
+    shareTyping,
     followSelection,
     restore,
     typedInputs,

@@ -261,7 +261,7 @@ defineExpose({ reload })
     <UpcomingEventList
       v-if="meetings.length"
       :events="meetingRows"
-      :current-user="session.user.value?.id"
+      :current-user="session.user.value?.email"
       @select="joinRow"
     />
     <div v-else class="rounded-5 border border-outline-gray-1 px-3 py-8 text-center text-p-sm">

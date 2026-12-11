@@ -35,6 +35,7 @@
     v-model:open="showSettingsDialog"
     :meeting-id="meetingId"
     :is-preview="true"
+    :devices-only="devicesOnly"
     @device-changed="$emit('device-changed', $event)"
   />
 </template>
@@ -57,6 +58,7 @@ import ToolbarButton from './ToolbarButton.vue'
 const $platform = getPlatform()
 
 const props = defineProps({
+  devicesOnly: Boolean,
   isMicOn: {
     type: Boolean,
     required: true,

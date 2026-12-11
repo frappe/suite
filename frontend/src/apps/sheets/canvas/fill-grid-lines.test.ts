@@ -6,7 +6,6 @@ import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createRenderer, type RenderOptions } from './renderer.js'
 
 const GRID_LINE = '#E2E2E2'
-const HEADER_EDGE = '#C7C7C7'
 const FILL = '#92b9c6'
 const OTHER_FILL = '#f6c343'
 
@@ -141,9 +140,9 @@ function createGeometry() {
     lastVisRow: () => 6,
     frozenW: () => 0,
     frozenH: () => 0,
-    isFilterHidden: () => false,
     totalRows: () => 1000,
     totalCols: () => 26,
+    hiddenByHandFrom: () => false,
   }
 }
 
@@ -171,6 +170,8 @@ function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {},
     marchPhase: 0,
     pickerRect: null,
     colDrag: null,
+    rowDrag: null,
+    fillPreview: null,
     zoom: 1,
     ...over,
   })
@@ -247,7 +248,7 @@ describe('a cell fill leaves the grid lines alone', () => {
     for (let r = 0; r <= 4; r++) {
       const e = edgesOf(r, 1)
       expect(ctx.at(...e.left), `row ${r} left`).toBe(GRID_LINE)
-      expect(ctx.at(...e.top), `row ${r} top`).toBe(r === 0 ? HEADER_EDGE : GRID_LINE)
+      expect(ctx.at(...e.top), `row ${r} top`).toBe(GRID_LINE)
       expect(ctx.at(...e.right), `row ${r} right`).toBe(GRID_LINE)
     }
   })

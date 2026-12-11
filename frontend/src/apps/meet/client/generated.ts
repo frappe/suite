@@ -742,6 +742,487 @@ const operationRoomSearch: QueryRef<RoomSearchInput, RoomSearchOutput, RoomSearc
   loadValidators: async () => (await import('./validators')).operationRoomSearch,
 }
 
+export type MediaRouteInput = { meeting_id: string }
+
+export type MediaRouteOutput = { [key: string]: unknown }
+
+export type MediaRouteError = never
+
+const operationMediaRoute: MutationRef<MediaRouteInput, MediaRouteOutput, MediaRouteError> = {
+  id: 'media_route',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.route',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.route',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaRoute,
+}
+
+export type MediaEnterInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaEnterOutput = { [key: string]: unknown }
+
+export type MediaEnterError = never
+
+const operationMediaEnter: MutationRef<MediaEnterInput, MediaEnterOutput, MediaEnterError> = {
+  id: 'media_enter',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.enter',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.enter',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaEnter,
+}
+
+export type MediaRenewInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaRenewOutput = { [key: string]: unknown }
+
+export type MediaRenewError = never
+
+const operationMediaRenew: MutationRef<MediaRenewInput, MediaRenewOutput, MediaRenewError> = {
+  id: 'media_renew',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.renew',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.renew',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaRenew,
+}
+
+export type MediaStatusInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaStatusOutput = { [key: string]: unknown }
+
+export type MediaStatusError = never
+
+const operationMediaStatus: MutationRef<MediaStatusInput, MediaStatusOutput, MediaStatusError> = {
+  id: 'media_status',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.status',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.status',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaStatus,
+}
+
+export type MediaLeaveInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaLeaveOutput = { [key: string]: unknown }
+
+export type MediaLeaveError = never
+
+const operationMediaLeave: MutationRef<MediaLeaveInput, MediaLeaveOutput, MediaLeaveError> = {
+  id: 'media_leave',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.leave',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.leave',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaLeave,
+}
+
+export type MediaControlInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaControlOutput = { [key: string]: unknown }
+
+export type MediaControlError = never
+
+const operationMediaControl: MutationRef<MediaControlInput, MediaControlOutput, MediaControlError> =
+  {
+    id: 'media_control',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'media.control',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.media.control',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationMediaControl,
+  }
+
+export type ChatHistoryOutputMessage = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  replyTo?: ChatHistoryOutputQuote
+  roomId?: string
+  clientId?: string
+}
+
+export type ChatHistoryOutputPinnedMessage = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  replyTo?: ChatHistoryOutputQuote
+}
+
+export type ChatHistoryOutputPollOption = { id: string; text: string; votes: number }
+
+export type ChatHistoryOutputPollSnapshot = {
+  pollId: string
+  createdBy: string
+  createdByName: string
+  question: string
+  options: Array<ChatHistoryOutputPollOption>
+  isActive: boolean
+  createdAt: string
+  hasVoted: boolean
+}
+
+export type ChatHistoryOutputQuote = { messageId: string; fromName: string; message: string }
+
+export type ChatHistoryOutputReaction = { emoji: string; userIds: Array<string> }
+
+export type ChatHistoryOutputReactionUpdate = {
+  messageId: string
+  reactions: Array<ChatHistoryOutputReaction>
+}
+
+export type ChatHistoryInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+}
+
+export type ChatHistoryOutput = {
+  messages: Array<ChatHistoryOutputMessage>
+  reactions: Array<ChatHistoryOutputReactionUpdate>
+  pinnedId: string | null
+  pinnedRetained: boolean
+  hostOnlyChat: boolean
+  pinned: ChatHistoryOutputPinnedMessage | null
+  channel: string
+  revision: number
+  hands: { [key: string]: string }
+  polls: Array<ChatHistoryOutputPollSnapshot>
+}
+
+export type ChatHistoryError = never
+
+const operationChatHistory: MutationRef<ChatHistoryInput, ChatHistoryOutput, ChatHistoryError> = {
+  id: 'chat_history',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.history',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.history',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatHistory,
+}
+
+export type ChatSendInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message: string
+  reply_to_id?: string
+  client_id?: string
+}
+
+export type ChatSendOutput = { messageId: string; timestamp: string; success: boolean }
+
+export type ChatSendError = never
+
+const operationChatSend: MutationRef<ChatSendInput, ChatSendOutput, ChatSendError> = {
+  id: 'chat_send',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.send',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.send',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatSend,
+}
+
+export type ChatReactInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message_id: string
+  emoji: string
+  active: boolean
+}
+
+export type ChatReactOutput = { ok: boolean }
+
+export type ChatReactError = never
+
+const operationChatReact: MutationRef<ChatReactInput, ChatReactOutput, ChatReactError> = {
+  id: 'chat_react',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.react',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.react',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatReact,
+}
+
+export type ChatPinInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message_id: string
+  action: 'pin' | 'unpin'
+}
+
+export type ChatPinOutput = { ok: boolean }
+
+export type ChatPinError = never
+
+const operationChatPin: MutationRef<ChatPinInput, ChatPinOutput, ChatPinError> = {
+  id: 'chat_pin',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.pin',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.pin',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatPin,
+}
+
+export type ActivityReactInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  emoji: string
+}
+
+export type ActivityReactOutput = { ok: boolean }
+
+export type ActivityReactError = never
+
+const operationActivityReact: MutationRef<
+  ActivityReactInput,
+  ActivityReactOutput,
+  ActivityReactError
+> = {
+  id: 'activity_react',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'activity.react',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.activity.react',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationActivityReact,
+}
+
+export type ActivityHandInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  raised: boolean
+  target?: string
+}
+
+export type ActivityHandOutput = { ok: boolean }
+
+export type ActivityHandError = never
+
+const operationActivityHand: MutationRef<ActivityHandInput, ActivityHandOutput, ActivityHandError> =
+  {
+    id: 'activity_hand',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'activity.hand',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.activity.hand',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationActivityHand,
+  }
+
+export type ActivityCreatePollOutputPollOption = { id: string; text: string; votes: number }
+
+export type ActivityCreatePollInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  question: string
+  options: Array<string>
+}
+
+export type ActivityCreatePollOutput = {
+  pollId: string
+  createdBy: string
+  createdByName: string
+  question: string
+  options: Array<ActivityCreatePollOutputPollOption>
+  isActive: boolean
+  createdAt: string
+}
+
+export type ActivityCreatePollError = never
+
+const operationActivityCreatePoll: MutationRef<
+  ActivityCreatePollInput,
+  ActivityCreatePollOutput,
+  ActivityCreatePollError
+> = {
+  id: 'activity_create_poll',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'activity.create_poll',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.activity.create_poll',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationActivityCreatePoll,
+}
+
+export type ActivityVoteInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  poll_id: string
+  option_id: string
+}
+
+export type ActivityVoteOutput = { ok: boolean }
+
+export type ActivityVoteError = never
+
+const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, ActivityVoteError> =
+  {
+    id: 'activity_vote',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'activity.vote',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.activity.vote',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationActivityVote,
+  }
+
 export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
@@ -1029,5 +1510,25 @@ export const api = {
     start: operationRecordingStart,
     stop: operationRecordingStop,
     list: operationRecordingList,
+  },
+  media: {
+    route: operationMediaRoute,
+    enter: operationMediaEnter,
+    renew: operationMediaRenew,
+    status: operationMediaStatus,
+    leave: operationMediaLeave,
+    control: operationMediaControl,
+  },
+  chat: {
+    history: operationChatHistory,
+    send: operationChatSend,
+    react: operationChatReact,
+    pin: operationChatPin,
+  },
+  activity: {
+    react: operationActivityReact,
+    hand: operationActivityHand,
+    create_poll: operationActivityCreatePoll,
+    vote: operationActivityVote,
   },
 } as const

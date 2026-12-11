@@ -25,7 +25,7 @@ class LinkPreview:
     site_name: str = SUITE_TITLE
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_boot_data() -> dict:
     """Return the page's boot context for Vite, which does not render Jinja."""
     context = frappe._dict()
@@ -120,9 +120,12 @@ def get_boot():
         workspace = get_workspace()
         drive_roots = drive.root_locations()
 
+    from suite.meet import media_route
+
     return frappe._dict(
         {
             "site_name": frappe.local.site,
+            "meet_media_routing": media_route.enabled(),
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",

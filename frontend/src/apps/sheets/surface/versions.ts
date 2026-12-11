@@ -36,8 +36,15 @@ export async function readPreview(
   }
   const stored = await readStoredVersion(bytes)
   if (!stored) throw new Error(__("This version can't be shown."))
-  const changes = current && 'state' in stored ? listChanges(stored.state, current) : null
+  const isComparable = current && !isSavedCopy(current) && 'state' in stored
+  const changes = isComparable ? listChanges(stored.state, current) : null
   return { version, bytes, changes }
+}
+
+const SAVED_COPY_START = new TextEncoder().encode('{"head":')
+
+function isSavedCopy(state: Uint8Array): boolean {
+  return SAVED_COPY_START.every((byte, i) => state[i] === byte)
 }
 
 function listChanges(versionState: Uint8Array, currentState: Uint8Array): ChangedCell[] {
@@ -67,33 +74,41 @@ export async function copyFromVersion(
   version: number,
   write: typeof writeVersionToCopy = writeVersionToCopy,
 ): Promise<{ name: string; title: string }> {
-  if (isOnNewSync(bytes)) {
-    const copy = await session.copy(folder, title)
-    const { fillCopy } = await import('../sync/editor/versions')
-    await fillCopy(session, copy.name, version).catch(() => discardCopy(copy.name))
-    return { name: copy.name, title: copy.title }
-  }
-  const stored = await readStoredVersion(bytes)
-  if (!stored || !('state' in stored)) {
+  const isNew = isOnNewSync(bytes)
+  const stored = isNew ? null : await readStoredVersion(bytes)
+  const state = stored && 'state' in stored ? stored.state : null
+  if (!isNew && !state) {
     throw new Error(
       __("This version is from before editing together, so a copy can't be made from it."),
     )
   }
   const copy = await session.copy(folder, title)
+  const made = { name: copy.name, title: copy.title }
+  const { fillCopy } = await import('../sync/editor/versions')
+  const filled = await fillCopy(session, copy.name, version).catch(() => 'unanswered' as const)
+  if (filled === 'filled') return made
+  if (typeof filled === 'object') await discardCopy(copy.name, filled.refused)
   const target = {
     nodeId: copy.name,
     credentials: session.credentials,
     title: { value: copy.title },
   }
-  const isWritten = await write(target, stored.state).catch(() => false)
+  const isWritten = state !== null && (await write(target, state).catch(() => false))
   if (!isWritten) await discardCopy(copy.name)
-  return { name: copy.name, title: copy.title }
+  return made
 }
 
-async function discardCopy(node: string): Promise<never> {
+async function discardCopy(node: string, refused?: string): Promise<never> {
   await client
     .mutation(api.drive.nodes.trash, { node, state: 'Trashed' }, { silent: true })
     .catch(() => {})
+  if (refused === 'old_version') {
+    throw new Error(
+      __(
+        "This version can't be copied. It's from before the sheet moved to the new format, and it couldn't be converted.",
+      ),
+    )
+  }
   throw new Error(__('The copy could not be made. Try again in a moment.'))
 }
 

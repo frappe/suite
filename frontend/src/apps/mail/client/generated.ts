@@ -1419,6 +1419,7 @@ const operationGetDomains: PageRef<
 
 export type GetMembersOutputMemberRow = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   last_active: string | null
@@ -3943,7 +3944,12 @@ export type GetGroupOutputAddress = {
   enabled: boolean
 }
 
-export type GetGroupOutputAddressRef = { id: string; name: string; email: string }
+export type GetGroupOutputGroupMember = {
+  id: string
+  name: string
+  email: string
+  user: string | null
+}
 
 export type GetGroupOutputQuota = {
   total: number
@@ -3966,7 +3972,7 @@ export type GetGroupOutput = {
   used_bytes: number | null
   created_at: string | null
   email_addresses: Array<GetGroupOutputAddress>
-  members: Array<GetGroupOutputAddressRef>
+  members: Array<GetGroupOutputGroupMember>
   quota: GetGroupOutputQuota
 }
 
@@ -4060,6 +4066,7 @@ export type GetMemberInput = { member_id: string }
 
 export type GetMemberOutput = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   description: string
@@ -4650,6 +4657,236 @@ const operationVerifyDomain: MutationRef<VerifyDomainInput, VerifyDomainOutput, 
     loadValidators: async () => (await import('./validators')).operationVerifyDomain,
   }
 
+export type GetOwnCredentialsOutputCredential = {
+  id: string
+  description: string
+  created_at: string | null
+  expires_at: string | null
+  is_suite_login: boolean
+}
+
+export type GetOwnCredentialsInput = { kind: 'app_password' | 'api_key' }
+
+export type GetOwnCredentialsOutput = Array<GetOwnCredentialsOutputCredential>
+
+export type GetOwnCredentialsError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationGetOwnCredentials: QueryRef<
+  GetOwnCredentialsInput,
+  GetOwnCredentialsOutput,
+  GetOwnCredentialsError
+> = {
+  id: 'get_own_credentials',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'credentials.list',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.get_own_credentials',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationGetOwnCredentials,
+}
+
+export type CreateOwnCredentialInput = {
+  kind: 'app_password' | 'api_key'
+  description: string
+  expires_at?: string | null
+}
+
+export type CreateOwnCredentialOutput = {
+  id: string
+  description: string
+  created_at: string | null
+  expires_at: string | null
+  is_suite_login: boolean
+  secret: string
+}
+
+export type CreateOwnCredentialError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationCreateOwnCredential: MutationRef<
+  CreateOwnCredentialInput,
+  CreateOwnCredentialOutput,
+  CreateOwnCredentialError
+> = {
+  id: 'create_own_credential',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'credentials.create',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.create_own_credential',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationCreateOwnCredential,
+}
+
+export type RevokeOwnCredentialInput = { kind: 'app_password' | 'api_key'; id: string }
+
+export type RevokeOwnCredentialOutput = null
+
+export type RevokeOwnCredentialError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationRevokeOwnCredential: MutationRef<
+  RevokeOwnCredentialInput,
+  RevokeOwnCredentialOutput,
+  RevokeOwnCredentialError
+> = {
+  id: 'revoke_own_credential',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'credentials.revoke',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.revoke_own_credential',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationRevokeOwnCredential,
+}
+
+export type GetMemberCredentialsOutputCredential = {
+  id: string
+  description: string
+  created_at: string | null
+  expires_at: string | null
+  is_suite_login: boolean
+}
+
+export type GetMemberCredentialsInput = { kind: 'app_password' | 'api_key'; member_id: string }
+
+export type GetMemberCredentialsOutput = Array<GetMemberCredentialsOutputCredential>
+
+export type GetMemberCredentialsError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationGetMemberCredentials: QueryRef<
+  GetMemberCredentialsInput,
+  GetMemberCredentialsOutput,
+  GetMemberCredentialsError
+> = {
+  id: 'get_member_credentials',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'admin.credentials.list',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.get_member_credentials',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationGetMemberCredentials,
+}
+
+export type CreateMemberCredentialInput = {
+  kind: 'app_password' | 'api_key'
+  description: string
+  expires_at?: string | null
+  member_id: string
+}
+
+export type CreateMemberCredentialOutput = {
+  id: string
+  description: string
+  created_at: string | null
+  expires_at: string | null
+  is_suite_login: boolean
+  secret: string
+}
+
+export type CreateMemberCredentialError =
+  'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationCreateMemberCredential: MutationRef<
+  CreateMemberCredentialInput,
+  CreateMemberCredentialOutput,
+  CreateMemberCredentialError
+> = {
+  id: 'create_member_credential',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.credentials.create',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.create_member_credential',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationCreateMemberCredential,
+}
+
+export type RevokeMemberCredentialInput = {
+  kind: 'app_password' | 'api_key'
+  id: string
+  member_id: string
+}
+
+export type RevokeMemberCredentialOutput = null
+
+export type RevokeMemberCredentialError =
+  'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationRevokeMemberCredential: MutationRef<
+  RevokeMemberCredentialInput,
+  RevokeMemberCredentialOutput,
+  RevokeMemberCredentialError
+> = {
+  id: 'revoke_member_credential',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.credentials.revoke',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.revoke_member_credential',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationRevokeMemberCredential,
+}
+
+export type RenewMemberSuiteLoginInput = { member_id: string }
+
+export type RenewMemberSuiteLoginOutput = null
+
+export type RenewMemberSuiteLoginError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationRenewMemberSuiteLogin: MutationRef<
+  RenewMemberSuiteLoginInput,
+  RenewMemberSuiteLoginOutput,
+  RenewMemberSuiteLoginError
+> = {
+  id: 'renew_member_suite_login',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.credentials.renewSuiteLogin',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.renew_member_suite_login',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationRenewMemberSuiteLogin,
+}
+
 export type AddIdentityInputAddress = { display_name: string | null; email: string }
 
 export type AddIdentityInput = {
@@ -5000,7 +5237,7 @@ export type GetOverviewOutputAttentionDomain = {
   last_verified_at: string | null
 }
 
-export type GetOverviewOutputDisabledAccount = { name: string; full_name: string }
+export type GetOverviewOutputDisabledAccount = { name: string; email: string; full_name: string }
 
 export type GetOverviewOutputInviteCount = {
   pending: number
@@ -5020,6 +5257,7 @@ export type GetOverviewOutputMemberCount = { total: number; disabled: number }
 
 export type GetOverviewOutputRecentAccount = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   enabled: boolean
@@ -8025,6 +8263,12 @@ export const api = {
       get: operationGetTlsReport,
       summary: operationGetTlsSummary,
     },
+    credentials: {
+      list: operationGetMemberCredentials,
+      create: operationCreateMemberCredential,
+      revoke: operationRevokeMemberCredential,
+      renewSuiteLogin: operationRenewMemberSuiteLogin,
+    },
     overview: {
       get: operationGetOverview,
     },
@@ -8135,6 +8379,11 @@ export const api = {
   vacation: {
     get: operationGetVacationResponse,
     update: operationUpdateVacationResponse,
+  },
+  credentials: {
+    list: operationGetOwnCredentials,
+    create: operationCreateOwnCredential,
+    revoke: operationRevokeOwnCredential,
   },
   threads: {
     list: operationGetThreads,

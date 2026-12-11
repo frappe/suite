@@ -17,8 +17,8 @@
         :config="chart"
         :matrix="_sourceFor(chart).matrix"
         :num-fmts="_sourceFor(chart).numFmts"
-        :width="chart.position?.width || 480"
-        :height="chart.position?.height || 320"
+        :width="chartBox(chart.position).width"
+        :height="chartBox(chart.position).height"
       />
 
       <div v-if="selectedId === chart.id" class="co-actions" @mousedown.stop>
@@ -50,6 +50,8 @@
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, ref } from 'vue'
 
+import { chartBox } from '../../engine/charts.js'
+
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const props = defineProps({
@@ -67,21 +69,20 @@ const chartsForSheet = computed(() =>
 )
 
 function _hostStyle(chart) {
-  const p = chart.position || {}
+  const p = chartBox(chart.position)
   return {
-    transform: `translate(${p.x || 0}px, ${p.y || 0}px)`,
-    width: (p.width || 480) + 'px',
-    height: (p.height || 320) + 'px',
+    transform: `translate(${p.x}px, ${p.y}px)`,
+    width: p.width + 'px',
+    height: p.height + 'px',
   }
 }
 
 const _sourceCache = new Map()
 function _sourceFor(chart) {
-  const numFmts = chart.chartType === 'scatter'
-  const key = `${chart.sourceSheet}\x00${chart.sourceRange}\x00${numFmts}\x00${props.dataVersion}`
+  const key = `${chart.sourceSheet}\x00${chart.sourceRange}\x00${props.dataVersion}`
   const hit = _sourceCache.get(chart.id)
   if (hit && hit.key === key) return hit.source
-  const source = props.getSource(chart.sourceSheet, chart.sourceRange, { numFmts })
+  const source = props.getSource(chart.sourceSheet, chart.sourceRange)
   _sourceCache.set(chart.id, { key, source })
   return source
 }
@@ -122,8 +123,8 @@ function _startResize(chart, e) {
     id: chart.id,
     startX: e.clientX,
     startY: e.clientY,
-    origW: chart.position?.width || 480,
-    origH: chart.position?.height || 320,
+    origW: chartBox(chart.position).width,
+    origH: chartBox(chart.position).height,
   }
   document.addEventListener('mousemove', _onResizeMove)
   document.addEventListener('mouseup', _onResizeEnd)
@@ -156,17 +157,14 @@ function _onLayerMousedown(e) {
   z-index: 25;
 }
 .co-host {
+  @apply rounded-5 shadow-sm;
   position: absolute;
   top: 0;
   left: 0;
   pointer-events: auto;
   cursor: move;
   background: var(--surface-base, #ffffff);
-  border-radius: 10px;
   border: 1px solid var(--outline-gray-2, #e5e5e5);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.02),
-    0 4px 12px -4px rgba(0, 0, 0, 0.08);
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
@@ -175,13 +173,13 @@ function _onLayerMousedown(e) {
   border-color: var(--outline-gray-3, #d4d4d4);
 }
 .co-host--selected {
+  @apply shadow-md ring-2;
+  --tw-ring-color: color-mix(in srgb, var(--ink-cyan-6, #0891b2) 18%, transparent);
   border-color: var(--ink-cyan-6, #0891b2);
-  box-shadow:
-    0 0 0 2px rgba(8, 145, 178, 0.18),
-    0 6px 16px -4px rgba(0, 0, 0, 0.12);
 }
 
 .co-actions {
+  @apply rounded-4 shadow-md;
   position: absolute;
   top: -36px;
   right: 0;
@@ -190,10 +188,9 @@ function _onLayerMousedown(e) {
   padding: 4px;
   background: var(--surface-base);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.12);
 }
 .co-action {
+  @apply rounded-1;
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -201,7 +198,6 @@ function _onLayerMousedown(e) {
   justify-content: center;
   background: transparent;
   border: 0;
-  border-radius: 4px;
   color: var(--ink-gray-7);
   cursor: pointer;
   transition:
@@ -222,12 +218,12 @@ function _onLayerMousedown(e) {
 }
 
 .co-resize {
+  @apply rounded-full;
   position: absolute;
   bottom: -4px;
   right: -4px;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
   background: var(--ink-cyan-6, #0891b2);
   border: 2px solid var(--surface-base);
   cursor: nwse-resize;

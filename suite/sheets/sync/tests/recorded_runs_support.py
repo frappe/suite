@@ -12,6 +12,7 @@ from suite.sheets.sync.tests.support import add_sheet, delete_sheet, tabs_from
 
 RECORDED = Path(__file__).with_name("recorded_runs.json.xz")
 SHARD_COUNT = 6
+RECORDED_APPLY = 1
 
 
 class Replay:
@@ -20,7 +21,7 @@ class Replay:
     def __init__(self, run: dict) -> None:
         self.run = run
         self.node = frappe.generate_hash(length=20)
-        self.doc_id = add_sheet(self.node, run["start"]["tabs"], run["start"]["lineage"])
+        self.doc_id = add_sheet(self.node, run["start"]["tabs"], run["start"]["lineage"], RECORDED_APPLY)
         self.copies = {0: tabs_from(run["start"]["tabs"])}
         self.users: dict[int, str] = {}
 
@@ -33,7 +34,7 @@ class Replay:
 
         if event["do"] == "push":
             push = saves.read_push(json.dumps(event["push"]).encode())
-            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""))
+            return saves.push_changes(self.doc_id, push, self.users.get(push.session, ""), None)
 
         if event["do"] == "copy":
             self.copies[event["rev"]] = tabs_from(event["tabs"])

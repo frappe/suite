@@ -1,3 +1,4 @@
+import { isDay, type DateOrder } from '../../core/date-order.js'
 import type { Detector } from './types.js'
 
 interface ParsedDate {
@@ -19,6 +20,10 @@ type StepKind = 'day' | 'week' | 'month' | 'year'
 
 const _PAD2 = (n: number) => String(n).padStart(2, '0')
 
+function _real(p: ParsedDate): ParsedDate | null {
+  return isDay(String(p.d), String(p.m), String(p.y)) ? p : null
+}
+
 const DMY: DateParser = {
   regex: /^(\d{1,2})([\-/.])(\d{1,2})\2(\d{4})$/,
   parse(s) {
@@ -27,7 +32,7 @@ const DMY: DateParser = {
     const d = Number(m[1]),
       mo = Number(m[3]),
       y = Number(m[4])
-    return { y, m: mo, d, sep: m[2] ?? '', order: 'dmy', pad: (m[1] ?? '').length === 2 }
+    return _real({ y, m: mo, d, sep: m[2] ?? '', order: 'dmy', pad: (m[1] ?? '').length === 2 })
   },
   format(d, ctx) {
     const day = ctx.pad ? _PAD2(d.d) : String(d.d)
@@ -44,7 +49,7 @@ const MDY: DateParser = {
     const mo = Number(m[1]),
       d = Number(m[3]),
       y = Number(m[4])
-    return { y, m: mo, d, sep: m[2] ?? '', order: 'mdy', pad: (m[1] ?? '').length === 2 }
+    return _real({ y, m: mo, d, sep: m[2] ?? '', order: 'mdy', pad: (m[1] ?? '').length === 2 })
   },
   format(d, ctx) {
     const day = ctx.pad ? _PAD2(d.d) : String(d.d)
@@ -74,7 +79,10 @@ const YMD: DateParser = {
   },
 }
 
-const PARSERS = [YMD, DMY, MDY]
+const PARSERS: Record<DateOrder, DateParser[]> = {
+  dmy: [YMD, DMY, MDY],
+  mdy: [YMD, MDY, DMY],
+}
 
 function _parseAll(vals: readonly string[], parser: DateParser): ParsedDate[] | null {
   const parsed: ParsedDate[] = []
@@ -149,8 +157,8 @@ function _stepDate(base: ParsedDate, kind: StepKind, n: number): ParsedDate {
 }
 
 export const dateDetector: Detector = {
-  detect(values) {
-    for (const parser of PARSERS) {
+  detect(values, order = 'mdy') {
+    for (const parser of PARSERS[order]) {
       const dates = _parseAll(values, parser)
       if (!dates) continue
       const step = _classifyStep(dates)

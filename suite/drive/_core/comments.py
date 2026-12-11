@@ -34,7 +34,7 @@ from suite.drive._core.errors import (
 )
 from suite.drive._core.nodes import MAX_PAGE_SIZE, node_owner
 from suite.drive._core.people import MAX_MENTIONS, people
-from suite.drive._core.principals import Principals
+from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, READ
 from suite.drive._core.roots import lock_trees
 
@@ -603,6 +603,8 @@ def _thread_views(filters: dict) -> list[frappe._dict]:
             "content",
             "author",
             "author_name",
+            "agent_via",
+            "agent_name",
             "mentions",
             "creation",
             "modified",
@@ -620,7 +622,19 @@ def _comment_view(comment: str) -> frappe._dict:
     row = frappe.db.get_value(
         "Drive Comment",
         comment,
-        ["name", "thread", "node", "content", "author", "author_name", "mentions", "creation", "modified"],
+        [
+            "name",
+            "thread",
+            "node",
+            "content",
+            "author",
+            "author_name",
+            "agent_via",
+            "agent_name",
+            "mentions",
+            "creation",
+            "modified",
+        ],
         as_dict=True,
     )
     if not row:
@@ -764,6 +778,7 @@ def _insert_comment(
             "content": text,
             "author": principals.user,
             "author_name": guest_name,
+            **agent_columns(principals.agent),
             "mentions": frappe.as_json(mentions),
             "client_id": client_id,
         }
@@ -929,7 +944,12 @@ def excerpt(text: str, mentions: list[str]) -> str:
     Any other id stays as it was typed, so typing one can't reveal whose it is.
     """
     plain = html.unescape(strip_html_tags(text))
-    named = {user.casefold(): person for user, person in people(mentions).items()}
+    named = {
+        key.casefold(): person
+        for user, person in people(mentions).items()
+        for key in (user, person.get("email"))
+        if key
+    }
 
     def name_of(match: re.Match[str]) -> str:
         person = named.get(match.group(1).casefold())
@@ -947,6 +967,18 @@ def _written_mentions(text: str) -> list[str]:
     return [*_BRACKET_MENTION.findall(text), *_EMAIL_MENTION.findall(text), *_DATA_MENTION.findall(text)]
 
 
+def _users_by_email(emails: list[str]) -> dict[str, str]:
+    """The user id behind each email, in one query. An email never names a standard user."""
+    if not emails:
+        return {}
+    rows = frappe.get_all(
+        "User",
+        filters={"email": ("in", list(set(emails))), "name": ("not in", frappe.STANDARD_USERS)},
+        fields=["email", "name"],
+    )
+    return {row.email.casefold(): row.name for row in rows}
+
+
 def _mentions_by(
     principals: Principals, node: frappe._dict, text: str, via_link: str | None
 ) -> tuple[list[str], set[str]]:
@@ -959,7 +991,8 @@ def _mentions_by(
     """
     from suite.drive.framework import principals_for
 
-    written = _written_mentions(text)
+    by_email = _users_by_email(_EMAIL_MENTION.findall(text))
+    written = [by_email.get(user.casefold(), user) for user in _written_mentions(text)]
     known = {user.casefold(): user for user in mentionable_on(node, written)}
     named = list(dict.fromkeys(filter(None, (known.get(user.casefold()) for user in written))))
     picked = {known[user.casefold()] for user in _BRACKET_MENTION.findall(text) if user.casefold() in known}

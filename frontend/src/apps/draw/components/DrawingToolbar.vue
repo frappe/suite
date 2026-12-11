@@ -77,7 +77,6 @@ const overflowTools = computed(() =>
                 ? `${tool.label} - ${tool.shortcut}`
                 : tool.label
           "
-          placement="top"
         >
           <Button
             class="drawing-tool"

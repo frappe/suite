@@ -1,16 +1,39 @@
+import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
+
 export const COL_HEADER_H = 28
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
+export const HEADER_ACCENT_W = FRAME_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
+export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
+export const MOVE_LINE = '#2563eb'
 
 export {
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
+  DEFAULT_FONT_SIZE,
   DEFAULT_TOTAL_ROWS,
   DEFAULT_TOTAL_COLS,
 } from '../core/view-model.js'
+
+export const FONT_FAMILY = FONT_FAMILY_STACK.inter
+export const TEXT_WEIGHT = 420
+export const BOLD_WEIGHT = 600
+export const HEADER_FONT_SIZE = 12
+export const HEADER_WEIGHT = 500
+export const MARKED_HEADER_WEIGHT = 600
+const TRACKING_EM = 0.02
+
+export function trackingPx(fontPx: number): number {
+  const canvas = globalThis.CanvasRenderingContext2D
+  return canvas && 'letterSpacing' in canvas.prototype ? fontPx * TRACKING_EM : 0
+}
+
+export function setTracking(ctx: { letterSpacing?: string }, fontPx: number): void {
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${trackingPx(fontPx)}px`
+}
 
 function _token(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback
@@ -26,16 +49,13 @@ export const COLORS = {
     return _token('--outline-gray-2', '#E2E2E2')
   },
   get headerBg() {
-    return _token('--surface-gray-1', '#F8F8F8')
-  },
-  get headerEdge() {
-    return _token('--outline-gray-3', '#C7C7C7')
+    return _token('--surface-base', '#FFFFFF')
   },
   get headerText() {
-    return _token('--ink-gray-5', '#7C7C7C')
+    return _token('--ink-gray-7', '#525252')
   },
   get cellText() {
-    return _token('--ink-gray-7', '#525252')
+    return _token('--ink-gray-8', '#262626')
   },
   get activeHeaderText() {
     return _token('--ink-gray-9', '#171717')
@@ -59,13 +79,19 @@ export const COLORS = {
     return _token('--ink-gray-9', '#171717')
   },
   get activeHeader() {
-    return _token('--surface-gray-4', '#E2E2E2')
+    return _token('--surface-gray-2', '#F3F3F3')
   },
   get fullHeader() {
-    return _token('--surface-gray-5', '#C7C7C7')
+    return _token('--ink-gray-9', '#171717')
+  },
+  get fullHeaderText() {
+    return _token('--ink-base', '#FFFFFF')
   },
   get fullHeaderLine() {
     return _token('--surface-gray-7', '#7C7C7C')
+  },
+  get fillPreview() {
+    return _token('--outline-gray-5', '#7C7C7C')
   },
   get filterOutline() {
     return _token('--ink-green-3', '#15803D')

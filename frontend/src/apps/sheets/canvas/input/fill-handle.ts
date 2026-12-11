@@ -1,9 +1,12 @@
-import type { SelRange } from '../selection.js'
+import type { Cell, SelRange } from '../selection.js'
 import type { CellBlock, GridHost } from '../types.js'
 
 export interface FillHandleOptions {
   range(): SelRange
+  anchor(): Cell
   extendSel(r: number, c: number): void
+  reveal(r: number, c: number): void
+  render(): void
   hasValue(r: number, c: number): boolean
   totalRows(): number
   totalCols(): number
@@ -13,6 +16,7 @@ export interface FillHandleOptions {
 export interface FillHandle {
   start(x: number, y: number): void
   active(): boolean
+  target(): CellBlock | null
   move(x: number, y: number, over: { r: number; c: number } | null): void
   end(withModifier: boolean): void
   fillDown(withModifier: boolean): void
@@ -39,30 +43,59 @@ export function autoFillDownExtent(
 
 const blockOf = ({ r0, c0, r1, c1 }: CellBlock): CellBlock => ({ r0, c0, r1, c1 })
 
+const sameBlock = (a: CellBlock, b: CellBlock): boolean =>
+  a.r0 === b.r0 && a.c0 === b.c0 && a.r1 === b.r1 && a.c1 === b.c1
+
 export function createFillHandle(o: FillHandleOptions): FillHandle {
-  let drag: { src: CellBlock; startX: number; startY: number; moved: boolean } | null = null
+  let drag: {
+    src: CellBlock
+    startX: number
+    startY: number
+    moved: boolean
+    head: Cell | null
+  } | null = null
+
+  function target(): CellBlock | null {
+    if (!drag?.head) return null
+    const a = o.anchor(),
+      h = drag.head
+    const block = {
+      r0: Math.min(a.r, h.r),
+      c0: Math.min(a.c, h.c),
+      r1: Math.max(a.r, h.r),
+      c1: Math.max(a.c, h.c),
+    }
+    const { mode, r0, c0, r1, c1 } = o.range()
+    if (mode === 'row' || mode === 'all') Object.assign(block, { c0, c1 })
+    if (mode === 'col' || mode === 'all') Object.assign(block, { r0, r1 })
+    return sameBlock(block, drag.src) ? null : block
+  }
 
   return {
     start(x, y) {
-      drag = { src: blockOf(o.range()), startX: x, startY: y, moved: false }
+      drag = { src: blockOf(o.range()), startX: x, startY: y, moved: false, head: null }
     },
     active: () => drag !== null,
+    target,
     move(x, y, over) {
       if (!drag) return
       if (!drag.moved) {
         if (Math.hypot(x - drag.startX, y - drag.startY) < DRAG_THRESHOLD) return
         drag.moved = true
       }
-      if (over) o.extendSel(over.r, over.c)
+      if (!over) return
+      drag.head = over
+      o.reveal(over.r, over.c)
+      o.render()
     },
     end(withModifier) {
       if (!drag) return
-      const { src } = drag
+      const { src, head } = drag
+      const dest = target()
       drag = null
-      const total = o.range()
-      const grew =
-        total.r0 !== src.r0 || total.c0 !== src.c0 || total.r1 !== src.r1 || total.c1 !== src.c1
-      if (grew) o.onFill?.(src, total, { withModifier })
+      if (!dest || !head) return
+      o.extendSel(head.r, head.c)
+      o.onFill?.(src, o.range(), { withModifier })
     },
     fillDown(withModifier) {
       const src = o.range()

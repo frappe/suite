@@ -22,6 +22,7 @@ from frappe.utils import (
     get_datetime,
     get_files_path,
     get_url,
+    get_user_display_id,
     now,
     random_string,
     time_diff_in_seconds,
@@ -239,7 +240,9 @@ class CalendarExchange(OwnerFromUser, Document):
 
         if not is_jmap_configured(self.user):
             frappe.throw(
-                _("User {0} does not have JMAP settings configured.").format(frappe.bold(self.user)),
+                _("User {0} does not have JMAP settings configured.").format(
+                    frappe.bold(get_user_display_id(self.user))
+                ),
                 frappe.PermissionError,
             )
 

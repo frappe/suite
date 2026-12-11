@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { appUrl, expect, joinFromPreview, joinHostAndGuest, test } from "../fixtures/test";
 import { meetHostName } from "../helpers/auth";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving, expectVideoReceiving } from "../helpers/media";
 
 async function expectParticipantsAndVideo(hostPage: Page, guestPage: Page, guestName: string): Promise<void> {
@@ -101,6 +102,7 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
+	test.skip(({ browserName }) => isFlockBackend || browserName === "firefox", "E2EE runs on legacy SFU in Chromium");
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";
@@ -331,6 +333,7 @@ test.describe("E2EE", () => {
 			"403 (FORBIDDEN)",
 			"request_consumer_keyframe",
 			"ERR_INTERNET_DISCONNECTED",
+			"Firefox can’t establish a connection to the server",
 			"Failed to load MediaPipe Selfie Segmentation model",
 			"Background effects processing error",
 		]);

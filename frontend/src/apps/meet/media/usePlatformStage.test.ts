@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest'
+import { createApp, defineComponent, nextTick, ref, shallowRef } from 'vue'
+
+import { useMeetingStage } from '../composables/useMeetingStage'
+import type { MediaSnapshot, PlatformSession } from './platformSdk'
+import { usePlatformStage } from './usePlatformStage'
+
+function mountDemandStage(
+  publications: MediaSnapshot['publications'],
+  onStage: (stage: NonNullable<ReturnType<typeof useMeetingStage>>) => void,
+) {
+  const snapshot = shallowRef<MediaSnapshot>({
+    state: 'joined',
+    participants: [{ connection: 'remote', subject: 'remote', name: 'Remote' }],
+    publications,
+    remoteTracks: [],
+    localTracks: {},
+    visibleCameraLimit: 16,
+  })
+  const setReceiverDemand = vi.fn().mockResolvedValue({ revision: 1 })
+  const client = shallowRef<PlatformSession>({
+    getSnapshot: () => snapshot.value,
+    subscribe: () => () => {},
+    join: vi.fn(),
+    leave: vi.fn(),
+    setSource: vi.fn(),
+    selectDevice: vi.fn(),
+    selectSpeaker: vi.fn(),
+    speakerSupported: false,
+    setReceiverDemand,
+  })
+  const Stage = defineComponent({
+    setup() {
+      onStage(useMeetingStage()!)
+      return () => null
+    },
+  })
+  const app = createApp({
+    components: { Stage },
+    template: '<Stage />',
+    setup() {
+      usePlatformStage(snapshot, ref({ user_id: 'local' }), () => () => {}, client)
+    },
+  })
+  app.mount(document.createElement('div'))
+  return { snapshot, setReceiverDemand, unmount: () => app.unmount() }
+}
+
+it('requests full quality for a pinned camera within the automatic camera budget', async () => {
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [
+      { id: 'camera', source: 'camera', kind: 'video', connection: 'remote' },
+      { id: 'screen', source: 'screen', kind: 'video', connection: 'remote' },
+    ],
+    (stage) => {
+      stage.setVisibleParticipants(['remote'])
+      stage.grid.pinTile('participant', 'remote')
+    },
+  )
+  try {
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [],
+      pins: [{ producerId: 'camera', spatialLayer: 2, temporalLayer: 2 }],
+    })
+  } finally {
+    unmount()
+  }
+})
+
+it('offers playback recovery for every blocked microphone without a camera', async () => {
+  // SAFETY: The stage uses track identity and hands the track to the mocked attachment function.
+  const track = () => new EventTarget() as MediaStreamTrack
+  const snapshot = shallowRef<MediaSnapshot>({
+    state: 'joined',
+    participants: [
+      { connection: 'first', subject: 'first' },
+      { connection: 'second', subject: 'second' },
+    ],
+    publications: [
+      { id: 'first-mic', source: 'mic', kind: 'audio', connection: 'first' },
+      { id: 'second-mic', source: 'mic', kind: 'audio', connection: 'second' },
+    ],
+    remoteTracks: [
+      { id: 'first-mic', track: track() },
+      { id: 'second-mic', track: track() },
+    ],
+    localTracks: {},
+    visibleCameraLimit: 16,
+  })
+  const first = document.createElement('audio')
+  const second = document.createElement('audio')
+  const firstPlay = vi.spyOn(first, 'play').mockResolvedValue()
+  const secondPlay = vi.spyOn(second, 'play').mockResolvedValue()
+  const reportPlayback = new Map<HTMLMediaElement, (blocked: boolean) => void>()
+  let stage: ReturnType<typeof usePlatformStage>
+  const app = createApp({
+    setup() {
+      stage = usePlatformStage(
+        snapshot,
+        ref({ user_id: 'local' }),
+        (element, _track, _onError, onBlocked) => {
+          if (onBlocked) reportPlayback.set(element, onBlocked)
+          return () => {}
+        },
+        shallowRef(),
+      )
+      stage.setRemoteAudio('first', first)
+      stage.setRemoteAudio('second', second)
+      return () => null
+    },
+  })
+  try {
+    app.mount(document.createElement('div'))
+    await nextTick()
+    const current = stage!
+    expect(current.remoteAudioIds.value).toEqual(['first', 'second'])
+    reportPlayback.get(first)?.(true)
+    reportPlayback.get(second)?.(true)
+    expect(current.remoteAudioBlocked.value).toBe(true)
+
+    current.resumeRemoteAudio()
+    await Promise.resolve()
+    expect(firstPlay).toHaveBeenCalledOnce()
+    expect(secondPlay).toHaveBeenCalledOnce()
+    expect(current.remoteAudioBlocked.value).toBe(false)
+
+    reportPlayback.get(first)?.(true)
+    current.setRemoteAudio('first', null)
+    await nextTick()
+    reportPlayback.get(first)?.(true)
+    expect(current.remoteAudioBlocked.value).toBe(false)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('keeps the active PiP participant in receiver demand even when hidden from the grid', async () => {
+  let setPip!: (id: string | null) => void
+  const { setReceiverDemand, unmount } = mountDemandStage(
+    [{ id: 'camera', source: 'camera', kind: 'video', connection: 'remote' }],
+    (stage) => {
+      setPip = stage.setPictureInPictureParticipant!
+    },
+  )
+  try {
+    await nextTick()
+    setPip('remote')
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(1, {
+      visible: [],
+      pins: [{ producerId: 'camera', spatialLayer: 2, temporalLayer: 2 }],
+    })
+    setPip(null)
+    await nextTick()
+    expect(setReceiverDemand).toHaveBeenLastCalledWith(2, { visible: [], pins: [] })
+  } finally {
+    unmount()
+  }
+})
+
+it('derives localNetworkQuality from Flock send health, multi-remote stalls, and session recovery', () => {
+  let quality: ReturnType<typeof ref<string>> | undefined
+  const { snapshot, unmount } = mountDemandStage(
+    [{ id: 'local-mic', source: 'mic', kind: 'audio', connection: 'local' }],
+    (stage) => {
+      quality = stage.localNetworkQuality
+    },
+  )
+  const cases: [Partial<MediaSnapshot>, string][] = [
+    [{ state: 'closed', recovery: 'recovering' }, 'good'],
+    [{ state: 'joined', recovery: 'media_pending', mediaHealth: [] }, 'good'],
+    [{ recovery: 'authority_required' }, 'good'],
+    [
+      { recovery: undefined, mediaHealth: [{ id: 'local-mic', state: 'degraded', attempts: 0 }] },
+      'good',
+    ],
+    [{ mediaHealth: [{ id: 'remote-1', state: 'exhausted', attempts: 3 }] }, 'good'],
+    [{ mediaHealth: [{ id: 'local-mic', state: 'recovering', attempts: 1 }] }, 'poor'],
+    [{ mediaHealth: [{ id: 'local-mic', state: 'exhausted', attempts: 4 }] }, 'critical'],
+    [
+      {
+        mediaHealth: [
+          { id: 'remote-1', state: 'recovering', attempts: 1 },
+          { id: 'remote-2', state: 'recovering', attempts: 1 },
+        ],
+      },
+      'poor',
+    ],
+    [
+      {
+        mediaHealth: [
+          { id: 'remote-1', state: 'exhausted', attempts: 3 },
+          { id: 'remote-2', state: 'exhausted', attempts: 3 },
+        ],
+      },
+      'critical',
+    ],
+    [
+      { mediaHealth: [{ id: 'local-mic', state: 'healthy', attempts: 0 }], recovery: 'recovering' },
+      'critical',
+    ],
+    [{ recovery: undefined }, 'good'],
+  ]
+  try {
+    expect(quality?.value).toBe('good')
+    for (const [patch, expected] of cases) {
+      snapshot.value = { ...snapshot.value, ...patch }
+      expect(quality?.value).toBe(expected)
+    }
+  } finally {
+    unmount()
+  }
+})

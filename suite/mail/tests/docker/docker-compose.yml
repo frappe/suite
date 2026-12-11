@@ -7,6 +7,9 @@ services:
       # The JMAP session advertises URLs at https://mail.example.test (the bootstrap
       # serverHostname), so the TLS listener must be reachable on 443 as well.
       - "${STALWART_HTTPS_PORT:-443}:443"
+      # The relay listener of relay.ndjson takes mail without a sign-in, so only this machine
+      # may reach it.
+      - "127.0.0.1:${STALWART_RELAY_PORT:-5870}:5870"
     environment:
       STALWART_HOSTNAME: mail.example.test
       STALWART_RECOVERY_ADMIN: ${STALWART_ADMIN_USER:-admin}:${STALWART_ADMIN_PASSWORD:-admin}

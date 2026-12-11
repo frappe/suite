@@ -98,7 +98,7 @@ export function createSession(client: Transport = defaultTransport): Session {
         user.value = {
           ...account,
           id,
-          email: string(account.email) ?? id,
+          email: string(account.email) ?? undefined,
           fullName:
             string(account.fullName) ?? string(account.full_name) ?? user.value?.fullName ?? id,
           avatar:
@@ -228,7 +228,6 @@ function sessionIdFromCookies(cookies: Record<string, string>): string | null {
 function cookieUser(id: string, cookies: Record<string, string>): SessionUser {
   return {
     id,
-    email: id,
     fullName: cookies.full_name || id,
     avatar: cookies.user_image || null,
     timeZone: null,

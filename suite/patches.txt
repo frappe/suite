@@ -40,8 +40,6 @@ suite.slides.doctype.presentation.patches.set_default_theme
 # T3-21: media uploaded as Files after Build. It only reads decks already linked to nodes;
 # on a site Build has not reached, none are, and Build converts their media itself.
 suite.slides.patches.move_file_media_to_drive
-# --- sheets ---
-suite.sheets.patches.v0_1.migrate_blob_to_cells
 # --- drive (legacy tree, before Build) ---
 # Build walks the legacy `File` tree by `folder`, which core leaves unindexed.
 suite.drive.patches.index_file_folder
@@ -63,6 +61,7 @@ suite.writer.patches.turn_collaboration_on
 # After Writer's, for the same reason
 suite.sheets.patches.turn_collaboration_on
 suite.sheets.patches.create_sync_tables
+suite.sheets.patches.add_agent_to_sync_changes
 suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
@@ -150,6 +149,8 @@ suite.drive.patches.migrate_preview_size_unit #2026-10-06
 suite.drive.patches.build
 suite.drive.patches.adopt_drawings
 suite.drive.patches.cleanup
+# The old Sheets tables go once Build has read them; refused, and tried again, until it has.
+suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
 suite.drive.patches.grant_admin_creators_edit
 # A notification may point at a download instead of an activity.

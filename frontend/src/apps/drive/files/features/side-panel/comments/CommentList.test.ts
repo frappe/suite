@@ -476,3 +476,27 @@ describe('a comment kept from the old Drive', () => {
     ])
   })
 })
+
+describe('a comment an agent wrote', () => {
+  it('names the agent, then the person, with no path, under the person’s own initials', async () => {
+    const BY_AGENTS = fromPartial<DocumentThread>({
+      ...WHOLE,
+      comments: [
+        { ...comment('c15', 'Asha Rao', 'Drafted'), agent: { via: 'MCP', name: 'Claude' } },
+        { ...comment('c16', 'Ben Ito', 'Checked'), agent: { via: 'API', name: null } },
+      ],
+    })
+    const { host } = showList({ threads: [BY_AGENTS] })
+
+    await click(rowButton(host, 'Drafted'))
+    const initials = [...host.querySelectorAll('[data-initials]')].map((avatar) =>
+      avatar.getAttribute('data-initials'),
+    )
+
+    expect([rows(host), initials]).toEqual([
+      [expect.stringMatching(/^Claude for Asha Rao .*Drafted.*Agent for Ben Ito .*Checked/s)],
+      ['AR', 'BI'],
+    ])
+    expect(rows(host).join(' ')).not.toContain('via')
+  })
+})

@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+
+import { createGrid } from '../../canvas/index.js'
+import { createMockCtx } from '../../canvas/painters/test-utils.js'
+import { useSheetTabs } from './useSheetTabs.js'
+
+function mount() {
+  const parent = document.createElement('div')
+  const canvas = document.createElement('canvas')
+  vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
+  parent.appendChild(canvas)
+  document.body.appendChild(parent)
+  const activeCell = ref('A1')
+  const grid = createGrid(canvas, {
+    cells: { getStyle: () => ({}) },
+    host: { canEdit: () => true, onSelect: (id: string) => (activeCell.value = id) },
+  })
+  grid.resize(800, 600)
+  const names = ['Sheet1']
+  const loading = ref(true)
+  const showInput = vi.fn()
+  const tabs = useSheetTabs({
+    names: () => [...names],
+    run: () => {},
+    currentSheet: ref('Sheet1'),
+    formats: null,
+    getGrid: () => grid,
+    activeCell,
+    showInput,
+    refreshActiveFormat: () => {},
+    isLoading: () => loading.value,
+  })
+  const goLive = () => {
+    names.splice(0, names.length, 'Saved')
+    tabs.syncNames()
+    grid.openAt({ r: 49, c: 0 }, { r: 51, c: 1 })
+    loading.value = false
+  }
+  const press = (key: string) =>
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  const wheel = (deltaY: number) =>
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }))
+  const topRow = () => grid.getCellRect(0, 0).y
+  return { grid, tabs, names, loading, goLive, press, wheel, topRow, activeCell, showInput }
+}
+
+describe('an imported sheet going live', () => {
+  let h: ReturnType<typeof mount>
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    h = mount()
+  })
+
+  it('keeps a scroll made before it went live and skips the saved cell', () => {
+    h.wheel(400)
+    const scrolled = h.topRow()
+    expect(scrolled).toBeLessThan(0)
+
+    h.goLive()
+
+    expect(h.topRow()).toBe(scrolled)
+    expect(h.grid.getActiveCell()).toBe('A1')
+  })
+
+  it('keeps a selection made before it went live and skips the saved cell', () => {
+    h.press('ArrowRight')
+    h.press('ArrowDown')
+
+    h.goLive()
+
+    expect(h.grid.getActiveCell()).toBe('B2')
+    expect(h.activeCell.value).toBe('B2')
+    expect(h.showInput).toHaveBeenLastCalledWith('B2')
+    expect(h.topRow()).toBe(28)
+  })
+
+  it('opens at the saved cell when the person has not moved', () => {
+    h.goLive()
+
+    expect(h.grid.getCellRect(49, 0).y).toBe(28)
+    expect(h.grid.getActiveCell()).toBe('B52')
+  })
+
+  it('opens a tab at A1 once loaded, as before', () => {
+    h.goLive()
+    h.press('ArrowDown')
+    h.names.push('Other')
+    h.tabs.syncNames()
+
+    h.tabs.switchSheet('Other')
+
+    expect(h.grid.getActiveCell()).toBe('A1')
+    expect(h.topRow()).toBe(28)
+  })
+})

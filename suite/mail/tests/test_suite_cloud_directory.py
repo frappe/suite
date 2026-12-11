@@ -18,6 +18,7 @@ from suite.mail.http.admin import MemberPage
 from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudUnavailableError, is_suite_cloud_configured
 from suite.mail.tests.fake_suite_cloud import FakeSuiteCloud, fake_suite_cloud
+from suite.tests.utils import ensure_user
 
 DOMAIN = "acme.test"
 
@@ -195,6 +196,16 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         super().setUp()
         self.fake.accounts__create_account(f"alice@{DOMAIN}", "secret-pw", display_name="Alice")
         self.fake.accounts__create_account(f"bob@{DOMAIN}", "secret-pw", display_name="Bob")
+
+    def test_a_group_member_with_an_account_names_their_user(self) -> None:
+        ensure_user("alice-account@example.test")
+        user = frappe.db.get_value("User", {"email": "alice-account@example.test"})
+        frappe.db.set_value("User Settings", {"user": user}, "username", f"alice@{DOMAIN}")
+        group = admin.add_group("sales", DOMAIN, members=[f"alice@{DOMAIN}", f"bob@{DOMAIN}"])
+
+        members = {m["email"]: m["user"] for m in admin.get_group(group)["members"]}
+
+        self.assertEqual(members, {f"alice@{DOMAIN}": user, f"bob@{DOMAIN}": None})
 
     def test_group_crud_and_membership(self) -> None:
         group = admin.add_group("sales", DOMAIN, description="Sales", members=[f"alice@{DOMAIN}"])
@@ -450,9 +461,9 @@ class TestMembers(SuiteCloudTestCase):
         self.assertNotIn(f"erin@{DOMAIN}", self.fake.accounts)
 
     def test_a_timeout_after_the_cluster_created_the_account_is_recovered_on_retry(self) -> None:
-        def create_then_time_out(email, password, operation=None, **kwargs):
+        def create_then_time_out(email, operation=None, **kwargs):
             self.fake.accounts__create_account(
-                email, password, description=f"Suite setup {operation}", **kwargs
+                email, "random-mail-secret", description=f"Suite setup {operation}", **kwargs
             )
             raise MailroomUnavailableError("The service is unreachable; try again shortly.")
 
@@ -505,8 +516,9 @@ class TestMembers(SuiteCloudTestCase):
         create_account.assert_not_called()
         self.assertEqual(self.fake.accounts[f"grace@{DOMAIN}"]["display_name"], "Grace of old")
 
-    def test_unset_quota_means_no_limit(self) -> None:
-        admin.add_member(
+    def test_an_account_and_a_group_take_the_default_disk_quota_of_the_tenant(self) -> None:
+        self.fake.default_disk_quota_gb = 1
+        member = admin.add_member(
             "dave",
             DOMAIN,
             is_admin=False,
@@ -516,8 +528,12 @@ class TestMembers(SuiteCloudTestCase):
             last_name="Doe",
             password="a-strong-password-9",
         )
-        self.assertEqual(self.fake.accounts[f"dave@{DOMAIN}"]["disk_quota_gb"], 0)
-        self.assertEqual(admin.get_member(f"dave@{DOMAIN}")["quota"]["total"], 0)
+        admin.update_member(member["user"], description="Dave D", quota_gb=0)
+        self.assertEqual(self.fake.accounts[f"dave@{DOMAIN}"]["disk_quota_gb"], 1)
+
+        group = admin.add_group("support", DOMAIN, quota_gb=0)
+        admin.update_group(group, description="Support", quota_gb=0)
+        self.assertEqual(self.fake.groups[group]["disk_quota_gb"], 1)
 
     def test_an_account_can_be_created_unable_to_receive(self) -> None:
         for username, disable_receiving in (("noreply", True), ("heidi", False)):
@@ -665,11 +681,13 @@ class TestMembers(SuiteCloudTestCase):
             (account["display_name"], account["disk_quota_gb"], account["groups"]),
             ("Carol Doe", 0, [f"sales@{DOMAIN}"]),
         )
-        self.assertNotEqual(self.fake.passwords[self.email], "a-strong-password-9")
+        self.assertNotIn(self.email, self.fake.passwords)
         self.assertEqual(frappe.db.get_value("User Settings", {"user": self.email}, "username"), self.email)
+        (suite_login,) = self.fake.credentials[(self.email, "app_password")]
+        self.assertEqual(suite_login["description"], "Suite")
         self.assertEqual(
             frappe.get_doc("User Settings", {"user": self.email}).get_password("app_password"),
-            f"apppassword-{self.email}",
+            f"secret-{suite_login['id']}",
         )
 
         member = admin.get_member(self.email)

@@ -196,6 +196,69 @@ describe('buildOption — scatter', () => {
     ])
     expect(opt.xAxis.scale).toBeUndefined()
     expect(opt.xAxis.axisLabel.formatter).toBeUndefined()
+    expect(opt.tooltip.formatter).toBeUndefined()
+  })
+
+  it('plots dates typed with a month name and shows them as typed', () => {
+    const rows = [
+      ['Day', 'Units'],
+      ['11 Dec 2025', 3],
+      ['9 Dec 2025', 5],
+      ['2 Jan 2026', 4],
+    ]
+    const fmts = rows.map(() => ['general', 'general'])
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    expect(opt.series[0].data).toEqual([
+      [46002, 3],
+      [46000, 5],
+      [46024, 4],
+    ])
+    expect(opt.xAxis.scale).toBe(true)
+    expect(opt.xAxis.axisLabel.formatter(46000)).toBe('9 Dec 2025')
+  })
+
+  it('reads month-first and dashed month names too', () => {
+    const fmts = [
+      ['general', 'general'],
+      ['general', 'general'],
+    ]
+    const monthFirst = buildOption(
+      cfg({ chartType: 'scatter' }),
+      [
+        ['Day', 'Units'],
+        ['Dec 9, 2025', 5],
+      ],
+      false,
+      fmts,
+    )
+    expect(monthFirst.series[0].data).toEqual([[46000, 5]])
+    expect(monthFirst.xAxis.axisLabel.formatter(46000)).toBe('Dec 9, 2025')
+    const dashed = buildOption(
+      cfg({ chartType: 'scatter' }),
+      [
+        ['Day', 'Units'],
+        ['9-December-2025', 5],
+      ],
+      false,
+      fmts,
+    )
+    expect(dashed.series[0].data).toEqual([[46000, 5]])
+  })
+
+  it('shows the date, not its day serial, in the tooltip', () => {
+    const rows = [
+      ['Day', 'Units <b>'],
+      ['9 Dec 2025', 5],
+    ]
+    const fmts = rows.map(() => ['general', 'general'])
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const shown = opt.tooltip.formatter([
+      { marker: '•', seriesName: 'Units <b>', value: [46000, 1500], axisValue: 46000 },
+    ])
+    expect(shown).toContain('9 Dec 2025')
+    expect(shown).toContain('1,500')
+    expect(shown).toContain('Units &lt;b&gt;')
+    expect(shown).not.toContain('46')
   })
 
   it('leaves bar, line and area series as plain Y values', () => {

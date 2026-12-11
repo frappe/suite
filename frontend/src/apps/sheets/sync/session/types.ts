@@ -1,4 +1,5 @@
 import type { Axis, Run } from '../ids'
+import type { CellText } from '../refs'
 import type {
   DateOrderStep,
   FormatStep,
@@ -14,6 +15,11 @@ export interface CellPlace {
   sheet: string
   row: string
   col: string
+}
+
+export interface DroppedCell extends CellPlace {
+  text: CellText
+  before: CellText
 }
 
 export interface TypedCell {
@@ -84,6 +90,7 @@ export type NoticeKind =
   | 'name-taken'
   | 'renamed'
   | 'last-tab'
+  | 'last-line'
   | 'no-version'
   | 'too-old'
   | 'refused'
@@ -97,7 +104,7 @@ export interface Notice {
 }
 
 export type EditResult =
-  | { state: 'shown' | 'pending'; memo?: unknown }
+  | { state: 'shown' | 'pending'; memo?: unknown; tabs?: string[] }
   | { state: 'nothing' }
   | { state: 'refused'; notice: Notice }
 
@@ -138,6 +145,7 @@ export interface SessionEvents {
   recalculated?(): void
   reopened?(): void
   noticed?(notice: Notice): void
+  dropped?(cells: readonly DroppedCell[]): void
   statusChanged?(status: SessionStatus): void
 }
 
@@ -230,6 +238,7 @@ export interface SheetPeer {
   arrival: number | null
   idleSince: number | null
   selection: PeerSelection | null
+  typed: number | null
 }
 
 export interface SheetPresence {
@@ -237,5 +246,6 @@ export interface SheetPresence {
   readonly ownPid: number
   readonly ownArrival: number | null
   select(selection: PeerSelection | null): void
+  type(): void
   onChange(listener: () => void): () => void
 }

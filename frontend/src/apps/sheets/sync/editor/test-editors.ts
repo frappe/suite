@@ -7,7 +7,7 @@ import { cellId, parseCellId } from '../../utils/cells'
 import type { PageHost } from '../session/page'
 import { openSession } from '../session/session'
 import { TestServer, type Push } from '../session/simulation/server'
-import type { LiveEvent, SyncAnswer, SyncRequest } from '../session/types'
+import type { LiveEvent, PeerSelection, SheetPeer, SyncAnswer, SyncRequest } from '../session/types'
 import type { DateOrder } from '../steps'
 import { emptyCopy } from '../test-workbook'
 import type { PreparedRestore } from './editorSync'
@@ -32,10 +32,16 @@ export function allStores() {
 export type AllStores = ReturnType<typeof allStores>
 
 export class Sheet {
-  readonly server = new TestServer(emptyCopy.head.tabs)
+  readonly server: TestServer
   private readonly listeners = new Set<(event: LiveEvent) => void>()
   isOnline = true
   ready: PreparedRestore = { rev: 0 }
+  readonly peersSeenBy = new Map<string, SheetPeer[]>()
+  readonly selectedBy = new Map<string, PeerSelection | null>()
+
+  constructor({ maxChars }: { maxChars?: number } = {}) {
+    this.server = new TestServer(emptyCopy.head.tabs, { maxChars })
+  }
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')
@@ -72,12 +78,22 @@ export class Sheet {
   }
 
   hostFor(user: string): PageHost {
+    const { peersSeenBy, selectedBy } = this
     return {
       node: 'sheet',
       user,
       request: (request) => this.request(request),
       joinRooms: () => {},
-      presence: { peers: [], ownPid: 1, ownArrival: 1, select() {}, onChange: () => () => {} },
+      presence: {
+        get peers() {
+          return peersSeenBy.get(user) ?? []
+        },
+        ownPid: 1,
+        ownArrival: 1,
+        select: (selection) => void selectedBy.set(user, selection),
+        type() {},
+        onChange: () => () => {},
+      },
       close() {},
       listen: (heard) => {
         this.listeners.add(heard)

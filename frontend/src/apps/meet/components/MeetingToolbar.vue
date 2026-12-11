@@ -46,6 +46,7 @@
         </ToolbarButton>
 
         <ToolbarButton
+          v-if="!mediaOnly || mediaActivityEnabled"
           :variant="isHandRaised ? 'muted' : 'default'"
           :show-tooltip="isVisible"
           :title="__('Raise hand')"
@@ -55,6 +56,7 @@
         </ToolbarButton>
 
         <ReactionPicker
+          v-if="!mediaOnly || mediaActivityEnabled"
           :is-open="isReactionPickerOpen"
           @select="handleReactionSelect"
           @update:open="updateReactionPickerOpen"
@@ -106,6 +108,7 @@
           v-if="!isMobile"
           v-model:open="showMeetingInfo"
           :meeting-id="meetingId"
+          :allow-encryption="!mediaOnly"
           :show-tooltip="isVisible"
         />
 
@@ -125,7 +128,7 @@
         </ToolbarButton>
 
         <ToolbarButton
-          v-if="!isMobile"
+          v-if="!isMobile && (!mediaOnly || mediaChatEnabled)"
           :active="isChatOpen"
           :show-tooltip="isVisible"
           variant="default"
@@ -147,6 +150,7 @@
     v-model:open="showSettingsDialog"
     :meeting-id="meetingId"
     :is-preview="false"
+    :enable-encryption-for-next-call="mediaOnly"
     @device-changed="$emit('device-changed', $event)"
   />
   <Dialog
@@ -156,7 +160,11 @@
     size="sm"
   >
     <template #default>
-      <MeetingInfoContent :meeting-id="meetingId" :show-heading="false" />
+      <MeetingInfoContent
+        :meeting-id="meetingId"
+        :show-heading="false"
+        :allow-encryption="!mediaOnly"
+      />
     </template>
   </Dialog>
 </template>
@@ -203,6 +211,9 @@ interface MoreOption {
 
 const props = defineProps<{
   isChatOpen: boolean
+  mediaOnly?: boolean
+  mediaChatEnabled?: boolean
+  mediaActivityEnabled?: boolean
   isPeopleOpen?: boolean
   hasUnread?: boolean
   lobbyUserCount?: number
@@ -247,8 +258,22 @@ const emit = defineEmits<{
 const { isMobile } = useResponsiveGrid()
 const { isContextReady: isE2EEContextReady } = useE2EEState()
 
-const moreOptions = computed(() => [
-  ...(props.canManageRecording
+const captionOptions = () =>
+  props.areCaptionsAvailable
+    ? [
+        {
+          icon: props.isCaptionsEnabled ? LucideCaptionsOff : LucideCaptions,
+          label: props.isCaptionsEnabled ? __('Disable captions') : __('Enable captions'),
+          onClick: () => {
+            emit('toggle-captions')
+            resetHideTimer()
+          },
+        },
+      ]
+    : []
+
+const recordingOptions = () =>
+  props.canManageRecording
     ? [
         {
           icon: ['Recording', 'Interrupted', 'Stopping'].includes(props.recordingStatus || '')
@@ -268,75 +293,101 @@ const moreOptions = computed(() => [
           },
         },
       ]
-    : []),
-  ...(props.areCaptionsAvailable
+    : []
+
+const moreOptions = computed(() =>
+  props.mediaOnly
     ? [
+        ...(isMobile.value
+          ? [
+              {
+                icon: 'lucide-info',
+                label: __('Meeting information'),
+                onClick: () => {
+                  showMeetingInfo.value = true
+                },
+              },
+              { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
+              ...(props.mediaChatEnabled
+                ? [
+                    {
+                      icon: 'lucide-message-square',
+                      label: __('Chat'),
+                      onClick: () => emit('toggle-chat'),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+        ...recordingOptions(),
+        ...captionOptions(),
         {
-          icon: props.isCaptionsEnabled ? LucideCaptionsOff : LucideCaptions,
-          label: props.isCaptionsEnabled ? __('Disable captions') : __('Enable captions'),
+          icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
+          label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
+          onClick: () => emit('toggle-fullscreen'),
+        },
+        { icon: 'lucide-settings', label: __('Settings'), onClick: openSettings },
+      ]
+    : [
+        ...recordingOptions(),
+        ...captionOptions(),
+        {
+          icon: 'lucide-activity',
+          label: props.statsVisible ? __('Hide stats for nerds') : __('Stats for nerds'),
           onClick: () => {
-            emit('toggle-captions')
+            emit('toggle-stats')
             resetHideTimer()
           },
         },
-      ]
-    : []),
-  {
-    icon: 'lucide-activity',
-    label: props.statsVisible ? __('Hide stats for nerds') : __('Stats for nerds'),
-    onClick: () => {
-      emit('toggle-stats')
-      resetHideTimer()
-    },
-  },
-  {
-    icon: LucideBug,
-    label: __('Report an issue'),
-    onClick: () => {
-      emit('report-problem')
-      resetHideTimer(true)
-    },
-  },
-  {
-    icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
-    label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
-    onClick: () => {
-      emit('toggle-fullscreen')
-      resetHideTimer()
-    },
-  },
-  ...(isMobile.value
-    ? [
         {
-          icon: 'lucide-info',
-          label: __('Meeting information'),
+          icon: LucideBug,
+          label: __('Report an issue'),
           onClick: () => {
-            showMeetingInfo.value = true
+            emit('report-problem')
+            resetHideTimer(true)
+          },
+        },
+        {
+          icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
+          label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
+          onClick: () => {
+            emit('toggle-fullscreen')
             resetHideTimer()
           },
         },
+        ...(isMobile.value
+          ? [
+              {
+                icon: 'lucide-info',
+                label: __('Meeting information'),
+                onClick: () => {
+                  showMeetingInfo.value = true
+                  resetHideTimer()
+                },
+              },
+              {
+                icon: 'lucide-users',
+                label: __('People'),
+                onClick: () => {
+                  emit('toggle-people')
+                },
+              },
+              {
+                icon: 'lucide-message-square',
+                label: __('Chat'),
+                onClick: () => {
+                  emit('toggle-chat')
+                },
+              },
+            ]
+          : []),
         {
-          icon: 'lucide-users',
-          label: __('People'),
-          onClick: () => {
-            emit('toggle-people')
-          },
+          icon: 'lucide-settings',
+          label: __('Settings'),
+          onClick: openSettings,
         },
-        {
-          icon: 'lucide-message-square',
-          label: __('Chat'),
-          onClick: () => {
-            emit('toggle-chat')
-          },
-        },
-      ]
-    : []),
-  {
-    icon: 'lucide-settings',
-    label: __('Settings'),
-    onClick: openSettings,
-  },
-])
+      ],
+)
 
 const isVisible = ref(true)
 const isMoreOpen = ref(false)
@@ -427,7 +478,7 @@ const handleShortcut = (event) => {
 }
 
 const handleHostE2EEEnabled = () => {
-  showMeetingInfoWhenE2EEReady.value = true
+  if (!props.mediaOnly) showMeetingInfoWhenE2EEReady.value = true
 }
 
 const showMeetingInfoForReadyE2EE = () => {

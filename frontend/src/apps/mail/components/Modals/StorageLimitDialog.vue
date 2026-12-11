@@ -57,6 +57,10 @@ watch(
   { immediate: true },
 )
 
+function userEmail(user: string) {
+  return storage.data?.users.find((entry) => entry.name === user)?.email || user
+}
+
 async function submit(retry = false) {
   if (save.isPending) return
   validationError.value = ''
@@ -94,7 +98,7 @@ async function submit(retry = false) {
         <Dialog.Description as="p" class="break-words text-p-base text-ink-gray-7">
           {{
             users.length === 1
-              ? __('For {0}', [users[0]])
+              ? __('For {0}', [userEmail(users[0])])
               : __('{0} users selected', [users.length])
           }}
         </Dialog.Description>
@@ -128,7 +132,7 @@ async function submit(retry = false) {
             class="text-p-sm"
             :class="result.success ? 'text-ink-green-6' : 'text-ink-red-6'"
           >
-            {{ result.user }}: {{ result.success ? __('Saved') : result.error }}
+            {{ userEmail(result.user) }}: {{ result.success ? __('Saved') : result.error }}
           </li>
         </ul>
       </div>

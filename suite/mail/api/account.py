@@ -3,7 +3,15 @@ from typing import Literal
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, get_system_timezone, get_url, now_datetime
+from frappe.utils import (
+    cint,
+    get_datetime,
+    get_system_timezone,
+    get_url,
+    get_user_by_email,
+    get_user_display_id,
+    now_datetime,
+)
 from frappe.utils.data import sha256_hash
 
 from suite.mail import classification, mailroom
@@ -43,7 +51,7 @@ _SRV_SERVICE_MAP = {
 }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def validate_email_assigned(email: str) -> None:
     """Checks if an address a visitor may sign up for is already assigned.
@@ -57,7 +65,7 @@ def validate_email_assigned(email: str) -> None:
         frappe.throw(_("Username already taken."))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def signup(username: str, domain: str, email: str) -> str:
     """Start a self-serve signup: record the request and email a verification code.
@@ -90,7 +98,7 @@ def _require_signup_domain(domain: str) -> None:
         frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def resend_otp(account_request: str) -> None:
     """Resend OTP to the user"""
@@ -101,7 +109,7 @@ def resend_otp(account_request: str) -> None:
     account_request.send_verification_email()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def verify_otp(account_request: str, otp: str) -> str:
     """Verify the OTP and return the request key"""
@@ -114,7 +122,7 @@ def verify_otp(account_request: str, otp: str) -> str:
     return frappe.db.get_value("Mail Account Request", account_request, "request_key")
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def get_account_request(request_key: str) -> dict | None:
     """Return the account request details and who is inviting."""
@@ -135,7 +143,7 @@ def get_account_request(request_key: str) -> dict | None:
         }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def get_account_setup_options(request_key: str) -> dict:
     """Returns the locale and time zone choices for the invite setup form.
@@ -162,7 +170,7 @@ def get_account_setup_options(request_key: str) -> dict:
     return get_account_metadata()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def create_account(
     request_key: str,
@@ -219,7 +227,7 @@ def _require_strong_password(password: str, user_data: tuple) -> None:
         frappe.throw(" ".join(sentences) or _("Choose a stronger password."), WeakPassword)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def get_user_info() -> dict | None:
     """Returns user information."""
 
@@ -313,7 +321,7 @@ def get_user_info() -> dict | None:
         account["block_remote_images"] = bool(settings["block_remote_images"]) if settings else True
         account["on_block_old_mail"] = (settings["on_block_old_mail"] if settings else None) or "Ask"
 
-    data.user_image = data.user_image or get_avatar_url(user)
+    data.user_image = data.user_image or get_avatar_url(data.email)
 
     return data
 
@@ -431,37 +439,39 @@ def get_backup_email(user: str) -> str:
     frappe.throw(_("User {0} does not exist.").format(frappe.bold(user)))
 
 
-def set_reset_password_key(email: str) -> str:
+def set_reset_password_key(user: str) -> str:
     """Generate and store a reset password key for a user"""
 
     key = frappe.generate_hash()
     hashed_key = sha256_hash(key)
     frappe.db.set_value(
         "User",
-        email,
+        user,
         {"reset_password_key": hashed_key, "last_reset_password_key_generated_on": now_datetime()},
     )
     return key
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def send_reset_password_link(user: str) -> None:
-    """Send reset password link to the user.
+    """Send reset password link to the user, given by their ID or email.
 
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
     addresses have accounts.
     """
 
-    if frappe.session.user != user:
+    user_id = get_user_by_email(user) or user
+
+    if frappe.session.user != user_id:
         log_admin_action("send reset password link", user)
 
-    if not frappe.db.exists("User", user):
+    if not frappe.db.exists("User", user_id):
         return
 
-    email = get_backup_email(user)
-    key = set_reset_password_key(user)
+    email = get_backup_email(user_id)
+    key = set_reset_password_key(user_id)
 
     link = get_url("/mail/reset-password/" + key)
     suite_email.send(
@@ -472,13 +482,14 @@ def send_reset_password_link(user: str) -> None:
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
-def get_user_for_reset_password_key(key: str) -> str:
-    """Return the user for a reset password key"""
+def get_user_for_reset_password_key(key: str) -> str | None:
+    """Return the email of the user a reset password key belongs to, or their ID if they have none."""
 
     hashed_key = sha256_hash(key)
-    return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "name")
+    user = frappe.db.get_value("User", {"reset_password_key": hashed_key})
+    return get_user_display_id(user) if user else None
 
 
 @frappe.whitelist(methods=["POST"])

@@ -1,4 +1,5 @@
 import { deepClone } from '../utils/deep-clone.js'
+import { movedRange, type CellMove } from './move-refs.js'
 import { remapRangeString } from './ref-remap.js'
 import type { IndexMap } from './types.js'
 
@@ -209,6 +210,16 @@ export function createNamedRanges({
   function remapCols(mapCol: IndexMap, sheet: string) {
     _remap(sheet, mapCol, null)
   }
+  function followMove(move: CellMove) {
+    let changed = false
+    for (const [k, e] of Object.entries(_store)) {
+      const next = movedRange(e.sheet, e.range, move)
+      if (!next) continue
+      _store[k] = { ...e, ...next }
+      changed = true
+    }
+    if (changed) _notify()
+  }
   function remapRows(mapRow: IndexMap, sheet: string) {
     _remap(sheet, null, mapRow)
   }
@@ -219,7 +230,7 @@ export function createNamedRanges({
   function restore(data: Partial<NamedRangesSnapshot> | null | undefined) {
     _store = {}
     if (data?.entries) {
-      for (const [k, v] of Object.entries(data.entries)) _store[k] = { ...v }
+      for (const [k, v] of Object.entries(data.entries)) _store[_key(v.name || k)] = { ...v }
     }
     _notify()
   }
@@ -234,6 +245,7 @@ export function createNamedRanges({
     resolve,
     remapCols,
     remapRows,
+    followMove,
     renameSheet,
     deleteSheet,
     snapshot,
