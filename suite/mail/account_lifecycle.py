@@ -1,7 +1,6 @@
 """Complete provider account workflows, including first-login credential isolation."""
 
 import json
-import secrets
 from uuid import uuid4
 
 import frappe
@@ -37,14 +36,14 @@ LOCAL_ACCOUNT_DOCTYPES = (
 )
 
 
-def provision(user: str, address: str, *, password: str, operation: str, **options) -> None:
+def provision(user: str, address: str, *, operation: str, **options) -> None:
     """Provision/restore one identity and keep it locked until explicit activation.
 
     Settings validate the private app credential before the provider lock. This
-    credential is never disclosed to the user; the temporary Suite credential
-    is a different secret and has never been a Mail-client password.
+    credential is never disclosed to the user, and no Suite password is a
+    Mail-client password: mail clients sign in with app passwords.
     """
-    account = provision_account(address, secrets.token_urlsafe(48), operation=operation, **options)
+    account = provision_account(address, operation=operation, **options)
     if options.get("disable_receiving") and not account.get("disable_receiving"):
         from suite.mail.directory import delete_account_by_email
 
@@ -113,7 +112,7 @@ def recreate(user: str, address: str) -> dict:
     )
     write(user, account=address, operation=operation, status="Setup failed")
     try:
-        provision(user, address, password=secrets.token_urlsafe(48), operation=operation)
+        provision(user, address, operation=operation)
     except Exception:
         return {
             "user": user,
@@ -139,19 +138,17 @@ def invalidate_measurements(user: str, address: str) -> None:
     queue_refresh()
 
 
-def complete_password_change(user: str, password: str, *, allow_expired: bool = False) -> None:
-    """Provider remains locked through password rotation; unlock is the last effect.
+def complete_password_change(user: str, *, allow_expired: bool = False) -> None:
+    """End a temporary password and unlock the Mail account, which stays locked until then.
 
-    Login could not heal the push subscription of a locked account, so the unlock queues it.
+    The Suite password itself never reaches the mail server. Login could not heal the push
+    subscription of a locked account, so the unlock queues it.
     """
-    from suite.mail.directory import update_password
-
     current = read(user)
     if current.get("must_change_password") and not allow_expired:
         from suite.suite_core.account_state import require_temporary_valid
 
         require_temporary_valid(user)
-    update_password(user, new_password=password)
     if frappe.db.get_value("User", user, "enabled"):
         set_account_enabled(user, True)
         queue_push_subscription_healing(user)
@@ -320,10 +317,7 @@ def provision_first_admin(address: str, password: str) -> dict:
     operation = current.get("operation") or uuid4().hex
     write(user, account=address, operation=operation, status="Setup failed")
     try:
-        provision(user, address, password=password, operation=operation)
-        from suite.mail.directory import update_password
-
-        update_password(user, password)
+        provision(user, address, operation=operation)
         set_local_password(user, password)
         set_account_enabled(user, True)
     except Exception:

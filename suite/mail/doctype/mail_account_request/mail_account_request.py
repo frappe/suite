@@ -23,8 +23,7 @@ from frappe.utils import (
 
 from suite.mail import mailroom
 from suite.mail.account_setup import InvitationClosed, setup_stage
-from suite.mail.directory import account_exists, create_account, delete_account_by_email, get_domains
-from suite.mail.mailroom import MailroomUnavailableError
+from suite.mail.directory import get_domains
 from suite.mail.utils import is_jmap_server_configured, log_mail_error
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.validation import is_subaddressed_email
@@ -513,7 +512,6 @@ class MailAccountRequest(Document):
             provision(
                 user,
                 self.account,
-                password=password,
                 operation=self.name,
                 display_name=f"{first_name} {last_name}" if last_name else first_name,
                 aliases=self._aliases,
@@ -527,9 +525,6 @@ class MailAccountRequest(Document):
             settings = frappe.get_doc("User Settings", {"user": user})
             frappe.db.set_value("User Settings", settings.name, "backup_email", self.backup_email)
             if not temporary:
-                from suite.mail.directory import update_password
-
-                update_password(user, password)
                 set_account_enabled(user, True)
             write(user, status="Active", must_change_password=0, temporary_expires_at=None)
         invalidate_measurements(user, self.account)
@@ -539,41 +534,6 @@ class MailAccountRequest(Document):
                 title="Failed to create push subscription",
                 module="Mail",
             )
-
-    def _create_cluster_account(self, password, first_name, last_name, locale, time_zone) -> dict:
-        def create() -> dict:
-            groups = self._surviving("mail.groups.list_groups", self._groups)
-            mailing_lists = self._surviving("mail.mailing_lists.list_mailing_lists", self._mailing_lists)
-            if account_exists(self.account):
-                frappe.throw(_("A mail account {0} already exists.").format(frappe.bold(self.account)))
-
-            try:
-                account = create_account(
-                    email=self.account,
-                    password=password,
-                    display_name=f"{first_name} {last_name}" if last_name else first_name,
-                    aliases=self._aliases,
-                    groups=groups,
-                    mailing_lists=mailing_lists,
-                    locale=locale,
-                    time_zone=time_zone,
-                    disable_receiving=bool(self.disable_receiving),
-                )
-            except MailroomUnavailableError:
-                self._discard_cluster_account()
-                raise
-
-            if self.disable_receiving and not account.get("disable_receiving"):
-                self._discard_cluster_account()
-                frappe.throw(_("Accounts with receiving disabled are not supported yet."))
-            return account
-
-        return execute_with_logging(
-            func=create,
-            title="Failed to create the mail account",
-            user_message=_("Failed to create the mail account, check error log for details."),
-            module="Mail",
-        )
 
     def _surviving(self, method: str, wanted: list[str]) -> list[str]:
         """The groups or lists named at invite time that still exist.
@@ -594,26 +554,6 @@ class MailAccountRequest(Document):
                 message=", ".join(missing),
             )
         return [address for address in wanted if address.lower() in existing]
-
-    def _discard_cluster_account(self) -> None:
-        """Best effort: a failure here is logged, the original error is what the caller sees."""
-
-        try:
-            delete_account_by_email(self.account)
-        except Exception:
-            log_mail_error(
-                title=f"Failed to remove the cluster account {self.account} after a failed creation",
-                message=frappe.get_traceback(),
-            )
-
-    def _update_user_settings(self, user: str, app_password: str) -> None:
-        """Updates the user settings with the app password and backup email."""
-
-        user_settings = frappe.get_doc("User Settings", {"user": user})
-        user_settings.username = self.account
-        user_settings.app_password = app_password
-        user_settings.backup_email = self.backup_email
-        user_settings.save(ignore_permissions=True)
 
     def _create_push_subscription(self, user: str) -> None:
         """Creates a push subscription for the user."""

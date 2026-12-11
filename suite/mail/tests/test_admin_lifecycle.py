@@ -646,7 +646,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             "content": ["retained"],
         }
         with self.assertRaises(frappe.ValidationError):
-            provision_account(self.address, "unused", operation="different")
+            provision_account(self.address, operation="different")
         self.assertEqual(self.provider.accounts[self.address]["content"], ["retained"])
 
     def test_deletion_and_address_reuse_preserve_the_old_identity_and_root(self):
@@ -771,7 +771,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual([row["success"] for row in results], [True, False])
         self.assertEqual(frappe.db.get_value("User", second["user"], "enabled"), 1)
 
-    def test_first_password_change_enables_mail_but_cannot_reuse_the_temporary_password(self):
+    def test_first_password_change_enables_mail_without_giving_it_the_password(self):
         created = self.create()
         user = created["user"]
         permanent = "Unique-permanent-passphrase-43!"
@@ -788,7 +788,8 @@ class TestAdminLifecycle(IntegrationTestCase):
             require_access(user)
         self.assertFalse(read(user)["must_change_password"])
         self.assertEqual(check_password(user, permanent), user)
-        self.assertTrue(self.provider.authenticates(self.address, permanent))
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
+        self.assertFalse(self.provider.authenticates(self.address, permanent))
         enqueue_job.assert_called_once()
         self.assertIs(enqueue_job.call_args.args[0], push_subscription.ensure_push_subscription)
         self.assertEqual(enqueue_job.call_args.kwargs["user"], user)
@@ -894,7 +895,8 @@ class TestAdminLifecycle(IntegrationTestCase):
             accept_invitation(request.request_key, "Employee", "", "Chosen-invite-passphrase-55!")
             with self.assertRaises(frappe.ValidationError):
                 accept_invitation(request.request_key, "Employee", "", "Different-password-55!")
-        self.assertTrue(self.provider.authenticates(self.address, "Chosen-invite-passphrase-55!"))
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
+        self.assertFalse(self.provider.authenticates(self.address, "Chosen-invite-passphrase-55!"))
         self.assertFalse(read(self.address)["must_change_password"])
         self.assertIn("Suite Admin", frappe.get_roles(self.address))
 
@@ -1021,9 +1023,8 @@ class TestAdminLifecycle(IntegrationTestCase):
             self.assertEqual(
                 mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
-            self.provider.fail = "mail.accounts.set_password"
+            self.provider.fail = "mail.accounts.rotate_app_password"
             self.assertFalse(mail.administer_account("onboard", **payload)["success"])
-            self.assertEqual(mail.administer_account("onboarding_options")["account"], self.address)
             for enabled in (False, True):
                 with self.subTest(provider_mailbox_enabled=enabled):
                     self.provider.accounts[self.address]["enabled"] = enabled
@@ -1035,6 +1036,8 @@ class TestAdminLifecycle(IntegrationTestCase):
             self.provider.fail = None
             self.assertTrue(mail.administer_account("onboard", **payload)["success"])
             self.assertTrue(mail.administer_account("onboarding_options")["ready"])
+            self.assertTrue(self.provider.accounts[self.address]["enabled"])
+            self.assertFalse(self.provider.authenticates(self.address, payload["password"]))
             self.provider.accounts[self.address]["enabled"] = False
             with self.assertRaises(frappe.ValidationError):
                 site_patch(is_onboarded=True)

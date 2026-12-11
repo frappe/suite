@@ -336,7 +336,7 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             with cls.set_user("Guest"):
                 complete_signup(request.request_key, first_name, last_name, password)
         else:
-            complete_password_change(request.suite_user, password)
+            complete_password_change(request.suite_user)
 
         return frappe._dict(
             user=email,

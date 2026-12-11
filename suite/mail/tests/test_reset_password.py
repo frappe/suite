@@ -45,7 +45,7 @@ class TestResetPassword(SuiteCloudTestCase):
         frappe.local.login_manager = LoginManager()
         frappe.set_user("Guest")
 
-    def test_a_reset_link_sets_the_new_password_on_the_site_and_the_mail_account(self) -> None:
+    def test_a_reset_link_sets_the_new_password_on_the_site_but_not_the_mail_account(self) -> None:
         key = set_reset_password_key(self.email)
 
         self.assertNotEqual(
@@ -53,7 +53,7 @@ class TestResetPassword(SuiteCloudTestCase):
             "The reset password link has either been used before or is invalid",
         )
         self.assertEqual(check_password(self.email, NEW_PASSWORD), self.email)
-        self.assertEqual(self.fake.passwords[self.email], NEW_PASSWORD)
+        self.assertEqual(self.fake.passwords[self.email], self.mail_password)
 
     def test_a_used_reset_link_changes_neither_password(self) -> None:
         key = set_reset_password_key(self.email)

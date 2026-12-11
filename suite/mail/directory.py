@@ -4,6 +4,8 @@ Accounts, groups, mailing lists and domains are identified by their addresses. E
 goes through the Mailroom client; nothing touches the cluster directly.
 """
 
+import secrets
+
 import frappe
 from frappe import _
 
@@ -137,7 +139,6 @@ def account_exists(email: str) -> bool:
 
 def create_account(
     email: str,
-    password: str,
     display_name: str | None = None,
     aliases: list[str] | None = None,
     groups: list[str] | None = None,
@@ -149,6 +150,8 @@ def create_account(
 ) -> dict:
     """Creates the account and returns its payload, including the app password (shown once).
 
+    Mailroom requires a primary password, so the account gets a random one that nobody holds: the
+    Suite password never reaches the mail server, and mail clients sign in with app passwords.
     Mailroom makes the app password only on request, so it is a second call.
     ``disable_receiving`` makes it send-only: mail addressed to it bounces back to the sender.
     """
@@ -157,7 +160,7 @@ def create_account(
     account = client.call(
         "mail.accounts.create_account",
         email=email,
-        password=password,
+        password=secrets.token_urlsafe(48),
         display_name=display_name,
         aliases=aliases or None,
         groups=groups or None,
@@ -170,7 +173,7 @@ def create_account(
     return {**account, **client.call("mail.accounts.rotate_app_password", email=email)}
 
 
-def provision_account(email: str, password: str, *, operation: str, **options) -> dict:
+def provision_account(email: str, *, operation: str, **options) -> dict:
     """Retry only an account positively identified as this operation's resource.
 
     A durable non-secret description bridges provider/local transactions. A lost
@@ -179,22 +182,12 @@ def provision_account(email: str, password: str, *, operation: str, **options) -
     """
     existing = find_account(email)
     if existing is None:
-        return create_account(email, password, operation=operation, **options)
+        return create_account(email, operation=operation, **options)
     client = get_client()
     if existing.get("description") != f"Suite setup {operation}":
         frappe.throw(_("This business address is already claimed by another account"), frappe.ValidationError)
-    client.call("mail.accounts.set_password", email=email, password=password)
     client.call("mail.accounts.set_account_enabled", email=email, enabled=True)
     return {**existing, **client.call("mail.accounts.rotate_app_password", email=email)}
-
-
-def update_password(user: str | None = None, new_password: str | None = None) -> None:
-    """Sets the password of the user's mail account (no-op if they have none)."""
-
-    if not user or not new_password:
-        frappe.throw(_("User and new password are required to update the mail password."))
-    if email := get_account_email(user):
-        get_client().call("mail.accounts.set_password", email=email, password=new_password)
 
 
 def delete_account(user: str) -> None:

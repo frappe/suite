@@ -461,9 +461,9 @@ class TestMembers(SuiteCloudTestCase):
         self.assertNotIn(f"erin@{DOMAIN}", self.fake.accounts)
 
     def test_a_timeout_after_the_cluster_created_the_account_is_recovered_on_retry(self) -> None:
-        def create_then_time_out(email, password, operation=None, **kwargs):
+        def create_then_time_out(email, operation=None, **kwargs):
             self.fake.accounts__create_account(
-                email, password, description=f"Suite setup {operation}", **kwargs
+                email, "random-mail-secret", description=f"Suite setup {operation}", **kwargs
             )
             raise MailroomUnavailableError("The service is unreachable; try again shortly.")
 

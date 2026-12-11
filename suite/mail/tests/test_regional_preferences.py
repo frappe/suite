@@ -181,7 +181,6 @@ class TestRegionalPreferences(IntegrationTestCase):
             patch("suite.suite_core.account_state.write"),
             patch.object(account_lifecycle, "provision"),
             patch.object(account_lifecycle, "invalidate_measurements"),
-            patch("suite.mail.directory.update_password"),
             patch("suite.mail.directory.set_account_enabled"),
             patch("frappe.utils.get_url", return_value="http://suite.test"),
         ):
@@ -195,19 +194,17 @@ class TestRegionalPreferences(IntegrationTestCase):
         client.call.side_effect = [
             {"description": "Suite setup invite-1", "locale": "fr-FR", "time_zone": "Europe/Paris"},
             None,
-            None,
             {"app_password": "new-secret"},
         ]
         with patch("suite.mail.directory.get_client", return_value=client):
             result = provision_account(
-                "personal@example.test", "password", operation="invite-1", locale="en-US", time_zone="UTC"
+                "personal@example.test", operation="invite-1", locale="en-US", time_zone="UTC"
             )
         self.assertEqual((result["locale"], result["time_zone"]), ("fr-FR", "Europe/Paris"))
         self.assertEqual(
             [call.args[0] for call in client.call.call_args_list],
             [
                 "mail.accounts.get_account",
-                "mail.accounts.set_password",
                 "mail.accounts.set_account_enabled",
                 "mail.accounts.rotate_app_password",
             ],
