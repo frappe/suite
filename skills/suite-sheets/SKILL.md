@@ -60,7 +60,7 @@ Ask the user before you share a spreadsheet, unless they asked for that share. F
 
 ## Turn an Excel or CSV file into a spreadsheet
 
-**Over HTTP,** upload the file to Drive, then import it. The suite-drive skill's `upload.md` shows both. The import keeps formulas, number formats, merges and styles.
+**Over HTTP,** upload the file to Drive, then import it. The suite-drive skill's `upload.md` shows both. The import keeps formulas, number formats, merges and styles. [recipes.md](recipes.md) does both in one command, with `import-sheet.py` beside this file.
 
 **Over MCP, as a System User,** a local file's bytes can't be sent. When the file is already in Drive, import it: call `suite.drive.http.routes.node_create` as `upload.md` shows. Otherwise read the file yourself and create the spreadsheet from its rows. Each sheet of the file becomes one entry in `sheets`, with formulas as `=` text. Styles, number formats and merges are lost this way, so say so to the user.
 
@@ -75,3 +75,7 @@ Write only those cells, with `null` for any between them. A read and a write bac
 A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SheetsRefused` gets the same answer every time, so change the call.
 
 For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.
+
+## Recipes and traps
+
+Read [recipes.md](recipes.md) before you add rows to a sheet with a total, change a number a formula uses, stop a share, or import a file. It names the traps agents fall into in each.
