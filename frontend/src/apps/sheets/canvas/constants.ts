@@ -1,3 +1,5 @@
+import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
+
 export const COL_HEADER_H = 28
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
@@ -13,7 +15,7 @@ export {
   DEFAULT_TOTAL_COLS,
 } from '../core/view-model.js'
 
-export const FONT_FAMILY = 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
+export const FONT_FAMILY = FONT_FAMILY_STACK.inter
 export const TEXT_WEIGHT = 420
 export const BOLD_WEIGHT = 600
 export const HEADER_FONT_SIZE = 12
@@ -45,9 +47,6 @@ export const COLORS = {
   },
   get headerBg() {
     return _token('--surface-base', '#FFFFFF')
-  },
-  get headerEdge() {
-    return _token('--outline-gray-2', '#E2E2E2')
   },
   get headerText() {
     return _token('--ink-gray-7', '#525252')

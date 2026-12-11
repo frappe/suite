@@ -81,7 +81,7 @@ export function createHeaderPainter(
     for (const c of _headerCols(0, fc - 1)) _drawOneColHeader(c, range, full)
     _drawColMarkers(0, fc - 1, fc > 0)
 
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
@@ -173,7 +173,7 @@ export function createHeaderPainter(
     for (const r of frozen) _drawOneRowHeader(r, range, full)
     _drawRowMarkers(frozen, fr > 0)
 
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H)
@@ -213,7 +213,7 @@ export function createHeaderPainter(
   function drawCorner(): void {
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(0, 0, ROW_HEADER_W, COL_HEADER_H)
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, 0)
