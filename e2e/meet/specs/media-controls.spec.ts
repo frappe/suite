@@ -1,5 +1,5 @@
 import { test, expect, joinHostAndGuest } from "../fixtures/test";
-import { meetHost, meetHostName } from "../helpers/auth";
+import { meetHostName } from "../helpers/auth";
 import {
 	expectRemoteVideoReceiving,
 	expectVideoReceiving,
@@ -25,7 +25,9 @@ test.describe("Media controls", () => {
 		await hostPage.getByRole("button", { name: /Toggle video/ }).click();
 		await hostPage.getByRole("button", { name: /Toggle audio/ }).click();
 
-		const hostTile = guest.page.getByTestId(`participant-tile-${meetHost.email}`);
+		const hostTile = guest.page.locator("[data-testid^='participant-tile-']", {
+			hasText: meetHostName,
+		});
 		await expect(hostTile).toBeVisible();
 		await expect(hostTile).toHaveAttribute("data-audio-enabled", "false");
 		await expect(hostTile).toHaveAttribute("data-video-enabled", "false");
