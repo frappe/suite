@@ -20,6 +20,7 @@ from suite.writer.content.tests.support import (
     call_route,
     piece_body,
     push_body,
+    read_frame,
 )
 
 
@@ -174,3 +175,31 @@ class TestWriterCollabAccess(CollabCase):
 
         expected_statements = 20 if frappe.db.db_type == "sqlite" else 16
         self.assertEqual((pushed.status_code, sql.call_count), (200, expected_statements))
+
+    def test_open_with_collab_sid_mints_session_inline_for_editors_only(self):
+        self.set_mode("on")
+        node = self.new_document()
+        sid = "a" * 32
+
+        first = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: sid})
+        header, _rows = read_frame(first.get_data())
+        client_id = header.get("client_id")
+        self.assertTrue(isinstance(client_id, int) and client_id > 0)
+
+        self.push(node, sid, client_id, 1)
+
+        repeat = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: sid})
+        self.assertEqual(read_frame(repeat.get_data())[0].get("client_id"), client_id)
+
+        session_reply = call_route(routes.sessions_post, node, body=json.dumps({"sid": sid}).encode())
+        self.assertEqual(answer(session_reply)["client_id"], client_id)
+
+        bad_response = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: "x" * 31})
+        self.assertNotIn("client_id", read_frame(bad_response.get_data())[0])
+
+        grant(node, READER, drive.READ, Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",)))
+        frappe.db.commit()
+        frappe.set_user(READER)
+        reader_response = call_route(routes.document_get, node, headers={routes.COLLAB_SID_HEADER: "b" * 32})
+        self.assertNotIn("client_id", read_frame(reader_response.get_data())[0])
+        frappe.set_user(WRITER)
