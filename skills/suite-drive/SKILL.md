@@ -1,6 +1,6 @@
 ---
 name: suite-drive
-description: Find, list, search and upload files in Frappe Suite's Drive. Use when asked to upload a file to Suite, find a folder or file in Suite, or list what a Suite folder holds. A Markdown file meant as a document goes through suite-writer, and an Excel or CSV file meant as a spreadsheet through suite-sheets.
+description: Find, list, search and upload files in Frappe Suite's Drive. Use when asked to upload a file to Suite, find a folder or file in Suite, or list what a Suite folder holds. A Markdown file meant as a document goes through suite-writer, and an Excel or CSV file meant as a spreadsheet through suite-sheets. Needs a site that runs Frappe Suite.
 ---
 
 # Drive in Suite
@@ -12,8 +12,10 @@ Drive holds the user's folders, files, documents and spreadsheets. Every item is
 Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
 
 - MCP gives the `call_method` tool only to a System User.
-- frappectl's browser sign-in refuses a Website User. With an API key frappectl works, but it shows only a refusal's message, and the steps below act on its class.
+- frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
 - Neither can upload a file to Suite.
+
+The two ways in:
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -24,7 +26,7 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP".
+- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>".
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
@@ -56,9 +58,14 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 - Taking an item out of the trash needs manage access, or edit access if you trashed it. When its old folder is gone, the call answers `DriveRestoreDestinationRequired`. Send it again as `{"state": "Active", "parent_node": "<folder>"}` to restore into that folder.
 - An id that isn't found answers 404. Search by the item's title before you tell the user it's gone.
 - A move, rename or trash keeps the item's id.
-- Open any item in a browser at `$SITE/d/<node>`.
+- `DriveForbidden` means the user lacks access. Never work around it: tell the user, and that whoever manages the item can give it. For a refusal this page and upload.md don't name, give the user the call and the message.
+- When you name an item to the user, link its title to `$SITE/d/<node>`.
 
 These skills don't read or write comments. When asked, tell the user to comment in the browser.
+
+## Ask first
+
+Ask the user before you share or trash an item, unless they asked for exactly that. For a share, name who gets access and at which role.
 
 ## Upload a local file
 

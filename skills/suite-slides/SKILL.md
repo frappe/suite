@@ -1,19 +1,21 @@
 ---
 name: suite-slides
-description: Create, read and edit Frappe Suite Slides presentations. Use when asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one.
+description: Create, read and edit Frappe Suite Slides presentations. Use when asked to make a presentation or slides in Suite, add slides, change a slide, put a picture on a slide, read a presentation, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Slides presentations in Suite
 
-A write takes a presentation's slides as JSON, and a read gives the same JSON back. Every field, layout, limit and refusal is in [agent-guide.md](agent-guide.md). Its calls use `https://suite.example.com`: put the user's site there.
+A write takes a presentation's slides as JSON, and a read gives the same JSON back. Every field, layout, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
 
 ## Sign in
 
 Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
 
 - MCP gives the `call_method` tool only to a System User.
-- frappectl's browser sign-in refuses a Website User. With an API key frappectl works, but it shows only a refusal's message, and the steps below act on its class.
+- frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
 - Neither can upload a file to Suite.
+
+The two ways in:
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -24,15 +26,15 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP". A presentation written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A presentation written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the template list and a picture upload, which answer under `message`. Over MCP the result is under `result`.
 
 ## Calls
 
-Over MCP, call `suite.slides.http.routes.<method>` with the HTTP body, plus `node` and `slide_id` where the path has them.
+Over MCP, call `suite.slides.http.routes.<method>` with the HTTP body, plus `node` and `slide_id` where the path has them. A cell that starts with "call" names the full method.
 
-| Task | HTTP | MCP method |
+| Task | HTTP | MCP |
 | --- | --- | --- |
 | Find a folder | `GET /api/suite/drive/roots`, then list or search | call `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
 | Create | `POST /api/suite/slides/presentations` with `{"parent", "title", "slides", "template"}` | `presentation_create` |
@@ -47,9 +49,13 @@ Over MCP, call `suite.slides.http.routes.<method>` with the HTTP body, plus `nod
 - `mode` is `append` or `replace`.
 - Create and each write answer the presentation's row and `rev`. Its `name` is the presentation's node, which every later call takes. Its `content_docname` is what a picture upload takes.
 - A read answers `{"slides": [...]}`, each slide and element with its `id`. A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
-- Open the presentation in a browser at `$SITE/d/<node>`.
+- When you name a presentation to the user, link its title to `$SITE/d/<node>`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
 - These skills don't read or write comments. When asked, tell the user to comment in the browser.
+
+## Ask first
+
+Ask the user before you share a presentation or `replace` its slides, unless they asked for exactly that. For a share, name who gets access and at which role.
 
 ## Make slides from layouts
 
@@ -100,3 +106,5 @@ Over MCP, a file's bytes can't be sent. Make the slides there, and tell the user
 ## When a call is refused
 
 A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.
+
+For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`: tell the user they lack access, and that whoever manages the item can give it.

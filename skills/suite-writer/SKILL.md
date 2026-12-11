@@ -1,18 +1,20 @@
 ---
 name: suite-writer
-description: Create, write and read Frappe Suite Writer documents as Markdown. Use when asked to upload a Markdown file to Suite or turn one into a Suite doc, write a new document, append to or replace a document's text, read a document, or share one.
+description: Create, write and read Frappe Suite Writer documents as Markdown. Use when asked to upload a Markdown file to Suite or turn one into a Suite doc, write a new document, append to or replace a document's text, read a document, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Writer documents in Suite
 
-A write takes Markdown, and a read gives Markdown back. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Its calls use `https://suite.example.com`: put the user's site there.
+A write takes Markdown, and a read gives Markdown back. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
 
 ## Sign in
 
 Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
 
 - MCP gives the `call_method` tool only to a System User.
-- frappectl's browser sign-in refuses a Website User. With an API key frappectl works, but it shows only a refusal's message, and the steps below act on its class.
+- frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
+
+The two ways in:
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -23,7 +25,7 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP". A document written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
@@ -39,9 +41,13 @@ Every HTTP answer wraps its result in `data`, except the Markdown read, which an
 
 - `parent` is a folder's node. `mode` is `append` or `replace`.
 - Create and write answer the document's row and `rev`. Its `name` is the document's node, which every later call takes.
-- Open the document in a browser at `$SITE/d/<node>`.
+- When you name a document to the user, link its title to `$SITE/d/<node>`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
 - These skills don't read or write comments. When asked, tell the user to comment in the browser.
+
+## Ask first
+
+Ask the user before you share a document or `replace` its body, unless they asked for exactly that. For a share, name who gets access and at which role.
 
 ## Upload a Markdown file
 
@@ -56,7 +62,7 @@ When create answers `DriveConflict`, the title is taken: use the `free_title` it
 
 ## Append or replace
 
-- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed. Over MCP the `html` may not show it yet, so read the Markdown over HTTP or ask the user before sending again.
+- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed. Over MCP, the read in [Read over MCP](#read-over-mcp) may not show it yet, so read the Markdown over HTTP or ask the user before sending again.
 - `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
 
 There is no find-and-replace. To change a few words, read the Markdown, change it and `replace` with all of it. A replace takes no revision check, so what a person types between your read and your replace is lost. When others may be editing, tell the user. The old text stays in the version "Before a replace from Markdown".
@@ -68,3 +74,5 @@ MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name
 ## When a call is refused
 
 A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `MarkdownRefused` gets the same answer every time, so change the Markdown.
+
+For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`: tell the user they lack access, and that whoever manages the item can give it.
