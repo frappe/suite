@@ -8,8 +8,7 @@ export const OUTLINE_W = 1
 export const HEADER_ACCENT_W = OUTLINE_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
-export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
-export const MOVE_LINE = '#2563eb'
+export const MOVE_ALPHA = 0.1
 
 export {
   DEFAULT_COL_W,
