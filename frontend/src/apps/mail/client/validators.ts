@@ -321,6 +321,8 @@ import type {
   RemoveMemberFromGroupOutput,
   RemoveMemberFromMailingListInput,
   RemoveMemberFromMailingListOutput,
+  RenewMemberSuiteLoginInput,
+  RenewMemberSuiteLoginOutput,
   RenewPushSubscriptionInput,
   RenewPushSubscriptionOutput,
   RescheduleMailInput,
@@ -6402,6 +6404,28 @@ export const operationRevokeMemberCredential: Validators<
   },
   validateOutput(value: unknown): asserts value is RevokeMemberCredentialOutput {
     assertSchema(value, { type: 'null' }, 'revoke_member_credential output')
+  },
+}
+
+export const operationRenewMemberSuiteLogin: Validators<
+  RenewMemberSuiteLoginInput,
+  RenewMemberSuiteLoginOutput
+> = {
+  validateInput(value: unknown): asserts value is RenewMemberSuiteLoginInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { member_id: { title: 'Member Id', type: 'string' } },
+        required: ['member_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'renew_member_suite_login input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is RenewMemberSuiteLoginOutput {
+    assertSchema(value, { type: 'null' }, 'renew_member_suite_login output')
   },
 }
 

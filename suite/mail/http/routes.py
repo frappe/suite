@@ -95,6 +95,7 @@ from suite.mail.api.credentials import (
     create_own_credential,
     get_member_credentials,
     get_own_credentials,
+    renew_member_suite_login,
     revoke_member_credential,
     revoke_own_credential,
 )

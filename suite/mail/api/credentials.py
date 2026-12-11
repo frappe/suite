@@ -3,7 +3,7 @@
 import frappe
 from frappe import _
 
-from suite.mail import credentials
+from suite.mail import account_lifecycle, credentials
 from suite.mail.api.admin import _require_member_account, check_admin_permission
 from suite.mail.utils.user import get_account_email
 
@@ -53,3 +53,12 @@ def create_member_credential(
 def revoke_member_credential(member_id: str, kind: credentials.Kind, id: str) -> None:
     check_admin_permission(f"revoke {kind.replace('_', ' ')}s", f"{member_id} ({id})")
     credentials.revoke_credential(_require_member_account(member_id), kind, id)
+
+
+@frappe.whitelist(methods=["POST"])
+def renew_member_suite_login(member_id: str) -> None:
+    """Gives Suite a new app password for a member's account, for when the one it held was lost."""
+
+    check_admin_permission("reset Suite's app password", member_id)
+    _require_member_account(member_id)
+    account_lifecycle.renew_suite_login(member_id)

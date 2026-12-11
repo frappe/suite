@@ -4860,6 +4860,33 @@ const operationRevokeMemberCredential: MutationRef<
   loadValidators: async () => (await import('./validators')).operationRevokeMemberCredential,
 }
 
+export type RenewMemberSuiteLoginInput = { member_id: string }
+
+export type RenewMemberSuiteLoginOutput = null
+
+export type RenewMemberSuiteLoginError = 'PermissionError' | 'ValidationError' | 'DoesNotExistError'
+
+const operationRenewMemberSuiteLogin: MutationRef<
+  RenewMemberSuiteLoginInput,
+  RenewMemberSuiteLoginOutput,
+  RenewMemberSuiteLoginError
+> = {
+  id: 'renew_member_suite_login',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'admin.credentials.renewSuiteLogin',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.credentials.renew_member_suite_login',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationRenewMemberSuiteLogin,
+}
+
 export type AddIdentityInputAddress = { display_name: string | null; email: string }
 
 export type AddIdentityInput = {
@@ -8240,6 +8267,7 @@ export const api = {
       list: operationGetMemberCredentials,
       create: operationCreateMemberCredential,
       revoke: operationRevokeMemberCredential,
+      renewSuiteLogin: operationRenewMemberSuiteLogin,
     },
     overview: {
       get: operationGetOverview,

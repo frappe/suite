@@ -31,6 +31,10 @@ class MemberCreateInput(CreateInput):
     member_id: str
 
 
+class MemberInput(TypedDict):
+    member_id: str
+
+
 class MemberRevokeInput(RevokeInput):
     member_id: str
 
@@ -58,6 +62,13 @@ _OPERATIONS: tuple[tuple[Callable[..., object], RouteKind, str, object, object],
         "mutation",
         "admin.credentials.revoke",
         MemberRevokeInput,
+        type(None),
+    ),
+    (
+        handlers.renew_member_suite_login,
+        "mutation",
+        "admin.credentials.renewSuiteLogin",
+        MemberInput,
         type(None),
     ),
 )

@@ -83,6 +83,21 @@ class TestCredentials(SuiteCloudTestCase):
         suite = next(row for row in rows if row["description"] == "Suite")
         self.assertEqual(issued["app_password"], f"secret-{suite['id']}")
 
+    def test_an_admin_resets_suites_app_password_and_suite_keeps_the_new_one(self) -> None:
+        (before,) = self.fake.credentials[(self.member, "app_password")]
+
+        api.renew_member_suite_login(self.member)
+
+        (after,) = self.fake.credentials[(self.member, "app_password")]
+        self.assertEqual(after["description"], "Suite")
+        self.assertNotEqual(after["id"], before["id"])
+        settings = frappe.get_doc("User Settings", {"user": self.member})
+        self.assertEqual(settings.get_password("app_password"), f"secret-{after['id']}")
+
+        frappe.set_user(self.member)
+        with self.assertRaises(frappe.PermissionError):
+            api.renew_member_suite_login(self.member)
+
     def test_an_admin_manages_a_members_api_keys_that_the_member_then_sees(self) -> None:
         created = api.create_member_credential(self.member, "api_key", "Backup script")
         self.assertTrue(created["secret"])

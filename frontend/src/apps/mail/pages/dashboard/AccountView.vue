@@ -209,6 +209,7 @@
     </div>
   </DashboardLayout>
   <Dialog v-model:open="showResetPassword" v-bind="RESET_PASSWORD_OPTIONS" />
+  <Dialog v-model:open="showResetSuiteLogin" v-bind="RESET_SUITE_LOGIN_OPTIONS" />
   <Dialog v-model:open="showToggleEnabled" v-bind="TOGGLE_ENABLED_OPTIONS" />
   <Dialog v-model:open="showToggleReceiving" v-bind="TOGGLE_RECEIVING_OPTIONS" />
   <Dialog v-model:open="showDeleteMember" v-bind="DELETE_MEMBER_OPTIONS">
@@ -599,6 +600,27 @@ const RESET_PASSWORD_OPTIONS = {
     },
   ],
 }
+const showResetSuiteLogin = ref(false)
+const resetSuiteLogin = useMutation(api.mail.admin.credentials.renewSuiteLogin)
+async function resetSuiteLoginSubmit() {
+  await resetSuiteLogin.run({ member_id: accountId })
+  showResetSuiteLogin.value = false
+  raiseToast(__('Suite app password reset.'))
+}
+const RESET_SUITE_LOGIN_OPTIONS = computed(() => ({
+  title: __('Reset Suite app password'),
+  message: __(
+    'Give Suite a new app password for this account? The one it uses now stops working. Use this when Suite can no longer reach this mailbox.',
+  ),
+  actions: [
+    {
+      label: __('Reset'),
+      variant: 'solid' as const,
+      loading: resetSuiteLogin.isPending,
+      onClick: () => resetSuiteLoginSubmit(),
+    },
+  ],
+}))
 const deletionError = ref('')
 const deleteMember = useMutation(api.suite.users.deleteMail)
 async function deleteMemberSubmit() {
@@ -647,6 +669,11 @@ const dropdownOptions = computed(() => [
         label: __('Replace temporary password'),
         icon: 'lucide-key',
         onClick: replaceTemporaryPassword,
+      },
+      {
+        label: __('Reset Suite app password'),
+        icon: 'lucide-key-round',
+        onClick: () => (showResetSuiteLogin.value = true),
       },
     ],
   },

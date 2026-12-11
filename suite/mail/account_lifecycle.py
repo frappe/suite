@@ -10,7 +10,12 @@ from frappe.utils import validate_email_address
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
-from suite.mail.directory import get_active_domain_names, provision_account, set_account_enabled
+from suite.mail.directory import (
+    get_active_domain_names,
+    issue_suite_login,
+    provision_account,
+    set_account_enabled,
+)
 from suite.mail.doctype.push_subscription.push_subscription import queue_push_subscription_healing
 from suite.mail.jmap import clear_jmap_session, provisioning
 from suite.mail.mailroom import get_client
@@ -66,6 +71,21 @@ def provision(user: str, address: str, *, operation: str, **options) -> None:
     finally:
         if not (ready and frappe.db.get_value("User", user, "enabled")):
             client.call("mail.accounts.set_account_enabled", email=address, enabled=False)
+    clear_jmap_session(user)
+
+
+def renew_suite_login(user: str) -> None:
+    """Issues Suite a new app password for the user's Mail account and keeps it in their settings.
+
+    The one Suite held is revoked, so this mends an account whose app password was lost or revoked.
+    """
+    settings = frappe.get_doc("User Settings", {"user": user})
+    if not settings.username:
+        frappe.throw(_("This account has no mailbox on the mail server."))
+    settings.app_password = issue_suite_login(get_client(), settings.username)["app_password"]
+    frappe.clear_document_cache("User Settings", settings.name)
+    with provisioning(user):
+        settings.save(ignore_permissions=True)
     clear_jmap_session(user)
 
 
