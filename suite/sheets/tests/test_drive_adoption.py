@@ -63,9 +63,9 @@ from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets
 from suite.sheets import xlsx_style
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
-from suite.sheets.patches.test_drop_dead_doctypes import drop_old_tables, make_old_tables
 from suite.sheets.sync import imports
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
+from suite.sheets.tests.old_tables import drop_old_tables, make_old_tables, point_old_rows_at
 from suite.sheets.time_zone import user_time_zone
 from suite.tests.utils import delete_error_logs, ensure_user
 
@@ -1376,10 +1376,11 @@ class TestSheetsInDrive(IntegrationTestCase):
         make_old_tables()
         node = self._sheet()
         docname = self._docname(node)
-        frappe.db.sql("UPDATE `tabSheet Op Log` SET `sheet` = %s", docname)
+        point_old_rows_at(docname)
 
         update(self.admin, node, state="Trashed")
         update(self.admin, node, state="Active")
+        self.assertEqual(frappe.db.get_value("Drive Node", node, "state"), "Active")
         update(self.admin, node, state="Trashed")
         purge(self.admin, node)
 
@@ -1391,7 +1392,7 @@ class TestSheetsInDrive(IntegrationTestCase):
         make_old_tables()
         node = self._sheet()
         docname = self._docname(node)
-        frappe.db.sql("UPDATE `tabSheet Op Log` SET `sheet` = %s", docname)
+        point_old_rows_at(docname)
         update(self.admin, node, state="Trashed")
 
         purged = purge_expired_trash_root(node, frappe.utils.add_days(frappe.utils.now_datetime(), 1))

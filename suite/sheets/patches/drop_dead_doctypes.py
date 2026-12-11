@@ -1,19 +1,21 @@
 """Drop the four Sheets tables nothing reads or writes any more.
 
 `Sheet Op Log`, `Sheet Collab State`, `Sheet Seq` and `Sheet Cell` belonged to
-the old save path. The app no longer declares them, so Frappe's orphan sweep
-removes their DocType records at the end of `migrate`, but it keeps the tables.
-This patch drops the tables too.
+the old save path. This patch deletes their DocType records, any `DocShare`
+rows on them, and their tables.
 
-Drive's migration (`suite.drive.patches.build`) is the last reader: it takes a
-sheet version's author from `Sheet Op Log` and rewrites shares on the op log
-and the collaborative state. `suite/patches.txt` runs this patch after
-`suite.drive.patches.cleanup`, and the patch refuses while the Patch Log does
-not hold that cleanup. A refused patch is not logged, so the next `migrate`
-tries again, and the tables stay until the migration has read them.
+Drive's migration (`suite.drive.patches.build`) is the last reader: it takes
+the fallback author and time of a sheet comment with no stamp from
+`Sheet Op Log`, and drops the shares on the op log and the collaborative state.
+`suite/patches.txt` runs this patch after `suite.drive.patches.cleanup`, so a
+plain `migrate` has run Build before it gets here. With `--skip-failing` a
+failed Build or Cleanup is logged as skipped and the migrate goes on, so the
+patch refuses until the Patch Log holds Cleanup as run, not skipped. A refused
+patch is logged as skipped too and tried again on the next `migrate`.
 """
 
 import frappe
+from frappe.modules.patch_handler import executed
 
 DEAD_DOCTYPES = ("Sheet Op Log", "Sheet Collab State", "Sheet Seq", "Sheet Cell")
 DRIVE_MIGRATION_LAST_PATCH = "suite.drive.patches.cleanup"
@@ -24,7 +26,7 @@ class DriveMigrationPending(frappe.ValidationError):
 
 
 def drive_migration_done() -> bool:
-    return bool(frappe.db.exists("Patch Log", {"patch": DRIVE_MIGRATION_LAST_PATCH}))
+    return bool(executed(DRIVE_MIGRATION_LAST_PATCH))
 
 
 def execute() -> None:
