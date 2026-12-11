@@ -106,9 +106,18 @@
               size="sm"
               icon-right="lucide-chevron-down"
               :aria-label="__('Font: {0}', [fontFamilyLabel])"
-              :tooltip="__('Font')"
+              :tooltip="__('Font: {0}', [fontFamilyLabel])"
             >
-              <span class="min-w-0 truncate">{{ fontFamilyLabel }}</span>
+              <span class="sn-font-label">
+                <span
+                  v-for="name in fontFamilyNames"
+                  :key="name"
+                  class="sn-font-sizer"
+                  aria-hidden="true"
+                  >{{ name }}</span
+                >
+                <span class="sn-font-name truncate">{{ fontFamilyLabel }}</span>
+              </span>
             </Button>
           </template>
         </Dropdown>
@@ -395,6 +404,7 @@ const props = defineProps<{
   borderStyle: string
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
+  fontFamilyNames: string[]
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{
@@ -580,6 +590,20 @@ const currencyIcon = computed(
 
 :is(.sn-toolbar, .sn-more) :deep(.sn-font-family) {
   max-width: 88px;
+}
+.sn-font-label {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  text-align: left;
+}
+.sn-font-sizer {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.sn-font-name {
+  position: absolute;
+  inset: 0;
 }
 
 .sn-swatch-btn {
