@@ -61,13 +61,6 @@
           :tooltip="protectionNotice"
         />
       </DefineTopbarStatus>
-      <DefineTopbarMenus>
-        <SheetMenuBar
-          :menus="menuBar"
-          :open-comments="openComments"
-          @item-ran="_refocusGridAfterDialog"
-        />
-      </DefineTopbarMenus>
       <DefineTopbarActions>
         <UsersBar v-if="peopleHere.length" :users="peopleHere" />
         <input
@@ -92,7 +85,6 @@
         name="header"
         :view-only="readOnly"
         :status="ReuseTopbarStatus"
-        :menus="ReuseTopbarMenus"
         :actions="ReuseTopbarActions"
       />
 
@@ -101,6 +93,7 @@
           <SheetToolbar
             v-model:show-sort-filter="showSortFilter"
             v-model:border-color="borderColor"
+            v-model:border-style="borderStyle"
             :read-only="readOnly"
             :active-format="activeFormat"
             :number-format-dropdown-options="numberFormatDropdownOptions"
@@ -115,8 +108,6 @@
             :is-painting-format="isPaintingFormat"
             :text-wrap-dropdown-options="textWrapDropdownOptions"
             :text-wrap-icon="textWrapIcon"
-            :border-dropdown-options="borderDropdownOptions"
-            :format-menu-options="formatMenuOptions"
             :font-family-dropdown-options="fontFamilyDropdownOptions"
             :font-family-label="activeFontFamilyLabel"
             :open-comments="openComments"
@@ -130,10 +121,19 @@
             @redo="redo"
             @toggle-format-painter="toggleFormatPainter"
             @merge="toggleMerge"
-            @sort="openQuickFilterForActive"
+            @apply-border="applyBorder"
+            @clear-formatting="clearFormatting"
             @insert-link="openHyperlinkDialog()"
             @insert-chart="openChartDialog()"
-          />
+          >
+            <template #menus>
+              <SheetMenuBar
+                :menus="menuBar"
+                :open-comments="openComments"
+                @item-ran="_refocusGridAfterDialog"
+              />
+            </template>
+          </SheetToolbar>
 
           <div class="sn-formula-row">
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
@@ -1858,8 +1858,6 @@ const textWrapDropdownOptions = computed(() => [
   },
 ])
 
-const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
-
 function _atActiveCell(action, skipMode = null) {
   return () => {
     if (skipMode && grid?.getSelection()?.mode === skipMode) return
@@ -1971,9 +1969,6 @@ const menuBar = computed(() =>
     unprotectRange: () => unprotectSelection(),
     askAi: aiEnabled.value ? () => openAskBar() : null,
   }),
-)
-const formatMenuOptions = computed(
-  () => menuBar.value.find((m) => m.key === 'format')?.options ?? [],
 )
 
 let _sheetTabs = null

@@ -152,7 +152,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
 
         return h('button', { 'data-comment-menu': '', onClick: props.openComments })
       }
-      return () => [slots.header?.({ menus }), slots.aside?.()]
+      return () => [slots.header?.({}), menus(), slots.aside?.()]
     },
   }),
 }))
@@ -326,10 +326,11 @@ it('offers Rename only to people who may edit the spreadsheet', async () => {
   expect(fileLabels('document')).toEqual(['Rename', 'Star', 'Version history'])
 })
 
-it('puts the spreadsheet menus in the shared header, not in a row under it', async () => {
+it('leaves the spreadsheet menus to the editor, out of the shared header', async () => {
   await mountSurface()
 
-  expect(document.querySelector('header [data-comment-menu]')).not.toBeNull()
+  expect(document.querySelector('[data-comment-menu]')).not.toBeNull()
+  expect(document.querySelector('header [data-comment-menu]')).toBeNull()
 })
 
 it("starts a comment on the cursor cell from the editor's Comment, for a commenter only", async () => {

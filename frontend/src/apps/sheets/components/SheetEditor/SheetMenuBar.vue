@@ -155,15 +155,18 @@ const primitives = {
 .sn-menubar-narrow {
   display: flex;
   align-items: center;
-  gap: 2px;
 }
 .sn-menubar-trigger {
-  padding-inline: 10px;
+  padding-inline: 6px;
+}
+.sn-menubar-wide .sn-menubar-trigger {
+  font-weight: 500;
+  color: var(--ink-gray-9);
 }
 .sn-menubar-narrow {
   display: none;
 }
-@container sn-topbar (max-width: 900px) {
+@container sn-pill (max-width: 559.98px) {
   .sn-menubar-wide {
     display: none;
   }
@@ -171,7 +174,7 @@ const primitives = {
     display: flex;
   }
 }
-@container sn-topbar (max-width: 400px) {
+@container sn-pill (max-width: 399.98px) {
   .sn-menubar-narrow :deep(.sn-menubar-trigger .truncate) {
     display: none;
   }

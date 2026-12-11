@@ -1,0 +1,190 @@
+<template>
+  <Popover side="bottom" align="start">
+    <template #trigger="{ open }">
+      <Button
+        :aria-label="__('Borders')"
+        :variant="open ? 'subtle' : 'ghost'"
+        size="sm"
+        icon-right="lucide-chevron-down"
+        :tooltip="__('Borders')"
+      >
+        <span class="lucide-grid-2x2 size-4" aria-hidden="true" />
+      </Button>
+    </template>
+    <div class="sn-borders">
+      <div class="sn-borders-grid">
+        <Button
+          v-for="preset in presets"
+          :key="preset.key"
+          variant="ghost"
+          size="sm"
+          :icon="preset.icon"
+          :aria-label="preset.label"
+          :tooltip="preset.label"
+          @click="emit('apply', preset.key)"
+        />
+      </div>
+      <div class="sn-borders-rule" />
+      <div class="sn-borders-label">{{ __('Border colour') }}</div>
+      <div class="sn-borders-colours">
+        <button
+          v-for="c in COLOURS"
+          :key="c"
+          type="button"
+          class="sn-borders-dot"
+          :class="{ sel: c === colour }"
+          :style="{ background: c }"
+          :aria-label="__('Border colour {0}', [c])"
+          :aria-pressed="c === colour"
+          @click="emit('update:color', c)"
+        />
+        <Tooltip :text="__('Custom colour')">
+          <label
+            class="sn-borders-dot sn-borders-custom"
+            :class="{ sel: isCustom }"
+            :style="isCustom ? { background: color } : undefined"
+          >
+            <span v-if="!isCustom" class="lucide-plus size-3" aria-hidden="true" />
+            <input
+              type="color"
+              :aria-label="__('Custom border colour')"
+              :value="color"
+              @input="emit('update:color', ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+        </Tooltip>
+      </div>
+      <div class="sn-borders-rule" />
+      <div class="sn-borders-label">{{ __('Line') }}</div>
+      <div class="sn-borders-lines">
+        <Button
+          v-for="style in BORDER_STYLES"
+          :key="style"
+          :variant="style === lineStyle ? 'subtle' : 'ghost'"
+          size="sm"
+          :aria-label="styleLabels[style]"
+          :aria-pressed="style === lineStyle"
+          :tooltip="styleLabels[style]"
+          @click="emit('update:lineStyle', style)"
+        >
+          <span class="sn-borders-line" :class="`sn-borders-line--${style}`" />
+        </Button>
+      </div>
+    </div>
+  </Popover>
+</template>
+
+<script setup lang="ts">
+import { Button, Popover, Tooltip } from 'frappe-ui'
+import { computed } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
+
+import { BORDER_STYLES, type BorderPreset, type BorderStyle } from '../../engine/borders'
+import { borderPresets, borderStyleLabels } from './toolbar.config.js'
+
+const props = defineProps<{
+  color: string
+  lineStyle: string
+}>()
+const emit = defineEmits<{
+  apply: [preset: BorderPreset]
+  'update:color': [value: string]
+  'update:lineStyle': [value: BorderStyle]
+}>()
+
+const COLOURS = ['#000000', '#6b7280', '#dc2626', '#ea580c', '#16a34a', '#2563eb', '#7c3aed']
+const presets = borderPresets()
+const styleLabels = borderStyleLabels()
+const colour = computed(() => props.color.toLowerCase())
+const isCustom = computed(() => !COLOURS.includes(colour.value))
+</script>
+
+<style scoped>
+.sn-borders {
+  display: flex;
+  flex-direction: column;
+  width: 156px;
+  padding: 2px;
+}
+.sn-borders-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  justify-content: space-between;
+  gap: 2px;
+}
+.sn-borders-rule {
+  margin: 6px 0;
+  border-top: 1px solid var(--outline-gray-1);
+}
+.sn-borders-label {
+  margin: 0 4px 6px;
+  font-size: 12px;
+  color: var(--ink-gray-5);
+}
+.sn-borders-colours {
+  display: grid;
+  grid-template-columns: repeat(4, 20px);
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 2px;
+}
+.sn-borders-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 9999px;
+  cursor: pointer;
+  color: var(--ink-gray-6);
+}
+.sn-borders-dot.sel {
+  box-shadow:
+    0 0 0 2px var(--surface-base),
+    0 0 0 3px var(--outline-gray-4);
+}
+.sn-borders-dot:focus-visible,
+.sn-borders-custom:focus-within {
+  outline: 2px solid var(--outline-gray-3);
+  outline-offset: 2px;
+}
+.sn-borders-custom {
+  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
+}
+.sn-borders-custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sn-borders-lines {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+}
+.sn-borders-lines :deep(button) {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.sn-borders-line {
+  display: block;
+  width: 16px;
+  border-top: 1px solid var(--ink-gray-8);
+}
+.sn-borders-line--medium {
+  border-top-width: 2px;
+}
+.sn-borders-line--thick {
+  border-top-width: 3px;
+}
+.sn-borders-line--dashed {
+  border-top-style: dashed;
+}
+.sn-borders-line--dotted {
+  border-top-style: dotted;
+}
+</style>

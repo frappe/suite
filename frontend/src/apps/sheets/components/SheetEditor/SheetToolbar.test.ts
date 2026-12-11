@@ -31,7 +31,7 @@ const settle = async () => {
   }
 }
 
-function mountRow(props: Record<string, unknown> = {}) {
+function mountRow(props: Record<string, unknown> = {}, slots: Record<string, () => unknown> = {}) {
   const handlers = {
     onUndo: vi.fn(),
     onRedo: vi.fn(),
@@ -46,46 +46,52 @@ function mountRow(props: Record<string, unknown> = {}) {
     onSetFontSize: vi.fn(),
     onInsertLink: vi.fn(),
     onInsertChart: vi.fn(),
+    onClearFormatting: vi.fn(),
+    onApplyBorder: vi.fn(),
+    'onUpdate:borderColor': vi.fn(),
+    'onUpdate:borderStyle': vi.fn(),
   }
-  const clearFormatting = vi.fn()
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
     setup: () => () =>
-      h(SheetToolbar, {
-        readOnly: false,
-        activeFormat: {},
-        numberFormatDropdownOptions: [{ label: 'Number', onClick: vi.fn() }],
-        numberFormatLabel: 'General',
-        currencyDropdownOptions: [{ label: 'INR (₹)', onClick: vi.fn() }],
-        activeNumberFormatType: '',
-        activeCurrencySymbol: '₹',
-        alignDropdownOptions: [{ label: 'Left', onClick: vi.fn() }],
-        hAlignIcon: 'lucide-align-left',
-        canUndo: true,
-        canRedo: true,
-        isPaintingFormat: false,
-        showSortFilter: false,
-        textWrapDropdownOptions: [{ label: 'Wrap', onClick: vi.fn() }],
-        textWrapIcon: 'lucide-wrap-text',
-        borderDropdownOptions: [{ label: 'All borders', onClick: vi.fn() }],
-        borderColor: '#000000',
-        formatMenuOptions: [{ label: 'Clear formatting', onClick: clearFormatting }],
-        fontFamilyDropdownOptions: [
-          { label: 'Inter', onClick: vi.fn() },
-          { label: 'Georgia', onClick: vi.fn() },
-        ],
-        fontFamilyLabel: 'Inter',
-        ...handlers,
-        ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
-      }),
+      h(
+        SheetToolbar,
+        {
+          readOnly: false,
+          activeFormat: {},
+          numberFormatDropdownOptions: [{ label: 'Number', onClick: vi.fn() }],
+          numberFormatLabel: 'General',
+          currencyDropdownOptions: [{ label: 'INR (₹)', onClick: vi.fn() }],
+          activeNumberFormatType: '',
+          activeCurrencySymbol: '₹',
+          alignDropdownOptions: [{ label: 'Left', onClick: vi.fn() }],
+          hAlignIcon: 'lucide-align-left',
+          canUndo: true,
+          canRedo: true,
+          isPaintingFormat: false,
+          showSortFilter: false,
+          textWrapDropdownOptions: [{ label: 'Wrap', onClick: vi.fn() }],
+          textWrapIcon: 'lucide-wrap-text',
+          borderColor: '#000000',
+          borderStyle: 'thin',
+          fontFamilyDropdownOptions: [
+            { label: 'Inter', onClick: vi.fn() },
+            { label: 'Georgia', onClick: vi.fn() },
+          ],
+          fontFamilyLabel: 'Inter',
+          ...handlers,
+          ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
+        },
+        slots,
+      ),
   })
   app.mount(root)
   cleanup = () => {
     app.unmount()
     root.remove()
   }
-  return { root, handlers, clearFormatting }
+  return { root, handlers }
 }
 
 const named = (root: HTMLElement) =>
@@ -102,6 +108,7 @@ describe('SheetToolbar (row 2)', () => {
       'Undo',
       'Redo',
       'Format painter',
+      'Clear formatting',
       'Number format: General',
       'Currency: ₹',
       'Percent',
@@ -113,20 +120,59 @@ describe('SheetToolbar (row 2)', () => {
       'Increase font size',
       'Bold',
       'Italic',
+      'Underline',
       'Strikethrough',
       'Text colour',
       'Fill colour',
-      'Border colour',
       'Borders',
       'Merge cells',
       'Alignment',
       'Text wrapping',
       'Link',
       'Chart',
-      'Sort',
       'Filter',
-      'Format',
     ])
+  })
+
+  it('splits the tools into groups with a divider before each one after the first', () => {
+    const { root } = mountRow()
+    const groups = [...root.querySelectorAll<HTMLElement>('[data-tool-group]')]
+    expect(groups.map((g) => g.dataset.toolGroup)).toEqual([
+      'history',
+      'number',
+      'font',
+      'size',
+      'text',
+      'colour',
+      'cells',
+      'insert',
+      'data',
+    ])
+    expect(groups.map((g) => g.firstElementChild?.classList.contains('sn-vr'))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ])
+  })
+
+  it('starts with the menus, then a divider, then the tools', () => {
+    const { root } = mountRow({}, { menus: () => h('nav', { 'data-menus': '' }) })
+    const pill = root.querySelector('.sn-toolbar')!
+    const [menus, divider, tools] = [...pill.children]
+    expect(menus.matches('nav[data-menus]')).toBe(true)
+    expect(divider.classList.contains('sn-vr')).toBe(true)
+    expect(tools.querySelector('button')?.getAttribute('aria-label')).toBe('Undo')
+  })
+
+  it('keeps the menus usable for a viewer while the tools are inert', () => {
+    const { root } = mountRow({ readOnly: true }, { menus: () => h('nav', { 'data-menus': '' }) })
+    expect(root.querySelector('[data-menus]')!.closest('.sn-tools--readonly')).toBeNull()
   })
 
   it('draws every tool with a Lucide icon, never a text glyph', () => {
@@ -149,12 +195,14 @@ describe('SheetToolbar (row 2)', () => {
   it('reports the tools it does not own', () => {
     const { root, handlers } = mountRow()
     button(root, 'Undo').click()
-    button(root, 'Sort').click()
+    button(root, 'Clear formatting').click()
+    button(root, 'Underline').click()
     button(root, 'Filter').click()
     button(root, 'Merge cells').click()
     button(root, 'Fewer decimal places').click()
     expect(handlers.onUndo).toHaveBeenCalledOnce()
-    expect(handlers.onSort).toHaveBeenCalledOnce()
+    expect(handlers.onClearFormatting).toHaveBeenCalledOnce()
+    expect(handlers.onToggleFormat).toHaveBeenCalledWith('underline')
     expect(handlers['onUpdate:showSortFilter']).toHaveBeenCalledWith(true)
     expect(handlers.onMerge).toHaveBeenCalledOnce()
     expect(handlers.onAdjustDecimals).toHaveBeenCalledWith(-1)
@@ -244,20 +292,44 @@ describe('SheetToolbar (row 2)', () => {
     expect(field.value).toBe('24')
   })
 
-  it('opens the Format menu from the Format button', async () => {
-    const { root, clearFormatting } = mountRow()
-    const format = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Format',
-    )!
-    format.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  it('shows Underline as pressed on underlined cells', () => {
+    const { root } = mountRow({ activeFormat: { underline: true } })
+    expect(button(root, 'Underline').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('applies borders, their colour and their line from the Borders panel', async () => {
+    const { root, handlers } = mountRow()
+    button(root, 'Borders').click()
     await settle()
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
-      el.textContent?.includes('Clear formatting'),
-    )!
-    item.click()
-    await settle()
-    expect(clearFormatting).toHaveBeenCalledOnce()
-    expect(document.querySelector('[role="menu"]')).toBeNull()
+    const panel = document.querySelector<HTMLElement>('.sn-borders')!
+    const inPanel = (label: string) =>
+      panel.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+    expect(
+      [...panel.querySelectorAll('.sn-borders-grid button')].map((b) =>
+        b.getAttribute('aria-label'),
+      ),
+    ).toEqual([
+      'All borders',
+      'Outside borders',
+      'Inner borders',
+      'Top border',
+      'Bottom border',
+      'Left border',
+      'Right border',
+      'No border',
+    ])
+    inPanel('Outside borders').click()
+    expect(handlers.onApplyBorder).toHaveBeenCalledWith('outside')
+    inPanel('Border colour #dc2626').click()
+    expect(handlers['onUpdate:borderColor']).toHaveBeenCalledWith('#dc2626')
+    expect(
+      [...panel.querySelectorAll('.sn-borders-lines button')].map((b) =>
+        b.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Thin', 'Medium', 'Thick', 'Dashed', 'Dotted'])
+    expect(inPanel('Thin').getAttribute('aria-pressed')).toBe('true')
+    inPanel('Thick').click()
+    expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
   })
 
   it('makes the tools inert for viewers', () => {
@@ -298,10 +370,18 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers.onInsertChart).toHaveBeenCalledOnce()
   })
 
+  it('shows only the font name in the Font button, in a span that truncates', () => {
+    const { root } = mountRow({ fontFamilyLabel: 'Times New Roman' })
+    const font = button(root, 'Font: Times New Roman')
+    expect(font.textContent?.trim()).toBe('Times New Roman')
+    expect(font.classList.contains('sn-font-family')).toBe(true)
+    expect(font.querySelector('.truncate')).not.toBeNull()
+  })
+
   it('lists the fonts from the Font tool', async () => {
     const { root } = mountRow()
     const font = button(root, 'Font: Inter')
-    expect(font.textContent).toContain('Georgia')
+    expect(font.textContent?.trim()).toBe('Inter')
     font.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
@@ -322,11 +402,67 @@ describe('SheetToolbar (row 2)', () => {
     expect(button(root, label).querySelector('.lucide-chevron-down')).not.toBeNull()
   })
 
-  it('marks the Format button as the one for narrow screens', () => {
+  it('shows no More tools button while every group fits', () => {
     const { root } = mountRow()
-    const format = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Format',
-    )!
-    expect(format.closest('.sn-format-group')).not.toBeNull()
+    expect(button(root, 'More tools')).toBeNull()
+  })
+
+  it('moves the groups that do not fit into More tools, in order, and keeps them working', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 450 : 0
+    })
+    try {
+      const { root, handlers } = mountRow()
+      await settle()
+      const out = [...root.querySelectorAll<HTMLElement>('[data-tool-group].sn-out')].map(
+        (g) => g.dataset.toolGroup,
+      )
+      expect(out).toEqual(['text', 'colour', 'cells', 'insert', 'data'])
+      button(root, 'More tools').click()
+      await settle()
+      const panel = document.querySelector<HTMLElement>('.sn-more')!
+      expect(
+        [...panel.querySelectorAll<HTMLElement>('[data-tool-group]')].map(
+          (g) => g.dataset.toolGroup,
+        ),
+      ).toEqual(['text', 'colour', 'cells', 'insert', 'data'])
+      panel.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!.click()
+      expect(handlers['onUpdate:showSortFilter']).toHaveBeenCalledWith(true)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('opens one size list from More tools, not one per copy of the size group', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 250 : 0
+    })
+    try {
+      const { root } = mountRow({ activeFormat: { fontSize: 14 } })
+      await settle()
+      button(root, 'More tools').click()
+      await settle()
+      document.querySelector<HTMLInputElement>('.sn-more input[aria-label="Font size"]')!.click()
+      await settle()
+      expect(document.querySelectorAll('.sn-font-sizes')).toHaveLength(1)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
   })
 })

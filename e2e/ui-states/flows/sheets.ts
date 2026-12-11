@@ -273,7 +273,13 @@ async function gridReady(page: Page): Promise<void> {
 }
 
 async function openMenu(page: Page, name: string, item: string): Promise<void> {
-	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name, exact: true }).click();
+	const menus = page.getByRole("navigation", { name: "Spreadsheet menus" });
+	const trigger = menus.getByRole("menuitem", { name, exact: true });
+	if (await trigger.isVisible()) await trigger.click();
+	else {
+		await menus.getByRole("menuitem", { name: "Menu", exact: true }).click();
+		await page.getByRole("menuitem", { name, exact: true }).click();
+	}
 	await expect(page.getByRole("menuitem", { name: item }).first()).toBeVisible();
 }
 

@@ -1,41 +1,49 @@
 <template>
   <div class="sn-toolbar">
-    <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
-      <Button
-        :aria-label="__('Undo')"
-        variant="ghost"
-        size="sm"
-        icon="lucide-undo-2"
-        :tooltip="__('Undo (Ctrl+Z)')"
-        :disabled="!canUndo"
-        @click="emit('undo')"
-      />
-      <Button
-        class="sn-phone-hide"
-        :aria-label="__('Redo')"
-        variant="ghost"
-        size="sm"
-        icon="lucide-redo-2"
-        :tooltip="__('Redo (Ctrl+Y)')"
-        :disabled="!canRedo"
-        @click="emit('redo')"
-      />
-      <Button
-        class="sn-phone-hide"
-        :aria-label="__('Format painter')"
-        :aria-pressed="isPaintingFormat"
-        :variant="isPaintingFormat ? 'subtle' : 'ghost'"
-        size="sm"
-        icon="lucide-paint-roller"
-        :tooltip="__('Format painter')"
-        @click="emit('toggle-format-painter')"
-      />
-    </div>
+    <template v-if="$slots.menus">
+      <slot name="menus" />
+      <div class="sn-vr sn-menus-vr" />
+    </template>
+    <DefineGroup v-slot="{ name }">
+      <template v-if="name === 'history'">
+        <Button
+          :aria-label="__('Undo')"
+          variant="ghost"
+          size="sm"
+          icon="lucide-undo-2"
+          :tooltip="__('Undo (Ctrl+Z)')"
+          :disabled="!canUndo"
+          @click="emit('undo')"
+        />
+        <Button
+          :aria-label="__('Redo')"
+          variant="ghost"
+          size="sm"
+          icon="lucide-redo-2"
+          :tooltip="__('Redo (Ctrl+Y)')"
+          :disabled="!canRedo"
+          @click="emit('redo')"
+        />
+        <Button
+          :aria-label="__('Format painter')"
+          :aria-pressed="isPaintingFormat"
+          :variant="isPaintingFormat ? 'subtle' : 'ghost'"
+          size="sm"
+          icon="lucide-paint-roller"
+          :tooltip="__('Format painter')"
+          @click="emit('toggle-format-painter')"
+        />
+        <Button
+          :aria-label="__('Clear formatting')"
+          variant="ghost"
+          size="sm"
+          icon="lucide-remove-formatting"
+          :tooltip="__('Clear formatting (Ctrl+\\)')"
+          @click="emit('clear-formatting')"
+        />
+      </template>
 
-    <div class="sn-vr" />
-
-    <div class="sn-tools-scroll">
-      <div class="sn-group sn-number" :class="tools" :aria-disabled="readOnly || undefined">
+      <template v-else-if="name === 'number'">
         <Dropdown :options="numberFormatDropdownOptions">
           <template #default="{ open }">
             <Button
@@ -87,100 +95,33 @@
           :tooltip="__('More decimal places')"
           @click="emit('adjust-decimals', +1)"
         />
-      </div>
+      </template>
 
-      <div class="sn-vr sn-number" />
-
-      <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
+      <template v-else-if="name === 'font'">
         <Dropdown :options="fontFamilyDropdownOptions">
           <template #default="{ open }">
             <Button
-              class="sn-phone-hide sn-font-family"
+              class="sn-font-family"
               :variant="open ? 'subtle' : 'ghost'"
               size="sm"
               icon-right="lucide-chevron-down"
               :aria-label="__('Font: {0}', [fontFamilyLabel])"
               :tooltip="__('Font')"
             >
-              <span class="sn-font-names">
-                <span
-                  v-for="font in fontFamilyDropdownOptions"
-                  :key="font.label"
-                  :class="font.label !== fontFamilyLabel && 'invisible'"
-                  :aria-hidden="font.label !== fontFamilyLabel"
-                  >{{ font.label }}</span
-                >
-              </span>
+              <span class="min-w-0 truncate">{{ fontFamilyLabel }}</span>
             </Button>
           </template>
         </Dropdown>
-        <div class="sn-font-size">
-          <Button
-            class="sn-phone-hide"
-            :aria-label="__('Decrease font size')"
-            variant="ghost"
-            size="sm"
-            icon="lucide-minus"
-            :tooltip="__('Decrease font size')"
-            :disabled="fontSize <= FONT_MIN"
-            @click="emit('adjust-font-size', -1)"
-          />
-          <Popover v-model:open="sizesOpen" trigger="manual" :auto-focus="false" align="center">
-            <template #trigger>
-              <div class="sn-font-size-field">
-                <Tooltip :text="__('Font size')">
-                  <TextInput
-                    type="number"
-                    size="sm"
-                    variant="ghost"
-                    :aria-label="__('Font size')"
-                    :model-value="typedSize ?? fontSize"
-                    :min="FONT_MIN"
-                    :max="FONT_MAX"
-                    @click="sizesOpen = true"
-                    @input="typedSize = ($event.target as HTMLInputElement).value"
-                    @change="applyTypedSize"
-                    @blur="typedSize = null"
-                    @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-                  />
-                </Tooltip>
-              </div>
-            </template>
-            <div class="sn-font-sizes" role="group" :aria-label="__('Font size')">
-              <ItemListRow
-                v-for="n in FONT_SIZES"
-                :key="n"
-                as="button"
-                type="button"
-                class="text-center tabular-nums"
-                :selected="n === fontSize"
-                :active="n === hoveredSize"
-                :aria-current="n === fontSize || undefined"
-                @mouseenter="hoveredSize = n"
-                @mouseleave="hoveredSize = null"
-                @mousedown.prevent
-                @click="setFontSize(n)"
-              >
-                {{ n }}
-              </ItemListRow>
-            </div>
-          </Popover>
-          <Button
-            class="sn-phone-hide"
-            :aria-label="__('Increase font size')"
-            variant="ghost"
-            size="sm"
-            icon="lucide-plus"
-            :tooltip="__('Increase font size')"
-            :disabled="fontSize >= FONT_MAX"
-            @click="emit('adjust-font-size', 1)"
-          />
-        </div>
-      </div>
+      </template>
 
-      <div class="sn-vr" />
+      <FontSizeTool
+        v-else-if="name === 'size'"
+        :size="fontSize"
+        @adjust="emit('adjust-font-size', $event)"
+        @set="emit('set-font-size', $event)"
+      />
 
-      <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
+      <template v-else-if="name === 'text'">
         <Button
           :aria-label="__('Bold')"
           :variant="activeFormat.bold ? 'subtle' : 'ghost'"
@@ -200,6 +141,15 @@
           @click="emit('toggle-format', 'italic')"
         />
         <Button
+          :aria-label="__('Underline')"
+          :variant="activeFormat.underline ? 'subtle' : 'ghost'"
+          :aria-pressed="!!activeFormat.underline"
+          size="sm"
+          icon="lucide-underline"
+          :tooltip="__('Underline (Ctrl+U)')"
+          @click="emit('toggle-format', 'underline')"
+        />
+        <Button
           :aria-label="__('Strikethrough')"
           :variant="activeFormat.strikethrough ? 'subtle' : 'ghost'"
           :aria-pressed="!!activeFormat.strikethrough"
@@ -208,6 +158,9 @@
           :tooltip="__('Strikethrough (Ctrl+Shift+X)')"
           @click="emit('toggle-format', 'strikethrough')"
         />
+      </template>
+
+      <template v-else-if="name === 'colour'">
         <ColorPicker
           :model-value="activeFormat.color || ''"
           allow-default
@@ -266,49 +219,16 @@
             </Tooltip>
           </template>
         </ColorPicker>
-        <ColorPicker
-          :model-value="borderColor"
-          allow-default
-          default-value="#000000"
-          :default-label="__('Black')"
-          :title="__('Border colour')"
-          @update:model-value="emit('update:borderColor', $event)"
-        >
-          <template #trigger="{ toggle, open }">
-            <Tooltip :text="__('Border colour')">
-              <button
-                type="button"
-                class="sn-swatch-btn"
-                :class="{ 'is-open': open }"
-                :aria-label="__('Border colour')"
-                @click="toggle()"
-              >
-                <span class="sn-swatch">
-                  <span class="lucide-square sn-swatch-glyph" aria-hidden="true" />
-                  <span class="sn-swatch-underline" :style="{ background: borderColor }"></span>
-                </span>
-                <span class="lucide-chevron-down size-3.5" aria-hidden="true" />
-              </button>
-            </Tooltip>
-          </template>
-        </ColorPicker>
-      </div>
+        <BordersTool
+          :color="borderColor"
+          :line-style="borderStyle"
+          @apply="emit('apply-border', $event)"
+          @update:color="emit('update:borderColor', $event)"
+          @update:line-style="emit('update:borderStyle', $event)"
+        />
+      </template>
 
-      <div class="sn-vr sn-layout" />
-      <div class="sn-group sn-layout" :class="tools" :aria-disabled="readOnly || undefined">
-        <Dropdown :options="borderDropdownOptions">
-          <template #default="{ open }">
-            <Button
-              :aria-label="__('Borders')"
-              :variant="open ? 'subtle' : 'ghost'"
-              size="sm"
-              icon-right="lucide-chevron-down"
-              :tooltip="__('Borders')"
-            >
-              <span class="lucide-grid-2x2 size-4" aria-hidden="true" />
-            </Button>
-          </template>
-        </Dropdown>
+      <template v-else-if="name === 'cells'">
         <Button
           :aria-label="__('Merge cells')"
           variant="ghost"
@@ -343,10 +263,9 @@
             </Button>
           </template>
         </Dropdown>
-      </div>
+      </template>
 
-      <div class="sn-vr sn-insert" />
-      <div class="sn-group sn-insert">
+      <template v-else-if="name === 'insert'">
         <Button
           :aria-label="__('Link')"
           variant="ghost"
@@ -374,18 +293,9 @@
           :disabled="readOnly"
           @click="emit('insert-chart')"
         />
-      </div>
+      </template>
 
-      <div class="sn-vr sn-data" />
-      <div class="sn-group sn-data" :class="tools" :aria-disabled="readOnly || undefined">
-        <Button
-          :aria-label="__('Sort')"
-          variant="ghost"
-          size="sm"
-          icon="lucide-arrow-down-wide-narrow"
-          :tooltip="__('Sort and filter this column (Alt+↓)')"
-          @click="emit('sort')"
-        />
+      <template v-else-if="name === 'data'">
         <Button
           :aria-label="__('Filter')"
           :aria-pressed="showSortFilter"
@@ -395,42 +305,65 @@
           :tooltip="__('Filter')"
           @click="emit('update:showSortFilter', !showSortFilter)"
         />
-      </div>
-    </div>
+      </template>
+    </DefineGroup>
 
-    <div class="sn-group sn-format-group" :class="tools" :aria-disabled="readOnly || undefined">
-      <Dropdown :options="formatMenuOptions" align="end">
-        <template #default="{ open }">
-          <Button
-            class="sn-format-btn"
-            :variant="open ? 'subtle' : 'outline'"
-            size="sm"
-            icon-left="lucide-sliders-horizontal"
-            :label="__('Format')"
-            :aria-label="__('Format')"
-          />
-        </template>
-      </Dropdown>
+    <div ref="toolsRef" class="sn-toolbar-tools">
+      <div
+        v-for="(name, i) in GROUPS"
+        :key="name"
+        :ref="(el) => keepGroup(i, el)"
+        class="sn-group"
+        :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
+        :data-tool-group="name"
+        :aria-hidden="i >= fit || undefined"
+        :aria-disabled="groupState(name).disabled"
+      >
+        <div v-if="i > 0" class="sn-vr" />
+        <ReuseGroup :name="name" />
+      </div>
+      <div v-if="fit < GROUPS.length" class="sn-more-slot">
+        <Popover side="bottom" align="end">
+          <template #trigger="{ open }">
+            <Button
+              :aria-label="__('More tools')"
+              :variant="open ? 'subtle' : 'ghost'"
+              size="sm"
+              icon="lucide-ellipsis"
+              :tooltip="__('More tools')"
+            />
+          </template>
+          <div class="sn-more">
+            <div
+              v-for="name in GROUPS.slice(fit)"
+              :key="name"
+              class="sn-group sn-more-row"
+              :class="groupState(name).class"
+              :data-tool-group="name"
+              :aria-disabled="groupState(name).disabled"
+            >
+              <ReuseGroup :name="name" />
+            </div>
+          </div>
+        </Popover>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import {
-  Button,
-  Dropdown,
-  ItemListRow,
-  Popover,
-  TextInput,
-  Tooltip,
-  type DropdownOptions,
-} from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
+import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
+import type { BorderPreset, BorderStyle } from '../../engine/borders'
+import BordersTool from './BordersTool.vue'
 import ColorPicker from './ColorPicker.vue'
+import FontSizeTool from './FontSizeTool.vue'
+import { fitGroups } from './toolbarFit'
 
 type ActiveFormat = {
   fontSize?: number
@@ -458,9 +391,8 @@ const props = defineProps<{
   showSortFilter: boolean
   textWrapDropdownOptions: DropdownOptions
   textWrapIcon: string
-  borderDropdownOptions: DropdownOptions
   borderColor: string
-  formatMenuOptions: DropdownOptions
+  borderStyle: string
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
   openComments?: (() => void) | null
@@ -470,41 +402,73 @@ const emit = defineEmits<{
   'adjust-decimals': [delta: number]
   'adjust-font-size': [delta: number]
   'set-font-size': [px: number]
-  'toggle-format': [key: 'bold' | 'italic' | 'strikethrough']
+  'toggle-format': [key: 'bold' | 'italic' | 'underline' | 'strikethrough']
   'set-color': [key: 'color' | 'backgroundColor', value: string]
   'update:borderColor': [value: string]
+  'update:borderStyle': [value: BorderStyle]
+  'apply-border': [preset: BorderPreset]
+  'clear-formatting': []
   undo: []
   redo: []
   'toggle-format-painter': []
   'update:showSortFilter': [on: boolean]
   merge: []
-  sort: []
   'insert-link': []
   'insert-chart': []
 }>()
 
-const tools = computed(() => ({ 'sn-tools--readonly': props.readOnly }))
+const GROUPS = [
+  'history',
+  'number',
+  'font',
+  'size',
+  'text',
+  'colour',
+  'cells',
+  'insert',
+  'data',
+] as const
+type ToolGroup = (typeof GROUPS)[number]
+const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
 
-const FONT_MIN = 8
-const FONT_MAX = 72
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
+function groupState(name: ToolGroup) {
+  const inert = props.readOnly && name !== 'insert'
+  return { class: { 'sn-tools--readonly': inert }, disabled: inert || undefined }
+}
+
+const MORE_WIDTH = 28
+const GAP = 2
+const toolsEl = useTemplateRef<HTMLElement>('toolsRef')
+const groupEls: (HTMLElement | null)[] = []
+const fit = ref<number>(GROUPS.length)
+function keepGroup(index: number, el: unknown) {
+  groupEls[index] = el instanceof HTMLElement ? el : null
+}
+function layout() {
+  const room = toolsEl.value?.clientWidth ?? 0
+  if (room <= 0) {
+    fit.value = GROUPS.length
+    return
+  }
+  fit.value = fitGroups(
+    GROUPS.map((_, i) => groupEls[i]?.offsetWidth ?? 0),
+    room,
+    MORE_WIDTH,
+    GAP,
+  )
+}
+let sizes: ResizeObserver | null = null
+onMounted(async () => {
+  sizes = new ResizeObserver(() => layout())
+  if (toolsEl.value) sizes.observe(toolsEl.value)
+  for (const el of groupEls) if (el) sizes.observe(el)
+  layout()
+  await nextTick()
+  layout()
+})
+onBeforeUnmount(() => sizes?.disconnect())
+
 const fontSize = computed(() => props.activeFormat.fontSize || DEFAULT_FONT_SIZE)
-const sizesOpen = ref(false)
-const hoveredSize = ref<number | null>(null)
-const typedSize = ref<string | null>(null)
-
-function setFontSize(n: number) {
-  typedSize.value = null
-  sizesOpen.value = false
-  if (n !== fontSize.value) emit('set-font-size', n)
-}
-function applyTypedSize() {
-  sizesOpen.value = false
-  if (typedSize.value === null) return
-  const n = parseInt(typedSize.value, 10)
-  if (Number.isFinite(n)) setFontSize(Math.max(FONT_MIN, Math.min(FONT_MAX, n)))
-  else setFontSize(fontSize.value)
-}
 
 const CURRENCY_ICONS = new Map<string, string>(
   Object.entries({
@@ -522,71 +486,66 @@ const currencyIcon = computed(
 
 <style scoped>
 .sn-toolbar {
-  container: sn-toolbar / inline-size;
+  container: sn-pill / inline-size;
   display: flex;
   align-items: center;
   gap: 2px;
   height: 36px;
   margin: 0 8px 6px;
-  padding: 0 12px;
+  padding: 0 6px;
   border-radius: 9999px;
   background: var(--surface-gray-1);
   flex-shrink: 0;
 }
-.sn-tools-scroll {
+.sn-toolbar-tools {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  flex: 1;
+  align-items: center;
   gap: 2px;
   min-width: 0;
   height: 100%;
-  padding-top: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
 }
-.sn-tools-scroll > .sn-vr {
-  margin-top: 4px;
+.sn-more {
+  --sn-bar-hover: var(--surface-gray-2);
+  --sn-bar-on: var(--surface-gray-3);
+  --sn-bar-on-edge: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
 }
-@supports selector(::-webkit-scrollbar) {
-  .sn-tools-scroll {
-    scrollbar-width: auto;
-  }
+.sn-more-row + .sn-more-row {
+  padding-top: 2px;
+  border-top: 1px solid var(--outline-gray-1);
 }
-@supports not selector(::-webkit-scrollbar) {
-  .sn-tools-scroll {
-    scrollbar-width: none;
-  }
+.sn-more-slot {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
 }
-.sn-tools-scroll::-webkit-scrollbar {
-  height: 4px;
-}
-.sn-tools-scroll::-webkit-scrollbar-button {
-  display: none;
-}
-.sn-tools-scroll::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: var(--surface-gray-4);
-}
-.sn-toolbar :deep(button:not(.bg-surface-gray-10)) {
+:is(.sn-toolbar-tools, .sn-more) :deep(button:not(.bg-surface-gray-10)) {
   color: var(--ink-gray-7);
 }
-.sn-toolbar :deep(button:disabled) {
+:is(.sn-toolbar, .sn-more) :deep(button:disabled) {
   opacity: 0.4;
 }
-.sn-toolbar :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
+:is(.sn-toolbar, .sn-more) :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);
 }
-.sn-toolbar :deep(button[data-state='open']),
-.sn-toolbar :deep(button[aria-pressed='true']) {
+:is(.sn-toolbar, .sn-more) :deep(button[data-state='open']),
+:is(.sn-toolbar, .sn-more) :deep(button[aria-pressed='true']) {
   background: var(--sn-bar-on);
 }
-.sn-toolbar :deep(button:has(> .lucide-chevron-down)) {
+:is(.sn-toolbar, .sn-more) :deep(button:has(> .lucide-chevron-down)) {
   gap: 4px;
 }
-.sn-toolbar :deep(button > .lucide-chevron-down) {
+:is(.sn-toolbar, .sn-more) :deep(button > .lucide-chevron-down) {
   width: 14px;
   height: 14px;
 }
-.sn-toolbar :deep(button[aria-pressed='true']) {
+:is(.sn-toolbar, .sn-more) :deep(button[aria-pressed='true']) {
   box-shadow: inset 0 0 0 1px var(--sn-bar-on-edge);
 }
 .sn-group {
@@ -594,6 +553,14 @@ const currencyIcon = computed(
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+}
+.sn-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  visibility: hidden;
+  pointer-events: none;
 }
 .sn-tools--readonly {
   opacity: 0.45;
@@ -607,93 +574,12 @@ const currencyIcon = computed(
   flex-shrink: 0;
 }
 
-.sn-format-group {
-  display: none;
-  margin-left: auto;
-}
-@container sn-toolbar (max-width: 1130px) {
-  .sn-layout,
-  .sn-insert {
-    display: none;
-  }
-  .sn-format-group {
-    display: flex;
-  }
-}
-@container sn-toolbar (max-width: 928px) {
-  .sn-number {
-    display: none;
-  }
-}
-@container sn-toolbar (max-width: 716px) {
-  .sn-data {
-    display: none;
-  }
-}
-@container sn-toolbar (max-width: 647px) {
-  .sn-toolbar :deep(.sn-font-family) {
-    display: none;
-  }
-}
-@container sn-toolbar (max-width: 620px) {
-  .sn-toolbar :deep(.sn-phone-hide) {
-    display: none;
-  }
-  .sn-toolbar :deep(.sn-format-btn .truncate) {
-    display: none;
-  }
-  .sn-tools-scroll {
-    scrollbar-width: none;
-  }
-  .sn-tools-scroll::-webkit-scrollbar {
-    display: none;
-  }
+.sn-menus-vr {
+  margin: 0 2px;
 }
 
-.sn-font-names {
-  display: grid;
-  justify-items: start;
-}
-.sn-font-names > * {
-  grid-area: 1 / 1;
-  white-space: nowrap;
-}
-
-.sn-font-size {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-.sn-font-size-field {
-  width: 38px;
-  flex-shrink: 0;
-}
-.sn-font-size :deep(input) {
-  padding-inline: 2px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  -moz-appearance: textfield;
-}
-.sn-font-size :deep(input:hover) {
-  background: var(--sn-bar-hover);
-}
-.sn-font-size :deep(input:focus) {
-  box-shadow: inset 0 0 0 1px var(--outline-gray-4);
-}
-.sn-font-sizes {
-  display: flex;
-  flex-direction: column;
-  min-width: 56px;
-  padding: 4px;
-}
-.sn-font-size :deep(input::-webkit-outer-spin-button),
-.sn-font-size :deep(input::-webkit-inner-spin-button) {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.sn-toolbar :deep(.sn-format-btn) {
-  margin-left: 4px;
+:is(.sn-toolbar, .sn-more) :deep(.sn-font-family) {
+  max-width: 88px;
 }
 
 .sn-swatch-btn {
