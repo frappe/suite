@@ -9,7 +9,10 @@ A write takes Markdown, and a read gives Markdown back. Every field, limit and r
 
 ## Sign in
 
-Use HTTP with an API key. It works for every Suite user. MCP's `call_method` works only for a System User.
+Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
+
+- MCP gives the `call_method` tool only to a System User.
+- frappectl's browser sign-in refuses a Website User. With an API key frappectl works, but it shows only a refusal's message, and the steps below act on its class.
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -20,17 +23,17 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP". A document written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP". A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
 ## Calls
 
-| Task | HTTP | MCP `method` and `args` |
+| Task | HTTP | MCP |
 | --- | --- | --- |
-| Find a folder | `GET /api/suite/drive/roots`, then list or search | `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
-| Create | `POST /api/suite/writer/documents` with `{"parent", "title", "markdown"}` | `suite.writer.http.routes.document_create`, same `args` |
-| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | `suite.writer.http.routes.document_write`, `{"node": "<node>", "markdown": "...", "mode": "append"}` |
+| Find a folder | `GET /api/suite/drive/roots`, then list or search | call `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
+| Create | `POST /api/suite/writer/documents` with `{"parent", "title", "markdown"}` | call `suite.writer.http.routes.document_create` with the same body |
+| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | call `suite.writer.http.routes.document_write` with `{"node": "<node>", "markdown": "...", "mode": "append"}` |
 | Read as Markdown | `GET /api/suite/drive/nodes/<node>/content?format=markdown` | HTTP only. See [Read over MCP](#read-over-mcp) |
 | Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
 

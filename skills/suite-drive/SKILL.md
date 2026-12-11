@@ -9,7 +9,11 @@ Drive holds the user's folders, files, documents and spreadsheets. Every item is
 
 ## Sign in
 
-Use HTTP with an API key. It works for every Suite user. MCP's `call_method` works only for a System User.
+Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
+
+- MCP gives the `call_method` tool only to a System User.
+- frappectl's browser sign-in refuses a Website User. With an API key frappectl works, but it shows only a refusal's message, and the steps below act on its class.
+- Neither can upload a file to Suite.
 
 - **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
 
@@ -20,26 +24,26 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP".
+- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP".
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
 ## Calls
 
-| Task | HTTP | MCP `method` and `args` |
+| Task | HTTP | MCP |
 | --- | --- | --- |
-| Find home | `GET /api/suite/drive/roots` | `suite.drive.http.routes.roots_discover` |
-| List a folder | `GET /api/suite/drive/nodes/<folder>/children` | `suite.drive.http.routes.node_children`, `{"node": "<folder>"}` |
-| Search by title | `GET /api/suite/drive/views/search?term=plan` | `suite.drive.http.routes.view_list`, `{"view": "search", "term": "plan"}` |
-| Shared with the user | `GET /api/suite/drive/views/shared` | `suite.drive.http.routes.view_list`, `{"view": "shared"}` |
-| Get one item | `GET /api/suite/drive/nodes/<node>` | `suite.drive.http.routes.node_get`, `{"node": "<node>"}` |
-| Make a folder | `POST /api/suite/drive/nodes` with `{"kind": "folder", "parent_node", "title"}` | `suite.drive.http.routes.node_create`, same `args` |
+| Find home | `GET /api/suite/drive/roots` | call `suite.drive.http.routes.roots_discover` |
+| List a folder | `GET /api/suite/drive/nodes/<folder>/children` | call `suite.drive.http.routes.node_children` with `{"node": "<folder>"}` |
+| Search by title | `GET /api/suite/drive/views/search?term=plan` | call `suite.drive.http.routes.view_list` with `{"view": "search", "term": "plan"}` |
+| Shared with the user | `GET /api/suite/drive/views/shared` | call `suite.drive.http.routes.view_list` with `{"view": "shared"}` |
+| Get one item | `GET /api/suite/drive/nodes/<node>` | call `suite.drive.http.routes.node_get` with `{"node": "<node>"}` |
+| Make a folder | `POST /api/suite/drive/nodes` with `{"kind": "folder", "parent_node", "title"}` | call `suite.drive.http.routes.node_create` with the same body |
 | Move | `PATCH /api/suite/drive/nodes/<node>` with `{"parent_node": "<folder>"}` | HTTP only |
 | Rename | `PATCH /api/suite/drive/nodes/<node>` with `{"title"}` | HTTP only |
 | Trash, or take back out | `PATCH /api/suite/drive/nodes/<node>` with `{"state": "Trashed"}`, or `{"state": "Active"}` | HTTP only |
 | Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
-| Who has access | `GET /api/suite/drive/nodes/<node>/grants` | `suite.drive.http.routes.node_grants`, `{"node": "<node>"}` |
-| What changed, and by whom | `GET /api/suite/drive/nodes/<node>/activity` | `suite.drive.http.routes.node_activity`, `{"node": "<node>"}` |
+| Who has access | `GET /api/suite/drive/nodes/<node>/grants` | call `suite.drive.http.routes.node_grants` with `{"node": "<node>"}` |
+| What changed, and by whom | `GET /api/suite/drive/nodes/<node>/activity` | call `suite.drive.http.routes.node_activity` with `{"node": "<node>"}` |
 | Upload a file | [upload.md](upload.md) | HTTP only |
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
