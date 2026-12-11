@@ -256,13 +256,15 @@ def spreadsheet_values(node: str) -> SpreadsheetCells:
     return agent.values(node)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
     return skill_guide("suite-sheets")
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     """Answer an address no route names as not found."""
     raise frappe.DoesNotExistError(_("That Sheets address does not exist"))

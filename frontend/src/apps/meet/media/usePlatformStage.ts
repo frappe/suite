@@ -24,6 +24,7 @@ export function usePlatformStage(
   const publications = computed(() => snapshot.value?.publications ?? [])
   const remoteTracks = computed(() => snapshot.value?.remoteTracks ?? [])
   const visible = ref<string[]>([])
+  const pipParticipant = ref<string | null>(null)
   const activeSpeakerIds = ref<string[]>([])
   const participants = computed<Record<string, Participant>>(() =>
     Object.fromEntries(
@@ -217,6 +218,7 @@ export function usePlatformStage(
     const pins = new Set(
       pinnedTiles.value.filter((tile) => tile.type === 'participant').map((tile) => tile.id),
     )
+    if (pipParticipant.value) pins.add(pipParticipant.value)
     const cameras = publications.value.filter((item) => item.source === 'camera')
     return {
       visible: cameras
@@ -306,6 +308,36 @@ export function usePlatformStage(
     )
   }
 
+  const localNetworkQuality = computed(() => {
+    const current = snapshot.value
+    if (!current || current.state !== 'joined') return 'good'
+    if (current.recovery === 'recovering') return 'critical'
+    const localIds = new Set(
+      publications.value
+        .filter((pub) => pub.connection === local.value.user_id)
+        .map((pub) => pub.id),
+    )
+    const health = current.mediaHealth ?? []
+    const localHealth = health.filter((entry) => localIds.has(entry.id))
+    const remoteHealth = health.filter((entry) => !localIds.has(entry.id))
+    if (
+      localHealth.some((entry) => entry.state === 'exhausted') ||
+      (remoteHealth.length >= 2 && remoteHealth.every((entry) => entry.state === 'exhausted'))
+    ) {
+      return 'critical'
+    }
+    const remoteBad = remoteHealth.filter(
+      (entry) => entry.state === 'recovering' || entry.state === 'exhausted',
+    ).length
+    if (
+      localHealth.some((entry) => entry.state === 'recovering') ||
+      (remoteHealth.length >= 2 && remoteBad * 2 > remoteHealth.length)
+    ) {
+      return 'poor'
+    }
+    return 'good'
+  })
+
   provideMeetingStage({
     local,
     cameraOn: computed(() => Boolean(localTracks.value.camera ?? previewCamera.value)),
@@ -313,6 +345,7 @@ export function usePlatformStage(
     participants,
     activeSpeakerIds,
     grid,
+    localNetworkQuality,
     activity: activity && {
       raisedHands: computed(() => activityByConnection(activity.hands.raisedHands)),
       reactions: computed(() => activityByConnection(activity.reactions.reactions)),
@@ -325,6 +358,21 @@ export function usePlatformStage(
     audioStream: (id) => audioStreams.value.get(id) ?? null,
     setVisibleParticipants(ids) {
       visible.value = ids
+    },
+    tracks: {
+      localVideo: () => localTracks.value.camera ?? previewCamera.value ?? null,
+      localAudio: () => localTracks.value.mic ?? waitingTracks?.value.mic ?? null,
+      remoteVideo: (id) => peerTrack(id, 'camera') ?? null,
+      remoteAudio: (id) => peerTrack(id, 'mic') ?? null,
+      screenVideo: (share) =>
+        share.source === 'local'
+          ? (localTracks.value.screen ?? null)
+          : ((share.consumerId ? trackFor(share.consumerId) : undefined) ??
+            peerTrack(share.participantId, 'screen') ??
+            null),
+    },
+    setPictureInPictureParticipant(id) {
+      pipParticipant.value = id
     },
   })
   onScopeDispose(() => {

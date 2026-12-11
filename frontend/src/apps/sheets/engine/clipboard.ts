@@ -60,6 +60,10 @@ export type Clipboard = ReturnType<typeof createClipboard>
 const COPIED_ORDER = 'sheets:copied-date-order'
 const DATE_CODE = /^[md]{1,2}[-/.]/i
 
+export class SystemClipboardError extends Error {
+  override name = 'SystemClipboardError'
+}
+
 export function createClipboard({
   cells,
   getCurrentSheet,
@@ -140,7 +144,7 @@ export function createClipboard({
     return ready
   }
 
-  function _writeSystem(sel: Rect) {
+  async function _writeSystem(sel: Rect): Promise<void> {
     const shown = _shown
     if (!shown) return
     const rows = []
@@ -154,12 +158,12 @@ export function createClipboard({
       const text = rows.join('\n')
       _keepDateOrder(text)
       const ready = _ready
-      navigator.clipboard
-        ?.writeText(text)
-        .then(() => {
-          if (_ready === ready) _systemText = text
-        })
-        .catch(() => {})
+      try {
+        await navigator.clipboard?.writeText(text)
+      } catch (error) {
+        throw new SystemClipboardError(error instanceof Error ? error.message : String(error))
+      }
+      if (navigator.clipboard && _ready === ready) _systemText = text
     }
   }
 
@@ -211,12 +215,12 @@ export function createClipboard({
 
   async function copy(sel: Selected) {
     await _capture(sel, 'copy')
-    if (_srcSel === sel) _writeSystem(sel)
+    if (_srcSel === sel) await _writeSystem(sel)
   }
 
   async function cut(sel: Selected) {
     await _capture(sel, 'cut')
-    if (_srcSel === sel) _writeSystem(sel)
+    if (_srcSel === sel) await _writeSystem(sel)
   }
 
   function _resolveTargets(

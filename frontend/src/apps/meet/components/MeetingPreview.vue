@@ -26,7 +26,6 @@
 
           <PreviewToolbar
             :meeting-id="meetingId"
-            :devices-only="!useStockAdmission"
             :is-mic-on="isMicOn"
             :is-camera-on="isCameraOn"
             :camera-permission-granted="cameraPermissionGranted"

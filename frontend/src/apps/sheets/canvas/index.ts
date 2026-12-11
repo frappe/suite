@@ -201,6 +201,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
   const loop = createRenderLoop(() => {
     const drag = mouse?.colDrag()
+    const rowDrag = mouse?.rowDrag()
     renderer.render({
       cssW: vp.cssW,
       cssH: vp.cssH,
@@ -212,6 +213,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       selEnd: S.head,
       selMode: S.mode,
       editing: editor.isOpen(),
+      dragging: mouse?.selecting() ?? false,
       freeze: vm.freeze,
       getDiffFor: diffCells ? diffFor : null,
       marchAnts: ants.rect,
@@ -219,6 +221,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       pickerRect: pick.rect,
       filterRect,
       colDrag: drag && drag.moved ? drag : null,
+      rowDrag: rowDrag && rowDrag.moved ? rowDrag : null,
+      fillPreview: mouse?.fillTarget() ?? null,
       zoom: vm.zoom,
     })
     scrollbars.layout()
@@ -321,6 +325,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     autoFitCol,
     autoFitRow,
     scrollBy,
+    reveal: (r, c) => vp.ensureVisible(r, c),
     render: () => render(),
   })
   const touch = createTouchScroll({ canvas, getZoom: () => vm.zoom, scrollBy })

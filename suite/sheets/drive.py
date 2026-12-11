@@ -18,19 +18,10 @@ bytes are never admitted against a root (§7.1). A version is not free:
 `version_bytes` hands Drive one JSON envelope, Drive stores it with `put_blob`
 and admits its size, and `delete_version` releases it again.
 
-## The two satellites
+## Versions
 
-`Sheet Op Log` and `Sheet Collab State` take their rights from the sheet's node:
-Read to see, Edit to change. A sheet's versions are not a satellite: they are
-`Drive Node Version` rows, written through `version_bytes` and put back through
-`restore_version`.
-
-## The old tables
-
-`Sheet Op Log`, `Sheet Seq`, `Sheet Collab State` and `Sheet Cell` are no longer
-written: the content layer keeps a sheet's history now. Their rows stay, since
-Drive's develop migration (`suite.drive.patches.build`) still reads them, and a
-purge still deletes a sheet's rows from all four.
+A sheet has no satellites. Its versions are `Drive Node Version` rows, written
+through `version_bytes` and put back through `restore_version`.
 
 ## Media
 
@@ -87,11 +78,6 @@ from suite.sheets.time_zone import date_order, user_time_zone
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
 NODE_FIELD = "node"
-
-OP_LOG_DOCTYPE = "Sheet Op Log"
-COLLAB_STATE_DOCTYPE = "Sheet Collab State"
-SEQ_DOCTYPE = "Sheet Seq"
-CELL_DOCTYPE = "Sheet Cell"
 
 EMPTY_WORKBOOK = "{}"
 
@@ -240,21 +226,13 @@ def restore_version(docname: str, stream) -> None:
 
 
 def on_purge(docname: str) -> None:
-    """Delete the sheet and every app-owned row behind it.
-
-    §8.8 sends a purged node's app data with it, so the cascade covers all four
-    side tables, including the dead `Sheet Cell`. The versions are Drive's and
-    go with the node.
+    """Delete the sheet. The versions are Drive's and go with the node.
 
     `delete_permanently` is what makes a purge a purge. Without it Frappe keeps
     the whole row as JSON in `Deleted Document`
     (`frappe/model/delete_doc.py:add_to_deleted_document`), so the workbook would
     outlive the §8.8 purge that was meant to remove it.
     """
-    frappe.db.delete(OP_LOG_DOCTYPE, {"sheet": docname})
-    frappe.db.delete(SEQ_DOCTYPE, {"sheet": docname})
-    frappe.db.delete(COLLAB_STATE_DOCTYPE, {"sheet": docname})
-    frappe.db.delete(CELL_DOCTYPE, {"parent_sheet": docname})
     frappe.delete_doc(
         DOCTYPE,
         docname,
@@ -308,10 +286,6 @@ _ROW_SPEC = drive.ContentTypeSpec(
     restore_version=restore_version,
     pushes_preview=False,
     on_purge=on_purge,
-    satellites=(
-        drive.Satellite(doctype=OP_LOG_DOCTYPE, link_field="sheet"),
-        drive.Satellite(doctype=COLLAB_STATE_DOCTYPE, link_field="sheet"),
-    ),
     used_nodes=used_nodes,
     remap_media=_never_called,
     legacy_fields=(),

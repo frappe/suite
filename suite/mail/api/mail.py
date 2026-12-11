@@ -3258,7 +3258,7 @@ def _drive_attachment_name(title: str, mime: str) -> str:
     return get_safe_file_name(title)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def upload_file():
     from mimetypes import guess_type

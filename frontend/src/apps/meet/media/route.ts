@@ -10,6 +10,7 @@ export interface AlternateMediaRoute {
   transport: 'direct-or-relay' | 'relay-udp' | 'relay-tcp'
   recording: boolean
   transcription: boolean
+  captions: boolean
 }
 
 export async function loadMeetingMediaRoute(
@@ -39,6 +40,7 @@ export async function loadMeetingMediaRoute(
       transport: data.transport,
       recording: data.recording === true,
       transcription: data.transcription === true,
+      captions: data.captions === true,
     }
   }
   throw new Error('The meeting media service returned an invalid route.')

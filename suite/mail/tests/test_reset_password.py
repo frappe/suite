@@ -38,14 +38,14 @@ class TestResetPassword(SuiteCloudTestCase):
             last_name="Member",
         )
         update_password(self.email, OLD_PASSWORD)
-        self.mail_password = self.fake.passwords[self.email]
+        self.mail_password = self.fake.passwords.get(self.email)
         set_request(path="/random")
         frappe.local.response = frappe._dict()
         frappe.local.cookie_manager = CookieManager()
         frappe.local.login_manager = LoginManager()
         frappe.set_user("Guest")
 
-    def test_a_reset_link_sets_the_new_password_on_the_site_and_the_mail_account(self) -> None:
+    def test_a_reset_link_sets_the_new_password_on_the_site_but_not_the_mail_account(self) -> None:
         key = set_reset_password_key(self.email)
 
         self.assertNotEqual(
@@ -53,7 +53,7 @@ class TestResetPassword(SuiteCloudTestCase):
             "The reset password link has either been used before or is invalid",
         )
         self.assertEqual(check_password(self.email, NEW_PASSWORD), self.email)
-        self.assertEqual(self.fake.passwords[self.email], NEW_PASSWORD)
+        self.assertEqual(self.fake.passwords.get(self.email), self.mail_password)
 
     def test_a_used_reset_link_changes_neither_password(self) -> None:
         key = set_reset_password_key(self.email)
@@ -64,7 +64,7 @@ class TestResetPassword(SuiteCloudTestCase):
             "The reset password link has either been used before or is invalid",
         )
         self.assertEqual(check_password(self.email, OLD_PASSWORD), self.email)
-        self.assertEqual(self.fake.passwords[self.email], self.mail_password)
+        self.assertEqual(self.fake.passwords.get(self.email), self.mail_password)
 
     def test_an_expired_reset_link_leaves_the_mail_password_alone(self) -> None:
         expiry = frappe.db.get_single_value("System Settings", "reset_password_link_expiry_duration")
@@ -78,7 +78,7 @@ class TestResetPassword(SuiteCloudTestCase):
         self.assertEqual(
             events.update_password(NEW_PASSWORD, key=key), "The reset password link has been expired"
         )
-        self.assertEqual(self.fake.passwords[self.email], self.mail_password)
+        self.assertEqual(self.fake.passwords.get(self.email), self.mail_password)
 
     def test_a_reset_request_answers_the_same_for_an_unknown_address(self) -> None:
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))

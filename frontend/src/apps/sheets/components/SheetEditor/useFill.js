@@ -1,8 +1,10 @@
-import { planFill } from '../../engine/fill-series.js'
+import { translate as __ } from '@/platform/translation'
+
+import { ctrlFillMode, planFill } from '../../engine/fill-series.js'
 import { inheritFormats, sureLook } from '../../engine/formula-format.js'
-import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
+import { showFailure } from './feedback'
 
 export function useFill({
   getGrid,
@@ -187,28 +189,12 @@ export function useFill({
       }
     }
   }
-  async function _previewSeriesKind(src) {
-    const sn = currentSheet.value
-    const sel = getGrid()?.getSelection()
-    const goingDown = sel ? sel.r1 > src.r1 : false
-    const goingRight = sel ? sel.c1 > src.c1 : false
-    const sampleAlongCol = goingDown || !goingRight
-    const inputs = await _readInputs(src, sn)
-    const vals = []
-    if (sampleAlongCol) {
-      for (let r = src.r0; r <= src.r1; r++) vals.push(inputs[cellId(r, src.c0)])
-    } else {
-      for (let c = src.c0; c <= src.c1; c++) vals.push(inputs[cellId(src.r0, c)])
-    }
-    const series = detectSeries(
-      vals.map((v) => (v == null ? '' : String(v))),
-      dateOrder(),
-    )
-    return series ? series.kind : null
-  }
-
   async function _fillFromHandle(src, total, withModifier) {
-    const mode = withModifier ? ((await _previewSeriesKind(src)) ? 'copy' : 'series') : 'auto'
+    let mode = 'auto'
+    if (withModifier) {
+      const inputs = await _readInputs(total, currentSheet.value)
+      mode = ctrlFillMode(src, total, (r, c) => inputs[cellId(r, c)] ?? '', dateOrder())
+    }
     await _runFill(src, total, mode)
   }
 
@@ -223,10 +209,10 @@ export function useFill({
     await _runFill(src, sel, 'copy')
   }
   function fillDown() {
-    _fillFromEdge(true).catch((e) => console.error('[sheets] fill down failed', e))
+    _fillFromEdge(true).catch((e) => showFailure(__("Couldn't fill the cells"), e))
   }
   function fillRight() {
-    _fillFromEdge(false).catch((e) => console.error('[sheets] fill right failed', e))
+    _fillFromEdge(false).catch((e) => showFailure(__("Couldn't fill the cells"), e))
   }
 
   return { fillFromHandle: _fillFromHandle, fillDown, fillRight }

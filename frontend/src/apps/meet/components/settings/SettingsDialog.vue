@@ -92,11 +92,7 @@ const canManageMeeting = computed(
 
 const tabs = computed(() =>
   meetSettings.tabs.filter((tab) =>
-    props.devicesOnly
-      ? tab.id === 'meet.devices'
-      : props.enableEncryptionForNextCall
-        ? tab.id === 'meet.devices' || tab.id === 'meet.reactions'
-        : !(props.isPreview && tab.id === 'meet.layout'),
+    props.devicesOnly ? tab.id === 'meet.devices' : !(props.isPreview && tab.id === 'meet.layout'),
   ),
 )
 

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 
 import { TransportError } from '@/platform/transport'
@@ -7,7 +7,21 @@ import type { MediaSnapshot, PlatformSdk } from './platformSdk'
 import type { AlternateMediaRoute } from './route'
 import { usePlatformConnection } from './usePlatformConnection'
 
-const mocks = vi.hoisted(() => ({ mutation: vi.fn(), loadSdk: vi.fn() }))
+const mocks = vi.hoisted(() => {
+  const scope = { setTag: vi.fn(), setContext: vi.fn() }
+  return {
+    mutation: vi.fn(),
+    loadSdk: vi.fn(),
+    scope,
+    sentry: {
+      withScope: vi.fn((cb: (s: typeof scope) => void) => cb(scope)),
+      captureException: vi.fn(),
+      addBreadcrumb: vi.fn(),
+      setContext: vi.fn(),
+    },
+  }
+})
+vi.mock('@sentry/vue', () => mocks.sentry)
 vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: { meet: { media: { enter: 'enter', renew: 'renew' } } },
@@ -25,9 +39,10 @@ const route: AlternateMediaRoute = {
   transport: 'relay-tcp',
   recording: false,
   transcription: false,
+  captions: false,
 }
 
-async function fixture() {
+async function fixture(onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) => Promise<void>) {
   class AuthorizationError extends Error {
     constructor(
       readonly code: string,
@@ -81,7 +96,8 @@ async function fixture() {
         }
       }
       async join() {
-        emit({ state: 'joined', participants: [peer] })
+        if (onJoin) await onJoin(emit)
+        else emit({ state: 'joined', participants: [peer] })
       }
       async leave() {}
     },
@@ -91,6 +107,10 @@ async function fixture() {
   await connection.enter()
   return { connection, emit, peer, recovery: recovery!, stop: () => scope.stop() }
 }
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
 
 it('keeps remote tiles visible until the replacement activation has a roster', async () => {
   const { connection, emit, peer, stop } = await fixture()
@@ -130,6 +150,41 @@ it('keeps an intermediary refusal retryable and forwards a typed authority denia
       }),
     )
     await expect(recovery.freshGrant()).rejects.toMatchObject({ code: 'action_denied' })
+  } finally {
+    stop()
+  }
+})
+
+it('reports failed joins to Sentry with flock backend context and records join/health telemetry', async () => {
+  const joinError = Object.assign(new Error('Relay unavailable'), { code: 'turn_unavailable' })
+  const failed = await fixture(async (emit) => {
+    emit({ error: joinError })
+    throw joinError
+  })
+  try {
+    expect(mocks.sentry.captureException).toHaveBeenCalledTimes(1)
+    expect(mocks.sentry.captureException).toHaveBeenCalledWith(joinError)
+    expect(mocks.scope.setTag).toHaveBeenCalledWith('backend', 'flock')
+    expect(mocks.scope.setTag).toHaveBeenCalledWith('meet.error_code', 'turn_unavailable')
+  } finally {
+    failed.stop()
+  }
+
+  const { emit, stop } = await fixture()
+  try {
+    expect(mocks.sentry.setContext).toHaveBeenCalledWith(
+      'meet',
+      expect.objectContaining({ backend: 'flock', joinTimeMs: expect.any(Number) }),
+    )
+    emit({ mediaHealth: [{ id: 'p1', state: 'degraded', attempts: 1 }] })
+    expect(mocks.sentry.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: 'meet.telemetry',
+        message: 'media_health',
+        level: 'warning',
+        data: expect.objectContaining({ backend: 'flock', degraded: 1, attempts: 1 }),
+      }),
+    )
   } finally {
     stop()
   }

@@ -1,4 +1,16 @@
 export type Source = 'mic' | 'camera' | 'screen'
+export type LocalInput = 'mic' | 'camera'
+
+export interface ProcessorContext {
+  readonly onError: (cause: unknown) => void
+}
+
+export type MediaProcessor = (
+  raw: MediaStreamTrack,
+  context: ProcessorContext,
+) =>
+  | { track: MediaStreamTrack; dispose?: () => void }
+  | Promise<{ track: MediaStreamTrack; dispose?: () => void }>
 
 export interface MediaGrant {
   token: string
@@ -50,11 +62,25 @@ export interface MediaCapture {
   reason?: string
 }
 
+export interface MediaHealthEntry {
+  readonly id: string
+  readonly state: 'checking' | 'unknown' | 'healthy' | 'degraded' | 'recovering' | 'exhausted'
+  readonly attempts: number
+}
+
+export interface ProcessorError {
+  readonly code: 'processor_failed'
+  readonly source: LocalInput
+  readonly cause: unknown
+}
+
 export interface MediaSnapshot {
   state: 'idle' | 'connected' | 'joined' | 'closed'
   recovery?: string
+  mediaHealth?: readonly MediaHealthEntry[]
   captions?: MediaCaptions
   transcription?: MediaCapture
+  processorError?: ProcessorError
   error?: Error & { code?: string }
   participants: readonly MediaPeer[]
   publications: readonly MediaPublication[]
@@ -80,6 +106,7 @@ export interface PlatformSession {
     outputs?: { video: boolean; transcription: boolean },
   ): Promise<unknown>
   setSource(source: Source, enabled: boolean, deviceId?: string): Promise<unknown>
+  setProcessor?(source: LocalInput, processor: MediaProcessor | undefined): Promise<unknown>
   selectDevice(source: 'mic' | 'camera', deviceId: string): Promise<unknown>
   selectSpeaker(deviceId: string): Promise<unknown>
   speakerSupported: boolean

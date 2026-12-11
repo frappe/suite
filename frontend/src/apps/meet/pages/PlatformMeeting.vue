@@ -174,6 +174,14 @@
       </Dialog>
     </template>
     <LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
+    <MeetingPictureInPicture
+      :active="state === 'joined'"
+      :mic-on="Boolean(localTracks.mic)"
+      :camera-on="Boolean(localTracks.camera)"
+      @toggle-camera="toggleSource('camera')"
+      @toggle-microphone="toggleSource('mic')"
+      @leave="confirmDeparture"
+    />
     <JoinRequestNotifications
       :waiting-users="waitingUsers.map((user) => ({ user_id: user.userId, user_name: user.name }))"
       @approve-user="control('admit', $event)"
@@ -227,6 +235,7 @@ import JoinRequestNotifications from '../components/JoinRequestNotifications.vue
 import LobbyOverlay from '../components/LobbyOverlay.vue'
 import MeetAvatar from '../components/MeetAvatar.vue'
 import MeetingLayout from '../components/MeetingLayout.vue'
+import MeetingPictureInPicture from '../components/MeetingPictureInPicture.vue'
 import MeetingPreview from '../components/MeetingPreview.vue'
 import MeetingShell from '../components/MeetingShell.vue'
 import MeetingStageFrame from '../components/MeetingStageFrame.vue'
@@ -258,6 +267,7 @@ import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
 import { usePlatformCaptions } from '../media/usePlatformCaptions'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
+import { usePlatformMediaEffects } from '../media/usePlatformMediaEffects'
 import { usePlatformRecording } from '../media/usePlatformRecording'
 import { usePlatformStage } from '../media/usePlatformStage'
 import audioNotificationManager from '../utils/audioNotifications'
@@ -281,12 +291,14 @@ const {
   guestName,
   enter,
   control,
+  refreshStatus,
   leave: disconnect,
   isRecovering,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
-  usePlatformCaptions(client, snapshot, () => state.value === 'joined')
+  usePlatformCaptions(client, snapshot, () => state.value === 'joined' && route.value.captions)
+usePlatformMediaEffects(client, snapshot)
 
 const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
 const title = computed(() => previewDetails.data?.title || props.meetingId)
@@ -533,9 +545,14 @@ function lowerHand(connection: string) {
   const target = peers.value.find((participant) => participant.connection === connection)
   if (target) void activity.lowerHand(target.subject)
 }
-function targetAction(action: HostAction, id: string) {
+async function targetAction(action: HostAction, id: string) {
   const peer = peers.value.find((participant) => participant.connection === id)
-  const target = peer && callState.value?.participants?.[peer.subject]
+  if (!peer) return
+  let target = callState.value?.participants?.[peer.subject]
+  if (!target) {
+    await refreshStatus()
+    target = callState.value?.participants?.[peer.subject]
+  }
   if (target) void control(action, target)
 }
 provide('isCurrentUserHost', canManage)

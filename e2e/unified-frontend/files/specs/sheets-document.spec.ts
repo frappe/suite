@@ -497,3 +497,51 @@ test("font size steps with − and +, takes a typed size and lists common sizes,
 	await undo.click();
 	await expect(size).toHaveValue("13");
 });
+
+test("changing the font, size or number format moves no toolbar tool", async ({ page }) => {
+	await openSheet(page);
+	const toolbar = page.locator(".sn-toolbar");
+	const size = toolbar.getByRole("spinbutton", { name: "Font size" });
+	const fontButton = toolbar.locator(".sn-font-family");
+	const tools = () =>
+		toolbar.locator(".sn-toolbar-tools > [data-tool-group]:not(.sn-out) :is(button, input)").evaluateAll((controls) =>
+			controls.map((control) => {
+				const box = control.getBoundingClientRect();
+				return `${control.getAttribute("aria-label")?.replace(/: .*/, "")} ${box.left.toFixed(1)} ${box.width.toFixed(1)}`;
+			}),
+		);
+	const pick = async (trigger: ReturnType<typeof toolbar.locator>, name: string) => {
+		await trigger.click();
+		await page.getByRole("menuitem", { name, exact: true }).click();
+	};
+
+	for (const width of [1440, 1024]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(fontButton).toHaveAccessibleName("Font: Inter");
+		await expect(size).toHaveValue("13");
+		const start = await tools();
+		expect(start.length).toBeGreaterThan(10);
+		for (const font of ["Mono", "Serif", "System", "Inter"]) {
+			await pick(fontButton, font);
+			await expect(fontButton).toHaveAccessibleName(`Font: ${font}`);
+			expect(await tools(), font).toEqual(start);
+		}
+		for (const [typed, shown] of [
+			["9", "9"],
+			["72", "72"],
+			["100", "72"],
+			["13", "13"],
+		]) {
+			await size.fill(typed);
+			await size.press("Enter");
+			await expect(size).toHaveValue(shown);
+			expect(await tools(), `size ${typed}`).toEqual(start);
+		}
+		const numberFormat = toolbar.getByRole("button", { name: /^Number format/ });
+		for (const format of ["Percent", "15 Jan 2025", "Plain text", "General"]) {
+			await pick(numberFormat, format);
+			await expect(numberFormat).toHaveAccessibleName(`Number format: ${format}`);
+			expect(await tools(), format).toEqual(start);
+		}
+	}
+});

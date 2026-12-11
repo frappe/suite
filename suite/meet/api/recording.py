@@ -929,7 +929,7 @@ def _apply_startup_milestone(
     return {"status": recording.status}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_startup_progress(
     recording_id: str,
     job: str,
@@ -950,7 +950,7 @@ def recorder_startup_progress(
     return _callback_response(_apply_startup_milestone(recording_id, event_sequence, milestone, occurred_at))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_interrupted(
     recording_id: str,
     job: str,
@@ -985,7 +985,7 @@ def recorder_interrupted(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_segment_progress(
     recording_id: str, job: str, captured_bytes: int, protocol_version: int
 ) -> dict:
@@ -1120,7 +1120,7 @@ def _apply_interruption(
     return {"status": "Interrupted"}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_replacement_ready(
     recording_id: str,
     job: str,
@@ -1285,7 +1285,7 @@ def _deliver_replacement_grant(recording, client: RecorderClient) -> bool:
     return True
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_recovered(
     recording_id: str,
     job: str,
@@ -1363,7 +1363,7 @@ def _apply_recovery(
     return {"status": "Recording"}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_stopped(
     recording_id: str,
     job: str,
@@ -1436,7 +1436,7 @@ def recorder_stopped(
     return _callback_response({"offset": result["offset"], "complete": result["complete"]})
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_upload_chunk(
     recording_id: str, job: str, offset: str, chunk_sha256: str, protocol_version: str
 ) -> dict:
@@ -1464,7 +1464,7 @@ def recorder_upload_chunk(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_complete_upload(recording_id: str, job: str, event_sequence: int, protocol_version: int) -> dict:
     _validate_callback_protocol(protocol_version)
     authenticate_callback(
@@ -1480,7 +1480,7 @@ def recorder_complete_upload(recording_id: str, job: str, event_sequence: int, p
     return _callback_response(result)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_finalization_status(recording_id: str, job: str, protocol_version: int) -> dict:
     if isinstance(protocol_version, bool) or protocol_version != FINALIZATION_PROTOCOL_VERSION:
         frappe.throw(_("Unsupported recording finalization protocol version"))
@@ -1492,7 +1492,7 @@ def recorder_finalization_status(recording_id: str, job: str, protocol_version: 
     return {"protocol_version": FINALIZATION_PROTOCOL_VERSION, **finalization_status(recording_id)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def recorder_failed(
     recording_id: str,
     job: str,

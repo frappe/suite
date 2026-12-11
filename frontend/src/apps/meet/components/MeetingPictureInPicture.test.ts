@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, provide, reactive, shallowRef } from 'vue'
 
 import { provideMeetingContext } from '../composables/useMeetingContext'
+import { provideMeetingStage } from '../composables/useMeetingStage'
 import {
   automaticPictureInPicture,
   loadMediaPreferences,
@@ -579,5 +580,85 @@ describe('PiP denial and teardown regressions', () => {
     callback()
     await flush()
     expect(requestWindow).toHaveBeenCalledOnce()
+  })
+
+  it('tracks active and pinned speakers on the Flock MeetingStage path', async () => {
+    const win = fakeWindow()
+    const requestWindow = vi.fn().mockResolvedValue(win)
+    vi.stubGlobal('documentPictureInPicture', { requestWindow })
+    const localVideo = track('local-flock')
+    const remoteVideo = track('remote-flock')
+    const activeSpeakerIds = shallowRef<string[]>(['alice'])
+    const pinnedTiles = shallowRef<{ type: 'participant' | 'screenshare'; id: string }[]>([])
+    const setPipParticipant = vi.fn()
+    let pip!: { open: () => Promise<void>; close: () => void }
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      setup() {
+        provideMeetingStage(
+          fromPartial({
+            local: shallowRef({ user_id: 'self', full_name: 'Me' }),
+            cameraOn: shallowRef(true),
+            micOn: shallowRef(true),
+            participants: shallowRef({
+              alice: {
+                user_id: 'alice',
+                user_name: 'Alice',
+                video_enabled: true,
+                audio_enabled: true,
+              },
+              bob: { user_id: 'bob', user_name: 'Bob', video_enabled: false, audio_enabled: false },
+            }),
+            activeSpeakerIds,
+            grid: {
+              pinnedTiles,
+              displayScreenShares: shallowRef([]),
+            },
+            tracks: {
+              localVideo: () => localVideo,
+              localAudio: () => null,
+              remoteVideo: (id: string) => (id === 'alice' ? remoteVideo : null),
+              remoteAudio: () => null,
+              screenVideo: () => null,
+            },
+            setPictureInPictureParticipant: setPipParticipant,
+          }),
+        )
+        return () =>
+          h(MeetingPictureInPicture, {
+            active: true,
+            micOn: true,
+            cameraOn: true,
+            ref: (value: unknown) => {
+              if (value) pip = fromPartial<typeof pip>(value)
+            },
+          })
+      },
+    })
+    app.mount(root)
+    apps.push(app)
+
+    await pip.open()
+    await flush()
+    expect(
+      [...win.document.querySelectorAll('[role=status]')].map((label) => label.textContent?.trim()),
+    ).toEqual(['You', 'Alice'])
+    expect(videoStream(win.document.querySelectorAll('video')[1]).getVideoTracks()).toEqual([
+      remoteVideo,
+    ])
+    expect(setPipParticipant).toHaveBeenLastCalledWith('alice')
+
+    pinnedTiles.value = [{ type: 'participant', id: 'bob' }]
+    await vi.advanceTimersByTimeAsync(500)
+    await flush()
+    expect(
+      [...win.document.querySelectorAll('[role=status]')].map((label) => label.textContent?.trim()),
+    ).toEqual(['You', 'Bob'])
+    expect(setPipParticipant).toHaveBeenLastCalledWith('bob')
+
+    pip.close()
+    await flush()
+    expect(setPipParticipant).toHaveBeenLastCalledWith(null)
   })
 })

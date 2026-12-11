@@ -245,7 +245,7 @@ def create(
         raise
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 @dynamic_rate_limit()
 def get_public_meeting_preview(meeting_id: str) -> dict:
     """Return title-only data for the meeting preview."""
@@ -426,7 +426,7 @@ def get_sfu_presence_preview_token(meeting_id: str) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def join_meeting_as_guest(
     meeting_id: str,
@@ -494,7 +494,7 @@ def complete_guest_join(meeting, guest_name, lease, guest_session_token):
     return lease, guest_session_token
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def get_approved_guest_connection_details(
     meeting_id: str,
@@ -520,7 +520,7 @@ def get_approved_guest_connection_details(
     return _build_guest_connection_details(meeting, lease, guest_session_token)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def refresh_guest_sfu_token(
     meeting_id: str,
@@ -545,7 +545,7 @@ def refresh_guest_sfu_token(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def validate_guest_session(
     meeting_id: str,
     guest_id: str,
@@ -561,7 +561,7 @@ def validate_guest_session(
     return result
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 @dynamic_rate_limit()
 def check_meeting_access(meeting_id: str) -> dict:
     """

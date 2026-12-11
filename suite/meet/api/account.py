@@ -5,7 +5,7 @@ import frappe
 from frappe.utils.caching import redis_cache
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 @redis_cache(ttl=10 * 60)
 def oauth_providers(redirect_url: str = "") -> list[dict]:
     from frappe.utils.html_utils import get_icon_html

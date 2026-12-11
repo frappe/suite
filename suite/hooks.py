@@ -123,8 +123,6 @@ permission_query_conditions = {
     "Slide": "suite.drive.framework.satellite_query_conditions",
     "Writer Document": "suite.drive.framework.doc_query_conditions",
     "Sheet": "suite.drive.framework.doc_query_conditions",
-    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
-    "Sheet Collab State": "suite.drive.framework.satellite_query_conditions",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition",
@@ -144,8 +142,6 @@ has_permission = {
     "Slide": "suite.drive.framework.satellite_has_permission",
     "Writer Document": "suite.drive.framework.doc_has_permission",
     "Sheet": "suite.drive.framework.doc_has_permission",
-    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
-    "Sheet Collab State": "suite.drive.framework.satellite_has_permission",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.has_permission",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.has_permission",
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.has_permission",
@@ -185,35 +181,17 @@ doc_events = {
     "DocShare": {
         "validate": ["suite.drive.framework.refuse_governed_share"],
     },
-    "Sheet Op Log": {
-        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
-        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
-    },
-    "Sheet Cell": {
-        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
-        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
-    },
-    "Sheet Seq": {
-        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
-        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
-    },
-    "Sheet Collab State": {
-        "validate": ["suite.drive.framework.refuse_plain_mcp_write"],
-        "on_trash": ["suite.drive.framework.refuse_plain_mcp_write"],
-    },
     "User": {
         "before_save": ["suite.composition.users.before_save"],
         "before_insert": [
             "suite.utils.user.assign_suite_role",
             "suite.composition.users.before_insert",
         ],
-        "before_validate": ["suite.mail.events.keep_new_password"],
         "after_insert": [
             "suite.composition.users.after_insert",
         ],
         "on_update": [
             "suite.mail.events.delete_push_subscriptions_on_disable",
-            "suite.mail.events.update_account_password",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
             "suite.mail.events.remove_disabled_account_role",

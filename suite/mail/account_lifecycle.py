@@ -1,7 +1,6 @@
 """Complete provider account workflows, including first-login credential isolation."""
 
 import json
-import secrets
 from uuid import uuid4
 
 import frappe
@@ -11,7 +10,12 @@ from frappe.utils import validate_email_address
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.password import update_password as set_local_password
 
-from suite.mail.directory import get_active_domain_names, provision_account, set_account_enabled
+from suite.mail.directory import (
+    get_active_domain_names,
+    issue_suite_login,
+    provision_account,
+    set_account_enabled,
+)
 from suite.mail.doctype.push_subscription.push_subscription import queue_push_subscription_healing
 from suite.mail.jmap import clear_jmap_session, provisioning
 from suite.mail.mailroom import get_client
@@ -37,14 +41,14 @@ LOCAL_ACCOUNT_DOCTYPES = (
 )
 
 
-def provision(user: str, address: str, *, password: str, operation: str, **options) -> None:
-    """Provision/restore one identity and keep it locked until explicit activation.
+def provision(user: str, address: str, *, operation: str, **options) -> None:
+    """Provision/restore one identity; its Mail account is on once set up, unless the user is disabled.
 
-    Settings validate the private app credential before the provider lock. This
-    credential is never disclosed to the user; the temporary Suite credential
-    is a different secret and has never been a Mail-client password.
+    Settings validate the private app credential while the account is briefly on. This
+    credential is never disclosed to the user, and no Suite password is a
+    Mail-client password: mail clients sign in with app passwords.
     """
-    account = provision_account(address, secrets.token_urlsafe(48), operation=operation, **options)
+    account = provision_account(address, operation=operation, **options)
     if options.get("disable_receiving") and not account.get("disable_receiving"):
         from suite.mail.directory import delete_account_by_email
 
@@ -52,6 +56,7 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         frappe.throw(_("Accounts with receiving disabled are not supported yet."))
     client = get_client()
     client.call("mail.accounts.set_account_enabled", email=address, enabled=True)
+    ready = False
     try:
         settings = frappe.get_doc("User Settings", {"user": user})
         settings.username = address
@@ -59,11 +64,31 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         frappe.clear_document_cache("User Settings", settings.name)
         with provisioning(user):
             settings.save(ignore_permissions=True)
+        ready = True
     except Exception:
         log_mail_error(f"Account setup failed for {address}", frappe.get_traceback())
         raise
     finally:
-        client.call("mail.accounts.set_account_enabled", email=address, enabled=False)
+        if not (ready and frappe.db.get_value("User", user, "enabled")):
+            client.call("mail.accounts.set_account_enabled", email=address, enabled=False)
+    clear_jmap_session(user)
+
+
+def renew_suite_login(user: str) -> None:
+    """Issues Suite a new app password for the user's Mail account and keeps it in their settings.
+
+    The one Suite held is revoked, so this mends an account whose app password was lost or revoked.
+    Only an enabled account can get one.
+    """
+    if not frappe.db.get_value("User", user, "enabled"):
+        frappe.throw(_("Enable this account before resetting Suite's app password."))
+    settings = frappe.get_doc("User Settings", {"user": user})
+    if not settings.username:
+        frappe.throw(_("This account has no mailbox on the mail server."))
+    settings.app_password = issue_suite_login(get_client(), settings.username)["app_password"]
+    frappe.clear_document_cache("User Settings", settings.name)
+    with provisioning(user):
+        settings.save(ignore_permissions=True)
     clear_jmap_session(user)
 
 
@@ -73,7 +98,6 @@ def replace_temporary_password(user: str) -> dict:
     current = read(user)
     if not current.get("account") or current.get("status") in ("Deleted", "Deletion failed", "Setup failed"):
         frappe.throw(_("Complete Mail account setup before issuing credentials"))
-    set_account_enabled(user, False)
     credential = issue_temporary_password(user)
     clear_jmap_session(user)
     return credential
@@ -113,7 +137,7 @@ def recreate(user: str, address: str) -> dict:
     )
     write(user, account=address, operation=operation, status="Setup failed")
     try:
-        provision(user, address, password=secrets.token_urlsafe(48), operation=operation)
+        provision(user, address, operation=operation)
     except Exception:
         return {
             "user": user,
@@ -139,19 +163,18 @@ def invalidate_measurements(user: str, address: str) -> None:
     queue_refresh()
 
 
-def complete_password_change(user: str, password: str, *, allow_expired: bool = False) -> None:
-    """Provider remains locked through password rotation; unlock is the last effect.
+def complete_password_change(user: str, *, allow_expired: bool = False) -> None:
+    """End a temporary password, and unlock a Mail account that one still locks.
 
-    Login could not heal the push subscription of a locked account, so the unlock queues it.
+    A temporary password no longer locks Mail, since the Suite password never reaches the mail
+    server; an account it locked before that is unlocked here. Login could not heal the push
+    subscription of a locked account, so the unlock queues it.
     """
-    from suite.mail.directory import update_password
-
     current = read(user)
     if current.get("must_change_password") and not allow_expired:
         from suite.suite_core.account_state import require_temporary_valid
 
         require_temporary_valid(user)
-    update_password(user, new_password=password)
     if frappe.db.get_value("User", user, "enabled"):
         set_account_enabled(user, True)
         queue_push_subscription_healing(user)
@@ -320,12 +343,8 @@ def provision_first_admin(address: str, password: str) -> dict:
     operation = current.get("operation") or uuid4().hex
     write(user, account=address, operation=operation, status="Setup failed")
     try:
-        provision(user, address, password=password, operation=operation)
-        from suite.mail.directory import update_password
-
-        update_password(user, password)
+        provision(user, address, operation=operation)
         set_local_password(user, password)
-        set_account_enabled(user, True)
     except Exception:
         return {
             "user": user,

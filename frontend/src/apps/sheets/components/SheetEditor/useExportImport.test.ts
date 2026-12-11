@@ -2,7 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import ExcelJS from 'exceljs'
 import { toast } from 'frappe-ui'
 import JSZip from 'jszip'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createChartEngine } from '../../engine/charts.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
@@ -14,7 +14,15 @@ import layoutFixture from '../../engine/xlsx-layout.fixture.json'
 import styleFixture from '../../engine/xlsx-style.fixture.json'
 import { useExportImport } from './useExportImport.js'
 
-vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
+vi.mock('frappe-ui', () => ({
+  toast: {
+    info: vi.fn(),
+    error: vi.fn(),
+    loading: vi.fn(() => 'busy'),
+    success: vi.fn(),
+    dismiss: vi.fn(),
+  },
+}))
 
 type Sheet = { inputs: string[][]; displays: string[][]; numFmts: string[][] }
 type XCell = { t: string; v: unknown; z?: string; f?: string }
@@ -963,5 +971,146 @@ describe('xlsx styles: what File > Import keeps', () => {
       hiddenGridlines: hiddenGridlines.snapshot(),
       tabColors: tabColors.snapshot(),
     }).toEqual(styleFixture.imported)
+  })
+})
+
+describe('Sheets: import, export and print say how they went', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  function io(cells: Record<string, unknown> = {}, flush?: () => Promise<void>) {
+    const workbook = new Map<string, Record<string, string>>([['Sheet1', {}]])
+    const api = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [['1']], displays: [['1']], numFmts: [['']] }),
+        write: (sheet: string, map: Record<string, string>) =>
+          Object.assign(workbook.get(sheet) ?? {}, map),
+        addSheet: (name: string) => workbook.set(name, {}),
+        clear: async () => {},
+        idle: async () => {},
+        ...cells,
+      },
+      sheetNames: () => [...workbook.keys()],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 'Budget',
+      getFormats: () => null,
+      getMerge: () => null,
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+      flush,
+    })
+    return { ...api, workbook }
+  }
+
+  async function twoSheets() {
+    const { utils, write } = await import('xlsx')
+    const book = utils.book_new()
+    utils.book_append_sheet(book, utils.aoa_to_sheet([['Item', 'Cost']]), 'Q4 Budget')
+    utils.book_append_sheet(book, utils.aoa_to_sheet([['Team']]), 'Headcount')
+    return write(book, { type: 'array', bookType: 'xlsx' })
+  }
+
+  function csv(text: string) {
+    return { target: { files: [new File([text], 'people.csv')], value: 'people.csv' } }
+  }
+
+  function leaving() {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  it('shows the import working as soon as a file is picked, then how many sheets came in', async () => {
+    const { importXLSX } = io()
+    const done = importXLSX(file(await twoSheets()))
+    expect(toast.loading).toHaveBeenCalledWith('Importing book.xlsx…')
+    await done
+    expect(toast.success).toHaveBeenCalledWith('Imported 2 sheets', { id: 'busy' })
+  })
+
+  it('says why an import failed, in place of the progress toast', async () => {
+    const { importXLSX } = io()
+    await expect(importXLSX(file(new Uint8Array([1, 2, 3]), 'broken.xlsx'))).resolves.toBe(
+      undefined,
+    )
+    expect(toast.error).toHaveBeenCalledWith("Couldn't import broken.xlsx", {
+      id: 'busy',
+      description: expect.any(String),
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('asks before the page is left until the server has the import', async () => {
+    let saved = () => {}
+    const flush = vi.fn(() => new Promise<void>((r) => (saved = r)))
+    const { importXLSX } = io({}, flush)
+    const done = importXLSX(file(await twoSheets()))
+    expect(leaving()).toBe(true)
+    await vi.waitFor(() => expect(flush).toHaveBeenCalled())
+    expect(leaving()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    saved()
+    await done
+    expect(leaving()).toBe(false)
+    expect(toast.success).toHaveBeenCalledWith('Imported 2 sheets', { id: 'busy' })
+  })
+
+  it('shows a CSV import working, then how many rows came in', async () => {
+    const { importCSV, workbook } = io()
+    await importCSV(csv('name,age\nAda,36\nAlan,41'))
+    expect(toast.loading).toHaveBeenCalledWith('Importing people.csv…')
+    expect(toast.success).toHaveBeenCalledWith('Imported 3 rows', { id: 'busy' })
+    expect(workbook.get('Sheet1')).toMatchObject({ A1: 'name', B3: '41' })
+  })
+
+  it('says why a CSV import failed', async () => {
+    const { importCSV } = io({
+      clear: async () => {
+        throw new Error('IronCalc is not running')
+      },
+    })
+    await expect(importCSV(csv('a,b'))).resolves.toBe(undefined)
+    expect(toast.error).toHaveBeenCalledWith("Couldn't import people.csv", {
+      id: 'busy',
+      description: 'IronCalc is not running',
+    })
+  })
+
+  it('says why a download failed', async () => {
+    const { exportXLSX, exportCSV } = io({
+      readSheet: async () => {
+        throw new Error('IronCalc is not running')
+      },
+    })
+    await expect(exportXLSX()).resolves.toBe(undefined)
+    await expect(exportCSV()).resolves.toBe(undefined)
+    expect(toast.loading).toHaveBeenCalledWith('Preparing Budget.xlsx…')
+    expect(toast.error).toHaveBeenCalledWith("Couldn't download Budget.xlsx", {
+      id: 'busy',
+      description: 'IronCalc is not running',
+    })
+    expect(toast.error).toHaveBeenCalledWith("Couldn't download Budget.csv", {
+      id: 'busy',
+      description: 'IronCalc is not running',
+    })
+  })
+
+  it('closes the print window and says why when the sheet could not be read', async () => {
+    const win = { close: vi.fn(), document: { write: vi.fn(), close: vi.fn() } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(fromPartial<Window>(win))
+    const { print } = io({
+      usedCells: async () => {
+        throw new Error('IronCalc is not running')
+      },
+    })
+    await expect(print('sheet')).resolves.toBe(undefined)
+    expect(win.close).toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith("Couldn't print", {
+      id: 'busy',
+      description: 'IronCalc is not running',
+    })
+    open.mockRestore()
   })
 })

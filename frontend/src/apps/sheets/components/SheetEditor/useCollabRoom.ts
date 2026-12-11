@@ -19,6 +19,7 @@ import type { GlueStores } from '../../collab/stores'
 import type { TypedInputs } from '../../collab/typed-inputs'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
+import { showFailure } from './feedback'
 
 export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
 
@@ -173,7 +174,7 @@ export function useCollabRoom({
     commitThisTask ??= Promise.resolve().then(() => {
       commitThisTask = null
       const s = sync.value
-      return s?.commit().catch((e) => console.error('[sheets] collab commit failed', e))
+      return s?.commit().catch((e) => showFailure(__("Couldn't save your last change"), e))
     })
     return commitThisTask
   }

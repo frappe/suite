@@ -23,7 +23,7 @@ def room_doc(meeting_id, *, lock=False):
     return frappe.get_doc("Meet Room", meeting_id, for_update=lock)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def route(meeting_id: str):
     if not frappe.db.exists("Meet Room", meeting_id):
@@ -124,7 +124,9 @@ def issue(room, call, user, lease, slot):
         ttl = min(ttl, guest_access.remaining_authorization_ttl(lease))
     if ttl <= 0:
         media_route.access_denied()
-    actions = ["publish_audio", "publish_video", "publish_screen", "subscribe", "use_captions"]
+    actions = ["publish_audio", "publish_video", "publish_screen", "subscribe"]
+    if media_route.captions_allowed(room):
+        actions.append("use_captions")
     if not lease and (host or cohost):
         if media_recording.allowed(room):
             actions.append("capture_video")
@@ -163,7 +165,7 @@ def issue(room, call, user, lease, slot):
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def enter(
     meeting_id: str,
@@ -235,7 +237,7 @@ def enter(
     return {**response, **result}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def renew(
     meeting_id: str,
@@ -250,7 +252,7 @@ def renew(
     return issue(room, call, user, lease, call["connections"][user])
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def leave(
     meeting_id: str,
@@ -285,7 +287,7 @@ def leave(
     return {"ok": True}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def status(
     meeting_id: str,
@@ -323,6 +325,8 @@ def status(
             if user in room.get_members() or (lease and lease.status == "admitted"):
                 return {**response, "status": "approved"}
             return {**response, "status": "waiting"}
+        if slot.get("connection") and slot.get("endpoint"):
+            return {**response, "status": "attachment_replaced"}
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}
@@ -422,7 +426,7 @@ def finish_call(room, call):
     media_route.end_call(call)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def platform_event():
     """Receive one signed media platform event; the signature is the only credential."""
     return media_recording.receive(frappe.request.get_data(), frappe.get_request_header)

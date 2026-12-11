@@ -1,5 +1,7 @@
 import { computed, ref, watch } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants'
 import {
   computePivotModel,
@@ -12,6 +14,7 @@ import {
 } from '../../engine/pivot.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { overlayRectStyle } from '../../utils/overlay-rect.js'
+import { showFailure } from './feedback'
 
 const PIVOT_HEADER_FORMAT = { bold: true, backgroundColor: '#d9e0e8' }
 
@@ -289,7 +292,9 @@ export function usePivotIntegration({
     const lr = r - (cfg.anchorRow || 0)
     const lc = c - (cfg.anchorCol || 0)
     if (lr < 1 || lc < 0) return false
-    _drillDown(cfg, lr, lc).catch((e) => console.error('[sheets] pivot drill-down failed', e))
+    _drillDown(cfg, lr, lc).catch((e) =>
+      showFailure(__("Couldn't show the rows behind this value"), e),
+    )
     return true
   }
 

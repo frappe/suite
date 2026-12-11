@@ -185,8 +185,6 @@ class BuildContentCase(IntegrationTestCase):
     def tearDown(self):
         like = self.prefix + "%"
         self.collect_blobs()
-        for doctype in ("Sheet Op Log", "Sheet Collab State"):
-            frappe.db.delete(doctype, {"sheet": ("like", like)})
         for doctype in ("Drive Comment", "Drive Comment Thread"):
             frappe.db.delete(doctype, {"node": ("like", like)})
         for doctype in (
@@ -195,7 +193,6 @@ class BuildContentCase(IntegrationTestCase):
             "Drive Node Preview",
             "Drive Node Version",
             "Drive Grant",
-            "Sheet Seq",
             "Sheet Snapshot",
             "Sheet",
             "Writer Version",

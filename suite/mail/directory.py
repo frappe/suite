@@ -4,10 +4,13 @@ Accounts, groups, mailing lists and domains are identified by their addresses. E
 goes through the Mailroom client; nothing touches the cluster directly.
 """
 
+from functools import partial
+
 import frappe
 from frappe import _
 
 from suite.mail import suite_cloud
+from suite.mail.credentials import SUITE_LOGIN, is_suite_login
 from suite.mail.mailroom import MailroomUnavailableError, get_client
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_email
@@ -137,7 +140,6 @@ def account_exists(email: str) -> bool:
 
 def create_account(
     email: str,
-    password: str,
     display_name: str | None = None,
     aliases: list[str] | None = None,
     groups: list[str] | None = None,
@@ -147,9 +149,10 @@ def create_account(
     disable_receiving: bool = False,
     operation: str | None = None,
 ) -> dict:
-    """Creates the account and returns its payload, including the app password (shown once).
+    """Creates the account and returns its payload, including Suite's app password (shown once).
 
-    Mailroom makes the app password only on request, so it is a second call.
+    The account has no password of its own: the Suite password never reaches the mail server, and
+    mail clients sign in with app passwords.
     ``disable_receiving`` makes it send-only: mail addressed to it bounces back to the sender.
     """
 
@@ -157,7 +160,6 @@ def create_account(
     account = client.call(
         "mail.accounts.create_account",
         email=email,
-        password=password,
         display_name=display_name,
         aliases=aliases or None,
         groups=groups or None,
@@ -167,34 +169,52 @@ def create_account(
         disable_receiving=disable_receiving or None,
         description=f"Suite setup {operation}" if operation else None,
     )
-    return {**account, **client.call("mail.accounts.rotate_app_password", email=email)}
+    return {**account, **issue_suite_login(client, email)}
 
 
-def provision_account(email: str, password: str, *, operation: str, **options) -> dict:
+def provision_account(email: str, *, operation: str, **options) -> dict:
     """Retry only an account positively identified as this operation's resource.
 
     A durable non-secret description bridges provider/local transactions. A lost
-    response is recovered by rotating the app credential, never deleting an
+    response is recovered by issuing Suite a new app password, never deleting an
     account whose ownership is uncertain or retrieving a previous secret.
     """
     existing = find_account(email)
     if existing is None:
-        return create_account(email, password, operation=operation, **options)
+        return create_account(email, operation=operation, **options)
     client = get_client()
     if existing.get("description") != f"Suite setup {operation}":
         frappe.throw(_("This business address is already claimed by another account"), frappe.ValidationError)
-    client.call("mail.accounts.set_password", email=email, password=password)
     client.call("mail.accounts.set_account_enabled", email=email, enabled=True)
-    return {**existing, **client.call("mail.accounts.rotate_app_password", email=email)}
+    return {**existing, **issue_suite_login(client, email)}
 
 
-def update_password(user: str | None = None, new_password: str | None = None) -> None:
-    """Sets the password of the user's mail account (no-op if they have none)."""
+def issue_suite_login(client, email: str) -> dict:
+    """Asks Mailroom for the app password Suite signs in with.
 
-    if not user or not new_password:
-        frappe.throw(_("User and new password are required to update the mail password."))
-    if email := get_account_email(user):
-        get_client().call("mail.accounts.set_password", email=email, password=new_password)
+    The ones Suite held before are revoked only once the transaction that keeps the new one
+    commits, so a failed save leaves Suite its working login.
+    """
+
+    previous = [
+        row["id"]
+        for row in client.call("mail.accounts.list_app_passwords", email=email)["items"]
+        if is_suite_login(row)
+    ]
+    created = client.call("mail.accounts.create_app_password", email=email, description=SUITE_LOGIN)
+    if previous:
+        frappe.db.after_commit.add(partial(revoke_suite_logins, client, email, previous))
+    return {"app_password": created["secret"]}
+
+
+def revoke_suite_logins(client, email: str, ids: list[str]) -> None:
+    """Revokes app passwords Suite no longer uses; one left behind is revoked by the next issue."""
+
+    for id in ids:
+        try:
+            client.call("mail.accounts.delete_app_password", email=email, id=id)
+        except Exception:
+            log_mail_error(title=f"Could not revoke an earlier Suite app password of {email}")
 
 
 def delete_account(user: str) -> None:

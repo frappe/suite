@@ -4,8 +4,11 @@ export const COL_HEADER_H = 28
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
+export const HEADER_ACCENT_W = FRAME_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
+export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
+export const MOVE_LINE = '#2563eb'
 
 export {
   DEFAULT_COL_W,
@@ -79,10 +82,16 @@ export const COLORS = {
     return _token('--surface-gray-2', '#F3F3F3')
   },
   get fullHeader() {
-    return _token('--surface-gray-3', '#EDEDED')
+    return _token('--ink-gray-9', '#171717')
+  },
+  get fullHeaderText() {
+    return _token('--ink-base', '#FFFFFF')
   },
   get fullHeaderLine() {
     return _token('--surface-gray-7', '#7C7C7C')
+  },
+  get fillPreview() {
+    return _token('--outline-gray-5', '#7C7C7C')
   },
   get filterOutline() {
     return _token('--ink-green-3', '#15803D')

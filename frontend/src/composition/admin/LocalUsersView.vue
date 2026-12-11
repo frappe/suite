@@ -1116,13 +1116,9 @@ function userActions(user: User) {
       onClick: () =>
         dialog.confirm({
           title: __('Replace temporary password?'),
-          message: storage.data?.has_mail_directory
-            ? __(
-                'Existing credentials will be revoked. Mail stays locked until the user changes the new password.',
-              )
-            : __(
-                'Existing credentials will be revoked. The user must change the new password before normal access.',
-              ),
+          message: __(
+            'Existing credentials will be revoked. The user must change the new password before normal access.',
+          ),
           confirmLabel: __('Replace password'),
           onConfirm: () => replaceCredential(user.name),
         }),

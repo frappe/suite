@@ -57,12 +57,19 @@ def endpoint(value, *, websocket=False):
         return value.rstrip("/")
 
 
+E2E_ALL_ROOMS_CACHE_KEY = "meet:e2e:flock_all_rooms"
+
+
+def _e2e_all_rooms_enabled() -> bool:
+    return bool(frappe.conf.get("allow_tests") and frappe.cache.get_value(E2E_ALL_ROOMS_CACHE_KEY))
+
+
 def flock_rooms() -> set[str]:
     return {row.room for row in frappe.get_cached_doc("Meet Settings").get("flock_rooms") or []}
 
 
 def enabled() -> bool:
-    return bool(frappe.conf.get("meet_media_platform")) and bool(flock_rooms())
+    return bool(frappe.conf.get("meet_media_platform")) and (bool(flock_rooms()) or _e2e_all_rooms_enabled())
 
 
 def signaling_endpoint(api_url):
@@ -72,7 +79,11 @@ def signaling_endpoint(api_url):
 
 def configuration(room):
     config = frappe.conf.get("meet_media_platform") or {}
-    if not isinstance(config, dict) or room.e2ee_enabled or room.name not in flock_rooms():
+    if (
+        not isinstance(config, dict)
+        or room.e2ee_enabled
+        or (room.name not in flock_rooms() and not _e2e_all_rooms_enabled())
+    ):
         return None
     try:
         connection = flock.get_client().connection
@@ -102,6 +113,11 @@ def configuration(room):
     }
 
 
+def captions_allowed(room) -> bool:
+    config = frappe.conf.get("meet_media_platform") or {}
+    return isinstance(config, dict) and bool(config.get("captions")) and not room.e2ee_enabled
+
+
 def public_route(room, call):
     from suite.meet import media_recording
 
@@ -113,6 +129,7 @@ def public_route(room, call):
         "transport": call.get("transport", "direct-or-relay"),
         "recording": media_recording.allowed(room),
         "transcription": media_recording.transcription_allowed(room),
+        "captions": captions_allowed(room),
     }
 
 

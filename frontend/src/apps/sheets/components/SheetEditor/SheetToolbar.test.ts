@@ -80,6 +80,7 @@ function mountRow(props: Record<string, unknown> = {}, slots: Record<string, () 
             { label: 'Georgia', onClick: vi.fn() },
           ],
           fontFamilyLabel: 'Inter',
+          fontFamilyNames: ['Inter', 'Georgia'],
           ...handlers,
           ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
         },
@@ -373,15 +374,31 @@ describe('SheetToolbar (row 2)', () => {
   it('shows only the font name in the Font button, in a span that truncates', () => {
     const { root } = mountRow({ fontFamilyLabel: 'Times New Roman' })
     const font = button(root, 'Font: Times New Roman')
-    expect(font.textContent?.trim()).toBe('Times New Roman')
+    const name = font.querySelector('.sn-font-name')!
+    expect(name.textContent?.trim()).toBe('Times New Roman')
     expect(font.classList.contains('sn-font-family')).toBe(true)
-    expect(font.querySelector('.truncate')).not.toBeNull()
+    expect(name.classList.contains('truncate')).toBe(true)
   })
+
+  it.each(['Inter', 'Mono', 'Times New Roman'])(
+    'sizes the Font button by the font list, not by the current font (%s)',
+    (label) => {
+      const { root } = mountRow({
+        fontFamilyLabel: label,
+        fontFamilyNames: ['Inter', 'Serif', 'Mono', 'System'],
+      })
+      const font = button(root, `Font: ${label}`)
+      const sizers = [...font.querySelectorAll('.sn-font-sizer')]
+      expect(sizers.map((el) => el.textContent)).toEqual(['Inter', 'Serif', 'Mono', 'System'])
+      expect(sizers.every((el) => el.getAttribute('aria-hidden') === 'true')).toBe(true)
+      expect(font.querySelector('.sn-font-name')!.textContent?.trim()).toBe(label)
+    },
+  )
 
   it('lists the fonts from the Font tool', async () => {
     const { root } = mountRow()
     const font = button(root, 'Font: Inter')
-    expect(font.textContent?.trim()).toBe('Inter')
+    expect(font.querySelector('.sn-font-name')!.textContent?.trim()).toBe('Inter')
     font.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)

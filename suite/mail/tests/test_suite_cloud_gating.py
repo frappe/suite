@@ -74,6 +74,29 @@ class TestMailAndCalendarNeedOnlyTheJmapServer(SiteConnectionTestCase):
                 frappe.local.request_cache.clear()
                 self.assertTrue(get_logged_in_user()["is_jmap_configured"])
 
+    def test_the_account_says_the_site_has_a_mail_directory_through_suite_cloud(self) -> None:
+        frappe.set_user("Administrator")
+        self.connect(jmap=True, suite_cloud=True)
+        self.assertTrue(get_logged_in_user()["is_mail_directory_configured"])
+
+    def test_the_account_follows_a_new_mailroom_connection_at_once(self) -> None:
+        frappe.set_user("Administrator")
+        self.connect(jmap=True, suite_cloud=False)
+        self.assertFalse(get_logged_in_user()["is_mail_directory_configured"])
+
+        server_url = frappe.db.get_single_value("Mail Settings", "server_url")
+        with (
+            patch("suite.mail.mailroom._prepare_direct", return_value=server_url),
+            self.change_settings(
+                "Mail Settings",
+                mailroom_url="https://mailroom.example.test",
+                mail_tenant="acme",
+                mail_connection_source="Mail Settings",
+            ),
+        ):
+            frappe.local.request_cache.clear()
+            self.assertTrue(get_logged_in_user()["is_mail_directory_configured"])
+
     def test_calendar_connection_details_do_not_wait_for_suite_cloud(self) -> None:
         self.connect(jmap=True, suite_cloud=False)
         with (

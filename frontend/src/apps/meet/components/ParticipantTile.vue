@@ -89,7 +89,9 @@
       v-if="showNetworkState"
       class="absolute top-2 right-2"
       :health="isLocal ? meetingCtx?.networkHealth?.value : undefined"
-      :quality="isLocal ? meetingCtx?.localNetworkQuality.value : participant.networkQuality"
+      :quality="
+        isLocal ? (meetingCtx ?? stage)?.localNetworkQuality?.value : participant.networkQuality
+      "
       :updated-at="participant.networkQualityUpdatedAt"
       :participant-name="resolvedDisplayName"
       :is-local="isLocal"

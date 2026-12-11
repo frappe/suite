@@ -73,6 +73,8 @@ function paint(editing: boolean) {
       pickerRect: null,
       filterRect: null,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     }),
   )

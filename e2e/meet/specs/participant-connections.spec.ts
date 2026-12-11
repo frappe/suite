@@ -22,8 +22,8 @@ test.describe("Participant Connection switching", () => {
 			]);
 
 			await Promise.all([
-				expect(hostPage.locator("[data-participant-id]")).toHaveCount(2),
-				expect(guest.page.locator("[data-participant-id]")).toHaveCount(2),
+				expect(hostPage.locator("[data-testid^='participant-tile-']")).toHaveCount(2),
+				expect(guest.page.locator("[data-testid^='participant-tile-']")).toHaveCount(2),
 				expectRemoteVideoReceiving(hostPage, "Endpoint Observer"),
 				expectRemoteVideoReceiving(guest.page, meetHostName),
 			]);
@@ -49,7 +49,7 @@ test.describe("Participant Connection switching", () => {
 			);
 
 			await Promise.all([
-				expect(guest.page.locator("[data-participant-id]")).toHaveCount(2),
+				expect(guest.page.locator("[data-testid^='participant-tile-']")).toHaveCount(2),
 				expectRemoteVideoReceiving(guest.page, meetHostName),
 			]);
 		},

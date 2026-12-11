@@ -125,13 +125,13 @@ def queue_stats():
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def queue_status() -> dict:
     _authenticate()
     return {"queue": queue_stats()}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def claim(worker_id: str) -> dict:
     _authenticate()
     if not isinstance(worker_id, str) or not 1 <= len(worker_id) <= 128:
@@ -176,7 +176,7 @@ def claim(worker_id: str) -> dict:
     return {"job": None, "queue": queue_stats()}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def heartbeat(
     job: str,
     lease_token: str,
@@ -193,7 +193,7 @@ def heartbeat(
     return {"lease_expires_at": _iso(doc.lease_expires_at), "manifest": client.authorize_manifest(doc)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def complete(
     job: str,
     lease_token: str,
@@ -267,7 +267,7 @@ def _publish(doc, segments, gaps, partial):
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def fail(
     job: str,
     lease_token: str,
