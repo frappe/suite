@@ -254,7 +254,7 @@ def presentation_read(node: str) -> PresentationSlides:
     return agent.read(node)
 
 
-AGENT_GUIDE = Path(__file__).parents[1] / "agent-guide.md"
+AGENT_GUIDE = Path(__file__).parents[3] / "skills" / "suite-slides" / "agent-guide.md"
 GUIDE_SITE = "https://suite.example.com"
 
 

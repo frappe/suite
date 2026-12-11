@@ -11,12 +11,13 @@ Sign in as the user the agent works for, here with an API key. History and versi
 ```sh
 SITE=https://suite.example.com
 AUTH='Authorization: token <api_key>:<api_secret>'
+AGENT='X-Frappe-Agent: Claude'
 ```
 
 **1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/roots
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/roots
 ```
 
 ```json
@@ -26,8 +27,8 @@ curl -H "$AUTH" $SITE/api/suite/drive/roots
 **2. Find a folder or a presentation.** List a folder, or search by title.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<folder node>/children
-curl -H "$AUTH" "$SITE/api/suite/drive/views/search?term=plan"
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<folder node>/children
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/views/search?term=plan"
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id every other call takes. A folder has `"kind": "folder"`, and a presentation `"kind": "document"` with `"mime": "frappe/slides"`. When `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -39,7 +40,7 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 **3. Create a presentation** in a folder. The user needs upload access to it. `title` is up to 140 characters. `slides` is a list of one or more slides, in the order they show. `template` is optional and names the template the layouts come from, `Light` when it is left out.
 
 ```sh
-curl -X POST $SITE/api/suite/slides/presentations -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/slides/presentations -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "parent": "<folder node>",
   "title": "Plan",
   "template": "Light",
@@ -50,7 +51,7 @@ curl -X POST $SITE/api/suite/slides/presentations -H "$AUTH" -H 'Content-Type: a
 **4. Read it.** The answer is the JSON a write takes, with every slide's and every element's `id`. A layout slide reads as the elements it made. A presentation with no slides answers `{"slides": []}`.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/slides/presentations/<node>
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/slides/presentations/<node>
 ```
 
 ```json
@@ -64,12 +65,12 @@ curl -H "$AUTH" $SITE/api/suite/slides/presentations/<node>
 **5. Replace the slides, or add some.** The user needs edit access to the presentation. `mode` is `replace` to make the slides these alone, or `append` to add them after the last slide and leave the rest as they are. Both take one or more slides, as create does, so a write can't empty a presentation.
 
 ```sh
-curl -X POST $SITE/api/suite/slides/presentations/<node>/slides -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/slides/presentations/<node>/slides -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "mode": "replace",
   "slides": [ { "layout": 3, "texts": ["Only this", "And what it means"] } ]
 }'
 
-curl -X POST $SITE/api/suite/slides/presentations/<node>/slides -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/slides/presentations/<node>/slides -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "mode": "append",
   "slides": [ { "layout": 6, "texts": ["Next steps", ["Ship the editor", "Hire two people"]] } ]
 }'
@@ -106,7 +107,7 @@ A read gives each item as the editor keeps it, so it can differ from what was wr
 From a layout, the slide gets the layout's elements, with new ids:
 
 ```sh
-curl -X POST $SITE/api/suite/slides/presentations/<node>/slides/<slide id> -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/slides/presentations/<node>/slides/<slide id> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "slide": { "layout": 2, "texts": ["Plan for tomorrow"] }
 }'
 ```
@@ -114,7 +115,7 @@ curl -X POST $SITE/api/suite/slides/presentations/<node>/slides/<slide id> -H "$
 As raw JSON, send the slide as the read gave it, changed. Its elements keep their ids, so Magic Move and connectors keep their pairs:
 
 ```sh
-curl -X POST $SITE/api/suite/slides/presentations/<node>/slides/<slide id> -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/slides/presentations/<node>/slides/<slide id> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "slide": { "id": "ef848f885", "background": "#FFFFFFFF", "transition": "None", "transitionDuration": "0", "fadeUnmatchedElements": 0, "elements": [
     { "id": "b00910cca", "type": "text", "lineHeight": 1.5, "left": 480.16796875, "top": 270, "width": 794.3359375,
       "transform": "translate(-50%, -50%)", "transformOrigin": "center center", "zIndex": 1,
@@ -130,16 +131,16 @@ To add an element, give it a `zIndex` above the others, or it may sit under them
 **8. Share it with a user.** The user needs manage access, which the one who made the presentation has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"role": 40}'
 ```
 
 **9. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `{"state": "Active"}` takes it out of the trash. A version's `seq` names it, and `label` says what made it, such as "Before a replace from JSON".
 
 ```sh
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H 'Content-Type: application/json' -d '{"title": "Plan v2"}'
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H 'Content-Type: application/json' -d '{"state": "Trashed"}'
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<node>/versions
+curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"title": "Plan v2"}'
+curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"state": "Trashed"}'
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<node>/versions
 ```
 
 ## Layouts
@@ -179,7 +180,7 @@ A layout slide is `layout`, the layout's number, with `texts` and `picture` when
 Another template's layouts are its slides in order. List the templates the user can use, then read one by its `node` as in step 4:
 
 ```sh
-curl -H "$AUTH" $SITE/api/method/suite.slides.doctype.presentation.presentation.get_templates
+curl -H "$AUTH" -H "$AGENT" $SITE/api/method/suite.slides.doctype.presentation.presentation.get_templates
 ```
 
 It answers in Frappe's shape, under `message`, shown here with the fields an agent needs. Take `title` for create's `template`, and `node` for the read. Ignore `name`, `layouts` and the other keys.
@@ -199,7 +200,7 @@ A read doesn't name the presentation's template. A presentation takes its layout
 A picture or video is named by its id. Upload the file to the presentation first: create the presentation, take `content_docname` from the answer, and send the file. Send `content_docname`, not the presentation's node. A node answers "That presentation is not in Drive yet".
 
 ```sh
-curl -X POST $SITE/api/method/suite.slides.api.media.add -H "$AUTH" -F docname=<content_docname> -F file=@chart.png
+curl -X POST $SITE/api/method/suite.slides.api.media.add -H "$AUTH" -H "$AGENT" -F docname=<content_docname> -F file=@chart.png
 ```
 
 ```json
@@ -311,7 +312,7 @@ A link's `href` starts with `http:`, `https:`, `ftp:`, `ftps:`, `mailto:`, `tel:
 - Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
 - Without the header, a call is the user's own. A call from a signed-in browser tab always is.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
-- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else `MCP`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.slides.http.routes.presentation_write`. A write as a plain document is refused.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends with each call, else `MCP`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.slides.http.routes.presentation_write`. A write as a plain document is refused.
 - Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
 
 ## Limits

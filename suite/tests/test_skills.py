@@ -33,7 +33,8 @@ def local_links():
 class SkillFolders(unittest.TestCase):
     def test_suite_ships_its_skills(self):
         self.assertEqual(
-            [path.name for path in skill_folders()], ["suite-drive", "suite-sheets", "suite-writer"]
+            [path.name for path in skill_folders()],
+            ["suite-drive", "suite-sheets", "suite-slides", "suite-writer"],
         )
 
     def test_every_file_is_a_plain_visible_file_within_limits(self):
