@@ -11,6 +11,7 @@ import jwt
 from frappe import _
 from frappe.utils import get_email_address
 
+from suite import drive
 from suite.meet import guest_access, media_route
 from suite.meet.api.recording import get_active_recording_state
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
@@ -239,8 +240,8 @@ def create(
         if link is not None:
             refuse_link("taken")
         raise
-    except Exception:
-        frappe.db.rollback(save_point="meet_create")
+    except Exception as error:
+        drive.rollback_savepoint("meet_create", error)
         raise
 
 

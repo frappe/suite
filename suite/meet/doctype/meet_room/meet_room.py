@@ -216,6 +216,12 @@ class MeetRoom(Document):
             after_commit=True,
         )
 
+    def before_insert(self):
+        """Join with the insert: re-saving in after_insert gap-locks members and deadlocks concurrent creates."""
+        user = frappe.session.user
+        if self.meeting_type != "restricted" or user == self.owner:
+            self.append("members", self.build_user_row(user))
+
     def after_insert(self):
         self.join(frappe.session.user)
 
