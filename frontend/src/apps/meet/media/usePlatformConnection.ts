@@ -41,6 +41,7 @@ export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost'
 
 const messages = () => ({
   removed: __('You were removed from the meeting.'),
+  authority_closed: __('You were removed from the meeting.'),
   banned: __('You can’t join this meeting.'),
   session_ended: __('The meeting ended.'),
   room_ended: __('The meeting ended.'),
@@ -313,11 +314,7 @@ export function usePlatformConnection(
       await enter()
       return
     }
-    if (
-      result.status === 'removed' ||
-      result.status === 'ended' ||
-      result.status === 'denied'
-    ) {
+    if (result.status === 'removed' || result.status === 'ended' || result.status === 'denied') {
       closeCode.value = result.status
       state.value = 'closed'
       error.value =

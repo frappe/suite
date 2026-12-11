@@ -14,6 +14,7 @@ test.describe("Multi participant", () => {
 	test("guest can join after a transient preview access-check failure", async ({
 		createMeeting, createParticipant,
 	}) => {
+		test.skip(isFlockBackend, "Tests legacy SFU preview access-check retry");
 		const meetingId = await createMeeting();
 		const guest = await createParticipant();
 		let accessChecks = 0;
@@ -60,6 +61,7 @@ test.describe("Multi participant", () => {
 		test(`waits for initial capture before guest join (${allowCapture ? "allowed" : "denied"})`, async ({
 			hostPage, createMeeting, createParticipant,
 		}) => {
+			test.skip(isFlockBackend, "Tests legacy SFU preview capture gate");
 			const meetingId = await createMeeting();
 			const control = await createParticipant();
 			await Promise.all([

@@ -102,7 +102,7 @@ function capturePageErrors(page: Page, filterPatterns: string[] = []) {
 }
 
 test.describe("E2EE", () => {
-	test.skip(isFlockBackend, "E2EE rooms stay on the Meet SFU backend");
+	test.skip(({ browserName }) => isFlockBackend || browserName === "firefox", "E2EE runs on legacy SFU in Chromium");
 	test("participants keep video after E2EE is enabled", async ({ hostPage, createMeeting, createParticipant }) => {
 		const meetingId = await createMeeting();
 		const guestName = "Guest E2EE";

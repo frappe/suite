@@ -13,6 +13,7 @@ import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving } from "../helpers/media";
 
 test.describe("Media fault recovery", () => {
+	test.skip(({ browserName }) => browserName === "firefox", "Synthetic media fault injection runs on Chromium");
 	test(
 		"recovers an ended camera while healthy media keeps advancing",
 		async ({ hostPage, createMeeting, createParticipant }) => {
