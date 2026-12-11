@@ -6,13 +6,18 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache, lru_cache, wraps
+from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 import frappe
+from frappe.utils import get_url
+from werkzeug.wrappers import Response
 
 PREFIX = "/api/suite/"
 V2_PREFIX = "/api/v2/method/"
 ORIGINAL_PATH = "suite.original_path"
+SKILLS = Path(__file__).parents[2] / "skills"
+GUIDE_SITE = "https://suite.example.com"
 
 _FIELD = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::(path))?\}")
 
@@ -62,6 +67,12 @@ def refuse(kind: type[Exception], message: str, **fields: object) -> NoReturn:
         entry.update(extra)
 
     raise refusal
+
+
+def skill_guide(skill: str) -> Response:
+    """Answer a skill's agent guide with this site's address in its calls."""
+    guide = (SKILLS / skill / "agent-guide.md").read_text(encoding="utf-8")
+    return Response(guide.replace(GUIDE_SITE, get_url()), mimetype="text/markdown")
 
 
 @dataclass(frozen=True)

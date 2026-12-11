@@ -3,18 +3,17 @@
 import functools
 from collections.abc import Callable
 from datetime import UTC
-from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
-from frappe.utils import get_datetime, get_system_timezone, get_url
+from frappe.utils import get_datetime, get_system_timezone
 from werkzeug.wrappers import Response
 
 from suite import drive
-from suite.composition.http import Route, refuse
+from suite.composition.http import Route, refuse, skill_guide
 from suite.content import log
 from suite.content.conversions import ConversionStatus, conversion_status
 from suite.writer import content as writer_content
@@ -156,17 +155,11 @@ def document_write(node: str, markdown: Given = None, mode: Given = None) -> Wri
     return {**drive.get_node(node), "rev": rev}
 
 
-AGENT_GUIDE = Path(__file__).parents[3] / "skills" / "suite-writer" / "agent-guide.md"
-GUIDE_SITE = "https://suite.example.com"
-
-
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @read_limit
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
-    return Response(
-        AGENT_GUIDE.read_text(encoding="utf-8").replace(GUIDE_SITE, get_url()), mimetype="text/markdown"
-    )
+    return skill_guide("suite-writer")
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
