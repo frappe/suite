@@ -5,8 +5,6 @@ import base64
 import binascii
 import secrets
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 import frappe
 import jwt
@@ -23,20 +21,6 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 
 _GUEST_PROOF_FIELD = "guest_session_token"
 _REDACTED_PROOF = "[REDACTED]"
-_MEET_CREATE_SAVEPOINT = "meet_create"
-
-
-@contextmanager
-def _meet_create_transaction() -> Iterator[None]:
-    """Roll back a refused create without masking an InnoDB deadlock victim."""
-    frappe.db.savepoint(_MEET_CREATE_SAVEPOINT)
-    try:
-        yield
-    except Exception as error:
-        drive.rollback_savepoint(_MEET_CREATE_SAVEPOINT, error)
-        raise
-    else:
-        frappe.db.release_savepoint(_MEET_CREATE_SAVEPOINT)
 
 
 def _redact_guest_proof_from_request() -> None:
@@ -240,29 +224,25 @@ def create(
     if not global_settings.allow_guest:
         allow_guest = False
 
-    meeting: MeetRoom | None = None
-    for attempt in range(3):
-        try:
-            with _meet_create_transaction():
-                try:
-                    meeting = frappe.get_doc(
-                        {
-                            "doctype": "Meet Room",
-                            "title": title,
-                            "meeting_type": meeting_type,
-                            "allow_guest": allow_guest,
-                        }
-                    ).insert(set_name=link)
-                except frappe.DuplicateEntryError:
-                    if link is not None:
-                        refuse_link("taken")
-                    raise
-        except frappe.QueryDeadlockError:
-            if attempt + 1 == 3:
-                raise
-            continue
-        break
-    return meeting.name
+    frappe.db.savepoint("meet_create")
+    try:
+        meeting: MeetRoom = frappe.get_doc(
+            {
+                "doctype": "Meet Room",
+                "title": title,
+                "meeting_type": meeting_type,
+                "allow_guest": allow_guest,
+            }
+        ).insert(set_name=link)
+        return meeting.name
+    except frappe.DuplicateEntryError:
+        frappe.db.rollback(save_point="meet_create")
+        if link is not None:
+            refuse_link("taken")
+        raise
+    except Exception as error:
+        drive.rollback_savepoint("meet_create", error)
+        raise
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])

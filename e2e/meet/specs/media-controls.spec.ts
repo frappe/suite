@@ -28,9 +28,9 @@ test.describe("Media controls", () => {
 		const hostTile = guest.page.locator("[data-testid^='participant-tile-']", {
 			hasText: meetHostName,
 		});
-		await expect(hostTile).toBeVisible({ timeout: 45_000 });
-		await expect(hostTile).toHaveAttribute("data-audio-enabled", "false", { timeout: 45_000 });
-		await expect(hostTile).toHaveAttribute("data-video-enabled", "false", { timeout: 45_000 });
+		await expect(hostTile).toBeVisible();
+		await expect(hostTile).toHaveAttribute("data-audio-enabled", "false");
+		await expect(hostTile).toHaveAttribute("data-video-enabled", "false");
 	});
 
 	test("screen sharing creates a dedicated remote tile", async ({
