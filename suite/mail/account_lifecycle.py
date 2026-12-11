@@ -78,7 +78,10 @@ def renew_suite_login(user: str) -> None:
     """Issues Suite a new app password for the user's Mail account and keeps it in their settings.
 
     The one Suite held is revoked, so this mends an account whose app password was lost or revoked.
+    Only an enabled account can get one.
     """
+    if not frappe.db.get_value("User", user, "enabled"):
+        frappe.throw(_("Enable this account before resetting Suite's app password."))
     settings = frappe.get_doc("User Settings", {"user": user})
     if not settings.username:
         frappe.throw(_("This account has no mailbox on the mail server."))

@@ -75,8 +75,11 @@ class TestCredentials(SuiteCloudTestCase):
     def test_a_new_suite_sign_in_replaces_only_suites_earlier_ones(self) -> None:
         self.fake._add_credential(self.member, "app_password", "Suite Cloud")
         self.fake._add_credential(self.member, "app_password", "Thunderbird")
+        held = len(self.fake.credentials[(self.member, "app_password")])
 
         issued = directory.issue_suite_login(directory.get_client(), self.member)
+        self.assertEqual(len(self.fake.credentials[(self.member, "app_password")]), held + 1)
+        frappe.db.after_commit.run()
 
         rows = self.fake.credentials[(self.member, "app_password")]
         self.assertEqual(sorted(row["description"] for row in rows), ["Suite", "Thunderbird"])
@@ -86,13 +89,29 @@ class TestCredentials(SuiteCloudTestCase):
     def test_an_admin_resets_suites_app_password_and_suite_keeps_the_new_one(self) -> None:
         (before,) = self.fake.credentials[(self.member, "app_password")]
 
+        settings = frappe.get_doc("User Settings", {"user": self.member})
+        with (
+            patch.object(type(settings), "save", side_effect=frappe.ValidationError),
+            self.assertRaises(frappe.ValidationError),
+        ):
+            api.renew_member_suite_login(self.member)
+        frappe.db.after_commit.reset()  # as the failed request's rollback does
+        self.assertIn(before, self.fake.credentials[(self.member, "app_password")])
+        self.assertEqual(settings.get_password("app_password"), f"secret-{before['id']}")
+
         api.renew_member_suite_login(self.member)
+        frappe.db.after_commit.run()
 
         (after,) = self.fake.credentials[(self.member, "app_password")]
         self.assertEqual(after["description"], "Suite")
         self.assertNotEqual(after["id"], before["id"])
         settings = frappe.get_doc("User Settings", {"user": self.member})
         self.assertEqual(settings.get_password("app_password"), f"secret-{after['id']}")
+
+        frappe.db.set_value("User", self.member, "enabled", 0)
+        with self.assertRaisesRegex(frappe.ValidationError, "Enable this account"):
+            api.renew_member_suite_login(self.member)
+        frappe.db.set_value("User", self.member, "enabled", 1)
 
         frappe.set_user(self.member)
         with self.assertRaises(frappe.PermissionError):

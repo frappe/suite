@@ -670,11 +670,15 @@ const dropdownOptions = computed(() => [
         icon: 'lucide-key',
         onClick: replaceTemporaryPassword,
       },
-      {
-        label: __('Reset Suite app password'),
-        icon: 'lucide-key-round',
-        onClick: () => (showResetSuiteLogin.value = true),
-      },
+      ...(data.value?.enabled
+        ? [
+            {
+              label: __('Reset Suite app password'),
+              icon: 'lucide-key-round',
+              onClick: () => (showResetSuiteLogin.value = true),
+            },
+          ]
+        : []),
     ],
   },
   {

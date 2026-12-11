@@ -4,6 +4,8 @@ Accounts, groups, mailing lists and domains are identified by their addresses. E
 goes through the Mailroom client; nothing touches the cluster directly.
 """
 
+from functools import partial
+
 import frappe
 from frappe import _
 
@@ -188,14 +190,31 @@ def provision_account(email: str, *, operation: str, **options) -> dict:
 
 
 def issue_suite_login(client, email: str) -> dict:
-    """Asks Mailroom for the app password Suite signs in with, and revokes any Suite held before."""
+    """Asks Mailroom for the app password Suite signs in with.
 
-    previous = client.call("mail.accounts.list_app_passwords", email=email)["items"]
+    The ones Suite held before are revoked only once the transaction that keeps the new one
+    commits, so a failed save leaves Suite its working login.
+    """
+
+    previous = [
+        row["id"]
+        for row in client.call("mail.accounts.list_app_passwords", email=email)["items"]
+        if is_suite_login(row)
+    ]
     created = client.call("mail.accounts.create_app_password", email=email, description=SUITE_LOGIN)
-    for row in previous:
-        if is_suite_login(row):
-            client.call("mail.accounts.delete_app_password", email=email, id=row["id"])
+    if previous:
+        frappe.db.after_commit.add(partial(revoke_suite_logins, client, email, previous))
     return {"app_password": created["secret"]}
+
+
+def revoke_suite_logins(client, email: str, ids: list[str]) -> None:
+    """Revokes app passwords Suite no longer uses; one left behind is revoked by the next issue."""
+
+    for id in ids:
+        try:
+            client.call("mail.accounts.delete_app_password", email=email, id=id)
+        except Exception:
+            log_mail_error(title=f"Could not revoke an earlier Suite app password of {email}")
 
 
 def delete_account(user: str) -> None:
