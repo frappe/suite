@@ -6,7 +6,14 @@ import { requireTestElement } from '@/platform/testing/dom'
 
 import AdvancedSettings from './AdvancedSettings.vue'
 
-const state = vi.hoisted(() => ({ config: { server_url: '', calendar_url: '', username: '' } }))
+const state = vi.hoisted(() => ({
+  config: { server_url: '', calendar_url: '', username: '' },
+  directory: true,
+}))
+vi.mock('@/platform/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/platform/session')>()),
+  useSession: () => ({ user: { value: { is_mail_directory_configured: state.directory } } }),
+}))
 vi.mock('./ImportSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./ExportSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/api', () => ({
@@ -59,6 +66,7 @@ function mount() {
 beforeEach(() => {
   window.__ = (text: string) => text
   state.config = { server_url: '', calendar_url: '', username: '' }
+  state.directory = true
   settingsSection.value = undefined
 })
 afterEach(() => app.unmount())
@@ -85,6 +93,28 @@ it('shows the CalDAV details once Calendar client setup is opened', async () => 
   const dialog = requireTestElement(root.querySelector('dialog'), HTMLElement)
   expect(dialog.textContent).toContain('https://dav.example.com/maya/personal')
   expect(dialog.textContent).toContain('maya@example.com')
+})
+it('sends people to app passwords for the password, where the site has a Mailroom', async () => {
+  state.config = { server_url: 'https://dav.example.com', calendar_url: '', username: '' }
+  openSettings('calendar.advanced', 'client-setup')
+  const root = mount()
+  const dialog = requireTestElement(root.querySelector('dialog'), HTMLElement)
+  expect(dialog.textContent).toContain('use an app password, not your Suite password')
+  const create = Array.from(dialog.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Create an app password',
+  )
+  requireTestElement(create, HTMLButtonElement).click()
+  await nextTick()
+  expect(root.querySelector('dialog')).toBeNull()
+  expect(settingsSection.value).toBe('mail.advanced.app-passwords')
+})
+it('asks for the mail account password where the site has no Mailroom', () => {
+  state.config = { server_url: 'https://dav.example.com', calendar_url: '', username: '' }
+  state.directory = false
+  openSettings('calendar.advanced', 'client-setup')
+  const dialog = requireTestElement(mount().querySelector('dialog'), HTMLElement)
+  expect(dialog.textContent).toContain('use the password of your mail account')
+  expect(dialog.textContent).not.toContain('app password')
 })
 it.each([
   ['import', 'Import'],

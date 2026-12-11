@@ -179,6 +179,20 @@ it('offers app passwords and Mail API keys only on a site connected to a Mailroo
   expect(root.textContent).not.toContain('App passwords')
   expect(root.textContent).not.toContain('Mail API keys')
 })
+it('opens App passwords from the password hint in Mail client setup', async () => {
+  openSettings('mail.advanced', 'client-setup')
+  const root = mount()
+  const dialog = requireTestElement(root.querySelector('dialog'), HTMLElement)
+  const create = Array.from(dialog.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Create an app password',
+  )
+  requireTestElement(create, HTMLButtonElement).click()
+  await nextTick()
+  const open = Array.from(root.querySelectorAll('dialog'), (shown) =>
+    shown.getAttribute('aria-label'),
+  )
+  expect(open).toEqual(['App passwords'])
+})
 it('reads credentials when Login details opens and closes it after saving', async () => {
   const root = mount()
   expect(root.querySelector('dialog')).toBeNull()
