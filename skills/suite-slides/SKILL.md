@@ -13,7 +13,7 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
 
 - MCP gives the `call_method` tool only to a System User.
 - frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
-- Neither can upload a file to Suite.
+- MCP and frappectl can't upload a file to Suite.
 
 The two ways in:
 
@@ -26,7 +26,7 @@ The two ways in:
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A presentation written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. Call `frappe.auth.get_logged_user` to learn who you act as. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A presentation written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the template list and a picture upload, which answer under `message`. Over MCP the result is under `result`.
 
@@ -55,7 +55,7 @@ Over MCP, call `suite.slides.http.routes.<method>` with the HTTP body, plus `nod
 
 ## Ask first
 
-Ask the user before you share a presentation or `replace` its slides, unless they asked for exactly that. For a share, name who gets access and at which role.
+Ask the user before you share a presentation, unless they asked for that share. Ask before a `replace` that drops slides the user didn't name. A `replace` that sends every slide back, such as a reorder, needs no ask. For a share, name who gets access and at which role.
 
 ## Make slides from layouts
 
@@ -105,6 +105,6 @@ Over MCP, a file's bytes can't be sent. Make the slides there, and tell the user
 
 ## When a call is refused
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.
 
-For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`: tell the user they lack access, and that whoever manages the item can give it.
+For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.

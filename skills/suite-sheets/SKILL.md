@@ -13,7 +13,7 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
 
 - MCP gives the `call_method` tool only to a System User.
 - frappectl's browser sign-in refuses a Website User. With an API key frappectl can call these methods, but it prints only a refusal's message, not its class or fields, which the steps below need.
-- Neither can upload a file to Suite.
+- MCP and frappectl can't upload a file to Suite.
 
 The two ways in:
 
@@ -26,7 +26,7 @@ The two ways in:
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call `frappe.auth.get_logged_user` to learn who you act as. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A spreadsheet written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. Call `frappe.auth.get_logged_user` to learn who you act as. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>". A spreadsheet written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
@@ -49,14 +49,14 @@ Over MCP, call `suite.sheets.http.routes.<method>` with the HTTP body, plus `nod
 - A value is text, a number, `true`, `false` or `null`. Text starting with `=` is a formula. `""` clears a cell, and `null` leaves it as it is.
 - Create and each write answer the spreadsheet's row and `rev`. Its `name` is the spreadsheet's node, which every later call takes.
 - Both reads answer `{"sheets": [{"name", "rows"}]}`. A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
-- After a write with formulas, read as shown and check the results before you tell the user it's done.
+- After the last write with formulas, read as shown once. Look for error values such as `#NAME?` or `#DIV/0!` before you tell the user it's done.
 - When you name a spreadsheet to the user, link its title to `$SITE/d/<node>`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
 - These skills don't read or write comments. When asked, tell the user to comment in the browser.
 
 ## Ask first
 
-Ask the user before you share a spreadsheet, unless they asked for exactly that. For a share, name who gets access and at which role.
+Ask the user before you share a spreadsheet, unless they asked for that share. For a share, name who gets access and at which role.
 
 ## Turn an Excel or CSV file into a spreadsheet
 
@@ -72,6 +72,6 @@ Write only those cells, with `null` for any between them. A read and a write bac
 
 ## When a call is refused
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SheetsRefused` gets the same answer every time, so change the call.
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SheetsRefused` gets the same answer every time, so change the call.
 
-For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`: tell the user they lack access, and that whoever manages the item can give it.
+For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.
