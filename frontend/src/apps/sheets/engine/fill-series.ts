@@ -2,14 +2,79 @@ import type { DateOrder } from '../core/date-order.js'
 import { cellId } from '../utils/cells.js'
 import { adjustFormula } from './formula-adjust.js'
 import { dateDetector } from './patterns/date.js'
-import { detectSeries } from './patterns/index.js'
-import { _asNumbers, _detectStep as numericStep } from './patterns/numeric.js'
+import { detectSeries, type Series } from './patterns/index.js'
 import type { Rect } from './types.js'
 
 export type FillMode = 'auto' | 'series' | 'copy'
 
 type Grid = readonly (readonly unknown[])[]
 type FillOptions = { mode?: FillMode; order?: DateOrder }
+
+const NUMBER_LIKE = /^[-+]?[$€£₹]?[\d,]*\.?\d+[%€]?$/
+const LONE_KINDS: ReadonlySet<Series['kind']> = new Set(['date', 'named-sequence', 'text-number'])
+
+const _isFormula = (v: unknown) => typeof v === 'string' && v.startsWith('=')
+const _isNumber = (v: unknown) => v != null && v !== '' && !isNaN(Number(v))
+
+function _isText(v: unknown, order: DateOrder) {
+  if (v == null || v === '' || _isFormula(v) || _isNumber(v)) return false
+  const s = String(v)
+  return !NUMBER_LIKE.test(s.trim()) && !dateDetector.detect([s], order)
+}
+
+const _hasText = (vals: readonly unknown[], order: DateOrder) => vals.some((v) => _isText(v, order))
+
+function _loneSeries(v: unknown, order: DateOrder): Series | null {
+  const s = String(v)
+  if (NUMBER_LIKE.test(s.trim())) return null
+  const series = detectSeries([s], order)
+  return series && LONE_KINDS.has(series.kind) ? series : null
+}
+
+function _fillLone(
+  v: unknown,
+  count: number,
+  dir: number,
+  mode: FillMode,
+  order: DateOrder,
+  countNumbers: boolean,
+) {
+  let step: ((k: number) => unknown) | null = null
+  if (mode !== 'copy' && v != null && v !== '' && !_isFormula(v)) {
+    if (_isNumber(v)) {
+      if (countNumbers || mode === 'series') step = (k) => Number(v) + dir * k
+    } else {
+      const series = _loneSeries(v, order)
+      if (series) step = (k) => series.next(k, dir)
+    }
+  }
+  return Array.from({ length: count }, (_, off) => (step ? step(off + 1) : v))
+}
+
+function _fillRun(
+  vals: readonly unknown[],
+  count: number,
+  dir: number,
+  mode: FillMode,
+  order: DateOrder,
+  hasText = _hasText(vals, order),
+) {
+  const n = vals.length
+  if (n === 1) return _fillLone(vals[0], count, dir, mode, order, hasText)
+  const series =
+    mode === 'copy' || vals.some(_isFormula)
+      ? null
+      : detectSeries(
+          vals.map((v) => (v == null ? '' : String(v))),
+          order,
+        )
+  const countNumbers = mode !== 'copy' && hasText
+  return Array.from({ length: count }, (_, off) => {
+    if (series) return series.next(off + 1, dir)
+    const v = vals[dir > 0 ? off % n : n - 1 - (off % n)]
+    return countNumbers && _isNumber(v) ? Number(v) + dir * (Math.floor(off / n) + 1) : v
+  })
+}
 
 export function computeFillDown(
   srcData: Grid,
@@ -19,75 +84,18 @@ export function computeFillDown(
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
-  return srcData.length === 1
-    ? _fillVerticalFromRow(first, count, dir, mode, order)
-    : _fillVerticalFromCols(srcData, count, dir, mode, order)
-}
-
-function _stepOrForced(nums: readonly number[], mode: FillMode): number | null {
-  const step = numericStep(nums)
-  if (step === null && mode === 'series' && nums.length === 1) return 1
-  return step
-}
-
-function _dateSteps(vals: readonly unknown[], mode: FillMode, order: DateOrder) {
-  return vals.map((v) =>
-    mode === 'copy' || v == null ? null : dateDetector.detect([String(v)], order),
-  )
-}
-
-function _fillVerticalFromRow(
-  rowVals: readonly unknown[],
-  count: number,
-  dir: number,
-  mode: FillMode = 'auto',
-  order: DateOrder = 'mdy',
-) {
-  const nums = _asNumbers(rowVals)
-  const step = nums ? _stepOrForced(nums, mode) : null
-  const dates = _dateSteps(rowVals, mode, order)
-  const srcCols = rowVals.length
-  return Array.from({ length: count }, (_, rOff) =>
-    Array.from({ length: srcCols }, (_, ci) =>
-      mode !== 'copy' && nums && step !== null
-        ? (nums[ci] ?? NaN) + dir * (rOff + 1) * srcCols * step
-        : (dates[ci]?.next(rOff + 1, dir) ?? rowVals[ci]),
+  const rowText = srcData.length === 1 ? _hasText(first, order) : undefined
+  const cols = first.map((_, ci) =>
+    _fillRun(
+      srcData.map((row) => row[ci]),
+      count,
+      dir,
+      mode,
+      order,
+      rowText,
     ),
   )
-}
-
-function _fillVerticalFromCols(
-  srcData: Grid,
-  count: number,
-  dir: number,
-  mode: FillMode = 'auto',
-  order: DateOrder = 'mdy',
-) {
-  const srcRows = srcData.length
-  const first = srcData[0]
-  if (!first) throw new Error('Source grid is empty')
-  const srcCols = first.length
-  const colSeries = Array.from({ length: srcCols }, (_, ci) => {
-    const vals = srcData.map((row) => row[ci])
-    const series =
-      mode === 'copy'
-        ? null
-        : detectSeries(
-            vals.map((v) => (v == null ? '' : String(v))),
-            order,
-          )
-    return { vals, series }
-  })
-  return Array.from({ length: count }, (_, rOff) =>
-    colSeries.map(({ vals, series }) => {
-      if (series) return series.next(rOff + 1, dir)
-      const i =
-        dir > 0
-          ? (srcRows + rOff) % srcRows
-          : (((srcRows - 1 - rOff) % srcRows) + srcRows) % srcRows
-      return vals[i]
-    }),
-  )
+  return Array.from({ length: count }, (_, rOff) => cols.map((col) => col[rOff]))
 }
 
 export function computeFillRight(
@@ -98,65 +106,14 @@ export function computeFillRight(
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
-  const srcCols = first.length
-  return srcCols === 1
-    ? _fillHorizontalFromCol(
-        srcData.map((r) => r[0]),
-        count,
-        dir,
-        mode,
-        order,
-      )
-    : _fillHorizontalFromRows(srcData, count, dir, mode, order)
-}
-
-function _fillHorizontalFromCol(
-  colVals: readonly unknown[],
-  count: number,
-  dir: number,
-  mode: FillMode = 'auto',
-  order: DateOrder = 'mdy',
-) {
-  const nums = _asNumbers(colVals)
-  const step = nums ? _stepOrForced(nums, mode) : null
-  const dates = _dateSteps(colVals, mode, order)
-  const srcRows = colVals.length
-  return colVals.map((v, ri) =>
-    Array.from({ length: count }, (_, cOff) =>
-      mode !== 'copy' && nums && step !== null
-        ? (nums[ri] ?? NaN) + dir * (cOff + 1) * srcRows * step
-        : (dates[ri]?.next(cOff + 1, dir) ?? v),
-    ),
-  )
-}
-
-function _fillHorizontalFromRows(
-  srcData: Grid,
-  count: number,
-  dir: number,
-  mode: FillMode = 'auto',
-  order: DateOrder = 'mdy',
-) {
-  const first = srcData[0]
-  if (!first) throw new Error('Source grid is empty')
-  const srcCols = first.length
-  return srcData.map((rowVals) => {
-    const series =
-      mode === 'copy'
-        ? null
-        : detectSeries(
-            rowVals.map((v) => (v == null ? '' : String(v))),
-            order,
-          )
-    return Array.from({ length: count }, (_, cOff) => {
-      if (series) return series.next(cOff + 1, dir)
-      const i =
-        dir > 0
-          ? (srcCols + cOff) % srcCols
-          : (((srcCols - 1 - cOff) % srcCols) + srcCols) % srcCols
-      return rowVals[i]
-    })
-  })
+  const colText =
+    first.length === 1
+      ? _hasText(
+          srcData.map((row) => row[0]),
+          order,
+        )
+      : undefined
+  return srcData.map((row) => _fillRun(row, count, dir, mode, order, colText))
 }
 
 export function planFill(
@@ -230,4 +187,15 @@ export function planFill(
     )
   }
   return writes
+}
+
+export function ctrlFillMode(
+  src: Rect,
+  total: Rect,
+  inputAt: (r: number, c: number) => unknown,
+  order: DateOrder = 'mdy',
+): FillMode {
+  const auto = planFill(src, total, inputAt, 'auto', order)
+  const copy = planFill(src, total, inputAt, 'copy', order)
+  return Object.keys(auto).some((id) => auto[id] !== copy[id]) ? 'copy' : 'series'
 }
