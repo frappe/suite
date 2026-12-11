@@ -127,7 +127,7 @@ describe('press', () => {
     const h = setup()
     h.hit({ kind: 'cell', r: 0, c: 0 })
     h.down()
-    expect(h.mouse.selecting()).toBe(true)
+    expect(h.mouse.selecting()).toBe(false)
     h.over(3, 2)
     h.move()
     expect(h.mouse.selecting()).toBe(true)
@@ -147,6 +147,22 @@ describe('press', () => {
     h.docUp()
     expect(h.mouse.selecting()).toBe(false)
     expect(h.opts.render).toHaveBeenCalled()
+  })
+
+  it('does not report a selecting drag for a press that has not moved', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 1, c: 1 })
+    h.down()
+    h.hit({ kind: 'cell', r: 4, c: 3 })
+    h.down({ shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ r0: 1, c0: 1, r1: 4, c1: 3 })
+    expect(h.mouse.selecting()).toBe(false)
+    h.over(4, 3)
+    h.move()
+    expect(h.mouse.selecting()).toBe(false)
+    h.over(5, 3)
+    h.move()
+    expect(h.mouse.selecting()).toBe(true)
   })
 
   it('does not report a selecting drag for header presses', () => {
