@@ -76,7 +76,8 @@ class MailroomAddressError(ServiceAddressError):
 
 
 class MailroomClient(TenantClient):
-    """A suspension here stops only the site's mail administration, never the site."""
+    """A suspension here takes mail from the site's accounts (sign-in, sending, receiving) and its
+    mail administration, but never suspends the site."""
 
     service = "Mailroom"
     set_in = "Mail Settings"
