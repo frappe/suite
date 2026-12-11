@@ -1,3 +1,4 @@
+from functools import wraps
 from urllib.parse import unquote
 
 import frappe
@@ -19,7 +20,22 @@ from suite.mail.utils.logger import PushLogger, get_push_logger
 from suite.utils.rate_limiter import dynamic_rate_limit
 
 
+def with_push_user_in_form_dict(fn):
+    """Puts the push URL's user in form_dict, where the rate limiter reads its key.
+
+    A JSON push body replaces form_dict, so the query string's user is not there otherwise.
+    """
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        frappe.form_dict.user = unquote(frappe.request.args.get("user") or "")
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
 @frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)
+@with_push_user_in_form_dict
 @dynamic_rate_limit()
 def push_notification() -> dict:
     """Handle JMAP Push Notification.

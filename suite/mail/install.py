@@ -77,7 +77,12 @@ RATE_LIMITS = [
     {"method_path": "suite.mail.api.admin.add_group", "limit": 60, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.admin.add_mailing_list", "limit": 60, "seconds": 60 * 60},
     {"method_path": "suite.mail.api.admin.change_member_password", "limit": 10, "seconds": 60 * 60},
-    {"method_path": "suite.mail.api.jmap.push_notification", "limit": 1200, "seconds": 60},
+    {
+        "method_path": "suite.mail.api.jmap.push_notification",
+        "key": "user",
+        "limit": 300,
+        "seconds": 60,
+    },
     {"method_path": "suite.mail.api.inbound.fetch_blob", "limit": 120, "seconds": 60},
     {"method_path": "suite.mail.api.inbound.pull", "limit": 10, "seconds": 60},
     {"method_path": "suite.mail.api.inbound.pull_raw", "limit": 10, "seconds": 60},

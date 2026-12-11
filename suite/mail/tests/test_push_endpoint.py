@@ -37,7 +37,7 @@ def random_ip() -> str:
 def push(query: dict | str, body: dict, ip: str | None = None):
     """A plain-JSON push to the endpoint, as a mail server sends it without encryption."""
 
-    kept = {name: getattr(frappe.local, name, ABSENT) for name in ("request", "request_ip")}
+    kept = {name: getattr(frappe.local, name, ABSENT) for name in ("request", "request_ip", "form_dict")}
     builder = EnvironBuilder(
         path="/api/method/suite.mail.api.jmap.push_notification",
         method="POST",
@@ -47,6 +47,7 @@ def push(query: dict | str, body: dict, ip: str | None = None):
     )
     frappe.local.request = Request(builder.get_environ())
     frappe.local.request_ip = ip or random_ip()
+    frappe.local.form_dict = frappe._dict(body)
     try:
         yield
     finally:
@@ -163,7 +164,7 @@ class TestPushEndpoint(IntegrationTestCase):
             push_api.push_notification()
         self.assertEqual(self._synced_accounts(), [HELD])
 
-    def test_pushes_from_one_address_are_limited(self):
+    def test_pushes_are_limited_per_user_and_address(self):
         add_push_notification_rate_limit.execute()
         self.addCleanup(frappe.cache.delete_value, "rate_limits")
         self.addCleanup(
@@ -171,15 +172,18 @@ class TestPushEndpoint(IntegrationTestCase):
         )
         self.enterContext(mock.patch.dict(frappe.conf, {"developer_mode": 0}))
 
-        def admitted(ip: str) -> bool:
+        def admitted(user: str, ip: str) -> bool:
             try:
-                self._push(USER, {}, ip=ip, token=None)
+                self._push(user, {"@type": "StateChange", "changed": {}}, ip=ip, token=None)
             except frappe.RateLimitExceededError:
                 return False
             return True
 
-        flooding_ip = random_ip()
-        flood = [admitted(flooding_ip) for _ in range(1201)]
+        mail_server = random_ip()
+        busy, quiet = (f"{frappe.generate_hash(length=12)}@example.test" for _ in range(2))
 
-        self.assertEqual(flood, [True] * 1200 + [False])
-        self.assertTrue(admitted(random_ip()))
+        flood = [admitted(busy, mail_server) for _ in range(301)]
+
+        self.assertEqual(flood, [True] * 300 + [False])
+        self.assertTrue(admitted(quiet, mail_server))
+        self.assertTrue(admitted(busy, random_ip()))
