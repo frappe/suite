@@ -465,6 +465,11 @@ export function createMouse(o: MouseOptions): Mouse {
     endSelecting()
   }
 
+  function onDocMouseUp(e: MouseEvent): void {
+    fill.end(e.metaKey || e.ctrlKey)
+    endSelecting()
+  }
+
   function endSelecting(): void {
     if (!dragging) return
     dragging = false
@@ -500,7 +505,7 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
-  document.addEventListener('mouseup', endSelecting)
+  document.addEventListener('mouseup', onDocMouseUp)
 
   return {
     colDrag: () => drags.colDrag(),
@@ -509,7 +514,7 @@ export function createMouse(o: MouseOptions): Mouse {
     selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
     destroy: () => {
-      document.removeEventListener('mouseup', endSelecting)
+      document.removeEventListener('mouseup', onDocMouseUp)
       drags.destroy()
     },
   }

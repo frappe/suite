@@ -661,10 +661,10 @@ class TestSheetsWorkbook(unittest.TestCase):
                     '<col min="6" max="6" style="0"/>'
                     '<col min="7" max="7" width="1" hidden="1"/>'
                     '<col min="8" max="8" width="2"/>'
-                    '<col min="9" max="9" width="16.43"/>'
+                    '<col min="9" max="9" width="13.57"/>'
                     "</cols>"
                     "<sheetData>"
-                    '<row r="1" ht="21"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+                    '<row r="1" ht="19.5"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
                     '<row r="2" ht="30"/>'
                     '<row r="3" ht="5" hidden="1" customHeight="1"/>'
                     '<row r="4" ht="6" customHeight="true"/>'
@@ -815,7 +815,7 @@ class TestSheetsWorkbook(unittest.TestCase):
     def test_a_default_row_height_counts_only_when_excel_marks_it_changed(self):
         cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
         self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="30"/>' + cell), {})
-        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="21" customHeight="1"/>' + cell), {})
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="19.5" customHeight="1"/>' + cell), {})
         view = self._layout('<sheetFormatPr defaultRowHeight="30" customHeight="1"/>' + cell)["Sheet"]
         self.assertEqual(view, {"defaultRowH": 40})
 
@@ -823,7 +823,7 @@ class TestSheetsWorkbook(unittest.TestCase):
         cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
         self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="15"/>' + cell), {})
         self.assertEqual(
-            self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="16.43"/>' + cell), {}
+            self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="13.57"/>' + cell), {}
         )
         view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
         self.assertEqual(view, {"defaultColW": 30})

@@ -1,10 +1,17 @@
 import { cellId } from '../../utils/cells.js'
-import { COL_HEADER_H, COLORS, FRAME_W, GRID_LINE, ROW_HEADER_W, SEL_ALPHA } from '../constants.js'
+import {
+  COL_HEADER_H,
+  COLORS,
+  FRAME_W,
+  GRID_LINE,
+  OUTLINE_W,
+  ROW_HEADER_W,
+  SEL_ALPHA,
+} from '../constants.js'
 import type { Geometry } from '../geometry.js'
 import type { Cell } from '../selection.js'
 import type { CellBlock, CellProvider } from '../types.js'
 
-const OUTLINE_W = 1
 const HANDLE = 7
 const HANDLE_RING = 1
 

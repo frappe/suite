@@ -397,7 +397,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(buf)
     const ws = wb.getWorksheet('Sales')!
-    expect(ws.properties.defaultColWidth).toBe(16.43)
+    expect(ws.properties.defaultColWidth).toBe(13.57)
     expect(ws.getColumn(1).width).toBe(27.86)
   })
 

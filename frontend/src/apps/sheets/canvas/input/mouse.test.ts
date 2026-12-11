@@ -153,6 +153,28 @@ describe('press', () => {
     expect(h.opts.render).toHaveBeenCalled()
   })
 
+  it('ends a fill drag released outside the grid, the same as on it', () => {
+    const onFill = vi.fn()
+    const released = (up: (h: ReturnType<typeof setup>) => void) => {
+      const h = setup({}, { onFill })
+      h.hit({ kind: 'fillHandle' })
+      h.down({ clientX: 0, clientY: 0 })
+      h.over(4, 0)
+      h.move({ clientX: 0, clientY: 80 })
+      up(h)
+      const after = h.mouse.fillTarget()
+      h.over(9, 0)
+      h.move({ clientX: 0, clientY: 180 })
+      return { after, later: h.mouse.fillTarget(), range: h.sel.range() }
+    }
+    const onCanvas = released((h) => h.up({ clientX: 0, clientY: 80 }))
+    const offCanvas = released((h) => h.docUp({ clientX: 0, clientY: 80 }))
+    expect(onFill).toHaveBeenCalledTimes(2)
+    expect(offCanvas).toEqual(onCanvas)
+    expect(offCanvas.later).toBeNull()
+    expect(offCanvas.range).toMatchObject({ r0: 0, r1: 4 })
+  })
+
   it('does not report a selecting drag for a press that has not moved', () => {
     const h = setup()
     h.hit({ kind: 'cell', r: 1, c: 1 })

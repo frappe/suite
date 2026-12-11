@@ -91,7 +91,7 @@ describe('charts through .xlsx', () => {
     await writeCharts(zip, [{ name: 'Sales', charts: [{ spec: SPEC, ...at }], layout }], (s) => s)
     const drawing = await zip.file('xl/drawings/drawing1.xml')!.async('string')
     expect(drawing).toContain(
-      '<xdr:from><xdr:col>2</xdr:col><xdr:colOff>285750</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from>',
+      '<xdr:from><xdr:col>2</xdr:col><xdr:colOff>285750</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from>',
     )
     const back = await readCharts(zip, () => layout)
     expect(back.charts[0]).toMatchObject(at)
@@ -187,8 +187,8 @@ describe('charts from other apps', () => {
     const back = await readCharts(zip, () => undefined)
     expect(back.charts[0]).toMatchObject({
       sheet: 'Sales',
-      x: 299,
-      y: 208,
+      x: 259,
+      y: 194,
       width: 600,
       height: 371,
     })

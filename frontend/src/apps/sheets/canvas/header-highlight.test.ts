@@ -1,9 +1,16 @@
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { COL_HEADER_H, COLORS, HEADER_ACCENT_W, ROW_HEADER_W } from './constants.js'
+import {
+  COL_HEADER_H,
+  COLORS,
+  FRAME_W,
+  HEADER_ACCENT_W,
+  OUTLINE_W,
+  ROW_HEADER_W,
+} from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
-import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
+import { contrast, createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
 function rowHeaders() {
   const ctx = createMockCtx()
@@ -175,7 +182,7 @@ function edges() {
   hp.drawCorner()
   return {
     bottom: lines.find((l) => l.x === ROW_HEADER_W && l.y === COL_HEADER_H + 0.5)?.style,
-    right: lines.find((l) => l.x === ROW_HEADER_W + 0.5 && l.y === COL_HEADER_H)?.style,
+    right: lines.find((l) => l.x === ROW_HEADER_W + 0.5 && l.y === COL_HEADER_H + 1)?.style,
   }
 }
 
@@ -249,6 +256,17 @@ describe('selected header fill', () => {
     expect(lines['2']).toBe(COLORS.fullHeaderLine)
     expect(gap(COLORS.fullHeaderLine, COLORS.fullHeader)).toBeGreaterThanOrEqual(0.08)
   })
+
+  it.each(['light', 'dark'] as const)(
+    'divides whole headers with a quiet line from the same ink scale in %s mode',
+    (theme) => {
+      applyTheme(theme)
+      const ratio = contrast(COLORS.fullHeaderLine, COLORS.fullHeader)
+      expect(ratio).toBeGreaterThanOrEqual(1.4)
+      expect(ratio).toBeLessThanOrEqual(2.5)
+      expect(ratio).toBeLessThan(contrast(COLORS.fullHeaderText, COLORS.fullHeader))
+    },
+  )
 
   it.each(['light', 'dark'] as const)('is full on wholly selected columns in %s mode', (theme) => {
     applyTheme(theme)
@@ -331,13 +349,19 @@ describe('accent line on the selected headers', () => {
     expect(accents('cell').length).toBeGreaterThan(0)
   })
 
-  it('runs along the inner edge of only the selected headers', () => {
-    const w = HEADER_ACCENT_W
+  it('is as thin as the range outline, not the active-cell frame', () => {
+    expect(HEADER_ACCENT_W).toBe(OUTLINE_W)
+    expect(OUTLINE_W).toBe(1)
+    expect(OUTLINE_W).toBeLessThan(FRAME_W)
+  })
+
+  it('runs along the header edge of only the selected headers', () => {
+    const w = OUTLINE_W
     expect(accents('cell')).toEqual([
-      [150, COL_HEADER_H - w, 101, w],
-      [250, COL_HEADER_H - w, 101, w],
-      [ROW_HEADER_W - w, 48, w, 25],
-      [ROW_HEADER_W - w, 72, w, 25],
+      [150, COL_HEADER_H, 101, w],
+      [250, COL_HEADER_H, 101, w],
+      [ROW_HEADER_W, 48, w, 25],
+      [ROW_HEADER_W, 72, w, 25],
     ])
   })
 

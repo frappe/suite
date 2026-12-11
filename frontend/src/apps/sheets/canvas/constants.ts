@@ -1,14 +1,14 @@
 import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
 
-export const COL_HEADER_H = 28
+export const COL_HEADER_H = 26
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
-export const HEADER_ACCENT_W = FRAME_W
+export const OUTLINE_W = 1
+export const HEADER_ACCENT_W = OUTLINE_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
-export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
-export const MOVE_LINE = '#2563eb'
+export const MOVE_ALPHA = 0.1
 
 export {
   DEFAULT_COL_W,
@@ -88,7 +88,10 @@ export const COLORS = {
     return _token('--ink-base', '#FFFFFF')
   },
   get fullHeaderLine() {
-    return _token('--surface-gray-7', '#7C7C7C')
+    return _token('--ink-gray-7', '#525252')
+  },
+  get fullHeaderMarker() {
+    return _token('--ink-gray-5', '#7C7C7C')
   },
   get fillPreview() {
     return _token('--outline-gray-5', '#7C7C7C')

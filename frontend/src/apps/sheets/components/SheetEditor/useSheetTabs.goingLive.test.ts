@@ -72,13 +72,13 @@ describe('an imported sheet going live', () => {
     expect(h.grid.getActiveCell()).toBe('B2')
     expect(h.activeCell.value).toBe('B2')
     expect(h.showInput).toHaveBeenLastCalledWith('B2')
-    expect(h.topRow()).toBe(28)
+    expect(h.topRow()).toBe(26)
   })
 
   it('opens at the saved cell when the person has not moved', () => {
     h.goLive()
 
-    expect(h.grid.getCellRect(49, 0).y).toBe(28)
+    expect(h.grid.getCellRect(49, 0).y).toBe(26)
     expect(h.grid.getActiveCell()).toBe('B52')
   })
 
@@ -91,6 +91,6 @@ describe('an imported sheet going live', () => {
     h.tabs.switchSheet('Other')
 
     expect(h.grid.getActiveCell()).toBe('A1')
-    expect(h.topRow()).toBe(28)
+    expect(h.topRow()).toBe(26)
   })
 })

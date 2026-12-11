@@ -1,4 +1,4 @@
-import { COL_HEADER_H, COLORS, MOVE_FILL, MOVE_LINE, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, MOVE_ALPHA, ROW_HEADER_W } from './constants.js'
 import type { Geometry } from './geometry.js'
 import type { ColDrag, RowDrag } from './input/drag.js'
 import { createCellPainter } from './painters/cell-painter.js'
@@ -169,13 +169,15 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     const [start, size] =
       axis === 'col' ? [geometry.colX, geometry.cw] : [geometry.rowY, geometry.rh]
     ctx.save()
-    ctx.fillStyle = MOVE_FILL
+    ctx.fillStyle = COLORS.selFill
+    ctx.globalAlpha = MOVE_ALPHA
     for (let i = from; i < from + count; i++) {
       if (axis === 'col') ctx.fillRect(start(i), 0, size(i), extent)
       else ctx.fillRect(0, start(i), extent, size(i))
     }
+    ctx.globalAlpha = 1
     const at = start(insert)
-    ctx.strokeStyle = MOVE_LINE
+    ctx.strokeStyle = COLORS.selBorder
     ctx.lineWidth = 2
     ctx.beginPath()
     if (axis === 'col') {
