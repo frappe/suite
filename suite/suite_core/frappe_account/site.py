@@ -79,7 +79,7 @@ def call_site(
     if response.status_code == 404:
         raise SiteNotFound(_("The Frappe site has nothing at {0}.").format(path))
     if response.status_code in (403, 417) and (said := _said(body)):
-        raise SiteSaidNo(said)
+        frappe.throw(said, SiteSaidNo)
     if response.status_code == 400:
         frappe.throw(_("The Frappe site answered 400 for {0}.").format(path), SiteRejected)
     if response.status_code not in (200, 201):

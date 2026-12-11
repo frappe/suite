@@ -331,3 +331,6 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         with self.assertRaises(frappe_account.SiteSaidNo) as refused:
             self.apply(leave_type="Sick Leave")
         self.assertEqual(str(refused.exception), "Insufficient leave balance for Leave Type Sick Leave")
+        stamp = getattr(refused.exception, "__frappe_exc_id", None)
+        answered = [said["message"] for said in frappe.message_log if said.get("__frappe_exc_id") == stamp]
+        self.assertEqual(answered, ["Insufficient leave balance for Leave Type Sick Leave"])
