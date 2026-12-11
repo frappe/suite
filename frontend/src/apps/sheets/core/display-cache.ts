@@ -94,11 +94,6 @@ export function createDisplayCache(
       filledIn.delete(k)
       return
     }
-    const settled: CachedCell = { display: cell.display }
-    if (cell.input !== undefined) settled.input = cell.input
-    if (cell.style) settled.style = cell.style
-    if (cell.number) settled.number = true
-    cells.set(k, settled)
     filledIn.set(k, generation)
   }
 

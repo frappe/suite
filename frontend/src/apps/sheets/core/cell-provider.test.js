@@ -238,6 +238,32 @@ describe('cell provider', () => {
     expect(provider.getDisplay('Sheet1', 1, 1)).toBe('r1c1')
   })
 
+  it('keeps a typed value unknown, not "not a number", until the engine reads it back', async () => {
+    const { provider, cache, client } = setup()
+    provider.getDisplay('Sheet1', 2, 4)
+    await settle()
+    expect(provider.hasFinalValue('Sheet1', 2, 4)).toBe(true)
+
+    cache.setProvisional('Sheet1', 2, 4, '1234')
+    expect(provider.isNumber('Sheet1', 2, 4)).toBeUndefined()
+    expect(provider.hasFinalValue('Sheet1', 2, 4)).toBe(false)
+
+    cache.settleProvisional('Sheet1', 2, 4, true)
+    client.bump()
+    expect(provider.getDisplay('Sheet1', 2, 4)).toBe('1234')
+    expect(provider.isNumber('Sheet1', 2, 4)).toBeUndefined()
+    expect(provider.hasFinalValue('Sheet1', 2, 4)).toBe(false)
+
+    await settle()
+    expect(provider.isNumber('Sheet1', 2, 4)).toBe(true)
+    expect(provider.hasFinalValue('Sheet1', 2, 4)).toBe(true)
+  })
+
+  it('has no final value for a cell it never read', () => {
+    const { provider } = setup()
+    expect(provider.hasFinalValue('Sheet1', 9, 9)).toBe(false)
+  })
+
   it('stops listening after dispose', async () => {
     const { provider, client, requestRender } = setup()
     provider.dispose()

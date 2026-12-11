@@ -43,6 +43,7 @@ export interface EditorOptions {
   ensureVisible(r: number, c: number): void
   onInput(value: string): void
   onCommit(value: string, isTypedOver: boolean): void
+  hasFinalValue(r: number, c: number): boolean
   onCancel(): void
   leave(move: LeaveMove): void
   focusGrid(): void
@@ -51,12 +52,15 @@ export interface EditorOptions {
 
 export interface Editor {
   open(value: string, mode?: EditMode): void
-  commit(): void
+  commit(keepShown?: boolean): void
   isOpen(): boolean
   value(): string
   retype(value: string): void
   reposition(): void
+  afterRender(): void
 }
+
+const HOLD_LIMIT_MS = 200
 
 const ARROWS = new Map<string, readonly [number, number]>(
   Object.entries({
@@ -73,16 +77,42 @@ export function createEditor(o: EditorOptions): Editor {
   let mode: EditMode = 'enter'
   let keepsDrawnAlign = false
   let isTypedOver = false
+  let shown: EditorFormat = {}
+  let held: { cell: Cell; timer: ReturnType<typeof setTimeout> } | null = null
 
   function reposition(): void {
-    if (!open) return
-    const { r, c } = o.activeCell()
-    const z = o.getZoom()
+    const cell = open ? o.activeCell() : held?.cell
+    if (!cell) return
+    const { r, c } = cell
     const rect = o.cellRect(r, c)
-    const fmt = o.formatAt(r, c)
-    const align = fmt.align || (keepsDrawnAlign && fmt.drawnAlign) || undefined
-    const shown = align ? { ...fmt, align } : fmt
-    o.overlay.position(rect.x, rect.y, rect.w, rect.h, shown, z)
+    if (open) {
+      const fmt = o.formatAt(r, c)
+      const align = fmt.align || (keepsDrawnAlign && fmt.drawnAlign) || undefined
+      shown = align ? { ...fmt, align } : fmt
+    }
+    o.overlay.position(rect.x, rect.y, rect.w, rect.h, shown, o.getZoom())
+  }
+
+  function holdOverlay(): void {
+    el.style.pointerEvents = 'none'
+    held = { cell: { ...o.activeCell() }, timer: setTimeout(releaseOverlay, HOLD_LIMIT_MS) }
+  }
+
+  function dropHold(): void {
+    if (!held) return
+    clearTimeout(held.timer)
+    held = null
+    el.style.pointerEvents = ''
+  }
+
+  function releaseOverlay(): void {
+    if (!held) return
+    dropHold()
+    o.overlay.hide()
+  }
+
+  function afterRender(): void {
+    if (held && o.hasFinalValue(held.cell.r, held.cell.c)) releaseOverlay()
   }
 
   function openEditor(value: string, m: EditMode = 'enter'): void {
@@ -98,6 +128,7 @@ export function createEditor(o: EditorOptions): Editor {
     keepsDrawnAlign = m === 'edit' && !value.startsWith('=')
     o.collapseSelection()
     o.ensureVisible(r, c)
+    dropHold()
     open = true
     reposition()
     o.overlay.show(value)
@@ -105,12 +136,13 @@ export function createEditor(o: EditorOptions): Editor {
     o.render()
   }
 
-  function commit(): void {
+  function commit(keepShown = true): void {
     if (!open) return
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
-    o.overlay.hide()
+    if (keepShown) holdOverlay()
+    else o.overlay.hide()
     o.picker.clear()
     o.onCommit(value, isTypedOver)
   }
@@ -220,7 +252,7 @@ export function createEditor(o: EditorOptions): Editor {
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
-    o.overlay.hide()
+    holdOverlay()
     o.onCommit(value, isTypedOver)
     o.render()
   })
@@ -232,5 +264,6 @@ export function createEditor(o: EditorOptions): Editor {
     value: () => o.overlay.getValue(),
     retype,
     reposition,
+    afterRender,
   }
 }
