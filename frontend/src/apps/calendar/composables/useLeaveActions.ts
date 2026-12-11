@@ -82,7 +82,11 @@ export function useLeaveActions(getEvent: () => LeaveEvent | undefined, onDone: 
   const { account } = useFrappeAccount()
   const siteUrl = computed(() => account.data?.site_url)
   const openOnSite = () =>
-    window.open(`${siteUrl.value}/app/leave-application/${name.value}`, '_blank', 'noopener')
+    window.open(
+      `${siteUrl.value}/app/leave-application/${encodeURIComponent(name.value)}`,
+      '_blank',
+      'noopener',
+    )
 
   const options = computed(() => [
     ...(name.value && siteUrl.value

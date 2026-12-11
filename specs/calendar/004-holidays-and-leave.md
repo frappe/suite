@@ -29,11 +29,13 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 - They have no reminders and nobody else is on them.
 - Nothing can be added to or moved on either. The person's own leave offers what the site lets
   them do to it: an **Approve** button at the foot of its popover while it awaits approval, and
-  in its menu **Delete** while it awaits approval or **Cancel leave** once approved. They are
-  offered on leave awaiting approval and approved leave that ended less than a month ago. The
-  site is asked once, as the person, when their leave is read, what it lets them do to their own
-  applications, so a role they hold there shows here and one they lack does not, and the popover
-  opens with them in place. Each acts at once on the site as the person, and the leave is read
+  in its menu **Delete** while it awaits approval or **Cancel leave** once approved. Leave an
+  approver marked approved but did not submit still offers Approve and Delete, as HR's form
+  does. They are offered on leave awaiting approval and approved leave that ended less than a
+  month ago. The site is asked, as the person, when their leave is read, what it lets them do
+  to their own applications: once, and once more for each application someone else made for
+  them, so a role they hold there shows here and one they lack does not, and the popover opens
+  with them in place. Each acts at once on the site as the person, and the leave is read
   afresh. When HR refuses, such as for approving one's own leave, the person sees HR's own words.
 
 ## Applying for leave

@@ -16,6 +16,7 @@ approved leave take the person's time, so wherever their busy time is read they 
 
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
@@ -53,6 +54,8 @@ LEAVE_FIELDS = [
     "description",
     "leave_approver",
     "leave_approver_name",
+    "docstatus",
+    "owner",
 ]
 
 LEAVE_SINCE_DAYS = 400
@@ -75,10 +78,8 @@ DELETE = "/api/method/frappe.client.delete"
 
 LEAVE_DOCTYPE = "Leave Application"
 
-LEAVE_ACTIONS = {
-    "Open": {"approve": "submit", "delete": "delete"},
-    "Approved": {"cancel": "cancel"},
-}
+UNSUBMITTED_ACTIONS = {"approve": "submit", "delete": "delete"}
+SUBMITTED_ACTIONS = {"cancel": "cancel"}
 
 DAYS_OFF_CACHE_SECONDS = 86400
 
@@ -367,7 +368,7 @@ def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
     return {
         "name": applied["name"],
         "status": applied.get("status") or "Open",
-        "url": f"{site_url}/app/leave-application/{applied['name']}",
+        "url": f"{site_url}/app/leave-application/{quote(applied['name'], safe='')}",
     }
 
 
@@ -380,7 +381,7 @@ def act_on_leave(user: str, name: str, action: LeaveAction) -> None:
     Approved and submitted. The leave calendar is read afresh afterwards.
     """
 
-    if action not in LEAVE_ACTIONS.get(_own_leave(user, name).get("status") or "", {}):
+    if action not in _actions(_own_leave(user, name)):
         frappe.throw(_("This leave application can no longer be changed that way."))
     if action == "approve":
         held = _message(frappe_account.get(user, DOCUMENT, {"doctype": LEAVE_DOCTYPE, "name": name}))
@@ -589,9 +590,12 @@ def _ask(user: str) -> dict:
     ).get("data") or []
     since = add_days(nowdate(), -ACTIONS_SINCE_DAYS)
     acted_on = [row for row in leave if row.get("status") == "Open" or str(row.get("to_date") or "") >= since]
-    permissions = _permissions(user, acted_on[0]["name"]) if acted_on else {}
+    permissions: dict[str, dict] = {}
     for row in acted_on:
-        row["may"] = _permitted(row, permissions)
+        owner = row.get("owner") or ""
+        if owner not in permissions:
+            permissions[owner] = _permissions(user, row["name"])
+        row["may"] = _permitted(row, permissions[owner])
     return {"site_url": site_url, "holidays": holidays, "leave": leave}
 
 
@@ -599,20 +603,32 @@ def _permitted(leave: dict, permissions: dict) -> LeaveActions:
     """What the person may do to their leave application from Calendar: approve it or delete it
     while it awaits approval, cancel it once approved, as far as `permissions` allow.
 
-    The site is asked once per read for the permissions it gives the person on one of their own
-    applications, which it gives alike on each of them, so a role they have there shows here and
-    one they lack does not. A rule of HR's beyond permissions, such as no approving one's own
+    The site is asked once per read, and once more for each other person who made one of their
+    applications, for the permissions it gives the person on it, which it gives alike on every
+    application one person made, so a role they have there shows here and one they lack does not. A rule of HR's beyond permissions, such as no approving one's own
     leave, is met when they act, and passed on in HR's words. Read with the rest, so the calendar
     has it before anyone looks: for all leave awaiting approval, and approved leave that ended no
     more than a month ago.
     """
 
-    asks = LEAVE_ACTIONS.get(leave.get("status") or "", {})
+    asks = _actions(leave)
     return {
         "approve": "approve" in asks and bool(permissions.get(asks["approve"])),
         "cancel": "cancel" in asks and bool(permissions.get(asks["cancel"])),
         "delete": "delete" in asks and bool(permissions.get(asks["delete"])),
     }
+
+
+def _actions(leave: dict) -> dict[str, str]:
+    """What may be done to `leave`, each with the permission it takes on the site: leave awaiting
+    approval, or approved and not yet submitted, may be approved or deleted; submitted leave may
+    be cancelled."""
+
+    if leave.get("status") == "Open" or (leave.get("status") == "Approved" and not leave.get("docstatus")):
+        return UNSUBMITTED_ACTIONS
+    if leave.get("status") == "Approved":
+        return SUBMITTED_ACTIONS
+    return {}
 
 
 def _holiday(holiday: dict, stamp: str) -> dict:

@@ -252,7 +252,12 @@ async function submit() {
       pickedApprover.value
         ? __('Sent to {0} for approval', [pickedApprover.value.full_name])
         : __('Leave application sent'),
-      { action: { label: __('Open'), onClick: () => window.open(applied.url, '_blank') } },
+      {
+        action: {
+          label: __('Open'),
+          onClick: () => window.open(applied.url, '_blank', 'noopener'),
+        },
+      },
     )
     emit('saved')
   } catch (error) {

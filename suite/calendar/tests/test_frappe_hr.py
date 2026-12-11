@@ -307,10 +307,10 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
 
     def test_an_application_goes_to_the_approver_as_open_and_is_drawn_at_once(self):
         self.assertEqual(self.drawn(), [])
-        self.site.made[frappe_hr.LEAVE_APPLICATIONS] = {"data": {"name": "LV-9", "status": "Open"}}
+        self.site.made[frappe_hr.LEAVE_APPLICATIONS] = {"data": {"name": "LAP/9", "status": "Open"}}
 
         applied = self.apply(to_date="2026-12-24", half_day_date="2026-12-24")
-        self.leave.append(leave("LV-9", "2026-12-21", "2026-12-24", status="Open"))
+        self.leave.append(leave("LAP/9", "2026-12-21", "2026-12-24", status="Open"))
 
         sent = dict(self.site.posted)[frappe_hr.LEAVE_APPLICATIONS]
         self.assertEqual(
@@ -323,9 +323,9 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                 "half_day_date": "2026-12-24",
             },
         )
-        self.assertEqual(applied["url"], f"{SITE}/app/leave-application/LV-9")
+        self.assertEqual(applied["url"], f"{SITE}/app/leave-application/LAP%2F9")
         self.assertEqual(
-            [(event["id"], event["status"]) for event in self.drawn()], [("leave-LV-9", "Tentative")]
+            [(event["id"], event["status"]) for event in self.drawn()], [("leave-LAP/9", "Tentative")]
         )
 
     def test_an_application_goes_to_the_approver_picked_and_only_to_one_hr_offers(self):
@@ -341,7 +341,7 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
             self.apply(approver="stranger@erp.example.com")
         self.assertEqual(self.site.posted, [])
 
-    def held(self, name: str, status: str) -> dict:
+    def held(self, name: str, status: str, **fields) -> dict:
         return {
             "name": name,
             "leave_type": "Casual Leave",
@@ -351,12 +351,17 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
             "half_day_date": None,
             "status": status,
             "description": "",
+            "docstatus": 1 if status == "Approved" else 0,
+            "owner": self.site.signed_in,
+            **fields,
         }
 
-    def allow(self, *permissions: str) -> None:
-        self.site.pages[frappe_hr.DOCUMENT_FORM] = {
-            "docinfo": {"permissions": {permission: 1 for permission in permissions}}
-        }
+    def allow(self, *permissions: str, on: dict[str, tuple[str, ...]] | None = None) -> None:
+        def given(query: dict) -> dict:
+            granted = (on or {}).get(query.get("name"), permissions)
+            return {"docinfo": {"permissions": {permission: 1 for permission in granted}}}
+
+        self.site.pages[frappe_hr.DOCUMENT_FORM] = given
 
     def test_each_leave_carries_what_the_site_permits_for_where_it_stands(self):
         coming, gone = add_days(nowdate(), 10), add_days(nowdate(), -40)
@@ -364,8 +369,14 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
             {**self.held("LAP-OPEN", "Open"), "from_date": gone, "to_date": gone},
             {**self.held("LAP-APPROVED", "Approved"), "from_date": coming, "to_date": coming},
             {**self.held("LAP-PAST", "Approved"), "from_date": gone, "to_date": gone},
+            {**self.held("LAP-UNSUBMITTED", "Approved", docstatus=0), "from_date": coming, "to_date": coming},
+            {
+                **self.held("LAP-BY-HR", "Open", owner="hr@erp.example.com"),
+                "from_date": coming,
+                "to_date": coming,
+            },
         ]
-        self.allow("submit", "cancel", "delete")
+        self.allow("submit", "cancel", "delete", on={"LAP-BY-HR": ("submit",)})
 
         def offered() -> dict[str, frappe_hr.LeaveActions]:
             frappe.cache.delete_keys(frappe_hr.CACHE_PREFIX)
@@ -379,9 +390,11 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                 "leave-LAP-OPEN": {"approve": True, "cancel": False, "delete": True},
                 "leave-LAP-APPROVED": {"approve": False, "cancel": True, "delete": False},
                 "leave-LAP-PAST": {"approve": False, "cancel": False, "delete": False},
+                "leave-LAP-UNSUBMITTED": {"approve": True, "cancel": False, "delete": True},
+                "leave-LAP-BY-HR": {"approve": True, "cancel": False, "delete": False},
             },
         )
-        self.assertEqual(self.site.asked.count(frappe_hr.DOCUMENT_FORM), 1)
+        self.assertEqual(self.site.asked.count(frappe_hr.DOCUMENT_FORM), 2)
         self.allow("delete")
         self.assertEqual(offered()["leave-LAP-OPEN"], {"approve": False, "cancel": False, "delete": True})
 
