@@ -1,6 +1,7 @@
 import type { Router } from 'vue-router'
 
 import type { ComposeMailData } from '@/apps/mail/types'
+import { slideChange } from '@/platform/page-slide'
 
 let pending: PendingCompose = {}
 
@@ -19,5 +20,8 @@ export const openComposePage = (
   startAt?: PendingCompose['startAt'],
 ) => {
   pending = { draft, startAt }
-  return router.push({ name: 'mail-compose', params: { accountId } })
+  let failure: Awaited<ReturnType<Router['push']>>
+  return slideChange('up', async () => {
+    failure = await router.push({ name: 'mail-compose', params: { accountId } })
+  }).then(() => failure)
 }

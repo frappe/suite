@@ -30,7 +30,6 @@ const formView = useTemplateRef('formView')
 
 const form = takePendingEventForm()
 const loading = ref(true)
-// Opened again with nothing handed over, such as by a reload: there is no form to show.
 if (form) void store.loadForEventForm().then(() => (loading.value = false))
 else void router.replace('/calendar')
 
@@ -50,8 +49,6 @@ const saved = () => {
   else goBack()
 }
 
-// Back leaves the way ✕ does: the event's form keeps its draft or asks before losing edits.
-// The page then slides out to the right, as it came in.
 onBeforeRouteLeave(async () => {
   if (!form) return true
   if (!done && formView.value) {
@@ -63,7 +60,7 @@ onBeforeRouteLeave(async () => {
     }
     if (!done) return false
   }
-  return slideRouteChange(router, 'back')
+  return slideRouteChange(router, 'down')
 })
 
 onUnmounted(() => form?.onDone?.(made))

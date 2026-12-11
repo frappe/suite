@@ -7,13 +7,11 @@ import type { CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
 import { slideChange } from '@/platform/page-slide'
 import { translate as __ } from '@/platform/translation'
 
-/** What the phone's event form page opens on, handed over by the screen that opens it. */
 export interface PendingEventForm {
   start: DatesFirstStart
   event?: EditedEvent | null
   askBeforeLeaving?: boolean
   createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }
-  /** Called once the page has gone, with the event made on it, if one was. */
   onDone?: (created: CreatedEvent | undefined) => void
 }
 
@@ -25,16 +23,14 @@ export const takePendingEventForm = () => {
   return taken
 }
 
-/** Opens the phone's form page, sliding in from the right as Mail's pages do. */
 export const openEventFormPage = (router: Router, form: PendingEventForm) => {
   pending = form
   let failure: Awaited<ReturnType<Router['push']>>
-  return slideChange('forward', async () => {
+  return slideChange('up', async () => {
     failure = await router.push('/calendar/new')
   }).then(() => failure)
 }
 
-/** The toast action that opens a just-made event in Calendar, on its own day. */
 export const viewInCalendar =
   (router: Router) =>
   ({ id, account, date }: CreatedEvent) => ({

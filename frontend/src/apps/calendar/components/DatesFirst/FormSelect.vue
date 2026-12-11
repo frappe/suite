@@ -1,6 +1,4 @@
 <template>
-  <!-- The form's select: frappe-ui's own on the desktop, and on the phone a field of the same look
-       that opens its choices in a sheet, as the phone's other menus open. -->
   <component
     :is="label ? FormControl : Select"
     v-if="!isMobile"
@@ -19,7 +17,7 @@
     </template>
   </component>
   <div v-else class="flex min-w-0 flex-col gap-1.5" :class="{ 'w-full': variant !== 'ghost' }">
-    <span v-if="label" class="text-xs text-ink-gray-5">{{ label }}</span>
+    <span v-if="label" class="block text-sm leading-tighter text-ink-gray-6">{{ label }}</span>
     <button
       type="button"
       class="flex h-7 min-w-0 items-center gap-2 rounded-4 border border-transparent px-2 text-left text-base text-ink-gray-7 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
@@ -50,7 +48,6 @@ import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useScreenSize } from '@/platform/phone-width'
 
 defineOptions({ inheritAttrs: false })
-// label: the field's label, shown above it. Without one, aria-label names the field and its sheet.
 const { options, label, variant } = defineProps<{
   options: T[]
   label?: string
@@ -84,7 +81,6 @@ const row = (option: T) => ({
       }
     : undefined,
 })
-// A choice marked `apart` starts a new stretch of the sheet, with a line over it.
 const rows = computed(() => {
   const stretches: T[][] = [[]]
   for (const option of options) {

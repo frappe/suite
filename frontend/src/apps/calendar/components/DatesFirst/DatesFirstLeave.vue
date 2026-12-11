@@ -1,13 +1,12 @@
 <template>
   <div class="flex min-h-full flex-col gap-4">
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
-      <!-- Laid out as the event's days and All day switch are, so the tabs change in place. -->
       <div
         v-if="hasLeave"
         class="flex flex-col gap-3 text-ink-gray-8"
         :class="{ 'border-t pt-3': !touch }"
       >
-        <div class="flex items-center gap-3" :class="touch ? 'h-9' : 'h-7'">
+        <div class="flex items-center gap-3" :class="touch ? 'h-9 last:-mb-2' : 'h-7'">
           <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
             {{ rangeLabel(range) }}
           </p>
@@ -19,8 +18,6 @@
             <Switch v-model="leave.fields.halfDay" :aria-label="HALF_DAY" />
           </label>
         </div>
-        <!-- Labelled as the event's Starts and Ends are: a bare date would not say what it is. One
-             picked day needs no asking. -->
         <div
           v-if="leave.fields.halfDay && range.first !== range.last"
           class="flex flex-col gap-1.5"
@@ -31,7 +28,6 @@
       </div>
       <ConflictNote v-if="hasLeave" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
-    <!-- Nothing to fill in yet: what ERPNext said, in the room the form would take. -->
     <div
       v-if="!hasLeave"
       class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center"
@@ -49,34 +45,41 @@
       </p>
     </div>
     <template v-else>
-      <!-- Plain labelled fields, in the order HR asks for them: leave type, reason, approver. -->
-      <div class="flex flex-col gap-1.5">
-        <FormSelect v-model="leave.fields.leaveType" :label="LEAVE_TYPE" :options="typeOptions" />
-        <p
-          class="text-p-sm"
-          :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-7'"
-          :role="overBy ? 'alert' : undefined"
-        >
-          {{ balanceLine }}
-        </p>
-      </div>
-      <FormControl
-        v-model="leave.fields.reason"
-        type="textarea"
-        :label="REASON"
-        :placeholder="REASON_HINT"
-        :rows="4"
-      />
-      <FormSelect
-        v-if="approverOptions.length"
-        v-model="leave.fields.approver"
-        :label="APPROVER"
-        :options="approverOptions"
-      />
-      <div v-else class="flex flex-col gap-1.5">
-        <span class="text-xs text-ink-gray-5">{{ APPROVER }}</span>
-        <p class="text-base text-ink-gray-5">{{ NO_APPROVER }}</p>
-      </div>
+      <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
+        <div class="flex flex-col gap-1.5">
+          <FormSelect v-model="leave.fields.leaveType" :label="LEAVE_TYPE" :options="typeOptions" />
+          <p
+            class="text-p-sm"
+            :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-7'"
+            :role="overBy ? 'alert' : undefined"
+          >
+            {{ balanceLine }}
+          </p>
+        </div>
+      </Teleport>
+      <SectionCard icon="lucide-user-check" :title="APPROVER">
+        <template #actions>
+          <div v-if="approverOptions.length" class="-me-[9px] flex min-w-0 shrink items-center">
+            <FormSelect
+              v-model="leave.fields.approver"
+              variant="ghost"
+              :options="approverOptions"
+              :aria-label="APPROVER"
+              class="w-auto min-w-0 max-w-44 !text-ink-gray-8"
+            />
+          </div>
+          <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
+        </template>
+        <div class="px-1.5 py-1">
+          <Textarea
+            v-model="leave.fields.reason"
+            variant="ghost"
+            :aria-label="REASON"
+            :placeholder="REASON_HINT"
+            :rows="3"
+          />
+        </div>
+      </SectionCard>
     </template>
     <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
       <Button
@@ -104,11 +107,12 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, LoadingIndicator, Switch, toast } from 'frappe-ui'
+import { Button, LoadingIndicator, Switch, Textarea, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
+import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useFormLeaveApplication } from '@/apps/calendar/composables/useLeaveApplication'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -124,6 +128,7 @@ const {
   touch = false,
   footerTo = null,
   asideTo = null,
+  titleTo = null,
   active = true,
 } = defineProps<{
   range: DayRange
@@ -131,6 +136,7 @@ const {
   touch?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
+  titleTo?: HTMLElement | null
   active?: boolean
 }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -147,8 +153,6 @@ const UNPAID = __('Unpaid, so there is no balance to check')
 const leave = useFormLeaveApplication()
 const hasLeave = computed(() => !!leave.formData.value?.leave_types.length)
 
-// What already sits on the picked days: events, time off, holidays and leave, as the event tab
-// shows them.
 const store = userStore()
 const { conflicts } = useAvailability({
   span: () => formSpan({ isAllDay: true, startDate: range.first, endDate: range.last }),
@@ -189,9 +193,6 @@ const pickedApprover = computed(
     leave.formData.value?.approvers.find((approver) => approver.email === leave.fields.approver) ??
     null,
 )
-// The balance against this leave, in one line: what is held and what is left once it is taken.
-// Days that are all off take nothing, and the line says so in place of the balance, as that is
-// why Submit stays off.
 const balanceLine = computed(() => {
   if (leave.counted.value && leave.days.value === 0)
     return range.first === range.last
@@ -211,7 +212,6 @@ const balanceLine = computed(() => {
 })
 const refusal = (error: Error) =>
   error instanceof TransportError && error.type !== 'NetworkError' ? error.message : ''
-// While there is no leave to apply for: still reading, ERPNext refused, or none held.
 const state = computed(() => {
   const error = leave.form.error
   if (error)
@@ -227,7 +227,6 @@ const state = computed(() => {
   }
 })
 
-// More days than the balance holds cannot be sent; the line under the leave type says why.
 const ready = computed(
   () =>
     !!leave.fields.leaveType &&

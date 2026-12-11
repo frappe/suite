@@ -1,11 +1,14 @@
 <template>
-  <div v-if="touch" class="flex h-full min-h-0 flex-col bg-surface-base text-ink-gray-8">
-    <div v-show="!subpageTitle" class="flex min-h-0 flex-1 flex-col">
+  <div v-if="touch" class="relative flex h-full min-h-0 flex-col bg-surface-base text-ink-gray-8">
+    <div
+      class="flex min-h-0 flex-1 flex-col"
+      :class="{ 'invisible absolute inset-0': subpageTitle !== null }"
+      :inert="subpageTitle !== null"
+    >
       <header
         class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
       >
         <Button variant="ghost" icon="lucide-x" :aria-label="__('Close')" @click="requestClose" />
-        <!-- A new form's kinds stand in for its heading, so the page starts with one row. -->
         <template v-if="tabs.length > 1 && !loading">
           <h1 class="sr-only">{{ heading }}</h1>
           <TabButtons v-model="kind" :options="tabs" class="min-w-0" />
@@ -32,9 +35,6 @@
       <div v-else ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref="scrolled" class="flex flex-col gap-5 px-4 pb-2 pt-3">
           <div ref="titleSlot" class="empty:hidden" />
-          <!-- A card as the event's others are, its rows laid out as theirs. The picked days sit in
-               its heading and open the month in a sheet, so the card holds only what goes with
-               them; a tab with nothing to add there shows the heading alone. -->
           <SectionCard icon="lucide-clock" :title="__('When')">
             <template #actions>
               <button
@@ -89,8 +89,6 @@
         />
       </div>
     </div>
-    <!-- A screen of the form's own, such as the guests: it takes the page's place, and its header
-         goes back to the form. -->
     <div v-show="subpageTitle" class="flex min-h-0 flex-1 flex-col">
       <header
         class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
@@ -111,8 +109,6 @@
   </div>
   <div v-else class="flex h-[46rem] max-h-[calc(100dvh-4rem)] flex-col text-ink-gray-8">
     <div class="flex items-center gap-3 border-b px-6 py-4">
-      <!-- As on the phone, a new form's kinds stand in for its heading, which only a screen reader
-           hears. -->
       <DialogTitle
         class="text-md font-semibold"
         :class="{ 'sr-only': tabs.length > 1 && !loading }"
@@ -144,7 +140,6 @@
       <LoadingIndicator class="size-5 text-ink-gray-5" />
     </div>
     <div v-else class="flex min-h-0 flex-1">
-      <!-- Seven square days wide, and in from the edge as far as the heading above. -->
       <div
         class="box-content flex w-63 shrink-0 flex-col gap-3 overflow-y-auto border-r border-outline-gray-1 px-6 py-5"
       >
@@ -235,15 +230,11 @@ const {
   shown = true,
 } = defineProps<{
   start: DatesFirstStart
-  /** An event to edit: the form opens on it, without the kinds to pick from. */
   event?: EditedEvent | null
-  /** The account and its calendars are still coming: the dialog shows, the form waits. */
   loading?: boolean
   askBeforeLeaving?: boolean
   createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }
-  /** Laid out for a phone page: a header of its own, one column and a sticky footer. */
   touch?: boolean
-  /** Off while the dialog around the form fades out. */
   shown?: boolean
 }>()
 const emit = defineEmits<{ saved: []; created: [event: CreatedEvent]; close: [] }>()
@@ -255,8 +246,6 @@ const site = useFrappeSite()
 const footer = useTemplateRef<HTMLElement>('footer')
 const aside = useTemplateRef<HTMLElement>('aside')
 const titleSlot = useTemplateRef<HTMLElement>('titleSlot')
-// The footer floats over the form with a line above it until the form's end comes up, where it
-// rests on the page.
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const scrolled = useTemplateRef<HTMLElement>('scrolled')
 const atEnd = ref(true)
@@ -271,7 +260,6 @@ const showMonth = ref(false)
 
 const subpageBody = useTemplateRef<HTMLElement>('subpageBody')
 const subpageTitle = ref<string | null>(null)
-// Back closes the open screen before it leaves the form.
 useHistoryEntry(
   computed({
     get: () => subpageTitle.value !== null,
@@ -288,12 +276,10 @@ const subpage: FormSubpage = {
 }
 provide(FORM_SUBPAGE, subpage)
 
-// Time off opens on its whole series, the way it was set; any other event on the occurrence.
 const timeOff = event && isTimeOff(event) ? timeOffSeriesOf(event as EditedTimeOff) : null
 const timeOffOpened = timeOff && timeOffFormOf(timeOff)
 const opened = event && !timeOff ? openedWhen(event) : null
 const firstDay = dayjs(start.day).format('YYYY-MM-DD')
-// An event made from somewhere else opens on the days and times it was given.
 const drafted = start.draft?.start
   ? newEventTimes(
       start.draft,
@@ -351,7 +337,6 @@ const kind = computed({
 
 const eventStart = () =>
   start.time ??
-  // The next whole hour today, unless that runs into tomorrow.
   (dayjs(range.value.first).isToday() && dayjs().hour() < 22
     ? dayjs().add(1, 'hour').startOf('hour').format('HH:mm')
     : '10:00')
@@ -386,7 +371,6 @@ const timeOffWhen = reactive<When>(
 const activeWhen = computed(() =>
   kind.value === 'event' ? eventWhen : kind.value === 'time-off' ? timeOffWhen : null,
 )
-// The leave tab puts its half day row in the When card, once HR has said what leave there is.
 const whenHasRows = computed(
   () =>
     !!activeWhen.value || (kind.value === 'leave' && !!leave.formData.value?.leave_types.length),
@@ -417,7 +401,7 @@ watch(
 
 const BODIES = { event: DatesFirstEvent, 'time-off': DatesFirstTimeOff, leave: DatesFirstLeave }
 const bodyProps = (body: Kind) => {
-  if (body === 'leave') return { range: range.value, site: site.value }
+  if (body === 'leave') return { range: range.value, site: site.value, titleTo: titleSlot.value }
   if (body === 'event')
     return {
       range: range.value,
@@ -458,7 +442,6 @@ const {
 
 type EditedTimeOff = EditedEvent & TimeOffOccurrence
 
-/** The days and times an opened event takes, as the form shows them. */
 function openedWhen(opened: EditedEvent & { duration?: string; recurrence_rule?: unknown }) {
   const begins = occurrenceStart(opened)
   const ends = begins.add(dayjs.duration(opened.duration ?? 'PT0S'))
@@ -475,14 +458,11 @@ function openedWhen(opened: EditedEvent & { duration?: string; recurrence_rule?:
   }
 }
 
-// Closing by ✕, Esc, a click outside or Back asks the event's form first: it may keep what was
-// written as a draft, or ask before losing edits. Time off and leave just close.
 type Leavable = { leave: () => Promise<boolean> }
 let eventBody: Leavable | null = null
 const keepBody = (tab: string, body: unknown) => {
   if (tab === 'event') eventBody = body as Leavable | null
 }
-/** Whether the form may go now. Keeping a draft saves it, and the form goes by its save. */
 const canLeave = () =>
   kind.value !== 'event' || !eventBody ? Promise.resolve(true) : eventBody.leave()
 async function requestClose() {
