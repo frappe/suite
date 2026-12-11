@@ -454,7 +454,7 @@ class FakeSuiteCloud:
     def accounts__create_account(
         self,
         email,
-        password,
+        password=None,
         display_name=None,
         aliases=None,
         groups=None,
@@ -484,7 +484,8 @@ class FakeSuiteCloud:
             "aliases": [{"email": a, "enabled": True, "description": None} for a in aliases or []],
             "groups": list(groups or []),
         }
-        self.passwords[email] = password
+        if password:
+            self.passwords[email] = password
         for group in groups or []:
             self._require(self.groups, group)["members"].append(email)
         for mailing_list in mailing_lists or []:

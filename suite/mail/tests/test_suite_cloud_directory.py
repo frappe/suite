@@ -681,7 +681,7 @@ class TestMembers(SuiteCloudTestCase):
             (account["display_name"], account["disk_quota_gb"], account["groups"]),
             ("Carol Doe", 0, [f"sales@{DOMAIN}"]),
         )
-        self.assertNotEqual(self.fake.passwords[self.email], "a-strong-password-9")
+        self.assertNotIn(self.email, self.fake.passwords)
         self.assertEqual(frappe.db.get_value("User Settings", {"user": self.email}, "username"), self.email)
         (suite_login,) = self.fake.credentials[(self.email, "app_password")]
         self.assertEqual(suite_login["description"], "Suite")

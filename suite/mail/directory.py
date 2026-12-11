@@ -4,8 +4,6 @@ Accounts, groups, mailing lists and domains are identified by their addresses. E
 goes through the Mailroom client; nothing touches the cluster directly.
 """
 
-import secrets
-
 import frappe
 from frappe import _
 
@@ -151,8 +149,8 @@ def create_account(
 ) -> dict:
     """Creates the account and returns its payload, including Suite's app password (shown once).
 
-    Mailroom requires a primary password, so the account gets a random one that nobody holds: the
-    Suite password never reaches the mail server, and mail clients sign in with app passwords.
+    The account has no password of its own: the Suite password never reaches the mail server, and
+    mail clients sign in with app passwords.
     ``disable_receiving`` makes it send-only: mail addressed to it bounces back to the sender.
     """
 
@@ -160,7 +158,6 @@ def create_account(
     account = client.call(
         "mail.accounts.create_account",
         email=email,
-        password=secrets.token_urlsafe(48),
         display_name=display_name,
         aliases=aliases or None,
         groups=groups or None,
