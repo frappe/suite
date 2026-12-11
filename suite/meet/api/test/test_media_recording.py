@@ -236,16 +236,24 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             self.assertTrue(
                 {"capture_video", "capture_transcription"} <= set(platform.call_args.kwargs["actions"])
             )
-            media.issue(
-                self.room,
-                call,
-                "guest-1",
-                frappe._dict(guest_name="G", expires_at=int(time.time()) + 300),
-                {"endpoint": "ep-2"},
-            )
-            self.assertFalse(
-                {"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"])
-            )
+            self.assertNotIn("use_captions", platform.call_args.kwargs["actions"])
+            with patch.dict(frappe.conf.meet_media_platform, {"captions": True}):
+                media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
+                self.assertIn("use_captions", platform.call_args.kwargs["actions"])
+                media.issue(
+                    self.room,
+                    call,
+                    "guest-1",
+                    frappe._dict(guest_name="G", expires_at=int(time.time()) + 300),
+                    {"endpoint": "ep-2"},
+                )
+                self.assertFalse(
+                    {"capture_video", "capture_transcription"} & set(platform.call_args.kwargs["actions"])
+                )
+                self.assertIn("use_captions", platform.call_args.kwargs["actions"])
+                with patch.object(self.room, "e2ee_enabled", 1):
+                    media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
+                    self.assertNotIn("use_captions", platform.call_args.kwargs["actions"])
             frappe.db.set_single_value("Meet Settings", "enable_recording", 0)
             frappe.clear_cache(doctype="Meet Settings")
             media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})

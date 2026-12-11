@@ -43,6 +43,7 @@ it('scopes captions to the admitted attendee and restores their subscription on 
   const { snapshot, toggle, admitted, captions, stop } = fixture()
   try {
     admitted.value = false
+    expect(captions.areCaptionsAvailable.value).toBe(false)
     await captions.toggleCaptions()
     expect(toggle).not.toHaveBeenCalled()
     admitted.value = true
@@ -141,6 +142,20 @@ it('lets a replacement call toggle while the previous request settles', async ()
     expect(captions.isCaptionsEnabled.value).toBe(true)
     await captions.toggleCaptions()
     expect(toggleReplacement).toHaveBeenLastCalledWith(false)
+  } finally {
+    stop()
+  }
+})
+
+it('unsubscribes active captions when availability turns off mid-call', async () => {
+  const { toggle, admitted, captions, stop } = fixture()
+  try {
+    await captions.toggleCaptions()
+    expect(captions.isCaptionsEnabled.value).toBe(true)
+    admitted.value = false
+    expect(captions.areCaptionsAvailable.value).toBe(false)
+    expect(captions.isCaptionsEnabled.value).toBe(false)
+    expect(toggle.mock.calls).toEqual([[true], [false]])
   } finally {
     stop()
   }

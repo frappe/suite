@@ -116,9 +116,19 @@ export function usePlatformCaptions(
 
   watch(
     [client, areCaptionsAvailable],
-    () => {
+    ([current, available], [previous, wasAvailable]) => {
       desiredEnabled = false
       captionLines.value = []
+      if (
+        wasAvailable &&
+        !available &&
+        current &&
+        current === previous &&
+        connected.value &&
+        captions.value?.enabled
+      ) {
+        void current.toggleCaptions?.(false).catch(() => {})
+      }
     },
     { flush: 'sync' },
   )
