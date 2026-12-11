@@ -158,6 +158,36 @@ describe('FilterPanel', () => {
     expect(document.activeElement?.matches('input[type="text"]')).toBe(true)
   })
 
+  it('gives focus back to where it was when it closes', async () => {
+    const grid = document.createElement('canvas')
+    grid.tabIndex = 0
+    document.body.append(grid)
+    grid.focus()
+    const m = await mountPanel()
+    expect(m.panel.contains(document.activeElement)).toBe(true)
+    cleanup?.()
+    cleanup = undefined
+    expect(document.activeElement).toBe(grid)
+    grid.remove()
+  })
+
+  it('leaves Select all unticked when the search matches nothing', async () => {
+    const m = await mountPanel()
+    const search = m.panel.querySelector<HTMLInputElement>('input[type="text"]')!
+    search.value = 'zzz'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    expect(m.box('Select all').checked).toBe(false)
+  })
+
+  it('leaves the arrow keys alone on controls that are not rows', async () => {
+    const m = await mountPanel()
+    const apply = m.button('Apply')!
+    apply.focus()
+    await key(apply, 'ArrowUp')
+    expect(document.activeElement).toBe(apply)
+  })
+
   it('applies on Enter in the search box', async () => {
     const m = await mountPanel()
     const search = m.panel.querySelector<HTMLInputElement>('input[type="text"]')!

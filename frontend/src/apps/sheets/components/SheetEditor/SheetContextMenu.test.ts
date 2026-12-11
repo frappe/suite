@@ -53,7 +53,7 @@ async function mountMenu(
   const app = createApp({
     setup: () => () =>
       h(SheetContextMenu, {
-        menu: { x: 0, y: 0, bottom: 0, useBottom: false, maxH: 600, targetCol: 0, mode },
+        menu: { x: 0, y: 0, targetCol: 0, mode },
         freezeRows: frozen,
         freezeCols: frozen,
         hasHiddenRows: false,
@@ -145,7 +145,6 @@ describe('SheetContextMenu', () => {
       ['Split text to columns'],
       ['Insert pivot table…', 'Insert chart…', 'Insert slicer'],
     ])
-    expect(document.querySelector('[data-slot="content"]')!.className).toContain('divide-y')
   })
 
   it('draws only the delete items in red', async () => {

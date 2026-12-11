@@ -1,23 +1,18 @@
 <template>
-  <div ref="host" class="sn-ctx-menu" :style="{ left: menu.x + 'px', bottom: menu.bottom + 'px' }">
-    <Dropdown
-      v-if="host"
-      v-model:open="open"
-      :options="options"
-      :portal-to="host"
-      side="top"
-      :offset="0"
-    >
-      <span class="sn-ctx-anchor" aria-hidden="true" />
-    </Dropdown>
-  </div>
+  <PointMenu
+    :position="{ left: menu.x + 'px', bottom: menu.bottom + 'px' }"
+    :options="options"
+    side="top"
+    @close="emit('close')"
+  />
 </template>
 
 <script setup lang="ts">
-import { Dropdown } from 'frappe-ui'
-import { computed, h, ref, watch } from 'vue'
+import { computed, h } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
+
+import PointMenu from './PointMenu.vue'
 
 const props = defineProps<{
   menu: { x: number; bottom: number }
@@ -33,12 +28,6 @@ const emit = defineEmits<{
   'toggle-protect': []
   delete: []
 }>()
-
-const host = ref<HTMLElement | null>(null)
-const open = ref(true)
-watch(open, (isOpen) => {
-  if (!isOpen) emit('close')
-})
 
 const TAB_COLOURS: [string, string][] = [
   [__('Red'), '#ef4444'],
@@ -105,24 +94,3 @@ const options = computed(() => {
   ]
 })
 </script>
-
-<style scoped>
-.sn-ctx-menu {
-  position: fixed;
-  z-index: 9000;
-  width: 0;
-  height: 0;
-}
-.sn-ctx-anchor {
-  display: block;
-  width: 1px;
-  height: 1px;
-}
-.sn-ctx-menu :deep(.sn-tab-dot) {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  border: 1px solid var(--outline-gray-2);
-}
-</style>

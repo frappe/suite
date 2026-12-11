@@ -1,26 +1,25 @@
 <template>
-  <div ref="host" class="sn-ctx-menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }">
-    <Dropdown v-if="host" v-model:open="open" :options="options" :portal-to="host" :offset="0">
-      <span class="sn-ctx-anchor" aria-hidden="true" />
-      <template #group-label="{ group }">
-        <span class="sn-ctx-note">{{ group.group }}</span>
-      </template>
-    </Dropdown>
-  </div>
+  <PointMenu
+    :position="{ left: menu.x + 'px', top: menu.y + 'px' }"
+    :options="options"
+    @close="emit('close')"
+  >
+    <template #group-label="{ group }">
+      <span class="sn-ctx-note">{{ group.group }}</span>
+    </template>
+  </PointMenu>
 </template>
 
 <script setup lang="ts">
-import { Dropdown } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
+
+import PointMenu from './PointMenu.vue'
 
 type ContextMenu = {
   x: number
   y: number
-  bottom: number
-  useBottom: boolean
-  maxH: number
   targetCol: number
   mode: 'cell' | 'colHeader' | 'rowHeader'
 }
@@ -76,12 +75,6 @@ const emit = defineEmits<{
   slicer: []
   close: []
 }>()
-
-const host = ref<HTMLElement | null>(null)
-const open = ref(true)
-watch(open, (isOpen) => {
-  if (!isOpen) emit('close')
-})
 
 const insertLabels = computed(() => {
   const { rowCount: rows, colCount: cols } = props
@@ -328,33 +321,12 @@ const options = computed(() => {
     .map((g, i) => ({
       key: i,
       group: i === 0 && locked ? note : '',
-      hideLabel: !(i === 0 && locked),
       options: g,
     }))
 })
 </script>
 
 <style scoped>
-.sn-ctx-menu {
-  position: fixed;
-  z-index: 9000;
-  width: 0;
-  height: 0;
-}
-.sn-ctx-anchor {
-  display: block;
-  width: 1px;
-  height: 1px;
-}
-.sn-ctx-menu :deep([data-slot='content']) {
-  max-height: var(--reka-dropdown-menu-content-available-height);
-  overflow-y: auto;
-}
-.sn-ctx-menu :deep([data-slot='group-label']) {
-  height: auto;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
 .sn-ctx-note {
   display: block;
   width: 0;

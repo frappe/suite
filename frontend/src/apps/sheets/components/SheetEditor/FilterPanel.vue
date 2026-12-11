@@ -102,7 +102,7 @@
 
 <script setup lang="ts">
 import { Button, Checkbox, FormControl, TabButtons } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, useTemplateRef } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -159,7 +159,11 @@ const filteredFilterValues = computed(() => {
   if (!q) return props.allValues
   return props.allValues.filter((v) => String(v).toLowerCase().includes(q))
 })
-const allShownOn = computed(() => filteredFilterValues.value.every((v) => panel.valueSet.has(v)))
+const allShownOn = computed(
+  () =>
+    filteredFilterValues.value.length > 0 &&
+    filteredFilterValues.value.every((v) => panel.valueSet.has(v)),
+)
 const someShownOn = computed(() => filteredFilterValues.value.some((v) => panel.valueSet.has(v)))
 
 function toggleFilterValue(v: string) {
@@ -183,7 +187,7 @@ function applyFilter() {
   }
 }
 
-const root = ref<HTMLElement | null>(null)
+const root = useTemplateRef<HTMLElement>('root')
 const NAV = '.sn-fp-sort, input[type="text"], .sn-fp-check input'
 
 function onKeydown(e: KeyboardEvent) {
@@ -209,6 +213,7 @@ function onKeydown(e: KeyboardEvent) {
   if (t.closest('[role="radiogroup"]')) return
   const stops = [...(root.value?.querySelectorAll<HTMLElement>(NAV) ?? [])]
   const at = stops.indexOf(t)
+  if (at < 0 && t !== root.value) return
   const next = at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)
   if (next < 0 || next >= stops.length) return
   e.preventDefault()
@@ -224,11 +229,17 @@ function _filterPanelOutsideClick(e: MouseEvent) {
   if (t.closest('[data-slot="content"]')) return
   emit('close')
 }
+let focusBefore: Element | null = null
 onMounted(() => {
+  focusBefore = document.activeElement
   document.addEventListener('mousedown', _filterPanelOutsideClick, true)
   root.value?.focus({ preventScroll: true })
 })
-onBeforeUnmount(() => document.removeEventListener('mousedown', _filterPanelOutsideClick, true))
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', _filterPanelOutsideClick, true)
+  if (!root.value?.contains(document.activeElement)) return
+  if (focusBefore instanceof HTMLElement && focusBefore.isConnected) focusBefore.focus()
+})
 </script>
 
 <style scoped>
