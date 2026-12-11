@@ -182,7 +182,7 @@ function edges() {
   hp.drawCorner()
   return {
     bottom: lines.find((l) => l.x === ROW_HEADER_W && l.y === COL_HEADER_H + 0.5)?.style,
-    right: lines.find((l) => l.x === ROW_HEADER_W + 0.5 && l.y === COL_HEADER_H)?.style,
+    right: lines.find((l) => l.x === ROW_HEADER_W + 0.5 && l.y === COL_HEADER_H + 1)?.style,
   }
 }
 
@@ -355,13 +355,13 @@ describe('accent line on the selected headers', () => {
     expect(OUTLINE_W).toBeLessThan(FRAME_W)
   })
 
-  it('runs along the inner edge of only the selected headers', () => {
+  it('runs along the header edge of only the selected headers', () => {
     const w = OUTLINE_W
     expect(accents('cell')).toEqual([
-      [150, COL_HEADER_H - w, 101, w],
-      [250, COL_HEADER_H - w, 101, w],
-      [ROW_HEADER_W - w, 48, w, 25],
-      [ROW_HEADER_W - w, 72, w, 25],
+      [150, COL_HEADER_H, 101, w],
+      [250, COL_HEADER_H, 101, w],
+      [ROW_HEADER_W, 48, w, 25],
+      [ROW_HEADER_W, 72, w, 25],
     ])
   })
 

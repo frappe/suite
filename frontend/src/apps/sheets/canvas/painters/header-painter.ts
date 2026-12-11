@@ -76,13 +76,14 @@ export function createHeaderPainter(
     ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H)
     ctx.clip()
     const accent = mode === 'cell'
-    for (const c of _headerCols(Math.max(c0Scroll, fc), c1Scroll))
-      _drawOneColHeader(c, range, full, accent)
+    const scrolled = _headerCols(Math.max(c0Scroll, fc), c1Scroll)
+    for (const c of scrolled) _drawOneColHeader(c, range, full)
     const onFull = (x: number) => full && _within(x, range.c0, range.c1, colX, cw)
     _drawColMarkers(Math.max(c0Scroll, fc), c1Scroll, fc === 0, onFull)
     ctx.restore()
 
-    for (const c of _headerCols(0, fc - 1)) _drawOneColHeader(c, range, full, accent)
+    const frozen = _headerCols(0, fc - 1)
+    for (const c of frozen) _drawOneColHeader(c, range, full)
     _drawColMarkers(0, fc - 1, fc > 0, onFull)
 
     ctx.strokeStyle = COLORS.gridLine
@@ -91,6 +92,18 @@ export function createHeaderPainter(
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
     ctx.lineTo(cssW, COL_HEADER_H + 0.5)
     ctx.stroke()
+
+    if (!accent) return
+    const marked = (c: number) => c >= range.c0 && c <= range.c1
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H + HEADER_ACCENT_W)
+    ctx.clip()
+    for (const c of scrolled.filter(marked))
+      _accent(colX(c), COL_HEADER_H, cw(c) + 1, HEADER_ACCENT_W)
+    ctx.restore()
+    for (const c of frozen.filter(marked))
+      _accent(colX(c), COL_HEADER_H, cw(c) + 1, HEADER_ACCENT_W)
   }
 
   function _headerCols(c0: number, c1: number): number[] {
@@ -103,7 +116,7 @@ export function createHeaderPainter(
     return out
   }
 
-  function _drawOneColHeader(c: number, range: CellBlock, full: boolean, accent: boolean): void {
+  function _drawOneColHeader(c: number, range: CellBlock, full: boolean): void {
     const x = colX(c),
       w = cw(c)
     const marked = c >= range.c0 && c <= range.c1
@@ -111,7 +124,6 @@ export function createHeaderPainter(
     else _plainLabel()
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
     _drawColHeaderSeparator(x, w, _separatorColour(marked && c < range.c1, full))
-    if (marked && accent) _accent(x, COL_HEADER_H - HEADER_ACCENT_W, w + 1, HEADER_ACCENT_W)
   }
 
   function _accent(x: number, y: number, w: number, h: number): void {
@@ -195,24 +207,35 @@ export function createHeaderPainter(
     ctx.clip()
     const rows = visibleRows({ rowY, rh }, Math.max(r0Scroll, fr), r1Scroll)
     const accent = mode === 'cell'
-    for (const r of rows) _drawOneRowHeader(r, range, full, accent)
+    for (const r of rows) _drawOneRowHeader(r, range, full)
     const onFull = (y: number) => full && _within(y, range.r0, range.r1, rowY, rh)
     _drawRowMarkers(rows, fr === 0, onFull)
     ctx.restore()
 
     const frozen = Array.from({ length: fr }, (_, r) => r)
-    for (const r of frozen) _drawOneRowHeader(r, range, full, accent)
+    for (const r of frozen) _drawOneRowHeader(r, range, full)
     _drawRowMarkers(frozen, fr > 0, onFull)
 
     ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
-    ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H)
+    ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H + 1)
     ctx.lineTo(ROW_HEADER_W + 0.5, cssH)
     ctx.stroke()
+
+    if (!accent) return
+    const marked = (r: number) => rh(r) > 0 && r >= range.r0 && r <= range.r1
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, mainY, ROW_HEADER_W + HEADER_ACCENT_W, Math.max(0, cssH - mainY))
+    ctx.clip()
+    for (const r of rows.filter(marked)) _accent(ROW_HEADER_W, rowY(r), HEADER_ACCENT_W, rh(r) + 1)
+    ctx.restore()
+    for (const r of frozen.filter(marked))
+      _accent(ROW_HEADER_W, rowY(r), HEADER_ACCENT_W, rh(r) + 1)
   }
 
-  function _drawOneRowHeader(r: number, range: CellBlock, full: boolean, accent: boolean): void {
+  function _drawOneRowHeader(r: number, range: CellBlock, full: boolean): void {
     const y = rowY(r),
       h = rh(r)
     if (h === 0) return
@@ -221,7 +244,6 @@ export function createHeaderPainter(
     else _plainLabel()
     ctx.fillText(String(r + 1), ROW_HEADER_W / 2, centredBaseline(cellMidY(y, h), capHeight()))
     _drawRowHeaderSeparator(y, h, _separatorColour(marked && r < range.r1, full))
-    if (marked && accent) _accent(ROW_HEADER_W - HEADER_ACCENT_W, y, HEADER_ACCENT_W, h + 1)
   }
 
   function _drawRowHeaderSeparator(y: number, h: number, line: string): void {
