@@ -15,12 +15,59 @@ from suite.meet.api.meeting import (
 )
 from suite.meet.media_route import subject
 from suite.meet.speech_context import make_hints
-from suite.meet.utils.user import validate_guest_name
+from suite.meet.utils.user import get_user_info, validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
 
 
 def room_doc(meeting_id, *, lock=False):
     return frappe.get_doc("Meet Room", meeting_id, for_update=lock)
+
+
+def _preview_participants(room, call):
+    user = frappe.session.user
+    if (
+        user == "Guest"
+        or not call
+        or call.get("state") != "active"
+        or (room.meeting_type == "restricted" and not room.is_user_approved(user))
+    ):
+        return []
+    active_ids = [pid for pid, slot in (call.get("connections") or {}).items() if slot.get("endpoint")]
+    if not active_ids:
+        return []
+    member_ids = [pid for pid in active_ids if not pid.startswith("guest_")]
+    users = (
+        {
+            u.name: u
+            for u in frappe.get_all(
+                "User", filters={"name": ["in", member_ids]}, fields=["name", "full_name", "user_image"]
+            )
+        }
+        if member_ids
+        else {}
+    )
+    participants = []
+    for pid in active_ids:
+        if pid.startswith("guest_"):
+            if info := get_user_info(pid):
+                participants.append(
+                    {
+                        "user_id": pid,
+                        "full_name": info["full_name"],
+                        "avatar_url": None,
+                        "is_guest": True,
+                    }
+                )
+        elif u := users.get(pid):
+            participants.append(
+                {
+                    "user_id": pid,
+                    "full_name": u.full_name or pid,
+                    "avatar_url": u.user_image,
+                    "is_guest": False,
+                }
+            )
+    return participants
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
@@ -38,7 +85,10 @@ def route(meeting_id: str):
         room.lock_for_update()
         if call := media_route.load(room):
             media_route.release_retired_call(room, call)
-    return media_route.describe(room)
+    described = media_route.describe(room)
+    if described.get("backend") == "alternate":
+        described["participants"] = _preview_participants(room, media_route.load(room))
+    return described
 
 
 def connection(value):

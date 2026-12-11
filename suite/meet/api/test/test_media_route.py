@@ -56,6 +56,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "recording": False,
                     "transcription": False,
                     "captions": False,
+                    "participants": [],
                 },
             )
         with self.assertRaises(frappe.PermissionError):
@@ -222,6 +223,40 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 self.assertIsNone(media_route.configuration(room))
             self.assertEqual(set_media_backend("sfu"), {"backend": "sfu"})
             self.assertIsNone(media_route.configuration(room))
+
+    def test_route_exposes_active_participants_for_allowed_members_only(self):
+        frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
+        meeting_id = create(meeting_type="restricted", allow_guest=True)
+        call = {
+            "id": "f" * 32,
+            "state": "active",
+            "room": meeting_id,
+            "project": "example",
+            "session": "s1",
+            "incarnation": 1,
+            "connections": {
+                "Administrator": {"connection": "1" * 32, "endpoint": "e1"},
+                "waiting@example.com": {"waiting": "2" * 32},
+            },
+        }
+        frappe.db.set_value("Meet Room", meeting_id, "media_call", json.dumps(call))
+        observed = {
+            "project": "example",
+            "room": meeting_id,
+            "session": "s1",
+            "incarnation": 1,
+            "status": "active",
+        }
+        with patch("suite.meet.media_route.platform", return_value=observed):
+            self.assertEqual([p["user_id"] for p in route(meeting_id)["participants"]], ["Administrator"])
+            for user in ("Guest", "outsider@example.com"):
+                with patch("suite.meet.api.media.frappe.session", frappe._dict(user=user)):
+                    self.assertEqual(route(meeting_id)["participants"], [])
+            with (
+                patch("suite.meet.api.media.frappe.session", frappe._dict(user="banned@example.com")),
+                patch("suite.meet.doctype.meet_room.meet_room.MeetRoom.can_join", return_value=False),
+            ):
+                self.assertEqual(route(meeting_id), media_route.MEET)
 
     def clear_flock_rooms(self):
         settings = frappe.get_doc("Meet Settings")

@@ -134,7 +134,7 @@
     <template v-else>
       <MeetingPreview
         admission="page"
-        :empty-room="!route.call"
+        :preview-participants="route.participants ?? []"
         :meeting-id="meetingId"
         :meeting-title="title"
         :is-camera-on="Boolean(previewCamera)"

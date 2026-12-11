@@ -121,7 +121,6 @@ const moduleGraphDebtGroups = [
     removal:
       'Remove each entry when the owner migrates that dependency to platform or a declared product package root.',
     entries: [
-      'meet/components/MeetingPreview.vue|@/boot/session',
       'meet/components/MeetingToolbar.vue|@/stores/root',
       'meet/components/PreviewToolbar.vue|@/stores/root',
       'meet/components/settings/AudioSettingsTab.vue|@/components/settings/AppSettingsBody.vue',
