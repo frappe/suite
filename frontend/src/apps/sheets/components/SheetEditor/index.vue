@@ -430,6 +430,7 @@
         :can-arrange="collab.canArrange.value"
         :row-count="_targetRows().count"
         :col-count="_targetCols().count"
+        @close="contextMenu.open = false"
         @insert-row="doInsertRow"
         @insert-col="doInsertCol"
         @insert-many="(kind) => openInsertMany(kind, false)"
