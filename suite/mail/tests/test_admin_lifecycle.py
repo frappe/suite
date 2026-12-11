@@ -48,6 +48,24 @@ from suite.suite_core.storage import (
 )
 from suite.tests.utils import ensure_user
 
+_enqueue = frappe.enqueue
+
+
+def run_queued_job_now(method, **kwargs):
+    return _enqueue(method, **{**kwargs, "now": True, "enqueue_after_commit": False})
+
+
+def capture_enqueue(queued: list):
+    def capture(method, **kwargs):
+        queued.append((method, kwargs))
+
+    return capture
+
+
+def run_captured_enqueue(job: tuple) -> None:
+    method, kwargs = job
+    frappe.call(method, **kwargs)
+
 
 def start_session(user: str) -> None:
     sessions = frappe.qb.DocType("Sessions")
@@ -217,12 +235,9 @@ class TestAdminLifecycle(IntegrationTestCase):
         check_addition(policy, measurements, user="no-mailbox@example.test", **addition)
 
     def commit_and_run_jobs(self):
-        """Stand in for the commit and a worker: run the after-commit pushes, then the jobs they queued."""
-        queued = []
-        with patch("frappe.enqueue", side_effect=lambda method, **_options: queued.append(method)):
-            frappe.db.after_commit.run()
-        for method in queued:
-            frappe.get_attr(method)()
+        """Stand in for the commit and a worker: run after-commit jobs immediately, as a worker would."""
+        with patch("frappe.enqueue", side_effect=run_queued_job_now):
+            frappe.db.commit()
 
     def test_a_new_member_can_add_drive_files_as_soon_as_the_change_is_committed(self):
         from suite import drive
@@ -243,9 +258,12 @@ class TestAdminLifecycle(IntegrationTestCase):
 
         mail.refresh_storage()
         self.provider.used_bytes[self.address] = 10_900
-        user = self.create()["user"]
+        created = self.create()
+        self.assertTrue(created["success"], created)
+        user = created["user"]
         update_limits([user], 10_000)
         self.commit_and_run_jobs()
+        self.assertTrue(frappe.db.exists("User", user))
 
         root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
         with self.set_user(user), self.assertRaisesRegex(drive.DriveOverQuota, "user's storage cap"):
@@ -351,9 +369,10 @@ class TestAdminLifecycle(IntegrationTestCase):
 
         self.assertEqual(self.errors_from_another_connection, [])
         self.assert_additions_paused()
-        self.assertEqual(self.queued, ["suite.mail.storage.refresh"])
+        self.assertEqual(len(self.queued), 1)
+        self.assertEqual(self.queued[0][0], "suite.mail.storage.refresh")
 
-        frappe.get_attr(self.queued.pop())()
+        run_captured_enqueue(self.queued.pop())
         frappe.db.commit()
         self.assert_additions_admitted()
         self.assertEqual(state()[1]["users"][capped], {"cap": 5})
@@ -403,9 +422,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         )
         self.addCleanup(self.restore_storage_state, original)
         self.queued = []
-        self.enterContext(
-            patch("frappe.enqueue", side_effect=lambda method, **_options: self.queued.append(method))
-        )
+        self.enterContext(patch("frappe.enqueue", side_effect=capture_enqueue(self.queued)))
         state()
         frappe.db.commit()
         with self.secondary_connection():
