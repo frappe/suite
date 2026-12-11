@@ -348,21 +348,24 @@ export function usePlatformConnection(
   function schedulePoll(immediate = false) {
     clearTimeout(poll)
     const activation = epoch
-    poll = setTimeout(async () => {
-      try {
-        await pollStatus(activation)
-      } catch {
-        if (disposed || activation !== epoch) return
-        pollDelay = Math.min(15000, pollDelay * 2)
-      }
-      if (
-        !disposed &&
-        activation === epoch &&
-        (state.value === 'joined' || state.value === 'waiting')
-      ) {
-        schedulePoll()
-      }
-    }, immediate ? 0 : pollDelay)
+    poll = setTimeout(
+      async () => {
+        try {
+          await pollStatus(activation)
+        } catch {
+          if (disposed || activation !== epoch) return
+          pollDelay = Math.min(15000, pollDelay * 2)
+        }
+        if (
+          !disposed &&
+          activation === epoch &&
+          (state.value === 'joined' || state.value === 'waiting')
+        ) {
+          schedulePoll()
+        }
+      },
+      immediate ? 0 : pollDelay,
+    )
   }
 
   async function control(action: HostAction, target?: string) {

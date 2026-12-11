@@ -24,12 +24,18 @@ function appUrl(pathname: string): string {
 	return new URL(pathname, baseURL).toString();
 }
 
+declare global {
+	interface Window {
+		meet_media_routing?: boolean;
+	}
+}
+
 async function gotoAppPage(page: Page, pathname: string): Promise<void> {
 	const url = appUrl(pathname);
 	const response = await page.goto(url);
 	if (!response || response.ok()) {
 		if (isFlockBackend && pathname.startsWith("/meet/")) {
-			const routing = await page.evaluate(() => Reflect.get(window, "meet_media_routing"));
+			const routing = await page.evaluate(() => window.meet_media_routing);
 			if (routing !== true) {
 				throw new Error(`Expected window.meet_media_routing === true on flock backend, got ${String(routing)}`);
 			}
