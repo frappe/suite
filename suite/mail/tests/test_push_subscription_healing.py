@@ -19,6 +19,7 @@ from jmap.testing.fake import FakeJMAPServer
 
 from suite.mail.doctype.push_subscription import push_subscription
 from suite.mail.jmap import MailServerUnavailableError, SetResult, SuiteJMAPClient
+from suite.mail.utils import generate_uuid_style_hash
 from suite.utils.dt import get_utc_now
 
 USER = "user@example.test"
@@ -36,6 +37,9 @@ class EnsurePushSubscription(unittest.TestCase):
             mock.patch.object(push_subscription.frappe.utils, "get_url", return_value=url),
             mock.patch.object(push_subscription, "is_push_subscription_disabled", return_value=disabled),
             mock.patch.object(push_subscription, "get_site_device_client_id", return_value="site-device"),
+            mock.patch.object(
+                push_subscription, "get_tokenless_site_device_client_id", return_value="tokenless-device"
+            ),
             mock.patch.object(push_subscription, "_fetch_subscriptions", return_value=subscriptions) as fetch,
             mock.patch.object(push_subscription, "_set_subscriptions", return_value=SetResult()) as delete,
             mock.patch.object(push_subscription, "_create_push_subscription") as add,
@@ -73,6 +77,21 @@ class EnsurePushSubscription(unittest.TestCase):
 
         add.assert_called_once_with(USER, ignore_permissions=True)
         delete.assert_called_once_with(USER, destroy=["sub-old"], ignore_permissions=True)
+
+    def test_a_subscription_from_before_the_url_token_is_replaced(self):
+        add, _, delete = self._run(
+            [{"id": "sub-tokenless", "deviceClientId": "tokenless-device", "expires": None}]
+        )
+
+        add.assert_called_once_with(USER, ignore_permissions=True)
+        delete.assert_called_once_with(USER, destroy=["sub-tokenless"], ignore_permissions=True)
+
+    def test_subscriptions_from_before_the_url_token_are_told_apart_by_device_id(self):
+        site = frappe.local.site.replace(".", "-")
+        on_mail_servers = generate_uuid_style_hash(f"frappe-{site}-{USER}")
+
+        self.assertEqual(push_subscription.get_tokenless_site_device_client_id(USER), on_mail_servers)
+        self.assertNotEqual(push_subscription.get_site_device_client_id(USER), on_mail_servers)
 
     def test_expired_duplicate_is_deleted_even_when_live_exists(self):
         add, _, delete = self._run(

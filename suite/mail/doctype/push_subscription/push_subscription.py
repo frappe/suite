@@ -2,9 +2,12 @@
 # For license information, please see license.txt
 
 import base64
+import hashlib
+import hmac
 import json
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 from uuid import uuid7
 
 import frappe
@@ -12,6 +15,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, get_user_display_id, today
 from frappe.utils.file_lock import LockTimeoutError
+from frappe.utils.password import get_encryption_key
 from frappe.utils.synchronization import filelock
 from jmap import MethodError
 from jmap.models.push import CalendarAlert, PushVerification, StateChange
@@ -36,6 +40,7 @@ from suite.utils.user import is_system_manager
 from suite.utils.validation import JSONList
 
 RENEW_THRESHOLD_DAYS = 3
+PUSH_URL_TOKEN_CONTEXT = b"suite-mail-push-url"
 
 
 class PushSubscription(Document):
@@ -203,8 +208,15 @@ def get_site_device_client_id(user: str) -> str:
     """Returns this site's deterministic device client id for the user.
 
     Deterministic so the site's own subscription on the mail server can be recognized
-    (and healed) without storing anything locally.
+    (and healed) without storing anything locally. It changed when the push URL began to carry
+    a token, so healing can tell an old subscription from a current one.
     """
+
+    return generate_uuid_style_hash(f"frappe-{frappe.local.site.replace('.', '-')}-{user}-url-token")
+
+
+def get_tokenless_site_device_client_id(user: str) -> str:
+    """The site's device client id from before the push URL carried a token."""
 
     return generate_uuid_style_hash(f"frappe-{frappe.local.site.replace('.', '-')}-{user}")
 
@@ -238,7 +250,8 @@ def ensure_push_subscription(user: str) -> None:
 def _heal_push_subscription(user: str, subscriptions: list[dict]) -> list[str]:
     """Healing core over an already-fetched subscription list; call under the per-user lock.
 
-    Deletes this site's expired subscriptions and, when duplicates exist, every live one
+    Deletes this site's expired subscriptions, those made before the push URL carried a token
+    (the endpoint ignores their pushes) and, when duplicates exist, every live one
     but the longest-lived (deletion is best-effort: dead weight the server purges eventually
     anyway, so a failure must not block the replacement). Creates a fresh subscription
     unless a live one remains. Returns the ids it deleted so a caller reusing
@@ -252,8 +265,14 @@ def _heal_push_subscription(user: str, subscriptions: list[dict]) -> list[str]:
     """
 
     device_client_id = get_site_device_client_id(user)
+    tokenless_device_client_id = get_tokenless_site_device_client_id(user)
     now = get_utc_now()
 
+    tokenless_ids = [
+        subscription["id"]
+        for subscription in subscriptions
+        if subscription.get("deviceClientId") == tokenless_device_client_id
+    ]
     live = []
     expired_ids = []
     for subscription in subscriptions:
@@ -270,7 +289,7 @@ def _heal_push_subscription(user: str, subscriptions: list[dict]) -> list[str]:
         live.sort(key=_subscription_longevity, reverse=True)
         surplus_ids = [subscription["id"] for subscription in live[1:]]
 
-    if delete_ids := expired_ids + surplus_ids:
+    if delete_ids := tokenless_ids + expired_ids + surplus_ids:
         with suppress(Exception):
             _set_subscriptions(user, destroy=delete_ids, ignore_permissions=True)
 
@@ -407,7 +426,8 @@ def _create_push_subscription(
                     "Cannot use the site URL {0} as the push endpoint because the site is not served over HTTPS."
                 ).format(frappe.bold(site_url))
             )
-        url = f"{site_url}/api/method/suite.mail.api.jmap.push_notification?user={user}"
+        query = urlencode({"user": user, "token": get_push_url_token(user)})
+        url = f"{site_url}/api/method/suite.mail.api.jmap.push_notification?{query}"
 
     types = types or None
 
@@ -620,12 +640,12 @@ def delete_site_push_subscriptions(user: str) -> None:
     disabled when this runs, so the client is opened with that allowed explicitly.
     """
 
-    device_client_id = get_site_device_client_id(user)
+    site_device_client_ids = (get_site_device_client_id(user), get_tokenless_site_device_client_id(user))
 
     ids = [
         subscription["id"]
         for subscription in _fetch_subscriptions(user, ignore_permissions=True, allow_disabled=True)
-        if subscription.get("deviceClientId") == device_client_id
+        if subscription.get("deviceClientId") in site_device_client_ids
     ]
     if ids:
         _raise_for_not_destroyed(
@@ -677,12 +697,24 @@ def format_push_subscription(user: str, push_subscription: dict) -> dict:
         "id": push_subscription["id"],
         "name": f"{user}|{push_subscription['id']}",
         "device_client_id": push_subscription["deviceClientId"],
-        "this_site": push_subscription["deviceClientId"] == get_site_device_client_id(user),
+        "this_site": push_subscription["deviceClientId"]
+        in (get_site_device_client_id(user), get_tokenless_site_device_client_id(user)),
         "expires": expires,
         "types": json.dumps(types, indent=4),
         "creation": today(),
         "modified": today(),
     }
+
+
+def get_push_url_token(user: str) -> str:
+    """The secret the site's push URL carries for the user, so a push can prove the mail server sent it."""
+
+    key = hmac.new(get_encryption_key().encode(), PUSH_URL_TOKEN_CONTEXT, hashlib.sha256).digest()
+    return hmac.new(key, user.encode(), hashlib.sha256).hexdigest()
+
+
+def is_push_url_token_valid(user: str, token: str | None) -> bool:
+    return bool(token) and hmac.compare_digest(token.encode(), get_push_url_token(user).encode())
 
 
 def get_push_subscription_keys() -> dict | None:

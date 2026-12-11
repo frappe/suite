@@ -1,3 +1,4 @@
+from functools import wraps
 from urllib.parse import unquote
 
 import frappe
@@ -9,19 +10,38 @@ from suite.mail.doctype.mail_message.mail_message import enqueue_fetch_changes
 from suite.mail.doctype.push_subscription.push_subscription import (
     get_push_subscription_keys,
     is_jmap_push_notifications_frozen,
+    is_push_url_token_valid,
     read_jmap_push,
     verify_push_subscription,
 )
 from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
 from suite.mail.jmap import invalidate_jmap_identities_cache, invalidate_jmap_mailboxes_cache
 from suite.mail.utils.logger import PushLogger, get_push_logger
+from suite.utils.rate_limiter import dynamic_rate_limit
+
+
+def with_push_user_in_form_dict(fn):
+    """Puts the push URL's user in form_dict, where the rate limiter reads its key.
+
+    A JSON push body replaces form_dict, so the query string's user is not there otherwise.
+    """
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        frappe.form_dict.user = unquote(frappe.request.args.get("user") or "")
+        return fn(*args, **kwargs)
+
+    return wrapper
 
 
 @frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)
+@with_push_user_in_form_dict
+@dynamic_rate_limit()
 def push_notification() -> dict:
     """Handle JMAP Push Notification.
 
-    The reply is the same for every push, so it does not tell a caller which users exist.
+    Only a push carrying the user's token from the subscription URL is acted on. The reply is the
+    same for every push, so it does not tell a caller which users exist or which tokens are valid.
     """
 
     ctx = {
@@ -48,6 +68,10 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
 
     user = unquote(user)
     ctx["user"] = user
+
+    if not is_push_url_token_valid(user, frappe.request.args.get("token")):
+        logger.warning("invalid-token")
+        return
 
     if not frappe.db.get_value("User", user, "enabled"):
         logger.warning("unknown-user")
