@@ -91,6 +91,9 @@ export const COLORS = {
   get fullHeaderLine() {
     return _token('--surface-gray-7', '#7C7C7C')
   },
+  get fullHeaderMarker() {
+    return _token('--ink-gray-5', '#7C7C7C')
+  },
   get fillPreview() {
     return _token('--outline-gray-5', '#7C7C7C')
   },

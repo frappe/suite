@@ -3,11 +3,11 @@ import { cssVariables } from 'frappe-ui/tailwind/tokens'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createViewModel, type ViewModel } from '../core/view-model.js'
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, DEFAULT_COL_W, DEFAULT_ROW_H, ROW_HEADER_W } from './constants.js'
 import { createGeometry } from './geometry.js'
 import { createGridPainter } from './painters/grid-painter.js'
 import { createHeaderPainter } from './painters/header-painter.js'
-import { createMockCtx, createMockGeo } from './painters/test-utils.js'
+import { contrast, createMockCtx, createMockGeo } from './painters/test-utils.js'
 
 interface Stroke {
   colour: string
@@ -209,6 +209,59 @@ describe('a selected header next to a hidden one', () => {
     const s = sheet((vm) => vm.setHiddenRows([2]))
     s.rows({ r0: 3, c0: 0, r1: 3, c1: 0 }, 'row')
     expect(markersAfterTint(s.ops)).toHaveLength(2)
+  })
+})
+
+describe('hidden markers on a whole selected header', () => {
+  const style = document.documentElement.style
+  const applyTheme = (theme: 'light' | 'dark') => {
+    const vars =
+      theme === 'light' ? cssVariables.light : { ...cssVariables.light, ...cssVariables.dark }
+    for (const [name, value] of Object.entries(vars)) style.setProperty(name, String(value))
+  }
+  afterEach(() => {
+    style.cssText = ''
+  })
+  const colour = (m: Op) => (m.kind === 'marker' ? m.colour : '')
+
+  it.each(['light', 'dark'] as const)('reach 3:1 on the near-black fill in %s mode', (theme) => {
+    applyTheme(theme)
+    const boundaryX = ROW_HEADER_W + 2 * DEFAULT_COL_W
+    const afterSel = sheet((vm) => vm.setHiddenCols([2])).cols(
+      { r0: 0, c0: 3, r1: 0, c1: 3 },
+      'col',
+    )
+    const left = afterSel.find((m) => xs(m).every((x) => x < boundaryX))!
+    const right = afterSel.find((m) => xs(m).every((x) => x > boundaryX))!
+    expect(colour(left)).toBe(COLORS.headerText)
+    expect(contrast(colour(right), COLORS.fullHeader)).toBeGreaterThanOrEqual(3)
+
+    const beforeSel = sheet((vm) => vm.setHiddenCols([2])).cols(
+      { r0: 0, c0: 1, r1: 0, c1: 1 },
+      'col',
+    )
+    expect(
+      contrast(
+        colour(beforeSel.find((m) => xs(m).every((x) => x < boundaryX))!),
+        COLORS.fullHeader,
+      ),
+    ).toBeGreaterThanOrEqual(3)
+    expect(colour(beforeSel.find((m) => xs(m).every((x) => x > boundaryX))!)).toBe(
+      COLORS.headerText,
+    )
+
+    const boundaryY = COL_HEADER_H + 2 * DEFAULT_ROW_H
+    const rows = sheet((vm) => vm.setHiddenRows([2])).rows({ r0: 3, c0: 0, r1: 3, c1: 0 }, 'row')
+    const above = rows.find((m) => ys(m).every((y) => y < boundaryY))!
+    const below = rows.find((m) => ys(m).every((y) => y > boundaryY))!
+    expect(colour(above)).toBe(COLORS.headerText)
+    expect(contrast(colour(below), COLORS.fullHeader)).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(['light', 'dark'] as const)('stay 3:1 on the plain header in %s mode', (theme) => {
+    applyTheme(theme)
+    for (const m of sheet((vm) => vm.setHiddenCols([2])).cols())
+      expect(contrast(colour(m), COLORS.headerBg)).toBeGreaterThanOrEqual(3)
   })
 })
 
