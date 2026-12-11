@@ -28,7 +28,7 @@ interface Admission {
 
 interface CallStatus {
   chat?: PlatformChatAccess
-  status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended'
+  status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended' | 'attachment_replaced'
   route?: AlternateMediaRoute
   role?: 'host' | 'cohost' | 'member'
   mute?: string
@@ -221,6 +221,17 @@ export function usePlatformConnection(
         state.value = 'closed'
         error.value = describeError(latest.error)
         clearTimeout(poll)
+        if (closeCode.value === 'authority_closed') {
+          void api<CallStatus>('status')
+            .then((result) => {
+              if (disposed || activation !== epoch || state.value !== 'closed') return
+              if (result.status === 'attachment_replaced') {
+                closeCode.value = 'attachment_replaced'
+                error.value = messages().attachment_replaced
+              }
+            })
+            .catch(() => undefined)
+        }
       })
     })
     return async (response: Admission) => {
