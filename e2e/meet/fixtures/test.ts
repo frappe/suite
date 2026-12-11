@@ -120,6 +120,9 @@ async function joinFromPreview(page: Page): Promise<void> {
 	) {
 		await joinButton.waitFor({ state: "visible", timeout: previewTimeout });
 		await expect(joinButton).toBeEnabled({ timeout: previewTimeout });
+		await expect(page.getByTestId("participant-tile-preview-local-user"))
+			.toHaveAttribute("data-video-enabled", "true", { timeout: 5_000 })
+			.catch(() => {});
 		try {
 			await joinButton.click({ timeout: previewTimeout });
 			await waitForMeetingReady(page);
