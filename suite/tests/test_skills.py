@@ -91,7 +91,9 @@ class SkillFolders(unittest.TestCase):
                 files.frontmatter(path)
 
     def test_every_link_in_a_skill_reaches_a_file_in_it(self):
-        for markdown, resolved, _anchor in local_links():
+        links = list(local_links())
+        self.assertTrue(links, "the link pattern finds no links")
+        for markdown, resolved, _anchor in links:
             with self.subTest(file=markdown.relative_to(SKILLS), link=resolved.name):
                 skill = SKILLS / markdown.relative_to(SKILLS).parts[0]
                 self.assertTrue(resolved.is_file())
@@ -100,6 +102,8 @@ class SkillFolders(unittest.TestCase):
                 )
 
     def test_every_link_to_a_heading_finds_it(self):
-        for markdown, resolved, anchor in (link for link in local_links() if link[2]):
+        links = [link for link in local_links() if link[2]]
+        self.assertTrue(links, "the link pattern finds no heading links")
+        for markdown, resolved, anchor in links:
             with self.subTest(file=markdown.relative_to(SKILLS), link=f"{resolved.name}#{anchor}"):
                 self.assertIn(anchor, anchors(resolved))

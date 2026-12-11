@@ -20,7 +20,7 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name. A document written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark reads "MCP". A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
@@ -53,7 +53,7 @@ When create answers `DriveConflict`, the title is taken: use the `free_title` it
 
 ## Append or replace
 
-- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed.
+- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed. Over MCP the `html` may not show it yet, so read the Markdown over HTTP or ask the user before sending again.
 - `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
 
 There is no find-and-replace. To change a few words, read the Markdown, change it and `replace` with all of it. A replace takes no revision check, so what a person types between your read and your replace is lost. When others may be editing, tell the user. The old text stays in the version "Before a replace from Markdown".
