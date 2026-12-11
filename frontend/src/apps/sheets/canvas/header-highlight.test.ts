@@ -1,7 +1,14 @@
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { COL_HEADER_H, COLORS, HEADER_ACCENT_W, ROW_HEADER_W } from './constants.js'
+import {
+  COL_HEADER_H,
+  COLORS,
+  FRAME_W,
+  HEADER_ACCENT_W,
+  OUTLINE_W,
+  ROW_HEADER_W,
+} from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
 import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
@@ -332,7 +339,7 @@ describe('accent line on the selected headers', () => {
   })
 
   it('runs along the inner edge of only the selected headers', () => {
-    const w = HEADER_ACCENT_W
+    const w = OUTLINE_W
     expect(accents('cell')).toEqual([
       [150, COL_HEADER_H - w, 101, w],
       [250, COL_HEADER_H - w, 101, w],
@@ -342,6 +349,12 @@ describe('accent line on the selected headers', () => {
   })
 
   it('stays unbroken across a frozen column, over the separators', () => {
+  it('is as thin as the range outline, not the active-cell frame', () => {
+    expect(HEADER_ACCENT_W).toBe(OUTLINE_W)
+    expect(OUTLINE_W).toBe(1)
+    expect(OUTLINE_W).toBeLessThan(FRAME_W)
+  })
+
     const ctx = createMockCtx()
     const last: { x: number; kind: string }[] = []
     let at = 0
