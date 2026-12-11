@@ -25,6 +25,7 @@ const route: AlternateMediaRoute = {
   transport: 'relay-tcp',
   recording: false,
   transcription: false,
+  captions: false,
 }
 
 async function fixture() {

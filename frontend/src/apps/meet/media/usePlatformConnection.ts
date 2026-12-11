@@ -147,7 +147,7 @@ export function usePlatformConnection(
     ) {
       throw new Error('Meeting media route changed')
     }
-    route.value = incoming
+    route.value = { ...incoming, captions: incoming.captions === true }
   }
 
   async function prepareClient(activation: number) {

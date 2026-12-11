@@ -55,6 +55,7 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                     "transport": "direct-or-relay",
                     "recording": False,
                     "transcription": False,
+                    "captions": False,
                 },
             )
         with self.assertRaises(frappe.PermissionError):

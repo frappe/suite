@@ -287,7 +287,7 @@ const {
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
-  usePlatformCaptions(client, snapshot, () => state.value === 'joined')
+  usePlatformCaptions(client, snapshot, () => state.value === 'joined' && route.value.captions)
 
 const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
 const title = computed(() => previewDetails.data?.title || props.meetingId)

@@ -113,6 +113,11 @@ def configuration(room):
     }
 
 
+def captions_allowed(room) -> bool:
+    config = frappe.conf.get("meet_media_platform") or {}
+    return isinstance(config, dict) and bool(config.get("captions")) and not room.e2ee_enabled
+
+
 def public_route(room, call):
     from suite.meet import media_recording
 
@@ -124,6 +129,7 @@ def public_route(room, call):
         "transport": call.get("transport", "direct-or-relay"),
         "recording": media_recording.allowed(room),
         "transcription": media_recording.transcription_allowed(room),
+        "captions": captions_allowed(room),
     }
 
 

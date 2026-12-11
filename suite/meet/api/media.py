@@ -124,7 +124,9 @@ def issue(room, call, user, lease, slot):
         ttl = min(ttl, guest_access.remaining_authorization_ttl(lease))
     if ttl <= 0:
         media_route.access_denied()
-    actions = ["publish_audio", "publish_video", "publish_screen", "subscribe", "use_captions"]
+    actions = ["publish_audio", "publish_video", "publish_screen", "subscribe"]
+    if media_route.captions_allowed(room):
+        actions.append("use_captions")
     if not lease and (host or cohost):
         if media_recording.allowed(room):
             actions.append("capture_video")
