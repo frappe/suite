@@ -51,7 +51,7 @@
         :video-ref="setLocalVideoRef"
         :show-reaction="showActivity && pinnedTiles.length === 0"
         :show-raised-hand="showActivity"
-        :show-network-state="!stage"
+        :show-network-state="!stage || !!stage.localNetworkQuality"
         :audio-stream="stage?.audioStream(localParticipant.user_id)"
         :style="tileStyle"
       />

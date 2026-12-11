@@ -43,6 +43,7 @@ export interface MeetingStage {
   setVisibleParticipants: (participantIds: string[]) => void
   tracks?: StageTracks
   setPictureInPictureParticipant?: (participantId: string | null) => void
+  localNetworkQuality?: Ref<string>
 }
 
 const stageKey: InjectionKey<MeetingStage> = Symbol('meet-stage')
