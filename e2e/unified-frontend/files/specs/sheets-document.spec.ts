@@ -383,7 +383,7 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	await expect(more).toBeHidden();
 	const inPill = () =>
 		toolbar.locator(".sn-toolbar-tools > [data-tool-group]:not(.sn-out)").evaluateAll((groups) =>
-			groups.map((group) => (group as HTMLElement).dataset.toolGroup),
+			groups.map((group) => group.getAttribute("data-tool-group")),
 		);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await expect.poll(inPill).toEqual(["history", "number", "font", "size", "text", "colour"]);
