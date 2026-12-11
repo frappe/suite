@@ -173,12 +173,13 @@ function _onLayerMousedown(e) {
   border-color: var(--outline-gray-3, #d4d4d4);
 }
 .co-host--selected {
-  @apply shadow-md;
+  @apply shadow-md ring-2;
+  --tw-ring-color: color-mix(in srgb, var(--ink-cyan-6, #0891b2) 18%, transparent);
   border-color: var(--ink-cyan-6, #0891b2);
 }
 
 .co-actions {
-  @apply rounded-4 shadow-2xl;
+  @apply rounded-4 shadow-md;
   position: absolute;
   top: -36px;
   right: 0;

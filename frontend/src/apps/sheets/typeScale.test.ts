@@ -12,8 +12,11 @@ function vueFiles(dir: string): string[] {
   })
 }
 
-function styleBlocks(src: string) {
-  return [...src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1])
+function styleBlocks(file: string, src: string) {
+  return [...src.matchAll(/<style([^>]*)>([\s\S]*?)<\/style>/g)].map((m) => {
+    const linked = /\bsrc="([^"]+)"/.exec(m[1])
+    return linked ? fs.readFileSync(path.resolve(path.dirname(file), linked[1]), 'utf8') : m[2]
+  })
 }
 
 function declarations(css: string) {
@@ -32,12 +35,12 @@ const tokenOnlyShadow = (value: string) =>
 function typedSizes(file: string) {
   const src = fs.readFileSync(file, 'utf8')
   const found: string[] = []
-  for (const css of styleBlocks(src)) {
+  for (const css of styleBlocks(file, src)) {
     for (const d of declarations(css)) {
       const m = /^([a-z-]+)\s*:\s*([\s\S]*)$/.exec(d)
       if (!m) continue
       const [, prop, value] = m
-      if (prop === 'font-size') found.push(d)
+      if (prop === 'font-size' && value !== '0') found.push(d)
       else if (prop === 'font' && /\d(px|rem|em)/.test(value)) found.push(d)
       else if (/^border(-[a-z]+)*-radius$/.test(prop)) found.push(d)
       else if (prop === 'box-shadow' && !tokenOnlyShadow(value.replace(/\s+/g, ' ').trim()))
