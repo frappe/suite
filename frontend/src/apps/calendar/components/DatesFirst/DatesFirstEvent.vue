@@ -3,14 +3,57 @@
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
-    <FormControl
-      v-model="form.title"
-      :label="__('Title')"
-      :placeholder="__('Untitled event')"
-      :autofocus="!touch && !editing"
-    />
+    <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
+      <FormControl
+        v-model="form.title"
+        :label="__('Title')"
+        :placeholder="__('Untitled event')"
+        :autofocus="!touch && !editing"
+      />
+    </Teleport>
 
-    <SectionCard icon="lucide-users" :title="__('Guests')">
+    <!-- On a phone the guests are a card of their own that opens their own screen, the field and
+         its list there having the whole page. -->
+    <template v-if="touch && subpage">
+      <button
+        type="button"
+        class="flex h-10 items-center gap-3 rounded-7 border border-outline-gray-2 px-3.5 text-left transition-colors active:bg-surface-gray-1"
+        @click="subpage.open(GUESTS)"
+      >
+        <span class="lucide-users size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+        <span class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8">
+          {{ GUESTS }}
+        </span>
+        <span v-if="shownGuests.length" class="flex -space-x-1.5">
+          <Avatar
+            v-for="face in guestFaces"
+            :key="face.email"
+            :image="face.image"
+            :label="face.label"
+            size="sm"
+            class="ring-2 ring-[var(--surface-base,#fff)]"
+          />
+        </span>
+        <span v-if="shownGuests.length" class="text-sm text-ink-gray-5">
+          {{ shownGuests.length }}
+        </span>
+        <span class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+      </button>
+      <Teleport defer :to="subpage.target.value ?? 'body'" :disabled="!subpage.target.value">
+        <ParticipantSelector
+          v-if="subpage.shown.value === GUESTS"
+          v-model="guests"
+          :account="account"
+          :display-participants="listed"
+          :excluded-emails="ownAddresses()"
+          :invitee-status="inviteeStatus"
+          :placeholder="__('Add people by name or email')"
+          label=""
+          variant="inline"
+        />
+      </Teleport>
+    </template>
+    <SectionCard v-else icon="lucide-users" :title="GUESTS">
       <template #actions>
         <!-- As wide as the field's end padding and chevron, so the count sits over them and the ✕s.
              It counts the rows listed, the organiser's included. -->
@@ -73,7 +116,7 @@
           />
         </div>
         <div v-if="meetOn && !editing" class="flex h-9 items-center gap-3">
-          <span class="lucide-link size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+          <span class="lucide-link-2 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <span class="flex-1 text-base text-ink-gray-7">{{ __('Link') }}</span>
           <div class="-me-2 flex min-w-0 shrink">
             <MeetRoomPicker
@@ -88,11 +131,13 @@
       </div>
     </SectionCard>
 
+    <!-- On the phone the page scrolls and the closed summary has no room for the calendar's name,
+         so the options stay open there. -->
     <SectionCard
       v-model:open="showOptions"
       icon="lucide-sliders-horizontal"
       :title="__('Options')"
-      collapsible
+      :collapsible="!touch"
     >
       <template #summary>
         <span class="min-w-0 truncate">{{ labelOf(calendarOptions, calendar) }}</span>
@@ -112,7 +157,7 @@
           <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
           <dd class="-me-[9px] flex min-w-0 shrink items-center">
-            <Select
+            <FormSelect
               v-model="calendar"
               variant="ghost"
               :options="calendarOptions"
@@ -125,14 +170,14 @@
                   :style="{ background: eventColor(colorOf(item.value)) }"
                 />
               </template>
-            </Select>
+            </FormSelect>
           </dd>
         </div>
         <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
           <span :class="[row.icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
           <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ row.label }}</dt>
           <dd class="-me-[9px] flex min-w-0 shrink items-center">
-            <Select
+            <FormSelect
               :model-value="row.value.value"
               variant="ghost"
               :options="row.options.value"
@@ -203,16 +248,18 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, Select, Switch, toast, Tooltip } from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { Avatar, Button, FormControl, Switch, toast, Tooltip } from 'frappe-ui'
+import { computed, inject, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import { alertKey, alertPresets } from '@/apps/calendar/components/DatesFirst/alertPresets'
 import EventAlerts from '@/apps/calendar/components/DatesFirst/EventAlerts.vue'
 import EventLocations from '@/apps/calendar/components/DatesFirst/EventLocations.vue'
+import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
 import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
+import { FORM_SUBPAGE } from '@/apps/calendar/components/DatesFirst/subpage'
 import {
   useEventUpdate,
   type EditedEvent,
@@ -258,6 +305,7 @@ const {
   touch = false,
   footerTo = null,
   asideTo = null,
+  titleTo = null,
   active = true,
   editing = null,
   draft,
@@ -269,6 +317,8 @@ const {
   touch?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
+  /** Where the title goes, when the form puts it before the days, as on a phone. */
+  titleTo?: HTMLElement | null
   active?: boolean
   /** The event being edited; none for a new one. */
   editing?: EditedEvent | null
@@ -294,6 +344,18 @@ const store = userStore()
 const account = computed(() => editing?.account ?? store.accountId)
 const form = reactive({ title: '', description: '', privacy: 'Public' })
 const guests = ref<FormParticipant[]>([])
+
+const GUESTS = __('Guests')
+const subpage = inject(FORM_SUBPAGE, null)
+// The rows the list shows, the organiser's included, as the card counts them.
+const shownGuests = computed(() => listed.value ?? guests.value)
+const guestFaces = computed(() =>
+  shownGuests.value.slice(0, 3).map((person) => ({
+    email: person.email,
+    image: typeof person.user_image === 'string' ? person.user_image : undefined,
+    label: typeof person._name === 'string' && person._name ? person._name : person.email,
+  })),
+)
 
 const times = computed(() => ({
   isAllDay: when.isAllDay,

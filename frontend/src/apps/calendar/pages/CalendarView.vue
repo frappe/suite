@@ -32,6 +32,7 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
+import { openEventFormPage } from '@/apps/calendar/composables/eventFormHandoff'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -494,6 +495,7 @@ const handleOpenEvent = async (e) => {
     })
   }
   if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
+  if (isMobile.value) return editOnPhone(withActualTitle(e.calendarEvent))
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
   editKey.value += 1
@@ -512,6 +514,22 @@ const handleOpenEvent = async (e) => {
         account: opened.account,
       },
     })
+}
+
+// The phone edits on a page of its own. The calendar's address loses the open event first, so
+// Back from the page comes back to the calendar rather than to the event or its form again.
+const editOnPhone = async (opened: EditedEvent) => {
+  railOpen.value = null
+  const {
+    event: _event,
+    recurrence: _recurrence,
+    account: _account,
+    edit: _edit,
+    editRecurrence: _editRecurrence,
+    ...query
+  } = route.query
+  await router.replace({ query })
+  return openEventFormPage(router, { start: EDIT_START, event: opened })
 }
 
 const selectedCalendarEvent = ref(null)
@@ -591,14 +609,16 @@ const openTimeOff = (date: Date) => openDatesFirst({ day: date, kind: 'time-off'
 const showDatesFirst = ref(false)
 const datesFirst = ref<{ key: number; start: DatesFirstStart } | null>(null)
 const openDatesFirst = (start: DatesFirstStart) => {
+  if (isMobile.value) return openEventFormPage(router, { start })
   datesFirst.value = { key: (datesFirst.value?.key ?? 0) + 1, start }
   showDatesFirst.value = true
 }
 
-const openNewEventFromRoute = (flag) => {
+const openNewEventFromRoute = async (flag) => {
   if (!flag) return
   const { new: _new, ...query } = route.query
-  router.replace({ query })
+  // Settled before the phone's form page is pushed, so Back does not open the form again.
+  await router.replace({ query })
   const date = isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate()
   if (flag === 'time-off') openTimeOff(date)
   else handleOpenEvent({ date })

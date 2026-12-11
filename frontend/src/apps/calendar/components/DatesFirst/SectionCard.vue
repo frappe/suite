@@ -32,7 +32,8 @@
         aria-hidden="true"
       />
     </button>
-    <div v-else class="flex h-10 items-center gap-3 border-b px-3.5">
+    <!-- A card with nothing under its heading is the heading alone, with no line under it. -->
+    <div v-else class="flex h-10 items-center gap-3 border-b px-3.5 last:border-b-0">
       <span :class="[icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
       <h3 class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8">{{ title }}</h3>
       <slot name="actions" />

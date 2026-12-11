@@ -1,7 +1,13 @@
 import { createPinia } from 'pinia'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  RouterView,
+  type Router,
+} from 'vue-router'
 
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar'
 import { format } from '@/platform/translation/format'
@@ -284,8 +290,12 @@ beforeEach(async () => {
     ],
   ])
   router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    // The phone's form page goes back by the browser's own history.
+    history: screenWidth < 640 ? createWebHistory() : createMemoryHistory(),
+    routes: [
+      { path: '/calendar/new', component: () => import('@/apps/calendar/pages/EventFormPage.vue') },
+      { path: '/:pathMatch(.*)*', component: { render: () => null } },
+    ],
   })
   await router.push('/mail/inbox/thread-1')
   vi.spyOn(router, 'push')
@@ -293,13 +303,14 @@ beforeEach(async () => {
   vi.resetModules()
   window.innerWidth = screenWidth
   renderErrors.length = 0
-  const { useNewEventDialog } = await import('@/apps/calendar')
+  const { useNewEventDialog, calendarDayjs } = await import('@/apps/calendar')
   app = createApp({
     setup() {
       open = useNewEventDialog()
-      return () => h('p', 'The mail')
+      return () => [h('p', 'The mail'), h(RouterView)]
     },
   })
+  app.provide('$dayjs', calendarDayjs)
   app.config.globalProperties.__ = format
   app.config.errorHandler = (error) => renderErrors.push(error)
   app.use(createPinia())
@@ -635,7 +646,10 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
   beforeAll(() => (screenWidth = 390))
   afterAll(() => (screenWidth = 1024))
 
-  it('shows its screen at once, loading, while the account and its calendars come', async () => {
+  const pageTitle = () =>
+    document.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
+
+  it('opens on a page of its own, loading while the account and its calendars come', async () => {
     let arrive = () => {}
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
     server.arrival = () => arrived
@@ -644,16 +658,38 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeNull(), {
       timeout: 5000,
     })
+    expect(router.currentRoute.value.fullPath).toBe('/calendar/new')
     expect(document.body.textContent).toContain('New event')
     expect(renderErrors).toEqual([])
 
     arrive()
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
-    const title = [...document.querySelectorAll('input')].find(
-      (field) => field.value === 'Q4 planning',
-    )
-    expect(title).toBeDefined()
+    expect(pageTitle()?.value).toBe('Q4 planning')
     expect(button('Send')).toBeDefined()
     expect(renderErrors).toEqual([])
+  })
+
+  it('goes back to the mail once sent, handing back the event made', async () => {
+    const closing = open(draft)
+    await vi.waitFor(() => expect(button('Send')).toBeDefined(), { timeout: 5000 })
+
+    await click(button('Send'))
+    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
+    expect(created()).toHaveLength(1)
+    expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
+  })
+
+  it('asks before Back throws away a changed form, then goes back to the mail', async () => {
+    const closing = open(draft)
+    await vi.waitFor(() => expect(pageTitle()).not.toBeNull(), { timeout: 5000 })
+    pageTitle()!.value = 'Q4 planning, moved'
+    pageTitle()!.dispatchEvent(new Event('input'))
+    await settle()
+
+    router.back()
+    await expect(closing).resolves.toBeUndefined()
+    expect(asked).toEqual(['Discard changes?'])
+    expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
+    expect(server.writes).toEqual([])
   })
 })

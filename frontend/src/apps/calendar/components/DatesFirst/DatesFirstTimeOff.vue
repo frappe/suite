@@ -5,11 +5,12 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <!-- Left empty, it is called "Time off". -->
-    <FormControl v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
-    <FormControl
+    <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
+      <FormControl v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
+    </Teleport>
+    <FormSelect
       v-if="calendarOptions.length"
       v-model="calendar"
-      type="select"
       :label="__('Calendar')"
       :options="calendarOptions"
     >
@@ -19,8 +20,8 @@
           :style="{ background: eventColor(item.color) }"
         />
       </template>
-    </FormControl>
-    <p v-if="problem" class="text-p-sm text-ink-red-4">{{ problem }}</p>
+    </FormSelect>
+    <p v-if="problem" class="text-p-sm text-ink-red-6">{{ problem }}</p>
     <!-- What time off does, in the room the short form leaves beside the month. The phone's
          sheet has no such room, so it would only push Save down. -->
     <div
@@ -64,6 +65,7 @@ import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
+import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -97,6 +99,7 @@ const {
   touch = false,
   footerTo = null,
   asideTo = null,
+  titleTo = null,
   active = true,
   editing = null,
 } = defineProps<{
@@ -105,6 +108,8 @@ const {
   touch?: boolean
   footerTo?: HTMLElement | null
   asideTo?: HTMLElement | null
+  /** Where the title goes, when the form puts it before the days, as on a phone. */
+  titleTo?: HTMLElement | null
   active?: boolean
   /** Time off being changed: its series, as it was saved. */
   editing?: EditedTimeOff | null

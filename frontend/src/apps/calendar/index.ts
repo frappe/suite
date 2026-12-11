@@ -1,14 +1,16 @@
 import { useNow } from '@vueuse/core'
 import { defineAsyncComponent, getCurrentInstance, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter, type Router } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import CalendarIcon from '@/apps/calendar/AreaIcon.vue'
+import { openEventFormPage, viewInCalendar } from '@/apps/calendar/composables/eventFormHandoff'
 import { calendarPaletteSearch } from '@/apps/calendar/paletteSearch'
 import { showEventReminder, type EventReminder } from '@/apps/calendar/reminders'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import type { AreaDefinition } from '@/platform/contracts'
 import { presentDialog } from '@/platform/dialog-host'
+import { useScreenSize } from '@/platform/phone-width'
 import { realtime, type Realtime } from '@/platform/realtime'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -52,14 +54,31 @@ export function useNewEventDialog(): (draft: NewEventDraft) => Promise<CreatedEv
   const context = getCurrentInstance()?.appContext
   if (!context) throw new Error('useNewEventDialog() must be called in a component setup')
   const route = useRoute()
+  const router = useRouter()
+  const { isMobile } = useScreenSize()
   return (draft) =>
-    presentDialog<CreatedEvent>(
-      context,
-      () => import('@/apps/calendar/components/NewEventDialog.vue'),
-      { draft, from: route.fullPath },
-      'saved',
-    )
+    isMobile.value
+      ? openNewEventPage(router, draft)
+      : presentDialog<CreatedEvent>(
+          context,
+          () => import('@/apps/calendar/components/NewEventDialog.vue'),
+          { draft, from: route.fullPath },
+          'saved',
+        )
 }
+
+// On the phone the form is a page of its own, and Back returns to where it was asked from.
+const openNewEventPage = (router: Router, draft: NewEventDraft) =>
+  new Promise<CreatedEvent | undefined>((resolve) => {
+    void openEventFormPage(router, {
+      start: { day: new Date(), kind: 'event', draft },
+      askBeforeLeaving: true,
+      createdAction: viewInCalendar(router),
+      onDone: resolve,
+    }).then((failure) => {
+      if (failure) resolve(undefined)
+    })
+  })
 
 const SUMMARY_STEP_MS = 5 * 60_000
 

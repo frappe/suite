@@ -35,6 +35,12 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/apps/calendar/pages/CalendarView.vue'),
       },
       {
+        path: 'new',
+        name: 'calendar-new',
+        component: () => import('@/apps/calendar/pages/EventFormPage.vue'),
+        meta: { phoneChrome: 'page' as const },
+      },
+      {
         path: 'account/:accountId/profile',
         name: 'calendar-profile',
         component: () => import('@/apps/calendar/pages/ProfileView.vue'),

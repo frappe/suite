@@ -2,11 +2,20 @@
   <div class="flex min-h-full flex-col gap-4">
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
       <!-- Laid out as the event's days and All day switch are, so the tabs change in place. -->
-      <div v-if="hasLeave" class="flex flex-col gap-3 border-t pt-3 text-ink-gray-8">
-        <div class="flex h-7 items-center gap-3">
-          <p class="min-w-0 flex-1 truncate text-base font-medium">{{ rangeLabel(range) }}</p>
-          <label class="flex shrink-0 items-center gap-2 text-base text-ink-gray-7">
-            {{ HALF_DAY }}
+      <div
+        v-if="hasLeave"
+        class="flex flex-col gap-3 text-ink-gray-8"
+        :class="{ 'border-t pt-3': !touch }"
+      >
+        <div class="flex items-center gap-3" :class="touch ? 'h-9' : 'h-7'">
+          <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
+            {{ rangeLabel(range) }}
+          </p>
+          <label
+            class="flex items-center text-base text-ink-gray-7"
+            :class="touch ? 'h-9 flex-1 gap-3' : 'shrink-0 gap-2'"
+          >
+            <span :class="{ 'flex-1': touch }">{{ HALF_DAY }}</span>
             <Switch v-model="leave.fields.halfDay" :aria-label="HALF_DAY" />
           </label>
         </div>
@@ -17,7 +26,7 @@
           class="flex flex-col gap-1.5"
         >
           <span class="text-xs text-ink-gray-5">{{ HALF_DAY_DATE }}</span>
-          <Select v-model="halfDayOn" :options="dayOptions" :aria-label="HALF_DAY_DATE" />
+          <FormSelect v-model="halfDayOn" :options="dayOptions" :aria-label="HALF_DAY_DATE" />
         </div>
       </div>
       <ConflictNote v-if="hasLeave" :conflicts="conflicts" :dated="range.first !== range.last" />
@@ -42,12 +51,7 @@
     <template v-else>
       <!-- Plain labelled fields, in the order HR asks for them: leave type, reason, approver. -->
       <div class="flex flex-col gap-1.5">
-        <FormControl
-          v-model="leave.fields.leaveType"
-          type="select"
-          :label="LEAVE_TYPE"
-          :options="typeOptions"
-        />
+        <FormSelect v-model="leave.fields.leaveType" :label="LEAVE_TYPE" :options="typeOptions" />
         <p
           class="text-p-sm"
           :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-7'"
@@ -63,10 +67,9 @@
         :placeholder="REASON_HINT"
         :rows="4"
       />
-      <FormControl
+      <FormSelect
         v-if="approverOptions.length"
         v-model="leave.fields.approver"
-        type="select"
         :label="APPROVER"
         :options="approverOptions"
       />
@@ -101,10 +104,11 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, LoadingIndicator, Select, Switch, toast } from 'frappe-ui'
+import { Button, FormControl, LoadingIndicator, Switch, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
+import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useFormLeaveApplication } from '@/apps/calendar/composables/useLeaveApplication'
 import { userStore } from '@/apps/calendar/stores/user'

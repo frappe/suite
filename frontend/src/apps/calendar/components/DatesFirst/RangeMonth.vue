@@ -5,7 +5,7 @@
       <span class="flex-1 whitespace-nowrap text-base font-medium">
         {{ shown.format('MMMM YYYY') }}
       </span>
-      <div class="-me-1.5 flex gap-1">
+      <div class="-me-2 flex gap-1">
         <Button
           variant="ghost"
           icon="lucide-chevron-left"
@@ -30,18 +30,14 @@
         v-for="day in cells"
         :key="`${shown.format('YYYY-MM')}-${day.key}`"
         type="button"
-        class="relative text-base tabular-nums transition-colors"
-        :class="[touch ? 'h-10' : 'h-9', look(day)]"
+        class="flex items-center justify-center text-base tabular-nums transition-colors"
+        :class="[touch ? 'aspect-square' : 'h-9', look(day), { 'font-semibold': isToday(day) }]"
         :aria-label="day.date.format('dddd, D MMMM')"
+        :aria-current="day.key === today ? 'date' : undefined"
         :aria-pressed="day.key >= range.first && day.key <= range.last"
         @click="emit('pick', day.key)"
       >
         {{ day.date.date() }}
-        <span
-          v-if="day.key === today"
-          class="absolute inset-x-0 bottom-1 mx-auto size-1 rounded-full"
-          :class="isEnd(day) ? 'bg-surface-base' : 'bg-surface-gray-10'"
-        />
       </button>
     </div>
     <!-- A range that runs past the month on show says where its ends are, one click away: where
@@ -113,6 +109,8 @@ const cells = computed(() => {
 
 // Days of the months either side stay faint, inside a picked range too.
 const isEnd = (day: { key: string }) => day.key === range.first || day.key === range.last
+// Today is in bold, unless it is an end of the range: the black fill already marks it there.
+const isToday = (day: { key: string }) => day.key === today && !isEnd(day)
 const look = (day: (typeof cells.value)[number]) => {
   const outside = !day.date.isSame(shown.value, 'month')
   const first = day.key === range.first

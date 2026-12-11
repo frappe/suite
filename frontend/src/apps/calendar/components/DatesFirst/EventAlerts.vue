@@ -1,5 +1,7 @@
 <template>
-  <!-- One chip per alert: its menu changes it, its ✕ removes it, and the plus adds another. -->
+  <!-- One chip per alert: its menu changes it, its ✕ removes it, and the plus adds another. On a
+       phone the chip is one target and its sheet ends with Remove, since a ✕ that small sits too
+       near the label for a thumb. -->
   <div class="flex min-h-9 items-start gap-3 py-1">
     <span class="lucide-bell mt-1.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
     <dt class="flex h-7 items-center whitespace-nowrap text-base text-ink-gray-7">{{ title }}</dt>
@@ -9,15 +11,17 @@
         :key="i"
         class="flex h-7 max-w-full items-center rounded-full bg-surface-gray-2 text-base text-ink-gray-8"
       >
-        <Dropdown :options="chipOptions(i)" align="end">
+        <AdaptiveDropdown :options="chipOptions(i)" :title="title" align="end">
           <button
             type="button"
-            class="h-7 truncate rounded-s-full pe-1 ps-3 hover:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+            class="h-7 truncate ps-3 hover:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+            :class="isMobile ? 'rounded-full pe-3' : 'rounded-s-full pe-1'"
           >
             {{ labelOf(item) }}
           </button>
-        </Dropdown>
+        </AdaptiveDropdown>
         <button
+          v-if="!isMobile"
           type="button"
           class="flex h-7 w-7 items-center justify-center rounded-e-full text-ink-gray-5 transition-colors hover:text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
           :aria-label="__('Remove alert')"
@@ -27,7 +31,12 @@
         </button>
       </span>
       <!-- Pulled out so the plus, or the end of "Add", meets the chevrons in the rows above. -->
-      <Dropdown v-if="alerts.length < MOST" :options="addOptions" align="end">
+      <AdaptiveDropdown
+        v-if="alerts.length < MOST"
+        :options="addOptions"
+        :title="title"
+        align="end"
+      >
         <Button
           variant="ghost"
           :icon="alerts.length ? 'lucide-plus' : undefined"
@@ -36,7 +45,7 @@
           :aria-label="__('Add alert')"
           :class="alerts.length ? '-me-1.5' : '-me-2'"
         />
-      </Dropdown>
+      </AdaptiveDropdown>
     </dd>
   </div>
   <CustomAlertDialog
@@ -48,13 +57,15 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dropdown } from 'frappe-ui'
+import { Button } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { alertKey, alertPresets } from '@/apps/calendar/components/DatesFirst/alertPresets'
 import CustomAlertDialog from '@/apps/calendar/components/DatesFirst/CustomAlertDialog.vue'
 import { defaultAlert, type FormAlert } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 // Up to three alerts, each picked from a short list; "Custom…" edits one in full.
@@ -62,6 +73,7 @@ const { isAllDay, startDate } = defineProps<{ isAllDay: boolean; startDate: stri
 const alerts = defineModel<FormAlert[]>({ required: true })
 
 const MOST = 3
+const { isMobile } = useScreenSize()
 
 const title = computed(() => (alerts.value.length > 1 ? __('Alerts') : __('Alert')))
 const presets = computed(() => alertPresets(isAllDay, startDate))
@@ -113,6 +125,21 @@ const chipOptions = (at: number) => [
     hideLabel: true,
     options: [{ label: __('Custom…'), onClick: () => custom(at) }],
   },
+  ...(isMobile.value
+    ? [
+        {
+          group: __('Remove'),
+          hideLabel: true,
+          options: [
+            {
+              label: __('Remove alert'),
+              theme: 'red' as const,
+              onClick: () => remove(at),
+            },
+          ],
+        },
+      ]
+    : []),
 ]
 const addOptions = computed(() => [
   {
