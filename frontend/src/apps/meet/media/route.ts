@@ -1,6 +1,9 @@
 import { api, client } from '@/api'
 
+import type { ParticipantPreview } from '../types'
+
 export type MediaRoute = { backend: 'meet' } | AlternateMediaRoute
+export type PreviewParticipant = Omit<ParticipantPreview, 'has_video' | 'has_audio'>
 
 export interface AlternateMediaRoute {
   backend: 'alternate'
@@ -11,6 +14,32 @@ export interface AlternateMediaRoute {
   recording: boolean
   transcription: boolean
   captions: boolean
+  participants?: PreviewParticipant[]
+}
+
+function parseParticipants(raw: unknown): PreviewParticipant[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item) => {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      !('user_id' in item) ||
+      !('full_name' in item) ||
+      typeof item.user_id !== 'string' ||
+      typeof item.full_name !== 'string'
+    )
+      return []
+    const avatar_url =
+      'avatar_url' in item && typeof item.avatar_url === 'string' ? item.avatar_url : undefined
+    return [
+      {
+        user_id: item.user_id,
+        full_name: item.full_name,
+        avatar_url,
+        is_guest: 'is_guest' in item && item.is_guest === true,
+      },
+    ]
+  })
 }
 
 export async function loadMeetingMediaRoute(
@@ -41,6 +70,7 @@ export async function loadMeetingMediaRoute(
       recording: data.recording === true,
       transcription: data.transcription === true,
       captions: data.captions === true,
+      participants: parseParticipants(data.participants),
     }
   }
   throw new Error('The meeting media service returned an invalid route.')

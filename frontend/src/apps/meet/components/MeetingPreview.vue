@@ -51,7 +51,7 @@
           <AvatarGroup
             v-if="
               !isGuest &&
-              (useStockAdmission || emptyRoom) &&
+              (useStockAdmission || props.previewParticipants !== undefined) &&
               (!isCurrentUserPresent || otherParticipants.length)
             "
             :participants="otherParticipants"
@@ -107,7 +107,7 @@ import { Button, FormControl, toast } from 'frappe-ui'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
-import { session } from '@/boot/session'
+import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import AvatarGroup from '../components/AvatarGroup.vue'
@@ -120,6 +120,7 @@ import {
   type StoredGuestSession,
 } from '../composables/useConnectionState'
 import { useMeetingPreviewPresence } from '../composables/useMeetingPreviewPresence'
+import type { PreviewParticipant } from '../media/route'
 import { normalizeJoinPayload, type JoinPayload } from '../types'
 import { refusalOr } from '../utils/error'
 import type { Participant } from '../utils/media/ParticipantManager'
@@ -132,7 +133,7 @@ interface VideoElement {
 const props = defineProps<{
   meetingId: string
   admission?: 'suite' | 'page'
-  emptyRoom?: boolean
+  previewParticipants?: PreviewParticipant[]
   meetingTitle?: string
   isCameraOn?: boolean
   isMicOn?: boolean
@@ -157,6 +158,7 @@ const emit = defineEmits<{
   'guest-join-complete': [data: { guestName: string; joinResult: JoinPayload }]
 }>()
 
+const session = useSession()
 const useStockAdmission = props.admission !== 'page'
 const guestName = ref('')
 const terminalGuestSession = ref<StoredGuestSession | null>(null)
@@ -164,7 +166,7 @@ const terminalGuestSession = ref<StoredGuestSession | null>(null)
 onMounted(() => {
   const guestSession = readGuestSession(props.meetingId)
   const savedGuestName = guestSession?.guestName || props.currentUserName
-  if (savedGuestName && !session.isLoggedIn) {
+  if (savedGuestName && isGuest.value) {
     guestName.value = savedGuestName
   }
   if (guestSession?.status === 'rejected' || guestSession?.status === 'expired') {
@@ -177,7 +179,7 @@ const guestNameInputRef = ref<VideoElement | null>(null)
 
 const joinGuestAPI = useMutation(api.meet.guests.join, { silent: true })
 
-const isGuest = computed(() => !session.isLoggedIn)
+const isGuest = computed(() => session.status.value !== 'authenticated')
 
 const previewName = computed(() => {
   if (isGuest.value) {
@@ -200,13 +202,17 @@ const previewVideoRef = (el: unknown) => {
 }
 
 const {
-  participants,
-  isCurrentUserPresent,
+  participants: sfuParticipants,
+  isCurrentUserPresent: sfuCurrentUserPresent,
   error: presenceError,
   hasFetchedParticipants,
 } = useMeetingPreviewPresence(props.meetingId, useStockAdmission)
+const participants = computed(() => props.previewParticipants ?? sfuParticipants.value)
+const isCurrentUserPresent = computed(() =>
+  useStockAdmission ? sfuCurrentUserPresent.value : false,
+)
 const otherParticipants = computed(() =>
-  participants.value.filter((participant) => participant.user_id !== session.user?.sessionUser),
+  participants.value.filter((participant) => participant.user_id !== session.user.value?.id),
 )
 
 watch(guestNameInputRef, (inputRef) => {
