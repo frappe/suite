@@ -27,6 +27,7 @@ export interface SelectionPainter {
     getMergeInfo: CellProvider['getMergeInfo'],
   ): void
   drawMarchingAnts(rect: CellBlock, phase: number): void
+  drawFillPreview(rect: CellBlock): void
   drawPickerFill(rect: CellBlock): void
   drawPickerBorder(rect: CellBlock): void
   drawFilterOutline(rect: CellBlock): void
@@ -150,6 +151,19 @@ export function createSelectionPainter(
     ctx.restore()
   }
 
+  function drawFillPreview({ r0, c0, r1, c1 }: CellBlock): void {
+    const x = colX(c0),
+      y = rowY(r0)
+    const w = colX(c1) + cw(c1) - x
+    const h = rowY(r1) + rh(r1) - y
+    ctx.save()
+    ctx.lineWidth = FRAME_W
+    ctx.strokeStyle = COLORS.fillPreview
+    ctx.setLineDash([4, 3])
+    ctx.strokeRect(x + GRID_LINE, y + GRID_LINE, w, h)
+    ctx.restore()
+  }
+
   function drawPickerFill({ r0, c0, r1, c1 }: CellBlock): void {
     const x = colX(c0),
       y = rowY(r0)
@@ -189,6 +203,7 @@ export function createSelectionPainter(
     drawRangeOutline,
     drawSelectionBorder,
     drawMarchingAnts,
+    drawFillPreview,
     drawPickerFill,
     drawPickerBorder,
     drawFilterOutline,

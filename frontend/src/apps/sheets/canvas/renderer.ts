@@ -1,6 +1,6 @@
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, MOVE_FILL, MOVE_LINE, ROW_HEADER_W } from './constants.js'
 import type { Geometry } from './geometry.js'
-import type { ColDrag } from './input/drag.js'
+import type { ColDrag, RowDrag } from './input/drag.js'
 import { createCellPainter } from './painters/cell-painter.js'
 import { createGridPainter } from './painters/grid-painter.js'
 import { createHeaderPainter } from './painters/header-painter.js'
@@ -27,6 +27,8 @@ export interface RenderOptions {
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
   colDrag: ColDrag | null
+  rowDrag: RowDrag | null
+  fillPreview: CellBlock | null
   zoom: number
 }
 
@@ -49,6 +51,7 @@ interface RegionState {
   marchPhase: number
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
+  fillPreview: CellBlock | null
   frozenCols: number
 }
 
@@ -79,6 +82,8 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     pickerRect,
     filterRect,
     colDrag,
+    rowDrag,
+    fillPreview,
     zoom,
   }: RenderOptions): void {
     if (!cssW || !cssH) return
@@ -116,6 +121,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       marchPhase,
       pickerRect,
       filterRect,
+      fillPreview,
       frozenCols: fc,
     }
 
@@ -146,25 +152,39 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     if (frozW_ > 0 || frozH_ > 0) gridPainter.drawFreezeSeparators(frozW_, frozH_, edgeX, edgeY)
 
     if (colDrag && colDrag.insertCol !== null)
-      _drawColDrag(colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)
+      _drawLineDrag('col', colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)
+    if (rowDrag && rowDrag.insertRow !== null)
+      _drawLineDrag('row', rowDrag.fromRow, rowDrag.count, rowDrag.insertRow, cssW)
 
     ctx.restore()
   }
 
-  function _drawColDrag(fromCol: number, count: number, insertCol: number, cssH: number): void {
-    const { colX, cw } = geometry
+  function _drawLineDrag(
+    axis: 'col' | 'row',
+    from: number,
+    count: number,
+    insert: number,
+    extent: number,
+  ): void {
+    const [start, size] =
+      axis === 'col' ? [geometry.colX, geometry.cw] : [geometry.rowY, geometry.rh]
     ctx.save()
-    ctx.fillStyle = 'rgba(37, 99, 235, 0.14)'
-    for (let i = 0; i < count; i++) {
-      const c = fromCol + i
-      ctx.fillRect(colX(c), 0, cw(c), cssH)
+    ctx.fillStyle = MOVE_FILL
+    for (let i = from; i < from + count; i++) {
+      if (axis === 'col') ctx.fillRect(start(i), 0, size(i), extent)
+      else ctx.fillRect(0, start(i), extent, size(i))
     }
-    const ix = colX(insertCol)
-    ctx.strokeStyle = '#2563eb'
+    const at = start(insert)
+    ctx.strokeStyle = MOVE_LINE
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(ix, 0)
-    ctx.lineTo(ix, cssH)
+    if (axis === 'col') {
+      ctx.moveTo(at, 0)
+      ctx.lineTo(at, extent)
+    } else {
+      ctx.moveTo(0, at)
+      ctx.lineTo(extent, at)
+    }
     ctx.stroke()
     ctx.restore()
   }
@@ -224,6 +244,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       selPainter.drawSelFill(fillRange, active, getMergeInfo)
       if (!dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
     }
+    if (state.fillPreview) selPainter.drawFillPreview(state.fillPreview)
     if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
     if (pickerRect) selPainter.drawPickerBorder(pickerRect)
     ctx.restore()
@@ -231,8 +252,8 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
 
   function _repaintHeaderEdges(state: RegionState): void {
     const { cssW, cssH, editing, dragging, sel, range, fillRange, filterRect, cells } = state
-    const { marchAnts, marchPhase, pickerRect } = state
-    if (!filterRect && editing && !marchAnts && !pickerRect) return
+    const { marchAnts, marchPhase, pickerRect, fillPreview } = state
+    if (!filterRect && editing && !marchAnts && !pickerRect && !fillPreview) return
     const active = fillRange === range ? sel : null
     const getMergeInfo = (id: string) => cells.getMergeInfo?.(id)
     const strips: [number, number, number, number][] = [
@@ -246,6 +267,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       ctx.clip()
       if (filterRect) selPainter.drawFilterOutline(filterRect)
       if (!editing && !dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (fillPreview) selPainter.drawFillPreview(fillPreview)
       if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
       if (pickerRect) selPainter.drawPickerBorder(pickerRect)
       ctx.restore()

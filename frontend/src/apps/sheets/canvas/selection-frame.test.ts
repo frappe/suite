@@ -141,6 +141,8 @@ describe('range outline', () => {
       marchPhase: 0,
       pickerRect: null,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     })
     expect(outlines).toBe(2)
@@ -171,6 +173,8 @@ describe('range outline', () => {
       marchPhase: 0,
       pickerRect: null,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     })
     return strokes.flatMap((s) => (s.lineWidth === 1 ? [s.rect] : []))
@@ -227,6 +231,8 @@ describe('range outline while dragging', () => {
       pickerRect: null,
       filterRect: null,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     })
     return {
@@ -306,6 +312,8 @@ describe('selection fill', () => {
       marchPhase: 0,
       pickerRect: null,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     })
     return { order, tints }

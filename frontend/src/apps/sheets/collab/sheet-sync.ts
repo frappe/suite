@@ -21,7 +21,7 @@ export interface SyncStatus {
 }
 
 export interface LineChange {
-  type: 'insertRows' | 'insertColumns' | 'deleteRows' | 'deleteColumns' | 'moveColumns'
+  type: 'insertRows' | 'insertColumns' | 'deleteRows' | 'deleteColumns' | 'moveRows' | 'moveColumns'
   sheet: string
   at: number
   count: number

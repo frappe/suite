@@ -33,6 +33,8 @@ function render(filterRect: CellBlock | null) {
     pickerRect: null,
     filterRect,
     colDrag: null,
+    rowDrag: null,
+    fillPreview: null,
     zoom: 1,
   })
   return strokes
@@ -91,6 +93,8 @@ describe('outlines on the sheet’s top and left edge', () => {
       pickerRect: null,
       filterRect,
       colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
       zoom: 1,
     })
     return out

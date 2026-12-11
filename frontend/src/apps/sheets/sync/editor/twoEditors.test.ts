@@ -97,6 +97,21 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
     expect(await shownIn(ben)).toEqual({ A1: '1', A2: '2', A3: '3' })
   })
 
+  it('moves rows for everyone, with the formulas that use them, and undoes it', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '1', A2: '2', A3: '3', A4: '=A1*10' })
+    await settle()
+    const move = { type: 'moveRows' as const, sheet: 'Main', at: 0, count: 2, delta: 2 }
+    expect(await ann.sync.server?.arrange(move)).toBe(true)
+    await settle()
+    const moved = { A1: '3 3', A2: '=A3*10 10', A3: '1 1', A4: '2 2' }
+    for (const editor of [ann, ben]) expect(await shownIn(editor, 'Main', true)).toEqual(moved)
+    await ann.sync.undo()
+    await settle()
+    const back = { A1: '1 1', A2: '2 2', A3: '3 3', A4: '=A1*10 10' }
+    expect(await shownIn(ben, 'Main', true)).toEqual(back)
+  })
+
   it('sorts, and moves cut cells with the formulas that use them', async () => {
     const { ann, ben } = await two()
     await type(ann, { A1: '3', A2: '1', A3: '2', C1: '=A3*10' })

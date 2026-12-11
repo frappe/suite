@@ -108,6 +108,7 @@ export interface GridHost {
   onPivotDrill?(r: number, c: number): boolean | undefined
   onResizeEnd?(): void
   onColMove?(fromCol: number, toCol: number, count: number): void
+  onRowMove?(fromRow: number, toRow: number, count: number): void
 
   canEdit?(): boolean
   getSheetNames?(): string[]

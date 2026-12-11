@@ -2626,6 +2626,10 @@ function _setupGridInstance() {
         if (readOnly.value) return
         doMoveCol(fromCol, toCol, count)
       },
+      onRowMove(fromRow, toRow, count) {
+        if (readOnly.value) return
+        doMoveRow(fromRow, toRow, count)
+      },
       canEdit: () => !readOnly.value,
     },
     lazyValues: true,
@@ -3992,20 +3996,27 @@ function doDeleteCol() {
   })
 }
 
-async function doMoveCol(fromCol, toCol, count = 1) {
+async function _moveLines(axis, from, to, count) {
+  if (to >= from && to <= from + count) return
+  const dest = to <= from ? to : to - count
+  const delta = dest - from
+  const forward =
+    axis === 'row'
+      ? { type: 'moveRows', payload: { row: from + 1, count, delta } }
+      : { type: 'moveColumns', payload: { col: from + 1, count, delta } }
+  if (!(await _structural(axis, moveMap(from, to, count), forward))) return
+  const [r0, r1, c0, c1] =
+    axis === 'row' ? [dest, dest + count - 1, 0, 1e7] : [0, 1e7, dest, dest + count - 1]
+  grid.setSelection({ r0, c0, r1, c1, mode: axis })
+}
+
+function doMoveCol(fromCol, toCol, count = 1) {
   contextMenu.open = false
-  if (toCol >= fromCol && toCol <= fromCol + count) return
-  const dest = toCol <= fromCol ? toCol : toCol - count
-  const delta = dest - fromCol
-  const forward = { type: 'moveColumns', payload: { col: fromCol + 1, count, delta } }
-  if (!(await _structural('col', moveMap(fromCol, toCol, count), forward))) return
-  grid.setSelection({
-    r0: 0,
-    c0: dest,
-    r1: 1e7,
-    c1: dest + count - 1,
-    mode: 'col',
-  })
+  return _moveLines('col', fromCol, toCol, count)
+}
+
+function doMoveRow(fromRow, toRow, count = 1) {
+  return _moveLines('row', fromRow, toRow, count)
 }
 
 function doMoveColLeft() {

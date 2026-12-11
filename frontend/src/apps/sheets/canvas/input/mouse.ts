@@ -1,8 +1,8 @@
 import { cellId, colLabel } from '../../utils/cells.js'
 import { checkboxRect } from '../checkbox-geometry.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
-import type { DropdownPos, GridHost, ValidationRule } from '../types.js'
-import { createDrags, resizeTargets, type ColDrag } from './drag.js'
+import type { CellBlock, DropdownPos, GridHost, ValidationRule } from '../types.js'
+import { createDrags, resizeTargets, type ColDrag, type RowDrag } from './drag.js'
 import type { Editor } from './editor.js'
 import { createFillHandle } from './fill-handle.js'
 import type { CanvasRect, HitGeometry, HitTester } from './hit-test.js'
@@ -14,12 +14,14 @@ export interface MouseGeometry extends Pick<
   | 'hitTestColResize'
   | 'hitTestRowResize'
   | 'hitTestColHeader'
+  | 'hitTestRowHeader'
   | 'colX'
   | 'rowY'
   | 'cw'
   | 'rh'
 > {
   colInsertIndex(ex: number, rect: CanvasRect): number
+  rowInsertIndex(ey: number, rect: CanvasRect): number
 }
 
 export type MouseHost = Pick<
@@ -32,6 +34,7 @@ export type MouseHost = Pick<
   | 'onPivotDrill'
   | 'onLinkHover'
   | 'onColMove'
+  | 'onRowMove'
   | 'onResizeEnd'
 >
 
@@ -67,11 +70,14 @@ export interface MouseOptions {
   autoFitCol(c: number): Promise<void>
   autoFitRow(r: number): Promise<void>
   scrollBy(dx: number, dy: number): void
+  reveal(r: number, c: number): void
   render(): void
 }
 
 export interface Mouse {
   colDrag(): ColDrag | null
+  rowDrag(): RowDrag | null
+  fillTarget(): CellBlock | null
   selecting(): boolean
   preMousedownSel(): SelRange | null
   destroy(): void
@@ -108,10 +114,12 @@ export function createMouse(o: MouseOptions): Mouse {
   const drags = createDrags({
     canvasRect: rectOf,
     colInsertIndex: (ex, rect) => geo.colInsertIndex(ex, rect),
+    rowInsertIndex: (ey, rect) => geo.rowInsertIndex(ey, rect),
     getZoom: o.getZoom,
     setColWidths: o.setColWidths,
     setRowHeights: o.setRowHeights,
     onColMove: (from, to, count) => host.onColMove?.(from, to, count),
+    onRowMove: (from, to, count) => host.onRowMove?.(from, to, count),
     onResizeEnd: () => {
       o.onResizeEnd?.()
       host.onResizeEnd?.()
@@ -120,7 +128,10 @@ export function createMouse(o: MouseOptions): Mouse {
   })
   const fill = createFillHandle({
     range: () => S.range(),
+    anchor: () => S.anchor,
     extendSel: o.extendSel,
+    reveal: o.reveal,
+    render: o.render,
     hasValue: o.hasValue,
     totalRows: o.totalRows,
     totalCols: o.totalCols,
@@ -257,12 +268,27 @@ export function createMouse(o: MouseOptions): Mouse {
           selectWhole('row', S.anchor, { r: row, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
           return
         }
+        const movable = e.button === 0 && o.canEdit() && !!host.onRowMove
+        if (movable && inRows && range.r1 > range.r0) {
+          editor.commit()
+          const only = () =>
+            selectWhole(
+              'row',
+              { r: row, c: 0 },
+              { r: row, c: o.totalCols() - 1 },
+              `${row + 1}:${row + 1}`,
+            )
+          drags.armRowMove(range.r0, range.r1 - range.r0 + 1, e.clientX, e.clientY, only)
+          canvas.focus()
+          return
+        }
         const behind = e.button === 2 ? cellsBehind('col') : null
         const cells = e.button === 2 && S.mode === 'cell' ? range : behind
         const ofCells = !!cells && row >= cells.r0 && row <= cells.r1
         const [r0, r1] = cells && ofCells ? [cells.r0, cells.r1] : [row, row]
         selectWhole('row', { r: r0, c: 0 }, { r: r1, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
         headersOfCells = cells && ofCells ? { cells, made: S.range() } : null
+        if (movable) drags.armRowMove(row, 1, e.clientX, e.clientY)
         return
       }
       case 'none':
@@ -372,11 +398,17 @@ export function createMouse(o: MouseOptions): Mouse {
       o.canEdit() &&
       !!host.onColMove &&
       geo.hitTestColHeader(e.clientX, e.clientY, rect) !== null
-    if (drags.colDrag()?.moved) return 'grabbing'
+    const overRowHeader =
+      resizeRow === null &&
+      !resizing &&
+      o.canEdit() &&
+      !!host.onRowMove &&
+      geo.hitTestRowHeader(e.clientX, e.clientY, rect) !== null
+    if (drags.colDrag()?.moved || drags.rowDrag()?.moved) return 'grabbing'
     if (resizeCol !== null || resizing === 'col') return 'col-resize'
     if (resizeRow !== null || resizing === 'row') return 'row-resize'
     if (overFill) return 'crosshair'
-    if (overColHeader) return 'grab'
+    if (overColHeader || overRowHeader) return 'grab'
     if (overLink) return 'pointer'
     return 'default'
   }
@@ -462,6 +494,8 @@ export function createMouse(o: MouseOptions): Mouse {
 
   return {
     colDrag: () => drags.colDrag(),
+    rowDrag: () => drags.rowDrag(),
+    fillTarget: () => fill.target(),
     selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
     destroy: () => {

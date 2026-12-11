@@ -2,7 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it } from 'vitest'
 
 import { createViewModel, type ViewModel } from '../core/view-model.js'
-import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, DEFAULT_ROW_H, ROW_HEADER_W } from './constants.js'
 import { createGeometry } from './geometry.js'
 import { createMockCtx } from './painters/test-utils.js'
 import { createRenderer } from './renderer.js'
@@ -123,5 +123,41 @@ describe('the first visible row and column', () => {
     expect(geo.firstVisRow()).toBe(6)
     Object.assign(vm.scroll, { x: 1e9, y: 1e9 })
     expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([999, 25])
+  })
+})
+
+describe('where a dragged row lands', () => {
+  const at = (y: number) => ({ rect: { left: 0, top: 0 }, y: COL_HEADER_H + y })
+
+  it('goes above or below a row by which half the pointer is in', () => {
+    const vm = createViewModel()
+    const geo = createGeometry(vm)
+    const h = DEFAULT_ROW_H
+    for (const [y, row] of [
+      [5, 0],
+      [h * 0.6, 1],
+      [h * 1.4, 1],
+      [h * 1.6, 2],
+    ] as const) {
+      const p = at(y)
+      expect(geo.rowInsertIndex(p.y, p.rect), `y ${y}`).toBe(row)
+    }
+  })
+
+  it('counts frozen rows, then the scrolled ones below them', () => {
+    const vm = createViewModel()
+    vm.setFreeze(2, 0)
+    vm.scroll.y = DEFAULT_ROW_H * 10
+    const geo = createGeometry(vm)
+    const h = DEFAULT_ROW_H
+    expect(geo.rowInsertIndex(at(h * 1.6).y, at(0).rect)).toBe(2)
+    expect(geo.rowInsertIndex(at(h * 2 + 3).y, at(0).rect)).toBe(12)
+  })
+
+  it('skips hidden rows', () => {
+    const vm = createViewModel()
+    vm.setHiddenRows([1, 2])
+    const geo = createGeometry(vm)
+    expect(geo.rowInsertIndex(at(DEFAULT_ROW_H * 1.4).y, at(0).rect)).toBe(3)
   })
 })

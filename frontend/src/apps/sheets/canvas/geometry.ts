@@ -24,6 +24,7 @@ export interface Geometry {
   hitTestRowHeader(ex: number, ey: number, rect: CanvasRect): number | null
   hitTestRowResize(ex: number, ey: number, rect: CanvasRect): number | null
   colInsertIndex(ex: number, rect: CanvasRect): number
+  rowInsertIndex(ey: number, rect: CanvasRect): number
 }
 
 function runningTotal(size: (i: number) => number, revision: () => number) {
@@ -265,6 +266,33 @@ export function createGeometry(vm: ViewModel): Geometry {
     return x < cx + cw(c) / 2 ? c : c + 1
   }
 
+  function rowInsertIndex(ey: number, canvasRect: CanvasRect): number {
+    const { y } = _logical(0, ey, canvasRect)
+    const fr = freeze.rows || 0
+    const mainY = _mainY()
+    let r: number, ry: number
+    if (y < mainY) {
+      ry = COL_HEADER_H
+      r = 0
+      while (r < fr && y >= ry + rh(r)) {
+        ry += rh(r)
+        r++
+      }
+      if (r >= fr) {
+        r = fr
+        ry = mainY - scroll.y
+      }
+    } else {
+      ry = mainY - scroll.y
+      r = fr
+      while (r < totalRows() - 1 && ry + rh(r) <= y) {
+        ry += rh(r)
+        r++
+      }
+    }
+    return y < ry + rh(r) / 2 ? r : r + 1
+  }
+
   function hitTestRowHeader(ex: number, ey: number, canvasRect: CanvasRect): number | null {
     const { x, y } = _logical(ex, ey, canvasRect)
     if (x >= ROW_HEADER_W || y < COL_HEADER_H) return null
@@ -327,6 +355,7 @@ export function createGeometry(vm: ViewModel): Geometry {
     hitTestRowHeader,
     hitTestCorner,
     colInsertIndex,
+    rowInsertIndex,
     hitTestRowResize,
   }
 }
