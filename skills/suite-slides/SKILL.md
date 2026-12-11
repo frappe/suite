@@ -19,8 +19,8 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   AGENT='X-Frappe-Agent: Claude'
   ```
 
-  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends with each call, else `MCP`. A presentation written as a plain Frappe document is refused, so write only through the methods below.
+  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name. A presentation written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the template list and a picture upload, which answer under `message`. Over MCP the result is under `result`.
 
@@ -42,8 +42,10 @@ Each MCP method is `suite.slides.http.routes.<method>`, with the HTTP body as `a
 - `slides` is a list of one or more slides, in the order they show. `template` is optional, `Light` when left out.
 - `mode` is `append` or `replace`.
 - Create and each write answer the presentation's row and `rev`. Its `name` is the presentation's node, which every later call takes. Its `content_docname` is what a picture upload takes.
-- A read answers `{"slides": [...]}`, each slide and element with its `id`.
+- A read answers `{"slides": [...]}`, each slide and element with its `id`. A text element holds its words as HTML in `content`. To tell the user what a presentation says, take each slide's texts in order and drop the tags.
 - Open the presentation in a browser at `$SITE/d/<node>`.
+- A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
+- These skills don't read or write comments. When asked, tell the user to comment in the browser.
 
 ## Make slides from layouts
 
@@ -72,9 +74,10 @@ The Light and Dark templates hold these layouts:
 
 ## Edit a presentation
 
-- To add slides, `append` them. It keeps every slide already there. An `append` sent again adds its slides again, so after a lost answer, read first.
-- To change one slide, write that slide alone. It keeps only what you send, so read the presentation, change the slide's JSON and send the whole slide back. Keep the ids and `refId`s: Magic Move and connectors hold on to them.
-- `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON". Use it only when the user asks to redo the whole presentation.
+- To add slides, `append` them. They go after the last slide, and every slide already there stays. An `append` sent again adds its slides again, so after a lost answer, read first.
+- To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it. The slides you send back keep their ids, and the version "Before a replace from JSON" keeps the old order.
+- To change one slide, write that slide alone. It keeps only what you send, so read the presentation, change the slide's JSON and send the whole slide back. Keep the ids and `refId`s: Magic Move and connectors hold on to them. A one-slide write keeps no version.
+- `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON". Use it to redo the presentation or to place slides, as above.
 
 ## Put a picture on a slide
 

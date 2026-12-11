@@ -19,8 +19,8 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   AGENT='X-Frappe-Agent: Claude'
   ```
 
-  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends with each call, else `MCP`.
+  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name.
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
 
@@ -31,15 +31,28 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 | Find home | `GET /api/suite/drive/roots` | `suite.drive.http.routes.roots_discover` |
 | List a folder | `GET /api/suite/drive/nodes/<folder>/children` | `suite.drive.http.routes.node_children`, `{"node": "<folder>"}` |
 | Search by title | `GET /api/suite/drive/views/search?term=plan` | `suite.drive.http.routes.view_list`, `{"view": "search", "term": "plan"}` |
+| Shared with the user | `GET /api/suite/drive/views/shared` | `suite.drive.http.routes.view_list`, `{"view": "shared"}` |
 | Get one item | `GET /api/suite/drive/nodes/<node>` | `suite.drive.http.routes.node_get`, `{"node": "<node>"}` |
+| Make a folder | `POST /api/suite/drive/nodes` with `{"kind": "folder", "parent_node", "title"}` | `suite.drive.http.routes.node_create`, same `args` |
+| Move | `PATCH /api/suite/drive/nodes/<node>` with `{"parent_node": "<folder>"}` | HTTP only |
+| Rename | `PATCH /api/suite/drive/nodes/<node>` with `{"title"}` | HTTP only |
+| Trash, or take back out | `PATCH /api/suite/drive/nodes/<node>` with `{"state": "Trashed"}`, or `{"state": "Active"}` | HTTP only |
+| Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
+| Who has access | `GET /api/suite/drive/nodes/<node>/grants` | `suite.drive.http.routes.node_grants`, `{"node": "<node>"}` |
+| What changed, and by whom | `GET /api/suite/drive/nodes/<node>/activity` | `suite.drive.http.routes.node_activity`, `{"node": "<node>"}` |
 | Upload a file | [upload.md](upload.md) | HTTP only |
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
-- A list or a search answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
+- A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
+- The views are `search`, `shared`, `recents`, `favourites` and `trash`. `trash` takes `root`, a node that `roots` answers, such as `?root=<personal node>`.
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` says which app owns it: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
+- A share's `role` is `10` read, `20` comment, `40` edit or `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
+- Renaming, trashing and moving need edit access, and a move needs the right to add to the new folder too. Sharing needs manage access.
+- An id that isn't found answers 404. Search by the item's title before you tell the user it's gone.
+- A move, rename or trash keeps the item's id.
 - Open any item in a browser at `$SITE/d/<node>`.
 
-Sharing, renaming and trashing are HTTP only. The suite-writer, suite-sheets and suite-slides guides show them.
+These skills don't read or write comments. When asked, tell the user to comment in the browser.
 
 ## Upload a local file
 

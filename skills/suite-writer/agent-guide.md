@@ -89,7 +89,7 @@ curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" 
 - Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
 - Without the header, a call is the user's own. A call from a signed-in browser tab always is.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
-- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends with each call, else `MCP`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name: `{ "via": "MCP", "name": null }`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
 - Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
 
 ## Markdown

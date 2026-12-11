@@ -19,8 +19,8 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   AGENT='X-Frappe-Agent: Claude'
   ```
 
-  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
-- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends with each call, else `MCP`. A document written as a plain Frappe document is refused, so write only through the methods below.
+  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name. A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
@@ -37,6 +37,8 @@ Every HTTP answer wraps its result in `data`, except the Markdown read, which an
 - `parent` is a folder's node. `mode` is `append` or `replace`.
 - Create and write answer the document's row and `rev`. Its `name` is the document's node, which every later call takes.
 - Open the document in a browser at `$SITE/d/<node>`.
+- A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
+- These skills don't read or write comments. When asked, tell the user to comment in the browser.
 
 ## Upload a Markdown file
 
@@ -53,6 +55,8 @@ When create answers `DriveConflict`, the title is taken: use the `free_title` it
 
 - `append` adds after the body. It keeps everything already there.
 - `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
+
+There is no find-and-replace. To change a few words, read the Markdown, change it and `replace` with all of it. A replace takes no revision check, so what a person types between your read and your replace is lost. When others may be editing, tell the user. The old text stays in the version "Before a replace from Markdown".
 
 ## Read over MCP
 

@@ -67,7 +67,7 @@ Over MCP, a System User can make the same import with `suite.drive.http.routes.n
 - The answer is the new spreadsheet's row. Its `name` is the spreadsheet's node.
 - Every worksheet becomes a sheet, with its values, formulas, number formats, merges and styles. Charts and conditional formats are left out.
 - The file stays in the folder as it was. Move it to the trash if the user wants only the spreadsheet: `PATCH $SITE/api/suite/drive/nodes/<file node>` with `{"state": "Trashed"}`.
-- The import runs in the same call. It takes a file of up to 40 MiB and 2,000,000 cells, and refuses a larger one with a message that says so. Only `.xlsx` and `.csv` are read: save an old `.xls` file as `.xlsx` first.
+- The import runs in the same call. A read right after it can answer `WriteBusy` while the new spreadsheet converts. Read again in a minute. It takes a file of up to 40 MiB and 2,000,000 cells, and refuses a larger one with a message that says so. Only `.xlsx` and `.csv` are read: save an old `.xls` file as `.xlsx` first.
 - Writer has no import. Send a Markdown file's text to suite-writer's create call.
 
 ## Refusals
