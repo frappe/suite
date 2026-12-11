@@ -14,6 +14,8 @@ approved leave take the person's time, so wherever their busy time is read they 
 (specs/calendar/002); leave awaiting approval leaves them free until it is approved.
 """
 
+import hashlib
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 from urllib.parse import quote
@@ -160,6 +162,17 @@ def calendar_rows(user: str) -> list[dict]:
     ]
 
 
+def events_with_actions(user: str, from_date: str | datetime, to_date: str | datetime) -> list[dict]:
+    """The holidays and leave that reach into the window, as `events_in_window` gives them, each
+    of the person's own leave with what the site lets them do to it."""
+
+    allowed = _leave_actions(user)
+    return [
+        {**event, "may_act": allowed.get(event["id"], NOTHING_ALLOWED)}
+        for event in events_in_window(user, from_date, to_date)
+    ]
+
+
 def events_in_window(user: str, from_date: str | datetime, to_date: str | datetime) -> list[dict]:
     """The holidays and leave that reach into the window."""
 
@@ -236,6 +249,19 @@ def leave_form(user: str, on: str) -> LeaveForm:
         for name in names
     ]
 
+    approver, approvers = _approvers(user, employee)
+    return {
+        "leave_types": types,
+        "approver": approver,
+        "approvers": approvers,
+        "reason_required": _reason_required(user),
+    }
+
+
+def _approvers(user: str, employee: str) -> tuple[LeaveApprover | None, list[LeaveApprover]]:
+    """Who HR names to approve the employee's leave, and everyone it lets them send it to instead,
+    the one it names among them."""
+
     approval = _message(frappe_account.get(user, LEAVE_APPROVER, {"employee": employee})) or {}
     approver: LeaveApprover | None = None
     if email := approval.get("leave_approver"):
@@ -247,35 +273,26 @@ def leave_form(user: str, on: str) -> LeaveForm:
     ]
     if approver and all(other["email"] != approver["email"] for other in approvers):
         approvers.insert(0, approver)
-    return {
-        "leave_types": types,
-        "approver": approver,
-        "approvers": approvers,
-        "reason_required": _reason_required(user),
-    }
+    return approver, approvers
 
 
 def _reason_required(user: str) -> bool:
     """Whether the site makes a leave application's reason mandatory, as its form for the doctype
     says once its own changes are applied. Kept for a day per connection; a site that will not say
-    asks for none, and refuses the application in its own words if it does."""
+    asks for none for a few minutes, and refuses the application in its own words if it does."""
 
-    connection = frappe_account.connection(user)
-    key = f"{_cache_key(user, connection)}|reason-required" if connection else None
-    if key and (cached := frappe.cache.get_value(key)) is not None:
-        return cached
-    try:
-        docs = (frappe_account.get(user, DOCTYPE, {"doctype": LEAVE_DOCTYPE}) or {}).get("docs") or []
-    except frappe.ValidationError:
-        frappe.clear_last_message()
-        return False
-    form = next((doc for doc in docs if doc.get("name") == LEAVE_DOCTYPE), {})
-    required = any(
-        field.get("fieldname") == "description" and field.get("reqd") for field in form.get("fields") or []
-    )
-    if key:
-        frappe.cache.set_value(key, required, expires_in_sec=DAYS_OFF_CACHE_SECONDS)
-    return required
+    def ask() -> tuple[bool, int]:
+        try:
+            docs = (frappe_account.get(user, DOCTYPE, {"doctype": LEAVE_DOCTYPE}) or {}).get("docs") or []
+        except frappe.ValidationError:
+            frappe.clear_last_message()
+            return False, FAILED_CACHE_SECONDS
+        form = next((doc for doc in docs if doc.get("name") == LEAVE_DOCTYPE), {})
+        fields = form.get("fields") or []
+        required = any(field.get("fieldname") == "description" and field.get("reqd") for field in fields)
+        return required, DAYS_OFF_CACHE_SECONDS
+
+    return _kept(user, "reason-required", ask)
 
 
 def days_off(user: str, year: int) -> DaysOff:
@@ -286,21 +303,18 @@ def days_off(user: str, year: int) -> DaysOff:
     between two dates. So the weekdays off are found from a week with no holiday in it, one day
     at a time, and the year's count from HR must then match: a holiday list whose weekly offs
     are not the same each week, such as alternate Saturdays, gives None, and the days are
-    counted by HR instead. Kept for a day per connection.
+    counted by HR instead. Kept for a day per connection, or a few minutes when the site would
+    not say.
     """
 
-    connection = frappe_account.connection(user)
-    key = f"{_cache_key(user, connection)}|days-off|{year}" if connection else None
-    if key and (cached := frappe.cache.get_value(key)):
-        return cached
-    try:
-        found: DaysOff = {"days_off": _days_off(user, year)}
-    except frappe.ValidationError:
-        frappe.clear_last_message()
-        found = {"days_off": None}
-    if key:
-        frappe.cache.set_value(key, found, expires_in_sec=DAYS_OFF_CACHE_SECONDS)
-    return found
+    def ask() -> tuple[DaysOff, int]:
+        try:
+            return {"days_off": _days_off(user, year)}, DAYS_OFF_CACHE_SECONDS
+        except frappe.ValidationError:
+            frappe.clear_last_message()
+            return {"days_off": None}, FAILED_CACHE_SECONDS
+
+    return _kept(user, f"days-off|{year}", ask)
 
 
 def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_day_date: str | None) -> float:
@@ -325,18 +339,18 @@ def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_da
 
 def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
     """Applies for leave on the Frappe site as the person, as HR's own form would: Open, sent to
-    the approver they picked from those HR offers, or the one HR names for them. HR checks it by its own rules (balance, overlapping
-    leave, a missing approver) and its refusal is passed on in its words, as `SiteSaidNo`.
+    the approver they picked from those HR offers, or the one HR names for them. HR checks it by
+    its own rules (balance, overlapping leave, a missing approver) and its refusal is passed on in
+    its words, as `SiteSaidNo`.
 
     The leave calendar is read afresh afterwards, so the application shows there at once, as
     awaiting approval.
     """
 
     employee = _employee(user)
-    form = leave_form(user, request["from_date"])
-    approver = form["approver"]
+    approver, approvers = _approvers(user, employee)
     if picked := request.get("approver"):
-        approver = next((offered for offered in form["approvers"] if offered["email"] == picked), None)
+        approver = next((offered for offered in approvers if offered["email"] == picked), None)
         if not approver:
             frappe.throw(_("{0} cannot approve your leave.").format(picked))
     half_day_date = request.get("half_day_date")
@@ -362,8 +376,7 @@ def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
     if not isinstance(applied, dict) or not applied.get("name"):
         frappe.throw(_("The Frappe site did not say it took the leave application."))
 
-    if connection := frappe_account.connection(user):
-        frappe.cache.delete_value(_cache_key(user, connection))
+    _forget_read(user)
     site_url = frappe_account.status(user)["site_url"]
     return {
         "name": applied["name"],
@@ -377,8 +390,8 @@ def act_on_leave(user: str, name: str, action: LeaveAction) -> None:
     them, so the site holds them to its permissions and HR to its rules. A refusal is passed on
     in the site's words, as `SiteSaidNo`.
 
-    Approving is what HR's own form does: the application as the site holds it now, marked
-    Approved and submitted. The leave calendar is read afresh afterwards.
+    Approving is what HR's own form does: the application as the site holds it now, if it still
+    awaits approval there, marked Approved and submitted. The leave calendar is read afresh afterwards.
     """
 
     if action not in _actions(_own_leave(user, name)):
@@ -387,13 +400,15 @@ def act_on_leave(user: str, name: str, action: LeaveAction) -> None:
         held = _message(frappe_account.get(user, DOCUMENT, {"doctype": LEAVE_DOCTYPE, "name": name}))
         if not isinstance(held, dict) or held.get("name") != name:
             frappe.throw(_("The Frappe site did not hand back the leave application."))
+        if "approve" not in _actions(held):
+            _forget_read(user)
+            frappe.throw(_("This leave application can no longer be changed that way."))
         frappe_account.post(user, SUBMIT, {"doc": {**held, "status": "Approved"}})
     else:
         path = CANCEL if action == "cancel" else DELETE
         frappe_account.post(user, path, {"doctype": LEAVE_DOCTYPE, "name": name})
 
-    if connection := frappe_account.connection(user):
-        frappe.cache.delete_value(_cache_key(user, connection))
+    _forget_read(user)
 
 
 def _own_leave(user: str, name: str) -> dict:
@@ -423,19 +438,16 @@ def _employee(user: str) -> str:
     """The person's employee record on the connected site. Kept per connection, as `_read` keeps
     what it reads, so each ask of the leave form makes one call fewer to the site."""
 
-    connection = frappe_account.connection(user)
-    key = f"{_cache_key(user, connection)}|employee" if connection else None
-    if key and (cached := frappe.cache.get_value(key)):
-        return cached
-    try:
-        employee = _message(frappe_account.get(user, EMPLOYEE_INFO))
-    except frappe_account.SiteNotFound:
-        employee = None
-    if not isinstance(employee, dict) or not employee.get("name"):
-        raise NotAnEmployee(_("You have no employee record in Frappe HR on the connected site."))
-    if key:
-        frappe.cache.set_value(key, employee["name"], expires_in_sec=CACHE_SECONDS)
-    return employee["name"]
+    def ask() -> tuple[str, int]:
+        try:
+            employee = _message(frappe_account.get(user, EMPLOYEE_INFO))
+        except frappe_account.SiteNotFound:
+            employee = None
+        if not isinstance(employee, dict) or not employee.get("name"):
+            raise NotAnEmployee(_("You have no employee record in Frappe HR on the connected site."))
+        return employee["name"], CACHE_SECONDS
+
+    return _kept(user, "employee", ask)
 
 
 def _counting_holidays(user: str, names: list[str]) -> set[str] | None:
@@ -507,6 +519,26 @@ def _message(answer, key: str = "message"):
     return answer.get(key) if isinstance(answer, dict) else None
 
 
+def _kept[T](user: str, name: str, ask: Callable[[], tuple[T, int]]) -> T:
+    """What `ask` answers for the person's connection, kept under `name` for as many seconds as it
+    says and read from there while it lasts. A refusal it raises is kept nowhere, and with no
+    connection nothing is kept."""
+
+    connection = frappe_account.connection(user)
+    key = f"{_cache_key(user, connection)}|{name}" if connection else None
+    if key and (cached := frappe.cache.get_value(key)) is not None:
+        return cached
+    value, seconds = ask()
+    if key:
+        frappe.cache.set_value(key, value, expires_in_sec=seconds)
+    return value
+
+
+def _forget_read(user: str) -> None:
+    if connection := frappe_account.connection(user):
+        frappe.cache.delete_value(_cache_key(user, connection))
+
+
 def _cache_key(user: str, connection: str) -> str:
     return f"{CACHE_PREFIX}{user}|{connection}"
 
@@ -546,27 +578,24 @@ def _read(user: str) -> dict | None:
     try:
         read, keep = _ask(user), CACHE_SECONDS
     except frappe_account.SiteRefused:
-        read, keep = {"site_url": "", "holidays": [], "leave": []}, FAILED_CACHE_SECONDS
+        read, keep = {"holidays": [], "leave": []}, FAILED_CACHE_SECONDS
     except frappe.ValidationError:
         frappe.clear_last_message()
         frappe.log_error(
             title="Frappe account: could not read the site", message=frappe.get_traceback(with_context=False)
         )
-        read, keep = {"site_url": "", "holidays": [], "leave": []}, FAILED_CACHE_SECONDS
+        read, keep = {"holidays": [], "leave": []}, FAILED_CACHE_SECONDS
     frappe.cache.set_value(key, read, expires_in_sec=keep)
     return read
 
 
 def _ask(user: str) -> dict:
-    site_url = frappe_account.status(user)["site_url"]
     try:
-        employee = (frappe_account.get(user, EMPLOYEE_INFO) or {}).get("message")
-    except frappe_account.SiteNotFound:
-        employee = None
-    if not isinstance(employee, dict) or not employee.get("name"):
-        return {"site_url": site_url, "holidays": [], "leave": []}
+        employee = _employee(user)
+    except NotAnEmployee:
+        return {"holidays": [], "leave": []}
 
-    holidays = (frappe_account.get(user, EMPLOYEE_HOLIDAYS, {"employee": employee["name"]}) or {}).get(
+    holidays = (frappe_account.get(user, EMPLOYEE_HOLIDAYS, {"employee": employee}) or {}).get(
         "message"
     ) or []
     leave = (
@@ -577,7 +606,7 @@ def _ask(user: str) -> dict:
                 "fields": frappe.as_json(LEAVE_FIELDS),
                 "filters": frappe.as_json(
                     [
-                        ["employee", "=", employee["name"]],
+                        ["employee", "=", employee],
                         ["status", "in", list(LEAVE_SHOWN)],
                         ["to_date", ">=", add_days(nowdate(), -LEAVE_SINCE_DAYS)],
                     ]
@@ -588,27 +617,50 @@ def _ask(user: str) -> dict:
         )
         or {}
     ).get("data") or []
+    return {"holidays": holidays, "leave": leave}
+
+
+def _leave_actions(user: str) -> dict[str, LeaveActions]:
+    """What the person may do to each of their leave applications Calendar offers actions on, by
+    event id. Asked of the site apart from the read, so nothing reading busy times, such as a
+    booking page, waits for it; kept as long as the read, under a key that changes whenever the
+    leave read does."""
+
     since = add_days(nowdate(), -ACTIONS_SINCE_DAYS)
-    acted_on = [row for row in leave if row.get("status") == "Open" or str(row.get("to_date") or "") >= since]
-    permissions: dict[str, dict] = {}
-    for row in acted_on:
-        owner = row.get("owner") or ""
-        if owner not in permissions:
-            permissions[owner] = _permissions(user, row["name"])
-        row["may"] = _permitted(row, permissions[owner])
-    return {"site_url": site_url, "holidays": holidays, "leave": leave}
+    acted_on = [
+        row
+        for row in (_read(user) or {}).get("leave") or []
+        if row.get("status") == "Open" or str(row.get("to_date") or "") >= since
+    ]
+    if not acted_on:
+        return {}
+    held = "|".join(
+        f"{row['name']}:{row.get('status')}:{row.get('docstatus')}:{row.get('owner')}" for row in acted_on
+    )
+
+    def ask() -> tuple[dict[str, LeaveActions], int]:
+        permissions: dict[str, dict] = {}
+        found: dict[str, LeaveActions] = {}
+        for row in acted_on:
+            owner = row.get("owner") or ""
+            if owner not in permissions:
+                permissions[owner] = _permissions(user, row["name"])
+            found[f"leave-{row['name']}"] = _permitted(row, permissions[owner])
+        return found, CACHE_SECONDS
+
+    return _kept(user, f"actions|{hashlib.sha256(held.encode()).hexdigest()}", ask)
 
 
 def _permitted(leave: dict, permissions: dict) -> LeaveActions:
     """What the person may do to their leave application from Calendar: approve it or delete it
     while it awaits approval, cancel it once approved, as far as `permissions` allow.
 
-    The site is asked once per read, and once more for each other person who made one of their
-    applications, for the permissions it gives the person on it, which it gives alike on every
-    application one person made, so a role they have there shows here and one they lack does not. A rule of HR's beyond permissions, such as no approving one's own
-    leave, is met when they act, and passed on in HR's words. Read with the rest, so the calendar
-    has it before anyone looks: for all leave awaiting approval, and approved leave that ended no
-    more than a month ago.
+    The site is asked once for the permissions it gives the person on an application, and once
+    more for each other person who made one of theirs, as it gives them alike on every
+    application one person made, so a role they have there shows here and one they lack does
+    not. A rule of HR's beyond permissions, such as no approving one's own leave, is met when they
+    act, and passed on in HR's words. Sent with the events, so the calendar has it before anyone
+    looks: for all leave awaiting approval, and approved leave that ended no more than a month ago.
     """
 
     asks = _actions(leave)
@@ -656,7 +708,6 @@ def _leave(leave: dict, stamp: str) -> dict:
     return {
         **event,
         "free_busy_status": "Free" if status == "Tentative" else "Busy",
-        "may_act": leave.get("may") or NOTHING_ALLOWED,
         "approver": leave.get("leave_approver_name") or leave.get("leave_approver") or "",
     }
 

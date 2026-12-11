@@ -87,46 +87,35 @@
         </div>
       </SectionCard>
     </template>
-    <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
-      <Button
-        v-if="touch"
-        variant="solid"
-        size="md"
-        :label="__('Submit')"
-        :disabled="!ready"
-        :loading="leave.apply.isPending"
-        class="w-full"
-        @click="submit"
-      />
-      <div v-else class="ml-auto flex gap-2">
-        <Button
-          variant="solid"
-          :label="__('Submit for approval')"
-          :disabled="!ready"
-          :loading="leave.apply.isPending"
-          class="min-w-16"
-          @click="submit"
-        />
-      </div>
-    </Teleport>
+    <FormFooter
+      :to="footerTo"
+      :active
+      :touch
+      :label="__('Submit for approval')"
+      :touch-label="__('Submit')"
+      :disabled="!ready"
+      :loading="leave.apply.isPending"
+      @submit="submit"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Button, LoadingIndicator, Switch, Textarea, toast } from 'frappe-ui'
+import { LoadingIndicator, Switch, Textarea, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
+import FormFooter from '@/apps/calendar/components/DatesFirst/FormFooter.vue'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
-import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useFormLeaveApplication } from '@/apps/calendar/composables/useLeaveApplication'
 import { userStore } from '@/apps/calendar/stores/user'
 import { formSpan } from '@/apps/calendar/utils/availability'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { rangeDates, rangeLabel, type DayRange } from '@/apps/calendar/utils/dayRange'
+import { refusalText } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 const {
   range,
@@ -165,11 +154,6 @@ const { conflicts } = useAvailability({
   span: () => formSpan({ isAllDay: true, startDate: range.first, endDate: range.last }),
   account: () => store.accountId,
   uid: () => undefined,
-  calendars: () => store.calendars.data,
-  ownEmails: () =>
-    [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
-      (identity) => identity.email,
-    ),
 })
 
 const formatDays = (days: number) => (Number.isInteger(days) ? String(days) : days.toFixed(1))
@@ -217,14 +201,12 @@ const balanceLine = computed(() => {
     ? __('Only {0} left · this takes {1}', [daysWord(held), formatDays(held - after)])
     : __('{0} left · {1} after this', [daysWord(held), formatDays(after)])
 })
-const refusal = (error: Error) =>
-  error instanceof TransportError && error.type !== 'NetworkError' ? error.message : ''
 const state = computed(() => {
   const error = leave.form.error
   if (error)
     return {
       icon: 'lucide-triangle-alert',
-      text: refusal(error) || __('Could not read your leave from {0}.', [site]),
+      text: refusalText(error, __('Could not read your leave from {0}.', [site])),
     }
   if (!leave.formData.value)
     return { icon: 'loading', text: __('Reading your leave from {0}…', [site]) }
@@ -261,9 +243,7 @@ async function submit() {
     )
     emit('saved')
   } catch (error) {
-    toast.error(
-      (error instanceof Error && refusal(error)) || __('Could not send the leave application'),
-    )
+    toast.error(refusalText(error, __('Could not send the leave application')))
   }
 }
 </script>

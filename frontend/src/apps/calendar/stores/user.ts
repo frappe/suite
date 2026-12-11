@@ -152,6 +152,12 @@ export const userStore = defineStore('calendar-user', () => {
     return candidates.find((i) => i.default) ?? candidates[0]
   })
 
+  const ownEmails = computed(() =>
+    [...(identities.data ?? []), ...(participantIdentities.data ?? [])].map(
+      (identity) => identity.email,
+    ),
+  )
+
   const loadForEventForm = async () => {
     if (userQuery.data === undefined) await loadUser().catch(() => undefined)
     resolveAccount(userData.value?.accounts)
@@ -176,5 +182,6 @@ export const userStore = defineStore('calendar-user', () => {
     calendarOptions,
     accountCalendarOptions,
     organizerIdentity,
+    ownEmails,
   }
 })

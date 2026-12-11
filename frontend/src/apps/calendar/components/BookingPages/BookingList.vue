@@ -6,7 +6,7 @@
         <span class="text-ink-gray-5 ms-auto text-sm">{{ countLabel }}</span>
       </div>
       <div v-if="days.length" class="flex flex-col gap-3">
-        <BookingCard
+        <SectionCard
           v-for="day in days"
           :key="day.key"
           icon="lucide-calendar"
@@ -30,7 +30,7 @@
               </button>
             </li>
           </ul>
-        </BookingCard>
+        </SectionCard>
       </div>
 
       <div v-else class="flex flex-col items-center gap-3 py-12">
@@ -65,7 +65,7 @@ import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
 import { timeLabel } from '@/apps/calendar/booking/internal/labels'
-import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import type { HostedBooking } from '@/apps/calendar/utils/bookingPage'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'

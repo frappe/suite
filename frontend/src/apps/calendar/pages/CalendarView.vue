@@ -68,7 +68,11 @@ import {
   viewForRoute,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
-import { notifyActions } from '@/apps/calendar/utils/notifyActions'
+import {
+  invitesOthers,
+  notifyActions,
+  notifyUpdateModal,
+} from '@/apps/calendar/utils/notifyActions'
 import { reanchoredRule } from '@/apps/calendar/utils/recurrence'
 import {
   isFirstOccurrence,
@@ -77,13 +81,13 @@ import {
 } from '@/apps/calendar/utils/recurringScope'
 import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/composables/useScreenSize'
+import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useFrappeAccount } from '@/platform/frappe-account'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 import { useRootStore } from '@/stores/root'
 
 const dayjs = inject('$dayjs')
@@ -270,16 +274,7 @@ const { calendars } = store
 const onVisibleCalendar = computed(() => onShownCalendar(calendars.data))
 watch(
   () => calendars.error,
-  (error) =>
-    error &&
-    raiseToast(
-      (error instanceof TransportError &&
-      error.type !== 'NetworkError' &&
-      error.type !== 'AbortError'
-        ? __(error.message)
-        : null) || __('Could not load calendars'),
-      'error',
-    ),
+  (error) => error && raiseToast(refusalText(error, __('Could not load calendars')), 'error'),
 )
 
 const calendarColor = (name: string) => colorOf(calendars.data, name)
@@ -414,14 +409,7 @@ watch(
   (status) => {
     if (status !== 'pending') searchSettled.value = true
     if (eventSearch.error)
-      raiseToast(
-        (eventSearch.error instanceof TransportError &&
-        eventSearch.error.type !== 'NetworkError' &&
-        eventSearch.error.type !== 'AbortError'
-          ? __(eventSearch.error.message)
-          : null) || __('Could not search events'),
-        'error',
-      )
+      raiseToast(refusalText(eventSearch.error, __('Could not search events')), 'error')
   },
 )
 
@@ -898,11 +886,8 @@ const handleUpdateEvent = () => {
   else submitEvent(false)
 }
 
-const hasParticipantsOtherThanUser = computed(
-  () =>
-    eventToBeUpdated.participants?.some((p) =>
-      participantIdentities.data.every((i) => i.email !== p.email),
-    ) ?? false,
+const hasParticipantsOtherThanUser = computed(() =>
+  invitesOthers(eventToBeUpdated.participants, participantIdentities.data),
 )
 
 const submitEvent = (sendEmail: boolean) => {
@@ -967,14 +952,7 @@ const onEventSaved = {
   },
   onError: (error) => {
     revertUpdate()
-    raiseToast(
-      (error instanceof TransportError &&
-      error.type !== 'NetworkError' &&
-      error.type !== 'AbortError'
-        ? __(error.message)
-        : null) || __('Could not update the event'),
-      'error',
-    )
+    raiseToast(refusalText(error, __('Could not update the event')), 'error')
   },
 }
 
@@ -1045,11 +1023,7 @@ const recurringScopeModalProps = computed(() => ({
   loading: editEvent.isPending || editEventInstance.isPending || splitSeries.isPending,
 }))
 
-const NOTIFY_MODAL_OPTIONS = {
-  title: __('Notify participants'),
-  icon: 'lucide-bell',
-  message: __('Send an email to let attendees know this event has been updated?'),
-}
+const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
 </script>
 
 <template>

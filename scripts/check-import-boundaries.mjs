@@ -28,7 +28,6 @@ const boundaryDebtGroups = [
       'mail/components/CalendarInviteBanner.vue|@/apps/calendar/utils/eventTime',
       'mail/components/DefaultLayout.vue|@/apps/calendar/utils/dayjs',
       'mail/composables/useUpcomingEvents.ts|@/apps/calendar/utils/dayjs',
-      'mail/composables/useUpcomingEvents.ts|@/apps/calendar/utils/eventTime',
       'mail/composables/useUpcomingEvents.ts|@/apps/calendar/stores/user',
     ],
   },

@@ -18,6 +18,7 @@ import { translate as __ } from '@/platform/translation'
 export { default as ParticipantSelector } from './components/ParticipantSelector.vue'
 export { userStore as useCalendarUserStore } from './stores/user'
 export { default as calendarDayjs } from './utils/dayjs'
+export { eventDayRoute } from './utils/eventTime'
 export {
   adjustScheduleEndTime,
   adjustScheduleStartTime,

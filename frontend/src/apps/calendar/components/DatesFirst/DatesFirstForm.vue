@@ -190,11 +190,11 @@ import DatesFirstLeave from '@/apps/calendar/components/DatesFirst/DatesFirstLea
 import DatesFirstTimeOff from '@/apps/calendar/components/DatesFirst/DatesFirstTimeOff.vue'
 import type { DatesFirstStart, Kind, When } from '@/apps/calendar/components/DatesFirst/kinds'
 import RangeMonth from '@/apps/calendar/components/DatesFirst/RangeMonth.vue'
-import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import { FORM_SUBPAGE, type FormSubpage } from '@/apps/calendar/components/DatesFirst/subpage'
 import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
 import WhenFields from '@/apps/calendar/components/DatesFirst/WhenFields.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import {
@@ -203,6 +203,7 @@ import {
 } from '@/apps/calendar/composables/useLeaveApplication'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { pickDay, rangeLabel, type DayRange } from '@/apps/calendar/utils/dayRange'
+import { eventBounds } from '@/apps/calendar/utils/eventTime'
 import { DEFAULT_DURATION_MINUTES, occurrenceStart } from '@/apps/calendar/utils/eventWrite'
 import { newEventTimes, type CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
@@ -444,11 +445,10 @@ type EditedTimeOff = EditedEvent & TimeOffOccurrence
 
 function openedWhen(opened: EditedEvent & { duration?: string; recurrence_rule?: unknown }) {
   const begins = occurrenceStart(opened)
-  const ends = begins.add(dayjs.duration(opened.duration ?? 'PT0S'))
-  const lastDay = opened.isAllDay ? ends.subtract(1, 'day') : ends
+  const { end: ends, lastDay } = eventBounds(begins, opened.duration, !!opened.isAllDay)
   const rule = opened.recurrence_rule
   return {
-    range: { first: begins.format('YYYY-MM-DD'), last: lastDay.format('YYYY-MM-DD') },
+    range: { first: begins.format('YYYY-MM-DD'), last: lastDay },
     when: {
       isAllDay: !!opened.isAllDay,
       startTime: begins.format('HH:mm'),

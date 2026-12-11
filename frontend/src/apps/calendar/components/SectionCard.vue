@@ -34,7 +34,12 @@
     </button>
     <div v-else class="flex h-10 items-center gap-3 border-b px-3.5 last:border-b-0">
       <span :class="[icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
-      <h3 class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8">{{ title }}</h3>
+      <h3
+        class="min-w-0 flex-1 truncate text-base font-medium"
+        :class="muted ? 'text-ink-gray-5' : 'text-ink-gray-8'"
+      >
+        {{ title }}
+      </h3>
       <slot name="actions" />
     </div>
     <slot v-if="!collapsible || open" />
@@ -42,6 +47,12 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ icon: string; title: string; collapsible?: boolean; summary?: string }>()
+defineProps<{
+  icon: string
+  title: string
+  collapsible?: boolean
+  summary?: string
+  muted?: boolean
+}>()
 const open = defineModel<boolean>('open', { default: true })
 </script>

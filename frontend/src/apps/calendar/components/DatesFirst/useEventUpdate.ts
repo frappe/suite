@@ -12,13 +12,14 @@ import {
   type FormParticipant,
   type OpenedOccurrence,
 } from '@/apps/calendar/utils/eventWrite'
+import { invitesOthers, notifyUpdateModal } from '@/apps/calendar/utils/notifyActions'
 import {
   isFirstOccurrence,
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
+import { refusalText } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 export interface EditedEvent extends OpenedOccurrence {
   account: string
@@ -77,10 +78,8 @@ export function useEventUpdate({
   const askNotify = ref(false)
   const saving = ref<'draft' | 'send' | null>(null)
 
-  const others = (people?: readonly { [key: string]: unknown }[] | null) =>
-    people?.some((person) =>
-      (store.participantIdentities.data ?? []).every((own) => own.email !== person.email),
-    ) ?? false
+  const others = (people?: readonly { email?: unknown }[] | null) =>
+    invitesOthers(people, store.participantIdentities.data)
 
   function save(draft: boolean) {
     if (saving.value) return
@@ -151,10 +150,7 @@ export function useEventUpdate({
         : edited.isDraft
           ? __('Event sent')
           : __('Event updated'),
-      error: (error: unknown) =>
-        (error instanceof TransportError && error.type !== 'NetworkError'
-          ? __(error.message)
-          : null) || __('Could not save the event'),
+      error: (error: unknown) => refusalText(error, __('Could not save the event')),
     })
     const done = await sending.then(
       () => true,
@@ -173,11 +169,7 @@ export function useEventUpdate({
     confirmLabel: __('Update'),
     loading: !!saving.value,
   }))
-  const NOTIFY_MODAL = {
-    title: __('Notify participants'),
-    icon: 'lucide-bell',
-    message: __('Send an email to let attendees know this event has been updated?'),
-  }
+  const NOTIFY_MODAL = notifyUpdateModal()
 
   return { dirty, saving, save, askScope, pickScope, scopeModal, askNotify, submit, NOTIFY_MODAL }
 }

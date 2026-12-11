@@ -43,7 +43,7 @@
           v-model="guests"
           :account="account"
           :display-participants="listed"
-          :excluded-emails="ownAddresses()"
+          :excluded-emails="store.ownEmails"
           :invitee-status="inviteeStatus"
           :placeholder="__('Add people by name or email')"
           label=""
@@ -62,7 +62,7 @@
           v-model="guests"
           :account="account"
           :display-participants="listed"
-          :excluded-emails="ownAddresses()"
+          :excluded-emails="store.ownEmails"
           :invitee-status="inviteeStatus"
           :placeholder="__('Add people by name or email')"
           label=""
@@ -93,7 +93,7 @@
                 type="button"
                 class="shrink-0 rounded-4 p-0.5 text-ink-gray-5 hover:text-ink-gray-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
                 :aria-label="__('Copy link')"
-                @click="copyMeetLink"
+                @click="copyLink(meetUrl)"
               >
                 <span class="lucide-copy block size-3.5" aria-hidden="true" />
               </button>
@@ -130,37 +130,18 @@
       :collapsible="!touch"
     >
       <template #summary>
-        <span class="min-w-0 truncate">{{ labelOf(calendarOptions, calendar) }}</span>
+        <span class="min-w-0 truncate">{{ pickedCalendar?.label }}</span>
         <span class="shrink-0 whitespace-pre"> · {{ optionsSummary }}</span>
       </template>
       <template #closed-icon>
         <span
           class="size-2.5 rounded-full"
-          :style="{ background: eventColor(colorOf(calendar)) }"
+          :style="{ background: eventColor(pickedCalendar?.color) }"
           aria-hidden="true"
         />
       </template>
       <dl class="flex flex-col px-3.5 py-1.5">
-        <div v-if="calendarOptions.length" class="flex h-9 items-center gap-3">
-          <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-          <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
-          <dd class="-me-[9px] flex min-w-0 shrink items-center">
-            <FormSelect
-              v-model="calendar"
-              variant="ghost"
-              :options="calendarOptions"
-              :aria-label="__('Calendar')"
-              class="w-auto min-w-0 max-w-48 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-            >
-              <template #item-prefix="{ item }">
-                <span
-                  class="size-2.5 shrink-0 rounded-full"
-                  :style="{ background: eventColor(colorOf(item.value)) }"
-                />
-              </template>
-            </FormSelect>
-          </dd>
-        </div>
+        <CalendarRow v-if="calendarOptions.length" v-model="calendar" :options="calendarOptions" />
         <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
           <span :class="[row.icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
           <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ row.label }}</dt>
@@ -191,38 +172,26 @@
       </div>
     </SectionCard>
 
-    <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
+    <FormFooter
+      :to="footerTo"
+      :active
+      :touch
+      :label="saveLabel"
+      :touch-label="saveLabel === SEND_INVITES ? __('Send') : saveLabel"
+      :disabled="problem || noIdentity || unchanged"
+      :loading="busy === 'send'"
+      :hint="noIdentity ? NO_IDENTITY : ''"
+      @submit="save(false)"
+    >
       <Button
-        v-if="touch"
-        variant="solid"
-        size="md"
-        :label="saveLabel === SEND_INVITES ? __('Send') : saveLabel"
+        v-if="!editing || editing.isDraft"
+        variant="subtle"
+        :label="__('Save draft')"
         :disabled="problem || noIdentity || unchanged"
-        :loading="busy === 'send'"
-        class="w-full"
-        @click="save(false)"
+        :loading="busy === 'draft'"
+        @click="save(true)"
       />
-      <Tooltip v-else :text="NO_IDENTITY" :disabled="!noIdentity">
-        <div class="ml-auto flex gap-2">
-          <Button
-            v-if="!editing || editing.isDraft"
-            variant="subtle"
-            :label="__('Save draft')"
-            :disabled="problem || noIdentity || unchanged"
-            :loading="busy === 'draft'"
-            @click="save(true)"
-          />
-          <Button
-            variant="solid"
-            :label="saveLabel"
-            :disabled="problem || noIdentity || unchanged"
-            :loading="busy === 'send'"
-            class="min-w-16"
-            @click="save(false)"
-          />
-        </div>
-      </Tooltip>
-    </Teleport>
+    </FormFooter>
     <template v-if="updating">
       <RecurringScopeModal
         v-model="updating.askScope.value"
@@ -239,17 +208,19 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, Switch, Textarea, toast, Tooltip } from 'frappe-ui'
-import { computed, inject, reactive, ref, watch } from 'vue'
+import { Avatar, Button, Switch, Textarea, toast } from 'frappe-ui'
+import { computed, inject, reactive, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import { alertKey, alertPresets } from '@/apps/calendar/components/DatesFirst/alertPresets'
+import { alertPresets, presetLabel } from '@/apps/calendar/components/DatesFirst/alertPresets'
+import CalendarRow from '@/apps/calendar/components/DatesFirst/CalendarRow.vue'
 import EventAlerts from '@/apps/calendar/components/DatesFirst/EventAlerts.vue'
 import EventLocations from '@/apps/calendar/components/DatesFirst/EventLocations.vue'
+import { useFormCalendar } from '@/apps/calendar/components/DatesFirst/formCalendar'
+import FormFooter from '@/apps/calendar/components/DatesFirst/FormFooter.vue'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
-import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import { FORM_SUBPAGE } from '@/apps/calendar/components/DatesFirst/subpage'
 import TitleField from '@/apps/calendar/components/DatesFirst/TitleField.vue'
 import {
@@ -259,11 +230,11 @@ import {
 import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
 import { userStore } from '@/apps/calendar/stores/user'
 import { getMeetUrl } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
-import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { endsBeforeStart, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
@@ -285,11 +256,10 @@ import {
 } from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { MeetIcon } from '@/apps/meet'
-import { confirm } from '@/platform/feedback'
+import { confirm, copyLink, refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 const {
   range,
@@ -350,14 +320,10 @@ const times = computed(() => ({
 }))
 const problem = computed(() => endsBeforeStart(range, when))
 
-const ownAddresses = () =>
-  [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
-    (identity) => identity.email,
-  )
 const identity = computed(() => store.organizerIdentity)
 if (draft) {
   form.title = draft.title ?? ''
-  guests.value = withoutReader(draftGuests(draft), ownAddresses())
+  guests.value = withoutReader(draftGuests(draft), store.ownEmails)
 }
 const noIdentity = computed(() => !editing && !identity.value)
 const NO_IDENTITY = __(
@@ -368,8 +334,6 @@ const { conflicts } = useAvailability({
   span: () => formSpan(times.value),
   account: () => account.value,
   uid: () => editing?.uid,
-  calendars: () => store.calendars.data,
-  ownEmails: ownAddresses,
 })
 const inviteeStatus = useInviteeStatus({
   span: () => formSpan(times.value),
@@ -452,19 +416,17 @@ const OPTION_ROWS = [
   },
 ]
 
-const calendar = ref('')
-const calendarOptions = computed(() =>
-  destinationOptions(store.calendarOptions, calendar.value).filter(
-    (option) => option.account === account.value,
-  ),
-)
+const {
+  calendar,
+  options: calendarOptions,
+  calendarId,
+  picked: pickedCalendar,
+} = useFormCalendar(() => account.value)
 const showOptions = ref(false)
 const labelOf = (options: { label: string; value: unknown }[], value: unknown) =>
   options.find((option) => option.value === value)?.label
 const alertLabel = (item: FormAlert) =>
-  alertPresets(when.isAllDay, range.first).find(
-    ([preset]) => alertKey(preset) === alertKey(item),
-  )?.[2] ?? formatAlertPhrase(item)
+  presetLabel(alertPresets(when.isAllDay, range.first), item, true) ?? formatAlertPhrase(item)
 const optionsSummary = computed(() =>
   [
     labelOf(AVAILABILITY_OPTIONS, freeBusy.value),
@@ -477,16 +439,6 @@ const optionsSummary = computed(() =>
   ]
     .filter(Boolean)
     .join(' · '),
-)
-const colorOf = (value: unknown) =>
-  calendarOptions.value.find((option) => option.value === value)?.color
-watch(
-  () => store.calendars.data,
-  (calendars) => {
-    const fallback = defaultCalendar(calendars)
-    if (!calendar.value && fallback) calendar.value = `${account.value}|${fallback.id}`
-  },
-  { immediate: true },
 )
 
 const eventForm = (): EventForm => {
@@ -506,7 +458,7 @@ const eventForm = (): EventForm => {
     ...times.value,
     title: form.title.trim(),
     organizer: organizer?.email,
-    calendar_ids: [calendar.value.split('|')[1]].filter((id): id is string => !!id),
+    calendar_ids: calendarId.value ? [calendarId.value] : [],
     recurrence_rule: when.recurrence_rule,
     privacy: form.privacy,
     free_busy_status: freeBusy.value,
@@ -532,7 +484,7 @@ const editedForm = (): EventForm => {
     ...times.value,
     title: form.title.trim(),
     organizer: event.organizer,
-    calendar_ids: [calendar.value.split('|')[1]].filter((id): id is string => !!id),
+    calendar_ids: calendarId.value ? [calendarId.value] : [],
     recurrence_rule: when.recurrence_rule,
     privacy: form.privacy,
     free_busy_status: freeBusy.value,
@@ -569,15 +521,6 @@ if (editing) {
   chosenFreeBusy.value = editing.free_busy_status || null
   const id = editing.calendars?.[0]?.calendar_id
   if (id) calendar.value = `${editing.account}|${id}`
-}
-const copyMeetLink = async () => {
-  try {
-    await navigator.clipboard.writeText(new URL(meetUrl.value, window.location.origin).href)
-  } catch {
-    toast.error(__('Could not copy the link'))
-    return
-  }
-  toast.success(__('Link copied'))
 }
 const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
@@ -630,7 +573,7 @@ const organizerRow = computed<FormParticipant | null>(() => {
 const listed = computed(() => {
   const organizer = organizerRow.value
   const others =
-    !!editing?.organizer && !ownAddresses().some((own) => sameEmail(own, editing.organizer))
+    !!editing?.organizer && !store.ownEmails.some((own) => sameEmail(own, editing.organizer))
   return organizer && (guests.value.length || others) ? [organizer, ...guests.value] : undefined
 })
 
@@ -707,10 +650,7 @@ async function save(asDraft: boolean, { discardable = false } = {}) {
         !asDraft && createdAction
           ? (result: unknown) => ({ message: created, action: createdAction(made(result)) })
           : created,
-      error: (error: unknown) =>
-        (error instanceof TransportError && error.type !== 'NetworkError'
-          ? __(error.message)
-          : null) || __('Could not save the event'),
+      error: (error: unknown) => refusalText(error, __('Could not save the event')),
     })
   const saved = await sending.then(
     (result) => ({ result }),

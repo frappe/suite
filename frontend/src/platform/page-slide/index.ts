@@ -1,5 +1,5 @@
 import { nextTick } from 'vue'
-import type { Router } from 'vue-router'
+import type { RouteLocationRaw, Router } from 'vue-router'
 
 export type PageSlide = 'forward' | 'back' | 'up' | 'down'
 
@@ -32,6 +32,29 @@ export const slideChange = (
   void transition.finished.finally(() => delete root.dataset.pageSlide)
   setTimeout(() => !pictured && transition.skipTransition(), 200)
   return transition.updateCallbackDone
+}
+
+/**
+ * Hands what a page opens with to it as it slides up, for a page whose content lives in memory
+ * rather than its address. The page takes it once; a reload finds nothing.
+ * @returns `open` to slide the page in with a value, and `take` for the page to read it
+ */
+export const pageHandoff = <T>() => {
+  let pending: T | undefined
+  return {
+    take: (): T | undefined => {
+      const taken = pending
+      pending = undefined
+      return taken
+    },
+    open: (router: Router, to: RouteLocationRaw, value: T) => {
+      pending = value
+      let failure: Awaited<ReturnType<Router['push']>>
+      return slideChange('up', async () => {
+        failure = await router.push(to)
+      }).then(() => failure)
+    },
+  }
 }
 
 export const slideRouteChange = (router: Router, direction: PageSlide): Promise<void> =>

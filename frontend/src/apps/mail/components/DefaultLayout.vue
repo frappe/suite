@@ -40,6 +40,7 @@
 import { computed, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { eventDayRoute } from '@/apps/calendar'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
@@ -47,7 +48,7 @@ import AppSidebar from '@/apps/mail/components/AppSidebar.vue'
 import ComposeHost from '@/apps/mail/components/ComposeHost.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { useQuota } from '@/apps/mail/composables/useQuota'
-import { eventDayRoute, useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
+import { useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
 import { userStore } from '@/apps/mail/stores/user'
 import type { ComposeMailData, MailRecipient } from '@/apps/mail/types'
 import {

@@ -25,7 +25,7 @@ export interface BusyCandidate {
 
 export type InviteeStatus = 'busy' | 'away'
 
-export interface AvailabilityCalendar {
+interface AvailabilityCalendar {
   name: string
   include_in_availability?: 'All' | 'Attending' | 'None'
 }

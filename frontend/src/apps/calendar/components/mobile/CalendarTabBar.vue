@@ -16,7 +16,6 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { usePhoneEventFormOpen } from '@/apps/calendar/composables/phoneEventForm'
 import { userStore } from '@/apps/calendar/stores/user'
 import { lastCalendarView } from '@/apps/calendar/utils/lastView'
 import { routeForView, viewForRoute, viewIcon, viewLabel } from '@/apps/calendar/utils/mobileView'
@@ -37,8 +36,7 @@ const accountLabel = computed(
 const searching = computed(() => route.name === 'calendar-search')
 const onProfile = computed(() => route.name === 'calendar-profile')
 const onCalendar = computed(() => !searching.value && !onProfile.value)
-const formOpen = usePhoneEventFormOpen()
-const editing = computed(() => formOpen.value || !!(route.query.edit || route.query.new))
+const editing = computed(() => !!(route.query.edit || route.query.new))
 
 const returnRoute = () => lastCalendarView() ?? routeForView('agenda')
 const currentView = computed(() => viewForRoute(onCalendar.value ? route.name : returnRoute()))

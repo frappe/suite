@@ -1,5 +1,4 @@
 import dayjs from '@/apps/calendar/utils/dayjs'
-import { timeOffReturn } from '@/apps/calendar/utils/timeOff'
 
 export interface DayRange {
   first: string
@@ -29,13 +28,6 @@ export const rangeDates = (range: DayRange) =>
   Array.from({ length: rangeLength(range) }, (_, i) =>
     dayjs(range.first).add(i, 'day').format('YYYY-MM-DD'),
   )
-
-export const rangeWorkingDays = (range: DayRange) =>
-  timeOffReturn({
-    start: `${range.first}T00:00:00`,
-    duration: `P${rangeLength(range)}D`,
-    show_without_time: 1,
-  })
 
 export function rangeLabel({ first, last }: DayRange) {
   const start = dayjs(first)

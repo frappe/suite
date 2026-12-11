@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, effectScope, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import CalendarTabBar from '@/apps/calendar/components/mobile/CalendarTabBar.vue'
-import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
@@ -138,16 +137,5 @@ describe("Calendar's bottom bar", () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=1'),
     )
-  })
-
-  it('steps aside while the event form is up, though the URL no longer says so', async () => {
-    const { nav } = await mountAt('/calendar/account/a/week')
-    const form = effectScope()
-    form.run(() => reportPhoneEventForm(ref(true)))
-    await nextTick()
-    expect(nav()).toBeNull()
-    form.stop()
-    await nextTick()
-    expect(nav()).not.toBeNull()
   })
 })

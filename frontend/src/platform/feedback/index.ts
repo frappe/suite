@@ -39,6 +39,20 @@ export const FeedbackProvider = defineComponent({
 })
 
 export const toast = frappeToast
+
+/**
+ * Copies a link to the clipboard, made absolute against this site, and says whether it worked.
+ * @param url the link, absolute or a path on this site
+ */
+export async function copyLink(url: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(new URL(url, window.location.origin).href)
+  } catch {
+    toast.error(__('Could not copy the link'))
+    return
+  }
+  toast.success(__('Link copied'))
+}
 export type { ToastId } from 'frappe-ui'
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
@@ -142,9 +156,21 @@ export function failureText(error: Error | PlatformError): string {
   if (isTransientStatus(status)) return __('The server is busy. Try again in a moment.')
   if (status >= MIN_SERVER_ERROR_STATUS)
     return __('The server had a problem. Try again in a moment.')
+  return serverWords(error) || __('Could not complete the request. Try again.')
+}
+
+/**
+ * What the server said when it turned a request down, to show the person in its own words, or
+ * `fallback` when it said nothing: no network, a cancelled request, or a failure of its own.
+ * @param error what the request failed with
+ * @param fallback the caller's own words for the failure
+ */
+export function refusalText(error: unknown, fallback: string): string {
+  return (error instanceof Error && serverWords(error)) || fallback
+}
+
+function serverWords(error: Error | PlatformError): string {
   const details =
     'details' in error && error.details && typeof error.details === 'object' ? error.details : error
-  return 'fromServer' in details && details.fromServer === true && error.message
-    ? error.message
-    : __('Could not complete the request. Try again.')
+  return 'fromServer' in details && details.fromServer === true ? error.message : ''
 }

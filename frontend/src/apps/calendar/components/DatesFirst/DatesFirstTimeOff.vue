@@ -12,26 +12,7 @@
       :title="__('Options')"
     >
       <dl class="flex flex-col px-3.5 py-1.5">
-        <div class="flex h-9 items-center gap-3">
-          <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-          <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
-          <dd class="-me-[9px] flex min-w-0 shrink items-center">
-            <FormSelect
-              v-model="calendar"
-              variant="ghost"
-              :options="calendarOptions"
-              :aria-label="__('Calendar')"
-              class="w-auto min-w-0 max-w-48 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-            >
-              <template #item-prefix="{ item }">
-                <span
-                  class="size-2.5 shrink-0 rounded-full"
-                  :style="{ background: eventColor(item.color) }"
-                />
-              </template>
-            </FormSelect>
-          </dd>
-        </div>
+        <CalendarRow v-model="calendar" :options="calendarOptions" />
       </dl>
     </SectionCard>
     <p v-if="problem" class="text-p-sm text-ink-red-6">{{ problem }}</p>
@@ -44,47 +25,34 @@
       </span>
       <p class="max-w-64 text-p-sm text-ink-gray-5">{{ EXPLAINER }}</p>
     </div>
-    <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
-      <Button
-        v-if="touch"
-        variant="solid"
-        size="md"
-        :label="__('Save')"
-        :disabled="!!problem || unchanged"
-        :loading="saving"
-        class="w-full"
-        @click="save"
-      />
-      <div v-else class="ml-auto flex gap-2">
-        <Button
-          variant="solid"
-          :label="__('Save')"
-          :disabled="!!problem || unchanged"
-          :loading="saving"
-          class="min-w-16"
-          @click="save"
-        />
-      </div>
-    </Teleport>
+    <FormFooter
+      :to="footerTo"
+      :active
+      :touch
+      :label="__('Save')"
+      :disabled="!!problem || unchanged"
+      :loading="saving"
+      @submit="save"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Button, toast } from 'frappe-ui'
+import { toast } from 'frappe-ui'
 import { CalendarOff } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
+import CalendarRow from '@/apps/calendar/components/DatesFirst/CalendarRow.vue'
+import { useFormCalendar } from '@/apps/calendar/components/DatesFirst/formCalendar'
+import FormFooter from '@/apps/calendar/components/DatesFirst/FormFooter.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
-import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import TitleField from '@/apps/calendar/components/DatesFirst/TitleField.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { userStore } from '@/apps/calendar/stores/user'
 import { formSpan } from '@/apps/calendar/utils/availability'
-import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import type { DayRange } from '@/apps/calendar/utils/dayRange'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import {
@@ -150,23 +118,14 @@ const timeOff = computed<TimeOffForm>(() => ({
   privacy: editing?.privacy || 'Public',
 }))
 
-const calendar = ref(
+const {
+  calendar,
+  options: calendarOptions,
+  calendarId,
+} = useFormCalendar(
+  () => account.value,
   editing ? `${editing.account}|${editing.calendars?.[0]?.calendar_id ?? ''}` : '',
 )
-const calendarOptions = computed(() =>
-  destinationOptions(store.calendarOptions, calendar.value).filter(
-    (option) => option.account === account.value,
-  ),
-)
-watch(
-  () => store.calendars.data,
-  (calendars) => {
-    const fallback = defaultCalendar(calendars)
-    if (!calendar.value && fallback) calendar.value = `${account.value}|${fallback.id}`
-  },
-  { immediate: true },
-)
-const calendarId = computed(() => calendar.value.split('|')[1] ?? '')
 
 const PROBLEMS: Record<TimeOffProblem, string> = {
   'no-days': __('Pick the first and last day.'),
@@ -182,11 +141,6 @@ const { conflicts } = useAvailability({
   span: () => formSpan(timeOff.value),
   account: () => account.value,
   uid: () => editing?.uid,
-  calendars: () => store.calendars.data,
-  ownEmails: () =>
-    [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
-      (identity) => identity.email,
-    ),
 })
 
 const asSaved = () => JSON.stringify([timeOff.value, calendar.value])

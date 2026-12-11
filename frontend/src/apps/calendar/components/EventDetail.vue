@@ -51,12 +51,12 @@ import { isTimeOff } from '@/apps/calendar/utils/timeOff'
 import type { MailRecipient } from '@/apps/mail'
 import { MeetIcon } from '@/apps/meet'
 import LinkifiedText from '@/components/LinkifiedText.vue'
+import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useScreenSize } from '@/platform/phone-width'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 const { calendarEvent, variant = 'popover' } = defineProps<{
   calendarEvent: any
@@ -71,7 +71,7 @@ const bookedEventId = computed(() => serverEventId(calendarEvent) || '')
 
 const dayjs = inject('$dayjs')
 
-const { identities, participantIdentities, calendars } = userStore()
+const { participantIdentities, calendars } = userStore()
 
 const userParticipant = computed(() =>
   calendarEvent.participants.find((p) =>
@@ -113,12 +113,7 @@ const submitResponse = (response: string, scope: RecurringScope) => {
   toast.promise(respond(response, scope), {
     loading: __('Sending response…'),
     success: __('Response sent'),
-    error: (error: unknown) =>
-      (error instanceof TransportError &&
-      error.type !== 'NetworkError' &&
-      error.type !== 'AbortError'
-        ? __(error.message)
-        : null) || __('Could not send the response'),
+    error: (error: unknown) => refusalText(error, __('Could not send the response')),
   })
 }
 
@@ -407,11 +402,6 @@ const { conflicts } = useAvailability({
   span: () => (askedToReply.value ? eventSpan(calendarEvent) : null),
   account: () => calendarEvent.account,
   uid: () => calendarEvent.uid,
-  calendars: () => calendars.data,
-  ownEmails: () =>
-    [...(identities.data ?? []), ...(participantIdentities.data ?? [])].map(
-      (identity) => identity.email,
-    ),
 })
 
 const dropdownOptions = computed(() => [

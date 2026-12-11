@@ -4,7 +4,7 @@ import { reactive, watch } from 'vue'
 import { api, client, useMutation, useQuery } from '@/api'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
-import { confirm, toast } from '@/platform/feedback'
+import { confirm, copyLink, toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 export function useBookingPages() {
@@ -13,15 +13,7 @@ export function useBookingPages() {
   const linkOf = (page: Pick<HostedBookingPage, 'slug'>) =>
     new URL(`/book/${page.slug}`, window.location.origin).href
 
-  async function copyLink(page: Pick<HostedBookingPage, 'slug'>) {
-    try {
-      await navigator.clipboard.writeText(linkOf(page))
-    } catch {
-      toast.error(__('Could not copy the link'))
-      return
-    }
-    toast.success(__('Link copied'))
-  }
+  const copyPageLink = (page: Pick<HostedBookingPage, 'slug'>) => copyLink(linkOf(page))
 
   const switching = reactive(new Map<string, boolean>())
   const isOn = (page: HostedBookingPage) => switching.get(page.name) ?? page.enabled
@@ -93,7 +85,7 @@ export function useBookingPages() {
         ...(editing
           ? []
           : [{ label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) }]),
-        { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
+        { label: __('Copy link'), icon: Link, onClick: () => copyPageLink(page) },
         { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
       ]),
       group('state', [
@@ -112,5 +104,5 @@ export function useBookingPages() {
     ]
   }
 
-  return { pages, isOn, pageOptions, copyLink, openPage }
+  return { pages, isOn, pageOptions, copyLink: copyPageLink, openPage }
 }

@@ -94,14 +94,16 @@ def call_site(
 
 
 def _said(body: bytes) -> str:
-    """The message a Frappe site put on a refusal, as plain text, or nothing."""
+    """The message a Frappe site put on a refusal, as plain text with no tag left in it, since a
+    toast reads it as HTML, or nothing."""
 
     try:
         messages = json.loads(json.loads(body)["_server_messages"])
         said = [json.loads(message).get("message") or "" for message in messages]
     except (ValueError, KeyError, TypeError, AttributeError):
         return ""
-    return convert_html_to_text(" ".join(said)).strip()[:500]
+    plain = convert_html_to_text(" ".join(said)).strip()[:500]
+    return plain.replace("<", "&lt;").replace(">", "&gt;")
 
 
 def validate_site_url(site_url: str | None) -> str:

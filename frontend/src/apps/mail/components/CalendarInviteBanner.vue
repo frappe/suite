@@ -62,8 +62,13 @@ import { useRouter } from 'vue-router'
 import { api, useMutation, useQuery, type OutputOf } from '@/api'
 import DateChip from '@/apps/calendar/components/DateChip.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
-import { eventLastDay, formatEventWhen, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
-import { eventDayRoute, useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
+import {
+  eventDayRoute,
+  eventLastDay,
+  formatEventWhen,
+  isAllDayEvent,
+} from '@/apps/calendar/utils/eventTime'
+import { useUpcomingEvents } from '@/apps/mail/composables/useUpcomingEvents'
 import type { Attachment } from '@/apps/mail/types'
 import { raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'

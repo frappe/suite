@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import frappe
 from frappe import _
-from frappe.utils import get_datetime, get_system_timezone, get_url
+from frappe.utils import get_datetime, get_system_timezone, get_url, getdate
 from pydantic import BaseModel
 
 from suite.calendar import booking, frappe_hr
@@ -1529,7 +1529,7 @@ CONTRACT_ROUTES += (
 def frappe_account_events(to: Given = None, **kwargs: Given) -> list[FrappeEvent]:
     """The signed-in user's holidays and leave from their Frappe account in [from, to]."""
 
-    return frappe_hr.events_in_window(
+    return frappe_hr.events_with_actions(
         frappe.session.user, _required_text(kwargs.get("from"), "from"), _required_text(to, "to")
     )
 
@@ -1560,6 +1560,9 @@ def frappe_account_leave_days(
     return {"days": days}
 
 
+DAYS_OFF_YEARS_AROUND = 5
+
+
 @frappe.whitelist(methods=["GET"])
 @refusals_as_bad_request
 def frappe_account_leave_days_off(year: Given = None) -> frappe_hr.DaysOff:
@@ -1567,7 +1570,7 @@ def frappe_account_leave_days_off(year: Given = None) -> frappe_hr.DaysOff:
     Frappe HR does."""
 
     text = _required_text(year, "year")
-    if not text.isdigit() or len(text) != 4:
+    if not text.isdigit() or abs(int(text) - getdate().year) > DAYS_OFF_YEARS_AROUND:
         frappe.throw(_("Calendar argument {0} is required").format("year"), BadRequest)
     return frappe_hr.days_off(frappe.session.user, int(text))
 

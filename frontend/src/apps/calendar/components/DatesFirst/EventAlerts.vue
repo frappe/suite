@@ -54,10 +54,15 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
-import { alertKey, alertPresets } from '@/apps/calendar/components/DatesFirst/alertPresets'
+import {
+  alertKey,
+  alertPresets,
+  presetLabel,
+} from '@/apps/calendar/components/DatesFirst/alertPresets'
 import CustomAlertDialog from '@/apps/calendar/components/DatesFirst/CustomAlertDialog.vue'
+import { requestAlertPermission } from '@/apps/calendar/reminders'
 import { defaultAlert, type FormAlert } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -66,6 +71,11 @@ import { translate as __ } from '@/platform/translation'
 
 const { isAllDay, startDate } = defineProps<{ isAllDay: boolean; startDate: string }>()
 const alerts = defineModel<FormAlert[]>({ required: true })
+
+watch(
+  () => alerts.value.length,
+  (count, previous) => count > previous && requestAlertPermission(),
+)
 
 const MOST = 3
 const { isMobile } = useScreenSize()
@@ -78,8 +88,7 @@ const phraseOf = (item: FormAlert) => {
   if (!phrase.startsWith(lead)) return phrase
   return phrase.charAt(lead.length).toUpperCase() + phrase.slice(lead.length + 1)
 }
-const labelOf = (item: FormAlert) =>
-  presets.value.find(([preset]) => alertKey(preset) === alertKey(item))?.[1] ?? phraseOf(item)
+const labelOf = (item: FormAlert) => presetLabel(presets.value, item) ?? phraseOf(item)
 const free = computed(() => {
   const taken = alerts.value.map(alertKey)
   return presets.value.filter(([item]) => !taken.includes(alertKey(item)))

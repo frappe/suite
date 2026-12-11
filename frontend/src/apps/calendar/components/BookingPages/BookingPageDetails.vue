@@ -10,7 +10,7 @@
       </h2>
       <p v-if="page.description" class="text-p-base text-ink-gray-7">{{ page.description }}</p>
 
-      <BookingCard icon="lucide-calendar-check" :title="__('Booking rules')">
+      <SectionCard icon="lucide-calendar-check" :title="__('Booking rules')">
         <dl class="flex flex-col px-3.5 py-1.5">
           <div v-for="row in rules" :key="row.label" class="flex h-9 items-center gap-3">
             <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
@@ -20,9 +20,9 @@
             <dd class="leading-tighter shrink-0 text-base">{{ row.value }}</dd>
           </div>
         </dl>
-      </BookingCard>
+      </SectionCard>
 
-      <BookingCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
+      <SectionCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
         <template #actions>
           <span class="text-ink-gray-7 leading-tighter min-w-0 truncate text-base">
             {{ page.time_zone }}
@@ -39,7 +39,7 @@
             {{ __('No hours') }}
           </div>
         </dl>
-      </BookingCard>
+      </SectionCard>
     </div>
 
     <template #actions>
@@ -68,7 +68,7 @@
 import { Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 
-import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
 import {
   draftOf,

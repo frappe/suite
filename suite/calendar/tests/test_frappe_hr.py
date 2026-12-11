@@ -311,6 +311,7 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
 
         applied = self.apply(to_date="2026-12-24", half_day_date="2026-12-24")
         self.leave.append(leave("LAP/9", "2026-12-21", "2026-12-24", status="Open"))
+        self.assertNotIn(frappe_hr.LEAVE_DETAILS, self.site.asked)
 
         sent = dict(self.site.posted)[frappe_hr.LEAVE_APPLICATIONS]
         self.assertEqual(
@@ -381,7 +382,7 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         def offered() -> dict[str, frappe_hr.LeaveActions]:
             frappe.cache.delete_keys(frappe_hr.CACHE_PREFIX)
             with self.site.serving():
-                drawn = frappe_hr.events_in_window(self.user, add_days(gone, -1), add_days(coming, 1))
+                drawn = frappe_hr.events_with_actions(self.user, add_days(gone, -1), add_days(coming, 1))
             return {event["id"]: event["may_act"] for event in drawn}
 
         self.assertEqual(
@@ -398,18 +399,31 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         self.allow("delete")
         self.assertEqual(offered()["leave-LAP-OPEN"], {"approve": False, "cancel": False, "delete": True})
 
+        frappe.cache.delete_keys(frappe_hr.CACHE_PREFIX)
+        self.site.asked.clear()
+        with self.site.serving():
+            frappe_hr.events_in_window(self.user, add_days(gone, -1), add_days(coming, 1))
+        self.assertNotIn(frappe_hr.DOCUMENT_FORM, self.site.asked)
+
     def test_acting_on_leave_tells_the_site_and_reads_the_leave_afresh(self):
-        self.leave += [self.held("LAP-OPEN", "Open"), self.held("LAP-APPROVED", "Approved")]
+        self.leave += [
+            self.held("LAP-OPEN", "Open"),
+            self.held("LAP-APPROVED", "Approved"),
+            self.held("LAP-REJECTED-SINCE", "Open"),
+        ]
         on_site = {**self.held("LAP-OPEN", "Open"), "doctype": "Leave Application", "modified": "2026-12-11"}
+        rejected = {**self.held("LAP-REJECTED-SINCE", "Rejected"), "doctype": "Leave Application"}
         self.site.pages[frappe_hr.DOCUMENT] = lambda asked: {
-            "message": on_site if asked["name"] == "LAP-OPEN" else {}
+            "message": {"LAP-OPEN": on_site, "LAP-REJECTED-SINCE": rejected}.get(asked["name"], {})
         }
-        self.assertEqual(len(self.drawn()), 2)
+        self.assertEqual(len(self.drawn()), 3)
         self.site.posted.clear()
 
         with self.site.serving():
             frappe_hr.act_on_leave(self.user, "LAP-OPEN", "approve")
             frappe_hr.act_on_leave(self.user, "LAP-APPROVED", "cancel")
+            with self.assertRaises(frappe.ValidationError):
+                frappe_hr.act_on_leave(self.user, "LAP-REJECTED-SINCE", "approve")
         self.assertEqual(
             self.site.posted,
             [
@@ -419,7 +433,7 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         )
 
         self.site.posted.clear()
-        self.leave.pop()
+        del self.leave[1:]
         self.assertEqual(len(self.drawn()), 1)
         with self.site.serving():
             frappe_hr.act_on_leave(self.user, "LAP-OPEN", "delete")
@@ -433,12 +447,17 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
 
     def test_a_refusal_by_hr_is_passed_on_in_its_own_words(self):
         self.site.refused[frappe_hr.LEAVE_APPLICATIONS] = (
-            "Insufficient leave balance for Leave Type <b>Sick Leave</b>"
+            "Insufficient leave balance for Leave Type <b>Sick Leave</b> "
+            '&lt;a href="https://elsewhere.example"&gt;Top up&lt;/a&gt;'
+        )
+        said = (
+            "Insufficient leave balance for Leave Type Sick Leave "
+            '&lt;a href="https://elsewhere.example"&gt;Top up&lt;/a&gt;'
         )
 
         with self.assertRaises(frappe_account.SiteSaidNo) as refused:
             self.apply(leave_type="Sick Leave")
-        self.assertEqual(str(refused.exception), "Insufficient leave balance for Leave Type Sick Leave")
+        self.assertEqual(str(refused.exception), said)
         stamp = getattr(refused.exception, "__frappe_exc_id", None)
         answered = [said["message"] for said in frappe.message_log if said.get("__frappe_exc_id") == stamp]
-        self.assertEqual(answered, ["Insufficient leave balance for Leave Type Sick Leave"])
+        self.assertEqual(answered, [said])

@@ -92,7 +92,7 @@
               :rows="2"
             />
 
-            <BookingCard icon="lucide-calendar-check" :title="__('Booking rules')">
+            <SectionCard icon="lucide-calendar-check" :title="__('Booking rules')">
               <dl class="flex flex-col px-3.5 py-1.5">
                 <div v-for="row in rows" :key="row.key" class="flex h-9 items-center gap-3">
                   <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
@@ -124,9 +124,9 @@
                   </dd>
                 </div>
               </dl>
-            </BookingCard>
+            </SectionCard>
 
-            <BookingCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
+            <SectionCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
               <template #actions>
                 <Combobox
                   v-model="draft.time_zone"
@@ -141,7 +141,7 @@
               <div class="p-3.5">
                 <WeeklyHoursField v-model:hours="draft.hours" :error="hoursError" />
               </div>
-            </BookingCard>
+            </SectionCard>
 
             <div class="flex flex-col gap-2">
               <MeetCallCard
@@ -202,11 +202,11 @@ import { DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
 import BookingPagePreview from '@/apps/calendar/components/BookingPages/BookingPagePreview.vue'
 import QuestionsField from '@/apps/calendar/components/BookingPages/QuestionsField.vue'
 import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
 import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
+import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
 import { getMeetUrl } from '@/apps/calendar/utils'
 import {

@@ -83,7 +83,7 @@ import {
   RELATIVE_TO_OPTIONS,
   UNIT_OPTIONS,
 } from '@/apps/calendar/utils/eventOptions'
-import type { FormAlert } from '@/apps/calendar/utils/eventWrite'
+import { morningAlert, offsetAlert, type FormAlert } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
@@ -108,20 +108,8 @@ const when = computed({
     const action = draft.value?.action ?? 'Display'
     draft.value =
       picked === 'date'
-        ? {
-            type: 'AbsoluteTrigger',
-            action,
-            date: dayjs(startDate).subtract(1, 'day').format('YYYY-MM-DD'),
-            time: '09:00',
-          }
-        : {
-            type: 'OffsetTrigger',
-            action,
-            number: 10,
-            unit: 'minutes',
-            direction: -1,
-            relative_to: 'Start',
-          }
+        ? morningAlert(dayjs(startDate).subtract(1, 'day').format('YYYY-MM-DD'), action)
+        : offsetAlert(10, 'minutes', action)
   },
 })
 

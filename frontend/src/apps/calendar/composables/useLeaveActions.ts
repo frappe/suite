@@ -4,9 +4,9 @@ import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { FRAPPE_LEAVE, isFromFrappe } from '@/apps/calendar/utils/calendars'
+import { refusalText } from '@/platform/feedback'
 import { useFrappeAccount } from '@/platform/frappe-account'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 type LeaveAction = 'approve' | 'cancel' | 'delete'
 
@@ -67,15 +67,7 @@ export function useLeaveActions(getEvent: () => LeaveEvent | undefined, onDone: 
         toast.success(words.success)
         onDone()
       })
-      .catch((error: unknown) =>
-        toast.error(
-          (error instanceof TransportError &&
-          error.type !== 'NetworkError' &&
-          error.type !== 'AbortError'
-            ? error.message
-            : null) || words.failure,
-        ),
-      )
+      .catch((error: unknown) => toast.error(refusalText(error, words.failure)))
       .finally(() => (acting.value = null))
   }
 

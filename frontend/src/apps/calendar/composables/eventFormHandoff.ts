@@ -2,9 +2,9 @@ import type { Router } from 'vue-router'
 
 import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
 import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
-import dayjs from '@/apps/calendar/utils/dayjs'
+import { eventDayRoute } from '@/apps/calendar/utils/eventTime'
 import type { CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
-import { slideChange } from '@/platform/page-slide'
+import { pageHandoff } from '@/platform/page-slide'
 import { translate as __ } from '@/platform/translation'
 
 export interface PendingEventForm {
@@ -15,29 +15,16 @@ export interface PendingEventForm {
   onDone?: (created: CreatedEvent | undefined) => void
 }
 
-let pending: PendingEventForm | null = null
+const handoff = pageHandoff<PendingEventForm>()
 
-export const takePendingEventForm = () => {
-  const taken = pending
-  pending = null
-  return taken
-}
+export const takePendingEventForm = () => handoff.take() ?? null
 
-export const openEventFormPage = (router: Router, form: PendingEventForm) => {
-  pending = form
-  let failure: Awaited<ReturnType<Router['push']>>
-  return slideChange('up', async () => {
-    failure = await router.push('/calendar/new')
-  }).then(() => failure)
-}
+export const openEventFormPage = (router: Router, form: PendingEventForm) =>
+  handoff.open(router, '/calendar/new', form)
 
 export const viewInCalendar =
   (router: Router) =>
   ({ id, account, date }: CreatedEvent) => ({
     label: __('View in Calendar'),
-    onClick: () =>
-      void router.push({
-        path: `/calendar/account/${encodeURIComponent(account)}/day/${dayjs(date).format('YYYY/M/D')}`,
-        query: { event: id },
-      }),
+    onClick: () => void router.push(eventDayRoute({ id, start: date }, account)),
   })
