@@ -308,6 +308,36 @@ export function usePlatformStage(
     )
   }
 
+  const localNetworkQuality = computed(() => {
+    const current = snapshot.value
+    if (!current || current.state !== 'joined') return 'good'
+    if (current.recovery === 'recovering') return 'critical'
+    const localIds = new Set(
+      publications.value
+        .filter((pub) => pub.connection === local.value.user_id)
+        .map((pub) => pub.id),
+    )
+    const health = current.mediaHealth ?? []
+    const localHealth = health.filter((entry) => localIds.has(entry.id))
+    const remoteHealth = health.filter((entry) => !localIds.has(entry.id))
+    if (
+      localHealth.some((entry) => entry.state === 'exhausted') ||
+      (remoteHealth.length >= 2 && remoteHealth.every((entry) => entry.state === 'exhausted'))
+    ) {
+      return 'critical'
+    }
+    const remoteBad = remoteHealth.filter(
+      (entry) => entry.state === 'recovering' || entry.state === 'exhausted',
+    ).length
+    if (
+      localHealth.some((entry) => entry.state === 'recovering') ||
+      (remoteHealth.length >= 2 && remoteBad * 2 > remoteHealth.length)
+    ) {
+      return 'poor'
+    }
+    return 'good'
+  })
+
   provideMeetingStage({
     local,
     cameraOn: computed(() => Boolean(localTracks.value.camera ?? previewCamera.value)),
@@ -315,6 +345,7 @@ export function usePlatformStage(
     participants,
     activeSpeakerIds,
     grid,
+    localNetworkQuality,
     activity: activity && {
       raisedHands: computed(() => activityByConnection(activity.hands.raisedHands)),
       reactions: computed(() => activityByConnection(activity.reactions.reactions)),
