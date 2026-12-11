@@ -7,6 +7,8 @@ app_description = "Frappe Suite"
 app_email = "developers@frappe.io"
 app_license = "agpl-3.0"
 
+before_tests = "suite.tests.node_pool.install"
+
 add_to_apps_screen = [
     {
         "name": "suite",

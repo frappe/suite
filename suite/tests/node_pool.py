@@ -1,11 +1,6 @@
-"""Shared runtime accelerators and queue helpers for CI backend test workers.
+"""Persistent warm Node child pool for Suite's built content bundles during test runs."""
 
-Provides a persistent warm Node child pool for built content converter/checker
-bundles, fast test-only PBKDF2 hashing, a file-locked dynamic work-stealing
-queue counter, and duration formatting for both SQLite and MariaDB workers.
-"""
-
-import fcntl
+import atexit
 import os
 import select
 import shutil
@@ -105,6 +100,7 @@ origOn('end', () => process.exit(0));
 """
 
 MAX_CALLS_PER_CHILD = 400
+_pool: PersistentNodePool | None = None
 
 
 class _WarmNodeChild:
@@ -123,6 +119,7 @@ class _WarmNodeChild:
         )
 
     def _read_exact(self, n: int, deadline: float | None) -> bytes | None:
+        assert self.proc.stdout is not None
         fd = self.proc.stdout.fileno()
         chunks = []
         remaining = n
@@ -148,6 +145,7 @@ class _WarmNodeChild:
         return self.stderr_file.read()
 
     def _write_all(self, data: bytes) -> None:
+        assert self.proc.stdin is not None
         fd = self.proc.stdin.fileno()
         view = memoryview(data)
         total = 0
@@ -174,7 +172,7 @@ class _WarmNodeChild:
             return subprocess.CompletedProcess(self.args, 0, stdout=body, stderr=b"")
         except TimeoutError:
             self.close()
-            raise subprocess.TimeoutExpired(self.args, timeout) from None
+            raise subprocess.TimeoutExpired(self.args, timeout or 0) from None
         except BrokenPipeError:
             return self._handle_crash(check)
 
@@ -305,26 +303,23 @@ class _FastSubprocessProxy:
         return getattr(subprocess, name)
 
 
-def enable_fast_passwords() -> None:
-    from frappe.utils.password import passlibctx
+def install() -> PersistentNodePool:
+    global _pool
+    if _pool is not None:
+        return _pool
 
-    passlibctx.update(pbkdf2_sha256__default_rounds=1000, pbkdf2_sha256__min_rounds=1000)
+    import frappe
 
-
-def install_node_accelerators(bench_path: str) -> PersistentNodePool:
     from suite.content import checker, selftest
-    from suite.sheets.sync import node as sheets_node
 
-    app_root = Path(bench_path) / "apps" / "suite" / "suite"
+    app_root = Path(frappe.get_app_path("suite"))
     allowed = {
         str((app_root / product / "content" / "dist" / f"{kind}.cjs").resolve())
         for product in ("writer", "slides", "sheets")
         for kind in ("converter", "checker")
     }
     pool = PersistentNodePool(allowed)
-    proxy = _FastSubprocessProxy(pool)
-    checker.subprocess = proxy
-    sheets_node.subprocess = proxy
+    checker.subprocess = _FastSubprocessProxy(pool)
 
     original_node_version = selftest.node_version
     version_cache: dict[str | None, str | None] = {}
@@ -337,23 +332,6 @@ def install_node_accelerators(bench_path: str) -> PersistentNodePool:
 
     selftest.node_version = cached_node_version
     checker.node_version = cached_node_version
+    atexit.register(pool.close_all)
+    _pool = pool
     return pool
-
-
-def take_index(queue_path: str | Path, total: int) -> int | None:
-    """Take the next item index from the shared counter, or None when exhausted."""
-    with open(queue_path, "r+") as queue:
-        fcntl.flock(queue, fcntl.LOCK_EX)
-        idx = int(queue.read())
-        if idx >= total:
-            return None
-        queue.seek(0)
-        queue.truncate()
-        queue.write(str(idx + 1))
-        return idx
-
-
-def format_duration(seconds: float) -> str:
-    mins = int(seconds // 60)
-    secs = seconds - mins * 60
-    return f"{mins}m {secs:04.1f}s"

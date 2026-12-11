@@ -337,7 +337,11 @@ jobs:
         run: |
           cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
           workers=$((cores <= 4 ? cores + cores / 2 : cores))
-          bash "$GITHUB_WORKSPACE/.github/scripts/run-sqlite-backend-shards.sh" test_site "$workers" "$RUNNER_TEMP/suite-sqlite-shards" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+          pilot frappe --site test_site run-tests \
+            --app suite \
+            --workers "$workers" \
+            --retries 1 \
+            --coverage 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
 
       - parallel:
@@ -347,7 +351,19 @@ jobs:
             env:
               COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
               TYPE: server
-            run: bash "$GITHUB_WORKSPACE/.github/scripts/run-mariadb-backend-tests.sh"
+            run: |
+              mkdir -p "$GITHUB_WORKSPACE/test-results/backend"
+              status=0
+              pilot frappe --site test_site run-tests \
+                --app suite \
+                --workers 6 \
+                --retries 1 \
+                --coverage \
+                --junit-xml-output "$GITHUB_WORKSPACE/test-results/backend/junit.xml" || status=$?
+              if [[ -f sites/coverage.xml ]]; then
+                cp sites/coverage.xml "$GITHUB_WORKSPACE/test-results/backend/coverage.xml"
+              fi
+              exit "$status"
 
           - name: Run MariaDB tail checks
             if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
@@ -393,17 +409,6 @@ jobs:
           mkdir -p test-results
           cp "$RUNNER_TEMP/pilot.log" test-results/pilot.log
 
-      - name: Combine MariaDB test reports
-        if: always() && env.DB_ENGINE == 'mariadb' && steps.setup-mariadb.outcome == 'success'
-        working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
-        run: |
-          results="$GITHUB_WORKSPACE/test-results/backend"
-          cat "$results"/junit-{0..5}.xml > "$RUNNER_TEMP/junit-fragments.xml"
-          python "$GITHUB_WORKSPACE/.github/scripts/merge_junit.py" "$RUNNER_TEMP/junit-fragments.xml" "$results/junit.xml"
-          ../../env/bin/python -m coverage combine "$results"/coverage-{0..5}
-          ../../env/bin/python -m coverage xml --rcfile="$GITHUB_WORKSPACE/.coveragerc" -o "$results/coverage.xml"
-          rm "$results"/junit-{0..5}.xml
-
       - parallel:
           - name: Upload MariaDB evidence
             if: always() && env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1'
@@ -422,7 +427,6 @@ jobs:
               name: suite-sqlite-backend
               path: |
                 ${{ runner.temp }}/suite-sqlite-tests.log
-                ${{ runner.temp }}/suite-sqlite-shards/worker-*.log
                 ${{ runner.temp }}/redis-*.log
 
           - name: Upload Backend Coverage
