@@ -207,12 +207,7 @@ import { eventBounds } from '@/apps/calendar/utils/eventTime'
 import { DEFAULT_DURATION_MINUTES, occurrenceStart } from '@/apps/calendar/utils/eventWrite'
 import { newEventTimes, type CreatedEvent } from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
-import {
-  isTimeOff,
-  timeOffFormOf,
-  timeOffSeriesOf,
-  type TimeOffOccurrence,
-} from '@/apps/calendar/utils/timeOff'
+import { isTimeOff, timeOffFormOf, timeOffSeriesOf } from '@/apps/calendar/utils/timeOff'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useFrappeAccount } from '@/platform/frappe-account'
@@ -277,7 +272,10 @@ const subpage: FormSubpage = {
 }
 provide(FORM_SUBPAGE, subpage)
 
-const timeOff = event && isTimeOff(event) ? timeOffSeriesOf(event as EditedTimeOff) : null
+const timeOff =
+  event && isTimeOff(event) && event.duration
+    ? timeOffSeriesOf({ ...event, duration: event.duration })
+    : null
 const timeOffOpened = timeOff && timeOffFormOf(timeOff)
 const opened = event && !timeOff ? openedWhen(event) : null
 const firstDay = dayjs(start.day).format('YYYY-MM-DD')
@@ -365,7 +363,7 @@ const timeOffWhen = reactive<When>(
         isAllDay: timeOffOpened.isAllDay,
         startTime: timeOffOpened.startTime,
         endTime: timeOffOpened.endTime,
-        recurrence_rule: timeOffOpened.recurrence_rule as When['recurrence_rule'],
+        recurrence_rule: timeOffOpened.recurrence_rule,
       }
     : { isAllDay: true, startTime: '09:00', endTime: '13:00', recurrence_rule: {} },
 )
@@ -441,19 +439,16 @@ const {
   () => saved(),
 )
 
-type EditedTimeOff = EditedEvent & TimeOffOccurrence
-
-function openedWhen(opened: EditedEvent & { duration?: string; recurrence_rule?: unknown }) {
+function openedWhen(opened: EditedEvent) {
   const begins = occurrenceStart(opened)
   const { end: ends, lastDay } = eventBounds(begins, opened.duration, !!opened.isAllDay)
-  const rule = opened.recurrence_rule
   return {
     range: { first: begins.format('YYYY-MM-DD'), last: lastDay },
     when: {
       isAllDay: !!opened.isAllDay,
       startTime: begins.format('HH:mm'),
       endTime: ends.format('HH:mm'),
-      recurrence_rule: (rule && typeof rule === 'object' ? rule : {}) as When['recurrence_rule'],
+      recurrence_rule: opened.recurrence_rule ?? {},
     },
   }
 }
@@ -461,7 +456,9 @@ function openedWhen(opened: EditedEvent & { duration?: string; recurrence_rule?:
 type Leavable = { leave: () => Promise<boolean> }
 let eventBody: Leavable | null = null
 const keepBody = (tab: string, body: unknown) => {
-  if (tab === 'event') eventBody = body as Leavable | null
+  if (tab !== 'event') return
+  // SAFETY: the event tab's ref is always DatesFirstEvent, which exposes `leave`.
+  eventBody = body as Leavable | null
 }
 const canLeave = () =>
   kind.value !== 'event' || !eventBody ? Promise.resolve(true) : eventBody.leave()

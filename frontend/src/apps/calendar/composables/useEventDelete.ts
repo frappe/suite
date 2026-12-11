@@ -19,7 +19,6 @@ interface DeletableEvent {
   master_id?: string
   recurrence_id?: string
   master_start?: string
-  recurrence_rule?: Record<string, unknown>
   organizer?: string
   participants?: { email: string }[]
   account?: string

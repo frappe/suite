@@ -209,6 +209,9 @@ export function gridEventFields(event: GridEvent): EventFields {
   }
 }
 
+const OFFSET_PARTS = /P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/
+const OFFSET_UNITS = ['weeks', 'days', 'hours', 'minutes']
+
 export function parseAlert(alert: {
   type: string
   action: string
@@ -226,13 +229,13 @@ export function parseAlert(alert: {
     }
   }
   const offset = alert.offset ?? 'PT0S'
-  const parts = dayjs.duration(offset) as unknown as { $d: Record<string, number> }
-  const unit = ['weeks', 'days', 'hours', 'minutes'].find((name) => parts.$d[name]) ?? 'minutes'
+  const counts = OFFSET_PARTS.exec(offset)?.slice(1).map(Number) ?? []
+  const at = counts.findIndex((count) => count > 0)
   return {
     type: 'OffsetTrigger',
     action: alert.action,
-    number: Math.abs(parts.$d[unit] ?? 0),
-    unit,
+    number: at < 0 ? 0 : counts[at],
+    unit: OFFSET_UNITS[at] ?? 'minutes',
     direction: offset.startsWith('-') ? -1 : 1,
     relative_to: alert.relative_to,
   }
@@ -256,7 +259,7 @@ export function changedFields(
 export function instancePatch(
   changed: Record<string, unknown>,
   { eventZone, isAllDay }: { eventZone?: string | null; isAllDay?: boolean },
-): Record<string, unknown> {
+) {
   const { time_zone: zone, calendar_ids: _, ...rest } = changed
   if (!('start' in rest) || !eventZone || isAllDay) return rest
   return {

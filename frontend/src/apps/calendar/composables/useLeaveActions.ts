@@ -84,14 +84,18 @@ export function useLeaveActions(getEvent: () => LeaveEvent | undefined, onDone: 
     ...(name.value && siteUrl.value
       ? [{ label: __('Open in ERPNext'), icon: ExternalLink, onClick: openOnSite }]
       : []),
-    ...(['cancel', 'delete'] as const)
-      .filter((action) => allowed.value?.[action])
-      .map((action) => ({
-        label: WORDS[action].label,
-        icon: WORDS[action].icon,
-        theme: 'red' as const,
-        onClick: () => run(action),
-      })),
+    ...(['cancel', 'delete'] as const).flatMap((action) =>
+      allowed.value?.[action]
+        ? [
+            {
+              label: WORDS[action].label,
+              icon: WORDS[action].icon,
+              theme: 'red' as const,
+              onClick: () => run(action),
+            },
+          ]
+        : [],
+    ),
   ])
 
   return {

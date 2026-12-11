@@ -92,6 +92,7 @@ vi.mock('frappe-ui', async () => {
           h('input', {
             value: props.modelValue,
             onInput: (event: Event) =>
+              // SAFETY: the handler is bound to this input element.
               emit('update:modelValue', (event.target as HTMLInputElement).value),
           }),
     }),

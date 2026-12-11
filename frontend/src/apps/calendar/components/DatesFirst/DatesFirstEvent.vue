@@ -442,7 +442,7 @@ const optionsSummary = computed(() =>
 )
 
 const eventForm = (): EventForm => {
-  if (editing) return editedForm()
+  if (editing) return editedForm(editing)
   const meeting = addMeetLink.value ? (minted.value ?? '') : meetHref.value
   const organizer = identity.value
   const user = store.userResource.data
@@ -474,8 +474,7 @@ const create = useMutation(api.calendar.events.create, { silent: true })
 const saving = ref<'draft' | 'send' | null>(null)
 
 const sameEmail = (a?: string, b?: string) => !!a && a.toLowerCase() === b?.toLowerCase()
-const editedForm = (): EventForm => {
-  const event = editing as EditedEvent
+const editedForm = (event: EditedEvent): EventForm => {
   const organizer = event.participants?.find((person) =>
     sameEmail(person.email, event.organizer),
   ) ?? { email: event.organizer ?? '' }
@@ -526,12 +525,13 @@ const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
 }
 const keptMeet = !!editing && !!meetUrl.value
-const original = editing && formEventFields(editedForm(), { occurrence: editing, scope: 'series' })
+const original =
+  editing && formEventFields(editedForm(editing), { occurrence: editing, scope: 'series' })
 const updating =
   editing && original
     ? useEventUpdate({
         edited: editing,
-        fields: (scope) => formEventFields(editedForm(), { occurrence: editing, scope }),
+        fields: (scope) => formEventFields(editedForm(editing), { occurrence: editing, scope }),
         original: () => original,
         extraChange: () => addMeetLink.value,
         prepare: mintMeetLink,

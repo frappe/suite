@@ -12,6 +12,7 @@ import {
   type FormParticipant,
   type OpenedOccurrence,
 } from '@/apps/calendar/utils/eventWrite'
+import type { RecurrenceRule } from '@/apps/calendar/utils/format'
 import { invitesOthers, notifyUpdateModal } from '@/apps/calendar/utils/notifyActions'
 import {
   isFirstOccurrence,
@@ -41,6 +42,9 @@ export interface EditedEvent extends OpenedOccurrence {
   alerts?: Parameters<typeof parseAlert>[0][]
   use_default_alerts?: number | boolean
   keywords?: string[] | null
+  duration?: string
+  master_duration?: string
+  recurrence_rule?: RecurrenceRule | null
 }
 
 /**

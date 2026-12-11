@@ -73,7 +73,7 @@ import {
   rangeLength,
   type DayRange,
 } from '@/apps/calendar/utils/dayRange'
-import { getRepeatMessage, type RecurrenceRule } from '@/apps/calendar/utils/format'
+import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import { adjustScheduleEndTime, adjustScheduleStartTime } from '@/apps/calendar/utils/scheduleTime'
 import { translate as __ } from '@/platform/translation'
 
@@ -98,16 +98,16 @@ const showRepeat = ref(false)
 const endsTooSoon = computed(() => endsBeforeStart(range, when.value))
 
 const weekday = () => dayjs(range.first).locale('en').format('dd').toLowerCase()
-const PRESETS: Record<string, () => RecurrenceRule | Record<string, never>> = {
+const PRESETS = Object.entries({
   none: () => ({}),
   week: () => ({ frequency: 'weekly', interval: 1, byDay: [{ day: weekday() }] }),
   'two-weeks': () => ({ frequency: 'weekly', interval: 2, byDay: [{ day: weekday() }] }),
   month: () => ({ frequency: 'monthly', interval: 1, byMonthDay: [dayjs(range.first).date()] }),
-}
+} satisfies Record<string, () => When['recurrence_rule']>)
 const presetOf = (rule: When['recurrence_rule']) =>
-  Object.keys(PRESETS).find(
-    (name) => JSON.stringify(PRESETS[name]()) === JSON.stringify(rule.frequency ? rule : {}),
-  )
+  PRESETS.find(
+    ([, make]) => JSON.stringify(make()) === JSON.stringify(rule.frequency ? rule : {}),
+  )?.[0]
 
 const setTime = (key: TimeKey, picked: string) => {
   if (rangeLength(range) === 1) {
@@ -117,6 +117,7 @@ const setTime = (key: TimeKey, picked: string) => {
   when.value[key] = picked
 }
 const typeTime = (key: TimeKey, event: Event) => {
+  // SAFETY: the handler is only bound to the time inputs' change event.
   const field = event.target as HTMLInputElement
   if (field.value) setTime(key, field.value)
   else field.value = when.value[key]
@@ -126,7 +127,10 @@ const repeat = computed({
   get: () => presetOf(when.value.recurrence_rule) ?? 'custom',
   set: (picked: string) => {
     if (picked === 'custom' || picked === 'edit') showRepeat.value = true
-    else when.value.recurrence_rule = PRESETS[picked]()
+    else {
+      const make = PRESETS.find(([name]) => name === picked)?.[1]
+      if (make) when.value.recurrence_rule = make()
+    }
   },
 })
 const repeatOptions = computed(() => {

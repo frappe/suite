@@ -64,7 +64,10 @@ const { isMobile } = useScreenSize()
 const attrs = useAttrs()
 const open = ref(false)
 
-const name = computed(() => label ?? (attrs['aria-label'] as string | undefined))
+const name = computed(() => {
+  const given = attrs['aria-label']
+  return label ?? (typeof given === 'string' ? given : undefined)
+})
 const picked = computed(() => options.find((option) => option.value === modelValue.value))
 const row = (option: T) => ({
   label: option.label,
@@ -87,8 +90,8 @@ const rows = computed(() => {
     if (option.apart) stretches.push([])
     stretches.at(-1)?.push(option)
   }
-  return stretches
-    .filter((stretch) => stretch.length)
-    .map((stretch) => ({ group: '', hideLabel: true, options: stretch.map(row) }))
+  return stretches.flatMap((stretch) =>
+    stretch.length ? [{ group: '', hideLabel: true, options: stretch.map(row) }] : [],
+  )
 })
 </script>

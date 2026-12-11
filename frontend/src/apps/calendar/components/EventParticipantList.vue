@@ -33,11 +33,12 @@ defineEmits(['removeParticipant'])
 const { participantIdentities } = userStore()
 const replied = (participant: { participation_status?: string }) =>
   !!participant.participation_status && participant.participation_status !== 'NEEDS-ACTION'
-const REPLY_MARK: Record<string, string> = {
-  ACCEPTED: 'bg-surface-green-2 text-ink-green-7',
-  TENTATIVE: 'bg-surface-amber-2 text-ink-amber-7',
-  DECLINED: 'bg-surface-red-2 text-ink-red-7',
-}
+const replyMark = (status?: string) =>
+  status === 'ACCEPTED'
+    ? 'bg-surface-green-2 text-ink-green-7'
+    : status === 'TENTATIVE'
+      ? 'bg-surface-amber-2 text-ink-amber-7'
+      : 'bg-surface-red-2 text-ink-red-7'
 const replyLabel = (status?: string) =>
   status === 'ACCEPTED' ? __('Accepted') : status === 'TENTATIVE' ? __('Maybe') : __('Declined')
 
@@ -68,7 +69,7 @@ const showRemoveParticipant = (participant: any) =>
           <span
             v-if="compact && replied(p)"
             class="absolute -bottom-0.5 -right-0.5 rounded-full p-px ring-[1.5px] ring-[color:var(--row-ground)] transition-shadow"
-            :class="REPLY_MARK[p.participation_status] ?? REPLY_MARK.DECLINED"
+            :class="replyMark(p.participation_status)"
             :title="replyLabel(p.participation_status)"
           >
             <component

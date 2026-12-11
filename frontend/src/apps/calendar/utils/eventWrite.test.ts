@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/apps/calendar/client/api'
-import { formEventFields, gridEventFields, type EventForm } from '@/apps/calendar/utils/eventWrite'
+import {
+  formEventFields,
+  gridEventFields,
+  parseAlert,
+  type EventForm,
+} from '@/apps/calendar/utils/eventWrite'
 import { api as meet } from '@/apps/meet/client/api'
 
 vi.mock('@/platform/session', () => ({
@@ -158,5 +163,18 @@ describe('calendar event writes', () => {
     await expect(
       send(api.events.create, { account: 'm', ...fields, user: maya.email }),
     ).rejects.toThrow('add_calendar_event input.user is not allowed')
+  })
+
+  it('reads a stored alert offset back as the number and unit the form shows', () => {
+    const read = (offset: string) => {
+      const alert = parseAlert({ type: 'OffsetTrigger', action: 'Display', offset })
+      return 'unit' in alert && [alert.number, alert.unit, alert.direction]
+    }
+    expect(read('-PT15M')).toEqual([15, 'minutes', -1])
+    expect(read('-PT2H')).toEqual([2, 'hours', -1])
+    expect(read('-P1D')).toEqual([1, 'days', -1])
+    expect(read('-P7D')).toEqual([7, 'days', -1])
+    expect(read('-P1W')).toEqual([1, 'weeks', -1])
+    expect(read('PT0S')).toEqual([0, 'minutes', 1])
   })
 })

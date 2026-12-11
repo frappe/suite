@@ -14,7 +14,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type LocationQueryValue } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
 import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client/generated'
@@ -806,7 +806,7 @@ watch(
   { immediate: true },
 )
 
-let closedEdit: unknown = null
+let closedEdit: LocationQueryValue | LocationQueryValue[] = null
 watch(
   () => showEditEvent.value,
   (val) => {
