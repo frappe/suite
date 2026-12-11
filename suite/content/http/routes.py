@@ -166,7 +166,8 @@ def document_get(node: str) -> Response:
 def updates_get(node: str, since_rev: str | None = None, q_epoch: str | None = None) -> Response:
     """Answer the rows after `since_rev`."""
     return respond_or_refuse(
-        lambda: content.pull_rows(authorized(node, drive.READ), node, since_rev, q_epoch)
+        lambda: content.pull_rows(authorized(node, drive.READ), node, since_rev, q_epoch),
+        compress=True,
     )
 
 
@@ -352,7 +353,9 @@ def binary_response(reply: bytes) -> Response:
     return Response(body, status=200, mimetype="application/octet-stream", headers=headers)
 
 
-def respond_or_refuse(answer: Callable[[], bytes | content.Gzipped | tuple[int, dict]]) -> Response:
+def respond_or_refuse(
+    answer: Callable[[], bytes | content.Gzipped | tuple[int, dict]], *, compress: bool = False
+) -> Response:
     """`answer`'s frame, or its status and JSON body, as the response; a refusal as its own."""
     try:
         reply = answer()
@@ -365,7 +368,9 @@ def respond_or_refuse(answer: Callable[[], bytes | content.Gzipped | tuple[int, 
         return response
 
     if isinstance(reply, bytes):
-        return binary_response(reply)
+        if compress:
+            return binary_response(reply)
+        return Response(reply, status=200, mimetype="application/octet-stream")
 
     status, body = reply
     return json_response(status, body)

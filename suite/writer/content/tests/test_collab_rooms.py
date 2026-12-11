@@ -121,7 +121,7 @@ class TestWriterCollabRooms(CollabCase):
         header, _ = self.open_document(node)
         rooms = header["rooms"]
         small = self.typed_update(client_id, 1, "small")
-        large = self.typed_update(client_id, 2, "x" * 40_000)
+        large = self.typed_update(client_id, 2, "x" * (live.RAW_INLINE_MAX + 1000))
 
         with patch("frappe.publish_realtime") as publish:
             self.push(node, sid, client_id, 1, small)
