@@ -23,11 +23,14 @@ function paint(
   selEnd: { r: number; c: number },
   frozen: { rows?: number; cols?: number } = {},
   hidden: { rows?: number[]; cols?: number[] } = {},
+  scroll: { x?: number; y?: number } = {},
 ) {
   const vm = createViewModel()
   vm.setFreeze(frozen.rows ?? 0, frozen.cols ?? 0)
   vm.setHiddenRows(hidden.rows ?? [])
   vm.setHiddenCols(hidden.cols ?? [])
+  vm.scroll.x = scroll.x ?? 0
+  vm.scroll.y = scroll.y ?? 0
   const geo = createGeometry(vm)
   const ctx = createMockCtx()
   const W = 900,
@@ -206,6 +209,28 @@ describe('a whole column or row selected', () => {
     const rows = paint('row', { r: 2, c: 0 }, { r: 2, c: 99 }, { rows: 1 }, { rows: [1] })
     const mainY = rows.geo.rowY(2)
     expect(rows.colour(ROW_HEADER_W / 2, mainY + 3)).toBe(COLORS.fullHeaderMarker)
+  })
+
+  it('keeps the freeze line grey when the selection ends exactly under the frozen pane', () => {
+    const cols = paint('col', { r: 0, c: 1 }, { r: 999, c: 4 }, { cols: 1 }, {}, { x: 400 })
+    const mainX = cols.geo.colX(5)
+    expect(cols.colour(mainX, 2)).toBe(COLORS.gridLine)
+    const rows = paint('row', { r: 1, c: 0 }, { r: 4, c: 99 }, { rows: 1 }, {}, { y: 104 })
+    const mainY = rows.geo.rowY(5)
+    expect(rows.colour(4, mainY)).toBe(COLORS.gridLine)
+  })
+
+  it('keeps the freeze line grey when the selection starts under the frozen pane', () => {
+    const { geo, colour } = paint(
+      'col',
+      { r: 0, c: 1 },
+      { r: 999, c: 1 },
+      { cols: 1 },
+      {},
+      { x: 50 },
+    )
+    expect(colour(geo.colX(0) + geo.cw(0), 2)).toBe(COLORS.gridLine)
+    expect(colour(geo.colX(0) + geo.cw(0) + 1, 2)).toBe(COLORS.fullHeader)
   })
 
   it('does not draw a hidden column line over the selected header edge', () => {

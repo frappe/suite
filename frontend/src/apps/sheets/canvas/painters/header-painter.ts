@@ -123,7 +123,7 @@ export function createHeaderPainter(
     const start = colX(range.c0),
       end = colX(range.c1) + cw(range.c1)
     const first = marked && full && x === start
-    const onEdge = full && (x + w === start || x + w === end)
+    const onEdge = full && (x + w === start || (x + w === end && (marked || w === 0)))
     if (marked && full) _markHeader(first ? x : x + 1, 0, first ? w + 1 : w, COL_HEADER_H, full)
     else if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H, full)
     else _plainLabel()
@@ -248,7 +248,7 @@ export function createHeaderPainter(
     const start = rowY(range.r0),
       end = rowY(range.r1) + rh(range.r1)
     const first = marked && full && y === start
-    const onEdge = full && (y + h === start || y + h === end)
+    const onEdge = full && (y + h === start || (y + h === end && marked))
     if (marked && full) _markHeader(0, first ? y : y + 1, ROW_HEADER_W, first ? h + 1 : h, full)
     else if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1, full)
     else _plainLabel()
