@@ -44,4 +44,59 @@ describe('Stats for Nerds', () => {
       app.unmount()
     }
   })
+
+  it('renders custom platform stats source without legacy SFU composables', async () => {
+    const source = {
+      snapshot: ref({
+        timestamp: 1000,
+        quality: 'poor' as const,
+        downloadBitrate: 256_000,
+        protocol: 'tcp',
+        localCandidateType: 'relay',
+        signalingConnected: true,
+        sendTransportState: 'connected',
+        receiveTransportState: 'connected',
+        streams: [
+          {
+            id: 'cons-1',
+            direction: 'receive' as const,
+            kind: 'video' as const,
+            source: 'remote video' as const,
+            participantId: 'conn-peer',
+            bitrate: 256_000,
+            paused: false,
+            muted: false,
+          },
+        ],
+      }),
+      error: ref<string | null>(null),
+      lifecycleState: ref('degraded'),
+      recoveryTimeline: ref([
+        { at: '2026-01-01T00:00:00.000Z', state: 'reconnecting' as const, detail: 'ice_restart' },
+      ]),
+    }
+    const root = document.createElement('div')
+    const app = createApp({
+      render: () =>
+        h(StatsForNerdsOverlay, {
+          participantNames: { 'conn-peer': 'Alex Rivera' },
+          source,
+        }),
+    })
+    app.mount(root)
+
+    try {
+      expect(root.textContent).toContain('poor')
+      expect(root.textContent).toContain('256 kbps')
+      expect(root.textContent).toContain('degraded')
+      root.querySelector<HTMLButtonElement>('[aria-label="Show more"]')?.click()
+      await nextTick()
+      expect(root.textContent).toContain('relay → unknown')
+      expect(root.textContent).toContain('TCP')
+      expect(root.textContent).toContain('Alex Rivera')
+      expect(root.textContent).toContain('ice_restart')
+    } finally {
+      app.unmount()
+    }
+  })
 })

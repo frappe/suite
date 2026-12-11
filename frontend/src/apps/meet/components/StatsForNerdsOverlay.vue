@@ -66,10 +66,7 @@
           :label="__('Available upload')"
           :value="formatBitrate(snapshot.availableOutgoingBitrate)"
         />
-        <StatValue
-          :label="__('Lifecycle')"
-          :value="humanize(participantConnectionState.lifecycleState)"
-        />
+        <StatValue :label="__('Lifecycle')" :value="humanize(lifecycleState)" />
       </div>
 
       <template v-if="expanded">
@@ -81,7 +78,7 @@
           <StatsRow :label="__('Protocol')" :value="snapshot.protocol?.toUpperCase() || 'n/a'" />
           <StatsRow
             :label="__('Encoding strategy')"
-            :value="connectionState.codecStrategy?.toUpperCase() || 'n/a'"
+            :value="codecStrategy?.toUpperCase() || 'n/a'"
           />
           <StatsRow :label="__('Encryption')" :value="encryptionStatus" />
           <StatsRow :label="__('Recoveries')" :value="String(recoveryCount)" />
@@ -108,10 +105,7 @@
           </p>
         </StatsSection>
 
-        <StatsSection
-          v-if="participantConnectionState.recoveryTimeline.length"
-          :title="__('Recovery history')"
-        >
+        <StatsSection v-if="recoveryTimeline.length" :title="__('Recovery history')">
           <div
             v-for="entry in recentRecoveryTimeline"
             :key="`${entry.at}-${entry.state}`"
@@ -139,26 +133,68 @@ import LucideChevronUp from '~icons/lucide/chevron-up'
 import LucideCopy from '~icons/lucide/copy'
 import LucideX from '~icons/lucide/x'
 import { Tooltip } from 'frappe-ui'
-import { computed, defineComponent, h, ref } from 'vue'
+import { computed, defineComponent, h, ref, unref, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
 import { useConnectionState } from '../composables/useConnectionState'
 import { useE2EEState } from '../composables/useE2EEState'
-import { useParticipantConnectionState } from '../composables/useParticipantConnectionState'
-import { useRTCStats, type RTCStreamStats } from '../composables/useRTCStats'
+import {
+  useParticipantConnectionState,
+  type RecoveryTimelineEntry,
+} from '../composables/useParticipantConnectionState'
+import { useRTCStats, type RTCStatsSnapshot, type RTCStreamStats } from '../composables/useRTCStats'
 import { setShowStatsForNerds } from '../data/statsPreferences'
 
-defineProps<{
+const props = defineProps<{
   participantNames: Readonly<Record<string, string | undefined>>
+  source?: {
+    snapshot: Readonly<Ref<RTCStatsSnapshot>>
+    error: Readonly<Ref<string | null>>
+    lifecycleState: Readonly<Ref<string>>
+    recoveryTimeline: Readonly<Ref<readonly RecoveryTimelineEntry[]>>
+    codecStrategy?: Readonly<Ref<string | undefined>>
+    encryptionActive?: Readonly<Ref<boolean>>
+  }
 }>()
 
 const active = ref(true)
 const expanded = ref(false)
-const connectionState = useConnectionState()
-const participantConnectionState = useParticipantConnectionState()
-const e2eeState = useE2EEState()
-const { snapshot, sendStreams, receiveStreams, error } = useRTCStats(active)
+const legacy = props.source
+  ? null
+  : {
+      connectionState: useConnectionState(),
+      participantConnectionState: useParticipantConnectionState(),
+      e2eeState: useE2EEState(),
+      rtc: useRTCStats(active),
+    }
+
+const snapshot = computed(() => props.source?.snapshot.value ?? legacy!.rtc.snapshot.value)
+const sendStreams = computed(() =>
+  props.source
+    ? snapshot.value.streams.filter((stream) => stream.direction === 'send')
+    : unref(legacy!.rtc.sendStreams),
+)
+const receiveStreams = computed(() =>
+  props.source
+    ? snapshot.value.streams.filter((stream) => stream.direction === 'receive')
+    : unref(legacy!.rtc.receiveStreams),
+)
+const error = computed(() =>
+  props.source ? props.source.error.value : (unref(legacy!.rtc.error) ?? null),
+)
+const lifecycleState = computed(
+  () => props.source?.lifecycleState.value ?? legacy!.participantConnectionState.lifecycleState,
+)
+const recoveryTimeline = computed(
+  () => props.source?.recoveryTimeline.value ?? legacy!.participantConnectionState.recoveryTimeline,
+)
+const codecStrategy = computed(
+  () => props.source?.codecStrategy?.value ?? legacy?.connectionState.codecStrategy,
+)
+const encryptionActive = computed(
+  () => props.source?.encryptionActive?.value ?? legacy?.e2eeState.isContextReady.value ?? false,
+)
 
 const qualityDot = computed(() => ({
   'bg-green-400': snapshot.value.quality === 'good',
@@ -180,13 +216,10 @@ const iceRoute = computed(() => {
   return local || remote ? `${local || 'unknown'} → ${remote || 'unknown'}` : 'n/a'
 })
 const recoveryCount = computed(
-  () =>
-    participantConnectionState.recoveryTimeline.filter((entry) => entry.state !== 'healthy').length,
+  () => recoveryTimeline.value.filter((entry) => entry.state !== 'healthy').length,
 )
-const recentRecoveryTimeline = computed(() =>
-  participantConnectionState.recoveryTimeline.slice(-8).reverse(),
-)
-const encryptionStatus = computed(() => (e2eeState.isContextReady.value ? 'Active' : 'Not active'))
+const recentRecoveryTimeline = computed(() => recoveryTimeline.value.slice(-8).reverse())
+const encryptionStatus = computed(() => (encryptionActive.value ? 'Active' : 'Not active'))
 
 function close() {
   active.value = false
@@ -226,8 +259,8 @@ async function copyDiagnostics() {
       {
         capturedAt: new Date().toISOString(),
         stats: snapshot.value,
-        lifecycleState: participantConnectionState.lifecycleState,
-        recoveryTimeline: participantConnectionState.recoveryTimeline,
+        lifecycleState: lifecycleState.value,
+        recoveryTimeline: recoveryTimeline.value,
       },
       null,
       2,

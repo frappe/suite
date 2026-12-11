@@ -295,6 +295,25 @@ const recordingOptions = () =>
       ]
     : []
 
+const diagnosticOptions = () => [
+  {
+    icon: 'lucide-activity',
+    label: props.statsVisible ? __('Hide stats for nerds') : __('Stats for nerds'),
+    onClick: () => {
+      emit('toggle-stats')
+      resetHideTimer()
+    },
+  },
+  {
+    icon: LucideBug,
+    label: __('Report an issue'),
+    onClick: () => {
+      emit('report-problem')
+      resetHideTimer(true)
+    },
+  },
+]
+
 const moreOptions = computed(() =>
   props.mediaOnly
     ? [
@@ -321,6 +340,7 @@ const moreOptions = computed(() =>
           : []),
         ...recordingOptions(),
         ...captionOptions(),
+        ...diagnosticOptions(),
         {
           icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
           label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
@@ -331,22 +351,7 @@ const moreOptions = computed(() =>
     : [
         ...recordingOptions(),
         ...captionOptions(),
-        {
-          icon: 'lucide-activity',
-          label: props.statsVisible ? __('Hide stats for nerds') : __('Stats for nerds'),
-          onClick: () => {
-            emit('toggle-stats')
-            resetHideTimer()
-          },
-        },
-        {
-          icon: LucideBug,
-          label: __('Report an issue'),
-          onClick: () => {
-            emit('report-problem')
-            resetHideTimer(true)
-          },
-        },
+        ...diagnosticOptions(),
         {
           icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
           label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
