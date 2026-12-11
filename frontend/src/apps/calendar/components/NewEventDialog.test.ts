@@ -98,6 +98,7 @@ vi.mock('frappe-ui', async () => {
     Badge: passthrough,
     Checkbox: passthrough,
     Select: passthrough,
+    Textarea: passthrough,
     TimePicker: passthrough,
     Avatar: passthrough,
     BottomSheet: defineComponent({

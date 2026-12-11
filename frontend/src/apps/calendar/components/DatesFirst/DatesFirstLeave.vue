@@ -46,11 +46,17 @@
     </div>
     <template v-else>
       <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
-        <div class="flex flex-col gap-1.5">
-          <FormSelect v-model="leave.fields.leaveType" :label="LEAVE_TYPE" :options="typeOptions" />
+        <div class="flex flex-col">
+          <FormSelect
+            v-model="leave.fields.leaveType"
+            :aria-label="LEAVE_TYPE"
+            :options="typeOptions"
+            variant="ghost"
+            class="!h-9 w-full !px-3.5 !text-xl !font-medium !text-ink-gray-8"
+          />
           <p
-            class="text-p-sm"
-            :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-7'"
+            class="border-x border-transparent px-3.5 text-p-sm"
+            :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-5'"
             :role="overBy ? 'alert' : undefined"
           >
             {{ balanceLine }}

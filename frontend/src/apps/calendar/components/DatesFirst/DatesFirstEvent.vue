@@ -4,7 +4,7 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
-      <FormControl
+      <TitleField
         v-model="form.title"
         :label="__('Title')"
         :placeholder="__('Untitled event')"
@@ -179,13 +179,17 @@
       </dl>
     </SectionCard>
 
-    <FormControl
-      v-model="form.description"
-      type="textarea"
-      :label="__('Description')"
-      :placeholder="__('Add notes, links or an agenda')"
-      :rows="3"
-    />
+    <SectionCard icon="lucide-align-left" :title="__('Description')">
+      <div class="px-1.5 py-1">
+        <Textarea
+          v-model="form.description"
+          variant="ghost"
+          :aria-label="__('Description')"
+          :placeholder="__('Add notes, links or an agenda')"
+          :rows="3"
+        />
+      </div>
+    </SectionCard>
 
     <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
       <Button
@@ -235,7 +239,7 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, FormControl, Switch, toast, Tooltip } from 'frappe-ui'
+import { Avatar, Button, Switch, Textarea, toast, Tooltip } from 'frappe-ui'
 import { computed, inject, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
@@ -247,6 +251,7 @@ import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
 import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import { FORM_SUBPAGE } from '@/apps/calendar/components/DatesFirst/subpage'
+import TitleField from '@/apps/calendar/components/DatesFirst/TitleField.vue'
 import {
   useEventUpdate,
   type EditedEvent,

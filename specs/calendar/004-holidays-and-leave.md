@@ -47,15 +47,19 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   once as awaiting approval. When HR refuses, such as for an overlap, the person sees HR's own
   words.
 - On the phone it is a page of its own, which rises from the bottom and drops away when closed.
-  Its header holds the button that closes it and the tabs.
-  The title comes next, then a When card. The card's heading names the picked days, and tapping
-  them opens the month in a sheet to change them. The Guests card opens a screen of its own for
+  Its header holds the button that closes it and the page's name. The tabs come first in the
+  form and scroll away with it. The title comes next, then a When card. The card's heading names
+  the picked days, and tapping them opens the month in a sheet to change them. The Guests card opens a screen of its own for
   the guest list, and an event's Options card stays open. Back closes the guest screen first,
   then the page, the way the header's ✕ does. Each list of choices opens as a sheet, and the times
   use the phone's own time picker. An alert has no ✕ there: its sheet ends with **Remove alert**.
   A leave application starts with the leave type, where an event has its title.
 - A leave application's approver and reason share one card: its heading names the approver, and
   the reason is written under it.
+- The title has no label and no box: it is large text that lines up with what is inside the
+  cards. It is shaded while the pointer is over it and outlined while it is being typed in. The
+  leave type looks the same. The description is a card of its own, and time off picks its calendar in an
+  Options card.
 - On one day, a start set past the end moves the end to an hour after it, and an end set before
   the start moves the start to an hour before it. Otherwise one time does not move the other.
 

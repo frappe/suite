@@ -9,12 +9,7 @@
         class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
       >
         <Button variant="ghost" icon="lucide-x" :aria-label="__('Close')" @click="requestClose" />
-        <template v-if="tabs.length > 1 && !loading">
-          <h1 class="sr-only">{{ heading }}</h1>
-          <TabButtons v-model="kind" :options="tabs" class="min-w-0" />
-          <div class="flex-1" />
-        </template>
-        <h1 v-else class="min-w-0 flex-1 truncate text-base font-medium">{{ heading }}</h1>
+        <h1 class="min-w-0 flex-1 truncate text-base font-medium">{{ heading }}</h1>
         <AdaptiveDropdown v-if="event" :options="[deleteOption]">
           <Button
             variant="ghost"
@@ -34,6 +29,9 @@
       </div>
       <div v-else ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref="scrolled" class="flex flex-col gap-5 px-4 pb-2 pt-3">
+          <div v-if="tabs.length > 1" class="-mt-2 border-b">
+            <TabButtons v-model="kind" :options="tabs" variant="underline" class="-mb-px" />
+          </div>
           <div ref="titleSlot" class="empty:hidden" />
           <SectionCard icon="lucide-clock" :title="__('When')">
             <template #actions>
@@ -118,7 +116,9 @@
       <DialogDescription class="sr-only">
         {{ event ? __('Edit this calendar event.') : __('Pick the days, then what they are for.') }}
       </DialogDescription>
-      <TabButtons v-if="tabs.length > 1 && !loading" v-model="kind" :options="tabs" />
+      <div v-if="tabs.length > 1 && !loading" class="-my-4 flex items-end self-stretch">
+        <TabButtons v-model="kind" :options="tabs" variant="underline" class="-mb-px" />
+      </div>
       <div class="ml-auto flex items-center gap-1">
         <Dropdown v-if="event" :options="[deleteOption]">
           <Button

@@ -4,21 +4,36 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
-      <FormControl v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
+      <TitleField v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
     </Teleport>
-    <FormSelect
+    <SectionCard
       v-if="calendarOptions.length"
-      v-model="calendar"
-      :label="__('Calendar')"
-      :options="calendarOptions"
+      icon="lucide-sliders-horizontal"
+      :title="__('Options')"
     >
-      <template #item-prefix="{ item }">
-        <span
-          class="size-2.5 shrink-0 rounded-full"
-          :style="{ background: eventColor(item.color) }"
-        />
-      </template>
-    </FormSelect>
+      <dl class="flex flex-col px-3.5 py-1.5">
+        <div class="flex h-9 items-center gap-3">
+          <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+          <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
+          <dd class="-me-[9px] flex min-w-0 shrink items-center">
+            <FormSelect
+              v-model="calendar"
+              variant="ghost"
+              :options="calendarOptions"
+              :aria-label="__('Calendar')"
+              class="w-auto min-w-0 max-w-48 [&_.grid]:grid-cols-[minmax(0,1fr)]"
+            >
+              <template #item-prefix="{ item }">
+                <span
+                  class="size-2.5 shrink-0 rounded-full"
+                  :style="{ background: eventColor(item.color) }"
+                />
+              </template>
+            </FormSelect>
+          </dd>
+        </div>
+      </dl>
+    </SectionCard>
     <p v-if="problem" class="text-p-sm text-ink-red-6">{{ problem }}</p>
     <div
       v-if="!touch"
@@ -55,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, toast } from 'frappe-ui'
+import { Button, toast } from 'frappe-ui'
 import { TreePalm } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
@@ -63,6 +78,8 @@ import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import FormSelect from '@/apps/calendar/components/DatesFirst/FormSelect.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
+import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
+import TitleField from '@/apps/calendar/components/DatesFirst/TitleField.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { userStore } from '@/apps/calendar/stores/user'
 import { formSpan } from '@/apps/calendar/utils/availability'
