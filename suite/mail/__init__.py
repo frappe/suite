@@ -6,7 +6,9 @@ and exception types; Core owns first-party notification retries and transaction 
 """
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
+
+MailService = Literal["available", "unavailable", "suspended"]
 
 
 def render_plain_text(html: str) -> str:
@@ -158,7 +160,11 @@ def forget_local_account(user: str) -> None:
 
 
 def provider_health(*, refresh: bool = False, domains: bool = False) -> dict:
-    """Report provider connectivity/suspension without treating outages as suspension."""
+    """Report provider connectivity/suspension without treating outages as suspension.
+
+    ``mail_service`` says whether Mailroom answers for the site. Only ``domains`` asks it, so the
+    access gate never waits on Mailroom; otherwise it is ``None``.
+    """
     from suite.mail.health import status
 
     return status(refresh=refresh, domains=domains)

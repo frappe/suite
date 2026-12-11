@@ -4,9 +4,10 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
-from suite.mail import mailroom
+from suite.mail import MailService, mailroom
 from suite.mail.directory import get_domains
 from suite.mail.suite_cloud import get_client
+from suite.mail.tenant_client import ServiceSuspendedError
 from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
 
 
@@ -29,6 +30,7 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
             "stale": False,
             "fetched_at": None,
             "alerts": [],
+            "mail_service": None,
         }
     cached = frappe.cache.get_value("suite:provider_health") or {}
     due = refresh or not frappe.cache.get_value("suite:provider_health_attempt")
@@ -43,21 +45,38 @@ def status(*, refresh: bool = False, domains: bool = False) -> dict:
                 "The latest site status could not be loaded. Existing access and last successful measurements are preserved."
             )
         )
-    if domains:
-        try:
-            for domain in get_domains():
-                if not domain.get("enabled") or not domain.get("is_verified"):
-                    alerts.append(
-                        _(
-                            "Mail domain {0} needs attention. Review its DNS and verification; Suite login remains available."
-                        ).format(domain["domain"])
-                    )
-        except Exception:
-            alerts.append(_("Mail domain health is unavailable. Retry from Admin → Mail → Domains."))
+    mail_service = get_mail_service(alerts) if domains else None
     return {
         "has_mail_directory": True,
         "suspended": bool(frappe.cache.get_value("suite:provider_suspended")),
         "stale": bool(cached.get("stale")),
         "fetched_at": cached.get("fetched_at"),
         "alerts": alerts,
+        "mail_service": mail_service,
     }
+
+
+def get_mail_service(alerts: list[str]) -> MailService:
+    """Whether Mailroom answers for the site, adding an alert for each domain that needs attention."""
+    try:
+        domains = get_domains()
+    except ServiceSuspendedError:
+        alerts.append(
+            _("Mail is suspended for this site. Users can't read or send mail until it is resumed.")
+        )
+        return "suspended"
+    except Exception:
+        alerts.append(
+            _(
+                "Mail administration is unavailable. Mail keeps working; domains and accounts can't be changed until it is back."
+            )
+        )
+        return "unavailable"
+    for domain in domains:
+        if not domain.get("enabled") or not domain.get("is_verified"):
+            alerts.append(
+                _(
+                    "Mail domain {0} needs attention. Review its DNS and verification; Suite login remains available."
+                ).format(domain["domain"])
+            )
+    return "available"

@@ -205,6 +205,18 @@ class Unavailability(unittest.TestCase):
 
                 self.assertEqual(raised.exception.status, status)
 
+    def test_an_account_the_mail_server_refuses_is_told_mail_is_off_not_shown_a_server_error(self):
+        _answer_with(self.server, 403)
+
+        with self.assertRaises(frappe.PermissionError) as raised:
+            _mailboxes(self.client)
+
+        self.assertEqual(raised.exception.http_status_code, 403)
+        self.assertEqual(
+            str(raised.exception), "Mail is turned off for your account. Contact your administrator."
+        )
+        self.assertEqual(raised.exception.__cause__.status, 403)
+
     def test_rejected_credentials_stay_an_authentication_error(self):
         _answer_with(self.server, 401)
 
@@ -276,6 +288,7 @@ class NeverApplied(unittest.TestCase):
             "proxy refused the tunnel": httpx.ProxyError("403 Forbidden"),
             "rate limited": 429,
             "rejected credentials": 401,
+            "account refused": 403,
             "bad request": 400,
         }
         for name, failure in failures.items():

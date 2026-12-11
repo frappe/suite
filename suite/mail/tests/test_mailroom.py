@@ -45,6 +45,8 @@ class Network:
             return self.refuse(403, "TenantSuspendedError")
         if method == "suite_cloud.api.tenant.get_mail_settings":
             return self.get_mail_settings(tenant)
+        if method == "mailroom.api.mail.domains.list_domains":
+            return self.answer(200, {"data": []})
         site = {"tenant": tenant, "title": "Acme"}
         if base == MAILROOM:
             site["jmap_url"] = self.jmap_url
@@ -369,3 +371,18 @@ class TestSuspension(MailroomTestCase):
                 "mailroom.api.tenant.ping",
             ],
         )
+
+    def test_the_admin_view_says_when_mail_is_down_or_suspended_though_the_site_is_neither(self) -> None:
+        health = mail.provider_health(domains=True)
+        self.assertEqual((health["mail_service"], health["suspended"]), ("available", False))
+
+        self.network.down.add(MAILROOM)
+        self.start_request()
+        health = mail.provider_health(domains=True)
+        self.assertEqual((health["mail_service"], health["suspended"]), ("unavailable", False))
+
+        self.network.down.discard(MAILROOM)
+        self.network.suspended.add("mt-acme")
+        self.start_request()
+        health = mail.provider_health(domains=True)
+        self.assertEqual((health["mail_service"], health["suspended"]), ("suspended", False))

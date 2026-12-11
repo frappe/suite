@@ -38,6 +38,10 @@ class ServiceCredentialsError(frappe.PermissionError):
     own session with this site is fine)."""
 
 
+class ServiceSuspendedError(frappe.PermissionError):
+    """The service suspended the site's tenant, so it refuses every call until it is resumed."""
+
+
 class ServiceAddressError(frappe.PermissionError):
     """The secret is fine but this server's address is not on the tenant's allowed list."""
 
@@ -59,7 +63,7 @@ _REFUSALS: dict[str, type[Exception]] = {
     "MailNotConfiguredError": MailNotConfiguredError,
     "MeetNotConfiguredError": MeetNotConfiguredError,
     "ClusterRejectedError": frappe.ValidationError,
-    "TenantSuspendedError": frappe.PermissionError,
+    "TenantSuspendedError": ServiceSuspendedError,
     "HostedObjectError": frappe.PermissionError,
     "PermissionError": frappe.PermissionError,
 }
