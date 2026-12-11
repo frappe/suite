@@ -475,7 +475,8 @@ describe('an Excel file in a day-first sheet', () => {
       ...Object.fromEntries(Object.entries(formulas).map(([id, f]) => [`${SHEET}!${id}`, `=${f}`])),
     })
     await writeBack()
-    expect(book.isNumberAt('A1', SHEET)).toBe(false)
+    const { numbers } = await book.readRect(SHEET, A1, { numbers: true })
+    expect([...numbers!]).toEqual([])
     const out = await exported()
     expect(Object.fromEntries(Object.keys(formulas).map((id) => [id, out[id]?.f]))).toEqual(
       formulas,

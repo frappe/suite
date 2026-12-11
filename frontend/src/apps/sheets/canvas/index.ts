@@ -164,6 +164,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     ensureVisible: (r, c) => vp.ensureVisible(r, c),
     onInput: (v) => host.onInput?.(act.activeId(), v),
     onCommit: (v, isTypedOver) => host.onCommit?.(act.activeId(), v, isTypedOver),
+    hasFinalValue: (r, c) => !lazy || (cells.hasFinalValue?.(cellId(r, c)) ?? true),
     onCancel: () => host.onCancel?.(act.activeId()),
     leave: (move) => keys?.afterEdit(move),
     focusGrid: () => canvas.focus(),
@@ -228,6 +229,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     })
     scrollbars.layout()
   })
+  loop.onRender(() => editor.afterRender())
   function render(): void {
     loop.render()
   }
@@ -508,6 +510,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       scheduleRender()
     },
     clearAll() {
+      editor.releaseOverlay()
       for (const k of Object.keys(data)) delete data[k]
       render()
     },
@@ -518,7 +521,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     retype: (text) => editor.retype(text),
     enterText(text) {
       editor.open(text)
-      editor.commit()
+      editor.commit(false)
       canvas.focus()
     },
     getSelection: () => S.range(),

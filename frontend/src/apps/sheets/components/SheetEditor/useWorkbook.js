@@ -408,6 +408,12 @@ export function useWorkbook({
     return p && engine ? engine.provider.isNumber(sn, p.row + 1, p.col + 1) : undefined
   }
 
+  function hasFinalValue(id, sn = currentSheet.value) {
+    const p = parseCellId(id)
+    if (!p || !engine) return true
+    return !typing && engine.provider.hasFinalValue(sn, p.row + 1, p.col + 1)
+  }
+
   let usedIds = []
   let usedKeys = new Float64Array(0)
   let usedMax = null
@@ -569,6 +575,7 @@ export function useWorkbook({
     readInput,
     displayValue,
     isNumberAt,
+    hasFinalValue,
     hasTypedFormat,
     readTypedCells,
     refreshUsedCells,

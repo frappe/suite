@@ -14,9 +14,9 @@ function setup(over: Partial<EditorOptions> = {}) {
       el.focus()
       el.setSelectionRange(v.length, v.length)
     },
-    hide() {
+    hide: vi.fn(() => {
       el.value = ''
-    },
+    }),
     getValue: () => el.value,
   }
   let keyPicking = false
@@ -55,6 +55,7 @@ function setup(over: Partial<EditorOptions> = {}) {
     onCommit: (v) => {
       commits.push(v)
     },
+    hasFinalValue: () => true,
     onCancel: vi.fn(),
     leave: (m) => {
       moves.push(m)
@@ -303,5 +304,134 @@ describe('blur', () => {
     h.editor.commit()
     h.el.dispatchEvent(new Event('blur'))
     expect(h.commits).toEqual(['x'])
+  })
+})
+
+describe('closing after a commit', () => {
+  function held(over: Partial<EditorOptions> = {}) {
+    let final = false
+    const h = setup({ hasFinalValue: () => final, ...over })
+    return { ...h, makeFinal: () => (final = true) }
+  }
+
+  it.each([
+    ['Enter', (h: ReturnType<typeof setup>) => h.press('Enter')],
+    ['Tab', (h: ReturnType<typeof setup>) => h.press('Tab')],
+    ['a click away', (h: ReturnType<typeof setup>) => h.el.dispatchEvent(new Event('blur'))],
+  ])('after %s the editor stays until the cell has its final value', (_, leave) => {
+    const h = held()
+    h.editor.open('')
+    h.type('1234')
+    leave(h)
+    expect(h.commits).toEqual(['1234'])
+    expect(h.editor.isOpen()).toBe(false)
+    h.editor.afterRender()
+    expect(h.overlay.hide).not.toHaveBeenCalled()
+    expect(h.el.style.pointerEvents).toBe('none')
+    h.makeFinal()
+    h.editor.afterRender()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+    expect(h.el.style.pointerEvents).toBe('')
+  })
+
+  it('hides on the first paint when the value is already final', () => {
+    const h = setup({ hasFinalValue: () => true })
+    h.editor.open('same')
+    h.press('Enter')
+    h.editor.afterRender()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+  })
+
+  it('a reference pick that repaints as it ends does not close the editor early', () => {
+    let editor: ReturnType<typeof setup>['editor'] | null = null
+    let written = false
+    const h = setup({
+      render: () => editor?.afterRender(),
+      onCommit: () => {
+        written = true
+      },
+      hasFinalValue: () => !written,
+    })
+    editor = h.editor
+    vi.mocked(h.picker.clear).mockImplementation(() => h.opts.render())
+    h.editor.open('=')
+    h.type('=A1')
+    h.press('Enter')
+    expect(h.overlay.hide).not.toHaveBeenCalled()
+  })
+
+  it('hides at once when the grid is cleared for another sheet', () => {
+    const h = held()
+    h.editor.open('1')
+    h.press('Enter')
+    h.editor.releaseOverlay()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+    h.makeFinal()
+    h.editor.afterRender()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up waiting after a short limit', () => {
+    vi.useFakeTimers()
+    try {
+      const h = held()
+      h.editor.open('=SLOW()')
+      h.press('Enter')
+      vi.advanceTimersByTime(199)
+      expect(h.overlay.hide).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides at once when the text was never shown', () => {
+    const h = held()
+    h.editor.open('12/11/2026')
+    h.editor.commit(false)
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+  })
+
+  it('opening again in the meantime keeps the new editor', () => {
+    vi.useFakeTimers()
+    try {
+      const h = held()
+      h.editor.open('1')
+      h.press('Enter')
+      h.editor.open('2')
+      h.makeFinal()
+      h.editor.afterRender()
+      vi.advanceTimersByTime(500)
+      expect(h.overlay.hide).not.toHaveBeenCalled()
+      expect(h.el.value).toBe('2')
+      expect(h.el.style.pointerEvents).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stays on its own cell, in the same look, when the grid scrolls', () => {
+    let active = { r: 2, c: 3 }
+    let drawnAlign = 'left'
+    const h = held({
+      activeCell: () => active,
+      cellRect: (r) => ({ x: 10, y: r * 21, w: 100, h: 21 }),
+      formatAt: () => ({ drawnAlign }),
+    })
+    h.editor.open('5', 'edit')
+    h.press('Enter')
+    active = { r: 3, c: 3 }
+    drawnAlign = 'right'
+    vi.mocked(h.overlay.position).mockClear()
+    h.editor.reposition()
+    expect(h.overlay.position).toHaveBeenCalledWith(
+      10,
+      42,
+      100,
+      21,
+      { drawnAlign: 'left', align: 'left' },
+      2,
+    )
   })
 })

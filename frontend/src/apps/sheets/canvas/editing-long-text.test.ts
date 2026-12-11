@@ -211,6 +211,7 @@ describe('closing the editor on blur', () => {
       ensureVisible: () => {},
       onInput: () => {},
       onCommit: (v) => order.push('commit ' + v),
+      hasFinalValue: () => true,
       onCancel: () => {},
       leave: () => {},
       focusGrid: () => {},
@@ -220,6 +221,7 @@ describe('closing the editor on blur', () => {
     el.value = 'new'
     order.length = 0
     el.dispatchEvent(new Event('blur'))
-    expect(order).toEqual(['hide', 'commit new', 'render'])
+    editor.afterRender()
+    expect(order).toEqual(['commit new', 'render', 'hide'])
   })
 })

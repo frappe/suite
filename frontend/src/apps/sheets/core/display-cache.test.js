@@ -128,7 +128,11 @@ describe('display cache — provisional echo', () => {
 
     cache.settleProvisional('Sheet1', 1, 1, true)
     cache.clear(2)
-    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'typed', input: 'typed' })
+    expect(cache.get('Sheet1', 1, 1)).toEqual({
+      display: 'typed',
+      input: 'typed',
+      provisional: true,
+    })
     expect(cache.isFresh('Sheet1', 1, 1)).toBe(false)
     cache.fill('Sheet1', 1, 1, { values: [['engine']] }, 2)
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'engine' })
@@ -141,7 +145,8 @@ describe('display cache — provisional echo', () => {
     cache.settleProvisional('Sheet1', 1, 1, true)
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'two', input: 'two', provisional: true })
     cache.settleProvisional('Sheet1', 1, 1, true)
-    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'two', input: 'two' })
+    expect(cache.isFresh('Sheet1', 1, 1)).toBe(true)
+    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'two', input: 'two', provisional: true })
   })
 
   it('drops a rejected echo at once', () => {

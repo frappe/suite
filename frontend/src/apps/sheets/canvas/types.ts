@@ -81,6 +81,7 @@ export interface CellProvider {
   readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
+  hasFinalValue?(id: string): boolean
   getMergeInfo?(id: string): MergeInfo | null | undefined
   isSlave?(id: string): boolean
   getMasterId?(id: string): string | null | undefined

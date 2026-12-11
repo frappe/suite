@@ -17,6 +17,7 @@ export interface CellProvider {
   getInput(sheet: string, row: number, col: number): string | undefined
   peekInput(sheet: string, row: number, col: number): string | undefined
   isNumber(sheet: string, row: number, col: number): boolean | undefined
+  hasFinalValue(sheet: string, row: number, col: number): boolean
   dispose(): void
   refresh(): void
 }
@@ -130,6 +131,10 @@ export function createCellProvider({
       const hit = cache.get(sheet, row, col)
       if (!hit) noteMiss(sheet, row, col)
       return hit && !hit.provisional ? !!hit.number : undefined
+    },
+    hasFinalValue(sheet, row, col) {
+      const hit = cache.get(sheet, row, col)
+      return !!hit && !hit.provisional && cache.isFresh(sheet, row, col)
     },
     refresh() {
       cache.clear(client.getVersion())
