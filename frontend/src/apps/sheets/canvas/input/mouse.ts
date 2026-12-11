@@ -483,7 +483,7 @@ export function createMouse(o: MouseOptions): Mouse {
   function onWheel(e: WheelEvent): void {
     if (e.ctrlKey) return
     e.preventDefault()
-    if (sortWheel(e) === 'free') {
+    if (sortWheel(e) === 'free' || e.metaKey) {
       const z = o.getZoom()
       o.scrollBy(e.deltaX / z, e.deltaY / z)
       return

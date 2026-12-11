@@ -669,6 +669,13 @@ describe('wheel', () => {
     expect(h.opts.wheelStep).not.toHaveBeenCalled()
   })
 
+  it('keeps Cmd+wheel scrolling by pixels as before', () => {
+    const h = setup()
+    wheel(h, { deltaY: 100, metaKey: true })
+    expect(h.opts.scrollBy).toHaveBeenLastCalledWith(0, 100)
+    expect(h.opts.wheelStep).not.toHaveBeenCalled()
+  })
+
   it('leaves Ctrl+wheel and trackpad pinch to the browser, which zooms the page', () => {
     const h = setup()
     const e = wheel(h, { deltaY: 100, ctrlKey: true })
