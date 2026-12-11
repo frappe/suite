@@ -138,9 +138,9 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     if (fr > 0 && fc > 0)
       _renderRegion(0, 0, fr - 1, fc - 1, ROW_HEADER_W, COL_HEADER_H, frozW_, frozH_, state)
 
+    headerPainter.drawCorner()
     headerPainter.drawColHeaders(c0s, c1s, fc, mainX, cssW, fillRange, selMode)
     headerPainter.drawRowHeaders(r0s, r1s, fr, mainY, cssH, fillRange, selMode)
-    headerPainter.drawCorner()
     _repaintHeaderEdges(state)
     ctx.restore()
 
