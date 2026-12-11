@@ -10,13 +10,15 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
   document.body.appendChild(canvas)
   let next: Hit = { kind: 'none' }
   let cellUnder: { r: number; c: number } | null = null
+  let colUnder: number | null = null
+  let rowUnder: number | null = null
   const hits: HitTester = { at: () => next, onFillHandle: () => false }
   const geo: MouseGeometry = {
     hitTest: () => cellUnder,
     hitTestColResize: () => null,
     hitTestRowResize: () => null,
-    hitTestColHeader: () => null,
-    hitTestRowHeader: () => null,
+    hitTestColHeader: () => colUnder,
+    hitTestRowHeader: () => rowUnder,
     colInsertIndex: () => 4,
     rowInsertIndex: () => 6,
     colX: (c) => c * 100,
@@ -91,6 +93,12 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     },
     over(r: number, c: number) {
       cellUnder = { r, c }
+    },
+    overCol(c: number | null) {
+      colUnder = c
+    },
+    overRow(r: number | null) {
+      rowUnder = r
     },
     down: (init: MouseEventInit = {}) => fire(canvas, 'mousedown', { detail: 1, ...init }),
     move: (init: MouseEventInit = {}) => fire(canvas, 'mousemove', init),
@@ -409,6 +417,120 @@ describe('press', () => {
   })
 })
 
+describe('drag across headers', () => {
+  it('selects the columns passed over, growing and shrinking live, and does not move them', () => {
+    const onSelect = vi.fn()
+    const onColMove = vi.fn()
+    const h = setup({}, { onSelect, onColMove })
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.overCol(1)
+    h.down({ clientX: 0, clientY: 0 })
+    h.overCol(3)
+    h.move({ clientX: 300, clientY: 0 })
+    h.docMove({ clientX: 300, clientY: 0 })
+    expect(h.sel.range()).toEqual({ r0: 0, c0: 1, r1: 99, c1: 3, mode: 'col' })
+    expect(onSelect).toHaveBeenLastCalledWith('B:D')
+    expect(h.mouse.colDrag()?.moved ?? false).toBe(false)
+    expect(h.mouse.selecting()).toBe(true)
+    h.overCol(0)
+    h.move({ clientX: 10, clientY: 0 })
+    expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 1, mode: 'col' })
+    expect(onSelect).toHaveBeenLastCalledWith('A:B')
+    h.up()
+    expect(onColMove).not.toHaveBeenCalled()
+    expect(h.mouse.selecting()).toBe(false)
+    h.overCol(5)
+    h.move()
+    expect(h.sel.range()).toMatchObject({ c0: 0, c1: 1 })
+  })
+
+  it('selects the rows passed over, growing and shrinking live, and does not move them', () => {
+    const onSelect = vi.fn()
+    const onRowMove = vi.fn()
+    const h = setup({}, { onSelect, onRowMove })
+    h.hit({ kind: 'rowHeader', row: 4 })
+    h.overRow(4)
+    h.down({ clientX: 0, clientY: 0 })
+    h.overRow(7)
+    h.move({ clientX: 0, clientY: 300 })
+    h.docMove({ clientX: 0, clientY: 300 })
+    expect(h.sel.range()).toEqual({ r0: 4, c0: 0, r1: 7, c1: 25, mode: 'row' })
+    expect(onSelect).toHaveBeenLastCalledWith('5:8')
+    expect(h.mouse.rowDrag()?.moved ?? false).toBe(false)
+    h.overRow(2)
+    h.move({ clientX: 0, clientY: 10 })
+    expect(h.sel.range()).toEqual({ r0: 2, c0: 0, r1: 4, c1: 25, mode: 'row' })
+    expect(onSelect).toHaveBeenLastCalledWith('3:5')
+    h.up()
+    expect(onRowMove).not.toHaveBeenCalled()
+  })
+
+  it('keeps following the column under the mouse below the header, in the cells', () => {
+    const h = setup()
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    h.over(40, 4)
+    h.move()
+    expect(h.sel.range()).toEqual({ r0: 0, c0: 1, r1: 99, c1: 4, mode: 'col' })
+  })
+
+  it('scrolls only sideways for columns and only up or down for rows', () => {
+    const h = setup()
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    h.overCol(6)
+    h.move()
+    expect(h.opts.reveal).toHaveBeenLastCalledWith(-1, 6)
+    h.up()
+    h.overCol(null)
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    h.overRow(30)
+    h.move()
+    expect(h.opts.reveal).toHaveBeenLastCalledWith(30, -1)
+  })
+
+  it('selects for viewers too', () => {
+    const h = setup({ canEdit: () => false }, { onColMove: vi.fn() })
+    h.hit({ kind: 'colHeader', col: 2 })
+    h.down()
+    h.up()
+    h.down()
+    h.overCol(4)
+    h.move()
+    expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 2, c1: 4 })
+  })
+
+  it('shows the grab hand only over headers that are already selected', () => {
+    const h = setup({}, { onColMove: vi.fn(), onRowMove: vi.fn() })
+    h.overCol(2)
+    h.move()
+    expect(h.canvas.style.cursor).toBe('default')
+    h.hit({ kind: 'colHeader', col: 2 })
+    h.down()
+    h.up()
+    h.move()
+    expect(h.canvas.style.cursor).toBe('grab')
+    h.overCol(null)
+    h.overRow(5)
+    h.move()
+    expect(h.canvas.style.cursor).toBe('default')
+  })
+
+  it('a shift-press extends from the anchor and keeps extending while dragging', () => {
+    const h = setup()
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'colHeader', col: 3 })
+    h.down({ shiftKey: true })
+    expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 1, c1: 3 })
+    h.overCol(5)
+    h.move()
+    expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 1, c1: 5 })
+  })
+})
+
 describe('resize', () => {
   it('dragging a column edge sets the width, divided by zoom, and reports the end', () => {
     const onResizeEnd = vi.fn()
@@ -456,16 +578,34 @@ describe('fill handle', () => {
 })
 
 describe('column move', () => {
-  it('drags a header past the threshold and reports the drop column', () => {
+  it('drags a selected header past the threshold and reports the drop column', () => {
     const onColMove = vi.fn()
     const h = setup({}, { onColMove })
     h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    h.up()
     h.down({ clientX: 0, clientY: 0 })
     h.docMove({ clientX: 30, clientY: 0 })
     expect(h.mouse.colDrag()).toMatchObject({ fromCol: 1, moved: true, insertCol: 4 })
     h.up()
     expect(onColMove).toHaveBeenCalledWith(1, 4, 1)
     expect(h.mouse.colDrag()).toBeNull()
+  })
+
+  it('moves a selected block of columns together', () => {
+    const onColMove = vi.fn()
+    const h = setup({}, { onColMove })
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'colHeader', col: 3 })
+    h.down({ shiftKey: true })
+    h.up()
+    h.hit({ kind: 'colHeader', col: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    h.docMove({ clientX: 30, clientY: 0 })
+    h.up()
+    expect(onColMove).toHaveBeenCalledWith(1, 4, 3)
   })
 
   it('is not armed for viewers', () => {
@@ -477,10 +617,12 @@ describe('column move', () => {
 })
 
 describe('row move', () => {
-  it('drags a row header past the threshold and reports the drop row', () => {
+  it('drags a selected row header past the threshold and reports the drop row', () => {
     const onRowMove = vi.fn()
     const h = setup({}, { onRowMove })
     h.hit({ kind: 'rowHeader', row: 2 })
+    h.down()
+    h.up()
     h.down({ clientX: 0, clientY: 0 })
     expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 2, r1: 2 })
     h.docMove({ clientX: 0, clientY: 30 })
