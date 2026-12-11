@@ -21,7 +21,9 @@ import { applyNumberFmt } from '../../utils/format-number'
 import { useExportImport } from './useExportImport.js'
 import { useWorkbook } from './useWorkbook.js'
 
-vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
+vi.mock('frappe-ui', () => ({
+  toast: { info: vi.fn(), error: vi.fn(), loading: vi.fn(), success: vi.fn(), dismiss: vi.fn() },
+}))
 
 vi.mock('../../core/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../core/client')>()

@@ -37,6 +37,7 @@ import {
 } from '../../engine/xlsx-style.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
+import { holdingPage, withProgress } from './feedback'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
 
 const EXCEL_SHORT_DATE = 'mm-dd-yy'
@@ -179,6 +180,7 @@ function _cellIn(cell) {
  * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
  * @param {(at: Record<string, string>, active: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to, with the cell it had active
+ * @param {() => Promise<void>} [opts.flush] – resolves once the server has every change made so far
  */
 export function useExportImport({
   cells,
@@ -203,16 +205,32 @@ export function useExportImport({
   isDirty,
   isDayFirst,
   openAt,
+  flush,
 }) {
-  function _download(blob, ext) {
+  function _fileName(ext) {
+    return `${getCurrentTitle() || 'sheet'}.${ext}`
+  }
+
+  function _download(blob, name) {
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(blob),
-      download: `${getCurrentTitle() || 'sheet'}.${ext}`,
+      download: name,
     })
     a.click()
   }
 
-  async function exportCSV() {
+  async function _downloading(ext, build) {
+    const name = _fileName(ext)
+    await withProgress(__('Preparing {0}…', [name]), async () => _download(await build(), name), {
+      failed: __("Couldn't download {0}", [name]),
+    })
+  }
+
+  function exportCSV() {
+    return _downloading('csv', _csvBlob)
+  }
+
+  async function _csvBlob() {
     const { displays } = await cells.readSheet(currentSheet.value)
     const csv = displays
       .map((row) =>
@@ -226,7 +244,7 @@ export function useExportImport({
           .join(','),
       )
       .join('\n')
-    _download(new Blob([csv], { type: 'text/csv' }), 'csv')
+    return new Blob([csv], { type: 'text/csv' })
   }
 
   async function _savedFormulas() {
@@ -393,9 +411,9 @@ export function useExportImport({
     return n ? zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }) : null
   }
 
-  async function exportXLSX() {
+  function exportXLSX() {
     const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    _download(new Blob([await buildXLSX()], { type }), 'xlsx')
+    return _downloading('xlsx', async () => new Blob([await buildXLSX()], { type }))
   }
 
   function _shortDate(z) {
@@ -425,8 +443,19 @@ export function useExportImport({
       return
     }
     const names = scope === 'all' ? sheetNames() : [currentSheet.value]
-    const sheets = []
-    for (const name of names) sheets.push(await _printable(name))
+    const sheets = await withProgress(
+      __('Preparing to print…'),
+      async () => {
+        const out = []
+        for (const name of names) out.push(await _printable(name))
+        return out
+      },
+      { failed: __("Couldn't print") },
+    )
+    if (!sheets) {
+      win.close()
+      return
+    }
     win.document.write(printHtml(getCurrentTitle() || 'Untitled Sheet', sheets))
     win.document.close()
     win.focus()
@@ -499,19 +528,41 @@ export function useExportImport({
     }
   }
 
-  async function importXLSX(e) {
+  async function _importing(e, fallback, run, done) {
     const file = e.target.files?.[0]
     if (!file) return
+    const name = file.name || fallback
     try {
-      const ExcelJS = await _excel()
-      let buf = await file.arrayBuffer()
-      if (!/\.xls[xm]$/i.test(file.name || 'book.xlsx')) buf = await _toXlsx(buf)
-      const wb = new ExcelJS.Workbook()
-      await wb.xlsx.load(buf)
-      await _ingestWorkbook(wb, await _zip(buf))
+      await withProgress(
+        __('Importing {0}…', [name]),
+        () =>
+          holdingPage(async () => {
+            const count = await run(file, name)
+            await flush?.()
+            return count
+          }),
+        { failed: __("Couldn't import {0}", [name]), done },
+      )
     } finally {
       e.target.value = ''
     }
+  }
+
+  function importXLSX(e) {
+    return _importing(e, 'book.xlsx', _importWorkbook, (n) =>
+      n === 1 ? __('Imported 1 sheet') : __('Imported {0} sheets', [n]),
+    )
+  }
+
+  async function _importWorkbook(file, name) {
+    const ExcelJS = await _excel()
+    let buf = await file.arrayBuffer()
+    if (!/\.xls[xm]$/i.test(name)) buf = await _toXlsx(buf)
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buf)
+    if (!wb.worksheets.length) throw new Error(__('The file has no sheets'))
+    await _ingestWorkbook(wb, await _zip(buf))
+    return wb.worksheets.length
   }
 
   async function _ingestWorkbook(wb, zip) {
@@ -741,15 +792,16 @@ export function useExportImport({
   }
 
   function importCSV(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = async (ev) => {
-      const rows = _parseCSV(ev.target.result)
-      await _ingestRows(rows)
-    }
-    reader.readAsText(file)
-    e.target.value = ''
+    return _importing(
+      e,
+      'data.csv',
+      async (file) => {
+        const rows = _parseCSV(await file.text())
+        await _ingestRows(rows)
+        return rows.length
+      },
+      (n) => (n === 1 ? __('Imported 1 row') : __('Imported {0} rows', [n])),
+    )
   }
 
   async function _ingestRows(rows) {
