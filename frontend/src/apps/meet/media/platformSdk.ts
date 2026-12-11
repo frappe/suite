@@ -95,6 +95,18 @@ interface LayerDemand {
   temporalLayer: number
 }
 
+export interface InboundStatEntry {
+  producerId: string
+  statsId: string
+  consumerId: string
+  kind: string
+  active: boolean
+  packetsReceived: number
+  framesDecoded: number | undefined
+  totalAudioEnergy: number | undefined
+  bytesReceived: number
+}
+
 export interface PlatformSession {
   getSnapshot(): MediaSnapshot
   subscribe(listener: () => void): () => void
@@ -114,6 +126,7 @@ export interface PlatformSession {
     revision: number,
     selection: { visible: LayerDemand[]; pins: LayerDemand[] },
   ): Promise<unknown>
+  inboundStats?(): Promise<readonly InboundStatEntry[]>
 }
 
 export interface PlatformSdk {

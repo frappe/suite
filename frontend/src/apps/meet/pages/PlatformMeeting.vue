@@ -21,6 +21,11 @@
           :participants="captionParticipants"
           :current-user="local"
         />
+        <StatsForNerdsOverlay
+          v-if="showStatsForNerds"
+          :participant-names="participantNames"
+          :source="diagnostics.statsSource"
+        />
         <template #panel>
           <ChatPanel
             v-if="chatStore.isChatOpen"
@@ -83,6 +88,7 @@
             :is-camera-on="Boolean(localTracks.camera)"
             :is-screen-sharing="Boolean(localTracks.screen)"
             :is-fullscreen="isFullscreen"
+            :stats-visible="showStatsForNerds"
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
             @toggle-raise-hand="activity.toggleHand"
@@ -90,6 +96,8 @@
             @toggle-captions="toggleCaptions"
             @manage-recording="manageRecording"
             @toggle-fullscreen="toggleFullscreen"
+            @toggle-stats="toggleStatsForNerds"
+            @report-problem="reportProblem"
             @toggle-microphone="toggleSource('mic')"
             @toggle-camera="toggleSource('camera')"
             @toggle-screen-share="toggleSource('screen')"
@@ -245,6 +253,7 @@ import PeoplePanel from '../components/PeoplePanel.vue'
 import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
+import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
@@ -261,7 +270,9 @@ import {
   setCameraEnabled,
   setMicEnabled,
 } from '../data/mediaPreferences'
+import { setShowStatsForNerds, showStatsForNerds } from '../data/statsPreferences'
 import { createPlatformChat } from '../media/platformChat'
+import { usePlatformDiagnostics } from '../media/platformDiagnostics'
 import type { Source } from '../media/platformSdk'
 import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
@@ -373,6 +384,22 @@ const chatStore = useChatStore()
 const chatNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
 )
+const participantNames = computed(() =>
+  Object.fromEntries(peers.value.map((peer) => [peer.connection, peer.name ?? peer.subject])),
+)
+const diagnostics = usePlatformDiagnostics({
+  client,
+  snapshot,
+  route,
+  active: computed(() => state.value === 'joined' && showStatsForNerds.value),
+})
+function toggleStatsForNerds() {
+  setShowStatsForNerds(!showStatsForNerds.value)
+}
+async function reportProblem() {
+  const { openProblemReportEmail } = await import('../utils/diagnostics/problemReport')
+  await openProblemReportEmail(await diagnostics.buildProblemReport(props.meetingId))
+}
 const chatAvatars = computed(() => callState.value?.chatAvatars ?? {})
 const captionParticipants = computed(() =>
   Object.fromEntries(

@@ -9,7 +9,7 @@ import {
 
 type StatsReport = RTCStatsReport
 
-type CounterSample = {
+export type CounterSample = {
   bytes: number
   packets: number
   lost: number
@@ -44,14 +44,14 @@ export type RTCStreamStats = {
   muted: boolean
 }
 
-type RTCStatsSnapshot = {
+export type RTCStatsSnapshot = {
   timestamp: number
   quality: 'good' | 'poor' | 'critical' | 'unknown'
   rtt?: number
   jitter?: number
   inboundPacketLoss?: number
   outboundPacketLoss?: number
-  uploadBitrate: number
+  uploadBitrate?: number
   downloadBitrate: number
   availableOutgoingBitrate?: number
   protocol?: string
