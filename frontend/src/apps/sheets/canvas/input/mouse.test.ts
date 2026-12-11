@@ -70,6 +70,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     autoFitCol: vi.fn(async () => {}),
     autoFitRow: vi.fn(async () => {}),
     scrollBy: vi.fn(),
+    wheelStep: vi.fn(),
     reveal: vi.fn(),
     render: vi.fn(),
     ...over,
@@ -616,17 +617,70 @@ describe('list dropdown', () => {
 })
 
 describe('wheel', () => {
-  it('scrolls by the delta divided by zoom', () => {
+  const wheel = (h: ReturnType<typeof setup>, init: WheelEventInit) => {
+    const e = new WheelEvent('wheel', { cancelable: true, ...init })
+    h.canvas.dispatchEvent(e)
+    return e
+  }
+
+  it('scrolls a trackpad delta freely, divided by zoom', () => {
     const h = setup({ getZoom: () => 2 })
-    h.canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 10, deltaY: 100, cancelable: true }))
-    expect(h.opts.scrollBy).toHaveBeenCalledWith(5, 50)
+    wheel(h, { deltaX: 10, deltaY: 30 })
+    expect(h.opts.scrollBy).toHaveBeenCalledWith(5, 15)
+    expect(h.opts.wheelStep).not.toHaveBeenCalled()
+  })
+
+  it('steps 4 whole rows for one mouse notch, either way', () => {
+    const h = setup({ getZoom: () => 1.25 })
+    const e = wheel(h, { deltaY: 100 })
+    expect(e.defaultPrevented).toBe(true)
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(0, 4)
+    wheel(h, { deltaY: -100, deltaMode: 0 })
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(0, -4)
+    expect(h.opts.scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('counts a Windows-scaled fractional notch as one notch', () => {
+    const h = setup()
+    wheel(h, { deltaY: 251.28 })
+    expect(h.opts.wheelStep).toHaveBeenCalledTimes(1)
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(0, 4)
+  })
+
+  it('counts a line-mode event as one notch', () => {
+    const h = setup()
+    wheel(h, { deltaY: 3, deltaMode: 1 })
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(0, 4)
+  })
+
+  it('steps whole columns for Shift+wheel, swapped by the browser or not', () => {
+    const h = setup()
+    wheel(h, { deltaY: 100, shiftKey: true })
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(4, 0)
+    wheel(h, { deltaX: -100, shiftKey: true })
+    expect(h.opts.wheelStep).toHaveBeenLastCalledWith(-4, 0)
+  })
+
+  it('keeps a big delta in a trackpad stream free', () => {
+    const h = setup()
+    wheel(h, { deltaY: 12 })
+    wheel(h, { deltaY: 140 })
+    expect(h.opts.scrollBy).toHaveBeenLastCalledWith(0, 140)
+    expect(h.opts.wheelStep).not.toHaveBeenCalled()
+  })
+
+  it('keeps Cmd+wheel scrolling by pixels as before', () => {
+    const h = setup()
+    wheel(h, { deltaY: 100, metaKey: true })
+    expect(h.opts.scrollBy).toHaveBeenLastCalledWith(0, 100)
+    expect(h.opts.wheelStep).not.toHaveBeenCalled()
   })
 
   it('leaves Ctrl+wheel and trackpad pinch to the browser, which zooms the page', () => {
     const h = setup()
-    const e = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true })
-    h.canvas.dispatchEvent(e)
+    const e = wheel(h, { deltaY: 100, ctrlKey: true })
     expect(e.defaultPrevented).toBe(false)
     expect(h.opts.scrollBy).not.toHaveBeenCalled()
+    expect(h.opts.wheelStep).not.toHaveBeenCalled()
   })
 })
