@@ -82,4 +82,25 @@ describe('ParticipantSelector', () => {
     const photo = element.querySelector('img[alt="Leo Park"]')
     expect(photo?.getAttribute('src')).toBe('/files/leo.png')
   })
+
+  it('adds each address of a pasted list instead of searching for the whole list', async () => {
+    const { participants } = mount()
+    const input = document.querySelector('input')
+    if (!input) throw new Error('No participant input')
+
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: () => 'ana@acme.test bo@acme.test,\ncy@acme.test' },
+    })
+    input.dispatchEvent(paste)
+
+    await vi.waitFor(() =>
+      expect(participants.value).toEqual([
+        expect.objectContaining({ email: 'ana@acme.test' }),
+        expect.objectContaining({ email: 'bo@acme.test' }),
+        expect.objectContaining({ email: 'cy@acme.test' }),
+      ]),
+    )
+    expect(paste.defaultPrevented).toBe(true)
+  })
 })

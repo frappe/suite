@@ -5,7 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
-import { newGuest } from '@/apps/calendar/utils'
+import { isEmail, newGuest } from '@/apps/calendar/utils'
 import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
 
@@ -96,39 +96,39 @@ const options = computed<ContactOption[]>(() =>
 
 const isSearching = computed(() => !!searchText.value)
 
-const addParticipant = (email: string, contact?: ContactSuggestion) => {
-  const value = email?.trim()
-  if (!value) return
-  if (!/^\S+@\S+\.\S+$/.test(value)) {
-    toast.error(__('Invalid email address'))
-    return
+const addParticipants = (contacts: ContactSuggestion[]) => {
+  const added: typeof participants.value = []
+  const isTaken = (email: string) =>
+    normalizedExcludedEmails.value.includes(email) ||
+    [...visibleParticipants.value, ...added].some(
+      (participant) => participant.email.toLowerCase() === email,
+    )
+
+  for (const contact of contacts) {
+    const value = contact.email.trim()
+    if (!value) continue
+    if (!/^\S+@\S+\.\S+$/.test(value)) {
+      toast.error(__('Invalid email address'))
+      continue
+    }
+    if (isTaken(value.toLowerCase())) continue
+    added.push({ ...newGuest(value, contact.name), user_image: contact.user_image })
   }
 
-  const normalizedEmail = value.toLowerCase()
-  if (normalizedExcludedEmails.value.includes(normalizedEmail)) return
-  if (
-    visibleParticipants.value.some(
-      (participant) => participant.email.toLowerCase() === normalizedEmail,
-    )
-  )
-    return
-
-  participants.value = [
-    ...participants.value,
-    { ...newGuest(value, contact?.name), user_image: contact?.user_image },
-  ]
+  if (added.length) participants.value = [...participants.value, ...added]
 }
 
 const selectSuggestion = (option: ContactOption) => {
-  addParticipant(option.email, option)
+  addParticipants([option])
   searchText.value = ''
 }
 
 const handleParticipantSelect = async (option: ComboboxEmits['update:selectedOption'][0]) => {
   if (!option || option.type === 'custom') return
   justSelectedOption.value = true
-  const email = String(option.value)
-  addParticipant(email, { email, name: option.name, user_image: option.user_image })
+  addParticipants([
+    { email: String(option.value), name: option.name, user_image: option.user_image },
+  ])
   await nextTick()
   combobox.value?.clear()
 }
@@ -139,14 +139,18 @@ const handleParticipantEnter = (e?: Event) => {
   const target = e?.target
   const input = target instanceof HTMLInputElement ? target : undefined
   const text = input ? input.value : searchText.value
-  text
-    .split(',')
-    .map((email) => email.trim())
-    .filter(Boolean)
-    .forEach((email) => addParticipant(email))
+  addParticipants(text.split(',').map((email) => ({ email })))
 
   if (input) input.value = ''
   searchText.value = ''
+}
+
+const handleParticipantPaste = (e: ClipboardEvent) => {
+  const emails = (e.clipboardData?.getData('text') ?? '').split(/[\s,;]+/).filter(isEmail)
+  if (emails.length < 2) return
+
+  e.preventDefault()
+  addParticipants(emails.map((email) => ({ email })))
 }
 
 const removeParticipant = (email: string) => {
@@ -169,6 +173,7 @@ const removeParticipant = (email: string) => {
         @update:query="handleInput($event)"
         @update:selected-option="handleParticipantSelect($event)"
         @keyup.enter="handleParticipantEnter($event)"
+        @paste="handleParticipantPaste"
       >
         <template #item-prefix="{ item }">
           <Avatar :image="item.user_image" :label="item.description || item.label" size="md" />
@@ -181,6 +186,7 @@ const removeParticipant = (email: string) => {
         :placeholder="placeholder"
         autocomplete="off"
         @keyup.enter="handleParticipantEnter()"
+        @paste="handleParticipantPaste"
       />
     </div>
     <div class="space-y-3">
