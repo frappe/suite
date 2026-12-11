@@ -1,7 +1,7 @@
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, HEADER_ACCENT_W, ROW_HEADER_W } from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
 import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
@@ -11,7 +11,8 @@ function rowHeaders() {
   const ink: Record<string, string> = {}
   const font: Record<string, string> = {}
   const spacing: Record<string, string> = {}
-  ctx.fillRect = (_x: number, y: number) => {
+  ctx.fillRect = (_x: number, y: number, w: number) => {
+    if (w <= HEADER_ACCENT_W) return
     tint[Math.round((y - COL_HEADER_H) / 24) + 1] = String(ctx.fillStyle)
   }
   ctx.fillText = (text: string) => {
@@ -305,4 +306,65 @@ describe('selected header fill', () => {
       }
     },
   )
+})
+
+describe('accent line on the selected headers', () => {
+  afterEach(() => {
+    style.cssText = ''
+  })
+
+  function accents(mode: 'cell' | 'row' | 'col' | 'all', range = { r0: 1, c0: 1, r1: 2, c1: 2 }) {
+    const ctx = createMockCtx()
+    const rects: [number, number, number, number][] = []
+    ctx.fillRect = (...r: [number, number, number, number]) => {
+      if (ctx.fillStyle === COLORS.selBorder && Math.min(r[2], r[3]) <= 3) rects.push(r)
+    }
+    const hp = createHeaderPainter(ctx, createMockGeo())
+    hp.drawColHeaders(0, 3, 0, 50, 600, range, mode)
+    hp.drawRowHeaders(0, 3, 0, COL_HEADER_H, 600, range, mode)
+    return rects
+  }
+
+  it.each(['light', 'dark'] as const)('is the selection ink in %s mode', (theme) => {
+    applyTheme(theme)
+    expect(COLORS.selBorder).toBe(style.getPropertyValue('--ink-gray-9').trim())
+    expect(accents('cell').length).toBeGreaterThan(0)
+  })
+
+  it('runs along the inner edge of only the selected headers', () => {
+    const w = HEADER_ACCENT_W
+    expect(accents('cell')).toEqual([
+      [150, COL_HEADER_H - w, 101, w],
+      [250, COL_HEADER_H - w, 101, w],
+      [ROW_HEADER_W - w, 48, w, 25],
+      [ROW_HEADER_W - w, 72, w, 25],
+    ])
+  })
+
+  it('stays unbroken across a frozen column, over the separators', () => {
+    const ctx = createMockCtx()
+    const last: { x: number; kind: string }[] = []
+    let at = 0
+    ctx.moveTo = (x: number) => void (at = x)
+    ctx.stroke = () => void last.push({ x: Math.floor(at), kind: 'separator' })
+    ctx.fillRect = (x: number, _y: number, w: number, h: number) => {
+      if (ctx.fillStyle !== COLORS.selBorder || h > 3) return
+      for (let px = x; px < x + w; px++) last.push({ x: px, kind: 'accent' })
+    }
+    const hp = createHeaderPainter(ctx, createMockGeo())
+    hp.drawColHeaders(1, 3, 1, 150, 600, { r0: 0, c0: 0, r1: 0, c1: 1 }, 'cell')
+    for (const px of [149, 150, 151, 250]) {
+      const final = last.filter((e) => e.x === px).at(-1)
+      expect(final?.kind, `pixel ${px}`).toBe('accent')
+    }
+  })
+
+  it('follows the selection as it grows', () => {
+    const grown = accents('cell', { r0: 1, c0: 1, r1: 3, c1: 3 })
+    expect(grown).toHaveLength(6)
+  })
+
+  it.each(['col', 'row', 'all'] as const)('is left off when a whole %s is selected', (mode) => {
+    expect(accents(mode)).toEqual([])
+  })
 })

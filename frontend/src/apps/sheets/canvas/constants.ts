@@ -4,6 +4,7 @@ export const COL_HEADER_H = 28
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
+export const HEADER_ACCENT_W = FRAME_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
 export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
