@@ -166,7 +166,7 @@ const primitives = {
 .sn-menubar-narrow {
   display: none;
 }
-@container sn-pill (max-width: 1371.98px) {
+@container sn-pill (max-width: 559.98px) {
   .sn-menubar-wide {
     display: none;
   }
@@ -174,7 +174,7 @@ const primitives = {
     display: flex;
   }
 }
-@container sn-pill (max-width: 1099.98px) {
+@container sn-pill (max-width: 400px) {
   .sn-menubar-narrow :deep(.sn-menubar-trigger .truncate) {
     display: none;
   }
