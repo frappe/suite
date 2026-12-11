@@ -19,6 +19,7 @@ export interface RenderOptions {
   selEnd: Cell
   selMode: SelMode
   editing: boolean
+  dragging?: boolean
   freeze: { readonly rows: number; readonly cols: number }
   getDiffFor: ((id: string) => boolean) | null
   marchAnts: CellBlock | null
@@ -40,6 +41,7 @@ interface RegionState {
   cells: CellProvider
   getDiffFor: ((id: string) => boolean) | null
   editing: boolean
+  dragging: boolean
   sel: Cell
   range: CellBlock
   fillRange: CellBlock
@@ -69,6 +71,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     selEnd,
     selMode,
     editing,
+    dragging = false,
     freeze: frz,
     getDiffFor,
     marchAnts,
@@ -105,6 +108,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       cells,
       getDiffFor,
       editing,
+      dragging,
       sel,
       range,
       fillRange,
@@ -184,6 +188,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       cells,
       getDiffFor,
       editing,
+      dragging,
       sel,
       range,
       fillRange,
@@ -217,7 +222,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       const active = fillRange === range ? sel : null
       const getMergeInfo = (id: string) => cells.getMergeInfo?.(id)
       selPainter.drawSelFill(fillRange, active, getMergeInfo)
-      selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (!dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
     }
     if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
     if (pickerRect) selPainter.drawPickerBorder(pickerRect)
@@ -225,7 +230,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
   }
 
   function _repaintHeaderEdges(state: RegionState): void {
-    const { cssW, cssH, editing, sel, range, fillRange, filterRect, cells } = state
+    const { cssW, cssH, editing, dragging, sel, range, fillRange, filterRect, cells } = state
     const { marchAnts, marchPhase, pickerRect } = state
     if (!filterRect && editing && !marchAnts && !pickerRect) return
     const active = fillRange === range ? sel : null
@@ -240,7 +245,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       ctx.rect(x, y, w, h)
       ctx.clip()
       if (filterRect) selPainter.drawFilterOutline(filterRect)
-      if (!editing) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (!editing && !dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
       if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
       if (pickerRect) selPainter.drawPickerBorder(pickerRect)
       ctx.restore()

@@ -212,6 +212,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       selEnd: S.head,
       selMode: S.mode,
       editing: editor.isOpen(),
+      dragging: mouse?.selecting() ?? false,
       freeze: vm.freeze,
       getDiffFor: diffCells ? diffFor : null,
       marchAnts: ants.rect,

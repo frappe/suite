@@ -95,6 +95,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
       fire(document, 'mouseup', init)
     },
     docMove: (init: MouseEventInit = {}) => fire(document, 'mousemove', init),
+    docUp: (init: MouseEventInit = {}) => fire(document, 'mouseup', init),
     dbl: () => fire(canvas, 'dblclick'),
   }
 }
@@ -120,6 +121,42 @@ describe('press', () => {
     h.over(5, 5)
     h.move()
     expect(h.sel.range()).toMatchObject({ r1: 3, c1: 2 })
+  })
+
+  it('reports a selecting drag until release and repaints on release', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 0, c: 0 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(true)
+    h.over(3, 2)
+    h.move()
+    expect(h.mouse.selecting()).toBe(true)
+    vi.mocked(h.opts.render).mockClear()
+    h.up()
+    expect(h.mouse.selecting()).toBe(false)
+    expect(h.opts.render).toHaveBeenCalled()
+  })
+
+  it('ends a selecting drag released outside the grid', () => {
+    const h = setup()
+    h.hit({ kind: 'cell', r: 0, c: 0 })
+    h.down()
+    h.over(3, 2)
+    h.move()
+    vi.mocked(h.opts.render).mockClear()
+    h.docUp()
+    expect(h.mouse.selecting()).toBe(false)
+    expect(h.opts.render).toHaveBeenCalled()
+  })
+
+  it('does not report a selecting drag for header presses', () => {
+    const h = setup()
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(false)
+    h.hit({ kind: 'colHeader', col: 1 })
+    h.down()
+    expect(h.mouse.selecting()).toBe(false)
   })
 
   it('on a column header selects the column and reports it', () => {

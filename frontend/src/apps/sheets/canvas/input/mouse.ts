@@ -72,6 +72,7 @@ export interface MouseOptions {
 
 export interface Mouse {
   colDrag(): ColDrag | null
+  selecting(): boolean
   preMousedownSel(): SelRange | null
   destroy(): void
 }
@@ -419,7 +420,13 @@ export function createMouse(o: MouseOptions): Mouse {
         if (h && h.r === p.r && h.c === p.c) host.onDropdownClick?.(p.id, p.rule, p.pos)
       }
     }
+    endSelecting()
+  }
+
+  function endSelecting(): void {
+    if (!dragging) return
     dragging = false
+    o.render()
   }
 
   function onMouseLeave(): void {
@@ -441,10 +448,15 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
+  document.addEventListener('mouseup', endSelecting)
 
   return {
     colDrag: () => drags.colDrag(),
+    selecting: () => dragging,
     preMousedownSel: () => preSel,
-    destroy: () => drags.destroy(),
+    destroy: () => {
+      document.removeEventListener('mouseup', endSelecting)
+      drags.destroy()
+    },
   }
 }
