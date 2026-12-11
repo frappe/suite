@@ -170,6 +170,8 @@ function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {},
     marchPhase: 0,
     pickerRect: null,
     colDrag: null,
+    rowDrag: null,
+    fillPreview: null,
     zoom: 1,
     ...over,
   })

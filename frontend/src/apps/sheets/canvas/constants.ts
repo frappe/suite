@@ -6,6 +6,8 @@ export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
+export const MOVE_FILL = 'rgba(37, 99, 235, 0.14)'
+export const MOVE_LINE = '#2563eb'
 
 export {
   DEFAULT_COL_W,

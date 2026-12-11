@@ -93,7 +93,6 @@ export function createMouse(o: MouseOptions): Mouse {
   let moved = false
   let preSel: SelRange | null = null
   let headersOfCells: { cells: SelRange; made: SelRange } | null = null
-  let rowOfBlock: number | null = null
   const sameRange = (a: SelRange, b: SelRange) =>
     a.mode === b.mode && a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1
   function cellsBehind(mode: 'row' | 'col'): SelRange | null {
@@ -272,8 +271,14 @@ export function createMouse(o: MouseOptions): Mouse {
         const movable = e.button === 0 && o.canEdit() && !!host.onRowMove
         if (movable && inRows && range.r1 > range.r0) {
           editor.commit()
-          rowOfBlock = row
-          drags.armRowMove(range.r0, range.r1 - range.r0 + 1, e.clientX, e.clientY)
+          const only = () =>
+            selectWhole(
+              'row',
+              { r: row, c: 0 },
+              { r: row, c: o.totalCols() - 1 },
+              `${row + 1}:${row + 1}`,
+            )
+          drags.armRowMove(range.r0, range.r1 - range.r0 + 1, e.clientX, e.clientY, only)
           canvas.focus()
           return
         }
@@ -444,12 +449,6 @@ export function createMouse(o: MouseOptions): Mouse {
   }
 
   function onMouseUp(e: MouseEvent): void {
-    const row = rowOfBlock
-    rowOfBlock = null
-    if (row !== null && !drags.rowDrag()?.moved) {
-      const last = o.totalCols() - 1
-      selectWhole('row', { r: row, c: 0 }, { r: row, c: last }, `${row + 1}:${row + 1}`)
-    }
     fill.end(e.metaKey || e.ctrlKey)
     picker.endDrag()
     if (pendingListOpen) {

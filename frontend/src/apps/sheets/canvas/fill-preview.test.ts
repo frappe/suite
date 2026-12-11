@@ -36,6 +36,7 @@ function render(fillPreview: CellBlock | null, marchAnts: CellBlock | null = nul
     pickerRect: null,
     filterRect: null,
     colDrag: null,
+    rowDrag: null,
     fillPreview,
     zoom: 1,
   })

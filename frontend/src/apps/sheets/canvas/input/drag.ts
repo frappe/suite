@@ -35,7 +35,13 @@ export interface Drags {
   startColResize(cols: number[], startX: number, startW: number): void
   startRowResize(rows: number[], startY: number, startH: number): void
   armColMove(fromCol: number, count: number, startX: number, startY: number): void
-  armRowMove(fromRow: number, count: number, startX: number, startY: number): void
+  armRowMove(
+    fromRow: number,
+    count: number,
+    startX: number,
+    startY: number,
+    onStill?: () => void,
+  ): void
   resizing(): 'col' | 'row' | null
   colDrag(): ColDrag | null
   rowDrag(): RowDrag | null
@@ -60,7 +66,7 @@ export function resizeTargets(...args: Parameters<typeof resizeSpan>): number[] 
   return Array.from({ length: last - first + 1 }, (_, k) => first + k)
 }
 
-const COL_MOVE_THRESHOLD = 5
+const MOVE_THRESHOLD = 5
 const MIN_COL_W = 30
 const MIN_ROW_H = 16
 
@@ -69,11 +75,11 @@ export function createDrags(o: DragOptions): Drags {
   let rowResize: { rows: number[]; startY: number; startH: number } | null = null
   let colMove: ColDrag | null = null
   let rowMove: RowDrag | null = null
+  let rowStill: (() => void) | undefined
 
   function pastThreshold(drag: ColDrag | RowDrag, e: MouseEvent): boolean {
     if (!drag.moved)
-      drag.moved =
-        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= COL_MOVE_THRESHOLD
+      drag.moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= MOVE_THRESHOLD
     return drag.moved
   }
 
@@ -117,7 +123,10 @@ export function createDrags(o: DragOptions): Drags {
       const rd = rowMove
       rowMove = null
       document.body.style.cursor = ''
+      const still = rowStill
+      rowStill = undefined
       if (rd.moved && rd.insertRow !== null) o.onRowMove?.(rd.fromRow, rd.insertRow, rd.count)
+      else if (!rd.moved) still?.()
       o.render()
     }
     const didResize = !!colResize || !!rowResize
@@ -139,8 +148,9 @@ export function createDrags(o: DragOptions): Drags {
     armColMove(fromCol, count, startX, startY) {
       colMove = { fromCol, count, startX, startY, moved: false, insertCol: null }
     },
-    armRowMove(fromRow, count, startX, startY) {
+    armRowMove(fromRow, count, startX, startY, onStill) {
       rowMove = { fromRow, count, startX, startY, moved: false, insertRow: null }
+      rowStill = onStill
     },
     resizing: () => (colResize ? 'col' : rowResize ? 'row' : null),
     colDrag: () => colMove,

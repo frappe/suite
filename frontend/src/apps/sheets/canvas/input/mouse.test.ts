@@ -484,6 +484,42 @@ describe('row move', () => {
     expect(onRowMove).toHaveBeenCalledWith(1, 6, 3)
   })
 
+  function blockOfRows(h: ReturnType<typeof setup>) {
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 3 })
+    h.down({ shiftKey: true })
+    h.up()
+  }
+
+  it('a click inside a selected block of rows selects just that row, released anywhere', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    blockOfRows(h)
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 1, r1: 3 })
+    h.docUp()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 2, r1: 2 })
+    expect(onRowMove).not.toHaveBeenCalled()
+  })
+
+  it('a block dropped off the grid leaves the next click alone', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    blockOfRows(h)
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    h.docUp()
+    expect(onRowMove).toHaveBeenCalledWith(1, 6, 3)
+    h.hit({ kind: 'cell', r: 7, c: 2 })
+    h.down()
+    h.up()
+    expect(h.sel.range()).toMatchObject({ mode: 'cell', r0: 7, c0: 2, r1: 7, c1: 2 })
+  })
+
   it('a click on a row header still selects just that row', () => {
     const onRowMove = vi.fn()
     const h = setup({}, { onRowMove })

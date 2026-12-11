@@ -65,6 +65,9 @@ export function createFillHandle(o: FillHandleOptions): FillHandle {
       r1: Math.max(a.r, h.r),
       c1: Math.max(a.c, h.c),
     }
+    const { mode, r0, c0, r1, c1 } = o.range()
+    if (mode === 'row' || mode === 'all') Object.assign(block, { c0, c1 })
+    if (mode === 'col' || mode === 'all') Object.assign(block, { r0, r1 })
     return sameBlock(block, drag.src) ? null : block
   }
 
@@ -88,9 +91,9 @@ export function createFillHandle(o: FillHandleOptions): FillHandle {
     end(withModifier) {
       if (!drag) return
       const { src, head } = drag
-      const grew = target() !== null
+      const dest = target()
       drag = null
-      if (!grew || !head) return
+      if (!dest || !head) return
       o.extendSel(head.r, head.c)
       o.onFill?.(src, o.range(), { withModifier })
     },

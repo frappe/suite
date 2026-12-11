@@ -1,4 +1,4 @@
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
+import { COL_HEADER_H, COLORS, MOVE_FILL, MOVE_LINE, ROW_HEADER_W } from './constants.js'
 import type { Geometry } from './geometry.js'
 import type { ColDrag, RowDrag } from './input/drag.js'
 import { createCellPainter } from './painters/cell-painter.js'
@@ -27,8 +27,8 @@ export interface RenderOptions {
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
   colDrag: ColDrag | null
-  rowDrag?: RowDrag | null
-  fillPreview?: CellBlock | null
+  rowDrag: RowDrag | null
+  fillPreview: CellBlock | null
   zoom: number
 }
 
@@ -83,7 +83,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     filterRect,
     colDrag,
     rowDrag,
-    fillPreview = null,
+    fillPreview,
     zoom,
   }: RenderOptions): void {
     if (!cssW || !cssH) return
@@ -152,45 +152,39 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     if (frozW_ > 0 || frozH_ > 0) gridPainter.drawFreezeSeparators(frozW_, frozH_, edgeX, edgeY)
 
     if (colDrag && colDrag.insertCol !== null)
-      _drawColDrag(colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)
+      _drawLineDrag('col', colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)
     if (rowDrag && rowDrag.insertRow !== null)
-      _drawRowDrag(rowDrag.fromRow, rowDrag.count, rowDrag.insertRow, cssW)
+      _drawLineDrag('row', rowDrag.fromRow, rowDrag.count, rowDrag.insertRow, cssW)
 
     ctx.restore()
   }
 
-  function _drawColDrag(fromCol: number, count: number, insertCol: number, cssH: number): void {
-    const { colX, cw } = geometry
+  function _drawLineDrag(
+    axis: 'col' | 'row',
+    from: number,
+    count: number,
+    insert: number,
+    extent: number,
+  ): void {
+    const [start, size] =
+      axis === 'col' ? [geometry.colX, geometry.cw] : [geometry.rowY, geometry.rh]
     ctx.save()
-    ctx.fillStyle = 'rgba(37, 99, 235, 0.14)'
-    for (let i = 0; i < count; i++) {
-      const c = fromCol + i
-      ctx.fillRect(colX(c), 0, cw(c), cssH)
+    ctx.fillStyle = MOVE_FILL
+    for (let i = from; i < from + count; i++) {
+      if (axis === 'col') ctx.fillRect(start(i), 0, size(i), extent)
+      else ctx.fillRect(0, start(i), extent, size(i))
     }
-    const ix = colX(insertCol)
-    ctx.strokeStyle = '#2563eb'
+    const at = start(insert)
+    ctx.strokeStyle = MOVE_LINE
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(ix, 0)
-    ctx.lineTo(ix, cssH)
-    ctx.stroke()
-    ctx.restore()
-  }
-
-  function _drawRowDrag(fromRow: number, count: number, insertRow: number, cssW: number): void {
-    const { rowY, rh } = geometry
-    ctx.save()
-    ctx.fillStyle = 'rgba(37, 99, 235, 0.14)'
-    for (let i = 0; i < count; i++) {
-      const r = fromRow + i
-      ctx.fillRect(0, rowY(r), cssW, rh(r))
+    if (axis === 'col') {
+      ctx.moveTo(at, 0)
+      ctx.lineTo(at, extent)
+    } else {
+      ctx.moveTo(0, at)
+      ctx.lineTo(extent, at)
     }
-    const iy = rowY(insertRow)
-    ctx.strokeStyle = '#2563eb'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(0, iy)
-    ctx.lineTo(cssW, iy)
     ctx.stroke()
     ctx.restore()
   }

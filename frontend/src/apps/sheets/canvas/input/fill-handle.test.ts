@@ -84,6 +84,16 @@ describe('fill drag', () => {
     expect(h.fill.target()).toBeNull()
   })
 
+  it('a drag that stays inside a whole-row source fills nothing', () => {
+    const h = setup()
+    h.sel.set({ r0: 2, c0: 0, r1: 2, c1: 25, mode: 'row' })
+    h.fill.start(0, 0)
+    h.fill.move(0, 40, { r: 2, c: 5 })
+    expect(h.fill.target()).toBeNull()
+    h.fill.end(false)
+    expect(h.onFill).not.toHaveBeenCalled()
+  })
+
   it('a click without a drag reports nothing', () => {
     const h = setup()
     h.fill.start(0, 0)
