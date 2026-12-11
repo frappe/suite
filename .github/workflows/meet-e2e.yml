@@ -314,17 +314,16 @@ jobs:
       - name: Start SFU Server
         working-directory: ${{ github.workspace }}/suite/meet/sfu-server
         run: |
-          yarn start &
+          HOST_IP="$(hostname -I | awk '{print $1}')"
+          WEBRTC_LISTEN_IP="$HOST_IP" WEBRTC_ANNOUNCED_IP="$HOST_IP" yarn start &
           echo "Waiting for SFU server..."
           timeout 30 bash -c 'until curl -s http://localhost:3000/health > /dev/null 2>&1; do sleep 2; done'
-          echo "SFU server is ready"
+          echo "SFU server is ready (WebRTC IP: $HOST_IP)"
         env:
           NODE_ENV: development
           PORT: 3000
           HOST: 0.0.0.0
           JWT_SECRET: e2e-test-secret-key-12345
-          WEBRTC_LISTEN_IP: 127.0.0.1
-          WEBRTC_ANNOUNCED_IP: 127.0.0.1
           MEDIASOUP_NUM_WORKERS: 2
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
@@ -333,11 +332,12 @@ jobs:
         if: matrix.backend == 'flock'
         working-directory: ${{ github.workspace }}/flock
         run: |
+          HOST_IP="$(hostname -I | awk '{print $1}')"
           FLOCK_DATA_DIR="$PWD/.dev/data" \
           CONTROL_URL="http://127.0.0.1:8020" \
           SERVER_PORT=7880 \
-          RTC_LISTEN_IP=127.0.0.1 \
-          RTC_ANNOUNCED_IP=127.0.0.1 \
+          RTC_LISTEN_IP="$HOST_IP" \
+          RTC_ANNOUNCED_IP="$HOST_IP" \
           node packages/server/dist/index.js > "${{ runner.temp }}/flock-gateway.log" 2>&1 &
           echo "Waiting for Flock gateway..."
           if ! timeout 30 bash -c 'until curl -sf http://127.0.0.1:7880/health | grep -q "\"ready\":true"; do sleep 1; done'; then
