@@ -291,7 +291,7 @@ jobs:
         run: |
           bash scripts/ci-control-setup.sh
           if [[ "${{ steps.flock-cache.outputs.cache-hit }}" != "true" || ! -x "$MEDIASOUP_WORKER_BIN" || ! -d node_modules/.bin ]]; then
-            yarn install --frozen-lockfile --non-interactive --check-files
+            yarn install --frozen-lockfile --non-interactive --check-files --ignore-engines
             ./scripts/fetch-mediasoup.sh
           fi
           yarn build
