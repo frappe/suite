@@ -370,7 +370,7 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers.onInsertChart).toHaveBeenCalledOnce()
   })
 
-  it('fits the Font button to its own name, cut with an ellipsis past 88 px', () => {
+  it('shows only the font name in the Font button, in a span that truncates', () => {
     const { root } = mountRow({ fontFamilyLabel: 'Times New Roman' })
     const font = button(root, 'Font: Times New Roman')
     expect(font.textContent?.trim()).toBe('Times New Roman')
@@ -435,6 +435,31 @@ describe('SheetToolbar (row 2)', () => {
       ).toEqual(['text', 'colour', 'cells', 'insert', 'data'])
       panel.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!.click()
       expect(handlers['onUpdate:showSortFilter']).toHaveBeenCalledWith(true)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('opens one size list from More tools, not one per copy of the size group', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 250 : 0
+    })
+    try {
+      const { root } = mountRow({ activeFormat: { fontSize: 14 } })
+      await settle()
+      button(root, 'More tools').click()
+      await settle()
+      document.querySelector<HTMLInputElement>('.sn-more input[aria-label="Font size"]')!.click()
+      await settle()
+      expect(document.querySelectorAll('.sn-font-sizes')).toHaveLength(1)
     } finally {
       widths.mockRestore()
       room.mockRestore()

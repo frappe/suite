@@ -114,66 +114,12 @@
         </Dropdown>
       </template>
 
-      <div v-else-if="name === 'size'" class="sn-font-size">
-        <Button
-          :aria-label="__('Decrease font size')"
-          variant="ghost"
-          size="sm"
-          icon="lucide-minus"
-          :tooltip="__('Decrease font size')"
-          :disabled="fontSize <= FONT_MIN"
-          @click="emit('adjust-font-size', -1)"
-        />
-        <Popover v-model:open="sizesOpen" trigger="manual" :auto-focus="false" align="center">
-          <template #trigger>
-            <div class="sn-font-size-field">
-              <Tooltip :text="__('Font size')">
-                <TextInput
-                  type="number"
-                  size="sm"
-                  variant="ghost"
-                  :aria-label="__('Font size')"
-                  :model-value="typedSize ?? fontSize"
-                  :min="FONT_MIN"
-                  :max="FONT_MAX"
-                  @click="sizesOpen = true"
-                  @input="typedSize = ($event.target as HTMLInputElement).value"
-                  @change="applyTypedSize"
-                  @blur="typedSize = null"
-                  @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-                />
-              </Tooltip>
-            </div>
-          </template>
-          <div class="sn-font-sizes" role="group" :aria-label="__('Font size')">
-            <ItemListRow
-              v-for="n in FONT_SIZES"
-              :key="n"
-              as="button"
-              type="button"
-              class="text-center tabular-nums"
-              :selected="n === fontSize"
-              :active="n === hoveredSize"
-              :aria-current="n === fontSize || undefined"
-              @mouseenter="hoveredSize = n"
-              @mouseleave="hoveredSize = null"
-              @mousedown.prevent
-              @click="setFontSize(n)"
-            >
-              {{ n }}
-            </ItemListRow>
-          </div>
-        </Popover>
-        <Button
-          :aria-label="__('Increase font size')"
-          variant="ghost"
-          size="sm"
-          icon="lucide-plus"
-          :tooltip="__('Increase font size')"
-          :disabled="fontSize >= FONT_MAX"
-          @click="emit('adjust-font-size', 1)"
-        />
-      </div>
+      <FontSizeTool
+        v-else-if="name === 'size'"
+        :size="fontSize"
+        @adjust="emit('adjust-font-size', $event)"
+        @set="emit('set-font-size', $event)"
+      />
 
       <template v-else-if="name === 'text'">
         <Button
@@ -273,87 +219,13 @@
             </Tooltip>
           </template>
         </ColorPicker>
-        <Popover side="bottom" align="start">
-          <template #trigger="{ open }">
-            <Button
-              :aria-label="__('Borders')"
-              :variant="open ? 'subtle' : 'ghost'"
-              size="sm"
-              icon-right="lucide-chevron-down"
-              :tooltip="__('Borders')"
-            >
-              <span class="lucide-grid-2x2 size-4" aria-hidden="true" />
-            </Button>
-          </template>
-          <div class="sn-borders">
-            <div class="sn-borders-grid">
-              <Button
-                v-for="preset in BORDER_PRESETS"
-                :key="preset.key"
-                variant="ghost"
-                size="sm"
-                :icon="preset.icon"
-                :aria-label="preset.label"
-                :tooltip="preset.label"
-                @click="emit('apply-border', preset.key)"
-              />
-            </div>
-            <div class="sn-borders-rule" />
-            <div class="sn-borders-label">{{ __('Border colour') }}</div>
-            <div class="sn-borders-colours">
-              <button
-                v-for="c in BORDER_COLOURS"
-                :key="c"
-                type="button"
-                class="sn-borders-dot"
-                :class="{ sel: c === borderColor.toLowerCase() }"
-                :style="{ background: c }"
-                :aria-label="__('Border colour {0}', [c])"
-                :aria-pressed="c === borderColor.toLowerCase()"
-                @click="emit('update:borderColor', c)"
-              />
-              <Tooltip :text="__('Custom colour')">
-                <label
-                  class="sn-borders-dot sn-borders-custom"
-                  :class="{ sel: !BORDER_COLOURS.includes(borderColor.toLowerCase()) }"
-                  :style="
-                    BORDER_COLOURS.includes(borderColor.toLowerCase())
-                      ? undefined
-                      : { background: borderColor }
-                  "
-                >
-                  <span
-                    v-if="BORDER_COLOURS.includes(borderColor.toLowerCase())"
-                    class="lucide-plus size-3"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="color"
-                    :aria-label="__('Custom border colour')"
-                    :value="borderColor"
-                    @input="emit('update:borderColor', ($event.target as HTMLInputElement).value)"
-                  />
-                </label>
-              </Tooltip>
-            </div>
-            <div class="sn-borders-rule" />
-            <div class="sn-borders-label">{{ __('Line') }}</div>
-            <div class="sn-borders-lines">
-              <Button
-                v-for="line in BORDER_LINES"
-                :key="line.style"
-                :variant="line.style === borderStyle ? 'subtle' : 'ghost'"
-                size="sm"
-                :aria-label="line.label"
-                :aria-pressed="line.style === borderStyle"
-                :tooltip="line.label"
-                @click="emit('update:borderStyle', line.style)"
-              >
-                <span class="sn-borders-line" :class="`sn-borders-line--${line.style}`" />
-              </Button>
-            </div>
-          </div>
-        </Popover>
+        <BordersTool
+          :color="borderColor"
+          :line-style="borderStyle"
+          @apply="emit('apply-border', $event)"
+          @update:color="emit('update:borderColor', $event)"
+          @update:line-style="emit('update:borderStyle', $event)"
+        />
       </template>
 
       <template v-else-if="name === 'cells'">
@@ -442,10 +314,10 @@
         :key="name"
         :ref="(el) => keepGroup(i, el)"
         class="sn-group"
-        :class="[{ 'sn-out': i >= fit }, name !== 'insert' && tools]"
+        :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
         :data-tool-group="name"
         :aria-hidden="i >= fit || undefined"
-        :aria-disabled="(name !== 'insert' && readOnly) || undefined"
+        :aria-disabled="groupState(name).disabled"
       >
         <div v-if="i > 0" class="sn-vr" />
         <ReuseGroup :name="name" />
@@ -466,9 +338,9 @@
               v-for="name in GROUPS.slice(fit)"
               :key="name"
               class="sn-group sn-more-row"
-              :class="name !== 'insert' && tools"
+              :class="groupState(name).class"
               :data-tool-group="name"
-              :aria-disabled="(name !== 'insert' && readOnly) || undefined"
+              :aria-disabled="groupState(name).disabled"
             >
               <ReuseGroup :name="name" />
             </div>
@@ -481,21 +353,16 @@
 
 <script setup lang="ts">
 import { createReusableTemplate } from '@vueuse/core'
-import {
-  Button,
-  Dropdown,
-  ItemListRow,
-  Popover,
-  TextInput,
-  Tooltip,
-  type DropdownOptions,
-} from 'frappe-ui'
+import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
+import type { BorderPreset, BorderStyle } from '../../engine/borders'
+import BordersTool from './BordersTool.vue'
 import ColorPicker from './ColorPicker.vue'
+import FontSizeTool from './FontSizeTool.vue'
 import { fitGroups } from './toolbarFit'
 
 type ActiveFormat = {
@@ -507,8 +374,6 @@ type ActiveFormat = {
   color?: string
   backgroundColor?: string
 }
-type BorderPreset = 'all' | 'outside' | 'inner' | 'top' | 'bottom' | 'left' | 'right' | 'none'
-type BorderLine = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted'
 
 const props = defineProps<{
   readOnly: boolean
@@ -540,7 +405,7 @@ const emit = defineEmits<{
   'toggle-format': [key: 'bold' | 'italic' | 'underline' | 'strikethrough']
   'set-color': [key: 'color' | 'backgroundColor', value: string]
   'update:borderColor': [value: string]
-  'update:borderStyle': [value: BorderLine]
+  'update:borderStyle': [value: BorderStyle]
   'apply-border': [preset: BorderPreset]
   'clear-formatting': []
   undo: []
@@ -551,8 +416,6 @@ const emit = defineEmits<{
   'insert-link': []
   'insert-chart': []
 }>()
-
-const tools = computed(() => ({ 'sn-tools--readonly': props.readOnly }))
 
 const GROUPS = [
   'history',
@@ -567,6 +430,11 @@ const GROUPS = [
 ] as const
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
+
+function groupState(name: ToolGroup) {
+  const inert = props.readOnly && name !== 'insert'
+  return { class: { 'sn-tools--readonly': inert }, disabled: inert || undefined }
+}
 
 const MORE_WIDTH = 28
 const GAP = 2
@@ -600,45 +468,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => sizes?.disconnect())
 
-const BORDER_PRESETS: { key: BorderPreset; label: string; icon: string }[] = [
-  { key: 'all', label: __('All borders'), icon: 'lucide-grid-2x2' },
-  { key: 'outside', label: __('Outside borders'), icon: 'lucide-square' },
-  { key: 'inner', label: __('Inner borders'), icon: 'lucide-grid-2x2-plus' },
-  { key: 'top', label: __('Top border'), icon: 'lucide-panel-top' },
-  { key: 'bottom', label: __('Bottom border'), icon: 'lucide-panel-bottom' },
-  { key: 'left', label: __('Left border'), icon: 'lucide-panel-left' },
-  { key: 'right', label: __('Right border'), icon: 'lucide-panel-right' },
-  { key: 'none', label: __('No border'), icon: 'lucide-square-dashed' },
-]
-const BORDER_COLOURS = ['#000000', '#6b7280', '#dc2626', '#ea580c', '#16a34a', '#2563eb', '#7c3aed']
-const BORDER_LINES: { style: BorderLine; label: string }[] = [
-  { style: 'thin', label: __('Thin') },
-  { style: 'medium', label: __('Medium') },
-  { style: 'thick', label: __('Thick') },
-  { style: 'dashed', label: __('Dashed') },
-  { style: 'dotted', label: __('Dotted') },
-]
-
-const FONT_MIN = 8
-const FONT_MAX = 72
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
 const fontSize = computed(() => props.activeFormat.fontSize || DEFAULT_FONT_SIZE)
-const sizesOpen = ref(false)
-const hoveredSize = ref<number | null>(null)
-const typedSize = ref<string | null>(null)
-
-function setFontSize(n: number) {
-  typedSize.value = null
-  sizesOpen.value = false
-  if (n !== fontSize.value) emit('set-font-size', n)
-}
-function applyTypedSize() {
-  sizesOpen.value = false
-  if (typedSize.value === null) return
-  const n = parseInt(typedSize.value, 10)
-  if (Number.isFinite(n)) setFontSize(Math.max(FONT_MIN, Math.min(FONT_MAX, n)))
-  else setFontSize(fontSize.value)
-}
 
 const CURRENCY_ICONS = new Map<string, string>(
   Object.entries({
@@ -750,127 +580,6 @@ const currencyIcon = computed(
 
 :is(.sn-toolbar, .sn-more) :deep(.sn-font-family) {
   max-width: 88px;
-}
-
-.sn-font-size {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-.sn-font-size-field {
-  width: 38px;
-  flex-shrink: 0;
-}
-.sn-font-size :deep(input) {
-  padding-inline: 2px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  -moz-appearance: textfield;
-}
-.sn-font-size :deep(input:hover) {
-  background: var(--sn-bar-hover);
-}
-.sn-font-size :deep(input:focus) {
-  box-shadow: inset 0 0 0 1px var(--outline-gray-4);
-}
-.sn-font-sizes {
-  display: flex;
-  flex-direction: column;
-  min-width: 56px;
-  padding: 4px;
-}
-.sn-font-size :deep(input::-webkit-outer-spin-button),
-.sn-font-size :deep(input::-webkit-inner-spin-button) {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.sn-borders {
-  display: flex;
-  flex-direction: column;
-  width: 156px;
-  padding: 2px;
-}
-.sn-borders-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 28px);
-  justify-content: space-between;
-  gap: 2px;
-}
-.sn-borders-rule {
-  margin: 6px 0;
-  border-top: 1px solid var(--outline-gray-1);
-}
-.sn-borders-label {
-  margin: 0 4px 6px;
-  font-size: 12px;
-  color: var(--ink-gray-5);
-}
-.sn-borders-colours {
-  display: grid;
-  grid-template-columns: repeat(4, 20px);
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 4px 2px;
-}
-.sn-borders-dot {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 9999px;
-  cursor: pointer;
-  color: var(--ink-gray-6);
-}
-.sn-borders-dot.sel {
-  box-shadow:
-    0 0 0 2px var(--surface-base),
-    0 0 0 3px var(--outline-gray-4);
-}
-.sn-borders-dot:focus-visible,
-.sn-borders-custom:focus-within {
-  outline: 2px solid var(--outline-gray-3);
-  outline-offset: 2px;
-}
-.sn-borders-custom {
-  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
-}
-.sn-borders-custom input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.sn-borders-lines {
-  display: flex;
-  justify-content: space-between;
-  gap: 2px;
-}
-.sn-borders-lines :deep(button) {
-  width: 28px;
-  padding: 0;
-  justify-content: center;
-}
-.sn-borders-line {
-  display: block;
-  width: 16px;
-  border-top: 1px solid var(--ink-gray-8);
-}
-.sn-borders-line--medium {
-  border-top-width: 2px;
-}
-.sn-borders-line--thick {
-  border-top-width: 3px;
-}
-.sn-borders-line--dashed {
-  border-top-style: dashed;
-}
-.sn-borders-line--dotted {
-  border-top-style: dotted;
 }
 
 .sn-swatch-btn {

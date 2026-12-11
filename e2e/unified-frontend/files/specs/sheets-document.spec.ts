@@ -381,6 +381,15 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	}
 	await toolbar.getByRole("button", { name: "More tools" }).click();
 	await expect(more).toBeHidden();
+	const inPill = () =>
+		toolbar.locator(".sn-toolbar-tools > [data-tool-group]:not(.sn-out)").evaluateAll((groups) =>
+			groups.map((group) => (group as HTMLElement).dataset.toolGroup),
+		);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect.poll(inPill).toEqual(["history", "number", "font", "size", "text", "colour"]);
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await expect.poll(async () => (await inPill()).slice(0, 4)).toEqual(["history", "number", "font", "size"]);
+	await expect.poll(async () => (await inPill()).includes("cells")).toBe(false);
 	await page.setViewportSize({ width: 1680, height: 800 });
 	await expect(toolbar.getByRole("button", { name: "More tools" })).toHaveCount(0);
 	for (const name of ["Clear formatting", "Underline", "Merge cells", "Link", "Chart", "Filter"]) {
