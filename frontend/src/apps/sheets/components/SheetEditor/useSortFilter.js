@@ -1,7 +1,10 @@
 import { computed, nextTick, reactive, watch } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { formatsAfterSort } from '../../engine/sortFilter.js'
 import { parseCellId } from '../../utils/cells.js'
+import { showFailure } from './feedback'
 
 const FILTER_PANEL_W = 286
 function clampFilterLeft(left, wrapWidth) {
@@ -43,7 +46,8 @@ export function useSortFilter({
       return sortFilter.hasFilter(currentSheet.value)
     },
     set(v) {
-      if (v) _createFilterOnSelection().catch((e) => console.error('[sheets] filter failed', e))
+      if (v)
+        _createFilterOnSelection().catch((e) => showFailure(__("Couldn't create the filter"), e))
       else _removeFilter()
     },
   })

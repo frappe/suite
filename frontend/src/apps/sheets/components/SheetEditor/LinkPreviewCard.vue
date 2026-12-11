@@ -88,6 +88,10 @@ import LucideGlobe from '~icons/lucide/globe'
 import { Button, Spinner } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
+import { showFailure } from './feedback'
+
 const props = defineProps({
   open: { type: Boolean, default: false },
   anchor: { type: Object, default: null },
@@ -121,8 +125,13 @@ const showReplaceOffer = computed(
   () => props.offerReplace && props.canEdit && !!props.preview.title && !props.preview.loading,
 )
 
-function copyUrl() {
-  navigator.clipboard?.writeText(props.url).catch(() => {})
+async function copyUrl() {
+  try {
+    await navigator.clipboard?.writeText(props.url)
+  } catch (error) {
+    showFailure(__("Couldn't copy the link"), error)
+    return
+  }
   copied.value = true
   setTimeout(() => {
     copied.value = false
