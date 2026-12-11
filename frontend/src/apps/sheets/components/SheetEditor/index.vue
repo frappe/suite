@@ -61,13 +61,6 @@
           :tooltip="protectionNotice"
         />
       </DefineTopbarStatus>
-      <DefineTopbarMenus>
-        <SheetMenuBar
-          :menus="menuBar"
-          :open-comments="openComments"
-          @item-ran="_refocusGridAfterDialog"
-        />
-      </DefineTopbarMenus>
       <DefineTopbarActions>
         <UsersBar v-if="peopleHere.length" :users="peopleHere" />
         <input
@@ -92,7 +85,6 @@
         name="header"
         :view-only="readOnly"
         :status="ReuseTopbarStatus"
-        :menus="ReuseTopbarMenus"
         :actions="ReuseTopbarActions"
       />
 
@@ -133,7 +125,15 @@
             @sort="openQuickFilterForActive"
             @insert-link="openHyperlinkDialog()"
             @insert-chart="openChartDialog()"
-          />
+          >
+            <template #menus>
+              <SheetMenuBar
+                :menus="menuBar"
+                :open-comments="openComments"
+                @item-ran="_refocusGridAfterDialog"
+              />
+            </template>
+          </SheetToolbar>
 
           <div class="sn-formula-row">
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
@@ -1857,8 +1857,6 @@ const textWrapDropdownOptions = computed(() => [
     onClick: () => setTextWrap('wrap'),
   },
 ])
-
-const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
 
 function _atActiveCell(action, skipMode = null) {
   return () => {

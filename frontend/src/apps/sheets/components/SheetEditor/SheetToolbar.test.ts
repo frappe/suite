@@ -31,7 +31,7 @@ const settle = async () => {
   }
 }
 
-function mountRow(props: Record<string, unknown> = {}) {
+function mountRow(props: Record<string, unknown> = {}, slots: Record<string, () => unknown> = {}) {
   const handlers = {
     onUndo: vi.fn(),
     onRedo: vi.fn(),
@@ -52,33 +52,37 @@ function mountRow(props: Record<string, unknown> = {}) {
   document.body.append(root)
   const app = createApp({
     setup: () => () =>
-      h(SheetToolbar, {
-        readOnly: false,
-        activeFormat: {},
-        numberFormatDropdownOptions: [{ label: 'Number', onClick: vi.fn() }],
-        numberFormatLabel: 'General',
-        currencyDropdownOptions: [{ label: 'INR (₹)', onClick: vi.fn() }],
-        activeNumberFormatType: '',
-        activeCurrencySymbol: '₹',
-        alignDropdownOptions: [{ label: 'Left', onClick: vi.fn() }],
-        hAlignIcon: 'lucide-align-left',
-        canUndo: true,
-        canRedo: true,
-        isPaintingFormat: false,
-        showSortFilter: false,
-        textWrapDropdownOptions: [{ label: 'Wrap', onClick: vi.fn() }],
-        textWrapIcon: 'lucide-wrap-text',
-        borderDropdownOptions: [{ label: 'All borders', onClick: vi.fn() }],
-        borderColor: '#000000',
-        formatMenuOptions: [{ label: 'Clear formatting', onClick: clearFormatting }],
-        fontFamilyDropdownOptions: [
-          { label: 'Inter', onClick: vi.fn() },
-          { label: 'Georgia', onClick: vi.fn() },
-        ],
-        fontFamilyLabel: 'Inter',
-        ...handlers,
-        ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
-      }),
+      h(
+        SheetToolbar,
+        {
+          readOnly: false,
+          activeFormat: {},
+          numberFormatDropdownOptions: [{ label: 'Number', onClick: vi.fn() }],
+          numberFormatLabel: 'General',
+          currencyDropdownOptions: [{ label: 'INR (₹)', onClick: vi.fn() }],
+          activeNumberFormatType: '',
+          activeCurrencySymbol: '₹',
+          alignDropdownOptions: [{ label: 'Left', onClick: vi.fn() }],
+          hAlignIcon: 'lucide-align-left',
+          canUndo: true,
+          canRedo: true,
+          isPaintingFormat: false,
+          showSortFilter: false,
+          textWrapDropdownOptions: [{ label: 'Wrap', onClick: vi.fn() }],
+          textWrapIcon: 'lucide-wrap-text',
+          borderDropdownOptions: [{ label: 'All borders', onClick: vi.fn() }],
+          borderColor: '#000000',
+          formatMenuOptions: [{ label: 'Clear formatting', onClick: clearFormatting }],
+          fontFamilyDropdownOptions: [
+            { label: 'Inter', onClick: vi.fn() },
+            { label: 'Georgia', onClick: vi.fn() },
+          ],
+          fontFamilyLabel: 'Inter',
+          ...handlers,
+          ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
+        },
+        slots,
+      ),
   })
   app.mount(root)
   cleanup = () => {
@@ -127,6 +131,20 @@ describe('SheetToolbar (row 2)', () => {
       'Filter',
       'Format',
     ])
+  })
+
+  it('starts with the menus, then a divider, then the tools', () => {
+    const { root } = mountRow({}, { menus: () => h('nav', { 'data-menus': '' }) })
+    const pill = root.querySelector('.sn-toolbar')!
+    const [menus, divider, tools] = [...pill.children]
+    expect(menus.matches('nav[data-menus]')).toBe(true)
+    expect(divider.classList.contains('sn-vr')).toBe(true)
+    expect(tools.querySelector('button')?.getAttribute('aria-label')).toBe('Undo')
+  })
+
+  it('keeps the menus usable for a viewer while the tools are inert', () => {
+    const { root } = mountRow({ readOnly: true }, { menus: () => h('nav', { 'data-menus': '' }) })
+    expect(root.querySelector('[data-menus]')!.closest('.sn-tools--readonly')).toBeNull()
   })
 
   it('draws every tool with a Lucide icon, never a text glyph', () => {

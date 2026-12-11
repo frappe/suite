@@ -286,7 +286,7 @@ test("the document actions fit on one row of a 320 px screen", async ({ page }) 
 	const controls = [
 		[".sheets-header", "button", "More actions"],
 		[".sheets-header", "button", "Share"],
-		[".sheets-menus", "menuitem", "Menu"],
+		[".sn-toolbar", "menuitem", "Menu"],
 	] as const;
 	for (const [row, role, name] of controls) {
 		const bar = page.locator(row);
