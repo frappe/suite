@@ -18,7 +18,7 @@ from suite.mail.jmap import invalidate_jmap_identities_cache, invalidate_jmap_ma
 from suite.mail.utils.logger import get_push_logger
 
 
-@frappe.whitelist(methods=["POST"], allow_guest=True)
+@frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)
 def push_notification() -> dict:
     """Handle JMAP Push Notification."""
 

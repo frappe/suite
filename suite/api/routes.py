@@ -429,7 +429,7 @@ ROUTES = (
 )
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def account_get() -> Account | None:
     row = account.get_logged_in_user()
     if row is None:
@@ -482,7 +482,7 @@ def site_get() -> Site:
     return {**account.get_onboarding_state(), **account.get_workspace()}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def workspace_get() -> Workspace:
     branding = account.get_workspace()
     return {"workspace_name": branding["workspace_name"], "workspace_logo": branding["workspace_logo"]}
@@ -560,7 +560,9 @@ def people_lookup(node: Given = None, users: Given = None) -> list[people.Person
     return people.look_up(_required_text(node, "node"), _required_text_list(users, "users"))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Suite address does not exist"))
 

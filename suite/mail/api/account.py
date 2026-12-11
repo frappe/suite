@@ -43,7 +43,7 @@ _SRV_SERVICE_MAP = {
 }
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def validate_email_assigned(email: str) -> None:
     """Checks if email is already assigned"""
@@ -52,7 +52,7 @@ def validate_email_assigned(email: str) -> None:
         frappe.throw(_("Username already taken."))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def signup(username: str, domain: str, email: str) -> str:
     """Start a self-serve signup: record the request and email a verification code.
@@ -81,7 +81,7 @@ def signup(username: str, domain: str, email: str) -> str:
     return account_request.name
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def resend_otp(account_request: str) -> None:
     """Resend OTP to the user"""
@@ -92,7 +92,7 @@ def resend_otp(account_request: str) -> None:
     account_request.send_verification_email()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def verify_otp(account_request: str, otp: str) -> str:
     """Verify the OTP and return the request key"""
@@ -105,7 +105,7 @@ def verify_otp(account_request: str, otp: str) -> str:
     return frappe.db.get_value("Mail Account Request", account_request, "request_key")
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def get_account_request(request_key: str) -> dict | None:
     """Return the account request details and who is inviting."""
@@ -126,7 +126,7 @@ def get_account_request(request_key: str) -> dict | None:
         }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def get_account_setup_options(request_key: str) -> dict:
     """Returns the locale and time zone choices for the invite setup form.
@@ -153,7 +153,7 @@ def get_account_setup_options(request_key: str) -> dict:
     return get_account_metadata()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def create_account(
     request_key: str,
@@ -210,7 +210,7 @@ def _require_strong_password(password: str, user_data: tuple) -> None:
         frappe.throw(" ".join(sentences) or _("Choose a stronger password."), WeakPassword)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def get_user_info() -> dict | None:
     """Returns user information."""
 
@@ -435,7 +435,7 @@ def set_reset_password_key(email: str) -> str:
     return key
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def send_reset_password_link(user: str) -> None:
     """Send reset password link to the user.
@@ -463,7 +463,7 @@ def send_reset_password_link(user: str) -> None:
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def get_user_for_reset_password_key(key: str) -> str:
     """Return the user for a reset password key"""

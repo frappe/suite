@@ -318,7 +318,7 @@ ROUTES: tuple[Route, ...] = (
 )
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def room_preview(meeting_id: str) -> shapes.Preview:
     try:
         return {"title": meeting.get_public_meeting_preview(meeting_id)["title"]}
@@ -417,7 +417,9 @@ def _duration(start: str, end: str) -> str:
     return f"PT{seconds}S"
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Meet address does not exist"))
 

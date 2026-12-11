@@ -194,7 +194,7 @@ def node_create(
     return shapes.node_shape(node_core.stored(created))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_get(node: Given = None, expand: Given = None) -> shapes.NodeShape:
     """Answer one readable node, with the expansions the caller asked for."""
@@ -256,7 +256,7 @@ def node_patch(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_move_preview(node: Given = None, parent_node: Given = None) -> shapes.MovePreviewShape:
     """Answer who moving one node into `parent_node` would give access to (UF §5.7).
@@ -284,7 +284,7 @@ def node_purge(node: Given = None) -> shapes.Count:
     return {"count": node_core.purge(_principals(), shapes.required_text(node, "node"))}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_children(
     node: Given = None,
@@ -369,7 +369,7 @@ def download_start(nodes: Given = None) -> shapes.DownloadShape:
     return shapes.download_shape(downloads.start(_principals(), shapes.identifiers(nodes, "nodes")))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def download_get(download: Given = None) -> shapes.DownloadShape:
     """Answer one of the caller's downloads, for the page that polls a Page download."""
@@ -540,7 +540,7 @@ def node_get_content(node: Given = None, format: Given = None, download: Given =
     raise DriveConflict(_("This Drive node has no content to send"))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_content_url(node: Given = None, download: Given = None) -> shapes.ContentUrl:
     """Answer the signed URL `node_get_content` would redirect to, for one readable file.
@@ -575,7 +575,7 @@ def _disposition_names(filename: str) -> dict:
     return {"filename": cleaned}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_media(node: Given = None) -> dict:
     """List one readable document's media with signed 15-minute URLs (§6.8)."""
@@ -1041,7 +1041,7 @@ def view_clear_recents(nodes: Given = None) -> shapes.Count:
     return {"count": activity_core.clear_recents(_principals(), named)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_versions(node: Given = None, limit: Given = None, cursor: Given = None) -> dict:
     """Page one readable node's version history, newest sequence first."""
@@ -1120,7 +1120,7 @@ def node_version_delete(node: Given = None, seq: Given = None) -> shapes.Count:
     return {"count": 1}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_version_content(node: Given = None, seq: Given = None) -> Response:
     """Redirect to one version's bytes behind a short-lived signature (§6.8).
@@ -1159,7 +1159,7 @@ def node_version_restore(node: Given = None, seq: Given = None) -> shapes.Versio
     return shapes.version_shape(versions.get_version(principals, wanted, captured))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_threads(node: Given = None, resolved: Given = None) -> dict:
     """List one readable document's comment threads and their comments."""
@@ -1279,7 +1279,7 @@ def comment_delete(comment: Given = None) -> shapes.Count:
     return {"count": 1}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_activity(node: Given = None, limit: Given = None, cursor: Given = None) -> dict:
     """Page one readable node's history, newest first (§9.4). A Guest is refused with a Drive error."""
@@ -1412,7 +1412,9 @@ def webdav_get() -> shapes.WebdavHidden | shapes.WebdavOff | shapes.WebdavConnec
     return webdav_settings.webdav_access()
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 @_route
 def unknown() -> None:
     """Answer any unclaimed address under the prefix in the envelope it expects.

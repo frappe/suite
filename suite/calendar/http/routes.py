@@ -578,7 +578,7 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
     return {"upcoming": upcoming}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 def booking_page_get(slug: Given = None) -> BookingPage:
     """A public booking page, for anyone with the link. Rate limited per IP address
@@ -587,7 +587,7 @@ def booking_page_get(slug: Given = None) -> BookingPage:
     return booking.public_page(_required_text(slug, "slug"))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @dynamic_rate_limit()
 @refusals_as_bad_request
 def booking_page_slots(slug: Given = None, to: Given = None, **kwargs: Given) -> BookingSlots:
@@ -648,7 +648,9 @@ def _recurrence_rule(value: object) -> dict | None:
     return value if isinstance(value, dict) and value else None
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Calendar address does not exist"))
 
