@@ -80,7 +80,9 @@ class MailSettings(Document):
     def on_update(self) -> None:
         self.clear_cache()
         frappe.clear_document_cache(self.doctype)
-        if self.has_value_changed("server_url"):
+        if any(
+            self.has_value_changed(field) for field in ("server_url", "mail_tenant", "mail_connection_source")
+        ):
             from suite.api.account import forget_logged_in_users
 
             forget_logged_in_users()

@@ -199,8 +199,8 @@ def get_pending_invites() -> list[dict]:
 def forget_logged_in_users() -> None:
     """Drops what get_logged_in_user remembers, for every user.
 
-    Which apps it offers depends on the site as well as on the user, so a change to the site's
-    JMAP server must not wait out the hour the answer is kept for.
+    Which apps and settings it offers depends on the site as well as on the user, so a change to the
+    site's JMAP server or Mailroom connection must not wait out the hour the answer is kept for.
     """
 
     key = f"{get_logged_in_user.__module__}.{get_logged_in_user.__qualname__}"
@@ -224,4 +224,5 @@ def get_logged_in_user() -> dict | None:
         "roles": [role.role for role in user_doc.roles],
         "is_jmap_configured": can_use_mail(user),
         "is_mail_server_configured": mail.is_server_configured(),
+        "is_mail_directory_configured": mail.is_directory_configured(),
     }

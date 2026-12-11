@@ -10,6 +10,7 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 
 const state = vi.hoisted(() => ({
   servers: [{ protocol: 'IMAP', hostname: 'mail.example.com', port: 993 }],
+  directory: true,
   asked: new Set<string>(),
   save: vi.fn(),
   change: vi.fn(),
@@ -21,6 +22,10 @@ vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.f
 vi.mock('./PushSubscriptionSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./AutomationSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/apps/mail/components/CredentialList.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/platform/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/platform/session')>()),
+  useSession: () => ({ user: { value: { is_mail_directory_configured: state.directory } } }),
+}))
 vi.mock('@/api', async () => {
   const { api } = await import('@/apps/mail/client/generated')
   return {
@@ -151,6 +156,7 @@ async function saveNewUsername(dialog: HTMLElement) {
 beforeEach(() => {
   window.__ = (text: string) => text
   state.servers = [{ protocol: 'IMAP', hostname: 'mail.example.com', port: 993 }]
+  state.directory = true
   state.asked.clear()
   state.save.mockReset().mockResolvedValue(undefined)
   state.change.mockReset().mockResolvedValue(undefined)
@@ -163,6 +169,15 @@ it('leaves out Mail client setup on a site that gives no servers', () => {
   const root = mount()
   expect(root.textContent).not.toContain('Mail client setup')
   expect(root.textContent).toContain('API access')
+})
+it('offers app passwords and Mail API keys only on a site connected to a Mailroom', () => {
+  expect(mount().textContent).toContain('App passwords')
+  app.unmount()
+
+  state.directory = false
+  const root = mount()
+  expect(root.textContent).not.toContain('App passwords')
+  expect(root.textContent).not.toContain('Mail API keys')
 })
 it('reads credentials when Login details opens and closes it after saving', async () => {
   const root = mount()

@@ -6,6 +6,8 @@ import { translate as __ } from '@/platform/translation'
 
 type BodyModule = { default: Component }
 
+const hasMailDirectory = () => !!useSession().user.value?.is_mail_directory_configured
+
 function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } = {}) {
   return async (): Promise<Component> => {
     const [{ default: Body }, { default: Scope }] = await Promise.all([
@@ -222,12 +224,14 @@ export const mailSettings = {
         },
         {
           id: 'app-passwords',
+          condition: hasMailDirectory,
           label: () => __('App passwords'),
           description: () => __('Passwords for mail apps such as Thunderbird or the Gmail app.'),
           keywords: () => __('IMAP, SMTP, mail client, sign in'),
         },
         {
           id: 'mail-api-keys',
+          condition: hasMailDirectory,
           label: () => __('Mail API keys'),
           description: () => __('Keys that let your scripts and apps reach your mail.'),
           keywords: () => __('API key, JMAP, token'),

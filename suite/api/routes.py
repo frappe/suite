@@ -68,6 +68,7 @@ class Account(TypedDict):
     roles: AccountRoles
     is_jmap_configured: bool
     is_mail_server_configured: bool
+    is_mail_directory_configured: bool
     must_change_password: bool
     setup_required: bool
     needs_welcome: bool
