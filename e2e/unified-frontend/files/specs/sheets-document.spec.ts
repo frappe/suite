@@ -347,14 +347,16 @@ function topAreaLayout(page: Page) {
 				if (x > 0.5 && y > 0.5) overlaps.push(`${a.name} / ${b.name}`);
 			}
 		}
-		const pill = document.querySelector(".sn-toolbar")!.getBoundingClientRect();
+		const pill = document.querySelector(".sn-toolbar")?.getBoundingClientRect();
 		return {
 			overlaps,
 			offscreen: controls.flatMap(({ raw, name }) => (raw.left < -0.5 || raw.right > width + 0.5 ? [name] : [])),
 			pageScrolls: document.documentElement.scrollWidth > width,
-			toolsCut: controls.flatMap(({ element, raw, name }) =>
-				element.closest(".sn-toolbar") && (raw.left < pill.left - 0.5 || raw.right > pill.right + 0.5) ? [name] : [],
-			),
+			toolsCut: pill
+				? controls.flatMap(({ element, raw, name }) =>
+						element.closest(".sn-toolbar") && (raw.left < pill.left - 0.5 || raw.right > pill.right + 0.5) ? [name] : [],
+					)
+				: ["no toolbar"],
 		};
 	});
 }
