@@ -11,6 +11,18 @@ export interface StageActivity {
   reactions: ReactionStore
 }
 
+export interface StageTracks {
+  localVideo: () => MediaStreamTrack | null
+  localAudio: () => MediaStreamTrack | null
+  remoteVideo: (participantId: string) => MediaStreamTrack | null
+  remoteAudio: (participantId: string) => MediaStreamTrack | null
+  screenVideo: (share: {
+    source: 'local' | 'remote'
+    participantId: string
+    consumerId?: string
+  }) => MediaStreamTrack | null
+}
+
 export interface MeetingStage {
   local: Ref<User>
   cameraOn: Ref<boolean>
@@ -29,6 +41,8 @@ export interface MeetingStage {
   }
   audioStream: (participantId: string) => MediaStream | null
   setVisibleParticipants: (participantIds: string[]) => void
+  tracks?: StageTracks
+  setPictureInPictureParticipant?: (participantId: string | null) => void
 }
 
 const stageKey: InjectionKey<MeetingStage> = Symbol('meet-stage')
