@@ -4,23 +4,19 @@ export const STUB_MEDIA_SCRIPT = `(() => {
 	if (navigator.permissions?.query) {
 		const originalQuery = navigator.permissions.query.bind(navigator.permissions);
 		navigator.permissions.query = async (descriptor) => {
-			try {
-				return await originalQuery(descriptor);
-			} catch (error) {
-				if (descriptor?.name === "camera" || descriptor?.name === "microphone") {
-					return {
-						name: descriptor.name,
-						state: "granted",
-						onchange: null,
-						addEventListener() {},
-						removeEventListener() {},
-						dispatchEvent() {
-							return false;
-						},
-					};
-				}
-				throw error;
+			if (descriptor?.name === "camera" || descriptor?.name === "microphone") {
+				return {
+					name: descriptor.name,
+					state: "granted",
+					onchange: null,
+					addEventListener() {},
+					removeEventListener() {},
+					dispatchEvent() {
+						return false;
+					},
+				};
 			}
+			return originalQuery(descriptor);
 		};
 	}
 

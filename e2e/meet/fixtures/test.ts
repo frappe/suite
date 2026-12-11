@@ -13,6 +13,7 @@ import {
 	type MeetingType,
 } from "../helpers/meeting";
 import { meetHost } from "../helpers/auth";
+import { isFlockBackend } from "../helpers/backend";
 
 const isCI = !!process.env.CI;
 const previewTimeout = isCI ? 45_000 : 20_000;
@@ -26,7 +27,17 @@ function appUrl(pathname: string): string {
 async function gotoAppPage(page: Page, pathname: string): Promise<void> {
 	const url = appUrl(pathname);
 	const response = await page.goto(url);
-	if (!response || response.ok()) return;
+	if (!response || response.ok()) {
+		if (isFlockBackend && pathname.startsWith("/meet/")) {
+			const routing = await page.evaluate(
+				() => (window as Window & { meet_media_routing?: boolean }).meet_media_routing,
+			);
+			if (routing !== true) {
+				throw new Error(`Expected window.meet_media_routing === true on flock backend, got ${String(routing)}`);
+			}
+		}
+		return;
+	}
 
 	const traceback = (
 		await page.locator(".error-content").textContent().catch(() => "")
