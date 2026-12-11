@@ -3367,6 +3367,10 @@
               },
               "may_act": {
                 "$ref": "#/$defs/LeaveActions"
+              },
+              "approver": {
+                "title": "Approver",
+                "type": "string"
               }
             },
             "required": [
@@ -3405,7 +3409,8 @@
               "links",
               "participants",
               "keywords",
-              "may_act"
+              "may_act",
+              "approver"
             ],
             "title": "FrappeEvent",
             "type": "object"

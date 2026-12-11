@@ -22,8 +22,8 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 - **Leave**: one all-day span for each of the person's leave applications, titled with the
   leave type, with "(half day)" for a single half day. Approved leave is drawn as it is; leave
   awaiting approval is tentative, with an "Awaiting approval" badge by its title; rejected and
-  cancelled leave is not drawn. Opening one shows the reason, and its menu opens the application
-  in ERPNext.
+  cancelled leave is not drawn. Opening one shows its approver and the reason, and its menu opens
+  the application in ERPNext.
 - Search finds both by title or description; a search by attendee or organizer finds neither.
 - A site without HR, or a person who is no employee there, shows nothing, and stays connected.
 - They have no reminders and nobody else is on them.

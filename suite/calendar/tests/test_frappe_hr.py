@@ -83,7 +83,7 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
 
     def test_leave_awaiting_approval_is_tentative_and_refused_leave_is_not_drawn(self):
         self.leave = [
-            leave("LV-1", "2026-11-02", "2026-11-02", status="Open"),
+            leave("LV-1", "2026-11-02", "2026-11-02", status="Open", leave_approver_name="Jordan Ellis"),
             leave("LV-2", "2026-11-09", "2026-11-09", status="Rejected"),
             leave("LV-3", "2026-11-16", "2026-11-16", status="Cancelled"),
         ]
@@ -92,6 +92,7 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
         [drawn] = self.drawn()
 
         self.assertEqual((drawn["id"], drawn["status"]), ("leave-LV-1", "Tentative"))
+        self.assertEqual(drawn["approver"], "Jordan Ellis")
 
     def test_holidays_and_approved_leave_make_the_person_away_and_leave_awaiting_approval_does_not(self):
         self.holidays = [holiday("2026-10-02", "Gandhi Jayanti")]

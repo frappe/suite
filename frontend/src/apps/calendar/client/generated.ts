@@ -859,6 +859,7 @@ export type FrappeAccountEventsOutputFrappeEvent = {
   conferencing?: FrappeAccountEventsOutputConferencing | null
   keywords: Array<string>
   may_act: FrappeAccountEventsOutputLeaveActions
+  approver: string
 }
 
 export type FrappeAccountEventsOutputLeaveActions = {

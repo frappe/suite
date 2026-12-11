@@ -51,6 +51,8 @@ LEAVE_FIELDS = [
     "half_day_date",
     "status",
     "description",
+    "leave_approver",
+    "leave_approver_name",
 ]
 
 LEAVE_SINCE_DAYS = 400
@@ -639,6 +641,7 @@ def _leave(leave: dict, stamp: str) -> dict:
         **event,
         "free_busy_status": "Free" if status == "Tentative" else "Busy",
         "may_act": leave.get("may") or NOTHING_ALLOWED,
+        "approver": leave.get("leave_approver_name") or leave.get("leave_approver") or "",
     }
 
 
@@ -699,6 +702,7 @@ def _event(
         "sequence": 0,
         "keywords": [],
         "may_act": NOTHING_ALLOWED,
+        "approver": "",
     }
 
 

@@ -143,6 +143,7 @@ class LeaveFormQuery(TypedDict):
 
 class FrappeEvent(CalendarEvent):
     may_act: frappe_hr.LeaveActions
+    approver: str
 
 
 class LeaveActionInput(TypedDict):

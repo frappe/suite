@@ -16,6 +16,7 @@ import {
   SquarePen,
   Text,
   User,
+  UserCheck,
   Users,
   X,
 } from 'lucide-vue-next'
@@ -618,12 +619,27 @@ const openInDesk = () =>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">{{ organizerEmail }}</span>
             </div>
 
-            <div v-if="eventCalendar?.calendar_name" class="flex items-center gap-2.5 px-4.5 py-2">
+            <div
+              v-if="eventCalendar?.calendar_name && !isFromFrappe(calendarEvent)"
+              class="flex items-center gap-2.5 px-4.5 py-2"
+            >
               <span class="grid size-4 shrink-0 place-items-center">
                 <span class="size-2.5 rounded-full" :style="{ backgroundColor: dotColor }" />
               </span>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">
                 {{ eventCalendar.calendar_name }}
+              </span>
+            </div>
+
+            <div
+              v-if="isFromFrappe(calendarEvent) && calendarEvent.approver"
+              class="flex items-center gap-2.5 px-4.5 py-2"
+            >
+              <Tooltip :text="__('Leave approver')">
+                <UserCheck class="icon text-ink-gray-5 size-4 shrink-0" />
+              </Tooltip>
+              <span class="text-ink-gray-7 min-w-0 truncate text-sm">
+                {{ calendarEvent.approver }}
               </span>
             </div>
           </div>
@@ -721,10 +737,26 @@ const openInDesk = () =>
               </div>
             </div>
           </template>
+
+          <div
+            v-if="eventCalendar?.calendar_name && isFromFrappe(calendarEvent)"
+            class="flex items-center gap-2.5 px-4.5"
+            :class="[
+              calendarEvent.description && 'pt-2',
+              variant === 'sheet' || mayApproveLeave ? 'pb-2' : 'pb-4',
+            ]"
+          >
+            <span class="grid size-4 shrink-0 place-items-center">
+              <span class="size-2.5 rounded-full" :style="{ backgroundColor: dotColor }" />
+            </span>
+            <span class="text-ink-gray-7 min-w-0 truncate text-sm">
+              {{ eventCalendar.calendar_name }}
+            </span>
+          </div>
         </div>
 
         <template v-if="mayApproveLeave">
-          <div class="shrink-0 px-4.5 pt-1" :class="variant === 'sheet' ? 'pb-1' : 'pb-3'">
+          <div class="shrink-0 px-4.5 pt-2" :class="variant === 'sheet' ? 'pb-1' : 'pb-3'">
             <Button
               variant="solid"
               :size="variant === 'sheet' ? 'md' : 'sm'"

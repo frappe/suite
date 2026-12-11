@@ -1653,6 +1653,7 @@ export const operationFrappeAccountEvents: Validators<
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
               keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
               may_act: { $ref: '#/$defs/LeaveActions' },
+              approver: { title: 'Approver', type: 'string' },
             },
             required: [
               'name',
@@ -1691,6 +1692,7 @@ export const operationFrappeAccountEvents: Validators<
               'participants',
               'keywords',
               'may_act',
+              'approver',
             ],
             title: 'FrappeEvent',
             type: 'object',
