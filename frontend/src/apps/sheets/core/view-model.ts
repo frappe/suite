@@ -28,8 +28,8 @@ export interface ViewSnapshot {
 
 export type IndexMap = (i: number) => number | null | undefined
 
-export const DEFAULT_COL_W = 120
-export const DEFAULT_ROW_H = 28
+export const DEFAULT_COL_W = 100
+export const DEFAULT_ROW_H = 26
 export const DEFAULT_FONT_SIZE = 13
 export const DEFAULT_TOTAL_ROWS = 1000
 export const DEFAULT_TOTAL_COLS = 26

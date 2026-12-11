@@ -158,7 +158,7 @@ describe('wrappedRows', () => {
 describe('fitting rows from a tab', () => {
   const TWO_LINES = 38
   const THREE_LINES = 54
-  const ONE_LINE = 28
+  const ONE_LINE = 26
 
   function grid(sel: Partial<SelRange>, cells: CellProvider = {}) {
     const parent = document.createElement('div')
@@ -192,7 +192,7 @@ describe('fitting rows from a tab', () => {
   it('fits only the row asked for when it is outside the selected rows', async () => {
     const g = grid({ r0: 1, c0: 0, r1: 3, c1: 0, mode: 'row' })
     await g.autoFitRow(5)
-    expect(heights(g, [1, 2, 3, 5])).toEqual([100, 28, 70, TWO_LINES])
+    expect(heights(g, [1, 2, 3, 5])).toEqual([100, 26, 70, TWO_LINES])
     expect(g.viewSnapshot().manualRows).toEqual([1, 3, 6])
   })
 
@@ -212,13 +212,13 @@ describe('fitting rows from a tab', () => {
     const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' })
     await g.autoFitRow(0)
     expect(heights(g, [0, 1, 2, 3, 4, 5, 6])).toEqual([
-      28,
+      26,
       TWO_LINES,
       THREE_LINES,
       ONE_LINE,
-      28,
+      26,
       TWO_LINES,
-      28,
+      26,
     ])
     expect(g.viewSnapshot().manualRows).toEqual([])
   })
@@ -242,13 +242,13 @@ describe('fitting rows from a tab', () => {
   it('fits every row with data in the selected columns', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
     await g.autoFitRow(3, 3, { dataInSelection: true })
-    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([TWO_LINES, 28, ONE_LINE, TWO_LINES, 80])
+    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([TWO_LINES, 26, ONE_LINE, TWO_LINES, 80])
   })
 
   it('fits only the row whose border was double-clicked while whole columns are selected', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 999, c1: 0, mode: 'col' })
     await g.autoFitRow(3)
-    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([100, 28, ONE_LINE, 90, 80])
+    expect(heights(g, [1, 2, 3, 5, 6])).toEqual([100, 26, ONE_LINE, 90, 80])
   })
 
   it('refits wrapped rows to text the grid has not loaded yet', async () => {
@@ -257,7 +257,7 @@ describe('fitting rows from a tab', () => {
       { readDisplays: async (ids) => new Map(ids.map((id) => [id, 'a\nb\nc\nd'])) },
     )
     await g.refitRows(0, 999)
-    expect(heights(g, [2, 4])).toEqual([4 * 16 + 6, 28])
+    expect(heights(g, [2, 4])).toEqual([4 * 16 + 6, 26])
   })
 
   it('changes nothing when the sheet was switched while its text was read', async () => {
@@ -319,7 +319,7 @@ describe('refitting rows after wrap is turned on', () => {
     undone('undo')
     finish()
     await refit
-    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 26))
   })
 
   it('keeps the heights an undo restored when the text arrives during the undo', async () => {
@@ -332,7 +332,7 @@ describe('refitting rows after wrap is turned on', () => {
     await new Promise((settle) => setTimeout(settle))
     undone('undo')
     await refit
-    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 28))
+    expect(heights(g)).toEqual(ROWS.map((r) => ({ 2: 50, 7: 60 })[r] ?? 26))
   })
 
   it('refits every row when an undo had nothing to undo', async () => {
@@ -386,7 +386,7 @@ describe('refitting rows after wrap is turned on', () => {
     g.setCell('A5', 'b')
     finish()
     await refit
-    expect(heights(g).slice(3, 6)).toEqual([FOUR_LINES, 28, FOUR_LINES])
+    expect(heights(g).slice(3, 6)).toEqual([FOUR_LINES, 26, FOUR_LINES])
   })
 
   it('leaves every height as it was when the text cannot be read', async () => {
@@ -511,7 +511,7 @@ describe('fitting wrapped rows when a sheet opens', () => {
   it('grows a wrapped row that has no saved height, and only that row', async () => {
     const g = grid()
     expect(await g.fitWrappedRows()).toBe(true)
-    expect([0, 1, 2, 3].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 28, 50, 40])
+    expect([0, 1, 2, 3].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 26, 50, 40])
   })
 
   it('reports no change once the rows fit', async () => {
@@ -531,7 +531,7 @@ describe('fitting wrapped rows when a sheet opens', () => {
     const g = grid()
     await g.fitWrappedRows()
     g.viewRestore({ rowH: {}, manualRows: [] })
-    expect(g.getRowHeight(0)).toBe(28)
+    expect(g.getRowHeight(0)).toBe(26)
   })
 
   it('fits nothing when another view is restored while the text is read', async () => {
@@ -539,7 +539,7 @@ describe('fitting wrapped rows when a sheet opens', () => {
     const fitting = g.fitWrappedRows()
     g.viewRestore({ rowH: {}, manualRows: [] })
     expect(await fitting).toBe(false)
-    expect(g.getRowHeight(0)).toBe(28)
+    expect(g.getRowHeight(0)).toBe(26)
   })
 
   it('drops the fitted height when the wrapped text is cleared', async () => {
@@ -547,6 +547,6 @@ describe('fitting wrapped rows when a sheet opens', () => {
     await g.fitWrappedRows()
     g.setCell('A1', '')
     g.refitRowsFor({ A1: '' })
-    expect(g.getRowHeight(0)).toBe(28)
+    expect(g.getRowHeight(0)).toBe(26)
   })
 })

@@ -34,25 +34,25 @@ describe('opening a sheet where its file was saved', () => {
   it('shows the saved top-left cell and selects the saved active cell', () => {
     h.grid.openAt({ r: 49, c: 0 }, { r: 51, c: 1 })
 
-    expect(h.rowTop(49)).toBe(28)
+    expect(h.rowTop(49)).toBe(26)
     expect(h.grid.getActiveCell()).toBe('B52')
     expect(h.onSelect).toHaveBeenLastCalledWith('B52')
     h.press('ArrowDown')
     expect(h.grid.getActiveCell()).toBe('B53')
-    expect(h.rowTop(49)).toBe(28)
+    expect(h.rowTop(49)).toBe(26)
   })
 
   it('keeps A1 selected when the saved active cell is out of view', () => {
     h.grid.openAt({ r: 49, c: 0 }, { r: 2, c: 0 })
 
-    expect(h.rowTop(49)).toBe(28)
+    expect(h.rowTop(49)).toBe(26)
     expect(h.grid.getActiveCell()).toBe('A1')
   })
 
   it('leaves the view alone once the person has scrolled', () => {
     h.wheel(200)
     const scrolled = h.topRow()
-    expect(scrolled).toBeLessThan(28)
+    expect(scrolled).toBeLessThan(26)
 
     h.grid.openAt({ r: 49, c: 0 }, { r: 51, c: 1 })
 
@@ -65,7 +65,7 @@ describe('opening a sheet where its file was saved', () => {
 
     h.grid.openAt({ r: 49, c: 0 }, { r: 51, c: 1 })
 
-    expect(h.topRow()).toBe(28)
+    expect(h.topRow()).toBe(26)
     expect(h.grid.getActiveCell()).toBe('B1')
   })
 })

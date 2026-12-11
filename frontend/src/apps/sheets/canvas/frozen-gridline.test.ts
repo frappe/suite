@@ -64,7 +64,11 @@ describe('frozen pane gridlines', () => {
 
   it('the frozen corner keeps its lines when both directions scroll', () => {
     const { ys, xs } = gridLines({ rows: 2, cols: 2 }, { x: 30, y: 10 }, [0, 0, 1, 1])
-    expect(ys).toEqual([28.5, 52.5, 76.5])
+    expect(ys).toEqual([
+      COL_HEADER_H + 0.5,
+      COL_HEADER_H + ROW_H + 0.5,
+      COL_HEADER_H + 2 * ROW_H + 0.5,
+    ])
     expect(xs).toEqual([50.5, 150.5, 250.5])
   })
 

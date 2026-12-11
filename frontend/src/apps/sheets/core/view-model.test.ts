@@ -5,8 +5,8 @@ import { createViewModel, DEFAULT_TOTAL_ROWS } from './view-model.js'
 describe('sizes', () => {
   it('defaults, then stores, never below the minimum', () => {
     const vm = createViewModel()
-    expect(vm.colWidth(3)).toBe(120)
-    expect(vm.rowHeight(3)).toBe(28)
+    expect(vm.colWidth(3)).toBe(100)
+    expect(vm.rowHeight(3)).toBe(26)
     vm.setColWidth(3, 10)
     vm.setRowHeight(3, 5)
     expect(vm.colWidth(3)).toBe(30)
@@ -126,7 +126,7 @@ describe('serialize / restore', () => {
     ])
     expect(vm.serialize()).toMatchObject({ defaultRowH: 40, defaultColW: 145 })
     vm.restore({})
-    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([28, 120])
+    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([26, 100])
     expect(vm.serialize()).not.toHaveProperty('defaultRowH')
     expect(vm.serialize()).not.toHaveProperty('defaultColW')
   })
@@ -134,7 +134,7 @@ describe('serialize / restore', () => {
   it('reads a broken sheet default as the grid default, and never below the minimum', () => {
     const vm = createViewModel()
     vm.restore({ defaultRowH: Number.NaN, defaultColW: 4 })
-    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([28, 30])
+    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([26, 30])
   })
 
   it('a view without a size goes back to the default, and drops old filter tags', () => {

@@ -291,7 +291,7 @@ describe('agent row heights', () => {
       )
       const vm = createViewModel()
       vm.restore(slice)
-      expect([0, 1, 2, 3, 4, 7].map((r) => vm.rowHeight(r))).toEqual([28, 60, 60, 28, 120, 90])
+      expect([0, 1, 2, 3, 4, 7].map((r) => vm.rowHeight(r))).toEqual([26, 60, 60, 26, 120, 90])
       expect(vm.manualRows).toEqual(new Set([7, 1, 2, 4]))
       expect(vm.hiddenRows).toEqual(new Set([4]))
       const { rowH: _r, manualRows: _m, ...rest } = slice

@@ -1,6 +1,6 @@
 import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
 
-export const COL_HEADER_H = 28
+export const COL_HEADER_H = 26
 export const ROW_HEADER_W = 50
 export const GRID_LINE = 0.5
 export const FRAME_W = 1.5

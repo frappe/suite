@@ -86,21 +86,21 @@ describe('drawing far from the start of a sheet', () => {
 
 describe('positions follow every size change', () => {
   it.each<[string, (vm: ViewModel) => void, number, number]>([
-    ['a row resize', (vm) => vm.setRowHeight(2, 40), 364, 1280],
-    ['a column resize', (vm) => vm.setColWidth(2, 150), 352, 1310],
-    ['hidden rows', (vm) => vm.setHiddenRows([2, 3]), 296, 1280],
-    ['hidden columns', (vm) => vm.setHiddenCols([4]), 352, 1160],
-    ['inserted rows', (vm) => vm.shiftRows(8, 2), 280, 1280],
-    ['inserted columns', (vm) => vm.shiftCols(8, 2), 352, 1200],
-    ['moved rows', (vm) => vm.remapRows((r) => (r === 8 ? 20 : r)), 280, 1280],
-    ['moved columns', (vm) => vm.remapCols((c) => (c === 8 ? 20 : c)), 352, 1200],
+    ['a row resize', (vm) => vm.setRowHeight(2, 40), 348, 1100],
+    ['a column resize', (vm) => vm.setColWidth(2, 150), 334, 1150],
+    ['hidden rows', (vm) => vm.setHiddenRows([2, 3]), 282, 1100],
+    ['hidden columns', (vm) => vm.setHiddenCols([4]), 334, 1000],
+    ['inserted rows', (vm) => vm.shiftRows(8, 2), 260, 1100],
+    ['inserted columns', (vm) => vm.shiftCols(8, 2), 334, 1000],
+    ['moved rows', (vm) => vm.remapRows((r) => (r === 8 ? 20 : r)), 260, 1100],
+    ['moved columns', (vm) => vm.remapCols((c) => (c === 8 ? 20 : c)), 334, 1000],
     ['a loaded view', (vm) => vm.restore({ defaultRowH: 20, defaultColW: 80 }), 200, 800],
   ])('%s', (_, change, rowsAbove, colsBefore) => {
     const vm = createViewModel()
     vm.setRowHeight(8, 100)
     vm.setColWidth(8, 200)
     const geo = createGeometry(vm)
-    expect([geo.rowY(10), geo.colX(10)]).toEqual([COL_HEADER_H + 352, ROW_HEADER_W + 1280])
+    expect([geo.rowY(10), geo.colX(10)]).toEqual([COL_HEADER_H + 334, ROW_HEADER_W + 1100])
     change(vm)
     expect([geo.rowY(10), geo.colX(10)]).toEqual([
       COL_HEADER_H + rowsAbove,
@@ -117,9 +117,9 @@ describe('the first visible row and column', () => {
     vm.setHiddenCols([2])
     const geo = createGeometry(vm)
     expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([2, 1])
-    Object.assign(vm.scroll, { x: 120, y: 55 })
+    Object.assign(vm.scroll, { x: 120, y: 2 * DEFAULT_ROW_H - 1 })
     expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([3, 3])
-    vm.scroll.y = 56
+    vm.scroll.y = 2 * DEFAULT_ROW_H
     expect(geo.firstVisRow()).toBe(6)
     Object.assign(vm.scroll, { x: 1e9, y: 1e9 })
     expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([999, 25])
