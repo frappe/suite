@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h } from 'vue'
+import { createApp, defineAsyncComponent, defineComponent, h, nextTick } from 'vue'
 
 import { TransportError, type Operation, type TransportOptions } from '@/platform/transport'
 import type { ErrorsPostInput } from '@/platform/transport/generated'
@@ -107,6 +107,37 @@ it('skips refusals the server already answered, cancelled work and browser noise
   errorLog.reportError('ResizeObserver loop completed with undelivered notifications.', 'script')
 
   expect(reports()).toEqual([])
+})
+
+it('skips a chunk a deploy removed, which the reload banner covers, but not other load failures', async () => {
+  const loadChunk = (chunk: string, announce: boolean) => async () => {
+    const error = new TypeError(`Failed to fetch dynamically imported module: /assets/${chunk}`)
+    if (announce)
+      window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }))
+    throw error
+  }
+  const app = createApp({
+    render: () => [
+      h(defineAsyncComponent(loadChunk('Removed.js', true))),
+      h(defineAsyncComponent(loadChunk('Offline.js', false))),
+    ],
+  })
+  const onError = vi.fn()
+  app.config.errorHandler = onError
+  uninstalls.push(errorLog.installErrorLog(app))
+  app.mount(document.createElement('div'))
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2))
+  await nextTick()
+  const removedStyles = new Error('Unable to preload CSS for /assets/Removed.css')
+  window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: removedStyles }))
+  window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: removedStyles }))
+
+  expect(reports().map(({ source, title }) => ({ source, title }))).toEqual([
+    {
+      source: 'component',
+      title: 'TypeError: Failed to fetch dynamically imported module: /assets/Offline.js',
+    },
+  ])
 })
 
 it('does not report for a visitor who is not signed in', () => {

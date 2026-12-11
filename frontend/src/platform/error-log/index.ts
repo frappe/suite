@@ -11,6 +11,7 @@ const MAX_REPORTS = 10
 const IGNORED_MESSAGES = ['Script error.', 'ResizeObserver loop']
 
 const reported = new Set<string>()
+const staleChunkErrors = new WeakSet<object>()
 
 export function installErrorLog(app: App): () => void {
   const previous = app.config.errorHandler
@@ -29,11 +30,17 @@ export function installErrorLog(app: App): () => void {
       )
   }
   const onRejection = (event: PromiseRejectionEvent) => reportError(event.reason, 'promise')
+  const onPreloadError = (event: Event) => {
+    const error = 'payload' in event ? event.payload : null
+    if (typeof error === 'object' && error !== null) staleChunkErrors.add(error)
+  }
   window.addEventListener('error', onError)
   window.addEventListener('unhandledrejection', onRejection)
+  window.addEventListener('vite:preloadError', onPreloadError)
   return () => {
     window.removeEventListener('error', onError)
     window.removeEventListener('unhandledrejection', onRejection)
+    window.removeEventListener('vite:preloadError', onPreloadError)
   }
 }
 
@@ -91,6 +98,8 @@ function isReportable(error: unknown): boolean {
     return !IGNORED_MESSAGES.some((ignored) => error.startsWith(ignored))
   if (typeof error !== 'object' || error === null) return true
   if ('name' in error && error.name === 'AbortError') return false
+  // A deploy removed the chunk; watchBuild already offers a reload.
+  if (staleChunkErrors.has(error)) return false
   return !isServerRefusal(error)
 }
 
