@@ -3035,7 +3035,104 @@
       "body": null,
       "output": {
         "$defs": {
-          "CalendarEvent": {
+          "Conferencing": {
+            "properties": {
+              "meeting_id": {
+                "title": "Meeting Id",
+                "type": "string"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "meeting_id",
+              "url"
+            ],
+            "title": "Conferencing",
+            "type": "object"
+          },
+          "EventCalendar": {
+            "properties": {
+              "calendar": {
+                "title": "Calendar",
+                "type": "string"
+              },
+              "calendar_id": {
+                "title": "Calendar Id",
+                "type": "string"
+              },
+              "calendar_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Calendar Name"
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Color"
+              }
+            },
+            "required": [
+              "calendar",
+              "calendar_id",
+              "calendar_name",
+              "color"
+            ],
+            "title": "EventCalendar",
+            "type": "object"
+          },
+          "EventLink": {
+            "properties": {
+              "uid": {
+                "title": "Uid",
+                "type": "string"
+              },
+              "href": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Href"
+              },
+              "content_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Content Type"
+              }
+            },
+            "required": [
+              "uid",
+              "href",
+              "content_type"
+            ],
+            "title": "EventLink",
+            "type": "object"
+          },
+          "FrappeEvent": {
             "properties": {
               "name": {
                 "title": "Name",
@@ -3267,6 +3364,9 @@
                 },
                 "title": "Keywords",
                 "type": "array"
+              },
+              "may_act": {
+                "$ref": "#/$defs/LeaveActions"
               }
             },
             "required": [
@@ -3304,106 +3404,33 @@
               "sequence",
               "links",
               "participants",
-              "keywords"
+              "keywords",
+              "may_act"
             ],
-            "title": "CalendarEvent",
+            "title": "FrappeEvent",
             "type": "object"
           },
-          "Conferencing": {
+          "LeaveActions": {
             "properties": {
-              "meeting_id": {
-                "title": "Meeting Id",
-                "type": "string"
+              "approve": {
+                "title": "Approve",
+                "type": "boolean"
               },
-              "url": {
-                "title": "Url",
-                "type": "string"
+              "cancel": {
+                "title": "Cancel",
+                "type": "boolean"
+              },
+              "delete": {
+                "title": "Delete",
+                "type": "boolean"
               }
             },
             "required": [
-              "meeting_id",
-              "url"
+              "approve",
+              "cancel",
+              "delete"
             ],
-            "title": "Conferencing",
-            "type": "object"
-          },
-          "EventCalendar": {
-            "properties": {
-              "calendar": {
-                "title": "Calendar",
-                "type": "string"
-              },
-              "calendar_id": {
-                "title": "Calendar Id",
-                "type": "string"
-              },
-              "calendar_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Calendar Name"
-              },
-              "color": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Color"
-              }
-            },
-            "required": [
-              "calendar",
-              "calendar_id",
-              "calendar_name",
-              "color"
-            ],
-            "title": "EventCalendar",
-            "type": "object"
-          },
-          "EventLink": {
-            "properties": {
-              "uid": {
-                "title": "Uid",
-                "type": "string"
-              },
-              "href": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Href"
-              },
-              "content_type": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Content Type"
-              }
-            },
-            "required": [
-              "uid",
-              "href",
-              "content_type"
-            ],
-            "title": "EventLink",
+            "title": "LeaveActions",
             "type": "object"
           },
           "Participant": {
@@ -3540,7 +3567,7 @@
           }
         },
         "items": {
-          "$ref": "#/$defs/CalendarEvent"
+          "$ref": "#/$defs/FrappeEvent"
         },
         "type": "array"
       },
@@ -3657,12 +3684,17 @@
             },
             "title": "Approvers",
             "type": "array"
+          },
+          "reason_required": {
+            "title": "Reason Required",
+            "type": "boolean"
           }
         },
         "required": [
           "leave_types",
           "approver",
-          "approvers"
+          "approvers",
+          "reason_required"
         ],
         "title": "LeaveForm",
         "type": "object"
@@ -3869,6 +3901,70 @@
           "url"
         ],
         "title": "LeaveApplied",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_act",
+      "kind": "mutation",
+      "publicName": "frappeAccount.actOnLeave",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "frappe-account/leave/act",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "cancel",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "title": "LeaveActionInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "cancel",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "title": "LeaveActed",
         "type": "object"
       },
       "errors": [

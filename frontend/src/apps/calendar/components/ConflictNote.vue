@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarClock, TreePalm } from 'lucide-vue-next'
+import { CalendarClock, CalendarOff, Gift, TreePalm } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { conflictWhen } from '@/apps/calendar/composables/useAvailability'
@@ -60,9 +60,7 @@ const awaySentence = (conflict: Conflict) => {
   if (isLeave(conflict)) {
     const kind = conflict.title || __('leave')
     const on = dated ? __('{0} on {1}', [kind, daysOf(conflict)]) : kind
-    return conflict.status === 'Tentative'
-      ? __("You're on {0}, awaiting approval", [on])
-      : __("You're on {0}", [on])
+    return __("You're on {0}", [on])
   }
   if (!allDay(conflict)) return __("You're off {0}", [whenOf(conflict)])
   return dated ? __("You're off on {0}", [daysOf(conflict)]) : __("You're off on this day")
@@ -89,12 +87,8 @@ const awayLine = (conflict: Conflict) => {
     : isLeave(conflict)
       ? conflict.title || __('Leave')
       : conflict.title || __('Time off')
-  const name =
-    isLeave(conflict) && conflict.status === 'Tentative'
-      ? __('{0} (awaiting approval)', [title])
-      : title
   const when = !allDay(conflict) ? whenOf(conflict) : dated ? daysOf(conflict) : ''
-  return when ? __('{0}, {1}', [name, when]) : name
+  return when ? __('{0}, {1}', [title, when]) : title
 }
 const awayList = computed(() => capped(away.value.map(awayLine), awayOpen.value))
 
@@ -129,7 +123,11 @@ const text = computed(() => {
     role="status"
   >
     <p v-if="away.length && !headed" class="flex items-start gap-1.5">
-      <TreePalm class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
+      <component
+        :is="isLeave(away[0]) ? TreePalm : isHoliday(away[0]) ? Gift : CalendarOff"
+        class="mt-0.5 size-3.5 shrink-0"
+        :stroke-width="1.5"
+      />
       <span class="min-w-0">{{ awaySentence(away[0]) }}</span>
     </p>
     <div v-else-if="away.length" class="flex items-start gap-1.5">

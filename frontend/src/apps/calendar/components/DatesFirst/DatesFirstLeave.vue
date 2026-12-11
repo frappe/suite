@@ -81,7 +81,7 @@
             v-model="leave.fields.reason"
             variant="ghost"
             :aria-label="REASON"
-            :placeholder="REASON_HINT"
+            :placeholder="leave.formData.value?.reason_required ? REASON_NEEDED : REASON_HINT"
             :rows="3"
           />
         </div>
@@ -154,6 +154,7 @@ const REASON = __('Reason')
 const APPROVER = __('Leave approver')
 const NO_APPROVER = __('None set in HR')
 const REASON_HINT = __('Add a reason for your approver')
+const REASON_NEEDED = __('Add a reason for your approver (required)')
 const UNPAID = __('Unpaid, so there is no balance to check')
 
 const leave = useFormLeaveApplication()
@@ -239,6 +240,7 @@ const ready = computed(
     leave.counted.value &&
     (leave.days.value ?? 0) > 0 &&
     !overBy.value &&
+    (!leave.formData.value?.reason_required || !!leave.fields.reason.trim()) &&
     !leave.apply.isPending,
 )
 

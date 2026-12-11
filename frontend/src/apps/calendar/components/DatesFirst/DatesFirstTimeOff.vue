@@ -40,7 +40,7 @@
       class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center"
     >
       <span class="flex size-10 items-center justify-center rounded-full bg-surface-gray-2">
-        <TreePalm class="size-5 text-ink-gray-5" :stroke-width="1.5" />
+        <CalendarOff class="size-5 text-ink-gray-5" :stroke-width="1.5" />
       </span>
       <p class="max-w-64 text-p-sm text-ink-gray-5">{{ EXPLAINER }}</p>
     </div>
@@ -71,7 +71,7 @@
 
 <script setup lang="ts">
 import { Button, toast } from 'frappe-ui'
-import { TreePalm } from 'lucide-vue-next'
+import { CalendarOff } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'

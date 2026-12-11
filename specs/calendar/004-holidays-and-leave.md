@@ -13,7 +13,7 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   dialog on the desktop and a sheet on the phone. Any answer — **Connect**, **Not now**, or
   closing it — puts it away for good in that browser; the row in Account → Profile still
   connects.
-- Two read-only calendars, **Holidays** and **Leave**, in a group of their own named after the
+- Two calendars, **Holidays** and **Leave**, in a group of their own named after the
   site, such as "frappe.io", in the sidebar and in Calendar settings. They are shown to start
   with, and can be hidden like any other.
 - **Holidays**: one all-day event a holiday, from the person's holiday list in HR, or their
@@ -21,11 +21,20 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   shows. Weekly offs that differ from week to week are not shaded.
 - **Leave**: one all-day span for each of the person's leave applications, titled with the
   leave type, with "(half day)" for a single half day. Approved leave is drawn as it is; leave
-  awaiting approval is tentative and says "Awaiting approval"; rejected and cancelled leave is
-  not drawn. Opening one shows the reason and a link to the application in ERPNext.
+  awaiting approval is tentative, with an "Awaiting approval" badge by its title; rejected and
+  cancelled leave is not drawn. Opening one shows the reason, and its menu opens the application
+  in ERPNext.
 - Search finds both by title or description; a search by attendee or organizer finds neither.
 - A site without HR, or a person who is no employee there, shows nothing, and stays connected.
 - They have no reminders and nobody else is on them.
+- Nothing can be added to or moved on either. The person's own leave offers what the site lets
+  them do to it: an **Approve** button at the foot of its popover while it awaits approval, and
+  in its menu **Delete** while it awaits approval or **Cancel leave** once approved. They are
+  offered on leave awaiting approval and approved leave that ended less than a month ago. The
+  site is asked once, as the person, when their leave is read, what it lets them do to their own
+  applications, so a role they hold there shows here and one they lack does not, and the popover
+  opens with them in place. Each acts at once on the site as the person, and the leave is read
+  afresh. When HR refuses, such as for approving one's own leave, the person sees HR's own words.
 
 ## Applying for leave
 
@@ -57,8 +66,8 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
 - A leave application's approver and reason share one card: its heading names the approver, and
   the reason is written under it.
 - The title has no label and no box: it is large text that lines up with what is inside the
-  cards. It is shaded while the pointer is over it and outlined while it is being typed in. The
-  leave type looks the same. The description is a card of its own, and time off picks its calendar in an
+  cards. It is shaded while the pointer is over it or it is being typed in. The leave type looks
+  the same. The description is a card of its own, and time off picks its calendar in an
   Options card.
 - On one day, a start set past the end moves the end to an hour after it, and an end set before
   the start moves the start to an hour before it. Otherwise one time does not move the other.
@@ -74,6 +83,6 @@ shade weekly offs, are worked out when that year is first needed, and kept for a
 
 ## Out of scope
 
-- Approving or cancelling leave from Calendar.
+- Approving or cancelling other people's leave from Calendar.
 - Birthdays and work anniversaries, which need everyone's employee records.
 - Being told of a change on the Frappe site the moment it happens.

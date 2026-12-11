@@ -314,13 +314,13 @@ const tabs = computed(() =>
 )
 const kindTabs = computed(() => [
   { value: 'event' as const, label: __('Event'), iconLeft: 'lucide-calendar' },
-  { value: 'time-off' as const, label: __('Time off'), iconLeft: 'lucide-tree-palm' },
+  { value: 'time-off' as const, label: __('Time off'), iconLeft: 'lucide-calendar-off' },
   ...(connectedAs.value
     ? [
         {
           value: 'leave' as const,
           label: __('Leave application'),
-          iconLeft: 'lucide-file-clock',
+          iconLeft: 'lucide-tree-palm',
         },
       ]
     : []),

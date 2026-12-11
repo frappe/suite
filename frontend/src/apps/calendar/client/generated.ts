@@ -803,7 +803,22 @@ const operationBookingPageDelete: MutationRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageDelete,
 }
 
-export type FrappeAccountEventsOutputCalendarEvent = {
+export type FrappeAccountEventsOutputConferencing = { meeting_id: string; url: string }
+
+export type FrappeAccountEventsOutputEventCalendar = {
+  calendar: string
+  calendar_id: string
+  calendar_name: string | null
+  color: string | null
+}
+
+export type FrappeAccountEventsOutputEventLink = {
+  uid: string
+  href: string | null
+  content_type: string | null
+}
+
+export type FrappeAccountEventsOutputFrappeEvent = {
   name: string
   account: string
   id: string
@@ -843,21 +858,13 @@ export type FrappeAccountEventsOutputCalendarEvent = {
   participants: Array<FrappeAccountEventsOutputParticipant>
   conferencing?: FrappeAccountEventsOutputConferencing | null
   keywords: Array<string>
+  may_act: FrappeAccountEventsOutputLeaveActions
 }
 
-export type FrappeAccountEventsOutputConferencing = { meeting_id: string; url: string }
-
-export type FrappeAccountEventsOutputEventCalendar = {
-  calendar: string
-  calendar_id: string
-  calendar_name: string | null
-  color: string | null
-}
-
-export type FrappeAccountEventsOutputEventLink = {
-  uid: string
-  href: string | null
-  content_type: string | null
+export type FrappeAccountEventsOutputLeaveActions = {
+  approve: boolean
+  cancel: boolean
+  delete: boolean
 }
 
 export type FrappeAccountEventsOutputParticipant = {
@@ -879,7 +886,7 @@ export type FrappeAccountEventsOutputParticipant = {
 
 export type FrappeAccountEventsInput = { from: string; to: string }
 
-export type FrappeAccountEventsOutput = Array<FrappeAccountEventsOutputCalendarEvent>
+export type FrappeAccountEventsOutput = Array<FrappeAccountEventsOutputFrappeEvent>
 
 export type FrappeAccountEventsError = 'BadRequest'
 
@@ -916,6 +923,7 @@ export type FrappeAccountLeaveFormOutput = {
   leave_types: Array<FrappeAccountLeaveFormOutputLeaveType>
   approver: FrappeAccountLeaveFormOutputLeaveApprover | null
   approvers: Array<FrappeAccountLeaveFormOutputLeaveApprover>
+  reason_required: boolean
 }
 
 export type FrappeAccountLeaveFormError = 'BadRequest'
@@ -1024,6 +1032,31 @@ const operationFrappeAccountLeaveApply: MutationRef<
   entity: null,
   errors: ['BadRequest'],
   loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveApply,
+}
+
+export type FrappeAccountLeaveActInput = { name: string; action: 'approve' | 'cancel' | 'delete' }
+
+export type FrappeAccountLeaveActOutput = { name: string; action: 'approve' | 'cancel' | 'delete' }
+
+export type FrappeAccountLeaveActError = 'BadRequest'
+
+const operationFrappeAccountLeaveAct: MutationRef<
+  FrappeAccountLeaveActInput,
+  FrappeAccountLeaveActOutput,
+  FrappeAccountLeaveActError
+> = {
+  id: 'frappe_account_leave_act',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'frappeAccount.actOnLeave',
+  method: 'POST',
+  path: 'frappe-account/leave/act',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveAct,
 }
 
 export type CalendarGetCalendarEventsOutputCalendarEvent = {
@@ -2207,6 +2240,7 @@ export const api = {
     leaveDays: operationFrappeAccountLeaveDays,
     leaveDaysOff: operationFrappeAccountLeaveDaysOff,
     applyLeave: operationFrappeAccountLeaveApply,
+    actOnLeave: operationFrappeAccountLeaveAct,
   },
   availability: {
     participants: operationGetParticipantAvailability,

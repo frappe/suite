@@ -15,7 +15,6 @@ import {
   MoreHorizontal,
   SquarePen,
   Text,
-  TreePalm,
   User,
   Users,
   X,
@@ -30,6 +29,7 @@ import EventParticipantList from '@/apps/calendar/components/EventParticipantLis
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
+import { useLeaveActions } from '@/apps/calendar/composables/useLeaveActions'
 import { userStore } from '@/apps/calendar/stores/user'
 import {
   getMeetUrl,
@@ -46,7 +46,7 @@ import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { scopeOptions, type RecurringScope } from '@/apps/calendar/utils/recurringScope'
-import { isTimeOff, timeOffReturn } from '@/apps/calendar/utils/timeOff'
+import { isTimeOff } from '@/apps/calendar/utils/timeOff'
 import type { MailRecipient } from '@/apps/mail'
 import { MeetIcon } from '@/apps/meet'
 import LinkifiedText from '@/components/LinkifiedText.vue'
@@ -159,18 +159,6 @@ const eventCalendar = computed(
 const dotColor = computed(() => eventColor(calendarEvent.color || eventCalendar.value?.color))
 
 const timeOff = computed(() => isTimeOff(calendarEvent))
-const returnsOn = computed(() => (timeOff.value ? timeOffReturn(calendarEvent) : null))
-
-const backLabel = computed(() => {
-  const returning = returnsOn.value
-  return returning ? __('Back on {0}', [returning.back.format('ddd, D MMM')]) : ''
-})
-
-const workingDaysLabel = computed(() => {
-  const count = returnsOn.value?.workingDays ?? 0
-  if (!count) return ''
-  return count === 1 ? __('1 working day off') : __('{0} working days off', [count])
-})
 
 const organizerEmail = computed(() =>
   timeOff.value ? '' : calendarEvent.organizer?.replace('mailto:', ''),
@@ -401,6 +389,17 @@ const {
   },
 )
 
+const {
+  options: leaveOptions,
+  mayApprove: mayApproveLeave,
+  approve: approveLeave,
+  isActing: isActingOnLeave,
+  isApproving: isApprovingLeave,
+} = useLeaveActions(
+  () => calendarEvent,
+  () => emit('close'),
+)
+
 const canEdit = computed(() => canEditEvent(calendarEvent, calendars.data))
 const askedToReply = computed(() => canEdit.value && !!userParticipant.value?.expect_reply)
 const { conflicts } = useAvailability({
@@ -431,9 +430,11 @@ const dropdownOptions = computed(() => [
     label: __('View in Desk'),
     icon: ExternalLink,
     onClick: openInDesk,
-    condition: () => !!deskName.value && session.capabilities.value.systemManager,
+    condition: () =>
+      !!deskName.value && !isFromFrappe(calendarEvent) && session.capabilities.value.systemManager,
   },
   { ...deleteOption.value, condition: () => canEdit.value },
+  ...leaveOptions.value,
 ])
 
 const session = useSession()
@@ -452,7 +453,10 @@ const openInDesk = () =>
     :style="heldHeight ? { height: `${heldHeight}px` } : undefined"
     :class="
       variant === 'sheet'
-        ? 'relative flex max-h-[90dvh] min-h-[50dvh] w-full flex-col overflow-hidden text-left'
+        ? [
+            'relative flex max-h-[90dvh] w-full flex-col overflow-hidden text-left',
+            !timeOff && !isFromFrappe(calendarEvent) && 'min-h-[50dvh]',
+          ]
         : 'relative flex max-h-[min(var(--reka-popover-content-available-height),40rem)] w-96 flex-col overflow-hidden text-left outline-none'
     "
   >
@@ -465,12 +469,6 @@ const openInDesk = () =>
       >
         <div class="flex h-12 shrink-0 items-center gap-3 px-4.5">
           <div class="flex min-w-0 items-center gap-2">
-            <span
-              v-if="timeOff"
-              class="bg-surface-gray-2 grid size-7 shrink-0 place-items-center rounded-full"
-            >
-              <TreePalm class="icon text-ink-gray-6 size-4" />
-            </span>
             <Tooltip :text="calendarEvent.title || __('Untitled event')" class="min-w-0">
               <h3 class="text-ink-gray-8 truncate text-md font-semibold leading-tighter">
                 {{ calendarEvent.title || __('Untitled event') }}
@@ -482,14 +480,25 @@ const openInDesk = () =>
               size="sm"
               class="shrink-0"
             />
+            <Badge
+              v-if="isFromFrappe(calendarEvent) && calendarEvent.status === 'Tentative'"
+              :label="__('Awaiting approval')"
+              theme="amber"
+              size="sm"
+              class="shrink-0"
+            />
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
             <AdaptiveDropdown
-              v-if="canEdit"
+              v-if="canEdit || leaveOptions.length"
               :options="dropdownOptions"
               :title="calendarEvent.title || __('Untitled event')"
             >
-              <Button variant="ghost" :disabled="isDeleting" :aria-label="__('More')">
+              <Button
+                variant="ghost"
+                :disabled="isDeleting || isActingOnLeave"
+                :aria-label="__('More')"
+              >
                 <MoreHorizontal class="icon size-3.5 text-ink-gray-7" />
               </Button>
             </AdaptiveDropdown>
@@ -514,10 +523,6 @@ const openInDesk = () =>
               class="min-w-0 truncate text-sm leading-tighter text-ink-gray-6"
             >
               {{ repeatMessage }}
-            </div>
-            <div v-if="backLabel" class="text-sm leading-tighter">
-              <span class="text-ink-gray-8 font-medium">{{ backLabel }}</span>
-              <span v-if="workingDaysLabel" class="text-ink-gray-5"> · {{ workingDaysLabel }}</span>
             </div>
           </div>
         </div>
@@ -699,9 +704,12 @@ const openInDesk = () =>
           />
 
           <template v-if="calendarEvent.description">
-            <div class="border-t" />
+            <div v-if="!isFromFrappe(calendarEvent)" class="border-t" />
 
-            <div class="flex items-start gap-2.5 px-4.5 py-4">
+            <div
+              class="flex items-start gap-2.5 px-4.5"
+              :class="isFromFrappe(calendarEvent) ? 'pb-2' : 'py-4'"
+            >
               <Text class="icon text-ink-gray-5 mt-0.5 size-4 shrink-0" />
               <div class="text-ink-gray-7 min-w-0 flex-1 text-sm leading-normal">
                 <div
@@ -714,6 +722,20 @@ const openInDesk = () =>
             </div>
           </template>
         </div>
+
+        <template v-if="mayApproveLeave">
+          <div class="shrink-0 px-4.5 pt-1" :class="variant === 'sheet' ? 'pb-1' : 'pb-3'">
+            <Button
+              variant="solid"
+              :size="variant === 'sheet' ? 'md' : 'sm'"
+              class="w-full"
+              :label="__('Approve')"
+              :loading="isApprovingLeave"
+              :disabled="isActingOnLeave"
+              @click="approveLeave"
+            />
+          </div>
+        </template>
 
         <div v-if="askedToReply" class="shrink-0 border-t" />
         <div

@@ -13,8 +13,8 @@ opens the rest in place, and "Show less" folds it again. Time off is said
 apart, first and with the time-off icon, as the writer being away rather than booked: "You're
 off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. Then the
 writer's own holidays and leave from their [Frappe account](../suite/002-frappe-account.md),
-with the same mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave", and "You're on
-Casual Leave, awaiting approval" while it waits. The note changes as the time changes and never
+with the same mark: "You're off for Gandhi Jayanti", "You're on Privilege Leave". Leave awaiting
+approval is not said: until it is approved the writer is free then. The note changes as the time changes and never
 stops a save. Moving an event by dragging it says nothing.
 
 An invitation that waits for the reader's answer says the same, above **Going?**, for the time
@@ -88,9 +88,8 @@ the all-day row, so where it starts or ends partway through a day, its hours on 
 too. Time off shorter than a day is not shaded, since its pill already covers its hours. Time off is
 not listed under Upcoming events.
 
-Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
-and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)
-and how many weekdays it takes. Its calendar's dot and name are the last row, as on any event.
+Opened in Calendar, time off has its title alone, as holidays and leave do, and shows its days or
+times. Its calendar's dot and name are the last row, as on any event.
 It shows no busy status, visibility, organizer or people. Its ⋯ menu has **Edit**, which opens the same
 small form, and **Delete**. A change from another client keeps the tag.
 
@@ -103,12 +102,13 @@ Invitations that fall in time off are not declined on their own; that comes late
 ## Holidays and leave
 
 Someone who has connected their [Frappe account](../suite/002-frappe-account.md) is away all
-day, on their own days, on each of their holidays and on their leave, leave awaiting approval
-included: marked **Away** when someone invites them then, and never offered on their booking
+day, on their own days, on each of their holidays and on their approved leave, but not on leave
+awaiting approval: marked **Away** when someone invites them then, and never offered on their booking
 pages, read with that person's own sign-in.
 
-All three carry time off's palm, and the colour tells them apart: time off as above; a holiday
-in its calendar's green; leave in its calendar's amber, outlined with dashes while it awaits
+Each has its own mark: time off a crossed-out calendar and leave a palm, as their tabs in the
+new event form show, and a holiday a gift. The colour tells them apart too: time off as above; a
+holiday in its calendar's green; leave in its calendar's amber, outlined with dashes while it awaits
 approval. The days of a holiday and of approved leave are shaded as a day off is.
 
 ## Out of scope

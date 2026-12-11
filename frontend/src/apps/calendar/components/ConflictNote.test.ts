@@ -42,15 +42,11 @@ describe('ConflictNote', () => {
 
   it('says a holiday and leave as days the writer is away, not as events they overlap', () => {
     expect(
-      lines([
-        day('holidays', 'Gandhi Jayanti'),
-        day('leave', 'Casual Leave', 'Tentative'),
-        standup,
-      ]),
+      lines([day('holidays', 'Gandhi Jayanti'), day('leave', 'Casual Leave'), standup]),
     ).toEqual([
       "You're off",
       'Gandhi Jayanti',
-      'Casual Leave (awaiting approval)',
+      'Casual Leave',
       'Overlaps',
       expect.stringMatching(/^Standup, \d/),
     ])
@@ -82,14 +78,11 @@ describe('ConflictNote', () => {
 
   it('names the day of each clash when the form spans several days', () => {
     expect(
-      lines(
-        [day('holidays', 'Gandhi Jayanti'), day('leave', 'Casual Leave', 'Tentative'), standup],
-        true,
-      ),
+      lines([day('holidays', 'Gandhi Jayanti'), day('leave', 'Casual Leave'), standup], true),
     ).toEqual([
       "You're off",
       'Gandhi Jayanti, Fri 2 Oct',
-      'Casual Leave (awaiting approval), Fri 2 Oct',
+      'Casual Leave, Fri 2 Oct',
       'Overlaps',
       'Standup, Fri 2 Oct',
     ])

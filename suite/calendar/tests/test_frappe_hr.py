@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import frappe
-from frappe.utils import getdate
+from frappe.utils import add_days, getdate, nowdate
 
 from suite.calendar import frappe_hr
 from suite.calendar.api import EventSearchFilters
@@ -80,7 +80,6 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
             (drawn["Privilege Leave"]["start"], drawn["Privilege Leave"]["duration"]),
             ("2026-11-02T00:00:00", "P3D"),
         )
-        self.assertIn(f"{SITE}/app/leave-application/LV-1", drawn["Privilege Leave"]["description"])
 
     def test_leave_awaiting_approval_is_tentative_and_refused_leave_is_not_drawn(self):
         self.leave = [
@@ -93,11 +92,13 @@ class IntegrationTestHolidaysAndLeave(FrappeAccountTestCase):
         [drawn] = self.drawn()
 
         self.assertEqual((drawn["id"], drawn["status"]), ("leave-LV-1", "Tentative"))
-        self.assertIn("Awaiting approval", drawn["description"])
 
-    def test_holidays_and_leave_awaiting_approval_make_the_person_away_on_their_days(self):
+    def test_holidays_and_approved_leave_make_the_person_away_and_leave_awaiting_approval_does_not(self):
         self.holidays = [holiday("2026-10-02", "Gandhi Jayanti")]
-        self.leave = [leave("LV-1", "2026-11-02", "2026-11-03", status="Open")]
+        self.leave = [
+            leave("LV-1", "2026-11-02", "2026-11-03", status="Approved"),
+            leave("LV-2", "2026-11-16", "2026-11-17", status="Open"),
+        ]
         self.connect()
         frappe.db.set_value("User", self.user, "time_zone", "Asia/Kolkata")
         nothing_on_the_mail_server = HostEvents("mail", [], {}, frozenset())
@@ -249,6 +250,22 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                 {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"},
             ],
         )
+        self.assertFalse(form["reason_required"])
+
+    def test_the_form_asks_for_a_reason_when_the_site_makes_it_mandatory(self):
+        self.site.pages[frappe_hr.DOCTYPE] = {
+            "docs": [
+                {
+                    "name": "Leave Application",
+                    "fields": [
+                        {"fieldname": "leave_approver", "reqd": 0},
+                        {"fieldname": "description", "reqd": 1},
+                    ],
+                }
+            ]
+        }
+        with self.site.serving():
+            self.assertTrue(frappe_hr.leave_form(self.user, "2026-12-21")["reason_required"])
 
     def test_the_employee_record_is_looked_up_once_for_the_form_and_the_day_counts(self):
         self.site.pages[frappe_hr.LEAVE_DAYS] = {"message": 3}
@@ -322,6 +339,81 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         with self.assertRaises(frappe.ValidationError):
             self.apply(approver="stranger@erp.example.com")
         self.assertEqual(self.site.posted, [])
+
+    def held(self, name: str, status: str) -> dict:
+        return {
+            "name": name,
+            "leave_type": "Casual Leave",
+            "from_date": "2026-12-21",
+            "to_date": "2026-12-23",
+            "half_day": 0,
+            "half_day_date": None,
+            "status": status,
+            "description": "",
+        }
+
+    def allow(self, *permissions: str) -> None:
+        self.site.pages[frappe_hr.DOCUMENT_FORM] = {
+            "docinfo": {"permissions": {permission: 1 for permission in permissions}}
+        }
+
+    def test_each_leave_carries_what_the_site_permits_for_where_it_stands(self):
+        coming, gone = add_days(nowdate(), 10), add_days(nowdate(), -40)
+        self.leave += [
+            {**self.held("LAP-OPEN", "Open"), "from_date": gone, "to_date": gone},
+            {**self.held("LAP-APPROVED", "Approved"), "from_date": coming, "to_date": coming},
+            {**self.held("LAP-PAST", "Approved"), "from_date": gone, "to_date": gone},
+        ]
+        self.allow("submit", "cancel", "delete")
+
+        def offered() -> dict[str, frappe_hr.LeaveActions]:
+            frappe.cache.delete_keys(frappe_hr.CACHE_PREFIX)
+            with self.site.serving():
+                drawn = frappe_hr.events_in_window(self.user, add_days(gone, -1), add_days(coming, 1))
+            return {event["id"]: event["may_act"] for event in drawn}
+
+        self.assertEqual(
+            offered(),
+            {
+                "leave-LAP-OPEN": {"approve": True, "cancel": False, "delete": True},
+                "leave-LAP-APPROVED": {"approve": False, "cancel": True, "delete": False},
+                "leave-LAP-PAST": {"approve": False, "cancel": False, "delete": False},
+            },
+        )
+        self.assertEqual(self.site.asked.count(frappe_hr.DOCUMENT_FORM), 1)
+        self.allow("delete")
+        self.assertEqual(offered()["leave-LAP-OPEN"], {"approve": False, "cancel": False, "delete": True})
+
+    def test_acting_on_leave_tells_the_site_and_reads_the_leave_afresh(self):
+        self.leave += [self.held("LAP-OPEN", "Open"), self.held("LAP-APPROVED", "Approved")]
+        on_site = {**self.held("LAP-OPEN", "Open"), "doctype": "Leave Application", "modified": "2026-12-11"}
+        self.site.pages[frappe_hr.DOCUMENT] = lambda asked: {"message": on_site if asked["name"] == "LAP-OPEN" else {}}
+        self.assertEqual(len(self.drawn()), 2)
+        self.site.posted.clear()
+
+        with self.site.serving():
+            frappe_hr.act_on_leave(self.user, "LAP-OPEN", "approve")
+            frappe_hr.act_on_leave(self.user, "LAP-APPROVED", "cancel")
+        self.assertEqual(
+            self.site.posted,
+            [
+                (frappe_hr.SUBMIT, {"doc": {**on_site, "status": "Approved"}}),
+                (frappe_hr.CANCEL, {"doctype": "Leave Application", "name": "LAP-APPROVED"}),
+            ],
+        )
+
+        self.site.posted.clear()
+        self.leave.pop()
+        self.assertEqual(len(self.drawn()), 1)
+        with self.site.serving():
+            frappe_hr.act_on_leave(self.user, "LAP-OPEN", "delete")
+            with self.assertRaises(frappe.ValidationError):
+                frappe_hr.act_on_leave(self.user, "LAP-OPEN", "cancel")
+            with self.assertRaises(frappe.ValidationError):
+                frappe_hr.act_on_leave(self.user, "LAP-SOMEONE-ELSES", "delete")
+        self.assertEqual(
+            self.site.posted, [(frappe_hr.DELETE, {"doctype": "Leave Application", "name": "LAP-OPEN"})]
+        )
 
     def test_a_refusal_by_hr_is_passed_on_in_its_own_words(self):
         self.site.refused[frappe_hr.LEAVE_APPLICATIONS] = (

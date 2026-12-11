@@ -44,6 +44,9 @@ const effects = new Map<string, Effects>(
         'frappe_account_leave_days',
       ],
     },
+    frappe_account_leave_act: {
+      invalidates: ['frappe_account_events', 'frappe_account_leave_form'],
+    },
   }),
 )
 export const registration: OwnerRegistration = {

@@ -323,6 +323,7 @@ watch(
   () => (heldRows.value = undefined),
 )
 const { connectedAs: frappeConnectedAs } = useFrappeAccount()
+useQuery(api.calendar.bookingPages.list, () => (isMobile.value ? {} : false))
 const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
   if (!store.accountId || !frappeConnectedAs.value) return false
   const { from, to } = windowFor(anchorMonth.value)
@@ -635,7 +636,7 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         id: 'calendar-time-off',
         label: 'Time off',
         enterHint: 'add time off',
-        icon: 'lucide-tree-palm',
+        icon: 'lucide-calendar-off',
         keywords: ['out of office', 'ooo', 'leave', 'holiday', 'vacation', 'away', 'busy'],
         run: () => openTimeOff(newEventDate()),
       },

@@ -9,8 +9,9 @@ site without HR, or a person who is not an employee there, has none.
 
 Holidays come as HR's method for its own app answers them: the employee's holiday list, or their
 company's, without weekly offs. Leave is one span per application: approved leave as it is,
-leave awaiting approval as tentative, rejected and cancelled leave not at all. Both take the
-person's time, so wherever their busy time is read they are busy then (specs/calendar/002).
+leave awaiting approval as tentative, rejected and cancelled leave not at all. Holidays and
+approved leave take the person's time, so wherever their busy time is read they are busy then
+(specs/calendar/002); leave awaiting approval leaves them free until it is approved.
 """
 
 from datetime import date, datetime, timedelta
@@ -53,6 +54,7 @@ LEAVE_FIELDS = [
 ]
 
 LEAVE_SINCE_DAYS = 400
+ACTIONS_SINCE_DAYS = 30
 
 EMPLOYEE_INFO = "/api/method/hrms.api.get_current_employee_info"
 EMPLOYEE_HOLIDAYS = "/api/method/hrms.api.get_holidays_for_employee"
@@ -62,6 +64,19 @@ LEAVE_DAYS = "/api/method/hrms.hr.doctype.leave_application.leave_application.ge
 LEAVE_APPROVER = "/api/method/hrms.api.get_leave_approval_details"
 LEAVE_TYPES = "/api/resource/Leave Type"
 HOLIDAYS_BETWEEN = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_holidays"
+DOCUMENT = "/api/method/frappe.client.get"
+DOCTYPE = "/api/method/frappe.desk.form.load.getdoctype"
+DOCUMENT_FORM = "/api/method/frappe.desk.form.load.getdoc"
+SUBMIT = "/api/method/frappe.client.submit"
+CANCEL = "/api/method/frappe.client.cancel"
+DELETE = "/api/method/frappe.client.delete"
+
+LEAVE_DOCTYPE = "Leave Application"
+
+LEAVE_ACTIONS = {
+    "Open": {"approve": "submit", "delete": "delete"},
+    "Approved": {"cancel": "cancel"},
+}
 
 DAYS_OFF_CACHE_SECONDS = 86400
 
@@ -86,6 +101,7 @@ class LeaveForm(TypedDict):
     leave_types: list[LeaveType]
     approver: LeaveApprover | None
     approvers: list[LeaveApprover]
+    reason_required: bool
 
 
 class DaysOff(TypedDict):
@@ -105,6 +121,18 @@ class LeaveApplied(TypedDict):
     name: str
     status: str
     url: str
+
+
+LeaveAction = Literal["approve", "cancel", "delete"]
+
+
+class LeaveActions(TypedDict):
+    approve: bool
+    cancel: bool
+    delete: bool
+
+
+NOTHING_ALLOWED: LeaveActions = {"approve": False, "cancel": False, "delete": False}
 
 
 def calendar_rows(user: str) -> list[dict]:
@@ -184,7 +212,8 @@ def search(
 def leave_form(user: str, on: str) -> LeaveForm:
     """What the person may apply for from `on`: each leave type they hold, with what is left of it,
     and leave without pay, which has no balance; who approves their leave, as HR names them; and
-    everyone HR lets them send it to instead, the one it names among them.
+    everyone HR lets them send it to instead, the one it names among them; and whether the site
+    asks for a reason.
 
     Read from the site at each ask, as the person, so a balance is never one the site has moved
     on from. Refuses with `NotAnEmployee` when the site has no employee record for them.
@@ -215,7 +244,35 @@ def leave_form(user: str, on: str) -> LeaveForm:
     ]
     if approver and all(other["email"] != approver["email"] for other in approvers):
         approvers.insert(0, approver)
-    return {"leave_types": types, "approver": approver, "approvers": approvers}
+    return {
+        "leave_types": types,
+        "approver": approver,
+        "approvers": approvers,
+        "reason_required": _reason_required(user),
+    }
+
+
+def _reason_required(user: str) -> bool:
+    """Whether the site makes a leave application's reason mandatory, as its form for the doctype
+    says once its own changes are applied. Kept for a day per connection; a site that will not say
+    asks for none, and refuses the application in its own words if it does."""
+
+    connection = frappe_account.connection(user)
+    key = f"{_cache_key(user, connection)}|reason-required" if connection else None
+    if key and (cached := frappe.cache.get_value(key)) is not None:
+        return cached
+    try:
+        docs = (frappe_account.get(user, DOCTYPE, {"doctype": LEAVE_DOCTYPE}) or {}).get("docs") or []
+    except frappe.ValidationError:
+        frappe.clear_last_message()
+        return False
+    form = next((doc for doc in docs if doc.get("name") == LEAVE_DOCTYPE), {})
+    required = any(
+        field.get("fieldname") == "description" and field.get("reqd") for field in form.get("fields") or []
+    )
+    if key:
+        frappe.cache.set_value(key, required, expires_in_sec=DAYS_OFF_CACHE_SECONDS)
+    return required
 
 
 def days_off(user: str, year: int) -> DaysOff:
@@ -310,6 +367,53 @@ def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
         "status": applied.get("status") or "Open",
         "url": f"{site_url}/app/leave-application/{applied['name']}",
     }
+
+
+def act_on_leave(user: str, name: str, action: LeaveAction) -> None:
+    """Approves, cancels or deletes the person's own leave application `name` on the site, as
+    them, so the site holds them to its permissions and HR to its rules. A refusal is passed on
+    in the site's words, as `SiteSaidNo`.
+
+    Approving is what HR's own form does: the application as the site holds it now, marked
+    Approved and submitted. The leave calendar is read afresh afterwards.
+    """
+
+    if action not in LEAVE_ACTIONS.get(_own_leave(user, name).get("status") or "", {}):
+        frappe.throw(_("This leave application can no longer be changed that way."))
+    if action == "approve":
+        held = _message(frappe_account.get(user, DOCUMENT, {"doctype": LEAVE_DOCTYPE, "name": name}))
+        if not isinstance(held, dict) or held.get("name") != name:
+            frappe.throw(_("The Frappe site did not hand back the leave application."))
+        frappe_account.post(user, SUBMIT, {"doc": {**held, "status": "Approved"}})
+    else:
+        path = CANCEL if action == "cancel" else DELETE
+        frappe_account.post(user, path, {"doctype": LEAVE_DOCTYPE, "name": name})
+
+    if connection := frappe_account.connection(user):
+        frappe.cache.delete_value(_cache_key(user, connection))
+
+
+def _own_leave(user: str, name: str) -> dict:
+    """The person's own leave application `name`, as Calendar draws it: read by their employee
+    record, so nobody reaches another person's leave by naming it."""
+
+    leave = next((row for row in (_read(user) or {}).get("leave") or [] if row.get("name") == name), None)
+    if leave is None:
+        frappe.throw(_("You have no such leave application."))
+    return leave
+
+
+def _permissions(user: str, name: str) -> dict:
+    """The permissions the site gives the person on leave application `name`, as its form for the
+    document lists them, or none when the site will not say."""
+
+    try:
+        answer = frappe_account.get(user, DOCUMENT_FORM, {"doctype": LEAVE_DOCTYPE, "name": name}) or {}
+    except frappe.ValidationError:
+        frappe.clear_last_message()
+        return {}
+    permissions = (answer.get("docinfo") or {}).get("permissions")
+    return permissions if isinstance(permissions, dict) else {}
 
 
 def _employee(user: str) -> str:
@@ -416,9 +520,8 @@ def _shown(user: str) -> bool:
 
 def _events(read: dict) -> list[dict]:
     stamp = utcnow()
-    site_url = read["site_url"]
     return [_holiday(holiday, stamp) for holiday in read["holidays"]] + [
-        _leave(leave, site_url, stamp) for leave in read["leave"] if leave.get("status") in LEAVE_SHOWN
+        _leave(leave, stamp) for leave in read["leave"] if leave.get("status") in LEAVE_SHOWN
     ]
 
 
@@ -482,7 +585,32 @@ def _ask(user: str) -> dict:
         )
         or {}
     ).get("data") or []
+    since = add_days(nowdate(), -ACTIONS_SINCE_DAYS)
+    acted_on = [row for row in leave if row.get("status") == "Open" or str(row.get("to_date") or "") >= since]
+    permissions = _permissions(user, acted_on[0]["name"]) if acted_on else {}
+    for row in acted_on:
+        row["may"] = _permitted(row, permissions)
     return {"site_url": site_url, "holidays": holidays, "leave": leave}
+
+
+def _permitted(leave: dict, permissions: dict) -> LeaveActions:
+    """What the person may do to their leave application from Calendar: approve it or delete it
+    while it awaits approval, cancel it once approved, as far as `permissions` allow.
+
+    The site is asked once per read for the permissions it gives the person on one of their own
+    applications, which it gives alike on each of them, so a role they have there shows here and
+    one they lack does not. A rule of HR's beyond permissions, such as no approving one's own
+    leave, is met when they act, and passed on in HR's words. Read with the rest, so the calendar
+    has it before anyone looks: for all leave awaiting approval, and approved leave that ended no
+    more than a month ago.
+    """
+
+    asks = LEAVE_ACTIONS.get(leave.get("status") or "", {})
+    return {
+        "approve": "approve" in asks and bool(permissions.get(asks["approve"])),
+        "cancel": "cancel" in asks and bool(permissions.get(asks["cancel"])),
+        "delete": "delete" in asks and bool(permissions.get(asks["delete"])),
+    }
 
 
 def _holiday(holiday: dict, stamp: str) -> dict:
@@ -491,7 +619,7 @@ def _holiday(holiday: dict, stamp: str) -> dict:
     return _event(HOLIDAYS, f"holiday-{day:%Y%m%d}", title, day, 1, "", "Confirmed", stamp)
 
 
-def _leave(leave: dict, site_url: str, stamp: str) -> dict:
+def _leave(leave: dict, stamp: str) -> dict:
     first, last = getdate(leave["from_date"]), getdate(leave["to_date"])
     half_day = leave.get("half_day") and leave.get("half_day_date")
     title = leave.get("leave_type") or _("Leave")
@@ -499,17 +627,19 @@ def _leave(leave: dict, site_url: str, stamp: str) -> dict:
         title = _("{0} (half day)").format(title)
 
     lines = []
-    if leave.get("status") == "Open":
-        lines.append(_("Awaiting approval"))
     if half_day and first != last:
         lines.append(_("Half day on {0}").format(frappe.format(getdate(leave["half_day_date"]), "Date")))
     if reason := (leave.get("description") or "").strip():
         lines.append(reason)
-    lines.append(_("Open in ERPNext: {0}").format(f"{site_url}/app/leave-application/{leave['name']}"))
 
     status = "Tentative" if leave.get("status") == "Open" else "Confirmed"
     days = (last - first).days + 1
-    return _event(LEAVE, f"leave-{leave['name']}", title, first, days, "\n\n".join(lines), status, stamp)
+    event = _event(LEAVE, f"leave-{leave['name']}", title, first, days, "\n\n".join(lines), status, stamp)
+    return {
+        **event,
+        "free_busy_status": "Free" if status == "Tentative" else "Busy",
+        "may_act": leave.get("may") or NOTHING_ALLOWED,
+    }
 
 
 def _event(
@@ -568,6 +698,7 @@ def _event(
         "modified": stamp,
         "sequence": 0,
         "keywords": [],
+        "may_act": NOTHING_ALLOWED,
     }
 
 
