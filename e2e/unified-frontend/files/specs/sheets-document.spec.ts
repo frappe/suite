@@ -83,7 +83,8 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
 	await page.keyboard.type("777");
 	await page.keyboard.press("Enter");
-	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "File", exact: true }).click();
+	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "Menu", exact: true }).click();
+	await page.getByRole("menuitem", { name: "File", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Version history" }).click();
 	const versions = page.getByRole("complementary", { name: "Versions" });
 	await expect(versions.getByRole("heading", { name: "Versions" })).toBeVisible();
