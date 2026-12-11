@@ -290,9 +290,12 @@ describe('planFill from one text cell (L-24)', () => {
     expect(down(A1, 1, { A1: 'Room 4 seat 9' })).toEqual({ A2: 'Room 4 seat 10' })
   })
 
-  it.each(['hello', 'a', '50%', '$1,000'])('still copies %s', (text) => {
-    expect(down(A1, 2, { A1: text })).toEqual({ A2: text, A3: text })
-  })
+  it.each(['hello', 'a', '50%', '$1,000', '¥100', '(500)', '3/4/26', '4 Mar 2026'])(
+    'still copies %s',
+    (text) => {
+      expect(down(A1, 2, { A1: text })).toEqual({ A2: text, A3: text })
+    },
+  )
 
   it('copies in copy mode', () => {
     expect(down(A1, 2, { A1: 'Item 1' }, 'copy')).toEqual({ A2: 'Item 1', A3: 'Item 1' })
@@ -321,6 +324,30 @@ describe('planFill with numbers and text mixed', () => {
       A4: 'x',
       A5: '3',
       A6: 'x',
+    })
+  })
+
+  it('copies numbers that sit next to each other', () => {
+    expect(right({ r0: 0, c0: 0, r1: 0, c1: 2 }, 5, { A1: '1', B1: '2', C1: 'x' })).toEqual({
+      D1: '1',
+      E1: '2',
+      F1: 'x',
+    })
+  })
+
+  it('treats a space-only cell as blank, not as 0', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 2, { A1: 'Name', B1: ' ' })).toEqual({
+      A2: 'Name',
+      B2: ' ',
+      A3: 'Name',
+      B3: ' ',
+    })
+  })
+
+  it('copies a shown number or short date next to a number', () => {
+    expect(down({ r0: 0, c0: 0, r1: 0, c1: 1 }, 1, { A1: '12', B1: '3/4/26' })).toEqual({
+      A2: '12',
+      B2: '3/4/26',
     })
   })
 

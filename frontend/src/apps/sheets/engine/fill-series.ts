@@ -1,5 +1,6 @@
-import type { DateOrder } from '../core/date-order.js'
+import { namedDate, type DateOrder } from '../core/date-order.js'
 import { cellId } from '../utils/cells.js'
+import { displayNumber } from '../utils/format-number.js'
 import { adjustFormula } from './formula-adjust.js'
 import { dateDetector } from './patterns/date.js'
 import { detectSeries, type Series } from './patterns/index.js'
@@ -10,25 +11,35 @@ export type FillMode = 'auto' | 'series' | 'copy'
 type Grid = readonly (readonly unknown[])[]
 type FillOptions = { mode?: FillMode; order?: DateOrder }
 
-const NUMBER_LIKE = /^[-+]?[$€£₹]?[\d,]*\.?\d+[%€]?$/
+const SHORT_DATE = /^\d{1,2}([-/.])\d{1,2}\1(\d{2}|\d{4})$/
 const LONE_KINDS: ReadonlySet<Series['kind']> = new Set(['date', 'named-sequence', 'text-number'])
 
 const _isFormula = (v: unknown) => typeof v === 'string' && v.startsWith('=')
-const _isNumber = (v: unknown) => v != null && v !== '' && !isNaN(Number(v))
+const _isBlank = (v: unknown) => v == null || String(v).trim() === ''
+const _isNumber = (v: unknown) => !_isBlank(v) && !isNaN(Number(v))
+
+function _shownNumberOrDate(s: string) {
+  const t = s.trim()
+  return (
+    !isNaN(displayNumber(t.replace(/^\((.+)\)$/, '$1'))) ||
+    SHORT_DATE.test(t) ||
+    namedDate(t) !== null
+  )
+}
 
 function _isText(v: unknown, order: DateOrder) {
-  if (v == null || v === '' || _isFormula(v) || _isNumber(v)) return false
+  if (_isBlank(v) || _isFormula(v) || _isNumber(v)) return false
   const s = String(v)
-  return !NUMBER_LIKE.test(s.trim()) && !dateDetector.detect([s], order)
+  return !_shownNumberOrDate(s) && !dateDetector.detect([s], order)
 }
 
 const _hasText = (vals: readonly unknown[], order: DateOrder) => vals.some((v) => _isText(v, order))
 
 function _loneSeries(v: unknown, order: DateOrder): Series | null {
   const s = String(v)
-  if (NUMBER_LIKE.test(s.trim())) return null
   const series = detectSeries([s], order)
-  return series && LONE_KINDS.has(series.kind) ? series : null
+  if (!series || !LONE_KINDS.has(series.kind)) return null
+  return series.kind === 'date' || !_shownNumberOrDate(s) ? series : null
 }
 
 function _fillLone(
@@ -40,7 +51,7 @@ function _fillLone(
   countNumbers: boolean,
 ) {
   let step: ((k: number) => unknown) | null = null
-  if (mode !== 'copy' && v != null && v !== '' && !_isFormula(v)) {
+  if (mode !== 'copy' && !_isBlank(v) && !_isFormula(v)) {
     if (_isNumber(v)) {
       if (countNumbers || mode === 'series') step = (k) => Number(v) + dir * k
     } else {
@@ -68,11 +79,19 @@ function _fillRun(
           vals.map((v) => (v == null ? '' : String(v))),
           order,
         )
-  const countNumbers = mode !== 'copy' && hasText
+  const counts = vals.map(
+    (v, i) =>
+      mode !== 'copy' &&
+      hasText &&
+      _isNumber(v) &&
+      !_isNumber(vals[i - 1]) &&
+      !_isNumber(vals[i + 1]),
+  )
   return Array.from({ length: count }, (_, off) => {
     if (series) return series.next(off + 1, dir)
-    const v = vals[dir > 0 ? off % n : n - 1 - (off % n)]
-    return countNumbers && _isNumber(v) ? Number(v) + dir * (Math.floor(off / n) + 1) : v
+    const i = dir > 0 ? off % n : n - 1 - (off % n)
+    const v = vals[i]
+    return counts[i] ? Number(v) + dir * (Math.floor(off / n) + 1) : v
   })
 }
 
