@@ -64,6 +64,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 
 <style scoped>
 .sn-notes-panel {
+  @apply shadow-sm;
   position: absolute;
   top: 0;
   right: 0;
@@ -74,7 +75,6 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   display: flex;
   flex-direction: column;
   z-index: 30;
-  box-shadow: -4px 0 12px -8px rgba(0, 0, 0, 0.08);
   animation: sn-notes-slide-in 160ms cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 @keyframes sn-notes-slide-in {
@@ -95,17 +95,17 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   border-bottom: 1px solid var(--outline-gray-2);
 }
 .sn-notes-title {
+  @apply text-sm;
   font-weight: 600;
   color: var(--ink-gray-8);
-  font-size: 13px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 .sn-notes-count {
+  @apply text-xs;
   font-weight: 400;
   color: var(--ink-gray-5);
-  font-size: 12px;
 }
 .sn-notes-toolbar {
   padding: 8px 12px;
@@ -117,13 +117,13 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   color: var(--ink-gray-5);
 }
 .sn-notes-empty-title {
-  font-size: 13px;
+  @apply text-sm;
   font-weight: 500;
   color: var(--ink-gray-7);
   margin-bottom: 6px;
 }
 .sn-notes-empty-hint {
-  font-size: 12px;
+  @apply text-xs;
   line-height: 1.5;
 }
 .sn-notes-list {
@@ -135,7 +135,7 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   padding: 4px 0;
 }
 .sn-notes-group-h {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-gray-5);
@@ -143,9 +143,9 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   text-transform: uppercase;
 }
 .sn-notes-row {
+  @apply rounded-3;
   padding: 8px 12px;
   margin: 1px 6px;
-  border-radius: 6px;
   cursor: pointer;
   transition: background-color 0.12s;
 }
@@ -157,13 +157,13 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
   box-shadow: inset 2px 0 0 var(--ink-gray-7);
 }
 .sn-notes-row-ref {
-  font-size: 12px;
+  @apply text-xs;
   font-weight: 600;
   color: var(--ink-gray-8);
   font-variant-numeric: tabular-nums;
 }
 .sn-notes-row-text {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-gray-6);
   margin-top: 2px;
   line-height: 1.4;
