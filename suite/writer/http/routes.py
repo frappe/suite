@@ -156,7 +156,7 @@ def document_write(node: str, markdown: Given = None, mode: Given = None) -> Wri
     return {**drive.get_node(node), "rev": rev}
 
 
-AGENT_GUIDE = Path(__file__).parents[1] / "agent-guide.md"
+AGENT_GUIDE = Path(__file__).parents[3] / "skills" / "suite-writer" / "agent-guide.md"
 GUIDE_SITE = "https://suite.example.com"
 
 

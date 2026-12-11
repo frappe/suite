@@ -1,0 +1,63 @@
+---
+name: suite-writer
+description: Create, write and read Frappe Suite Writer documents as Markdown. Use when asked to upload a Markdown file to Suite or turn one into a Suite doc, write a new document, append to or replace a document's text, read a document, or share one.
+---
+
+# Writer documents in Suite
+
+A write takes Markdown, and a read gives Markdown back. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Its calls use `https://suite.example.com`: put the user's site there.
+
+## Sign in
+
+Use the way in you have.
+
+- **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
+
+  ```sh
+  SITE=https://<the user's Suite site>
+  AUTH='Authorization: token <api_key>:<api_secret>'
+  AGENT='X-Frappe-Agent: Claude'
+  ```
+
+  The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
+- **MCP.** Frappe's MCP server. Call the `call_method` tool with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. To name yourself in the mark, set the `X-Frappe-Agent` header on the MCP connection, if your client lets you. A document written as a plain Frappe document is refused, so write only through the methods below.
+
+Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
+
+## Calls
+
+| Task | HTTP | MCP `method` and `args` |
+| --- | --- | --- |
+| Find a folder | `GET /api/suite/drive/roots`, then list or search | `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
+| Create | `POST /api/suite/writer/documents` with `{"parent", "title", "markdown"}` | `suite.writer.http.routes.document_create`, same `args` |
+| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | `suite.writer.http.routes.document_write`, `{"node", "markdown", "mode"}` |
+| Read as Markdown | `GET /api/suite/drive/nodes/<node>/content?format=markdown` | HTTP only. See [Read over MCP](#read-over-mcp) |
+| Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
+
+- `parent` is a folder's node. `mode` is `append` or `replace`.
+- Create and write answer the document's row and `rev`. Its `name` is the document's node, which every later call takes.
+- Open the document in a browser at `$SITE/d/<node>`.
+
+## Upload a Markdown file
+
+A Markdown file becomes a document through create, not through a Drive upload. An uploaded `.md` file stays a plain file.
+
+1. Find the folder. With no folder named, use the `personal` node that `roots` answers.
+2. Read the file's text yourself.
+3. Create the document with that text as `markdown`. Make the title the file name without `.md`.
+4. One call takes up to 128 KB of Markdown. For a longer file, create with the first part, then `append` each next part. Split at a blank line outside a code block.
+
+When create answers `DriveConflict`, the title is taken: use the `free_title` it names, or ask the user.
+
+## Append or replace
+
+- `append` adds after the body. It keeps everything already there.
+- `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
+
+## Read over MCP
+
+MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name": "<content_docname>"}`. `content_docname` is in the document's row, which create, write and `suite.drive.http.routes.node_get` answer. Read its `html`. It can be up to about five minutes behind the last write.
+
+## When a call is refused
+
+A refusal names its class and a message, in `errors[0]` over HTTP. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `MarkdownRefused` gets the same answer every time, so change the Markdown.

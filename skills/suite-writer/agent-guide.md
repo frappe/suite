@@ -9,12 +9,13 @@ Sign in as the user the agent works for, here with an API key. History and versi
 ```sh
 SITE=https://suite.example.com
 AUTH='Authorization: token <api_key>:<api_secret>'
+AGENT='X-Frappe-Agent: Claude'
 ```
 
 **1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/roots
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/roots
 ```
 
 ```json
@@ -24,8 +25,8 @@ curl -H "$AUTH" $SITE/api/suite/drive/roots
 **2. Find a folder or a document.** List a folder, or search by title.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<folder node>/children
-curl -H "$AUTH" "$SITE/api/suite/drive/views/search?term=plan"
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<folder node>/children
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/views/search?term=plan"
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id every other call takes. A folder has `"kind": "folder"`, and a Writer document `"kind": "document"` with `"mime": "frappe/writer"`. When `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -37,20 +38,20 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 **3. Create a document** in a folder. The user needs upload access to it.
 
 ```sh
-curl -X POST $SITE/api/suite/writer/documents -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X POST $SITE/api/suite/writer/documents -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"parent": "<folder node>", "title": "Plan", "markdown": "# Plan\n\nShip **today**."}'
 ```
 
 **4. Read it as Markdown.** The answer is the Markdown itself, as `text/markdown`, not JSON. Only a signed-in user reads Markdown. A guest on a public link is refused.
 
 ```sh
-curl -H "$AUTH" "$SITE/api/suite/drive/nodes/<node>/content?format=markdown"
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/nodes/<node>/content?format=markdown"
 ```
 
 **5. Replace the body, or append to it.** `mode` is `replace` or `append`. The user needs edit access to the document.
 
 ```sh
-curl -X POST $SITE/api/suite/writer/documents/<node>/body -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X POST $SITE/api/suite/writer/documents/<node>/body -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"markdown": "## Later\n\nOne more thing.", "mode": "append"}'
 ```
 
@@ -63,7 +64,7 @@ Create and write both answer the document as its row in step 2, shown here with 
 **6. Share it with a user.** The user needs manage access, which the one who made the document has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"role": 40}'
 ```
 

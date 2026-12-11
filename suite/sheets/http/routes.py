@@ -258,7 +258,7 @@ def spreadsheet_values(node: str) -> SpreadsheetCells:
     return agent.values(node)
 
 
-AGENT_GUIDE = Path(__file__).parents[1] / "agent-guide.md"
+AGENT_GUIDE = Path(__file__).parents[3] / "skills" / "suite-sheets" / "agent-guide.md"
 GUIDE_SITE = "https://suite.example.com"
 
 
