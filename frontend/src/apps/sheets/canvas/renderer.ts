@@ -28,6 +28,7 @@ export interface RenderOptions {
   filterRect: CellBlock | null
   colDrag: ColDrag | null
   rowDrag?: RowDrag | null
+  fillPreview?: CellBlock | null
   zoom: number
 }
 
@@ -50,6 +51,7 @@ interface RegionState {
   marchPhase: number
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
+  fillPreview: CellBlock | null
   frozenCols: number
 }
 
@@ -81,6 +83,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     filterRect,
     colDrag,
     rowDrag,
+    fillPreview = null,
     zoom,
   }: RenderOptions): void {
     if (!cssW || !cssH) return
@@ -118,6 +121,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       marchPhase,
       pickerRect,
       filterRect,
+      fillPreview,
       frozenCols: fc,
     }
 
@@ -246,6 +250,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       selPainter.drawSelFill(fillRange, active, getMergeInfo)
       if (!dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
     }
+    if (state.fillPreview) selPainter.drawFillPreview(state.fillPreview)
     if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
     if (pickerRect) selPainter.drawPickerBorder(pickerRect)
     ctx.restore()
@@ -253,8 +258,8 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
 
   function _repaintHeaderEdges(state: RegionState): void {
     const { cssW, cssH, editing, dragging, sel, range, fillRange, filterRect, cells } = state
-    const { marchAnts, marchPhase, pickerRect } = state
-    if (!filterRect && editing && !marchAnts && !pickerRect) return
+    const { marchAnts, marchPhase, pickerRect, fillPreview } = state
+    if (!filterRect && editing && !marchAnts && !pickerRect && !fillPreview) return
     const active = fillRange === range ? sel : null
     const getMergeInfo = (id: string) => cells.getMergeInfo?.(id)
     const strips: [number, number, number, number][] = [
@@ -268,6 +273,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       ctx.clip()
       if (filterRect) selPainter.drawFilterOutline(filterRect)
       if (!editing && !dragging) selPainter.drawRangeOutline(fillRange, active, getMergeInfo)
+      if (fillPreview) selPainter.drawFillPreview(fillPreview)
       if (marchAnts) selPainter.drawMarchingAnts(marchAnts, marchPhase)
       if (pickerRect) selPainter.drawPickerBorder(pickerRect)
       ctx.restore()

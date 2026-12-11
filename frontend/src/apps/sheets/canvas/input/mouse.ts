@@ -1,7 +1,7 @@
 import { cellId, colLabel } from '../../utils/cells.js'
 import { checkboxRect } from '../checkbox-geometry.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
-import type { DropdownPos, GridHost, ValidationRule } from '../types.js'
+import type { CellBlock, DropdownPos, GridHost, ValidationRule } from '../types.js'
 import { createDrags, resizeTargets, type ColDrag, type RowDrag } from './drag.js'
 import type { Editor } from './editor.js'
 import { createFillHandle } from './fill-handle.js'
@@ -70,12 +70,14 @@ export interface MouseOptions {
   autoFitCol(c: number): Promise<void>
   autoFitRow(r: number): Promise<void>
   scrollBy(dx: number, dy: number): void
+  reveal(r: number, c: number): void
   render(): void
 }
 
 export interface Mouse {
   colDrag(): ColDrag | null
   rowDrag(): RowDrag | null
+  fillTarget(): CellBlock | null
   selecting(): boolean
   preMousedownSel(): SelRange | null
   destroy(): void
@@ -127,7 +129,10 @@ export function createMouse(o: MouseOptions): Mouse {
   })
   const fill = createFillHandle({
     range: () => S.range(),
+    anchor: () => S.anchor,
     extendSel: o.extendSel,
+    reveal: o.reveal,
+    render: o.render,
     hasValue: o.hasValue,
     totalRows: o.totalRows,
     totalCols: o.totalCols,
@@ -491,6 +496,7 @@ export function createMouse(o: MouseOptions): Mouse {
   return {
     colDrag: () => drags.colDrag(),
     rowDrag: () => drags.rowDrag(),
+    fillTarget: () => fill.target(),
     selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
     destroy: () => {

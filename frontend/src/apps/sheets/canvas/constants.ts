@@ -87,6 +87,9 @@ export const COLORS = {
   get fullHeaderLine() {
     return _token('--surface-gray-7', '#7C7C7C')
   },
+  get fillPreview() {
+    return _token('--outline-gray-5', '#7C7C7C')
+  },
   get filterOutline() {
     return _token('--ink-green-3', '#15803D')
   },

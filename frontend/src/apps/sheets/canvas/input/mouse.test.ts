@@ -70,6 +70,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     autoFitCol: vi.fn(async () => {}),
     autoFitRow: vi.fn(async () => {}),
     scrollBy: vi.fn(),
+    reveal: vi.fn(),
     render: vi.fn(),
     ...over,
   }
@@ -419,7 +420,10 @@ describe('fill handle', () => {
     h.move({ clientX: 2, clientY: 2 })
     expect(h.sel.range().r1).toBe(0)
     h.move({ clientX: 0, clientY: 40 })
+    expect(h.sel.range().r1).toBe(0)
+    expect(h.mouse.fillTarget()).toEqual({ r0: 0, c0: 0, r1: 4, c1: 0 })
     h.up()
+    expect(h.mouse.fillTarget()).toBeNull()
     expect(onFill).toHaveBeenCalledWith(
       { r0: 0, c0: 0, r1: 0, c1: 0 },
       expect.objectContaining({ r1: 4 }),
