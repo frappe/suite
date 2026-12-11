@@ -80,7 +80,10 @@ def open_document(
     header = {**open_header(snapshot, can_write=can_write, pace_ms=pace_ms), **live_fields(app, doc)}
     if can_write and stage.valid_id(sid):
         with contextlib.suppress(log.Refusal):
-            header["client_id"] = sessions.issue_session(app, doc.id, sid, frappe.session.user)
+            header["client_id"] = sessions.issue_session(
+                app, doc.id, sid, frappe.session.user, drive.agent_for_request()
+            )
+
     rows = with_tombstones(snapshot)
     if accepts_gzip:
         gzipped = gzipped_frame(app, doc.id, header, rows, snapshot)
