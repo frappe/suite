@@ -2,9 +2,12 @@
 # For license information, please see license.txt
 
 import base64
+import hashlib
+import hmac
 import json
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 from uuid import uuid7
 
 import frappe
@@ -12,6 +15,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, get_user_display_id, today
 from frappe.utils.file_lock import LockTimeoutError
+from frappe.utils.password import get_encryption_key
 from frappe.utils.synchronization import filelock
 from jmap import MethodError
 from jmap.models.push import CalendarAlert, PushVerification, StateChange
@@ -36,6 +40,7 @@ from suite.utils.user import is_system_manager
 from suite.utils.validation import JSONList
 
 RENEW_THRESHOLD_DAYS = 3
+PUSH_URL_TOKEN_CONTEXT = b"suite-mail-push-url"
 
 
 class PushSubscription(Document):
@@ -407,7 +412,8 @@ def _create_push_subscription(
                     "Cannot use the site URL {0} as the push endpoint because the site is not served over HTTPS."
                 ).format(frappe.bold(site_url))
             )
-        url = f"{site_url}/api/method/suite.mail.api.jmap.push_notification?user={user}"
+        query = urlencode({"user": user, "token": get_push_url_token(user)})
+        url = f"{site_url}/api/method/suite.mail.api.jmap.push_notification?{query}"
 
     types = types or None
 
@@ -683,6 +689,39 @@ def format_push_subscription(user: str, push_subscription: dict) -> dict:
         "creation": today(),
         "modified": today(),
     }
+
+
+def get_push_url_token(user: str) -> str:
+    """The secret the site's push URL carries for the user, so a push can prove the mail server sent it."""
+
+    key = hmac.new(get_encryption_key().encode(), PUSH_URL_TOKEN_CONTEXT, hashlib.sha256).digest()
+    return hmac.new(key, user.encode(), hashlib.sha256).hexdigest()
+
+
+def is_push_url_token_valid(user: str, token: str | None) -> bool:
+    return bool(token) and hmac.compare_digest(token.encode(), get_push_url_token(user).encode())
+
+
+def replace_site_push_subscription(user: str) -> None:
+    """Gives the user a fresh site subscription, then deletes the ones it replaces.
+
+    A subscription's URL cannot be changed, so this is how the mail server learns a new push URL.
+    The new one is created first so pushes keep arriving meanwhile.
+    """
+
+    if is_push_subscription_disabled(user) or is_mail_locked(user):
+        return
+
+    device_client_id = get_site_device_client_id(user)
+    with filelock(f"ensure_push_subscription_{user}"):
+        old_ids = [
+            subscription["id"]
+            for subscription in _fetch_subscriptions(user, ignore_permissions=True)
+            if subscription.get("deviceClientId") == device_client_id
+        ]
+        _create_push_subscription(user, ignore_permissions=True)
+        if old_ids:
+            _raise_for_not_destroyed(_set_subscriptions(user, destroy=old_ids, ignore_permissions=True))
 
 
 def get_push_subscription_keys() -> dict | None:

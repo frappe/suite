@@ -1,13 +1,15 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-"""A push names its user and the accounts that changed. The endpoint acts only for an enabled
-user, on the accounts that user holds."""
+"""A push names its user and the accounts that changed. The endpoint acts only on a push carrying
+the token from the user's subscription URL, for an enabled user, on the accounts that user holds."""
 
 import json
+import random
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest import mock
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -15,6 +17,9 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from suite.mail.api import jmap as push_api
+from suite.mail.doctype.push_subscription import push_subscription
+from suite.mail.jmap import SetResult
+from suite.mail.patches import add_push_notification_rate_limit
 from suite.tests.utils import ABSENT, restore_local
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
@@ -24,23 +29,29 @@ HELD = "push-held-account"
 NOT_HELD = "push-other-account"
 
 
+def random_ip() -> str:
+    return ".".join(str(random.randint(1, 254)) for _ in range(4))
+
+
 @contextmanager
-def push(user: str, body: dict):
+def push(query: dict | str, body: dict, ip: str | None = None):
     """A plain-JSON push to the endpoint, as a mail server sends it without encryption."""
 
-    kept = getattr(frappe.local, "request", ABSENT)
+    kept = {name: getattr(frappe.local, name, ABSENT) for name in ("request", "request_ip")}
     builder = EnvironBuilder(
         path="/api/method/suite.mail.api.jmap.push_notification",
         method="POST",
-        query_string={"user": user},
+        query_string=query,
         data=json.dumps(body),
         content_type="application/json",
     )
     frappe.local.request = Request(builder.get_environ())
+    frappe.local.request_ip = ip or random_ip()
     try:
         yield
     finally:
-        restore_local("request", kept)
+        for name, value in kept.items():
+            restore_local(name, value)
 
 
 class TestPushEndpoint(IntegrationTestCase):
@@ -64,8 +75,10 @@ class TestPushEndpoint(IntegrationTestCase):
         self.addCleanup(patch.stop)
         return patch.start()
 
-    def _push(self, user: str, body: dict) -> dict:
-        with push(user, body):
+    def _push(self, user: str, body: dict, ip: str | None = None, **query) -> dict:
+        query.setdefault("token", push_subscription.get_push_url_token(unquote(user)))
+        query = {"user": user} | {name: value for name, value in query.items() if value is not None}
+        with push(query, body, ip):
             return push_api.push_notification()
 
     def _synced_accounts(self) -> list[str]:
@@ -109,3 +122,64 @@ class TestPushEndpoint(IntegrationTestCase):
 
         self._push(USER, {**alert, "accountId": HELD})
         self.alerted.assert_called_once()
+
+    def test_a_push_without_the_users_token_starts_nothing_and_is_answered_like_any_other(self):
+        state_change = {"@type": "StateChange", "changed": {HELD: {"Email": "s2"}}}
+        alert = {
+            "@type": "CalendarAlert",
+            "calendarEventId": "e7",
+            "uid": "u",
+            "alertId": "a1",
+            "accountId": HELD,
+        }
+        answer = self._push(USER, state_change)
+        self.synced.reset_mock()
+
+        another_users = push_subscription.get_push_url_token("someone-else@example.com")
+        for token in (None, "", "0" * 64, another_users, "é"):
+            for body in (state_change, alert):
+                with self.subTest(token=token, push=body["@type"]):
+                    self.assertEqual(self._push(USER, body, token=token), answer)
+
+        self.synced.assert_not_called()
+        self.alerted.assert_not_called()
+
+    def test_the_url_the_site_subscribes_with_is_acted_on(self):
+        with (
+            mock.patch.object(
+                push_subscription.frappe.utils, "get_url", return_value="https://site.example.test"
+            ),
+            mock.patch.object(push_subscription, "get_push_subscription_keys", return_value=None),
+            mock.patch.object(push_subscription, "_set_subscriptions") as set_subscriptions,
+        ):
+            set_subscriptions.side_effect = lambda user, create, **kwargs: SetResult(
+                created={next(iter(create)): SimpleNamespace(id="new-id")}
+            )
+            push_subscription._create_push_subscription(USER, ignore_permissions=True)
+        url = urlsplit(next(iter(set_subscriptions.call_args.kwargs["create"].values()))["url"])
+
+        self.assertEqual(url.path, "/api/method/suite.mail.api.jmap.push_notification")
+        with push(url.query, {"@type": "StateChange", "changed": {HELD: {"Email": "s2"}}}):
+            push_api.push_notification()
+        self.assertEqual(self._synced_accounts(), [HELD])
+
+    def test_pushes_from_one_address_are_limited(self):
+        add_push_notification_rate_limit.execute()
+        self.addCleanup(frappe.cache.delete_value, "rate_limits")
+        self.addCleanup(
+            frappe.db.delete, "Rate Limit", {"method_path": "suite.mail.api.jmap.push_notification"}
+        )
+        self.enterContext(mock.patch.dict(frappe.conf, {"developer_mode": 0}))
+
+        def admitted(ip: str) -> bool:
+            try:
+                self._push(USER, {}, ip=ip, token=None)
+            except frappe.RateLimitExceededError:
+                return False
+            return True
+
+        flooding_ip = random_ip()
+        flood = [admitted(flooding_ip) for _ in range(1201)]
+
+        self.assertEqual(flood, [True] * 1200 + [False])
+        self.assertTrue(admitted(random_ip()))

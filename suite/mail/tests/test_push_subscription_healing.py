@@ -260,6 +260,47 @@ class CreatePushSubscription(unittest.TestCase):
         self.assertEqual(sub["deviceClientId"], "my-device")
 
 
+class ReplaceSitePushSubscription(unittest.TestCase):
+    """``replace_site_push_subscription`` — how the mail server learns a new push URL, since a
+    subscription's URL cannot be changed."""
+
+    def _run(self, disabled: bool = False, locked: bool = False) -> mock.Mock:
+        server = mock.Mock()
+        server.set.return_value = SetResult()
+        server.fetch.return_value = [
+            {"id": "old-1", "deviceClientId": "site-device"},
+            {"id": "custom", "deviceClientId": "other-device"},
+            {"id": "old-2", "deviceClientId": "site-device"},
+        ]
+        with (
+            mock.patch.object(push_subscription, "is_push_subscription_disabled", return_value=disabled),
+            mock.patch.object(push_subscription, "is_mail_locked", return_value=locked),
+            mock.patch.object(push_subscription, "get_site_device_client_id", return_value="site-device"),
+            mock.patch.object(push_subscription, "_fetch_subscriptions", server.fetch),
+            mock.patch.object(push_subscription, "_set_subscriptions", server.set),
+            mock.patch.object(push_subscription, "_create_push_subscription", server.create),
+        ):
+            push_subscription.replace_site_push_subscription(USER)
+
+        return server
+
+    def test_the_new_subscription_is_made_before_the_site_ones_it_replaces_are_deleted(self):
+        server = self._run()
+
+        self.assertEqual(
+            server.mock_calls[1:],
+            [
+                mock.call.create(USER, ignore_permissions=True),
+                mock.call.set(USER, destroy=["old-1", "old-2"], ignore_permissions=True),
+            ],
+        )
+
+    def test_users_without_push_or_with_a_locked_account_are_left_alone(self):
+        for state in ({"disabled": True}, {"locked": True}):
+            with self.subTest(**state):
+                self.assertEqual(self._run(**state).mock_calls, [])
+
+
 class RenewExpiringPushSubscriptions(unittest.TestCase):
     """``renew_expiring_push_subscriptions`` — healing and the expiry scan share one fetch."""
 

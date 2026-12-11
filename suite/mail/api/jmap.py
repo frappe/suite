@@ -9,19 +9,23 @@ from suite.mail.doctype.mail_message.mail_message import enqueue_fetch_changes
 from suite.mail.doctype.push_subscription.push_subscription import (
     get_push_subscription_keys,
     is_jmap_push_notifications_frozen,
+    is_push_url_token_valid,
     read_jmap_push,
     verify_push_subscription,
 )
 from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
 from suite.mail.jmap import invalidate_jmap_identities_cache, invalidate_jmap_mailboxes_cache
 from suite.mail.utils.logger import PushLogger, get_push_logger
+from suite.utils.rate_limiter import dynamic_rate_limit
 
 
 @frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)
+@dynamic_rate_limit()
 def push_notification() -> dict:
     """Handle JMAP Push Notification.
 
-    The reply is the same for every push, so it does not tell a caller which users exist.
+    Only a push carrying the user's token from the subscription URL is acted on. The reply is the
+    same for every push, so it does not tell a caller which users exist or which tokens are valid.
     """
 
     ctx = {
@@ -48,6 +52,10 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
 
     user = unquote(user)
     ctx["user"] = user
+
+    if not is_push_url_token_valid(user, frappe.request.args.get("token")):
+        logger.warning("invalid-token")
+        return
 
     if not frappe.db.get_value("User", user, "enabled"):
         logger.warning("unknown-user")
