@@ -21,7 +21,7 @@
       :label="__('Sort Z → A')"
       @click="emit('sort', 'desc')"
     />
-    <div class="sn-fp-divider my-1 h-px bg-outline-gray-1" />
+    <div class="sn-fp-divider my-1 border-t border-outline-gray-1" />
 
     <div class="flex flex-col gap-2 p-1.5">
       <TabButtons v-model="panel.mode" :options="modeOptions" />

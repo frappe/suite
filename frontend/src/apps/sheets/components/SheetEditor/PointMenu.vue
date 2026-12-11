@@ -45,6 +45,7 @@ watch(open, (isOpen) => {
   display: block;
   width: 1px;
   height: 1px;
+  pointer-events: none;
 }
 .sn-ctx-menu :deep([data-slot='content']) {
   max-height: var(--reka-dropdown-menu-content-available-height);
