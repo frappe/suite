@@ -3638,11 +3638,19 @@
                 "type": "null"
               }
             ]
+          },
+          "approvers": {
+            "items": {
+              "$ref": "#/$defs/LeaveApprover"
+            },
+            "title": "Approvers",
+            "type": "array"
           }
         },
         "required": [
           "leave_types",
-          "approver"
+          "approver",
+          "approvers"
         ],
         "title": "LeaveForm",
         "type": "object"
@@ -3751,6 +3759,17 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver"
           }
         },
         "required": [

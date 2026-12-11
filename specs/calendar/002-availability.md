@@ -94,9 +94,9 @@ and how many weekdays it takes. Its calendar's dot and name are the last row, as
 It shows no busy status, visibility, organizer or people. Its ⋯ menu has **Edit**, which opens the same
 small form, and **Delete**. A change from another client keeps the tag.
 
-It is reached from **Create**, a menu of **Event** and **Time off**: the button in the header on
-the desktop and the round button on the phone. The command palette has it too. Tapping or
-dragging on the grid, and E, still start an event.
+It is reached from **Create**, the button in the header on the desktop and the round button on
+the phone: Create opens the new form on its Event tab, and the **Time off** tab is beside it. The
+command palette opens it directly. Tapping or dragging on the grid, and E, still start an event.
 
 Invitations that fall in time off are not declined on their own; that comes later.
 

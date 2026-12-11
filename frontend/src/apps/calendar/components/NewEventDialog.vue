@@ -2,7 +2,8 @@
 import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
+import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
+import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
 import { useCalendarBody } from '@/apps/calendar/composables/useCalendarBody'
 import { userStore } from '@/apps/calendar/stores/user'
 import dayjs from '@/apps/calendar/utils/dayjs'
@@ -47,7 +48,7 @@ void store.loadForEventForm().then(() => (loading.value = false))
 
 useCalendarBody()
 
-const selectedEvent = { date: new Date(), prefill: draft }
+const start: DatesFirstStart = { day: new Date(), kind: 'event', draft }
 
 const openInCalendar = ({ id, account, date }: CreatedEvent) => ({
   label: __('View in Calendar'),
@@ -61,9 +62,9 @@ const openInCalendar = ({ id, account, date }: CreatedEvent) => ({
 
 <template>
   <Teleport to="body">
-    <EventModal
-      v-model="shown"
-      :selected-event="selectedEvent"
+    <DatesFirstDialog
+      v-model:open="shown"
+      :start="start"
       :loading="loading"
       :created-action="openInCalendar"
       ask-before-leaving

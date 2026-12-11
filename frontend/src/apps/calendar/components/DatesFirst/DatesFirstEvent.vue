@@ -17,36 +17,53 @@
           {{ guests.length }}
         </span>
       </template>
-      <!-- A long list scrolls under the field and fades out at its lower edge. -->
-      <div class="p-3.5" :class="guests.length ? 'pb-0' : ''">
+      <!-- A long list scrolls under the field and stops short of the card's lower edge. -->
+      <div class="p-3.5">
         <ParticipantSelector
           v-model="guests"
           :account="account"
+          :display-participants="listed"
           :excluded-emails="ownAddresses()"
           :invitee-status="inviteeStatus"
           :placeholder="__('Add people by name or email')"
           label=""
           compact
-          class="[&>:empty]:hidden [&>:last-child]:-me-3.5 [&>:last-child]:max-h-60 [&>:last-child]:overflow-y-auto [&>:last-child]:pb-3.5 [&>:last-child]:pe-3.5 [&>:last-child]:[mask-image:linear-gradient(to_bottom,black_calc(100%-0.875rem),transparent)]"
+          class="[&>:empty]:hidden [&>:last-child]:-me-3.5 [&>:last-child]:max-h-60 [&>:last-child]:overflow-y-auto [&>:last-child]:pe-3.5"
         />
       </div>
     </SectionCard>
 
     <SectionCard icon="lucide-globe" :title="__('Call and place')">
       <div class="flex flex-col px-3.5 py-1.5">
-        <div class="flex h-9 items-center gap-3">
-          <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
-          <span class="flex-1 text-base text-ink-gray-7">{{ __('Meet video call') }}</span>
-          <!-- Once the event has its call, the row names it; there is nothing left to pick. -->
-          <a
-            v-if="keptMeet"
-            :href="meetUrl"
-            target="_blank"
-            rel="noopener"
-            class="min-w-0 truncate text-base text-ink-gray-7 hover:text-ink-gray-9 hover:underline"
-          >
-            {{ meetUrl.replace(/^https?:\/\//, '') }}
-          </a>
+        <!-- Once the event has its call there is nothing left to pick: the row names the call
+             under its label and joins it. -->
+        <div class="flex items-center gap-3" :class="keptMeet ? 'py-1.5' : 'h-9'">
+          <!-- The logo sits on the label's line, and the address under the label. -->
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex items-center gap-3">
+              <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
+              <span class="text-base text-ink-gray-7">{{ __('Meet video call') }}</span>
+            </div>
+            <div v-if="keptMeet" class="flex min-w-0 items-center gap-1 ps-7">
+              <a
+                :href="meetUrl"
+                target="_blank"
+                rel="noopener"
+                class="truncate text-sm text-ink-gray-5 hover:underline"
+              >
+                {{ meetUrl.replace(/^https?:\/\//, '') }}
+              </a>
+              <button
+                type="button"
+                class="shrink-0 rounded-4 p-0.5 text-ink-gray-5 hover:text-ink-gray-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                :aria-label="__('Copy link')"
+                @click="copyMeetLink"
+              >
+                <span class="lucide-copy block size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <Button v-if="keptMeet" :label="__('Join')" class="shrink-0" @click="joinMeet" />
           <Switch
             v-else
             :model-value="meetOn"
@@ -87,11 +104,13 @@
           aria-hidden="true"
         />
       </template>
+      <!-- Each Select is pulled out by its own padding and 1px border (9px), so its chevron sits
+           under the header's. -->
       <dl class="flex flex-col px-3.5 py-1.5">
         <div v-if="calendarOptions.length" class="flex h-9 items-center gap-3">
           <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
-          <dd class="-me-2 flex min-w-0 shrink items-center">
+          <dd class="-me-[9px] flex min-w-0 shrink items-center">
             <Select
               v-model="calendar"
               variant="ghost"
@@ -111,7 +130,7 @@
         <div v-for="row in OPTION_ROWS" :key="row.label" class="flex h-9 items-center gap-3">
           <span :class="[row.icon, 'size-4 shrink-0 text-ink-gray-5']" aria-hidden="true" />
           <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ row.label }}</dt>
-          <dd class="-me-2 flex min-w-0 shrink items-center">
+          <dd class="-me-[9px] flex min-w-0 shrink items-center">
             <Select
               :model-value="row.value.value"
               variant="ghost"
@@ -139,31 +158,33 @@
         v-if="touch"
         variant="solid"
         size="md"
-        :label="guests.length && (!editing || editing.isDraft) ? __('Send') : __('Save')"
-        :disabled="problem || (!editing && !identity) || unchanged"
+        :label="saveLabel === SEND_INVITES ? __('Send') : saveLabel"
+        :disabled="problem || noIdentity || unchanged"
         :loading="busy === 'send'"
         class="w-full"
         @click="save(false)"
       />
-      <div v-else class="ml-auto flex gap-2">
-        <Button variant="outline" :label="__('Cancel')" @click="emit('cancel')" />
-        <Button
-          v-if="!editing || editing.isDraft"
-          variant="subtle"
-          :label="__('Save draft')"
-          :disabled="problem || (!editing && !identity) || unchanged"
-          :loading="busy === 'draft'"
-          @click="save(true)"
-        />
-        <Button
-          variant="solid"
-          :label="guests.length && (!editing || editing.isDraft) ? __('Send invites') : __('Save')"
-          :disabled="problem || (!editing && !identity) || unchanged"
-          :loading="busy === 'send'"
-          class="min-w-16"
-          @click="save(false)"
-        />
-      </div>
+      <!-- With no identity to organise from, the buttons are off and hovering them says why. -->
+      <Tooltip v-else :text="NO_IDENTITY" :disabled="!noIdentity">
+        <div class="ml-auto flex gap-2">
+          <Button
+            v-if="!editing || editing.isDraft"
+            variant="subtle"
+            :label="__('Save draft')"
+            :disabled="problem || noIdentity || unchanged"
+            :loading="busy === 'draft'"
+            @click="save(true)"
+          />
+          <Button
+            variant="solid"
+            :label="saveLabel"
+            :disabled="problem || noIdentity || unchanged"
+            :loading="busy === 'send'"
+            class="min-w-16"
+            @click="save(false)"
+          />
+        </div>
+      </Tooltip>
     </Teleport>
     <template v-if="updating">
       <RecurringScopeModal
@@ -181,7 +202,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, FormControl, Select, Switch, toast } from 'frappe-ui'
+import { Button, FormControl, Select, Switch, toast, Tooltip } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
@@ -215,9 +236,16 @@ import {
   type FormParticipant,
 } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
-import { seatOrganizer } from '@/apps/calendar/utils/newEventDraft'
+import {
+  draftGuests,
+  seatOrganizer,
+  withoutReader,
+  type CreatedEvent,
+  type NewEventDraft,
+} from '@/apps/calendar/utils/newEventDraft'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { MeetIcon } from '@/apps/meet'
+import { confirm } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
@@ -231,6 +259,9 @@ const {
   asideTo = null,
   active = true,
   editing = null,
+  draft,
+  askBeforeLeaving,
+  createdAction,
 } = defineProps<{
   range: DayRange
   when: When
@@ -240,8 +271,23 @@ const {
   active?: boolean
   /** The event being edited; none for a new one. */
   editing?: EditedEvent | null
+  /** What a new event starts with, when it is made from somewhere else, such as a mail. */
+  draft?: NewEventDraft
+  /** Closing with something written asks first, rather than keeping a draft unasked. */
+  askBeforeLeaving?: boolean
+  /** Offered on the toast of a newly created event. */
+  createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }
 }>()
-const emit = defineEmits<{ saved: []; cancel: [] }>()
+const emit = defineEmits<{ saved: []; created: [event: CreatedEvent] }>()
+
+// Beside "Save draft" the main button says what it does, not "Save" again: it creates the event,
+// publishes a draft, or sends the invites. Only an event already published is plainly saved.
+const SEND_INVITES = __('Send invites')
+const saveLabel = computed(() => {
+  if (editing && !editing.isDraft) return __('Save')
+  if (guests.value.length) return SEND_INVITES
+  return editing ? __('Publish') : __('Create')
+})
 
 const store = userStore()
 const account = computed(() => editing?.account ?? store.accountId)
@@ -262,6 +308,14 @@ const ownAddresses = () =>
     (identity) => identity.email,
   )
 const identity = computed(() => store.organizerIdentity)
+if (draft) {
+  form.title = draft.title ?? ''
+  guests.value = withoutReader(draftGuests(draft), ownAddresses())
+}
+const noIdentity = computed(() => !editing && !identity.value)
+const NO_IDENTITY = __(
+  "No identity to organize the event. Add a participant identity in Calendar Settings whose email is also one of the account's mail identities.",
+)
 
 const { conflicts } = useAvailability({
   span: () => formSpan(times.value),
@@ -291,10 +345,12 @@ const mintMeetLink = async () => {
 }
 const meetLink = ref<string | null | undefined>(undefined)
 const addMeetLink = ref(false)
-const meetUrl = computed(() => {
-  const href = meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value
-  return href ? getMeetUrl(href) || href : ''
-})
+// The room's full address is what is saved, so the link works from a guest's mail; the form
+// shows and opens it as a path on this site.
+const meetHref = computed(
+  () => (meetLink.value === undefined ? defaultInvite.data?.meeting_url : meetLink.value) || '',
+)
+const meetUrl = computed(() => getMeetUrl(meetHref.value) || meetHref.value)
 const locations = ref<string[]>([])
 
 const meetOn = computed(() => !!meetUrl.value || addMeetLink.value)
@@ -395,7 +451,7 @@ watch(
 
 const eventForm = (): EventForm => {
   if (editing) return editedForm()
-  const meeting = addMeetLink.value ? (minted.value ?? '') : meetUrl.value
+  const meeting = addMeetLink.value ? (minted.value ?? '') : meetHref.value
   const organizer = identity.value
   const user = store.userResource.data
   const participants = organizer
@@ -475,6 +531,18 @@ if (editing) {
   const id = editing.calendars?.[0]?.calendar_id
   if (id) calendar.value = `${editing.account}|${id}`
 }
+const copyMeetLink = async () => {
+  try {
+    await navigator.clipboard.writeText(new URL(meetUrl.value, window.location.origin).href)
+  } catch {
+    toast.error(__('Could not copy the link'))
+    return
+  }
+  toast.success(__('Link copied'))
+}
+const joinMeet = () => {
+  if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
+}
 // An event that already has a call keeps it; editing can only add one.
 const keptMeet = !!editing && !!meetUrl.value
 const original = editing && formEventFields(editedForm(), { occurrence: editing, scope: 'series' })
@@ -493,7 +561,75 @@ const busy = computed(() => updating?.saving.value ?? saving.value)
 const unchanged = computed(() => !!updating && !updating.dirty.value && !editing?.isDraft)
 const { isMobile } = useScreenSize()
 
-async function save(asDraft: boolean) {
+// Closing the form with something written keeps it, as the old dialog did: a new event or a
+// draft is saved as a draft, with Discard on the toast, and a saved event asks before its edits
+// are lost. Resolves whether the form may close now.
+// A form opened from a mail starts with a title and guests; only what is added after counts.
+const content = () =>
+  JSON.stringify([
+    form.title.trim(),
+    guests.value.map((guest) => guest.email),
+    form.description.trim(),
+    locations.value.map((place) => place.trim()).filter(Boolean),
+    addMeetLink.value,
+  ])
+const pristine = content()
+const written = computed(() => (updating ? updating.dirty.value : content() !== pristine))
+const discardDraft = useMutation(api.calendar.events.delete, { silent: true })
+// The list opens with whoever organises it once anyone is invited, and always on someone
+// else's event, so it is plain who the invitations come from.
+const organizerRow = computed<FormParticipant | null>(() => {
+  if (editing) {
+    const email = editing.organizer
+    if (!email) return null
+    const seat = editing.participants?.find((person) => sameEmail(person.email, email))
+    return { ...(seat ?? { email }), isOrganizer: true }
+  }
+  const mine = identity.value
+  if (!mine) return null
+  const user = store.userResource.data
+  return {
+    email: mine.email,
+    _name: mine._name || user?.full_name,
+    user_image: user?.user_image,
+    isOrganizer: true,
+  }
+})
+const listed = computed(() => {
+  const organizer = organizerRow.value
+  const others =
+    !!editing?.organizer && !ownAddresses().some((own) => sameEmail(own, editing.organizer))
+  return organizer && (guests.value.length || others) ? [organizer, ...guests.value] : undefined
+})
+
+async function leave(): Promise<boolean> {
+  if (saving.value || updating?.saving.value) return false
+  if (!written.value) return true
+  const keepable =
+    !askBeforeLeaving && !problem.value && (editing ? !!editing.isDraft : !!identity.value)
+  if (!keepable)
+    return confirm({
+      title: __('Discard changes?'),
+      message: editing
+        ? __('Your unsaved edits to this event will be lost.')
+        : __('This event has not been saved and will be lost'),
+      confirmLabel: __('Discard'),
+      cancelLabel: __('Keep editing'),
+      destructive: true,
+    })
+  await save(true, { discardable: true })
+  return false
+}
+defineExpose({ leave })
+
+const createdId = (result: unknown) =>
+  typeof result === 'string'
+    ? result
+    : result && typeof result === 'object' && 'event_id' in result
+      ? String(result.event_id)
+      : ''
+
+async function save(asDraft: boolean, { discardable = false } = {}) {
   if (problem.value || saving.value) return
   if (updating) return updating.save(asDraft)
   saving.value = asDraft ? 'draft' : 'send'
@@ -506,19 +642,51 @@ async function save(asDraft: boolean) {
       send_scheduling_messages: !asDraft && guests.value.length > 0,
     })
   })()
-  toast.promise(sending, {
-    loading: asDraft ? __('Saving draft…') : __('Creating event…'),
-    success: asDraft ? __('Draft saved') : __('Event created'),
-    error: (error: unknown) =>
-      (error instanceof TransportError && error.type !== 'NetworkError'
-        ? __(error.message)
-        : null) || __('Could not save the event'),
+  const owner = account.value
+  const made = (result: unknown): CreatedEvent => ({
+    id: createdId(result),
+    account: owner,
+    date: range.first,
   })
+  const created = asDraft ? __('Draft saved') : __('Event created')
+  const discard = (id: string) => ({
+    label: __('Discard'),
+    onClick: () =>
+      discardDraft
+        .run({ account: owner, ids: [id], send_scheduling_messages: false })
+        .then(() => {
+          toast.success(__('Draft discarded'))
+          emit('saved')
+        })
+        .catch(() => toast.error(__('Could not discard the draft. Try again.'))),
+  })
+  if (discardable)
+    sending.then(
+      (result) => {
+        const id = createdId(result)
+        toast.success(__('Draft saved'), id ? { action: discard(id) } : undefined)
+      },
+      () => toast.error(__('Could not save the draft. Try again.')),
+    )
+  else
+    toast.promise(sending, {
+      loading: asDraft ? __('Saving draft…') : __('Creating event…'),
+      success:
+        !asDraft && createdAction
+          ? (result: unknown) => ({ message: created, action: createdAction(made(result)) })
+          : created,
+      error: (error: unknown) =>
+        (error instanceof TransportError && error.type !== 'NetworkError'
+          ? __(error.message)
+          : null) || __('Could not save the event'),
+    })
   const saved = await sending.then(
-    () => true,
-    () => false,
+    (result) => ({ result }),
+    () => null,
   )
   saving.value = null
-  if (saved) emit('saved')
+  if (!saved) return
+  if (!asDraft) emit('created', made(saved.result))
+  emit('saved')
 }
 </script>

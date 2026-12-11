@@ -39,7 +39,8 @@
         {{ day.date.date() }}
         <span
           v-if="day.key === today"
-          class="absolute inset-x-0 bottom-1 mx-auto size-1 rounded-full bg-surface-blue-7"
+          class="absolute inset-x-0 bottom-1 mx-auto size-1 rounded-full"
+          :class="isEnd(day) ? 'bg-surface-base' : 'bg-surface-gray-10'"
         />
       </button>
     </div>
@@ -111,14 +112,16 @@ const cells = computed(() => {
 })
 
 // Days of the months either side stay faint, inside a picked range too.
+const isEnd = (day: { key: string }) => day.key === range.first || day.key === range.last
 const look = (day: (typeof cells.value)[number]) => {
   const outside = !day.date.isSame(shown.value, 'month')
   const first = day.key === range.first
   const last = day.key === range.last
-  if (first || last)
+  // The two ends are black, rounded only on their outer side, so the band runs from one to the
+  // other.
+  if (isEnd(day))
     return [
-      'bg-surface-gray-2 font-medium',
-      outside ? 'text-ink-gray-4' : 'text-ink-gray-9',
+      'bg-surface-gray-10 font-medium text-ink-gray-1',
       first && last ? 'rounded-4' : first ? 'rounded-l-4' : 'rounded-r-4',
     ]
   if (day.key > range.first && day.key < range.last)

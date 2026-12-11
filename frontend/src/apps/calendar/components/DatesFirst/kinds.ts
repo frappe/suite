@@ -1,4 +1,5 @@
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
+import type { NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 
 /** What the picked days are for, as the Dates first form offers it. */
 export type Kind = 'event' | 'time-off' | 'leave'
@@ -9,6 +10,8 @@ export interface DatesFirstStart {
   time?: string | null
   allDay?: boolean
   kind: 'event' | 'time-off'
+  /** What a new event starts with, when it is made from somewhere else, such as a mail. */
+  draft?: NewEventDraft
 }
 
 /** When on the picked days: all day or between two times, and how it repeats. */

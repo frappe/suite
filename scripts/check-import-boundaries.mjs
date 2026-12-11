@@ -58,7 +58,6 @@ const moduleGraphDebtGroups = [
       'calendar/components/CommandPalette/CalendarFilterPanel.vue|@/apps/mail/components/Controls/ContactCombobox.vue',
       'calendar/components/CommandPalette/CalendarSearchResult.vue|@/components/HighlightedText.vue',
       'calendar/components/EventDetail.vue|@/components/LinkifiedText.vue',
-      'calendar/components/Modals/EventModal.vue|@/composables/useScreenSize',
       'calendar/components/Modals/EventRepeatSettingsModal.vue|@/composables/useScreenSize',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/CopyControl.vue',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsBody.vue',

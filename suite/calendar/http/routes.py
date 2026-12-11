@@ -1529,8 +1529,10 @@ def frappe_account_leave_apply(
     to_date: Given = None,
     half_day_date: Given = None,
     reason: Given = None,
+    approver: Given = None,
 ) -> frappe_hr.LeaveApplied:
-    """Apply for leave on the signed-in user's connected Frappe site, Open, for their approver."""
+    """Apply for leave on the signed-in user's connected Frappe site, Open, for the approver they
+    picked or, with none picked, the one HR names for them."""
 
     return frappe_hr.apply_for_leave(
         frappe.session.user,
@@ -1540,5 +1542,6 @@ def frappe_account_leave_apply(
             "to_date": _required_text(to_date, "to_date"),
             "half_day_date": str(half_day_date) if half_day_date else None,
             "reason": str(reason or ""),
+            "approver": str(approver) if approver else None,
         },
     )

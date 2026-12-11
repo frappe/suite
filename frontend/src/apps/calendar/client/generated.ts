@@ -911,6 +911,7 @@ export type FrappeAccountLeaveFormInput = { on: string }
 export type FrappeAccountLeaveFormOutput = {
   leave_types: Array<FrappeAccountLeaveFormOutputLeaveType>
   approver: FrappeAccountLeaveFormOutputLeaveApprover | null
+  approvers: Array<FrappeAccountLeaveFormOutputLeaveApprover>
 }
 
 export type FrappeAccountLeaveFormError = 'BadRequest'
@@ -970,6 +971,7 @@ export type FrappeAccountLeaveApplyInput = {
   to_date: string
   half_day_date: string | null
   reason: string
+  approver?: string | null
 }
 
 export type FrappeAccountLeaveApplyOutput = { name: string; status: string; url: string }

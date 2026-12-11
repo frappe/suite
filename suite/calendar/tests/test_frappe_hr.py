@@ -199,7 +199,14 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                 }
             },
             frappe_hr.LEAVE_APPROVER: {
-                "message": {"leave_approver": "jordan@erp.example.com", "leave_approver_name": "Jordan Ellis"}
+                "message": {
+                    "leave_approver": "jordan@erp.example.com",
+                    "leave_approver_name": "Jordan Ellis",
+                    "department_approvers": [
+                        {"name": "priya@erp.example.com", "full_name": "Priya Nair"},
+                        {"name": "jordan@erp.example.com", "full_name": "Jordan Ellis"},
+                    ],
+                }
             },
         }
         self.connect()
@@ -233,6 +240,13 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
             ],
         )
         self.assertEqual(form["approver"], {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"})
+        self.assertEqual(
+            form["approvers"],
+            [
+                {"email": "priya@erp.example.com", "full_name": "Priya Nair"},
+                {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"},
+            ],
+        )
 
     def test_an_application_goes_to_the_approver_as_open_and_is_drawn_at_once(self):
         self.assertEqual(self.drawn(), [])
@@ -256,6 +270,19 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         self.assertEqual(
             [(event["id"], event["status"]) for event in self.drawn()], [("leave-LV-9", "Tentative")]
         )
+
+    def test_an_application_goes_to_the_approver_picked_and_only_to_one_hr_offers(self):
+        self.site.made[frappe_hr.LEAVE_APPLICATIONS] = {"data": {"name": "LV-9", "status": "Open"}}
+
+        self.apply(approver="priya@erp.example.com")
+
+        sent = dict(self.site.posted)[frappe_hr.LEAVE_APPLICATIONS]
+        self.assertEqual(sent["leave_approver"], "priya@erp.example.com")
+
+        self.site.posted.clear()
+        with self.assertRaises(frappe.ValidationError):
+            self.apply(approver="stranger@erp.example.com")
+        self.assertEqual(self.site.posted, [])
 
     def test_a_refusal_by_hr_is_passed_on_in_its_own_words(self):
         self.site.refused[frappe_hr.LEAVE_APPLICATIONS] = (

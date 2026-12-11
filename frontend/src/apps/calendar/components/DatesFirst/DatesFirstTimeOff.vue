@@ -1,5 +1,9 @@
 <template>
   <div class="flex min-h-full flex-col gap-4">
+    <!-- What already sits on these days, under the month as on the other tabs. -->
+    <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
+      <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
+    </Teleport>
     <!-- Unlabelled like the event's fields; left empty, it is called "Time off". -->
     <FormControl v-model="title" :aria-label="__('Title')" :placeholder="__('Time off')" />
     <FormControl
@@ -40,7 +44,6 @@
         @click="save"
       />
       <div v-else class="ml-auto flex gap-2">
-        <Button variant="outline" :label="__('Cancel')" @click="emit('cancel')" />
         <Button
           variant="solid"
           :label="__('Save')"
@@ -60,8 +63,11 @@ import { TreePalm } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
+import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import type { When } from '@/apps/calendar/components/DatesFirst/kinds'
+import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { userStore } from '@/apps/calendar/stores/user'
+import { formSpan } from '@/apps/calendar/utils/availability'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import type { DayRange } from '@/apps/calendar/utils/dayRange'
@@ -90,6 +96,7 @@ const {
   when,
   touch = false,
   footerTo = null,
+  asideTo = null,
   active = true,
   editing = null,
 } = defineProps<{
@@ -97,11 +104,12 @@ const {
   when: When
   touch?: boolean
   footerTo?: HTMLElement | null
+  asideTo?: HTMLElement | null
   active?: boolean
   /** Time off being changed: its series, as it was saved. */
   editing?: EditedTimeOff | null
 }>()
-const emit = defineEmits<{ saved: []; cancel: [] }>()
+const emit = defineEmits<{ saved: [] }>()
 
 interface EditedTimeOff extends TimeOffOccurrence {
   id: string
@@ -154,6 +162,17 @@ const PROBLEMS: Record<TimeOffProblem, string> = {
 const problem = computed(() => {
   const found = timeOffProblem(timeOff.value, calendarId.value)
   return found ? PROBLEMS[found] : null
+})
+
+const { conflicts } = useAvailability({
+  span: () => formSpan(timeOff.value),
+  account: () => account.value,
+  uid: () => editing?.uid,
+  calendars: () => store.calendars.data,
+  ownEmails: () =>
+    [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
+      (identity) => identity.email,
+    ),
 })
 
 const asSaved = () => JSON.stringify([timeOff.value, calendar.value])

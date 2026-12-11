@@ -182,18 +182,15 @@
         icon-left="lucide-chevron-left"
         @click="view = 'page'"
       />
-      <div class="ms-auto flex gap-2">
-        <Button :label="__('Cancel')" variant="outline" @click="emit('done')" />
-        <Button
-          type="submit"
-          :label="submitLabel"
-          variant="solid"
-          class="min-w-16"
-          :icon-right="continuing ? 'lucide-chevron-right' : undefined"
-          :disabled="!draft.title.trim()"
-          :loading="create.isPending || update.isPending"
-        />
-      </div>
+      <Button
+        type="submit"
+        :label="submitLabel"
+        variant="solid"
+        class="ms-auto min-w-16"
+        :icon-right="continuing ? 'lucide-chevron-right' : undefined"
+        :disabled="!draft.title.trim()"
+        :loading="create.isPending || update.isPending"
+      />
     </div>
   </form>
 </template>

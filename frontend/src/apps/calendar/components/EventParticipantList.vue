@@ -92,7 +92,7 @@ const showRemoveParticipant = (participant: any) =>
             <span class="text-ink-gray-8 text-sm-medium">
               {{ extractNameFromEmail(p._name || p.email) }}
             </span>
-            <span v-if="p.email === organizer" class="text-ink-gray-5 text-xs">
+            <span v-if="!compact && p.email === organizer" class="text-ink-gray-5 text-xs">
               ({{ __('Organizer') }})
             </span>
 
@@ -116,7 +116,14 @@ const showRemoveParticipant = (participant: any) =>
           >
             {{ p.email }}
           </span>
-          <!-- On one line it follows the address, so the name and address read together. -->
+          <!-- On one line the badges follow the address, so the name and address read together. -->
+          <Badge
+            v-if="compact && p.email === organizer"
+            :label="__('Organizer')"
+            theme="gray"
+            size="sm"
+            class="shrink-0"
+          />
           <Badge
             v-if="compact && statusOf(p)"
             v-bind="STATUS_BADGE[statusOf(p)!]"

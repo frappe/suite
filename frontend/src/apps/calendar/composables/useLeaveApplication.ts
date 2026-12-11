@@ -1,20 +1,22 @@
 import { computed, inject, reactive, watch, type InjectionKey } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import { FRAPPE_HOLIDAYS } from '@/apps/calendar/utils/calendars'
-import dayjs from '@/apps/calendar/utils/dayjs'
-import { rangeLength, type DayRange } from '@/apps/calendar/utils/dayRange'
-
-const BACK_ON_LOOKAHEAD_DAYS = 31
+import { type DayRange } from '@/apps/calendar/utils/dayRange'
 
 /**
  * A leave application for the picked days, read from and sent to Frappe HR on the person's
- * connected site: the leave types they hold with their balances, their approver, and the days HR
- * counts. Call it in a component's setup.
+ * connected site: the leave types they hold with their balances, the approvers HR offers them,
+ * and the days HR counts. Call it in a component's setup.
  * @param range the picked days, or null while the form is closed
  */
 export function useLeaveApplication(range: () => DayRange | null) {
-  const fields = reactive({ leaveType: '', halfDay: false, halfDayDate: '', reason: '' })
+  const fields = reactive({
+    leaveType: '',
+    halfDay: false,
+    halfDayDate: '',
+    reason: '',
+    approver: '',
+  })
 
   const form = useQuery(api.calendar.frappeAccount.leaveForm, () => {
     const picked = range()
@@ -30,10 +32,17 @@ export function useLeaveApplication(range: () => DayRange | null) {
     { immediate: true },
   )
 
-  const counted = computed(() => {
-    const picked = range()
-    return picked ? rangeLength(picked) : 0
-  })
+  // Starts on the approver HR names, and goes back to them if the one picked is no longer offered.
+  watch(
+    () => form.data,
+    (data) => {
+      if (!data) return
+      if (!data.approvers.some((approver) => approver.email === fields.approver))
+        fields.approver = data.approver?.email ?? data.approvers[0]?.email ?? ''
+    },
+    { immediate: true },
+  )
+
   const halfDayDate = computed(() => {
     const picked = range()
     if (!fields.halfDay || !picked) return ''
@@ -61,34 +70,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
     if (balance === null || balance === undefined || counting.value === null) return null
     return balance - counting.value
   })
-  const holidaysNotCounted = computed(() => {
-    if (counting.value === null) return 0
-    return Math.max(counted.value - counting.value - (halfDayDate.value ? 0.5 : 0), 0)
-  })
-
-  const ahead = useQuery(api.calendar.frappeAccount.events, () => {
-    const picked = range()
-    if (!picked) return false
-    const after = dayjs(picked.last).add(1, 'day')
-    return {
-      from: after.format('YYYY-MM-DD'),
-      to: after.add(BACK_ON_LOOKAHEAD_DAYS, 'day').format('YYYY-MM-DD'),
-    }
-  })
-  const backOn = computed(() => {
-    const picked = range()
-    if (!picked) return null
-    const holidays = new Set(
-      (ahead.data ?? [])
-        .filter((event) => event.calendars[0]?.calendar_id === FRAPPE_HOLIDAYS)
-        .map((event) => event.start.slice(0, 10)),
-    )
-    let day = dayjs(picked.last).add(1, 'day')
-    while (day.day() === 0 || day.day() === 6 || holidays.has(day.format('YYYY-MM-DD')))
-      day = day.add(1, 'day')
-    return day
-  })
-
   const apply = useMutation(api.calendar.frappeAccount.applyLeave, { silent: true })
   const submit = () => {
     const picked = range()
@@ -99,6 +80,7 @@ export function useLeaveApplication(range: () => DayRange | null) {
       to_date: picked.last,
       half_day_date: halfDayDate.value || null,
       reason: fields.reason.trim(),
+      approver: fields.approver || null,
     })
   }
 
@@ -107,8 +89,6 @@ export function useLeaveApplication(range: () => DayRange | null) {
     form,
     days: counting,
     balanceLeft,
-    holidaysNotCounted,
-    backOn,
     halfDayDate,
     apply,
     submit,

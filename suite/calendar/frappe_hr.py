@@ -14,7 +14,7 @@ person's time, so wherever their busy time is read they are busy then (specs/cal
 """
 
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
@@ -80,6 +80,7 @@ class LeaveApprover(TypedDict):
 class LeaveForm(TypedDict):
     leave_types: list[LeaveType]
     approver: LeaveApprover | None
+    approvers: list[LeaveApprover]
 
 
 class LeaveRequest(TypedDict):
@@ -88,6 +89,7 @@ class LeaveRequest(TypedDict):
     to_date: str
     half_day_date: str | None
     reason: str
+    approver: NotRequired[str | None]
 
 
 class LeaveApplied(TypedDict):
@@ -150,7 +152,7 @@ def search(
         return []
     try:
         zone = ZoneInfo(time_zone or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         zone = ZoneInfo("UTC")
     after = _wall_clock(filters.after, zone)
     before = _wall_clock(filters.before, zone)
@@ -172,7 +174,8 @@ def search(
 
 def leave_form(user: str, on: str) -> LeaveForm:
     """What the person may apply for from `on`: each leave type they hold, with what is left of it,
-    and leave without pay, which has no balance; and who approves their leave, as HR names them.
+    and leave without pay, which has no balance; who approves their leave, as HR names them; and
+    everyone HR lets them send it to instead, the one it names among them.
 
     Read from the site at each ask, as the person, so a balance is never one the site has moved
     on from. Refuses with `NotAnEmployee` when the site has no employee record for them.
@@ -190,7 +193,14 @@ def leave_form(user: str, on: str) -> LeaveForm:
     approver: LeaveApprover | None = None
     if email := approval.get("leave_approver"):
         approver = {"email": email, "full_name": approval.get("leave_approver_name") or email}
-    return {"leave_types": types, "approver": approver}
+    approvers: list[LeaveApprover] = [
+        {"email": row["name"], "full_name": row.get("full_name") or row["name"]}
+        for row in approval.get("department_approvers") or []
+        if row.get("name")
+    ]
+    if approver and all(other["email"] != approver["email"] for other in approvers):
+        approvers.insert(0, approver)
+    return {"leave_types": types, "approver": approver, "approvers": approvers}
 
 
 def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_day_date: str | None) -> float:
@@ -215,7 +225,7 @@ def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_da
 
 def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
     """Applies for leave on the Frappe site as the person, as HR's own form would: Open, sent to
-    the leave approver HR names for them. HR checks it by its own rules (balance, overlapping
+    the approver they picked from those HR offers, or the one HR names for them. HR checks it by its own rules (balance, overlapping
     leave, a missing approver) and its refusal is passed on in its words, as `SiteSaidNo`.
 
     The leave calendar is read afresh afterwards, so the application shows there at once, as
@@ -223,7 +233,12 @@ def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
     """
 
     employee = _employee(user)
-    approver = leave_form(user, request["from_date"])["approver"]
+    form = leave_form(user, request["from_date"])
+    approver = form["approver"]
+    if picked := request.get("approver"):
+        approver = next((offered for offered in form["approvers"] if offered["email"] == picked), None)
+        if not approver:
+            frappe.throw(_("{0} cannot approve your leave.").format(picked))
     half_day_date = request.get("half_day_date")
     applied = _message(
         frappe_account.post(

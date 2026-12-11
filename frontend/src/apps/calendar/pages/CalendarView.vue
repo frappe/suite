@@ -21,13 +21,13 @@ import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
 import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
 import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
+import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
 import FrappeConnectDialog from '@/apps/calendar/components/FrappeConnectDialog.vue'
 import EventDetailSheet from '@/apps/calendar/components/mobile/EventDetailSheet.vue'
 import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue'
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
-import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
@@ -70,7 +70,6 @@ import {
 import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useFrappeAccount } from '@/platform/frappe-account'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
@@ -449,14 +448,14 @@ const showEditEvent = ref(false)
 const editKey = ref(0)
 const EDIT_START = { day: new Date(), kind: 'event' as const }
 
-const event = reactive<{ calendarEvent?: any; [key: string]: unknown }>({})
+const event = reactive<{ calendarEvent?: EditedEvent; [key: string]: unknown }>({})
 
 const withActualTitle = (event) => ({ ...event, title: event.actualTitle })
 
 const SLOT_TIME_FORMATS = ['h:mm a', 'h a', 'HH:mm']
 
 const handleOpenEvent = async (e) => {
-  if (!e.calendarEvent && !e.prefill) {
+  if (!e.calendarEvent) {
     const time =
       !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null
     return openDatesFirst({
@@ -576,19 +575,6 @@ const openNewEventFromRoute = (flag) => {
   if (flag === 'time-off') openTimeOff(date)
   else handleOpenEvent({ date })
 }
-
-const createOptions = [
-  {
-    label: __('Event'),
-    icon: 'lucide-calendar',
-    onClick: () => handleOpenEvent({ date: newEventDate() }),
-  },
-  {
-    label: __('Time off'),
-    icon: 'lucide-tree-palm',
-    onClick: () => openTimeOff(newEventDate()),
-  },
-]
 
 watch(() => route.query.new, openNewEventFromRoute)
 
@@ -1106,14 +1092,13 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <AdaptiveDropdown :options="createOptions" placement="right">
-                  <Button
-                    variant="subtle"
-                    icon-left="lucide-calendar-plus"
-                    icon-right="lucide-chevron-down"
-                    :label="__('Create')"
-                  />
-                </AdaptiveDropdown>
+                <!-- The form's own tabs say what is being made, so Create asks nothing first. -->
+                <Button
+                  variant="subtle"
+                  icon-left="lucide-calendar-plus"
+                  :label="__('Create')"
+                  @click="handleOpenEvent({ date: newEventDate() })"
+                />
               </div>
             </div>
           </template>
@@ -1193,12 +1178,6 @@ const NOTIFY_MODAL_OPTIONS = {
     :start="EDIT_START"
     :event="event.calendarEvent"
     @saved="reloadEvents"
-  />
-  <EventModal
-    v-else
-    v-model="showEditEvent"
-    :selected-event="event"
-    @reload-events="reloadEvents"
   />
   <TimeOffGround
     :rows="visibleEvents.filter(takesTheDay)"
