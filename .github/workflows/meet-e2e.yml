@@ -158,7 +158,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Add to Hosts
-        run: echo "127.0.0.1 meet.test" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 meet.localhost" | sudo tee -a /etc/hosts
 
       - parallel:
           - name: Set up Pilot
@@ -178,7 +178,7 @@ jobs:
 
           - name: Compute E2E cache keys
             id: e2e-cache-keys
-            run: bash .github/scripts/e2e-cache-keys.sh meet.test
+            run: bash .github/scripts/e2e-cache-keys.sh meet.localhost
 
       - parallel:
           - name: Restore built frontend assets cache
@@ -200,7 +200,7 @@ jobs:
             uses: actions/cache/restore@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
-              path: /home/runner/.cache/e2e-sites/meet.test
+              path: /home/runner/.cache/e2e-sites/meet.localhost
 
       - parallel:
           - name: Ensure E2E frontend assets
@@ -210,9 +210,9 @@ jobs:
 
           - name: Configure Site for E2E
             env:
-              E2E_SITE: meet.test
+              E2E_SITE: meet.localhost
               SITE_HIT: ${{ steps.e2e-site-cache.outputs.cache-hit }}
-              SITE_EXTRA_JSON: ${{ matrix.backend == 'flock' && '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.test:8000","meet_media_platform":{"meet_sfu_url":"http://localhost:3000","transport":"direct-or-relay","grant_ttl":300},"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.test","suite_cloud_api_key":"e2e","suite_cloud_api_secret":"e2e"}' || '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.test:8000"}' }}
+              SITE_EXTRA_JSON: ${{ matrix.backend == 'flock' && '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000","meet_media_platform":{"meet_sfu_url":"http://localhost:3000","transport":"direct-or-relay","grant_ttl":300},"suite_cloud_url":"https://e2e.suite.local","suite_cloud_tenant":"meet.localhost","suite_cloud_api_key":"e2e","suite_cloud_api_secret":"e2e"}' || '{"sfu_secret":"e2e-test-secret-key-12345","sfu_server_url":"http://localhost","sfu_server_port":"3000","ignore_csrf":1,"allow_tests":true,"host_name":"http://meet.localhost:8000"}' }}
               POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" disable-scheduler && pilot frappe --site "$E2E_SITE" clear-cache'
               ENABLE_SCHEDULE: ${{ github.event_name == 'schedule' && matrix.backend == 'sfu' && '1' || '0' }}
             run: bash .github/scripts/e2e-configure-site.sh
@@ -237,7 +237,7 @@ jobs:
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
-              path: /home/runner/.cache/e2e-sites/meet.test
+              path: /home/runner/.cache/e2e-sites/meet.localhost
 
       - name: Restore Playwright Firefox cache
         id: firefox-cache
@@ -294,7 +294,7 @@ jobs:
             yarn install --frozen-lockfile --non-interactive --check-files --ignore-engines
             ./scripts/fetch-mediasoup.sh
           fi
-          yarn build
+          yarn --ignore-engines build
 
       - name: Save Flock caches
         if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request_target'
@@ -309,7 +309,7 @@ jobs:
         id: start-frappe
         run: |
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 \
-            http://meet.test:8000/api/method/ping
+            http://meet.localhost:8000/api/method/ping
 
       - name: Start SFU Server
         working-directory: ${{ github.workspace }}/suite/meet/sfu-server
@@ -351,14 +351,14 @@ jobs:
           project_id="$(jq -er .id "$creds_file")"
           project_secret="$(jq -er .secret "$creds_file")"
           cd "$HOME/pilot/benches/frappe-bench"
-          pilot frappe --site meet.test execute suite.meet.api.test_helpers.configure_flock_backend \
+          pilot frappe --site meet.localhost execute suite.meet.api.test_helpers.configure_flock_backend \
             --kwargs "$(jq -nc --arg url http://127.0.0.1:7880 --arg proj "$project_id" --arg sec "$project_secret" '{flock_url:$url,flock_project:$proj,flock_secret:$sec}')"
 
       - name: Run E2E Tests
         working-directory: ${{ github.workspace }}/e2e
         run: yarn test:meet
         env:
-          BASE_URL: http://meet.test:8000
+          BASE_URL: http://meet.localhost:8000
           SFU_URL: http://localhost:3000
           FLOCK_URL: http://127.0.0.1:7880
           MEET_E2E_BACKEND: ${{ matrix.backend }}
@@ -369,7 +369,7 @@ jobs:
       - name: Check Scheduled Job Execution
         if: always() && github.event_name == 'schedule' && matrix.backend == 'sfu' && steps.start-frappe.outcome == 'success'
         working-directory: /home/runner/pilot/benches/frappe-bench
-        run: timeout 90 bash -c 'until [ "$(pilot frappe --site meet.test execute suite.tests.ci_smoke.scheduler_smoke_ran)" = "true" ]; do sleep 5; done'
+        run: timeout 90 bash -c 'until [ "$(pilot frappe --site meet.localhost execute suite.tests.ci_smoke.scheduler_smoke_ran)" = "true" ]; do sleep 5; done'
 
       - name: Upload Test Results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

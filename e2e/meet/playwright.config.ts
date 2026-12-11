@@ -62,8 +62,6 @@ export default defineConfig({
 					firefoxUserPrefs: {
 						"media.peerconnection.ice.obfuscate_host_addresses": false,
 						"media.peerconnection.ice.loopback": true,
-						"media.devices.insecure.enabled": true,
-						"media.getusermedia.insecure.enabled": true,
 						"media.navigator.permission.disabled": true,
 						"media.navigator.streams.fake": true,
 						"media.autoplay.default": 0,
