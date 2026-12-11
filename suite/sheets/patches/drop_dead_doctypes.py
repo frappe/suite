@@ -10,7 +10,7 @@ the fallback author and time of a sheet comment with no stamp from
 `suite/patches.txt` runs this patch after `suite.drive.patches.cleanup`, so a
 plain `migrate` has run Build before it gets here. With `--skip-failing` a
 failed Build or Cleanup is logged as skipped and the migrate goes on, so the
-patch refuses until the Patch Log holds Cleanup as run, not skipped. A refused
+patch refuses until the Patch Log holds both as run, not skipped. A refused
 patch is logged as skipped too and tried again on the next `migrate`.
 """
 
@@ -18,7 +18,7 @@ import frappe
 from frappe.modules.patch_handler import executed
 
 DEAD_DOCTYPES = ("Sheet Op Log", "Sheet Collab State", "Sheet Seq", "Sheet Cell")
-DRIVE_MIGRATION_LAST_PATCH = "suite.drive.patches.cleanup"
+DRIVE_MIGRATION_PATCHES = ("suite.drive.patches.build", "suite.drive.patches.cleanup")
 
 
 class DriveMigrationPending(frappe.ValidationError):
@@ -26,13 +26,13 @@ class DriveMigrationPending(frappe.ValidationError):
 
 
 def drive_migration_done() -> bool:
-    return bool(executed(DRIVE_MIGRATION_LAST_PATCH))
+    return all(executed(patch) for patch in DRIVE_MIGRATION_PATCHES)
 
 
 def execute() -> None:
     if not drive_migration_done():
         raise DriveMigrationPending(
-            f"The old Sheets tables stay until `{DRIVE_MIGRATION_LAST_PATCH}` has run on this site."
+            "The old Sheets tables stay until Drive's migration has run on this site."
         )
     frappe.db.delete("DocShare", {"share_doctype": ("in", DEAD_DOCTYPES)})
     for doctype in DEAD_DOCTYPES:

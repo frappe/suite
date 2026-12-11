@@ -3,7 +3,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import hooks
 from suite.sheets.patches import drop_dead_doctypes
-from suite.sheets.patches.drop_dead_doctypes import DEAD_DOCTYPES, DRIVE_MIGRATION_LAST_PATCH
+from suite.sheets.patches.drop_dead_doctypes import DEAD_DOCTYPES, DRIVE_MIGRATION_PATCHES
 from suite.sheets.tests.old_tables import drop_old_tables, make_old_tables
 
 
@@ -14,28 +14,28 @@ class TestDropDeadDoctypes(IntegrationTestCase):
         drop_old_tables()
         make_old_tables()
 
-    def set_cleanup_log(self, rows: list[dict]) -> None:
-        """Make the Patch Log hold exactly `rows` for Drive's Cleanup, and put the real ones back after."""
+    def set_migration_log(self, build: list[dict], cleanup: list[dict]) -> None:
+        """Make the Patch Log hold exactly these rows for Drive's Build and Cleanup, and put the real ones back after."""
         kept = frappe.get_all(
             "Patch Log",
-            filters={"patch": DRIVE_MIGRATION_LAST_PATCH},
-            fields=["skipped"],
+            filters={"patch": ("in", DRIVE_MIGRATION_PATCHES)},
+            fields=["patch", "skipped", "traceback"],
             order_by="creation",
         )
-        self.addCleanup(self.put_back_cleanup_log, kept)
-        frappe.db.delete("Patch Log", {"patch": DRIVE_MIGRATION_LAST_PATCH})
-        for row in rows:
-            frappe.get_doc({"doctype": "Patch Log", "patch": DRIVE_MIGRATION_LAST_PATCH, **row}).insert(
-                ignore_permissions=True
-            )
+        self.addCleanup(self.put_back_migration_log, kept)
+        frappe.db.delete("Patch Log", {"patch": ("in", DRIVE_MIGRATION_PATCHES)})
+        build_patch, cleanup_patch = DRIVE_MIGRATION_PATCHES
+        for patch, rows in ((build_patch, build), (cleanup_patch, cleanup)):
+            for row in rows:
+                frappe.get_doc({"doctype": "Patch Log", "patch": patch, **row}).insert(
+                    ignore_permissions=True
+                )
 
-    def put_back_cleanup_log(self, kept: list[dict]) -> None:
+    def put_back_migration_log(self, kept: list[dict]) -> None:
         frappe.db.rollback()
-        frappe.db.delete("Patch Log", {"patch": DRIVE_MIGRATION_LAST_PATCH})
+        frappe.db.delete("Patch Log", {"patch": ("in", DRIVE_MIGRATION_PATCHES)})
         for row in kept:
-            frappe.get_doc(
-                {"doctype": "Patch Log", "patch": DRIVE_MIGRATION_LAST_PATCH, "skipped": row.skipped}
-            ).insert(ignore_permissions=True)
+            frappe.get_doc({"doctype": "Patch Log", **row}).insert(ignore_permissions=True)
         frappe.db.commit()
 
     def assert_old_tables_kept(self) -> None:
@@ -53,7 +53,7 @@ class TestDropDeadDoctypes(IntegrationTestCase):
                 self.assertNotIn(doctype, hooks.permission_query_conditions)
 
     def test_the_tables_go_once_the_drive_migration_has_run(self):
-        self.set_cleanup_log([{"skipped": 0}])
+        self.set_migration_log(build=[{"skipped": 0}], cleanup=[{"skipped": 0}])
 
         drop_dead_doctypes.execute()
 
@@ -62,7 +62,7 @@ class TestDropDeadDoctypes(IntegrationTestCase):
                 self.assertFalse(frappe.db.table_exists(doctype, cached=False))
 
     def test_the_tables_stay_while_the_drive_migration_has_not_run(self):
-        self.set_cleanup_log([])
+        self.set_migration_log(build=[{"skipped": 0}], cleanup=[])
 
         with self.assertRaises(drop_dead_doctypes.DriveMigrationPending):
             drop_dead_doctypes.execute()
@@ -70,7 +70,15 @@ class TestDropDeadDoctypes(IntegrationTestCase):
         self.assert_old_tables_kept()
 
     def test_the_tables_stay_when_the_drive_migration_failed_and_was_skipped(self):
-        self.set_cleanup_log([{"skipped": 1}])
+        self.set_migration_log(build=[{"skipped": 0}], cleanup=[{"skipped": 1}])
+
+        with self.assertRaises(drop_dead_doctypes.DriveMigrationPending):
+            drop_dead_doctypes.execute()
+
+        self.assert_old_tables_kept()
+
+    def test_the_tables_stay_when_build_failed_and_was_skipped_though_cleanup_ran(self):
+        self.set_migration_log(build=[{"skipped": 1}], cleanup=[{"skipped": 0}])
 
         with self.assertRaises(drop_dead_doctypes.DriveMigrationPending):
             drop_dead_doctypes.execute()
