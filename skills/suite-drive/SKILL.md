@@ -45,6 +45,7 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
 - The main views are `search`, `shared`, `recents`, `favourites` and `trash`. `trash` takes `root`, a node that `roots` answers, such as `?root=<personal node>`.
+- `shared` lists what was shared with the user item by item. It leaves out what the user reaches through a folder, such as the organization Drive. Search for those by title.
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` says which app owns it: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 - Renaming, trashing and moving need edit access, and a move needs the right to add to the new folder too. Sharing needs manage access.

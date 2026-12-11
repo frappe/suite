@@ -75,7 +75,7 @@ The Light and Dark templates hold these layouts:
 ## Edit a presentation
 
 - To add slides, `append` them. They go after the last slide, and every slide already there stays. An `append` sent again adds its slides again, so after a lost answer, read first.
-- To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it. The slides you send back keep their ids, and the version "Before a replace from JSON" keeps the old order.
+- To put a slide in a given place, or to reorder slides, read the presentation, change the list and `replace` with all of it. The slides you send back keep their ids, and the version "Before a replace from JSON" keeps the old order. The list can mix slides read back as JSON with new layout slides.
 - To change one slide, write that slide alone. It keeps only what you send, so read the presentation, change the slide's JSON and send the whole slide back. Keep the ids and `refId`s: Magic Move and connectors hold on to them. A one-slide write keeps no version.
 - `replace` removes every slide and writes the new ones. It first keeps a version named "Before a replace from JSON". Use it to redo the presentation or to place slides, as above.
 
@@ -95,4 +95,4 @@ Over MCP, a file's bytes can't be sent. Make the slides there, and tell the user
 
 ## When a call is refused
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SlidesRefused` names the slide, the element and the field at fault, and gets the same answer every time, so change the slides. A picture upload's refusal is Frappe's: read its `exception`.

@@ -64,4 +64,4 @@ MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name
 
 ## When a call is refused
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `MarkdownRefused` gets the same answer every time, so change the Markdown.
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `MarkdownRefused` gets the same answer every time, so change the Markdown.
