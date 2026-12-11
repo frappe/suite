@@ -83,6 +83,7 @@ from suite.mail.filing import Filed, file_messages
 from suite.mail.http.message_shapes import ThreadRef
 from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
+    MailAccountRefusedError,
     SuiteJMAPClient,
     get_account_client,
     get_cached_identities,
@@ -1821,7 +1822,7 @@ def forget_submission(client: SuiteJMAPClient, submission_id: str | None) -> Non
     try:
         with client.batch() as b:
             b.submission.email_submission.set(destroy=[submission_id])
-    except MethodError, RequestError, TransportError:
+    except MethodError, RequestError, TransportError, MailAccountRefusedError:
         log_mail_error(
             _("Failed to remove a reaction from the Outbox"), frappe.get_traceback(with_context=True)
         )
@@ -1848,7 +1849,14 @@ def add_reaction_refusals(account: str, mails: list[dict]) -> None:
 
     try:
         own = {i["email"].lower() for i in get_cached_identities(account)}
-    except MethodError, RequestError, TransportError, CapabilityNotSupportedError, frappe.ValidationError:
+    except (
+        MethodError,
+        RequestError,
+        TransportError,
+        CapabilityNotSupportedError,
+        frappe.ValidationError,
+        MailAccountRefusedError,
+    ):
         own = set()
 
     for mail in mails:

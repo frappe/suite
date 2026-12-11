@@ -109,8 +109,22 @@ export const operationAdminHealthGet: Validators<AdminHealthGetInput, AdminHealt
           stale: { title: 'Stale', type: 'boolean' },
           fetched_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Fetched At' },
           alerts: { items: { type: 'string' }, title: 'Alerts', type: 'array' },
+          mail_service: {
+            anyOf: [
+              { enum: ['available', 'unavailable', 'suspended'], type: 'string' },
+              { type: 'null' },
+            ],
+            title: 'Mail Service',
+          },
         },
-        required: ['has_mail_directory', 'suspended', 'stale', 'fetched_at', 'alerts'],
+        required: [
+          'has_mail_directory',
+          'suspended',
+          'stale',
+          'fetched_at',
+          'alerts',
+          'mail_service',
+        ],
         title: 'ProviderHealth',
         type: 'object',
       },

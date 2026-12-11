@@ -5,6 +5,10 @@ import { onTransportFailure } from '@/platform/transport'
 
 export const mailServerUnavailable = ref(false)
 onTransportFailure((error) => {
+  if (error.type === 'MailAccountRefusedError') {
+    error.message = translate('Mail is turned off for your account. Contact your administrator.')
+    return
+  }
   if (error.type !== 'MailServerUnavailableError') return
   error.message = translate(
     'The mail server is temporarily unavailable. Please try again in a few minutes.',

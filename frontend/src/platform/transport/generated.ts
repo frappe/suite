@@ -9,6 +9,7 @@ export type AdminHealthGetOutput = {
   stale: boolean
   fetched_at: string | null
   alerts: Array<string>
+  mail_service: ('available' | 'unavailable' | 'suspended') | null
 }
 
 export type AdminHealthGetError = 'PermissionError'

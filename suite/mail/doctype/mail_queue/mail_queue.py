@@ -40,6 +40,7 @@ from suite.mail.doctype.mail_queue.payload import (
 )
 from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
 from suite.mail.jmap import (
+    MailAccountRefusedError,
     build_email_draft,
     build_submission_envelope,
     check_delayed_send,
@@ -62,6 +63,7 @@ from suite.utils.validation import JSONList, parse
 
 _UNCONFIRMED = "unconfirmed"
 _UNPROCESSED = "unprocessed"
+_ACCOUNT_REFUSED = "accountRefused"
 MIN_HOLD_SECONDS = 2
 
 
@@ -369,6 +371,9 @@ class MailQueue(OwnerFromUser, Document):
                 "The mail server did not confirm this mail. It may have been saved or sent: check "
                 "the mailbox before sending it again."
             )
+
+        if data and data.get("type") == _ACCOUNT_REFUSED:
+            return _("Mail is turned off for your account. Contact your administrator.")
 
         if data and data.get("type") == _UNPROCESSED:
             return _(
@@ -996,8 +1001,13 @@ class MailQueue(OwnerFromUser, Document):
                 )
             else:
                 retries = cint(self.retries) + 1
+                refused = isinstance(e, MailAccountRefusedError)
                 kwargs.update(
-                    {"_response": None, "retries": retries, "next_retry_after": get_next_retry_after(retries)}
+                    {
+                        "_response": json.dumps({"error": {"type": _ACCOUNT_REFUSED}}) if refused else None,
+                        "retries": retries,
+                        "next_retry_after": get_next_retry_after(retries),
+                    }
                 )
 
         if frappe.flags.read_only:

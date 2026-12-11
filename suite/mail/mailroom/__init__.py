@@ -76,7 +76,8 @@ class MailroomAddressError(ServiceAddressError):
 
 
 class MailroomClient(TenantClient):
-    """A suspension here stops only the site's mail administration, never the site."""
+    """A suspension here takes mail from the site's accounts (sign-in, sending, receiving) and its
+    mail administration, but never suspends the site."""
 
     service = "Mailroom"
     set_in = "Mail Settings"
@@ -93,6 +94,10 @@ class MailroomClient(TenantClient):
             connection["mail_tenant_secret"],
             verify_ssl=bool(cint(get_config("verify_ssl"))),
         )
+
+    @property
+    def suspended_message(self) -> str:
+        return _("Mail is suspended for this site. Contact your administrator.")
 
     def send(self, method: str, params: dict[str, Any]) -> requests.Response:
         """Asks Suite Cloud once for a new secret when Mailroom refuses this one."""

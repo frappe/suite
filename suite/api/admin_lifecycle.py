@@ -62,6 +62,7 @@ class ProviderHealth(TypedDict):
     stale: bool
     fetched_at: str | None
     alerts: list[str]
+    mail_service: mail.MailService | None
 
 
 ROUTES = (

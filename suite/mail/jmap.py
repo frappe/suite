@@ -63,6 +63,13 @@ class MailServerUnavailableError(Exception):
         self.not_applied = not_applied
 
 
+class MailAccountRefusedError(frappe.PermissionError):
+    """The mail server refused the account's whole request, as it does for an account that is
+    disabled or whose tenant is suspended. The request was not run."""
+
+    http_status_code = 403
+
+
 def invalidate_jmap_identities_cache(account: str) -> None:
     """Invalidates every JMAP identities cache (in-process TTL + LMDB store) for the account."""
 
@@ -391,8 +398,9 @@ def translated_errors(http: httpx.Client | None = None) -> Iterator[None]:
     """Translate transport-level failures into MailServerUnavailableError (HTTP 503).
 
     Gateway statuses mean the JMAP server behind a reverse proxy is down, not that the
-    request was bad. AuthenticationError deliberately passes through: bad credentials are
-    a configuration problem, not "the mail server is down".
+    request was bad. A 403 is MailAccountRefusedError: the server turned the account away.
+    AuthenticationError deliberately passes through: bad credentials are a configuration
+    problem, not "the mail server is down".
 
     `http` is the client the requests go through. jmaplib chains the httpx error it wraps on
     the session, upload and download paths but not on an API call; a SuiteHTTPClient supplies
@@ -409,6 +417,10 @@ def translated_errors(http: httpx.Client | None = None) -> Iterator[None]:
     except RequestError as e:
         if e.status in UNAVAILABLE_STATUS_CODES:
             raise MailServerUnavailableError(not_applied=e.status == 429) from e
+        if e.status == 403:
+            raise MailAccountRefusedError(
+                _("Mail is turned off for your account. Contact your administrator.")
+            ) from e
         raise
 
 
@@ -433,7 +445,13 @@ def never_applied(error: Exception) -> bool:
     if isinstance(error, TransportError):
         return True
 
-    refused_unsent = (CapabilityFieldError, CapabilityNotSupportedError, ReadOnlyAccountError, NoAccountError)
+    refused_unsent = (
+        CapabilityFieldError,
+        CapabilityNotSupportedError,
+        ReadOnlyAccountError,
+        NoAccountError,
+        MailAccountRefusedError,
+    )
     return isinstance(error, (AuthenticationError, httpx.InvalidURL, *refused_unsent))
 
 

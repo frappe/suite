@@ -44,6 +44,22 @@
             },
             "title": "Alerts",
             "type": "array"
+          },
+          "mail_service": {
+            "anyOf": [
+              {
+                "enum": [
+                  "available",
+                  "unavailable",
+                  "suspended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail Service"
           }
         },
         "required": [
@@ -51,7 +67,8 @@
           "suspended",
           "stale",
           "fetched_at",
-          "alerts"
+          "alerts",
+          "mail_service"
         ],
         "title": "ProviderHealth",
         "type": "object"

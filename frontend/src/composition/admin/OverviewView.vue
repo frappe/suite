@@ -169,6 +169,20 @@ const kpis = computed(() => {
         :description="__('Try again later. Your files and mail are still available.')"
       />
       <Alert
+        v-if="!health.data?.suspended && health.data?.mail_service === 'suspended'"
+        theme="red"
+        :title="__('Mail is suspended')"
+        :description="__('People cannot read or send mail. Contact support to restore it.')"
+      />
+      <Alert
+        v-else-if="health.data?.mail_service === 'unavailable'"
+        theme="amber"
+        :title="__('Mail administration is unavailable')"
+        :description="
+          __('Mail keeps working. Domains and accounts cannot be changed until it is back.')
+        "
+      />
+      <Alert
         v-if="storage.data.has_mail_directory && health.error"
         theme="amber"
         :title="__('Could not check service status')"

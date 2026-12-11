@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { api, client } from '@/api'
 import { translationPlugin } from '@/platform/translation'
-import type { StorageGetOutput } from '@/platform/transport/generated'
+import type { AdminHealthGetOutput, StorageGetOutput } from '@/platform/transport/generated'
 
 import OverviewView from './OverviewView.vue'
 import SiteStorageSummary from './SiteStorageSummary.vue'
@@ -23,6 +23,14 @@ vi.mock('frappe-ui', async () => ({
 vi.mock('@/platform/area-sidebar', () => ({ openAreaSidebar: vi.fn() }))
 
 const server = vi.hoisted(() => {
+  const health: AdminHealthGetOutput = {
+    has_mail_directory: true,
+    suspended: false,
+    stale: false,
+    fetched_at: null,
+    alerts: ['DNS needs attention'],
+    mail_service: 'available',
+  }
   const state = {
     cloud: true,
     mailroomOnly: false,
@@ -31,6 +39,7 @@ const server = vi.hoisted(() => {
     failUsers: false,
     pagedDomains: false,
     noDomains: false,
+    health,
   }
   globalThis.fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(url), 'http://suite.test').pathname
@@ -118,13 +127,7 @@ const server = vi.hoisted(() => {
       ])
     }
     if (path === '/api/suite/admin/health')
-      return json({
-        has_mail_directory: state.cloud || state.mailroomOnly,
-        suspended: false,
-        stale: false,
-        fetched_at: null,
-        alerts: ['DNS needs attention'],
-      })
+      return json({ ...state.health, has_mail_directory: state.cloud || state.mailroomOnly })
     if (path === '/api/method/suite.mail.api.admin.get_domains') {
       state.domainCalls++
       if (state.noDomains) return new Response(JSON.stringify({ message: { items: [], total: 0 } }))
@@ -175,14 +178,18 @@ beforeEach(() => {
   server.failUsers = false
   server.pagedDomains = false
   server.noDomains = false
+  server.health.suspended = false
+  server.health.mail_service = 'available'
 })
 
 async function mount(component: Component, props: Record<string, unknown> = {}) {
   if (component === OverviewView) {
     await client.query(api.suite.storage.get)
     await client.query(api.suite.users.list).catch(() => {})
-    if (server.cloud || server.mailroomOnly)
+    if (server.cloud || server.mailroomOnly) {
       await client.query(api.mail.admin.domains.list, { page_length: 500 }).catch(() => {})
+      await client.query(api.suite.admin.health, {})
+    }
   }
   const root = document.createElement('div')
   document.body.append(root)
@@ -296,6 +303,31 @@ describe('Admin overview', () => {
       'Domain',
     )
   })
+
+  it.each([
+    {
+      mailService: 'unavailable',
+      siteSuspended: false,
+      shown: 'Mail administration is unavailable',
+    },
+    { mailService: 'suspended', siteSuspended: false, shown: 'Mail is suspended' },
+    { mailService: 'suspended', siteSuspended: true, shown: 'This site is suspended' },
+  ] as const)(
+    'says $shown at the top when mail is $mailService and the site suspended is $siteSuspended',
+    async ({ mailService, siteSuspended, shown }) => {
+      server.health.mail_service = mailService
+      server.health.suspended = siteSuspended
+      const root = await mount(OverviewView)
+      await vi.waitFor(() => expect(root.textContent).toContain(shown))
+      const otherMailAlerts = ['Mail administration is unavailable', 'Mail is suspended'].filter(
+        (title) => title !== shown,
+      )
+      for (const title of otherMailAlerts) expect(root.textContent).not.toContain(title)
+      expect(root.querySelector('section[aria-label="Site storage"]')?.textContent).not.toContain(
+        shown,
+      )
+    },
+  )
 
   it('says the user count could not load, without a fabricated zero, and retries in the tile', async () => {
     server.failUsers = true
