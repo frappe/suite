@@ -41,6 +41,30 @@ export function buildNumberFmt(
   return type
 }
 
+const STEPPED = new Set(['number', 'currency', 'percentage'])
+const GROUPED_CODE = /^#,##0(?:\.(0+))?$/
+
+function _steppedCode(pattern: string, delta: number): string | null {
+  const m = GROUPED_CODE.exec(pattern)
+  if (!m) return null
+  const from = m[1]?.length ?? 0
+  const to = Math.max(0, Math.min(20, from + delta))
+  return to === from ? null : `custom:#,##0${to ? '.' + '0'.repeat(to) : ''}`
+}
+
+export function steppedDecimals(
+  numberFormat: unknown,
+  shown: string,
+  delta: number,
+): string | null {
+  const { type, variant, decimals, pattern } = parseNumberFmt(numberFormat)
+  if (type === 'custom') return _steppedCode(pattern ?? '', delta)
+  if (type && !STEPPED.has(type)) return null
+  const from = decimals ?? /\.(\d+)/.exec(shown)?.[1]?.length ?? 0
+  const to = Math.max(0, Math.min(20, from + delta))
+  return to === from ? null : buildNumberFmt(type || 'number', variant, to)
+}
+
 export interface Currency {
   symbol: string
   locale: string

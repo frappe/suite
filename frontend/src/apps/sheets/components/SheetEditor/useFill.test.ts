@@ -14,6 +14,10 @@ function setup(
   refitRowsFor = vi.fn(() => fromPartial<RowHeightChange | null>(null)),
   engineFmts: Record<string, string> = {},
   dayFirst = false,
+  typedFormats: {
+    hasTypedFormat?: () => boolean | undefined
+    readTypedFormats?: () => Promise<Set<string>>
+  } = {},
 ) {
   const cells = { ...inputs }
   const formatStore = { ...fmts } satisfies Record<string, Format>
@@ -54,6 +58,7 @@ function setup(
     rectBlocked: () => false,
     refitRowsFor,
     dateOrder: () => (dayFirst ? 'dmy' : 'mdy'),
+    ...typedFormats,
     readEngineFormats: async (rect: Rect) => {
       const out: Record<string, string> = {}
       for (const id of Object.keys(readRect(rect))) if (engineFmts[id]) out[id] = engineFmts[id]
@@ -143,6 +148,24 @@ describe('a filled formula', () => {
     await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
     expect(t.formatStore.B2).toEqual(currency)
     expect(t.history.pushOp.mock.calls[0]?.[0].afterFormats.B2).toEqual(currency)
+  })
+
+  it('takes none when IronCalc says the first cell it uses, off screen, has a typed format', async () => {
+    const t = setup(
+      { A1: '5', A2: '7', B1: '=A1+C2' },
+      { C3: { numberFormat: 'number:in' } },
+      undefined,
+      {},
+      false,
+      {
+        hasTypedFormat: () => undefined,
+        readTypedFormats: async () => new Set(['Sheet1!A2']),
+      },
+    )
+    t.select({ r0: 0, c0: 1, r1: 1, c1: 1 })
+    t.fill.fillDown()
+    await vi.waitFor(() => expect(t.cells.B2).toBe('=A2+C3'))
+    expect(t.formatStore.B2).toBeUndefined()
   })
 
   it('keeps the format it copies from its source', async () => {

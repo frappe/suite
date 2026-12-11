@@ -546,6 +546,33 @@ describe('clipboard — a pasted formula takes the number format of the first ce
   })
 })
 
+describe('clipboard — a pasted formula reads typed formats it cannot see', () => {
+  it('takes none when IronCalc says the first cell it uses has one', async () => {
+    const fmtStore = { B3: { numberFormat: 'number:in' } }
+    const sheet = makeSheet({ A1: '5', A2: '7', B1: '=A1+B2' })
+    const read = []
+    const cb = createClipboard({
+      cells: sheet,
+      getCurrentSheet: () => 'Sheet1',
+      formats: {
+        get: (id) => fmtStore[id] ?? {},
+        set: (id, f) => (fmtStore[id] = { ...fmtStore[id], ...f }),
+        clear: (id) => delete fmtStore[id],
+      },
+      hasTypedFormat: () => undefined,
+      readTypedFormats: async (areas) => {
+        read.push(...areas)
+        return new Set(['Sheet1!A2'])
+      },
+    })
+    await cb.copy({ r0: 0, c0: 1, r1: 0, c1: 1 })
+    await cb.paste('B2', null, 'all')
+    expect(sheet.getCell('B2')).toBe('=A2+B3')
+    expect(read[0]).toEqual({ sheet: 'Sheet1', r0: 1, c0: 0, r1: 1, c1: 0 })
+    expect(fmtStore.B2?.numberFormat).toBeUndefined()
+  })
+})
+
 describe('clipboard — is the system clipboard still ours', () => {
   it('matches the text the copy wrote, and nothing else', async () => {
     const written = []

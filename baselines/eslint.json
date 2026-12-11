@@ -59,7 +59,6 @@
   "frontend/src/apps/sheets/components/SheetEditor/PivotFieldPicker.vue|vue/block-lang": 1,
   "frontend/src/apps/sheets/components/SheetEditor/SplitTextPopover.vue|vue/block-lang": 1,
   "frontend/src/apps/sheets/components/SheetEditor/index.vue|@typescript-eslint/no-unused-expressions": 2,
-  "frontend/src/apps/sheets/components/SheetEditor/index.vue|prefer-const": 1,
   "frontend/src/apps/sheets/components/SheetEditor/index.vue|vue/block-lang": 1,
   "frontend/src/apps/sheets/components/SheetEditor/useChartIntegration.js|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/sheets/components/SheetEditor/useFormulaAutocomplete.test.ts|@typescript-eslint/no-unused-vars": 1,

@@ -3,7 +3,12 @@ import { createWorkbookClient } from '../../core/client'
 import { importedInput, toDayFirst, typedInput } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
-import { inheritFormats, showsTypedFormat } from '../../engine/formula-format.js'
+import {
+  inheritFormats,
+  showsTypedFormat,
+  sureLook,
+  unsureAreas,
+} from '../../engine/formula-format.js'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
 import {
@@ -12,10 +17,11 @@ import {
   typedAsPercent,
   withTypedFormat,
 } from '../../engine/typed-formats.js'
+import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId, cellKey, parseCellId } from '../../utils/cells.js'
+import { applyNumberFmt, steppedDecimals } from '../../utils/format-number.js'
 
 const MAX_FORMAT_CELLS = 10000
-
 export function useWorkbook({
   currentSheet,
   namedRanges,
@@ -131,7 +137,25 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }), toEngine)
   }
 
+  let typing = null
+
   function typeInputs(sn, map, isTypedOver = false) {
+    if (typing) return queueTyping(() => typeNow(sn, map, isTypedOver))
+    const later = typeNow(sn, map, isTypedOver)
+    return later && queueTyping(() => later)
+  }
+
+  function queueTyping(run) {
+    const next = (typing ?? Promise.resolve()).catch(() => {}).then(run)
+    typing = next
+    const settle = () => {
+      if (typing === next) typing = null
+    }
+    next.then(settle, settle)
+    return next
+  }
+
+  function typeNow(sn, map, isTypedOver) {
     const writes = {}
     for (const [id, value] of Object.entries(map)) {
       const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
@@ -143,13 +167,34 @@ export function useWorkbook({
         showsPercent(shown, numberFormatOf?.(id, sn))
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)
     }
+    if (!setNumberFormat || !numberFormatOf) return writeInputs(sn, writes)
+    const look = { numberFormatOf, hasTypedFormat, sheetNamed }
+    if (!unsureAreas(writes, sn, look).length) return finishTyping(sn, writes, look)
+    return sureLook(writes, sn, look, readTypedCells).then((sure) => finishTyping(sn, writes, sure))
+  }
+
+  function finishTyping(sn, writes, look) {
     writeInputs(sn, writes)
-    if (setNumberFormat && numberFormatOf)
-      inheritFormats(writes, sn, { numberFormatOf, hasTypedFormat, setNumberFormat, sheetNamed })
+    inheritFormats(writes, sn, { ...look, setNumberFormat })
+  }
+
+  async function readTypedCells(areas) {
+    const typed = new Set()
+    for (const { sheet, ...rect } of areas) {
+      const { displays, numbers } = await readRect(sheet, rect, { numbers: true })
+      displays.forEach((row, i) =>
+        row.forEach((shown, j) => {
+          const id = cellId(rect.r0 + i, rect.c0 + j)
+          if (showsTypedFormat(numbers.has(id), shown)) typed.add(`${sheet}!${id}`)
+        }),
+      )
+    }
+    return typed
   }
 
   function hasTypedFormat(id, sn = currentSheet.value) {
-    return showsTypedFormat(isNumberAt(id, sn), displayValue(id, sn))
+    const isNumber = isNumberAt(id, sn)
+    return isNumber === undefined ? undefined : showsTypedFormat(isNumber, displayValue(id, sn))
   }
 
   function sheetNamed(name) {
@@ -306,6 +351,30 @@ export function useWorkbook({
     const isEmpty = r1 < rect.r0 || c1 < rect.c0
     if (isEmpty || (r1 - rect.r0 + 1) * (c1 - rect.c0 + 1) > MAX_FORMAT_CELLS) return {}
     return readEngineFormats({ ...rect, r1, c1 }, sn)
+  }
+
+  async function decimalFormats(rect, sn, delta) {
+    const used = await sheetExtent(sn)
+    if (!used) return {}
+    const area = { ...rect, r1: Math.min(rect.r1, used.maxRow), c1: Math.min(rect.c1, used.maxCol) }
+    if (area.r1 < area.r0 || area.c1 < area.c0) return {}
+    const { displays, numFmts, numbers } = await readRect(sn, area, {
+      numFmts: true,
+      numbers: true,
+    })
+    const out = {}
+    for (const id of numbers) {
+      const p = parseCellId(id)
+      if (!p) continue
+      const [i, j] = [p.row - area.r0, p.col - area.c0]
+      const own = numberFormatOf?.(id, sn)
+      const display = displays[i]?.[j] ?? ''
+      const shown = own ? String(applyNumberFmt(display, own)) : display
+      const numberFormat = own || numFmtFromEngine(numFmts[i]?.[j], { dates: true })
+      const next = steppedDecimals(numberFormat, shown, delta)
+      if (next) out[id] = next
+    }
+    return out
   }
 
   async function readIds(ids, sn = currentSheet.value) {
@@ -495,11 +564,13 @@ export function useWorkbook({
     readTyped,
     readEngineFormats,
     readUsedFormats,
+    decimalFormats,
     readIds,
     readInput,
     displayValue,
     isNumberAt,
     hasTypedFormat,
+    readTypedCells,
     refreshUsedCells,
     usedCellIds,
     usedCellKeys,
