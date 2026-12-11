@@ -10,7 +10,7 @@ import {
   ROW_HEADER_W,
 } from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
-import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
+import { contrast, createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 
 function rowHeaders() {
   const ctx = createMockCtx()
@@ -257,6 +257,17 @@ describe('selected header fill', () => {
     expect(gap(COLORS.fullHeaderLine, COLORS.fullHeader)).toBeGreaterThanOrEqual(0.08)
   })
 
+  it.each(['light', 'dark'] as const)(
+    'divides whole headers with a quiet line from the same ink scale in %s mode',
+    (theme) => {
+      applyTheme(theme)
+      const ratio = contrast(COLORS.fullHeaderLine, COLORS.fullHeader)
+      expect(ratio).toBeGreaterThanOrEqual(1.4)
+      expect(ratio).toBeLessThanOrEqual(2.5)
+      expect(ratio).toBeLessThan(contrast(COLORS.fullHeaderText, COLORS.fullHeader))
+    },
+  )
+
   it.each(['light', 'dark'] as const)('is full on wholly selected columns in %s mode', (theme) => {
     applyTheme(theme)
     const { rows, cols } = fills('col')
@@ -338,6 +349,12 @@ describe('accent line on the selected headers', () => {
     expect(accents('cell').length).toBeGreaterThan(0)
   })
 
+  it('is as thin as the range outline, not the active-cell frame', () => {
+    expect(HEADER_ACCENT_W).toBe(OUTLINE_W)
+    expect(OUTLINE_W).toBe(1)
+    expect(OUTLINE_W).toBeLessThan(FRAME_W)
+  })
+
   it('runs along the inner edge of only the selected headers', () => {
     const w = OUTLINE_W
     expect(accents('cell')).toEqual([
@@ -349,12 +366,6 @@ describe('accent line on the selected headers', () => {
   })
 
   it('stays unbroken across a frozen column, over the separators', () => {
-  it('is as thin as the range outline, not the active-cell frame', () => {
-    expect(HEADER_ACCENT_W).toBe(OUTLINE_W)
-    expect(OUTLINE_W).toBe(1)
-    expect(OUTLINE_W).toBeLessThan(FRAME_W)
-  })
-
     const ctx = createMockCtx()
     const last: { x: number; kind: string }[] = []
     let at = 0
