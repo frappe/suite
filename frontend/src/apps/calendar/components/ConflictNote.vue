@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CalendarClock, TreePalm } from 'lucide-vue-next'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { conflictWhen } from '@/apps/calendar/composables/useAvailability'
 import { eventSpan, type BusyCandidate } from '@/apps/calendar/utils/availability'
@@ -74,13 +74,24 @@ const awaySentence = (conflict: Conflict) => {
 }
 
 // Several read as a list under one "You're off": what each is, and when if that needs saying.
-// A list takes at most three lines: all of it when it fits, else two and a count of the rest,
-// so it never spends a line on "and 1 more" where the one would have fitted.
+// A list takes at most three lines: all of it when it fits, else two and a button for the rest,
+// so it never spends a line on "and 1 more" where the one would have fitted. The button opens
+// the whole list in place, and "Show less" folds it again.
 const MOST_LINES = 3
-const capped = (lines: string[]) =>
-  lines.length <= MOST_LINES
-    ? lines
-    : [...lines.slice(0, MOST_LINES - 1), __('and {0} more', [lines.length - MOST_LINES + 1])]
+const capped = (lines: string[], open: boolean) => {
+  const hidden = open || lines.length <= MOST_LINES ? 0 : lines.length - MOST_LINES + 1
+  return {
+    lines: hidden ? lines.slice(0, MOST_LINES - 1) : lines,
+    more: hidden ? __('and {0} more', [hidden]) : '',
+    less: open && lines.length > MOST_LINES,
+  }
+}
+const SHOW_LESS = __('Show less')
+// Reads as the line it replaces, underlined on hover to say it opens.
+const TOGGLE =
+  'rounded-4 text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3'
+const awayOpen = ref(false)
+const overlapsOpen = ref(false)
 const AWAY = __("You're off")
 const awayLine = (conflict: Conflict) => {
   const title = isHoliday(conflict)
@@ -95,7 +106,7 @@ const awayLine = (conflict: Conflict) => {
   const when = !allDay(conflict) ? whenOf(conflict) : dated ? daysOf(conflict) : ''
   return when ? __('{0}, {1}', [name, when]) : name
 }
-const awayLines = computed(() => capped(away.value.map(awayLine)))
+const awayList = computed(() => capped(away.value.map(awayLine), awayOpen.value))
 
 // The events it overlaps. One alone reads as a sentence; otherwise they list with when they are,
 // capped like the days off.
@@ -110,16 +121,17 @@ const listedWhen = (conflict: Conflict) => (dated ? daysOf(conflict) : whenOf(co
 const headed = computed(() => away.value.length > 1 || overlapping.value.length > 1)
 const listed = computed(() =>
   !overlapping.value.length || !headed.value
-    ? []
+    ? null
     : capped(
         overlapping.value.map((conflict) =>
           __('{0}, {1}', [titleOf(conflict), listedWhen(conflict)]),
         ),
+        overlapsOpen.value,
       ),
 )
 const text = computed(() => {
   const [only] = overlapping.value
-  if (!only || listed.value.length) return ''
+  if (!only || listed.value) return ''
   return __('Overlaps {0}, {1}', [titleOf(only), whenOf(only)])
 })
 </script>
@@ -138,14 +150,32 @@ const text = computed(() => {
       <TreePalm class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
       <div class="min-w-0">
         <p class="font-medium">{{ AWAY }}</p>
-        <p v-for="(line, i) in awayLines" :key="i">{{ line }}</p>
+        <p v-for="(line, i) in awayList.lines" :key="i">{{ line }}</p>
+        <button
+          v-if="awayList.more || awayList.less"
+          type="button"
+          :class="TOGGLE"
+          :aria-expanded="awayOpen"
+          @click="awayOpen = !awayOpen"
+        >
+          {{ awayList.more || SHOW_LESS }}
+        </button>
       </div>
     </div>
-    <div v-if="listed.length" class="flex items-start gap-1.5">
+    <div v-if="listed" class="flex items-start gap-1.5">
       <CalendarClock class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
       <div class="min-w-0">
         <p class="font-medium">{{ OVERLAPS }}</p>
-        <p v-for="(line, i) in listed" :key="i">{{ line }}</p>
+        <p v-for="(line, i) in listed.lines" :key="i">{{ line }}</p>
+        <button
+          v-if="listed.more || listed.less"
+          type="button"
+          :class="TOGGLE"
+          :aria-expanded="overlapsOpen"
+          @click="overlapsOpen = !overlapsOpen"
+        >
+          {{ listed.more || SHOW_LESS }}
+        </button>
       </div>
     </div>
     <p v-else-if="text" class="flex items-start gap-1.5">

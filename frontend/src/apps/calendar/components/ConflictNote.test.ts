@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 
@@ -20,13 +20,16 @@ const day = (calendar: string, title: string, status = 'Confirmed') => ({
   calendars: [{ calendar: `frappe|${calendar}` }],
 })
 
-function lines(conflicts: object[], dated = false) {
+function mount(conflicts: object[], dated = false) {
   const root = document.createElement('div')
   const app = createApp({ setup: () => () => h(ConflictNote, { conflicts, dated }) })
   app.mount(root)
   cleanup = () => app.unmount()
-  return [...root.querySelectorAll('p')].map((line) => line.textContent?.trim())
+  return root
 }
+const read = (root: HTMLElement) =>
+  [...root.querySelectorAll('p, button')].map((line) => line.textContent?.trim())
+const lines = (conflicts: object[], dated = false) => read(mount(conflicts, dated))
 
 describe('ConflictNote', () => {
   const standup = {
@@ -59,6 +62,22 @@ describe('ConflictNote', () => {
       expect.stringMatching(/^Review, \d/),
       'and 2 more',
     ])
+  })
+
+  it('opens a cut list in place, and folds it again', async () => {
+    const titles = ['Standup', 'Review', 'Retro', 'Demo']
+    const root = mount(titles.map((title) => ({ ...standup, title })))
+    const toggle = () => root.querySelector('button')!
+    toggle().click()
+    await nextTick()
+    expect(read(root)).toEqual([
+      'Overlaps',
+      ...titles.map((title) => expect.stringMatching(new RegExp(`^${title}, \\d`))),
+      'Show less',
+    ])
+    toggle().click()
+    await nextTick()
+    expect(read(root).at(-1)).toBe('and 2 more')
   })
 
   it('names the day of each clash when the form spans several days', () => {

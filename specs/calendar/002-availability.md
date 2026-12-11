@@ -8,7 +8,8 @@ that is already taken: their own, and that of the people they invite.
 ## Your own conflicts
 
 The event form, on the desktop and on the phone, says under the time when the writer is already
-busy then: "Overlaps Standup, 14:30–15:30", and "and 2 more" past the first. Time off is said
+busy then: "Overlaps Standup, 14:30–15:30". A longer list shows two and "and 2 more", which
+opens the rest in place, and "Show less" folds it again. Time off is said
 apart, first and with the time-off icon, as the writer being away rather than booked: "You're
 off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. Then the
 writer's own holidays and leave from their [Frappe account](../suite/002-frappe-account.md),
