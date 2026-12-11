@@ -70,7 +70,8 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	await title.press("Enter");
 	await expect.poll(async () => (await getNode(api, sheet.name)).title).toBe("Renamed sheet");
 
-	await page.locator(".sn-toolbar").getByRole("button", { name: "Comment", exact: true }).click();
+	await page.locator(".sn-toolbar").getByRole("button", { name: "More tools" }).click();
+	await page.locator(".sn-more").getByRole("button", { name: "Comment", exact: true }).click();
 	const comments = page.getByRole("complementary", { name: "Comments" });
 	await comments.getByLabel("Add a comment on the cell", { exact: true }).fill("Check the A1 total");
 	await comments.getByRole("button", { name: "Comment", exact: true }).click();
