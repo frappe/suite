@@ -22,7 +22,7 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own.
 - **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else `MCP`. A document written as a plain Frappe document is refused, so write only through the methods below.
 
-Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
+Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
 ## Calls
 
