@@ -1,55 +1,25 @@
 <template>
-  <div class="sn-ctx-menu" :style="{ left: menu.x + 'px', bottom: menu.bottom + 'px' }">
-    <Button
-      variant="ghost"
-      size="sm"
-      icon-left="lucide-edit-2"
-      :label="__('Rename')"
-      @click="emit('rename')"
-    />
-    <Button
-      variant="ghost"
-      size="sm"
-      icon-left="lucide-copy"
-      :label="__('Duplicate')"
-      @click="emit('duplicate')"
-    />
-    <ColorPicker
-      :model-value="color"
-      allow-default
-      :default-label="__('No colour')"
-      :title="__('Tab colour')"
-      @update:model-value="emit('set-color', $event)"
-      @done="emit('close')"
+  <div ref="host" class="sn-ctx-menu" :style="{ left: menu.x + 'px', bottom: menu.bottom + 'px' }">
+    <Dropdown
+      v-if="host"
+      v-model:open="open"
+      :options="options"
+      :portal-to="host"
+      side="top"
+      :offset="0"
     >
-      <template #trigger>
-        <Button variant="ghost" size="sm" icon-left="lucide-palette" :label="__('Tab colour')" />
-      </template>
-    </ColorPicker>
-    <Button
-      variant="ghost"
-      size="sm"
-      :icon-left="locked ? 'lucide-unlock' : 'lucide-lock'"
-      :label="locked ? __('Unprotect sheet') : __('Protect sheet')"
-      @click="emit('toggle-protect')"
-    />
-    <Button
-      variant="ghost"
-      size="sm"
-      icon-left="lucide-trash-2"
-      :label="__('Delete')"
-      :disabled="!canDelete"
-      @click="emit('delete')"
-    />
+      <span class="sn-ctx-anchor" aria-hidden="true" />
+    </Dropdown>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
+import { Dropdown } from 'frappe-ui'
+import { computed, h, ref, watch } from 'vue'
 
-import ColorPicker from './ColorPicker.vue'
+import { translate as __ } from '@/platform/translation'
 
-defineProps<{
+const props = defineProps<{
   menu: { x: number; bottom: number }
   locked: boolean
   color: string
@@ -63,35 +33,96 @@ const emit = defineEmits<{
   'toggle-protect': []
   delete: []
 }>()
+
+const host = ref<HTMLElement | null>(null)
+const open = ref(true)
+watch(open, (isOpen) => {
+  if (!isOpen) emit('close')
+})
+
+const TAB_COLOURS: [string, string][] = [
+  [__('Red'), '#ef4444'],
+  [__('Orange'), '#f97316'],
+  [__('Yellow'), '#eab308'],
+  [__('Green'), '#22c55e'],
+  [__('Teal'), '#14b8a6'],
+  [__('Blue'), '#3b82f6'],
+  [__('Purple'), '#a855f7'],
+  [__('Pink'), '#ec4899'],
+  [__('Gray'), '#6b7280'],
+]
+
+const dot = (colour: string) => () =>
+  h('span', {
+    class: 'sn-tab-dot',
+    style: colour ? { background: colour } : undefined,
+    'aria-hidden': 'true',
+  })
+
+const options = computed(() => {
+  const current = props.color.toLowerCase()
+  const colourItem = (label: string, colour: string) => ({
+    label,
+    selected: current === colour,
+    slots: { prefix: dot(colour) },
+    onClick: () => emit('set-color', colour),
+  })
+  return [
+    {
+      group: '',
+      hideLabel: true,
+      options: [
+        { label: __('Rename'), icon: 'lucide-edit-2', onClick: () => emit('rename') },
+        { label: __('Duplicate'), icon: 'lucide-copy', onClick: () => emit('duplicate') },
+        {
+          label: __('Tab colour'),
+          icon: 'lucide-palette',
+          submenu: [
+            colourItem(__('No colour'), ''),
+            ...TAB_COLOURS.map(([label, colour]) => colourItem(label, colour)),
+          ],
+        },
+        {
+          label: props.locked ? __('Unprotect sheet') : __('Protect sheet'),
+          icon: props.locked ? 'lucide-unlock' : 'lucide-lock',
+          onClick: () => emit('toggle-protect'),
+        },
+      ],
+    },
+    {
+      group: '',
+      hideLabel: true,
+      options: [
+        {
+          label: __('Delete'),
+          icon: 'lucide-trash-2',
+          theme: 'red' as const,
+          disabled: !props.canDelete,
+          onClick: () => emit('delete'),
+        },
+      ],
+    },
+  ]
+})
 </script>
 
 <style scoped>
 .sn-ctx-menu {
   position: fixed;
   z-index: 9000;
-  background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
-  box-shadow:
-    0 0 1px rgba(0, 0, 0, 0.35),
-    0 6px 8px -4px rgba(0, 0, 0, 0.1);
-  padding: 4px;
-  min-width: 208px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow-y: auto;
+  width: 0;
+  height: 0;
 }
-.sn-ctx-menu :deep(button) {
-  width: 100%;
-  justify-content: flex-start;
-  padding-left: 10px;
-  padding-right: 10px;
-}
-.sn-ctx-sep {
+.sn-ctx-anchor {
+  display: block;
+  width: 1px;
   height: 1px;
-  background: var(--outline-gray-1);
-  margin: 4px 0;
-  border: none;
+}
+.sn-ctx-menu :deep(.sn-tab-dot) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--outline-gray-2);
 }
 </style>
