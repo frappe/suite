@@ -1,5 +1,6 @@
 import { cellId, colLabel } from '../../utils/cells.js'
 import { checkboxRect } from '../checkbox-geometry.js'
+import { COL_HEADER_H, ROW_HEADER_W } from '../constants.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { CellBlock, DropdownPos, GridHost, ValidationRule } from '../types.js'
 import { createDrags, resizeTargets, type ColDrag, type RowDrag } from './drag.js'
@@ -86,6 +87,8 @@ export interface Mouse {
 }
 
 const LIST_CLICK_SLOP = 4
+const EDGE_ZONE = 16
+const EDGE_STEP_MS = 50
 
 export function createMouse(o: MouseOptions): Mouse {
   const { canvas, geo, hits, picker, editor, sel: S, host } = o
@@ -94,6 +97,8 @@ export function createMouse(o: MouseOptions): Mouse {
   let pressed: Cell | null = null
   let moved = false
   let headerDrag: 'col' | 'row' | null = null
+  let edgeDir = 0
+  let edgeTimer: ReturnType<typeof setInterval> | null = null
   let preSel: SelRange | null = null
   const sortWheel = createWheelSort()
   let headersOfCells: { cells: SelRange; made: SelRange } | null = null
@@ -159,12 +164,9 @@ export function createMouse(o: MouseOptions): Mouse {
     pressed = mode === 'col' ? { r: 0, c: i } : { r: i, c: 0 }
   }
 
-  function dragHeader(e: MouseEvent, rect: CanvasRect): void {
+  function headTo(i: number): void {
     if (headerDrag === 'col') {
-      const c =
-        geo.hitTestColHeader(e.clientX, e.clientY, rect) ??
-        geo.hitTest(e.clientX, e.clientY, rect)?.c
-      if (c == null) return
+      const c = Math.max(0, Math.min(i, o.totalCols() - 1))
       if (c !== pressed?.c) moved = true
       if (c === S.head.c) return
       S.extendTo(o.totalRows() - 1, c)
@@ -174,9 +176,7 @@ export function createMouse(o: MouseOptions): Mouse {
       host.onSelect?.(colLabel(c0) + ':' + colLabel(c1))
       return
     }
-    const r =
-      geo.hitTestRowHeader(e.clientX, e.clientY, rect) ?? geo.hitTest(e.clientX, e.clientY, rect)?.r
-    if (r == null) return
+    const r = Math.max(0, Math.min(i, o.totalRows() - 1))
     if (r !== pressed?.r) moved = true
     if (r === S.head.r) return
     S.extendTo(r, o.totalCols() - 1)
@@ -184,6 +184,45 @@ export function createMouse(o: MouseOptions): Mouse {
     o.render()
     const { r0, r1 } = S.range()
     host.onSelect?.(`${r0 + 1}:${r1 + 1}`)
+  }
+
+  function stepEdge(): void {
+    headTo((headerDrag === 'col' ? S.head.c : S.head.r) + edgeDir)
+  }
+
+  function setEdge(dir: number): void {
+    if (dir === edgeDir) return
+    edgeDir = dir
+    if (edgeTimer) clearInterval(edgeTimer)
+    edgeTimer = null
+    if (!dir) return
+    stepEdge()
+    edgeTimer = setInterval(stepEdge, EDGE_STEP_MS)
+  }
+
+  function edgeOf(e: MouseEvent, rect: DOMRect): number {
+    const z = o.getZoom()
+    if (headerDrag === 'col') {
+      if (e.clientX >= rect.right - EDGE_ZONE) return 1
+      return e.clientX < rect.left + ROW_HEADER_W * z ? -1 : 0
+    }
+    if (e.clientY >= rect.bottom - EDGE_ZONE) return 1
+    return e.clientY < rect.top + COL_HEADER_H * z ? -1 : 0
+  }
+
+  function dragHeader(e: MouseEvent): void {
+    if (!headerDrag) return
+    const rect = canvas.getBoundingClientRect()
+    const dir = edgeOf(e, rect)
+    setEdge(dir)
+    if (dir) return
+    const i =
+      headerDrag === 'col'
+        ? (geo.hitTestColHeader(e.clientX, e.clientY, rect) ??
+          geo.hitTest(e.clientX, e.clientY, rect)?.c)
+        : (geo.hitTestRowHeader(e.clientX, e.clientY, rect) ??
+          geo.hitTest(e.clientX, e.clientY, rect)?.r)
+    if (i != null) headTo(i)
   }
 
   function onMouseDown(e: MouseEvent): void {
@@ -491,11 +530,7 @@ export function createMouse(o: MouseOptions): Mouse {
       if (h) picker.dragTo(h.r, h.c)
       return
     }
-    if (!dragging) return
-    if (headerDrag) {
-      dragHeader(e, rect)
-      return
-    }
+    if (!dragging || headerDrag) return
     const h = geo.hitTest(e.clientX, e.clientY, rect)
     if (!h) return
     const m = o.resolveMaster(h.r, h.c)
@@ -526,6 +561,7 @@ export function createMouse(o: MouseOptions): Mouse {
     if (!dragging) return
     dragging = false
     headerDrag = null
+    setEdge(0)
     const wasMoved = moved
     moved = false
     pressed = null
@@ -559,6 +595,7 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
   document.addEventListener('mouseup', onDocMouseUp)
+  document.addEventListener('mousemove', dragHeader)
 
   return {
     colDrag: () => drags.colDrag(),
@@ -567,7 +604,9 @@ export function createMouse(o: MouseOptions): Mouse {
     selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
     destroy: () => {
+      setEdge(0)
       document.removeEventListener('mouseup', onDocMouseUp)
+      document.removeEventListener('mousemove', dragHeader)
       drags.destroy()
     },
   }

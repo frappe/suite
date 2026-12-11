@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSelection } from '../selection.js'
 import type { Hit, HitTester } from './hit-test.js'
@@ -7,6 +7,7 @@ import { createMouse, type MouseGeometry, type MouseHost, type MouseOptions } fr
 function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
   document.body.innerHTML = ''
   const canvas = document.createElement('canvas')
+  canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 600 })
   document.body.appendChild(canvas)
   let next: Hit = { kind: 'none' }
   let cellUnder: { r: number; c: number } | null = null
@@ -101,7 +102,8 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
       rowUnder = r
     },
     down: (init: MouseEventInit = {}) => fire(canvas, 'mousedown', { detail: 1, ...init }),
-    move: (init: MouseEventInit = {}) => fire(canvas, 'mousemove', init),
+    move: (init: MouseEventInit = {}) =>
+      fire(canvas, 'mousemove', { clientX: 500, clientY: 300, ...init }),
     up: (init: MouseEventInit = {}) => {
       fire(canvas, 'mouseup', init)
       fire(document, 'mouseup', init)
@@ -433,7 +435,7 @@ describe('drag across headers', () => {
     expect(h.mouse.colDrag()?.moved ?? false).toBe(false)
     expect(h.mouse.selecting()).toBe(true)
     h.overCol(0)
-    h.move({ clientX: 10, clientY: 0 })
+    h.move({ clientX: 100, clientY: 10 })
     expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 1, mode: 'col' })
     expect(onSelect).toHaveBeenLastCalledWith('A:B')
     h.up()
@@ -458,7 +460,7 @@ describe('drag across headers', () => {
     expect(onSelect).toHaveBeenLastCalledWith('5:8')
     expect(h.mouse.rowDrag()?.moved ?? false).toBe(false)
     h.overRow(2)
-    h.move({ clientX: 0, clientY: 10 })
+    h.move({ clientX: 10, clientY: 100 })
     expect(h.sel.range()).toEqual({ r0: 2, c0: 0, r1: 4, c1: 25, mode: 'row' })
     expect(onSelect).toHaveBeenLastCalledWith('3:5')
     h.up()
@@ -488,6 +490,53 @@ describe('drag across headers', () => {
     h.overRow(30)
     h.move()
     expect(h.opts.reveal).toHaveBeenLastCalledWith(30, -1)
+  })
+
+  describe('at the grid edge', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('keeps stepping columns while the mouse rests past the right edge, then stops', () => {
+      vi.useFakeTimers()
+      const h = setup()
+      h.hit({ kind: 'colHeader', col: 1 })
+      h.down()
+      h.move({ clientX: 995, clientY: 10 })
+      expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 1, c1: 2 })
+      vi.advanceTimersByTime(150)
+      expect(h.sel.range()).toMatchObject({ c0: 1, c1: 5 })
+      expect(h.opts.reveal).toHaveBeenLastCalledWith(-1, 5)
+      h.docMove({ clientX: 1100, clientY: 10 })
+      vi.advanceTimersByTime(50)
+      expect(h.sel.range()).toMatchObject({ c1: 6 })
+      h.overCol(4)
+      h.move({ clientX: 500, clientY: 10 })
+      vi.advanceTimersByTime(500)
+      expect(h.sel.range()).toMatchObject({ c0: 1, c1: 4 })
+    })
+
+    it('steps back over the row header and stops at column A', () => {
+      vi.useFakeTimers()
+      const h = setup()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down()
+      h.move({ clientX: 20, clientY: 10 })
+      vi.advanceTimersByTime(1000)
+      expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 0, c1: 2 })
+    })
+
+    it('steps rows past the bottom edge and stops on release', () => {
+      vi.useFakeTimers()
+      const h = setup()
+      h.hit({ kind: 'rowHeader', row: 3 })
+      h.down()
+      h.docMove({ clientX: 10, clientY: 650 })
+      vi.advanceTimersByTime(100)
+      expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 3, r1: 6 })
+      expect(h.opts.reveal).toHaveBeenLastCalledWith(6, -1)
+      h.docUp()
+      vi.advanceTimersByTime(500)
+      expect(h.sel.range()).toMatchObject({ r0: 3, r1: 6 })
+    })
   })
 
   it('selects for viewers too', () => {
