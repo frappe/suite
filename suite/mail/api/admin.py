@@ -1116,8 +1116,7 @@ def _set_members_enabled(names: list[str], *, enabled: bool) -> list[dict]:
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def change_member_password(member_id: str, new_password: str) -> None:
-    """Saving the User with ``new_password`` triggers the update_account_password hook, which
-    propagates the new password to the member's mail account."""
+    """Refused: an admin replaces a member's password with a one-time temporary one instead."""
 
     user = check_admin_permission("change member password", member_id)
     if member_id == user:

@@ -121,6 +121,7 @@ const net = vi.hoisted(() => {
     roles: { system_manager: false, suite_admin: false },
     is_jmap_configured: true,
     is_mail_server_configured: true,
+    is_mail_directory_configured: false,
     must_change_password: false,
     setup_required: false,
     needs_welcome: false,

@@ -718,6 +718,7 @@ export type AccountGetOutputAccount = {
   roles: AccountGetOutputAccountRoles
   is_jmap_configured: boolean
   is_mail_server_configured: boolean
+  is_mail_directory_configured: boolean
   must_change_password: boolean
   setup_required: boolean
   needs_welcome: boolean
@@ -761,6 +762,7 @@ export type AccountPatchOutput = {
   roles: AccountPatchOutputAccountRoles
   is_jmap_configured: boolean
   is_mail_server_configured: boolean
+  is_mail_directory_configured: boolean
   must_change_password: boolean
   setup_required: boolean
   needs_welcome: boolean

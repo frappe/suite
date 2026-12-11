@@ -461,9 +461,9 @@ class TestMembers(SuiteCloudTestCase):
         self.assertNotIn(f"erin@{DOMAIN}", self.fake.accounts)
 
     def test_a_timeout_after_the_cluster_created_the_account_is_recovered_on_retry(self) -> None:
-        def create_then_time_out(email, password, operation=None, **kwargs):
+        def create_then_time_out(email, operation=None, **kwargs):
             self.fake.accounts__create_account(
-                email, password, description=f"Suite setup {operation}", **kwargs
+                email, "random-mail-secret", description=f"Suite setup {operation}", **kwargs
             )
             raise MailroomUnavailableError("The service is unreachable; try again shortly.")
 
@@ -681,11 +681,13 @@ class TestMembers(SuiteCloudTestCase):
             (account["display_name"], account["disk_quota_gb"], account["groups"]),
             ("Carol Doe", 0, [f"sales@{DOMAIN}"]),
         )
-        self.assertNotEqual(self.fake.passwords[self.email], "a-strong-password-9")
+        self.assertNotIn(self.email, self.fake.passwords)
         self.assertEqual(frappe.db.get_value("User Settings", {"user": self.email}, "username"), self.email)
+        (suite_login,) = self.fake.credentials[(self.email, "app_password")]
+        self.assertEqual(suite_login["description"], "Suite")
         self.assertEqual(
             frappe.get_doc("User Settings", {"user": self.email}).get_password("app_password"),
-            f"apppassword-{self.email}",
+            f"secret-{suite_login['id']}",
         )
 
         member = admin.get_member(self.email)

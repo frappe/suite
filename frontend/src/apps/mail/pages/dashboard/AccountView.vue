@@ -189,9 +189,27 @@
           </ListRows>
         </List>
       </section>
+
+      <section
+        v-for="credential in CREDENTIAL_SECTIONS"
+        :key="credential.kind"
+        :aria-labelledby="`${uid}-${credential.kind}`"
+      >
+        <CredentialList :kind="credential.kind" :member-id="accountId">
+          <template #heading="{ count, add }">
+            <SectionHeading
+              :id="`${uid}-${credential.kind}`"
+              :title="credential.title"
+              :count="count"
+              @add="add"
+            />
+          </template>
+        </CredentialList>
+      </section>
     </div>
   </DashboardLayout>
   <Dialog v-model:open="showResetPassword" v-bind="RESET_PASSWORD_OPTIONS" />
+  <Dialog v-model:open="showResetSuiteLogin" v-bind="RESET_SUITE_LOGIN_OPTIONS" />
   <Dialog v-model:open="showToggleEnabled" v-bind="TOGGLE_ENABLED_OPTIONS" />
   <Dialog v-model:open="showToggleReceiving" v-bind="TOGGLE_RECEIVING_OPTIONS" />
   <Dialog v-model:open="showDeleteMember" v-bind="DELETE_MEMBER_OPTIONS">
@@ -282,6 +300,7 @@ import { useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type InputOf } from '@/api'
 import SectionHeading from '@/apps/mail/components/AccountSectionHeading.vue'
+import CredentialList from '@/apps/mail/components/CredentialList.vue'
 import DashboardDetailHeader from '@/apps/mail/components/DashboardDetailHeader.vue'
 import DashboardDetailHeaderSkeleton from '@/apps/mail/components/DashboardDetailHeaderSkeleton.vue'
 import AddAccountEmailModal from '@/apps/mail/components/Modals/AddAccountEmailModal.vue'
@@ -375,6 +394,10 @@ const storage = useQuery(api.suite.storage.get)
 const storageUser = computed(() => storage.data?.users.find((user) => user.name === accountId))
 const uid = useId()
 const SKELETON_SECTIONS = [__('Details'), __('Storage'), __('Email addresses')]
+const CREDENTIAL_SECTIONS = [
+  { kind: 'app_password', title: __('App passwords') },
+  { kind: 'api_key', title: __('API keys') },
+] as const
 const details = computed(() => {
   const member = data.value
   if (!member) return []
@@ -577,6 +600,27 @@ const RESET_PASSWORD_OPTIONS = {
     },
   ],
 }
+const showResetSuiteLogin = ref(false)
+const resetSuiteLogin = useMutation(api.mail.admin.credentials.renewSuiteLogin)
+async function resetSuiteLoginSubmit() {
+  await resetSuiteLogin.run({ member_id: accountId })
+  showResetSuiteLogin.value = false
+  raiseToast(__('Suite app password reset.'))
+}
+const RESET_SUITE_LOGIN_OPTIONS = computed(() => ({
+  title: __('Reset Suite app password'),
+  message: __(
+    'Give Suite a new app password for this account? The one it uses now stops working. Use this when Suite can no longer reach this mailbox.',
+  ),
+  actions: [
+    {
+      label: __('Reset'),
+      variant: 'solid' as const,
+      loading: resetSuiteLogin.isPending,
+      onClick: () => resetSuiteLoginSubmit(),
+    },
+  ],
+}))
 const deletionError = ref('')
 const deleteMember = useMutation(api.suite.users.deleteMail)
 async function deleteMemberSubmit() {
@@ -626,6 +670,15 @@ const dropdownOptions = computed(() => [
         icon: 'lucide-key',
         onClick: replaceTemporaryPassword,
       },
+      ...(data.value?.enabled
+        ? [
+            {
+              label: __('Reset Suite app password'),
+              icon: 'lucide-key-round',
+              onClick: () => (showResetSuiteLogin.value = true),
+            },
+          ]
+        : []),
     ],
   },
   {

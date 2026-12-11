@@ -68,7 +68,7 @@ Every normal user on a configured instance requires a provisioned business mailb
 Offer two creation paths:
 
 1. **Invite:** Admin chooses business address and role, with an invitation sent to a separate existing contact address, such as personal email. The invitation email and the setup page carry Suite and the organisation's branding (workspace name and logo from Suite Settings) and name the inviting Admin. Recipient accepts and chooses their password. Activation requires successful resource setup.
-2. **Create directly:** no contact email required; a first name is. Suite generates a strong temporary password and discloses it once to the creating Admin. Normal access remains blocked until the user changes it at first login.
+2. **Create directly:** no contact email required; a first name is. Suite generates a strong temporary password and discloses it once to the creating Admin. Normal access remains blocked until the user changes it at first login. The Mail account itself is on from creation: the Suite password never reaches the mail server, and mail clients sign in with app passwords. Replacing a temporary password leaves it on too.
 
 The Admin can replace a temporary password but cannot retrieve it later. Provide safe-sharing guidance; never log secrets. Temporary passwords and invitation links expire after seven days. Replacements invalidate predecessors. Resending an invitation invalidates its earlier acceptance link. Changing an invited address or role requires a new link.
 

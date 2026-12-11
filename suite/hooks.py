@@ -187,13 +187,11 @@ doc_events = {
             "suite.utils.user.assign_suite_role",
             "suite.composition.users.before_insert",
         ],
-        "before_validate": ["suite.mail.events.keep_new_password"],
         "after_insert": [
             "suite.composition.users.after_insert",
         ],
         "on_update": [
             "suite.mail.events.delete_push_subscriptions_on_disable",
-            "suite.mail.events.update_account_password",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
             "suite.mail.events.remove_disabled_account_role",
