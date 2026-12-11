@@ -65,7 +65,7 @@ export function createHeaderPainter(
   ): void {
     const full = mode === 'col' || mode === 'all'
     ctx.fillStyle = COLORS.headerBg
-    ctx.fillRect(ROW_HEADER_W, 0, cssW, COL_HEADER_H)
+    ctx.fillRect(ROW_HEADER_W + 1, 0, cssW, COL_HEADER_H)
     ctx.font = HEADER_FONT
     setTracking(ctx, HEADER_FONT_SIZE)
     ctx.textBaseline = 'alphabetic'
@@ -120,10 +120,15 @@ export function createHeaderPainter(
     const x = colX(c),
       w = cw(c)
     const marked = c >= range.c0 && c <= range.c1
-    if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H, full)
+    const start = colX(range.c0),
+      end = colX(range.c1) + cw(range.c1)
+    const first = marked && full && x === start
+    const onEdge = full && (x + w === start || (x + w === end && (marked || w === 0)))
+    if (marked && full) _markHeader(first ? x : x + 1, 0, first ? w + 1 : w, COL_HEADER_H, full)
+    else if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H, full)
     else _plainLabel()
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
-    _drawColHeaderSeparator(x, w, _separatorColour(marked && c < range.c1, full))
+    if (!onEdge) _drawColHeaderSeparator(x, w, _separatorColour(marked && c < range.c1, full))
   }
 
   function _accent(x: number, y: number, w: number, h: number): void {
@@ -195,7 +200,7 @@ export function createHeaderPainter(
   ): void {
     const full = mode === 'row' || mode === 'all'
     ctx.fillStyle = COLORS.headerBg
-    ctx.fillRect(0, COL_HEADER_H, ROW_HEADER_W, cssH)
+    ctx.fillRect(0, COL_HEADER_H + 1, ROW_HEADER_W, cssH)
     ctx.font = HEADER_FONT
     setTracking(ctx, HEADER_FONT_SIZE)
     ctx.textBaseline = 'alphabetic'
@@ -240,10 +245,15 @@ export function createHeaderPainter(
       h = rh(r)
     if (h === 0) return
     const marked = r >= range.r0 && r <= range.r1
-    if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1, full)
+    const start = rowY(range.r0),
+      end = rowY(range.r1) + rh(range.r1)
+    const first = marked && full && y === start
+    const onEdge = full && (y + h === start || (y + h === end && marked))
+    if (marked && full) _markHeader(0, first ? y : y + 1, ROW_HEADER_W, first ? h + 1 : h, full)
+    else if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1, full)
     else _plainLabel()
     ctx.fillText(String(r + 1), ROW_HEADER_W / 2, centredBaseline(cellMidY(y, h), capHeight()))
-    _drawRowHeaderSeparator(y, h, _separatorColour(marked && r < range.r1, full))
+    if (!onEdge) _drawRowHeaderSeparator(y, h, _separatorColour(marked && r < range.r1, full))
   }
 
   function _drawRowHeaderSeparator(y: number, h: number, line: string): void {
