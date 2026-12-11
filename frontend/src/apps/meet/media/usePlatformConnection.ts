@@ -295,7 +295,7 @@ export function usePlatformConnection(
       } else {
         throw new Error('Invalid meeting admission')
       }
-      schedulePoll()
+      schedulePoll(true)
     } catch (cause) {
       if (disposed || activation !== epoch) return
       state.value = 'preview'
@@ -304,41 +304,53 @@ export function usePlatformConnection(
     }
   }
 
-  function schedulePoll() {
+  async function pollStatus(activation: number) {
+    const result = await api<CallStatus>('status')
+    if (disposed || activation !== epoch) return
+    pollDelay = basePollDelay()
+    if (result.route) applyRoute(result.route)
+    if (result.status === 'approved' && state.value === 'waiting') {
+      await enter()
+      return
+    }
+    if (
+      result.status === 'removed' ||
+      result.status === 'ended' ||
+      result.status === 'denied'
+    ) {
+      closeCode.value = result.status
+      state.value = 'closed'
+      error.value =
+        result.status === 'denied'
+          ? __('Your request to join was declined.')
+          : result.status === 'ended'
+            ? messages().session_ended
+            : messages().removed
+      await safeLeaveClient()
+      return
+    }
+    callState.value = result
+    chatAccess.value = result.chat
+    if (result.mute && result.mute !== muteCommand) {
+      muteCommand = result.mute
+      await client.value?.setSource('mic', false)
+    }
+  }
+
+  async function refreshStatus() {
+    if (disposed || (state.value !== 'joined' && state.value !== 'waiting')) return
+    const activation = epoch
+    try {
+      await pollStatus(activation)
+    } catch {}
+  }
+
+  function schedulePoll(immediate = false) {
     clearTimeout(poll)
     const activation = epoch
     poll = setTimeout(async () => {
       try {
-        const result = await api<CallStatus>('status')
-        if (disposed || activation !== epoch) return
-        pollDelay = basePollDelay()
-        if (result.route) applyRoute(result.route)
-        if (result.status === 'approved' && state.value === 'waiting') {
-          await enter()
-          return
-        }
-        if (
-          result.status === 'removed' ||
-          result.status === 'ended' ||
-          result.status === 'denied'
-        ) {
-          closeCode.value = result.status
-          state.value = 'closed'
-          error.value =
-            result.status === 'denied'
-              ? __('Your request to join was declined.')
-              : result.status === 'ended'
-                ? messages().session_ended
-                : messages().removed
-          await safeLeaveClient()
-          return
-        }
-        callState.value = result
-        chatAccess.value = result.chat
-        if (result.mute && result.mute !== muteCommand) {
-          muteCommand = result.mute
-          await client.value?.setSource('mic', false)
-        }
+        await pollStatus(activation)
       } catch {
         if (disposed || activation !== epoch) return
         pollDelay = Math.min(15000, pollDelay * 2)
@@ -350,7 +362,7 @@ export function usePlatformConnection(
       ) {
         schedulePoll()
       }
-    }, pollDelay)
+    }, immediate ? 0 : pollDelay)
   }
 
   async function control(action: HostAction, target?: string) {
@@ -406,6 +418,7 @@ export function usePlatformConnection(
     guestName,
     enter,
     control,
+    refreshStatus,
     leave,
     isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),
   }

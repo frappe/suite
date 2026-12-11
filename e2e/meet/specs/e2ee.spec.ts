@@ -333,6 +333,7 @@ test.describe("E2EE", () => {
 			"403 (FORBIDDEN)",
 			"request_consumer_keyframe",
 			"ERR_INTERNET_DISCONNECTED",
+			"Firefox can’t establish a connection to the server",
 			"Failed to load MediaPipe Selfie Segmentation model",
 			"Background effects processing error",
 		]);

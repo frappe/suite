@@ -29,9 +29,7 @@ async function gotoAppPage(page: Page, pathname: string): Promise<void> {
 	const response = await page.goto(url);
 	if (!response || response.ok()) {
 		if (isFlockBackend && pathname.startsWith("/meet/")) {
-			const routing = await page.evaluate(
-				() => (window as Window & { meet_media_routing?: boolean }).meet_media_routing,
-			);
+			const routing = await page.evaluate(() => Reflect.get(window, "meet_media_routing"));
 			if (routing !== true) {
 				throw new Error(`Expected window.meet_media_routing === true on flock backend, got ${String(routing)}`);
 			}

@@ -281,6 +281,7 @@ const {
   guestName,
   enter,
   control,
+  refreshStatus,
   leave: disconnect,
   isRecovering,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
@@ -533,9 +534,14 @@ function lowerHand(connection: string) {
   const target = peers.value.find((participant) => participant.connection === connection)
   if (target) void activity.lowerHand(target.subject)
 }
-function targetAction(action: HostAction, id: string) {
+async function targetAction(action: HostAction, id: string) {
   const peer = peers.value.find((participant) => participant.connection === id)
-  const target = peer && callState.value?.participants?.[peer.subject]
+  if (!peer) return
+  let target = callState.value?.participants?.[peer.subject]
+  if (!target) {
+    await refreshStatus()
+    target = callState.value?.participants?.[peer.subject]
+  }
   if (target) void control(action, target)
 }
 provide('isCurrentUserHost', canManage)
