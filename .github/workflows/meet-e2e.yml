@@ -314,6 +314,7 @@ jobs:
       - name: Start SFU Server
         working-directory: ${{ github.workspace }}/suite/meet/sfu-server
         run: |
+          mkdir -p "$MEET_MEDIA_EXCLUSION_DIRECTORY"
           HOST_IP="$(hostname -I | awk '{print $1}')"
           WEBRTC_LISTEN_IP="$HOST_IP" WEBRTC_ANNOUNCED_IP="$HOST_IP" yarn start &
           echo "Waiting for SFU server..."
@@ -324,6 +325,7 @@ jobs:
           PORT: 3000
           HOST: 0.0.0.0
           JWT_SECRET: e2e-test-secret-key-12345
+          MEET_MEDIA_EXCLUSION_DIRECTORY: ${{ runner.temp }}/meet-media-exclusion
           MEDIASOUP_NUM_WORKERS: 2
           SOCKET_PING_INTERVAL: 1000
           SOCKET_PING_TIMEOUT: 3000
