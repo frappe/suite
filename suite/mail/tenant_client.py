@@ -112,8 +112,9 @@ class TenantClient:
 
         Refusals come back as the Frappe exception the service raised: not found (another tenant's
         object, or none), duplicate, too many requests, validation (limits, a Stalwart refusal) and
-        permission (a suspended tenant). Bad credentials, a refused address and an unavailable
-        service are this client's own errors. Anything else is logged and reported as unavailable.
+        permission. A suspended tenant, bad credentials, a refused address and an unavailable service
+        are this client's own errors, with its own message. Anything else is logged and reported as
+        unavailable.
         """
 
         response = self.send(method, {k: v for k, v in params.items() if v is not None})
@@ -135,10 +136,16 @@ class TenantClient:
     def on_suspended(self) -> None:
         """The service answered that the tenant is suspended."""
 
+    @property
+    def suspended_message(self) -> str:
+        """What a person is told in place of the service's own text, which names the tenant."""
+        return _("This site is suspended. Contact your administrator.")
+
     def _raise_for(self, method: str, response: requests.Response) -> None:
         exc_type, message = _error_payload(response)
         if exc_type == "TenantSuspendedError":
             self.on_suspended()
+            frappe.throw(self.suspended_message, ServiceSuspendedError)
         if exc_type == "TenantAddressError":
             log_mail_error(f"{self.service} refused this server's address ({method})", response.text[:2000])
             frappe.throw(

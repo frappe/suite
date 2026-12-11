@@ -11,7 +11,7 @@ from suite.mail.suite_cloud import (
     SuiteCloudCredentialsError,
     SuiteCloudUnavailableError,
 )
-from suite.mail.tenant_client import verb_for
+from suite.mail.tenant_client import ServiceSuspendedError, verb_for
 
 BASE = "https://cloud.frappemail.com/api/v2/method/suite_cloud.api."
 
@@ -92,11 +92,15 @@ class TestSuiteCloudClient(UnitTestCase):
         self.assertEqual(result, {"limits": {"max_disk_gb": 50}})
         clear.assert_called_once_with("suite:provider_suspended")
 
-    def test_a_tenant_suspension_is_recorded_before_the_refusal(self) -> None:
+    def test_a_tenant_suspension_is_recorded_and_refused_without_naming_the_tenant(self) -> None:
+        refusal = _frappe_error(
+            403, "TenantSuspendedError", "Tenant key is suspended and cannot use the API."
+        )
         with patch.object(frappe.cache, "set_value") as record:
-            with self.assertRaises(frappe.PermissionError):
-                self._call(_frappe_error(403, "TenantSuspendedError", "Suspended"))
+            with self.assertRaises(ServiceSuspendedError) as refused:
+                self._call(refusal)
         record.assert_called_once_with("suite:provider_suspended", True)
+        self.assertEqual(str(refused.exception), "This site is suspended. Contact your administrator.")
 
     def test_a_delete_answers_nothing(self) -> None:
         self.assertIsNone(
@@ -112,7 +116,6 @@ class TestSuiteCloudClient(UnitTestCase):
             (422, "ClusterRejectedError", frappe.ValidationError),
             (422, "ValidationError", frappe.ValidationError),
             (400, "InvalidInputError", frappe.ValidationError),
-            (403, "TenantSuspendedError", frappe.PermissionError),
             (403, "HostedObjectError", frappe.PermissionError),
         ]
         for status, exc_type, expected in cases:

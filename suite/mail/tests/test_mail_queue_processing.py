@@ -428,6 +428,16 @@ class UnansweredMail(_Processing):
                 self.assert_retried(doc, "Failed")
                 self.assertIsNone(doc.error_message)
 
+    def test_a_send_the_mail_server_refuses_for_the_account_is_retried_and_says_mail_is_off(self):
+        self.fail_the_send_with(httpx.Response(403))
+
+        doc = self.process(_response=self.EARLIER_ANSWER)
+
+        self.assert_retried(doc, "Failed")
+        self.assertEqual(
+            doc.error_message, "Mail is turned off for your account. Contact your administrator."
+        )
+
     def test_a_failure_before_the_send_is_retried(self):
         failures = {
             "no answer in time": httpx.ReadTimeout("timed out"),

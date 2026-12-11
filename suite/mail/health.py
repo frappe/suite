@@ -12,14 +12,18 @@ from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
 
 
 def ping(cached: dict) -> None:
-    """Record whether Suite Cloud answers, with no message for the user whose request this is."""
+    """Record whether Suite Cloud answers, with no message for the user whose request this is.
+
+    A suspension is an answer, so it leaves the status fresh; the client records the suspension."""
     try:
         with muted_messages():
             get_client().call("tenant.ping")
+    except ServiceSuspendedError:
+        pass
     except Exception:
         cached["stale"] = True
-    else:
-        cached.update(stale=False, fetched_at=now_datetime().isoformat())
+        return
+    cached.update(stale=False, fetched_at=now_datetime().isoformat())
 
 
 def status(*, refresh: bool = False, domains: bool = False) -> dict:

@@ -94,6 +94,10 @@ class MailroomClient(TenantClient):
             verify_ssl=bool(cint(get_config("verify_ssl"))),
         )
 
+    @property
+    def suspended_message(self) -> str:
+        return _("Mail is suspended for this site. Contact your administrator.")
+
     def send(self, method: str, params: dict[str, Any]) -> requests.Response:
         """Asks Suite Cloud once for a new secret when Mailroom refuses this one."""
 

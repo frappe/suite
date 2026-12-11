@@ -12,6 +12,7 @@ from suite.mail import mailroom, suite_cloud
 from suite.mail.api.account import get_user_info
 from suite.mail.mailroom import MailroomCredentialsError, MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudUnavailableError
+from suite.mail.tenant_client import ServiceSuspendedError
 from suite.suite_core.utils import SUITE_CLOUD_CONFIG_KEYS
 
 CLOUD = "https://cloud.example.test"
@@ -42,7 +43,9 @@ class Network:
         if secrets.get(tenant) != secret:
             return self.refuse(401, "TenantAuthError")
         if tenant in self.suspended:
-            return self.refuse(403, "TenantSuspendedError")
+            return self.refuse(
+                403, "TenantSuspendedError", f"Tenant {tenant} is suspended and cannot use the API."
+            )
         if method == "suite_cloud.api.tenant.get_mail_settings":
             return self.get_mail_settings(tenant)
         if method == "mailroom.api.mail.domains.list_domains":
@@ -63,8 +66,9 @@ class Network:
         self.mail["acme"] = ("mt-acme", "new-mail-secret")
         self.mail_secrets["mt-acme"] = "new-mail-secret"
 
-    def refuse(self, status: int, exc_type: str) -> requests.Response:
-        return self.answer(status, {"errors": [{"type": exc_type, "message": f"Refused: {exc_type}"}]})
+    def refuse(self, status: int, exc_type: str, message: str | None = None) -> requests.Response:
+        message = message or f"Refused: {exc_type}"
+        return self.answer(status, {"errors": [{"type": exc_type, "message": message}]})
 
     def answer(self, status: int, payload: dict) -> requests.Response:
         response = requests.Response()
@@ -347,17 +351,21 @@ class TestRecovery(MailroomTestCase):
 
 
 class TestSuspension(MailroomTestCase):
-    def test_only_suite_cloud_suspends_the_site(self) -> None:
+    def test_only_suite_cloud_suspends_the_site_and_neither_names_the_tenant(self) -> None:
         mail.provider_health()
         self.start_request()
         self.network.suspended.add("mt-acme")
-        with self.assertRaisesRegex(frappe.PermissionError, "Refused"):
+        with self.assertRaises(ServiceSuspendedError) as refused:
             mailroom.get_client().call("mail.domains.list_domains")
+        self.assertEqual(
+            str(refused.exception), "Mail is suspended for this site. Contact your administrator."
+        )
         self.assertFalse(mail.provider_health()["suspended"])
 
         self.network.suspended.add("acme")
-        with self.assertRaises(frappe.PermissionError):
+        with self.assertRaises(ServiceSuspendedError) as refused:
             suite_cloud.get_client().call("tenant.ping")
+        self.assertEqual(str(refused.exception), "This site is suspended. Contact your administrator.")
         self.assertTrue(mail.provider_health()["suspended"])
 
         self.network.suspended.discard("mt-acme")
@@ -371,6 +379,13 @@ class TestSuspension(MailroomTestCase):
                 "mailroom.api.tenant.ping",
             ],
         )
+
+    def test_a_suspended_site_is_reported_as_suspended_not_as_a_status_that_could_not_be_loaded(self) -> None:
+        self.network.suspended.add("acme")
+
+        health = mail.provider_health(refresh=True)
+
+        self.assertEqual((health["suspended"], health["stale"], health["alerts"]), (True, False, []))
 
     def test_the_admin_view_says_when_mail_is_down_or_suspended_though_the_site_is_neither(self) -> None:
         health = mail.provider_health(domains=True)
