@@ -52,7 +52,7 @@ def _restricted(admitted: Admission) -> bool:
     return bool(admitted.room.host_only_chat and not admitted.can_moderate)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def history(
     meeting_id: str,
     call_id: str,
@@ -64,7 +64,7 @@ def history(
     return admitted.history.snapshot(bool(admitted.room.host_only_chat), participant=admitted.participant)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def send(
     meeting_id: str,
@@ -124,7 +124,7 @@ def send(
     return {"success": True, "messageId": outgoing["messageId"], "timestamp": outgoing["timestamp"]}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def react(
     meeting_id: str,
     call_id: str,
@@ -163,7 +163,7 @@ def react(
     return {"ok": True}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def pin(
     meeting_id: str,
     call_id: str,

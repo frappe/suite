@@ -15,7 +15,7 @@ from suite.sheets.sync.systems import system_of
 MAX_TITLE_LEN = 280
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_sheet(name: str, compressed: int = 0) -> dict:
     sheets_drive.require_sheet(name)
     doc = frappe.get_doc("Sheet", name)
@@ -33,7 +33,7 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 

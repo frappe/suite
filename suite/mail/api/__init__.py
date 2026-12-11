@@ -2,7 +2,7 @@ import frappe
 from frappe.translate import get_all_translations
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_signup_settings() -> dict:
     """Returns client signup settings. Without a mail directory a visitor signs up with their own email."""
 
@@ -14,7 +14,7 @@ def get_signup_settings() -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_signup_domains() -> list:
     """Returns signup domains."""
 
@@ -23,7 +23,7 @@ def get_signup_domains() -> list:
     return _get_signup_domains()
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_branding() -> dict:
     """Returns branding information."""
 
@@ -34,7 +34,7 @@ def get_branding() -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_translations() -> dict:
     """Returns translations for the current user's language."""
 

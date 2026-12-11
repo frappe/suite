@@ -324,7 +324,9 @@ def inbox_summary() -> InboxSummary:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+@frappe.whitelist(
+    allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], rate_limit=None
+)
 def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Mail address does not exist"))
 
