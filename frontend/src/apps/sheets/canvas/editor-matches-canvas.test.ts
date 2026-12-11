@@ -6,7 +6,7 @@ import type { EditorFormat } from './input/editor.js'
 import { createOverlay } from './overlay.js'
 import { createCellPainter } from './painters/cell-painter.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
-import { createMockCtx, createMockGeo } from './painters/test-utils.js'
+import { createMockCtx, createMockGeo, TrackingCanvas } from './painters/test-utils.js'
 import type { CellFormat, CondFormat, MergeInfo } from './types.js'
 
 const ASC = 0.97
@@ -65,6 +65,7 @@ interface Draw {
   baseline: number
   align: string
   font: string
+  spacing: string
   ink: string
 }
 
@@ -109,6 +110,7 @@ function paint(c: Case): Draw[] {
       baseline: y + shift,
       align: ctx.textAlign,
       font: ctx.font,
+      spacing: ctx.letterSpacing,
       ink: ctx.fillStyle,
     })
   }
@@ -147,6 +149,7 @@ function edit(c: Case) {
     lineH: lineH / zoom,
     align,
     font: `${s.fontStyle} ${s.fontWeight} ${size / zoom}px ${s.fontFamily}`,
+    spacing: px(s.letterSpacing || '0') / zoom,
   }
 }
 
@@ -218,6 +221,15 @@ describe('the in-cell editor draws text where the grid does', () => {
       })
     })
   }
+
+  it('tracks its text as the canvas does, at every zoom', () => {
+    vi.stubGlobal('CanvasRenderingContext2D', TrackingCanvas)
+    for (const [name, c] of Object.entries(CASES)) {
+      const drawn = px(paint(c)[0].spacing)
+      expect(drawn, name).toBeGreaterThan(0)
+      expect(edit(c).spacing, name).toBeCloseTo(drawn, 6)
+    }
+  })
 
   it('draws with the optical size the canvas uses', () => {
     expect(edit({ value: 'x' }).s.cssText).not.toMatch(/(^|;)\s*font:/)

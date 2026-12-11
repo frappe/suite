@@ -1,4 +1,4 @@
-import { DEFAULT_FONT_SIZE } from '../constants.js'
+import { DEFAULT_FONT_SIZE, FONT_FAMILY, TEXT_WEIGHT, trackingPx } from '../constants.js'
 
 export interface TextSinkOptions {
   parent: HTMLElement
@@ -93,7 +93,8 @@ export function createTextSink(o: TextSinkOptions): TextSink {
     el.style.width = r.w + 'px'
     el.style.height = r.h + 'px'
     el.style.padding = '0 4px'
-    el.style.font = `${DEFAULT_FONT_SIZE}px InterVar,Inter,ui-sans-serif,system-ui,sans-serif`
+    el.style.font = `${TEXT_WEIGHT} ${DEFAULT_FONT_SIZE}px ${FONT_FAMILY}`
+    el.style.letterSpacing = trackingPx(DEFAULT_FONT_SIZE) + 'px'
     el.style.background = 'var(--surface-base, #FFFFFF)'
     el.style.opacity = '1'
     el.style.zIndex = '10'

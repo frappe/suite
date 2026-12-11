@@ -2,18 +2,23 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createAutofit, type MeasureContext } from './autofit.js'
+import { chipFont } from './chip-geometry.js'
 import { createGrid } from './index.js'
-import { createMockCtx } from './painters/test-utils.js'
+import { createMockCtx, TrackingCanvas } from './painters/test-utils.js'
 import type { CellFormat, CellProvider, CellValue, SelRange, ViewSnapshot } from './types.js'
+
+const measured: { font: string; spacing: string | undefined }[] = []
 
 function measureCtx(): MeasureContext {
   return {
     font: '',
+    letterSpacing: '0px',
     save() {},
     restore() {},
     measureText(text: string) {
+      measured.push({ font: this.font, spacing: this.letterSpacing })
       return fromPartial<TextMetrics>({
-        width: text.length * (this.font.includes('bold') ? 12 : 10),
+        width: text.length * (/ 600 /.test(this.font) ? 12 : 10),
       })
     },
   }
@@ -39,6 +44,15 @@ function setup(
 const firstCol = (fit: ReturnType<typeof setup>) => fit.fitColWidths((c) => c === 0).get(0)
 
 describe('fitting a column', () => {
+  it('measures with the font and tracking the grid draws', () => {
+    vi.stubGlobal('CanvasRenderingContext2D', TrackingCanvas)
+    measured.length = 0
+    const fmt = { bold: true, fontSize: 20, fontFamily: 'Georgia, serif' }
+    firstCol(setup({ A1: 'hello' }, { A1: fmt }))
+    vi.unstubAllGlobals()
+    expect(measured).toContainEqual({ font: chipFont(fmt), spacing: '0.4px' })
+  })
+
   it('fits the longest value plus padding', () => {
     const fit = setup({ A1: 'abc', A2: 'abcdefghij', B1: 'a much longer value in another column' })
     expect(firstCol(fit)).toBe(10 * 10 + 12)

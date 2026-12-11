@@ -218,10 +218,9 @@ describe('the header edge in dark mode', () => {
     style.cssText = ''
   })
 
-  it('differs from a selected header', () => {
+  it('is a plain grid line, apart from a selected header', () => {
     for (const [name, value] of Object.entries({ ...cssVariables.light, ...cssVariables.dark }))
       style.setProperty(name, String(value))
-    expect(COLORS.headerEdge).not.toBe(COLORS.activeHeader)
-    expect(COLORS.headerEdge).not.toBe(COLORS.fullHeader)
+    expect(COLORS.gridLine).not.toBe(COLORS.activeHeader)
   })
 })

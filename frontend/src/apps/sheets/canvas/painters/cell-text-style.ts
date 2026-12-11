@@ -1,5 +1,5 @@
 import { prefersLightInk } from '../../utils/contrast.js'
-import { chipFont } from '../chip-geometry.js'
+import { applyCellFont } from '../chip-geometry.js'
 import { COLORS } from '../constants.js'
 import type { CellFormat } from '../types.js'
 
@@ -21,7 +21,7 @@ export function textAlignOf(align: string | undefined): CanvasTextAlign {
 }
 
 export function setCellFont(ctx: CanvasRenderingContext2D, fmt: CellFormat): void {
-  ctx.font = chipFont(fmt)
+  applyCellFont(ctx, fmt)
   ctx.fillStyle = inkFor(fmt)
   ctx.textAlign = textAlignOf(fmt.align)
 }

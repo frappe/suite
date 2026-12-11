@@ -81,6 +81,6 @@ describe('in-cell editor opens on the box the grid draws the cell in', () => {
     expect(parseFloat(el.style.width)).toBeCloseTo(d2.x + d2.width - a1.x + 1.5, 3)
     expect(parseFloat(el.style.height)).toBeCloseTo(d2.y + d2.height - a1.y + 1.5, 3)
     expect(el.style.textAlign).toBe('right')
-    expect(el.style.fontWeight).toBe('bold')
+    expect(el.style.fontWeight).toBe('600')
   })
 })

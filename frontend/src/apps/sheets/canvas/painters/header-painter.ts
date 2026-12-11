@@ -1,12 +1,21 @@
 import { colLabel } from '../../utils/cells.js'
-import { COL_HEADER_H, COLORS, ROW_HEADER_W } from '../constants.js'
+import {
+  COL_HEADER_H,
+  COLORS,
+  FONT_FAMILY,
+  HEADER_FONT_SIZE,
+  HEADER_WEIGHT,
+  MARKED_HEADER_WEIGHT,
+  ROW_HEADER_W,
+  setTracking,
+} from '../constants.js'
 import { visibleCols, visibleRows, type Geometry } from '../geometry.js'
 import type { SelMode } from '../selection.js'
 import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
 
-const HEADER_FONT = '12px InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
-const MARKED_FONT = '600 ' + HEADER_FONT
+const HEADER_FONT = `${HEADER_WEIGHT} ${HEADER_FONT_SIZE}px ${FONT_FAMILY}`
+const MARKED_FONT = `${MARKED_HEADER_WEIGHT} ${HEADER_FONT_SIZE}px ${FONT_FAMILY}`
 
 export interface HeaderPainter {
   drawColHeaders(
@@ -57,6 +66,7 @@ export function createHeaderPainter(
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(ROW_HEADER_W, 0, cssW, COL_HEADER_H)
     ctx.font = HEADER_FONT
+    setTracking(ctx, HEADER_FONT_SIZE)
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'center'
 
@@ -71,7 +81,7 @@ export function createHeaderPainter(
     for (const c of _headerCols(0, fc - 1)) _drawOneColHeader(c, range, full)
     _drawColMarkers(0, fc - 1, fc > 0)
 
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
@@ -146,6 +156,7 @@ export function createHeaderPainter(
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(0, COL_HEADER_H, ROW_HEADER_W, cssH)
     ctx.font = HEADER_FONT
+    setTracking(ctx, HEADER_FONT_SIZE)
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'center'
 
@@ -162,7 +173,7 @@ export function createHeaderPainter(
     for (const r of frozen) _drawOneRowHeader(r, range, full)
     _drawRowMarkers(frozen, fr > 0)
 
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H)
@@ -202,7 +213,7 @@ export function createHeaderPainter(
   function drawCorner(): void {
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(0, 0, ROW_HEADER_W, COL_HEADER_H)
-    ctx.strokeStyle = COLORS.headerEdge
+    ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, 0)
