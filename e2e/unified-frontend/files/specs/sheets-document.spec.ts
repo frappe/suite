@@ -83,8 +83,7 @@ test("renames, comments, restores a version and opens Drive sharing without lega
 	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
 	await page.keyboard.type("777");
 	await page.keyboard.press("Enter");
-	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "Menu", exact: true }).click();
-	await page.getByRole("menuitem", { name: "File", exact: true }).click();
+	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "File", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Version history" }).click();
 	const versions = page.getByRole("complementary", { name: "Versions" });
 	await expect(versions.getByRole("heading", { name: "Versions" })).toBeVisible();
@@ -347,13 +346,14 @@ function topAreaLayout(page: Page) {
 				if (x > 0.5 && y > 0.5) overlaps.push(`${a.name} / ${b.name}`);
 			}
 		}
-		const tools = document.querySelector(".sn-tools-scroll");
+		const pill = document.querySelector(".sn-toolbar")!.getBoundingClientRect();
 		return {
 			overlaps,
 			offscreen: controls.flatMap(({ raw, name }) => (raw.left < -0.5 || raw.right > width + 0.5 ? [name] : [])),
 			pageScrolls: document.documentElement.scrollWidth > width,
-			toolbarScrollbar:
-				!tools || (tools.scrollWidth > tools.clientWidth && getComputedStyle(tools).scrollbarWidth !== "none"),
+			toolsCut: controls.flatMap(({ element, raw, name }) =>
+				element.closest(".sn-toolbar") && (raw.left < pill.left - 0.5 || raw.right > pill.right + 0.5) ? [name] : [],
+			),
 		};
 	});
 }
@@ -366,18 +366,24 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 		await page.setViewportSize({ width, height: 800 });
 		await expect
 			.poll(() => topAreaLayout(page), { message: `${width} px` })
-			.toEqual({ overlaps: [], offscreen: [], pageScrolls: false, toolbarScrollbar: false });
+			.toEqual({ overlaps: [], offscreen: [], pageScrolls: false, toolsCut: [] });
 	}
-	await page.setViewportSize({ width: 800, height: 800 });
-	for (const name of ["Sort", "Filter", "Format"]) {
-		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
-	}
-	await page.setViewportSize({ width: 1440, height: 800 });
 	const menus = toolbar.getByRole("navigation", { name: "Spreadsheet menus" });
+	await page.setViewportSize({ width: 800, height: 800 });
 	for (const name of ["File", "Edit", "View", "Insert", "Format", "Data"]) {
 		await expect(menus.getByRole("menuitem", { name, exact: true })).toBeVisible();
 	}
-	for (const name of ["Merge cells", "Link", "Chart", "Sort", "Filter"]) {
+	await expect(toolbar.getByRole("button", { name: "Filter", exact: true })).toBeHidden();
+	await toolbar.getByRole("button", { name: "More tools" }).click();
+	const more = page.locator(".sn-more");
+	for (const name of ["Merge cells", "Link", "Chart", "Filter"]) {
+		await expect(more.getByRole("button", { name, exact: true })).toBeVisible();
+	}
+	await toolbar.getByRole("button", { name: "More tools" }).click();
+	await expect(more).toBeHidden();
+	await page.setViewportSize({ width: 1680, height: 800 });
+	await expect(toolbar.getByRole("button", { name: "More tools" })).toHaveCount(0);
+	for (const name of ["Clear formatting", "Underline", "Merge cells", "Link", "Chart", "Filter"]) {
 		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
 	}
 });
