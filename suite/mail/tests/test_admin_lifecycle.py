@@ -21,7 +21,7 @@ from suite.composition.access import (
     before_login,
     require_access,
 )
-from suite.mail.account_lifecycle import invalidate_measurements
+from suite.mail.account_lifecycle import invalidate_measurements, provision
 from suite.mail.api.account import create_account as accept_invitation
 from suite.mail.api.account import get_account_request, set_reset_password_key
 from suite.mail.api.admin import (
@@ -165,19 +165,30 @@ class TestAdminLifecycle(IntegrationTestCase):
     def create(self):
         return add_member(self.username, "company.frappe.cloud", False, False, "", first_name="Employee")
 
-    def test_direct_creation_returns_a_suite_only_secret_and_blocks_normal_access(self):
+    def test_direct_creation_returns_a_suite_only_secret_and_turns_mail_on_at_once(self):
         result = self.create()
         self.assertTrue(result["success"], result)
         user = result["user"]
         self.assertEqual(check_password(user, result["temporary_password"]), user)
         self.assertFalse(self.provider.authenticates(self.address, result["temporary_password"]))
-        self.assertFalse(self.provider.accounts[self.address]["enabled"])
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
         self.assertTrue(read(user)["must_change_password"])
         self.assertGreater(read(user)["temporary_expires_at"], now_datetime())
         with self.set_user(user):
             with self.assertRaises(PasswordChangeRequired):
                 require_access(user, method="suite.mail.api.mail.get_threads")
             require_access(user, method="frappe.core.doctype.user.user.update_password")
+
+    def test_a_mailbox_set_up_for_a_disabled_user_stays_off(self):
+        user = f"disabled-{frappe.generate_hash(length=8)}@contact.example.test"
+        ensure_user(user)
+        frappe.db.set_value("User", user, "enabled", 0)
+        if not frappe.db.exists("User Settings", {"user": user}):
+            frappe.get_doc({"doctype": "User Settings", "user": user}).insert(ignore_permissions=True)
+
+        provision(user, self.address, operation="disabled-user")
+
+        self.assertFalse(self.provider.accounts[self.address]["enabled"])
 
     def test_replacement_invalidates_predecessor_and_expiry_blocks_login(self):
         first = self.create()
@@ -597,7 +608,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         retried = retry_account_creation(name)
         self.assertTrue(retried["success"], retried)
         self.assertEqual(self.provider.created, 1)
-        self.assertFalse(self.provider.accounts[self.address]["enabled"])
+        self.assertTrue(self.provider.accounts[self.address]["enabled"])
 
     def test_removing_a_failed_creation_deletes_its_user_request_and_own_account_only(self):
         self.provider.fail = "mail.accounts.set_account_enabled"
@@ -773,9 +784,10 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual([row["success"] for row in results], [True, False])
         self.assertEqual(frappe.db.get_value("User", second["user"], "enabled"), 1)
 
-    def test_first_password_change_enables_mail_without_giving_it_the_password(self):
-        created = self.create()
-        user = created["user"]
+    def test_changing_a_reset_password_enables_mail_without_giving_it_the_password(self):
+        user = self.create()["user"]
+        created = mail.administer_account("replace_temporary", user=user)
+        self.assertFalse(self.provider.accounts[self.address]["enabled"])
         permanent = "Unique-permanent-passphrase-43!"
         with (
             self.set_user(user),

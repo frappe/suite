@@ -427,7 +427,7 @@ class MailAccountRequest(Document):
 
         import secrets
 
-        from suite.mail.account_lifecycle import replace_temporary_password
+        from suite.suite_core.administration import issue_temporary_password
         from suite.suite_core.storage import state
 
         state(lock=True)
@@ -441,11 +441,9 @@ class MailAccountRequest(Document):
             self.set_request_key()
             self.expires_at = add_to_date(now_datetime(), days=7)
         self.is_verified = 1
-        self.create_account(
-            first_name, last_name, secrets.token_urlsafe(48), locale, time_zone, temporary=True
-        )
+        self.create_account(first_name, last_name, secrets.token_urlsafe(48), locale, time_zone)
         self.save(ignore_permissions=True)
-        return replace_temporary_password(self.suite_user)
+        return issue_temporary_password(self.suite_user)
 
     def create_account(
         self,
@@ -454,8 +452,6 @@ class MailAccountRequest(Document):
         password: str,
         locale: str | None = None,
         time_zone: str | None = None,
-        *,
-        temporary: bool = False,
     ) -> None:
         """Create mail account for the user.
 
@@ -474,7 +470,6 @@ class MailAccountRequest(Document):
         mailroom.is_configured(raise_exception=True)
         is_jmap_server_configured(raise_exception=True)
         from suite.mail.account_lifecycle import invalidate_measurements, provision
-        from suite.mail.directory import set_account_enabled
         from suite.suite_core.account_state import read, write
 
         self.validate_account()
@@ -524,8 +519,6 @@ class MailAccountRequest(Document):
         with setup_stage("account"):
             settings = frappe.get_doc("User Settings", {"user": user})
             frappe.db.set_value("User Settings", settings.name, "backup_email", self.backup_email)
-            if not temporary:
-                set_account_enabled(user, True)
             write(user, status="Active", must_change_password=0, temporary_expires_at=None)
         invalidate_measurements(user, self.account)
         if frappe.utils.get_url().startswith("https"):

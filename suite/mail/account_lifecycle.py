@@ -37,9 +37,9 @@ LOCAL_ACCOUNT_DOCTYPES = (
 
 
 def provision(user: str, address: str, *, operation: str, **options) -> None:
-    """Provision/restore one identity and keep it locked until explicit activation.
+    """Provision/restore one identity; its Mail account is on once set up, unless the user is disabled.
 
-    Settings validate the private app credential before the provider lock. This
+    Settings validate the private app credential while the account is briefly on. This
     credential is never disclosed to the user, and no Suite password is a
     Mail-client password: mail clients sign in with app passwords.
     """
@@ -51,6 +51,7 @@ def provision(user: str, address: str, *, operation: str, **options) -> None:
         frappe.throw(_("Accounts with receiving disabled are not supported yet."))
     client = get_client()
     client.call("mail.accounts.set_account_enabled", email=address, enabled=True)
+    ready = False
     try:
         settings = frappe.get_doc("User Settings", {"user": user})
         settings.username = address
@@ -58,11 +59,13 @@ def provision(user: str, address: str, *, operation: str, **options) -> None:
         frappe.clear_document_cache("User Settings", settings.name)
         with provisioning(user):
             settings.save(ignore_permissions=True)
+        ready = True
     except Exception:
         log_mail_error(f"Account setup failed for {address}", frappe.get_traceback())
         raise
     finally:
-        client.call("mail.accounts.set_account_enabled", email=address, enabled=False)
+        if not (ready and frappe.db.get_value("User", user, "enabled")):
+            client.call("mail.accounts.set_account_enabled", email=address, enabled=False)
     clear_jmap_session(user)
 
 
@@ -139,7 +142,7 @@ def invalidate_measurements(user: str, address: str) -> None:
 
 
 def complete_password_change(user: str, *, allow_expired: bool = False) -> None:
-    """End a temporary password and unlock the Mail account, which stays locked until then.
+    """End a temporary password and unlock the Mail account, which a password reset locks until then.
 
     The Suite password itself never reaches the mail server. Login could not heal the push
     subscription of a locked account, so the unlock queues it.
@@ -319,7 +322,6 @@ def provision_first_admin(address: str, password: str) -> dict:
     try:
         provision(user, address, operation=operation)
         set_local_password(user, password)
-        set_account_enabled(user, True)
     except Exception:
         return {
             "user": user,
