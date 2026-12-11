@@ -73,7 +73,7 @@ def set_media_backend(backend: str = "sfu") -> dict[str, str]:
         if not isinstance(frappe.conf.get("meet_media_platform"), dict):
             frappe.throw("meet_media_platform is not configured on this site", frappe.ValidationError)
         flock.get_client()
-        frappe.cache.set_value(media_route.E2E_ALL_ROOMS_CACHE_KEY, 1)
+        frappe.cache.set_value(media_route.E2E_ALL_ROOMS_CACHE_KEY, 1, expires_in_sec=3600)
     else:
         frappe.cache.delete_value(media_route.E2E_ALL_ROOMS_CACHE_KEY)
 

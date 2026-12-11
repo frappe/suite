@@ -28,8 +28,9 @@ test("media fault fixture follows native network availability", async ({ createP
 });
 
 test.describe("SFU reconnect", () => {
+	test.skip(isFlockBackend, "Tests legacy SFU socket disconnect recovery");
 	test.skip(
-		!disconnectTestEnabled || isFlockBackend,
+		!disconnectTestEnabled,
 		"Requires the SFU E2E socket timeout configuration",
 	);
 

@@ -136,7 +136,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: frappe/flock
-          ref: main
+          ref: f9783127d8c0a6df6f2566b4817f4277a3cf60bf
           path: flock
           persist-credentials: false
 
@@ -219,7 +219,7 @@ jobs:
 
       - parallel:
           - name: Save built frontend assets cache
-            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu'
+            if: steps.e2e-assets-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request_target'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.assets_key }}
@@ -233,7 +233,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
 
           - name: Save E2E site snapshot cache
-            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && matrix.backend == 'sfu'
+            if: steps.e2e-site-cache.outputs.cache-hit != 'true' && github.event_name != 'schedule' && github.event_name != 'pull_request_target' && matrix.backend == 'sfu'
             uses: actions/cache/save@v6
             with:
               key: ${{ steps.e2e-cache-keys.outputs.site_key }}
@@ -255,7 +255,7 @@ jobs:
           yarn playwright install-deps firefox
 
       - name: Save Playwright Firefox cache
-        if: steps.firefox-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu'
+        if: steps.firefox-cache.outputs.cache-hit != 'true' && matrix.backend == 'sfu' && github.event_name != 'pull_request_target'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
@@ -297,7 +297,7 @@ jobs:
           yarn build
 
       - name: Save Flock caches
-        if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true'
+        if: matrix.backend == 'flock' && steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request_target'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -340,7 +340,11 @@ jobs:
           RTC_ANNOUNCED_IP=127.0.0.1 \
           node packages/server/dist/index.js > "${{ runner.temp }}/flock-gateway.log" 2>&1 &
           echo "Waiting for Flock gateway..."
-          timeout 30 bash -c 'until curl -sf http://127.0.0.1:7880/health | grep -q "\"ready\":true"; do sleep 1; done'
+          if ! timeout 30 bash -c 'until curl -sf http://127.0.0.1:7880/health | grep -q "\"ready\":true"; do sleep 1; done'; then
+            echo "Flock gateway failed to become ready:" >&2
+            tail -n 50 "${{ runner.temp }}/flock-gateway.log" >&2 || true
+            exit 1
+          fi
           echo "Flock gateway is ready"
           export PATH="$HOME/pilot/bin:$HOME/.local/bin:$PATH"
           creds_file="$PWD/.dev/data/backend-alpha.json"

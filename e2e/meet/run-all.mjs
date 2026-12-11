@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const e2eRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extraArgs = process.argv.slice(2);
 const backends = ["sfu", "flock"];
+let exitCode = 0;
 
 for (const backend of backends) {
 	console.log(`\n=== Running Meet E2E on ${backend} backend ===\n`);
@@ -20,7 +21,9 @@ for (const backend of backends) {
 			},
 		},
 	);
-	if (result.status !== 0) {
-		process.exit(result.status ?? 1);
+	if (result.status !== 0 && exitCode === 0) {
+		exitCode = result.status ?? 1;
 	}
 }
+
+process.exit(exitCode);
