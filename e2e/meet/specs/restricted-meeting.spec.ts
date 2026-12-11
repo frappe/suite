@@ -1,4 +1,5 @@
 import { test, expect, joinFromPreview, appUrl } from "../fixtures/test";
+import { isFlockBackend } from "../helpers/backend";
 
 const lobbyTransitionTimeout = process.env.CI ? 60_000 : 30_000;
 
@@ -72,7 +73,9 @@ test.describe("Restricted meeting", () => {
 			timeout: lobbyTransitionTimeout,
 		});
 		await expect(
-			guest.page.getByText("The host denied your join request"),
+			guest.page.getByText(
+				isFlockBackend ? "Your request to join was declined." : "The host denied your join request",
+			),
 		).toBeVisible({ timeout: lobbyTransitionTimeout });
 
 		await guest.page.goto(appUrl(`/meet/${meetingId}`));

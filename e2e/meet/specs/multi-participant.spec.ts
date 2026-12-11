@@ -93,7 +93,7 @@ test.describe("Multi participant", () => {
 			}
 			await joinFromPreview(delayed.page);
 			await expect(delayed.page.getByTestId("meeting-layout")).toBeVisible();
-			await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
+			await expect(hostPage.locator("[data-testid^='participant-tile-']")).toHaveCount(3);
 			await expectRemoteVideoReceiving(delayed.page, meetHostName);
 			await expectRemoteVideoReceiving(delayed.page, "Capture Control");
 			if (allowCapture) {
@@ -132,7 +132,7 @@ test.describe("Multi participant", () => {
 		await guestTwo.joinAsGuest(meetingId, guestTwoName);
 		await expect(peopleHeading(3)).toBeVisible();
 
-		await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
+		await expect(hostPage.locator("[data-testid^='participant-tile-']")).toHaveCount(3);
 		await Promise.all([
 			expectRemoteVideoReceiving(hostPage, "Guest One"),
 			expectRemoteVideoReceiving(hostPage, "Guest Two"),
