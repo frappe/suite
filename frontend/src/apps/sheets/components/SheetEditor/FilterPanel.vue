@@ -1,120 +1,110 @@
 <template>
-  <div class="sn-filter-panel">
-    <div class="sn-fp-title">{{ __('Column {0}', [colLabel(col)]) }}</div>
-    <div class="sn-fp-row">
-      <Button
-        class="sn-fp-grow"
-        size="sm"
-        icon-left="lucide-arrow-up"
-        :label="__('A → Z')"
-        :tooltip="__('Sort ascending')"
-        @click="emit('sort', 'asc')"
-      />
-      <Button
-        class="sn-fp-grow"
-        size="sm"
-        icon-left="lucide-arrow-down"
-        :label="__('Z → A')"
-        :tooltip="__('Sort descending')"
-        @click="emit('sort', 'desc')"
-      />
-    </div>
+  <div
+    ref="root"
+    class="sn-filter-panel flex w-[264px] flex-col rounded-lg border border-outline-gray-2 bg-surface-base p-1 shadow-xl outline-none"
+    role="dialog"
+    tabindex="-1"
+    :aria-label="__('Filter column {0}', [colLabel(col)])"
+    @keydown="onKeydown"
+  >
+    <Button
+      class="sn-fp-sort w-full !justify-start"
+      variant="ghost"
+      icon-left="lucide-arrow-down-a-z"
+      :label="__('Sort A → Z')"
+      @click="emit('sort', 'asc')"
+    />
+    <Button
+      class="sn-fp-sort w-full !justify-start"
+      variant="ghost"
+      icon-left="lucide-arrow-down-z-a"
+      :label="__('Sort Z → A')"
+      @click="emit('sort', 'desc')"
+    />
+    <div class="sn-fp-divider my-1 h-px bg-outline-gray-1" />
 
-    <div class="sn-fp-mode" role="tablist" :aria-label="__('Filter mode')">
-      <Button
-        class="sn-fp-grow"
-        size="sm"
-        :variant="panel.mode === 'values' ? 'subtle' : 'ghost'"
-        :label="__('Values')"
-        @click="panel.mode = 'values'"
-      />
-      <Button
-        class="sn-fp-grow"
-        size="sm"
-        :variant="panel.mode === 'condition' ? 'subtle' : 'ghost'"
-        :label="__('Condition')"
-        @click="panel.mode = 'condition'"
-      />
-    </div>
+    <div class="flex flex-col gap-2 p-1.5">
+      <TabButtons v-model="panel.mode" :options="modeOptions" />
 
-    <template v-if="panel.mode === 'values'">
-      <div class="sn-fp-vlinks">
-        <Button
-          variant="ghost"
+      <template v-if="panel.mode === 'values'">
+        <FormControl
+          v-model="panel.valueSearch"
+          type="text"
           size="sm"
-          :label="valueSearchActive ? __('Select shown') : __('Select all')"
-          @click="selectAllFilterValues"
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          :label="valueSearchActive ? __('Clear shown') : __('Clear')"
-          @click="clearAllFilterValues"
-        />
-        <span class="sn-fp-count">{{ __('Displaying {0}', [panel.valueSet.size]) }}</span>
-      </div>
-      <FormControl v-model="panel.valueSearch" type="text" size="sm" :placeholder="__('Search…')">
-        <template #prefix>
-          <FeatherIcon name="search" class="sn-fp-search-icon" />
-        </template>
-      </FormControl>
-      <div class="sn-fp-values">
-        <div
-          v-for="v in filteredFilterValues"
-          :key="v || '__blanks__'"
-          class="sn-fp-value-row"
-          @click="toggleFilterValue(v)"
+          :placeholder="__('Search values')"
+          :aria-label="__('Search values')"
         >
-          <Checkbox
-            :model-value="panel.valueSet.has(v)"
-            :aria-label="v === '' ? __('(Blanks)') : v"
-            @update:model-value="toggleFilterValue(v)"
-            @click.stop
-          />
-          <span class="sn-fp-value-text">{{ v === '' ? __('(Blanks)') : v }}</span>
+          <template #prefix>
+            <span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" />
+          </template>
+        </FormControl>
+        <div class="flex max-h-48 flex-col overflow-y-auto">
+          <label
+            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
+          >
+            <Checkbox
+              :model-value="allShownOn"
+              :indeterminate="someShownOn && !allShownOn"
+              :aria-label="__('Select all')"
+              @update:model-value="toggleAllShown"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ __('Select all') }}</span>
+            <span class="text-xs text-ink-gray-5">{{ filteredFilterValues.length }}</span>
+          </label>
+          <label
+            v-for="v in filteredFilterValues"
+            :key="v || '__blanks__'"
+            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
+          >
+            <Checkbox
+              :model-value="panel.valueSet.has(v)"
+              :aria-label="v === '' ? __('(Blanks)') : v"
+              @update:model-value="toggleFilterValue(v)"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ v === '' ? __('(Blanks)') : v }}</span>
+          </label>
+          <p
+            v-if="!filteredFilterValues.length"
+            class="px-1.5 py-3 text-center text-sm text-ink-gray-5"
+          >
+            {{ __('No matching values') }}
+          </p>
         </div>
-        <div v-if="!filteredFilterValues.length" class="sn-fp-empty">
-          {{ __('No matching values') }}
-        </div>
-      </div>
-    </template>
+      </template>
 
-    <template v-else>
-      <FormControl
-        v-model="panel.operator"
-        type="select"
-        size="sm"
-        :options="FILTER_OPERATOR_OPTIONS"
-        :aria-label="__('Condition')"
-      />
-      <FormControl
-        v-if="!['empty', 'notempty'].includes(panel.operator)"
-        v-model="panel.value"
-        type="text"
-        size="sm"
-        :placeholder="__('Value')"
-        @keydown.enter="applyFilter"
-      />
-    </template>
+      <template v-else>
+        <FormControl
+          v-model="panel.operator"
+          type="select"
+          size="sm"
+          :options="FILTER_OPERATOR_OPTIONS"
+          :aria-label="__('Condition')"
+        />
+        <FormControl
+          v-if="!['empty', 'notempty'].includes(panel.operator)"
+          v-model="panel.value"
+          type="text"
+          size="sm"
+          :placeholder="__('Value')"
+          :aria-label="__('Value')"
+        />
+      </template>
+    </div>
 
-    <div class="sn-fp-actions">
-      <Button
-        class="sn-fp-grow"
-        variant="solid"
-        size="sm"
-        :label="__('Apply')"
-        @click="applyFilter"
-      />
-      <Button class="sn-fp-grow" size="sm" :label="__('Clear')" @click="emit('clear')" />
-      <Button class="sn-fp-grow" size="sm" :label="__('Close')" @click="emit('close')" />
+    <div
+      class="sn-fp-actions mt-1 flex items-center justify-between border-t border-outline-gray-1 p-1.5 pt-2"
+    >
+      <Button variant="ghost" :label="__('Clear filter')" @click="emit('clear')" />
+      <Button variant="solid" :label="__('Apply')" @click="applyFilter" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Button, Checkbox, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue'
+import { Button, Checkbox, FormControl, TabButtons } from 'frappe-ui'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 import { colLabel } from '../../utils/cells.js'
 
@@ -133,30 +123,16 @@ const emit = defineEmits<{
 }>()
 
 const FILTER_OPERATOR_OPTIONS = [
-  {
-    label: 'Contains',
-    value: 'contains',
-  },
-  {
-    label: 'Equals',
-    value: 'equals',
-  },
-  {
-    label: 'Greater than',
-    value: 'gt',
-  },
-  {
-    label: 'Less than',
-    value: 'lt',
-  },
-  {
-    label: 'Is empty',
-    value: 'empty',
-  },
-  {
-    label: 'Is not empty',
-    value: 'notempty',
-  },
+  { label: __('Contains'), value: 'contains' },
+  { label: __('Equals'), value: 'equals' },
+  { label: __('Greater than'), value: 'gt' },
+  { label: __('Less than'), value: 'lt' },
+  { label: __('Is empty'), value: 'empty' },
+  { label: __('Is not empty'), value: 'notempty' },
+]
+const modeOptions = [
+  { label: __('By values'), value: 'values' },
+  { label: __('By condition'), value: 'condition' },
 ]
 
 const panel = reactive({
@@ -183,17 +159,19 @@ const filteredFilterValues = computed(() => {
   if (!q) return props.allValues
   return props.allValues.filter((v) => String(v).toLowerCase().includes(q))
 })
+const allShownOn = computed(() => filteredFilterValues.value.every((v) => panel.valueSet.has(v)))
+const someShownOn = computed(() => filteredFilterValues.value.some((v) => panel.valueSet.has(v)))
 
-const valueSearchActive = computed(() => panel.valueSearch.trim() !== '')
 function toggleFilterValue(v: string) {
   if (panel.valueSet.has(v)) panel.valueSet.delete(v)
   else panel.valueSet.add(v)
 }
-function selectAllFilterValues() {
-  for (const v of filteredFilterValues.value) panel.valueSet.add(v)
-}
-function clearAllFilterValues() {
-  for (const v of filteredFilterValues.value) panel.valueSet.delete(v)
+function toggleAllShown() {
+  const on = !allShownOn.value
+  for (const v of filteredFilterValues.value) {
+    if (on) panel.valueSet.add(v)
+    else panel.valueSet.delete(v)
+  }
 }
 
 function applyFilter() {
@@ -205,6 +183,39 @@ function applyFilter() {
   }
 }
 
+const root = ref<HTMLElement | null>(null)
+const NAV = '.sn-fp-sort, input[type="text"], .sn-fp-check input'
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('close')
+    return
+  }
+  const t = e.target
+  if (!(t instanceof HTMLElement)) return
+  if (e.key === 'Enter') {
+    if (t instanceof HTMLInputElement && t.type === 'checkbox') {
+      e.preventDefault()
+      t.click()
+    } else if (t instanceof HTMLInputElement && t.type === 'text') {
+      e.preventDefault()
+      applyFilter()
+    }
+    return
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  if (t.closest('[role="radiogroup"]')) return
+  const stops = [...(root.value?.querySelectorAll<HTMLElement>(NAV) ?? [])]
+  const at = stops.indexOf(t)
+  const next = at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)
+  if (next < 0 || next >= stops.length) return
+  e.preventDefault()
+  e.stopPropagation()
+  stops[next].focus()
+}
+
 function _filterPanelOutsideClick(e: MouseEvent) {
   const t = e.target
   if (!t || !(t instanceof Element)) return
@@ -213,7 +224,10 @@ function _filterPanelOutsideClick(e: MouseEvent) {
   if (t.closest('[data-slot="content"]')) return
   emit('close')
 }
-onMounted(() => document.addEventListener('mousedown', _filterPanelOutsideClick, true))
+onMounted(() => {
+  document.addEventListener('mousedown', _filterPanelOutsideClick, true)
+  root.value?.focus({ preventScroll: true })
+})
 onBeforeUnmount(() => document.removeEventListener('mousedown', _filterPanelOutsideClick, true))
 </script>
 
@@ -221,92 +235,5 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', _filterPanelOuts
 .sn-filter-panel {
   position: absolute;
   z-index: 100;
-  background: var(--surface-elevation-2);
-  border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
-  box-shadow:
-    0 0 1px rgba(0, 0, 0, 0.35),
-    0 6px 8px -4px rgba(0, 0, 0, 0.1);
-  padding: 12px;
-  width: 260px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sn-fp-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--ink-gray-8);
-  padding-bottom: 2px;
-}
-.sn-fp-row {
-  display: flex;
-  gap: 4px;
-}
-.sn-fp-mode {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
-  background: var(--surface-base);
-}
-.sn-fp-actions {
-  display: flex;
-  gap: 4px;
-  padding-top: 2px;
-}
-.sn-fp-grow {
-  flex: 1;
-}
-
-.sn-fp-vlinks {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.sn-fp-count {
-  margin-left: auto;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: var(--ink-gray-5);
-}
-.sn-fp-search-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ink-gray-5);
-}
-.sn-fp-values {
-  max-height: 200px;
-  overflow-y: auto;
-  border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
-  padding: 4px 0;
-  background: var(--surface-base);
-}
-.sn-fp-value-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  cursor: pointer;
-  font-size: 13px;
-  letter-spacing: 0.01em;
-  color: var(--ink-gray-8);
-}
-.sn-fp-value-row:hover {
-  background: var(--surface-gray-2);
-}
-.sn-fp-value-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sn-fp-empty {
-  padding: 12px 10px;
-  font-size: 12px;
-  color: var(--ink-gray-5);
-  text-align: center;
 }
 </style>
