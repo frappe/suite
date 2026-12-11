@@ -254,8 +254,6 @@ BASELINE_DEBT = {
             "suite/sheets/tests/test_drive_adoption.py|dotted-string|suite.drive._core.previews.enqueue_render",
             "suite/sheets/tests/test_drive_adoption.py|dotted-string|suite.drive.framework.doc_has_permission",
             "suite/sheets/tests/test_drive_adoption.py|dotted-string|suite.drive.framework.doc_query_conditions",
-            "suite/sheets/tests/test_drive_adoption.py|dotted-string|suite.drive.framework.satellite_has_permission",
-            "suite/sheets/tests/test_drive_adoption.py|dotted-string|suite.drive.framework.satellite_query_conditions",
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive._core.access",
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive._core.content",
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive._core.errors",
@@ -266,6 +264,14 @@ BASELINE_DEBT = {
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive.framework",
             "suite/sheets/tests/test_api_titles.py|import|suite.drive._core.nodes",
             "suite/sheets/tests/test_api_titles.py|import|suite.drive._core.principals",
+        ),
+    ),
+    **_debt(
+        "Suite Sheets",
+        "Remove with the patch once every site has run Drive's migration and dropped the old Sheets tables.",
+        (
+            "suite/sheets/patches/drop_dead_doctypes.py|dotted-string|suite.drive.patches.build",
+            "suite/sheets/patches/drop_dead_doctypes.py|dotted-string|suite.drive.patches.cleanup",
         ),
     ),
     **_debt(

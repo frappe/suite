@@ -5,8 +5,8 @@
 Adoption was an expand phase. Sheets declared its `ContentTypeSpec` at ticket
 19 and `Sheet` gained the `node` Link; ticket 28 linked every row, and ticket
 29 made the registry entry and the hook changes together. So `suite/hooks.py`
-now names `suite.sheets.drive.SPEC` and points `Sheet`, `Sheet Op Log`, and
-`Sheet Collab State` at `suite.drive.framework`. A sheet's history is
+now names `suite.sheets.drive.SPEC` and points `Sheet` at
+`suite.drive.framework`. A sheet's history is
 `Drive Node Version`; the legacy snapshot doctype is gone.
 
 The classes here:
@@ -17,8 +17,8 @@ The classes here:
                           scan, exercised as the pure functions they are.
 `TestSheetsAfterActivation`
                           what activation settled: a sheet needs its node.
-`TestSheetsInDrive`       the Drive-native lifecycle, versions, purge, media,
-                          and satellites.
+`TestSheetsInDrive`       the Drive-native lifecycle, versions, purge and
+                          media.
 
 **A sheet with no node cannot exist any more.** `require_node` holds §5.13 for
 a registered doctype (`content.py:757-770`), so the legacy-sheet cases this
@@ -54,7 +54,7 @@ from suite.content import log, tables
 from suite.drive._core.access import grant
 from suite.drive._core.content import clear_registry_cache, governs, spec_for
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
-from suite.drive._core.nodes import create_file, create_folder, purge, update
+from suite.drive._core.nodes import create_file, create_folder, purge, purge_expired_trash_root, update
 from suite.drive._core.principals import Principals
 from suite.drive._core.roots import create_root, purge_root, update_root
 from suite.drive._core.versions import restore_version
@@ -65,15 +65,14 @@ from suite.sheets import xlsx_style
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import imports
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
+from suite.sheets.tests.old_tables import drop_old_tables, make_old_tables, point_old_rows_at
 from suite.sheets.time_zone import user_time_zone
-from suite.tests.utils import begin_mcp_call, delete_error_logs, end_mcp_call, ensure_user
+from suite.tests.utils import delete_error_logs, ensure_user
 
 USER = "sheets-adoption-user@example.com"
 OTHER = "sheets-adoption-other@example.com"
 
 DOCTYPE = "Sheet"
-OP_LOG = "Sheet Op Log"
-COLLAB_STATE = "Sheet Collab State"
 
 
 @contextmanager
@@ -233,20 +232,6 @@ class TestSheetsDeclaration(unittest.TestCase):
             suite_hooks.permission_query_conditions[DOCTYPE],
             "suite.drive.framework.doc_query_conditions",
         )
-
-    def test_both_satellites_take_the_framework_s_satellite_hooks(self):
-        """`Sheet Collab State` had no entry at all before ticket 29, so it
-        gains both rather than moving them."""
-        for doctype in (OP_LOG, COLLAB_STATE):
-            with self.subTest(doctype=doctype):
-                self.assertEqual(
-                    suite_hooks.has_permission[doctype],
-                    "suite.drive.framework.satellite_has_permission",
-                )
-                self.assertEqual(
-                    suite_hooks.permission_query_conditions[doctype],
-                    "suite.drive.framework.satellite_query_conditions",
-                )
 
     def test_the_registry_answers_with_exactly_this_declaration(self):
         with activated():
@@ -1136,14 +1121,8 @@ class TestSheetsAfterActivation(IntegrationTestCase):
             frappe.get_doc({"doctype": DOCTYPE, "sheets_data": "{}"}).insert()
 
 
-def _old_op_row(docname: str) -> str:
-    """An op row as the old save path left one: nothing writes them now."""
-    row = {"doctype": OP_LOG, "sheet": docname, "seq": 1, "op_type": "save", "summary": "Saved"}
-    return frappe.get_doc(row).insert(ignore_permissions=True).name
-
-
 class TestSheetsInDrive(IntegrationTestCase):
-    """Create, copy, import, version, restore, purge, media, and satellites.
+    """Create, copy, import, version, restore, purge and media.
 
     Every test runs under `activated()`, which is now the registry cache drop
     alone: ticket 29 registered the declaration these workflows read.
@@ -1191,9 +1170,6 @@ class TestSheetsInDrive(IntegrationTestCase):
     def _write_body(self, node: str, body: dict) -> None:
         frappe.db.set_value(DOCTYPE, self._docname(node), "sheets_data", encode_sheets_data(json.dumps(body)))
 
-    def _old_op(self, node: str) -> str:
-        return _old_op_row(self._docname(node))
-
     def _unconverted(self, node: str) -> str:
         """The sheet as one made before collaboration: its old body and no log.
 
@@ -1206,14 +1182,6 @@ class TestSheetsInDrive(IntegrationTestCase):
                 frappe.db.sql(f"DELETE FROM `{tables.table('sheets', kind)}` WHERE `doc_id` = %s", doc.id)
             frappe.db.sql(f"DELETE FROM `{tables.table('sheets', 'doc')}` WHERE `id` = %s", doc.id)
         return node
-
-    def _ops(self, node: str) -> list[dict]:
-        return frappe.get_all(
-            OP_LOG,
-            filters={"sheet": self._docname(node)},
-            fields=["seq", "op_type", "summary"],
-            order_by="seq asc",
-        )
 
     def _xlsx_node(self, raw: bytes, title="book.xlsx") -> str:
         from frappe.storage.blob import put_blob
@@ -1244,29 +1212,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertEqual(sheet.node_title, "Budget")
         self.assertEqual(decode_sheets_data(sheet.sheets_data), "{}")
 
-    def test_a_new_sheet_writes_no_op_log_and_takes_no_seq(self):
-        """The content layer keeps a sheet's history now."""
-        node = self._sheet()
-        self.assertEqual(self._ops(node), [])
-        self.assertFalse(frappe.db.exists("Sheet Seq", self._docname(node)))
-
-    def test_mcp_writes_no_old_table_as_a_plain_document(self):
-        old_row = {"doctype": OP_LOG, "sheet": self._docname(self._sheet()), "seq": 1, "op_type": "save"}
-        self.addCleanup(end_mcp_call)
-        begin_mcp_call("create_document", {"doctype": OP_LOG, "data": old_row})
-        self.assertRaisesRegex(
-            DriveForbidden, "call_method", frappe.get_doc(old_row).insert, ignore_permissions=True
-        )
-
-        end_mcp_call()
-        kept = frappe.get_doc(old_row).insert(ignore_permissions=True)
-        begin_mcp_call("delete_document", {"doctype": OP_LOG, "name": kept.name})
-        self.assertRaises(DriveForbidden, kept.delete, ignore_permissions=True)
-
-        begin_mcp_call("call_method", {"method": "suite.sheets.http.routes.spreadsheet_create", "args": {}})
-        kept.delete(ignore_permissions=True)
-        self.assertFalse(frappe.db.exists(OP_LOG, kept.name))
-
     def test_a_sheet_cannot_be_repointed_at_another_node(self):
         first = self._sheet(title="One")
         second = self._sheet(title="Two")
@@ -1280,22 +1225,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         self._write_body(node, {"sheet": {"v": 2, "current": "Data", "sheets": {}}})
         copy = drive.copy(node, self.root.node, title="Copy")
         self.assertEqual(json.loads(self._body(copy))["sheet"]["current"], "Data")
-
-    def test_a_copy_does_not_inherit_the_source_s_old_ops(self):
-        """§8.9: a copy starts clean."""
-        node = self._sheet(title="Source")
-        self._old_op(node)
-        copy = drive.copy(node, self.root.node, title="Copy")
-        self.assertEqual(self._ops(copy), [])
-
-    def test_a_copy_gets_its_own_collaborative_document(self):
-        """Inheriting the source's Y.Doc would rebase every editor onto the copy."""
-        node = self._sheet(title="Source")
-        frappe.get_doc(
-            {"doctype": COLLAB_STATE, "sheet": self._docname(node), "ydoc_state": "AAA", "byte_size": 3}
-        ).insert(ignore_permissions=True)
-        copy = drive.copy(node, self.root.node, title="Copy")
-        self.assertFalse(frappe.db.exists(COLLAB_STATE, self._docname(copy)))
 
     def test_a_copy_has_a_title_only_on_its_node(self):
         node = self._sheet(title="Source")
@@ -1317,7 +1246,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertEqual(row.title, "Imported")
         rows = json.loads(self._body(node))["sheet"]["sheets"]["Data"]["rows"]
         self.assertEqual(rows["0"], ["Name", "Amount"])
-        self.assertEqual(self._ops(node), [])
         self.assertEqual(frappe.db.get_value("Drive Node", source, source_fields, as_dict=True), before)
 
     def test_an_import_waits_for_the_new_sync_where_new_sheets_start_on_it(self):
@@ -1437,26 +1365,40 @@ class TestSheetsInDrive(IntegrationTestCase):
         captured = restore_version(self.admin, node, seq)
 
         self.assertEqual(json.loads(self._body(node)), first)
-        self.assertEqual(self._ops(node), [])
         with drive.read_version(node, captured) as stream:
             version = json.load(stream)
         self.assertEqual(json.loads(version["sheets_data"]), second)
 
-    def test_a_purge_takes_the_sheet_and_every_app_owned_row_with_it(self):
+    def test_a_sheet_with_rows_in_the_old_tables_is_trashed_restored_and_purged(self):
+        """A site that has not dropped the old tables yet still has rows pointing at its sheets."""
+        self.addCleanup(drop_old_tables)
+        drop_old_tables()
+        make_old_tables()
         node = self._sheet()
         docname = self._docname(node)
-        self._old_op(node)
-        frappe.get_doc(
-            {"doctype": COLLAB_STATE, "sheet": docname, "ydoc_state": "AAA", "byte_size": 3}
-        ).insert(ignore_permissions=True)
+        point_old_rows_at(docname)
 
+        update(self.admin, node, state="Trashed")
+        update(self.admin, node, state="Active")
+        self.assertEqual(frappe.db.get_value("Drive Node", node, "state"), "Active")
         update(self.admin, node, state="Trashed")
         purge(self.admin, node)
 
         self.assertFalse(frappe.db.exists(DOCTYPE, docname))
-        self.assertFalse(frappe.db.exists(OP_LOG, {"sheet": docname}))
-        self.assertFalse(frappe.db.exists(COLLAB_STATE, docname))
-        self.assertFalse(frappe.db.exists("Sheet Seq", docname))
+
+    def test_the_nightly_purge_takes_a_sheet_with_rows_in_the_old_tables(self):
+        self.addCleanup(drop_old_tables)
+        drop_old_tables()
+        make_old_tables()
+        node = self._sheet()
+        docname = self._docname(node)
+        point_old_rows_at(docname)
+        update(self.admin, node, state="Trashed")
+
+        purged = purge_expired_trash_root(node, frappe.utils.add_days(frappe.utils.now_datetime(), 1))
+
+        self.assertEqual(purged, 1)
+        self.assertFalse(frappe.db.exists(DOCTYPE, docname))
 
     def test_a_purge_leaves_no_copy_of_the_workbook_behind(self):
         """`delete_permanently` is what makes a purge a purge."""
@@ -1481,70 +1423,12 @@ class TestSheetsInDrive(IntegrationTestCase):
                 self.admin, self.root.node, title, blob=blob.name, size=blob.file_size, mime="image/png"
             )
 
-    def test_the_op_log_takes_its_rights_from_the_sheet_s_node(self):
-        node = self._sheet()
-        op = self._old_op(node)
-
-        self._as(OTHER)
-        self.assertFalse(satellite_has_permission(frappe.get_doc(OP_LOG, op), "read", OTHER))
-
-    def test_a_reader_of_the_sheet_may_read_its_op_log(self):
-        node = self._sheet()
-        op = self._old_op(node)
-        grant(node, OTHER, drive.READ, self.admin)
-
-        self._as(OTHER)
-        self.assertTrue(satellite_has_permission(frappe.get_doc(OP_LOG, op), "read", OTHER))
-
-    def test_the_op_log_list_is_scoped_to_readable_sheets(self):
-        mine = self._sheet(title="Mine")
-        theirs = self._sheet(title="Theirs")
-        self._old_op(mine)
-        self._old_op(theirs)
-        grant(mine, OTHER, drive.READ, self.admin)
-
-        self._as(OTHER)
-        condition = satellite_query_conditions(OTHER, OP_LOG)
-        listed = frappe.get_list(OP_LOG, pluck="sheet", limit_page_length=0)
-        self.assertTrue(condition, "a non-admin gets a predicate")
-        self.assertIn(self._docname(mine), listed)
-        self.assertNotIn(self._docname(theirs), listed)
-        self.assertEqual(self._ops_matching(condition), set(listed))
-
-    def _ops_matching(self, predicate: str) -> set[str]:
-        """The sheets the raw predicate admits, as `get_list` would apply it."""
-        rows = frappe.db.sql(f"SELECT `sheet` FROM `tabSheet Op Log` WHERE {predicate}")
-        return {row[0] for row in rows}
-
-    def test_the_collaborative_document_takes_the_same_rights(self):
-        node = self._sheet()
-        state = frappe.get_doc(
-            {"doctype": COLLAB_STATE, "sheet": self._docname(node), "ydoc_state": "AAA", "byte_size": 3}
-        ).insert(ignore_permissions=True)
-
-        self._as(OTHER)
-        self.assertFalse(satellite_has_permission(state, "read", OTHER))
-
-    def test_edit_is_what_changes_a_satellite_not_read(self):
-        node = self._sheet()
-        op = self._old_op(node)
-        grant(node, OTHER, drive.READ, self.admin)
-
-        self._as(OTHER)
-        document = frappe.get_doc(OP_LOG, op)
-        self.assertTrue(satellite_has_permission(document, "read", OTHER))
-        self.assertFalse(satellite_has_permission(document, "write", OTHER))
-
 
 GATE_OWNER = "sheets-gate-owner@example.com"
 GATE_VICTIM = "sheets-gate-victim@example.com"
 GATE_USERS = (GATE_OWNER, GATE_VICTIM)
 
 _GATE_ADDED = (
-    OP_LOG,
-    "Sheet Seq",
-    COLLAB_STATE,
-    "Sheet Cell",
     "DocShare",
     "Notification Log",
     "Email Queue",
@@ -1705,21 +1589,6 @@ class TestTheGateProbes(IntegrationTestCase):
         with self.assertRaises(DriveForbidden):
             _listed(DOCTYPE)
 
-    def test_a_named_share_does_not_widen_the_op_log_list(self):
-        """The share is on the sheet, so the child list has nothing to OR.
-
-        It answers rather than refusing, and what it answers must not name the
-        linked sheet. The row count below is the control: it proves an empty
-        answer is the guard, not an empty table.
-        """
-        _node, docname = self._linked_sheet()
-        _old_op_row(docname)
-        self._share(DOCTYPE, docname, GATE_VICTIM, read=1)
-        self.assertTrue(frappe.get_all(OP_LOG, filters={"sheet": docname}, pluck="name"))
-
-        self._as(GATE_VICTIM)
-        self.assertNotIn(docname, _listed(OP_LOG, "sheet"))
-
     def test_an_everyone_share_cannot_open_a_linked_sheet(self):
         """`get_shared` answers an `everyone` row for every user but a Guest
         (`frappe/share.py:188-190`), so it widens exactly as a named row does."""
@@ -1737,28 +1606,6 @@ class TestTheGateProbes(IntegrationTestCase):
         self._as(GATE_VICTIM)
         with self.assertRaises(DriveForbidden):
             _listed(DOCTYPE)
-
-    def test_an_everyone_share_does_not_widen_the_op_log_list(self):
-        _node, docname = self._linked_sheet()
-        self._share(DOCTYPE, docname, None, read=1, everyone=1)
-
-        self._as(GATE_VICTIM)
-        self.assertNotIn(docname, _listed(OP_LOG, "sheet"))
-
-    def test_a_share_on_one_op_log_row_refuses_the_whole_op_log_list(self):
-        """The one link no node column can scope: the share is on the child.
-
-        `DriveForbidden`, not `frappe.PermissionError`: the guard is
-        `drive.refuse_shared_child_rows`, and `frappe.desk.notifications` and
-        `frappe.desk.desktop` swallow a `PermissionError`.
-        """
-        _node, docname = self._linked_sheet()
-        op = _old_op_row(docname)
-        self._share(OP_LOG, op, GATE_VICTIM, read=1)
-
-        self._as(GATE_VICTIM)
-        with self.assertRaises(DriveForbidden):
-            _listed(OP_LOG, "sheet")
 
     def test_a_new_share_on_a_linked_sheet_is_refused_outright(self):
         """`refuse_governed_share` is why a share on a linked sheet can only be
