@@ -1,11 +1,12 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import frappe
+from frappe.utils import getdate
 
 from suite.calendar import frappe_hr
 from suite.calendar.api import EventSearchFilters
@@ -198,6 +199,7 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                     "lwps": ["Leave Without Pay"],
                 }
             },
+            frappe_hr.LEAVE_TYPES: {"data": [{"name": "Sick Leave", "include_holiday": 1}]},
             frappe_hr.LEAVE_APPROVER: {
                 "message": {
                     "leave_approver": "jordan@erp.example.com",
@@ -234,9 +236,9 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
         self.assertEqual(
             form["leave_types"],
             [
-                {"name": "Casual Leave", "balance": 4.5},
-                {"name": "Sick Leave", "balance": 8.0},
-                {"name": "Leave Without Pay", "balance": None},
+                {"name": "Casual Leave", "balance": 4.5, "counts_holidays": False},
+                {"name": "Sick Leave", "balance": 8.0, "counts_holidays": True},
+                {"name": "Leave Without Pay", "balance": None, "counts_holidays": False},
             ],
         )
         self.assertEqual(form["approver"], {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"})
@@ -247,6 +249,43 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
                 {"email": "jordan@erp.example.com", "full_name": "Jordan Ellis"},
             ],
         )
+
+    def test_the_employee_record_is_looked_up_once_for_the_form_and_the_day_counts(self):
+        self.site.pages[frappe_hr.LEAVE_DAYS] = {"message": 3}
+
+        with self.site.serving():
+            frappe_hr.leave_form(self.user, "2026-12-21")
+            frappe_hr.leave_days(self.user, "Casual Leave", "2026-12-21", "2026-12-23", None)
+            frappe_hr.leave_days(self.user, "Sick Leave", "2026-12-21", "2026-12-23", None)
+
+        self.assertEqual(self.site.asked.count(frappe_hr.EMPLOYEE_INFO), 1)
+
+    def off_on(self, days_off: set[str]):
+        """HR's count of days off between two dates, from the days the holiday list holds."""
+
+        def count(query: dict) -> dict:
+            first, last = getdate(query["from_date"]), getdate(query["to_date"])
+            return {"message": sum(1 for day in days_off if first <= getdate(day) <= last)}
+
+        self.site.pages[frappe_hr.HOLIDAYS_BETWEEN] = count
+
+    def days_off(self) -> list[str] | None:
+        with self.site.serving():
+            return frappe_hr.days_off(self.user, 2026)["days_off"]
+
+    def test_days_off_are_the_listed_holidays_and_every_weekly_off_of_the_year(self):
+        self.site.pages[frappe_hr.EMPLOYEE_HOLIDAYS] = {"message": [holiday("2026-12-25", "Christmas")]}
+        sundays = {str(getdate("2026-01-04") + timedelta(days=7 * n)) for n in range(52)}
+        self.off_on(sundays | {"2026-12-25"})
+
+        self.assertEqual(self.days_off(), sorted(sundays | {"2026-12-25"}))
+
+    def test_weekly_offs_that_differ_from_week_to_week_leave_the_count_to_hr(self):
+        sundays = {str(getdate("2026-01-04") + timedelta(days=7 * n)) for n in range(52)}
+        second_saturdays = {"2026-01-10", "2026-02-14", "2026-03-14"}
+        self.off_on(sundays | second_saturdays)
+
+        self.assertIsNone(self.days_off())
 
     def test_an_application_goes_to_the_approver_as_open_and_is_drawn_at_once(self):
         self.assertEqual(self.drawn(), [])

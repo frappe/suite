@@ -32,13 +32,19 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   which can cross months, and tabs pick what it is: **Event**, **Time off**, or **Leave
   application**. The last shows only while an ERPNext account is connected. Editing keeps the
   full event form.
-- A leave application asks for the leave type, with the balance left for each, a half day and
-  which day it falls on when more than one day counts, and a reason. It shows how many days
-  count, the holidays and weekly offs left out, how far it goes past the balance, the day the
-  person is back, and the approver HR names.
-- **Submit for approval** creates an Open leave application on the site for that approver,
-  and Calendar draws it at once as awaiting approval. When HR refuses, such as for an overlap
-  or too little balance, the person sees HR's own words.
+- A leave application asks for the leave type, with what is left of it and what is left after
+  this leave, a reason, and the leave approver: the one HR names, or another HR allows. A half
+  day asks which day it falls on when more than one day is picked. What else is on the picked
+  days shows under the month.
+- Days count as HR counts them, at once as the days change: holidays and weekly offs are left
+  out unless the leave type counts them, and a half day counts as half. HR counts them instead
+  when the weekly offs differ from week to week or the days cross into another year.
+- When every picked day is already off, the line under the leave type says so, as no leave is
+  taken.
+- **Submit for approval** is off while the leave takes more than is left, or takes no days. It
+  creates an Open leave application on the site for the approver picked, and Calendar draws it at
+  once as awaiting approval. When HR refuses, such as for an overlap, the person sees HR's own
+  words.
 - On the phone it is a sheet, with the tabs as its first row.
 
 ## Freshness
@@ -47,7 +53,8 @@ Nothing is copied into this site and no job reads the Frappe site. The calendar 
 person's holidays and leave when it loads, and the answer is kept for an hour. A site that
 cannot be read just then shows nothing for a few minutes and is then asked again, so Calendar
 and booking pages do not wait on it at every look. Calendar asks only once the person has
-connected. Connecting again reads the site afresh.
+connected. Connecting again reads the site afresh. A year's days off, which count leave, are
+worked out when that year is first needed, and kept for a day.
 
 ## Out of scope
 

@@ -904,7 +904,11 @@ const operationFrappeAccountEvents: QueryRef<
 
 export type FrappeAccountLeaveFormOutputLeaveApprover = { email: string; full_name: string }
 
-export type FrappeAccountLeaveFormOutputLeaveType = { name: string; balance: number | null }
+export type FrappeAccountLeaveFormOutputLeaveType = {
+  name: string
+  balance: number | null
+  counts_holidays: boolean | null
+}
 
 export type FrappeAccountLeaveFormInput = { on: string }
 
@@ -963,6 +967,31 @@ const operationFrappeAccountLeaveDays: QueryRef<
   entity: null,
   errors: ['BadRequest'],
   loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveDays,
+}
+
+export type FrappeAccountLeaveDaysOffInput = { year: string }
+
+export type FrappeAccountLeaveDaysOffOutput = { days_off: Array<string> | null }
+
+export type FrappeAccountLeaveDaysOffError = 'BadRequest'
+
+const operationFrappeAccountLeaveDaysOff: QueryRef<
+  FrappeAccountLeaveDaysOffInput,
+  FrappeAccountLeaveDaysOffOutput,
+  FrappeAccountLeaveDaysOffError
+> = {
+  id: 'frappe_account_leave_days_off',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'frappeAccount.leaveDaysOff',
+  method: 'GET',
+  path: 'frappe-account/leave/days-off',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest'],
+  loadValidators: async () => (await import('./validators')).operationFrappeAccountLeaveDaysOff,
 }
 
 export type FrappeAccountLeaveApplyInput = {
@@ -2176,6 +2205,7 @@ export const api = {
     events: operationFrappeAccountEvents,
     leaveForm: operationFrappeAccountLeaveForm,
     leaveDays: operationFrappeAccountLeaveDays,
+    leaveDaysOff: operationFrappeAccountLeaveDaysOff,
     applyLeave: operationFrappeAccountLeaveApply,
   },
   availability: {

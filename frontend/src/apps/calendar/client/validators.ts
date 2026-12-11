@@ -58,6 +58,8 @@ import type {
   FrappeAccountLeaveApplyInput,
   FrappeAccountLeaveApplyOutput,
   FrappeAccountLeaveDaysInput,
+  FrappeAccountLeaveDaysOffInput,
+  FrappeAccountLeaveDaysOffOutput,
   FrappeAccountLeaveDaysOutput,
   FrappeAccountLeaveFormInput,
   FrappeAccountLeaveFormOutput,
@@ -1778,8 +1780,12 @@ export const operationFrappeAccountLeaveForm: Validators<
             properties: {
               name: { title: 'Name', type: 'string' },
               balance: { anyOf: [{ type: 'number' }, { type: 'null' }], title: 'Balance' },
+              counts_holidays: {
+                anyOf: [{ type: 'boolean' }, { type: 'null' }],
+                title: 'Counts Holidays',
+              },
             },
-            required: ['name', 'balance'],
+            required: ['name', 'balance', 'counts_holidays'],
             title: 'LeaveType',
             type: 'object',
           },
@@ -1838,6 +1844,42 @@ export const operationFrappeAccountLeaveDays: Validators<
         type: 'object',
       },
       'frappe_account_leave_days output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveDaysOff: Validators<
+  FrappeAccountLeaveDaysOffInput,
+  FrappeAccountLeaveDaysOffOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveDaysOffInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { year: { title: 'Year', type: 'string' } },
+        required: ['year'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_days_off input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveDaysOffOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          days_off: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            title: 'Days Off',
+          },
+        },
+        required: ['days_off'],
+        title: 'DaysOff',
+        type: 'object',
+      },
+      'frappe_account_leave_days_off output',
     )
   },
 }

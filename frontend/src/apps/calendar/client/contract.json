@@ -3611,11 +3611,23 @@
                   }
                 ],
                 "title": "Balance"
+              },
+              "counts_holidays": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Counts Holidays"
               }
             },
             "required": [
               "name",
-              "balance"
+              "balance",
+              "counts_holidays"
             ],
             "title": "LeaveType",
             "type": "object"
@@ -3711,6 +3723,60 @@
           "days"
         ],
         "title": "LeaveDays",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_days_off",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveDaysOff",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave/days-off",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "year": {
+            "title": "Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "LeaveDaysOffQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "properties": {
+          "days_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Off"
+          }
+        },
+        "required": [
+          "days_off"
+        ],
+        "title": "DaysOff",
         "type": "object"
       },
       "errors": [

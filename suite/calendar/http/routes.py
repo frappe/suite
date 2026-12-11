@@ -151,6 +151,10 @@ class LeaveDays(TypedDict):
     days: float
 
 
+class LeaveDaysOffQuery(TypedDict):
+    year: str
+
+
 class BookingHost(TypedDict):
     full_name: str
     user_image: str | None
@@ -928,6 +932,16 @@ ROUTES = (
         public_name="frappeAccount.leaveDays",
     ),
     Route(
+        "GET",
+        "frappe-account/leave/days-off",
+        "frappe_account_leave_days_off",
+        errors=(BadRequest,),
+        query=LeaveDaysOffQuery,
+        output=frappe_hr.DaysOff,
+        kind="query",
+        public_name="frappeAccount.leaveDaysOff",
+    ),
+    Route(
         "POST",
         "frappe-account/leave",
         "frappe_account_leave_apply",
@@ -1519,6 +1533,18 @@ def frappe_account_leave_days(
         str(half_day_date) if half_day_date else None,
     )
     return {"days": days}
+
+
+@frappe.whitelist(methods=["GET"])
+@refusals_as_bad_request
+def frappe_account_leave_days_off(year: Given = None) -> frappe_hr.DaysOff:
+    """Every holiday and weekly off of the signed-in user in `year`, for counting leave days as
+    Frappe HR does."""
+
+    text = _required_text(year, "year")
+    if not text.isdigit() or len(text) != 4:
+        frappe.throw(_("Calendar argument {0} is required").format("year"), BadRequest)
+    return frappe_hr.days_off(frappe.session.user, int(text))
 
 
 @frappe.whitelist(methods=["POST"])

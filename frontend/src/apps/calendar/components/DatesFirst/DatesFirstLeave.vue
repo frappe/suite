@@ -40,147 +40,42 @@
       </p>
     </div>
     <template v-else>
-      <!-- One card, headed by the leave type. TEMPORARY: three takes on what sits under the
-           header, flipped from the footer's switch, until one is picked. -->
-      <!-- Rows: the balance and the approver as label and value rows, then the reason. -->
-      <SectionCard v-if="variant === 'rows'" icon="lucide-tree-palm" :title="LEAVE_TYPE">
-        <template #actions>
-          <Select
-            v-model="leave.fields.leaveType"
-            variant="ghost"
-            :options="typeOptions"
-            :aria-label="LEAVE_TYPE"
-            class="-me-[9px] w-auto min-w-0 max-w-56 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-          />
-        </template>
-        <dl class="flex flex-col px-3.5 py-1.5">
-          <div class="flex h-9 items-center gap-3" :role="overBy ? 'alert' : undefined">
-            <dt class="flex-1 text-base text-ink-gray-7">{{ BALANCE }}</dt>
-            <dd class="text-base" :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-8'">
-              {{ balanceLine }}
-            </dd>
-          </div>
-          <div class="flex h-9 items-center gap-3">
-            <dt class="flex-1 text-base text-ink-gray-7">{{ APPROVER }}</dt>
-            <dd class="flex min-w-0 items-center">
-              <Select
-                v-if="approverOptions.length"
-                v-model="leave.fields.approver"
-                variant="ghost"
-                :options="approverOptions"
-                :aria-label="APPROVER"
-                class="-me-[9px] w-auto min-w-0 max-w-56 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-              />
-              <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
-            </dd>
-          </div>
-        </dl>
-        <div class="border-t">
-          <Textarea
-            v-model="leave.fields.reason"
-            variant="ghost"
-            :aria-label="REASON"
-            :placeholder="REASON_HINT"
-            :rows="3"
-            class="px-1.5 py-1"
-          />
-        </div>
-      </SectionCard>
-
-      <!-- Note: the balance as one quiet line under the header, the reason, and the approver as
-           the card's tinted foot. -->
-      <SectionCard v-else-if="variant === 'note'" icon="lucide-tree-palm" :title="LEAVE_TYPE">
-        <template #actions>
-          <Select
-            v-model="leave.fields.leaveType"
-            variant="ghost"
-            :options="typeOptions"
-            :aria-label="LEAVE_TYPE"
-            class="-me-[9px] w-auto min-w-0 max-w-56 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-          />
-        </template>
+      <!-- Plain labelled fields, in the order HR asks for them: leave type, reason, approver. -->
+      <div class="flex flex-col gap-1.5">
+        <FormControl
+          v-model="leave.fields.leaveType"
+          type="select"
+          :label="LEAVE_TYPE"
+          :options="typeOptions"
+        />
         <p
-          class="border-b px-3.5 py-2.5 text-p-sm"
-          :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-6'"
+          class="text-p-sm"
+          :class="overBy ? 'text-ink-red-6' : 'text-ink-gray-7'"
           :role="overBy ? 'alert' : undefined"
         >
           {{ balanceLine }}
         </p>
-        <Textarea
-          v-model="leave.fields.reason"
-          variant="ghost"
-          :aria-label="REASON"
-          :placeholder="REASON_HINT"
-          :rows="3"
-          class="px-1.5 py-1"
-        />
-        <div class="flex h-10 items-center gap-3 rounded-b-7 border-t bg-surface-gray-1 px-3.5">
-          <span class="lucide-user-check size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-          <span class="min-w-0 flex-1 truncate text-base text-ink-gray-7">{{ APPROVER }}</span>
-          <Select
-            v-if="approverOptions.length"
-            v-model="leave.fields.approver"
-            variant="ghost"
-            :options="approverOptions"
-            :aria-label="APPROVER"
-            class="-me-[9px] w-auto min-w-0 max-w-56 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-          />
-          <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
-        </div>
-      </SectionCard>
-
-      <!-- Badge: the header is the picker itself with the balance beside it; the body is only
-           the reason and the approver. -->
-      <section v-else class="rounded-7 border border-outline-gray-2">
-        <div class="flex h-10 items-center gap-3 border-b px-3.5">
-          <span class="lucide-tree-palm size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-          <div class="flex min-w-0 flex-1">
-            <Select
-              v-model="leave.fields.leaveType"
-              variant="ghost"
-              :options="typeOptions"
-              :aria-label="LEAVE_TYPE"
-              class="-ms-[9px] w-auto min-w-0 max-w-56 font-medium [&_.grid]:grid-cols-[minmax(0,1fr)]"
-            />
-          </div>
-          <Badge
-            :label="balanceShort"
-            :theme="overBy ? 'red' : 'gray'"
-            variant="subtle"
-            :role="overBy ? 'alert' : undefined"
-          />
-        </div>
-        <Textarea
-          v-model="leave.fields.reason"
-          variant="ghost"
-          :aria-label="REASON"
-          :placeholder="REASON_HINT"
-          :rows="3"
-          class="px-1.5 py-1"
-        />
-        <div class="flex h-10 items-center gap-3 border-t px-3.5">
-          <span class="lucide-user-check size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-          <span class="min-w-0 flex-1 truncate text-base text-ink-gray-7">{{ APPROVER }}</span>
-          <Select
-            v-if="approverOptions.length"
-            v-model="leave.fields.approver"
-            variant="ghost"
-            :options="approverOptions"
-            :aria-label="APPROVER"
-            class="-me-[9px] w-auto min-w-0 max-w-56 [&_.grid]:grid-cols-[minmax(0,1fr)]"
-          />
-          <span v-else class="text-base text-ink-gray-5">{{ NO_APPROVER }}</span>
-        </div>
-      </section>
-      <p class="text-p-sm text-ink-gray-5">{{ ONCE_APPROVED }}</p>
+      </div>
+      <FormControl
+        v-model="leave.fields.reason"
+        type="textarea"
+        :label="REASON"
+        :placeholder="REASON_HINT"
+        :rows="4"
+      />
+      <FormControl
+        v-if="approverOptions.length"
+        v-model="leave.fields.approver"
+        type="select"
+        :label="APPROVER"
+        :options="approverOptions"
+      />
+      <div v-else class="flex flex-col gap-1.5">
+        <span class="text-xs text-ink-gray-5">{{ APPROVER }}</span>
+        <p class="text-base text-ink-gray-5">{{ NO_APPROVER }}</p>
+      </div>
     </template>
     <Teleport defer :to="footerTo ?? 'body'" :disabled="!footerTo || !active">
-      <!-- TEMPORARY Tweak panel for the review; goes with the two layouts not picked. It sits in
-           the footer because a click outside the dialog closes it. -->
-      <div v-if="!touch && hasLeave" class="flex items-center gap-2">
-        <span class="text-xs text-ink-gray-5">{{ __('Leave card') }}</span>
-        <TabButtons v-model="variant" :options="VARIANTS" />
-      </div>
       <Button
         v-if="touch"
         variant="solid"
@@ -206,20 +101,10 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Badge,
-  Button,
-  LoadingIndicator,
-  Select,
-  Switch,
-  TabButtons,
-  Textarea,
-  toast,
-} from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { Button, FormControl, LoadingIndicator, Select, Switch, toast } from 'frappe-ui'
+import { computed } from 'vue'
 
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
-import SectionCard from '@/apps/calendar/components/DatesFirst/SectionCard.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useFormLeaveApplication } from '@/apps/calendar/composables/useLeaveApplication'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -250,23 +135,13 @@ const LEAVE_TYPE = __('Leave type')
 const HALF_DAY = __('Half day')
 const HALF_DAY_DATE = __('Half day date')
 const REASON = __('Reason')
-const APPROVER = __('Approver')
+const APPROVER = __('Leave approver')
 const NO_APPROVER = __('None set in HR')
 const REASON_HINT = __('Add a reason for your approver')
-const BALANCE = __('Balance')
 const UNPAID = __('Unpaid, so there is no balance to check')
-const ONCE_APPROVED = __("Shows on your calendar once it's approved.")
-
-// TEMPORARY, with the Tweak panel.
-const VARIANTS = [
-  { value: 'rows', label: __('Rows') },
-  { value: 'note', label: __('Note') },
-  { value: 'badge', label: __('Badge') },
-]
-const variant = ref('rows')
 
 const leave = useFormLeaveApplication()
-const hasLeave = computed(() => !!leave.form.data?.leave_types.length)
+const hasLeave = computed(() => !!leave.formData.value?.leave_types.length)
 
 // What already sits on the picked days: events, time off, holidays and leave, as the event tab
 // shows them.
@@ -285,7 +160,7 @@ const { conflicts } = useAvailability({
 const formatDays = (days: number) => (Number.isInteger(days) ? String(days) : days.toFixed(1))
 
 const typeOptions = computed(() =>
-  (leave.form.data?.leave_types ?? []).map((type) => ({ label: type.name, value: type.name })),
+  (leave.formData.value?.leave_types ?? []).map((type) => ({ label: type.name, value: type.name })),
 )
 const daysWord = (days: number) => (days === 1 ? __('1 day') : __('{0} days', [formatDays(days)]))
 const overBy = computed(() => {
@@ -300,39 +175,36 @@ const halfDayOn = computed({
   set: (day: string) => (leave.fields.halfDayDate = day),
 })
 const approverOptions = computed(() =>
-  (leave.form.data?.approvers ?? []).map((approver) => ({
+  (leave.formData.value?.approvers ?? []).map((approver) => ({
     label: approver.full_name,
     value: approver.email,
   })),
 )
 const pickedApprover = computed(
   () =>
-    leave.form.data?.approvers.find((approver) => approver.email === leave.fields.approver) ?? null,
+    leave.formData.value?.approvers.find((approver) => approver.email === leave.fields.approver) ??
+    null,
 )
 // The balance against this leave, in one line: what is held and what is left once it is taken.
-const balance = computed(() => {
-  const held = leave.form.data?.leave_types.find(
+// Days that are all off take nothing, and the line says so in place of the balance, as that is
+// why Submit stays off.
+const balanceLine = computed(() => {
+  if (leave.counted.value && leave.days.value === 0)
+    return range.first === range.last
+      ? __("You're already off on {0}, so there's no leave to take", [
+          dayjs(range.first).format('ddd D MMM'),
+        ])
+      : __("You're already off on all these days, so there's no leave to take")
+  const held = leave.formData.value?.leave_types.find(
     (type) => type.name === leave.fields.leaveType,
   )?.balance
-  const days = leave.days.value
-  if (held === null || held === undefined || days === null) return null
-  return { held, after: held - days }
-})
-const balanceLine = computed(() => {
-  if (!balance.value) return UNPAID
-  const { held, after } = balance.value
+  if (held === null || held === undefined) return UNPAID
+  const after = leave.balanceLeft.value
+  if (after === null) return __('{0} left', [daysWord(held)])
   return after < 0
-    ? __('{0} available, {1} short', [daysWord(held), daysWord(-after)])
-    : __('{0} available, {1} after this leave', [daysWord(held), formatDays(after)])
+    ? __('Only {0} left · this takes {1}', [daysWord(held), formatDays(held - after)])
+    : __('{0} left · {1} after this', [daysWord(held), formatDays(after)])
 })
-const balanceShort = computed(() => {
-  if (!balance.value) return __('Unpaid')
-  const { held, after } = balance.value
-  return after < 0
-    ? __('{0} short', [daysWord(-after)])
-    : __('{0} of {1} left', [formatDays(after), formatDays(held)])
-})
-
 const refusal = (error: Error) =>
   error instanceof TransportError && error.type !== 'NetworkError' ? error.message : ''
 // While there is no leave to apply for: still reading, ERPNext refused, or none held.
@@ -343,17 +215,19 @@ const state = computed(() => {
       icon: 'lucide-triangle-alert',
       text: refusal(error) || __('Could not read your leave from {0}.', [site]),
     }
-  if (!leave.form.data) return { icon: 'loading', text: __('Reading your leave from {0}…', [site]) }
+  if (!leave.formData.value)
+    return { icon: 'loading', text: __('Reading your leave from {0}…', [site]) }
   return {
     icon: 'lucide-tree-palm',
     text: __('You hold no leave you can apply for on these days.'),
   }
 })
 
-// More days than the balance holds cannot be sent; the row under the leave type says why.
+// More days than the balance holds cannot be sent; the line under the leave type says why.
 const ready = computed(
   () =>
     !!leave.fields.leaveType &&
+    leave.counted.value &&
     (leave.days.value ?? 0) > 0 &&
     !overBy.value &&
     !leave.apply.isPending,

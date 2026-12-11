@@ -60,6 +60,10 @@ LEAVE_APPLICATIONS = "/api/resource/Leave Application"
 LEAVE_DETAILS = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_leave_details"
 LEAVE_DAYS = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_number_of_leave_days"
 LEAVE_APPROVER = "/api/method/hrms.api.get_leave_approval_details"
+LEAVE_TYPES = "/api/resource/Leave Type"
+HOLIDAYS_BETWEEN = "/api/method/hrms.hr.doctype.leave_application.leave_application.get_holidays"
+
+DAYS_OFF_CACHE_SECONDS = 86400
 
 
 class NotAnEmployee(frappe.ValidationError):
@@ -70,6 +74,9 @@ class NotAnEmployee(frappe.ValidationError):
 class LeaveType(TypedDict):
     name: str
     balance: float | None
+    # Whether HR counts holidays and weekly offs inside the leave as leave days; None when the
+    # site would not say.
+    counts_holidays: bool | None
 
 
 class LeaveApprover(TypedDict):
@@ -81,6 +88,11 @@ class LeaveForm(TypedDict):
     leave_types: list[LeaveType]
     approver: LeaveApprover | None
     approvers: list[LeaveApprover]
+
+
+class DaysOff(TypedDict):
+    # Every holiday and weekly off in the year, or None when they could not be worked out.
+    days_off: list[str] | None
 
 
 class LeaveRequest(TypedDict):
@@ -184,10 +196,16 @@ def leave_form(user: str, on: str) -> LeaveForm:
     employee = _employee(user)
     details = _message(frappe_account.get(user, LEAVE_DETAILS, {"employee": employee, "date": on})) or {}
     held = details.get("leave_allocation") or {}
+    names = list(held) + [name for name in details.get("lwps") or [] if name not in held]
+    counting = _counting_holidays(user, names)
     types: list[LeaveType] = [
-        {"name": name, "balance": float(held[name].get("remaining_leaves") or 0)} for name in held
+        {
+            "name": name,
+            "balance": float(held[name].get("remaining_leaves") or 0) if name in held else None,
+            "counts_holidays": None if counting is None else name in counting,
+        }
+        for name in names
     ]
-    types += [{"name": name, "balance": None} for name in details.get("lwps") or [] if name not in held]
 
     approval = _message(frappe_account.get(user, LEAVE_APPROVER, {"employee": employee})) or {}
     approver: LeaveApprover | None = None
@@ -201,6 +219,31 @@ def leave_form(user: str, on: str) -> LeaveForm:
     if approver and all(other["email"] != approver["email"] for other in approvers):
         approvers.insert(0, approver)
     return {"leave_types": types, "approver": approver, "approvers": approvers}
+
+
+def days_off(user: str, year: int) -> DaysOff:
+    """Every day in `year` the person is off: the holidays HR lists for them and their weekly
+    offs, so Calendar can count leave days as HR does without asking at every pick.
+
+    HR tells an employee their holidays but not their weekly offs, only how many days off fall
+    between two dates. So the weekdays off are found from a week with no holiday in it, one day
+    at a time, and the year's count from HR must then match: a holiday list whose weekly offs
+    are not the same each week, such as alternate Saturdays, gives None, and the days are
+    counted by HR instead. Kept for a day per connection.
+    """
+
+    connection = frappe_account.connection(user)
+    key = f"{_cache_key(user, connection)}|days-off|{year}" if connection else None
+    if key and (cached := frappe.cache.get_value(key)):
+        return cached
+    try:
+        found: DaysOff = {"days_off": _days_off(user, year)}
+    except frappe.ValidationError:
+        frappe.clear_last_message()
+        found = {"days_off": None}
+    if key:
+        frappe.cache.set_value(key, found, expires_in_sec=DAYS_OFF_CACHE_SECONDS)
+    return found
 
 
 def leave_days(user: str, leave_type: str, from_date: str, to_date: str, half_day_date: str | None) -> float:
@@ -273,13 +316,87 @@ def apply_for_leave(user: str, request: LeaveRequest) -> LeaveApplied:
 
 
 def _employee(user: str) -> str:
+    """The person's employee record on the connected site. Kept per connection, as `_read` keeps
+    what it reads, so each ask of the leave form makes one call fewer to the site."""
+
+    connection = frappe_account.connection(user)
+    key = f"{_cache_key(user, connection)}|employee" if connection else None
+    if key and (cached := frappe.cache.get_value(key)):
+        return cached
     try:
         employee = _message(frappe_account.get(user, EMPLOYEE_INFO))
     except frappe_account.SiteNotFound:
         employee = None
     if not isinstance(employee, dict) or not employee.get("name"):
         raise NotAnEmployee(_("You have no employee record in Frappe HR on the connected site."))
+    if key:
+        frappe.cache.set_value(key, employee["name"], expires_in_sec=CACHE_SECONDS)
     return employee["name"]
+
+
+def _counting_holidays(user: str, names: list[str]) -> set[str] | None:
+    """Which of the leave types `names` count holidays as leave days, or None when the site
+    would not say."""
+
+    if not names:
+        return set()
+    try:
+        rows = (
+            frappe_account.get(
+                user,
+                LEAVE_TYPES,
+                {
+                    "fields": frappe.as_json(["name", "include_holiday"]),
+                    "filters": frappe.as_json([["name", "in", names]]),
+                    "limit_page_length": len(names),
+                },
+            )
+            or {}
+        ).get("data")
+    except frappe.ValidationError:
+        frappe.clear_last_message()
+        return None
+    if not isinstance(rows, list):
+        return None
+    return {row["name"] for row in rows if row.get("include_holiday")}
+
+
+def _days_off(user: str, year: int) -> list[str] | None:
+    employee = _employee(user)
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    listed = {
+        day
+        for holiday in (_read(user) or {}).get("holidays") or []
+        if first <= (day := getdate(holiday["holiday_date"])) <= last
+    }
+    week = next(
+        (
+            days
+            for start in range(7 - first.weekday(), 359, 7)
+            if not listed & set(days := [first + timedelta(days=start + n) for n in range(7)])
+        ),
+        None,
+    )
+    if week is None:
+        return None
+    weekdays_off = {day.weekday() for day in week if _holidays_between(user, employee, day, day)}
+    found = listed | {
+        first + timedelta(days=n)
+        for n in range((last - first).days + 1)
+        if (first + timedelta(days=n)).weekday() in weekdays_off
+    }
+    if _holidays_between(user, employee, first, last) != len(found):
+        return None
+    return sorted(day.isoformat() for day in found)
+
+
+def _holidays_between(user: str, employee: str, first: date, last: date) -> int:
+    answer = frappe_account.get(
+        user,
+        HOLIDAYS_BETWEEN,
+        {"employee": employee, "from_date": first.isoformat(), "to_date": last.isoformat()},
+    )
+    return int(_message(answer) or 0)
 
 
 def _message(answer, key: str = "message"):

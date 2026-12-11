@@ -25,7 +25,8 @@ def answer(data, status: int = 200) -> MagicMock:
 
 class FakeFrappeSite:
     """A Frappe site, as its OAuth server and API answer one person signed in as `signed_in`:
-    each path in `pages` answers its data, any other path is not found."""
+    each path in `pages` answers its data, or what it gives for the query when it is a function;
+    any other path is not found."""
 
     def __init__(self, pages: dict | None = None):
         self.pages = dict(pages or {})
@@ -49,7 +50,8 @@ class FakeFrappeSite:
         if path in self.refused:
             return self.refusal(path)
         if path in self.pages:
-            return answer(self.pages[path])
+            page = self.pages[path]
+            return answer(page(params or {}) if callable(page) else page)
         return answer({}, 404)
 
     def post(self, url, data=None, json=None, **kwargs):
