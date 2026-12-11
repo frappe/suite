@@ -40,6 +40,8 @@ import {
   canEditEvent,
   calendarColor as colorOf,
   drawnAsDraft,
+  FRAPPE_ACCOUNT,
+  FRAPPE_HOLIDAYS,
   isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
@@ -360,6 +362,32 @@ const withCalendarColor = (event) => {
   if (!isTimeOff(event)) return row
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
+
+// Weekly offs, which HR does not list among the holidays, are lined with them while the Holidays
+// calendar shows, for each year the view on show touches.
+const holidaysShown = computed(
+  () =>
+    !!frappeConnectedAs.value &&
+    !!calendars.data?.some(
+      (calendar) => calendar.visible && calendar.name === `${FRAPPE_ACCOUNT}|${FRAPPE_HOLIDAYS}`,
+    ),
+)
+const yearsOnShow = computed(() => {
+  const range = visibleRange.value
+  if (!range) return []
+  return [...new Set([range.startDate.slice(0, 4), range.endDate.slice(0, 4)])]
+})
+const daysOffQuery = (index: number) =>
+  useQuery(api.calendar.frappeAccount.leaveDaysOff, () => {
+    const year = yearsOnShow.value[index]
+    return holidaysShown.value && year ? { year } : false
+  })
+const daysOffInYears = [daysOffQuery(0), daysOffQuery(1)]
+const dayOffRows = computed(() =>
+  daysOffInYears
+    .flatMap((year) => year.data?.days_off ?? [])
+    .map((day) => ({ fromDate: day, toDate: day, isAllDay: true })),
+)
 
 const takesTheDay = (row: {
   account?: string
@@ -1180,7 +1208,7 @@ const NOTIFY_MODAL_OPTIONS = {
     @saved="reloadEvents"
   />
   <TimeOffGround
-    :rows="visibleEvents.filter(takesTheDay)"
+    :rows="[...visibleEvents.filter(takesTheDay), ...dayOffRows]"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
   <DatesFirstDialog

@@ -17,7 +17,8 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   site, such as "frappe.io", in the sidebar and in Calendar settings. They are shown to start
   with, and can be hidden like any other.
 - **Holidays**: one all-day event a holiday, from the person's holiday list in HR, or their
-  company's, without weekly offs.
+  company's. Weekly offs are not events: their days are shaded, as holidays are, while Holidays
+  shows. Weekly offs that differ from week to week are not shaded.
 - **Leave**: one all-day span for each of the person's leave applications, titled with the
   leave type, with "(half day)" for a single half day. Approved leave is drawn as it is; leave
   awaiting approval is tentative and says "Awaiting approval"; rejected and cancelled leave is
@@ -53,8 +54,8 @@ Nothing is copied into this site and no job reads the Frappe site. The calendar 
 person's holidays and leave when it loads, and the answer is kept for an hour. A site that
 cannot be read just then shows nothing for a few minutes and is then asked again, so Calendar
 and booking pages do not wait on it at every look. Calendar asks only once the person has
-connected. Connecting again reads the site afresh. A year's days off, which count leave, are
-worked out when that year is first needed, and kept for a day.
+connected. Connecting again reads the site afresh. A year's days off, which count leave and
+shade weekly offs, are worked out when that year is first needed, and kept for a day.
 
 ## Out of scope
 

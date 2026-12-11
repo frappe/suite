@@ -79,14 +79,13 @@ you aren't free, your booking pages skip it (said only when a booking page is on
 sent anything. The phone's sheet leaves it out.
 Moving one occurrence "and following" keeps the tag on the rest.
 
-Time off is drawn as a flat grey pill with the time-off icon and muted text, and its calendar's
-colour only in the bar every event has, in every view, Agenda included. The time your own time
-off covers is lined (not a colleague's on a shared calendar, nor cancelled time off): in the week
-and day views the whole column for a day off, and in the month view the whole day. Time off of a
-day or more sits in the all-day row, so where it starts or ends partway through a day, its hours
-on that day are lined too. Time off shorter than a day is not lined, since its pill already covers
-its hours. The lines stay put as the view scrolls, so they run on unbroken from the all-day row
-into the hours. Time off is not listed under Upcoming events.
+Time off is drawn as holidays and leave are: in its calendar's colour, with the time-off icon before
+its title, in every view, Agenda included. The time your own time off covers is shaded faint grey
+(not a colleague's on a shared calendar, nor cancelled time off): in the week and day views the
+whole column for a day off, and in the month view the whole day. Time off of a day or more sits in
+the all-day row, so where it starts or ends partway through a day, its hours on that day are shaded
+too. Time off shorter than a day is not shaded, since its pill already covers its hours. Time off is
+not listed under Upcoming events.
 
 Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
 and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)
@@ -109,7 +108,7 @@ pages, read with that person's own sign-in.
 
 All three carry time off's palm, and the colour tells them apart: time off as above; a holiday
 in its calendar's green; leave in its calendar's amber, outlined with dashes while it awaits
-approval. The days of a holiday and of approved leave are lined as a day off is.
+approval. The days of a holiday and of approved leave are shaded as a day off is.
 
 ## Out of scope
 
