@@ -1,6 +1,6 @@
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
 import type { Geometry } from './geometry.js'
-import type { ColDrag } from './input/drag.js'
+import type { ColDrag, RowDrag } from './input/drag.js'
 import { createCellPainter } from './painters/cell-painter.js'
 import { createGridPainter } from './painters/grid-painter.js'
 import { createHeaderPainter } from './painters/header-painter.js'
@@ -27,6 +27,7 @@ export interface RenderOptions {
   pickerRect: CellBlock | null
   filterRect: CellBlock | null
   colDrag: ColDrag | null
+  rowDrag?: RowDrag | null
   zoom: number
 }
 
@@ -79,6 +80,7 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     pickerRect,
     filterRect,
     colDrag,
+    rowDrag,
     zoom,
   }: RenderOptions): void {
     if (!cssW || !cssH) return
@@ -147,6 +149,8 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
 
     if (colDrag && colDrag.insertCol !== null)
       _drawColDrag(colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)
+    if (rowDrag && rowDrag.insertRow !== null)
+      _drawRowDrag(rowDrag.fromRow, rowDrag.count, rowDrag.insertRow, cssW)
 
     ctx.restore()
   }
@@ -165,6 +169,24 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.beginPath()
     ctx.moveTo(ix, 0)
     ctx.lineTo(ix, cssH)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  function _drawRowDrag(fromRow: number, count: number, insertRow: number, cssW: number): void {
+    const { rowY, rh } = geometry
+    ctx.save()
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.14)'
+    for (let i = 0; i < count; i++) {
+      const r = fromRow + i
+      ctx.fillRect(0, rowY(r), cssW, rh(r))
+    }
+    const iy = rowY(insertRow)
+    ctx.strokeStyle = '#2563eb'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(0, iy)
+    ctx.lineTo(cssW, iy)
     ctx.stroke()
     ctx.restore()
   }

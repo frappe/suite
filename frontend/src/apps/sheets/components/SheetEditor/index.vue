@@ -2626,6 +2626,10 @@ function _setupGridInstance() {
         if (readOnly.value) return
         doMoveCol(fromCol, toCol, count)
       },
+      onRowMove(fromRow, toRow, count) {
+        if (readOnly.value) return
+        doMoveRow(fromRow, toRow, count)
+      },
       canEdit: () => !readOnly.value,
     },
     lazyValues: true,
@@ -4005,6 +4009,21 @@ async function doMoveCol(fromCol, toCol, count = 1) {
     r1: 1e7,
     c1: dest + count - 1,
     mode: 'col',
+  })
+}
+
+async function doMoveRow(fromRow, toRow, count = 1) {
+  if (toRow >= fromRow && toRow <= fromRow + count) return
+  const dest = toRow <= fromRow ? toRow : toRow - count
+  const delta = dest - fromRow
+  const forward = { type: 'moveRows', payload: { row: fromRow + 1, count, delta } }
+  if (!(await _structural('row', moveMap(fromRow, toRow, count), forward))) return
+  grid.setSelection({
+    r0: dest,
+    c0: 0,
+    r1: dest + count - 1,
+    c1: 1e7,
+    mode: 'row',
   })
 }
 

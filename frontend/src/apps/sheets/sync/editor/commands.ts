@@ -94,12 +94,12 @@ export function lineEdit(change: LineChange, lists: Lists): PageEdit | null {
   const { type, at, count, delta = 0, like, numberFormats } = change
   const tab = lists.named(change.sheet)
   if (!tab) return null
-  const axis = type === 'insertRows' || type === 'deleteRows' ? 'row' : 'col'
+  const axis = type === 'insertRows' || type === 'deleteRows' || type === 'moveRows' ? 'row' : 'col'
   const [line, across] = axis === 'row' ? [tab.rows, tab.cols] : [tab.cols, tab.rows]
   const place = { sheet: tab.id, axis } as const
   const ids = line.between(at, at + count - 1)
   if (type === 'deleteRows' || type === 'deleteColumns') return { op: 'delete', ...place, ids }
-  if (type === 'moveColumns') {
+  if (type === 'moveRows' || type === 'moveColumns') {
     const before = line.at(delta > 0 ? at + count + delta : at + delta)
     return { op: 'move', ...place, ids, before }
   }

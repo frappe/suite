@@ -16,7 +16,9 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     hitTestColResize: () => null,
     hitTestRowResize: () => null,
     hitTestColHeader: () => null,
+    hitTestRowHeader: () => null,
     colInsertIndex: () => 4,
+    rowInsertIndex: () => 6,
     colX: (c) => c * 100,
     rowY: (r) => r * 20,
     cw: () => 100,
@@ -444,6 +446,55 @@ describe('column move', () => {
     h.hit({ kind: 'colHeader', col: 1 })
     h.down()
     expect(h.mouse.colDrag()).toBeNull()
+  })
+})
+
+describe('row move', () => {
+  it('drags a row header past the threshold and reports the drop row', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 2, r1: 2 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    expect(h.mouse.rowDrag()).toMatchObject({ fromRow: 2, moved: true, insertRow: 6 })
+    h.up()
+    expect(onRowMove).toHaveBeenCalledWith(2, 6, 1)
+    expect(h.mouse.rowDrag()).toBeNull()
+  })
+
+  it('moves a selected block of rows together', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 3 })
+    h.down({ shiftKey: true })
+    h.up()
+    h.hit({ kind: 'rowHeader', row: 2 })
+    h.down({ clientX: 0, clientY: 0 })
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 1, r1: 3 })
+    h.docMove({ clientX: 0, clientY: 30 })
+    h.up()
+    expect(onRowMove).toHaveBeenCalledWith(1, 6, 3)
+  })
+
+  it('a click on a row header still selects just that row', () => {
+    const onRowMove = vi.fn()
+    const h = setup({}, { onRowMove })
+    h.hit({ kind: 'rowHeader', row: 4 })
+    h.down()
+    h.up()
+    expect(h.sel.range()).toMatchObject({ mode: 'row', r0: 4, r1: 4 })
+    expect(onRowMove).not.toHaveBeenCalled()
+  })
+
+  it('is not armed for viewers', () => {
+    const h = setup({ canEdit: () => false }, { onRowMove: vi.fn() })
+    h.hit({ kind: 'rowHeader', row: 1 })
+    h.down()
+    expect(h.mouse.rowDrag()).toBeNull()
   })
 })
 

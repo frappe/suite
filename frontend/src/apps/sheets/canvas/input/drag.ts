@@ -9,13 +9,24 @@ export interface ColDrag {
   insertCol: number | null
 }
 
+export interface RowDrag {
+  fromRow: number
+  count: number
+  startX: number
+  startY: number
+  moved: boolean
+  insertRow: number | null
+}
+
 export interface DragOptions {
   canvasRect(): CanvasRect
   colInsertIndex(ex: number, rect: CanvasRect): number
+  rowInsertIndex(ey: number, rect: CanvasRect): number
   getZoom(): number
   setColWidths(cols: readonly number[], w: number): void
   setRowHeights(rows: readonly number[], h: number): void
   onColMove?(fromCol: number, toCol: number, count: number): void
+  onRowMove?(fromRow: number, toRow: number, count: number): void
   onResizeEnd?(): void
   render(): void
 }
@@ -24,8 +35,10 @@ export interface Drags {
   startColResize(cols: number[], startX: number, startW: number): void
   startRowResize(rows: number[], startY: number, startH: number): void
   armColMove(fromCol: number, count: number, startX: number, startY: number): void
+  armRowMove(fromRow: number, count: number, startX: number, startY: number): void
   resizing(): 'col' | 'row' | null
   colDrag(): ColDrag | null
+  rowDrag(): RowDrag | null
   destroy(): void
 }
 
@@ -55,19 +68,26 @@ export function createDrags(o: DragOptions): Drags {
   let colResize: { cols: number[]; startX: number; startW: number } | null = null
   let rowResize: { rows: number[]; startY: number; startH: number } | null = null
   let colMove: ColDrag | null = null
+  let rowMove: RowDrag | null = null
+
+  function pastThreshold(drag: ColDrag | RowDrag, e: MouseEvent): boolean {
+    if (!drag.moved)
+      drag.moved =
+        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= COL_MOVE_THRESHOLD
+    return drag.moved
+  }
 
   function onMove(e: MouseEvent): void {
     const z = o.getZoom()
-    if (colMove) {
-      if (
-        colMove.moved ||
-        Math.hypot(e.clientX - colMove.startX, e.clientY - colMove.startY) >= COL_MOVE_THRESHOLD
-      ) {
-        colMove.moved = true
-        colMove.insertCol = o.colInsertIndex(e.clientX, o.canvasRect())
-        document.body.style.cursor = 'grabbing'
-        o.render()
-      }
+    if (colMove && pastThreshold(colMove, e)) {
+      colMove.insertCol = o.colInsertIndex(e.clientX, o.canvasRect())
+      document.body.style.cursor = 'grabbing'
+      o.render()
+    }
+    if (rowMove && pastThreshold(rowMove, e)) {
+      rowMove.insertRow = o.rowInsertIndex(e.clientY, o.canvasRect())
+      document.body.style.cursor = 'grabbing'
+      o.render()
     }
     if (colResize) {
       o.setColWidths(
@@ -93,6 +113,13 @@ export function createDrags(o: DragOptions): Drags {
       if (cd.moved && cd.insertCol !== null) o.onColMove?.(cd.fromCol, cd.insertCol, cd.count)
       o.render()
     }
+    if (rowMove) {
+      const rd = rowMove
+      rowMove = null
+      document.body.style.cursor = ''
+      if (rd.moved && rd.insertRow !== null) o.onRowMove?.(rd.fromRow, rd.insertRow, rd.count)
+      o.render()
+    }
     const didResize = !!colResize || !!rowResize
     colResize = null
     rowResize = null
@@ -112,8 +139,12 @@ export function createDrags(o: DragOptions): Drags {
     armColMove(fromCol, count, startX, startY) {
       colMove = { fromCol, count, startX, startY, moved: false, insertCol: null }
     },
+    armRowMove(fromRow, count, startX, startY) {
+      rowMove = { fromRow, count, startX, startY, moved: false, insertRow: null }
+    },
     resizing: () => (colResize ? 'col' : rowResize ? 'row' : null),
     colDrag: () => colMove,
+    rowDrag: () => rowMove,
     destroy() {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)

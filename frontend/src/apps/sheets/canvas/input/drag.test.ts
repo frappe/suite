@@ -12,10 +12,12 @@ function setup(over: Partial<DragOptions> = {}) {
   const opts: DragOptions = {
     canvasRect: () => ({ left: 0, top: 0 }),
     colInsertIndex: () => 7,
+    rowInsertIndex: () => 9,
     getZoom: () => 2,
     setColWidths: vi.fn(),
     setRowHeights: vi.fn(),
     onColMove: vi.fn(),
+    onRowMove: vi.fn(),
     onResizeEnd: vi.fn(),
     render: vi.fn(),
     ...over,
@@ -82,5 +84,28 @@ describe('column move', () => {
     expect(h.drags.colDrag()).toMatchObject({ moved: true, insertCol: 7 })
     h.up()
     expect(h.opts.onColMove).toHaveBeenCalledWith(1, 7, 2)
+  })
+})
+
+describe('row move', () => {
+  it('a click without moving is not a move', () => {
+    const h = setup()
+    h.drags.armRowMove(1, 1, 0, 0)
+    h.move(0, 2)
+    expect(h.drags.rowDrag()?.moved).toBe(false)
+    h.up()
+    expect(h.opts.onRowMove).not.toHaveBeenCalled()
+    expect(h.drags.rowDrag()).toBeNull()
+  })
+
+  it('past the threshold it tracks the drop row and reports the move', () => {
+    const h = setup()
+    h.drags.armRowMove(1, 2, 0, 0)
+    h.move(0, 30)
+    expect(h.drags.rowDrag()).toMatchObject({ moved: true, insertRow: 9 })
+    expect(h.drags.colDrag()).toBeNull()
+    h.up()
+    expect(h.opts.onRowMove).toHaveBeenCalledWith(1, 9, 2)
+    expect(h.opts.onColMove).not.toHaveBeenCalled()
   })
 })
