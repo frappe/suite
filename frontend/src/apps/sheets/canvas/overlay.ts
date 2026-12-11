@@ -1,6 +1,14 @@
 import { getTextWrap, lineHeightFor, wrapLines } from '../utils/text-wrap.js'
-import { chipFont } from './chip-geometry.js'
-import { COLORS, DEFAULT_FONT_SIZE, FRAME_W, GRID_LINE, ROW_HEADER_W } from './constants.js'
+import { applyCellFont, cellFontPx, cellFontWeight, chipFont } from './chip-geometry.js'
+import {
+  COLORS,
+  DEFAULT_FONT_SIZE,
+  FONT_FAMILY,
+  FRAME_W,
+  GRID_LINE,
+  ROW_HEADER_W,
+  trackingPx,
+} from './constants.js'
 import type { EditorFormat, EditorOverlay } from './input/editor.js'
 import { inkFor, textAlignOf } from './painters/cell-text-style.js'
 import { cellMidY, centredBaseline, firstLineMid } from './painters/text-anchor.js'
@@ -40,7 +48,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     'background:var(--surface-base, #FFFFFF)',
     'padding:0 4px',
     `font-size:${DEFAULT_FONT_SIZE}px`,
-    'font-family:InterVar,Inter,ui-sans-serif,system-ui,sans-serif',
+    `font-family:${FONT_FAMILY}`,
     'font-feature-settings:inherit',
     'font-optical-sizing:inherit',
     'letter-spacing:0',
@@ -91,12 +99,13 @@ export function createOverlay(parent: HTMLElement): Overlay {
     const innerRight = -outer - borderW + usedBorder
     el.style.paddingLeft = (4 + (fmt.iconInset || 0)) * zoom - inner + 'px'
     el.style.paddingRight = (4 + (fmt.rightInset || 0)) * zoom - innerRight + 'px'
-    el.style.fontWeight = fmt.bold ? 'bold' : 'normal'
+    el.style.fontWeight = String(cellFontWeight(fmt))
     el.style.fontStyle = fmt.italic ? 'italic' : 'normal'
-    const size0 = Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
+    const size0 = cellFontPx(fmt)
     const size = size0 * zoom
     el.style.fontSize = size + 'px'
-    el.style.fontFamily = fmt.fontFamily || 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
+    el.style.letterSpacing = trackingPx(size0) * zoom + 'px'
+    el.style.fontFamily = fmt.fontFamily || FONT_FAMILY
     el.style.setProperty('font-variation-settings', `"opsz" ${size0}`)
     el.style.textAlign = textAlignOf(fmt.align)
     const deco = [
@@ -164,7 +173,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     let growRight = 0
     const ctx = _measure()
     if (ctx && getTextWrap(fmt) !== 'wrap' && !el.value.includes('\n')) {
-      ctx.font = chipFont(fmt)
+      applyCellFont(ctx, fmt)
       const inset = (fmt.iconInset || 0) + (fmt.rightInset || 0)
       const extra = (ctx.measureText(el.value).width + 8 + inset + CARET_ROOM - w) * zoom
       if (extra > 0) {
@@ -286,7 +295,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     const ctx = _measure()
     if (!box || !ctx || getTextWrap(box.fmt) !== 'wrap') return el.value.split('\n').length
     const { w, fmt } = box
-    ctx.font = chipFont(fmt)
+    applyCellFont(ctx, fmt)
     const maxW = w - (fmt.iconInset || 0) - (fmt.rightInset || 0) - 8
     return wrapLines(el.value, maxW, (t) => ctx.measureText(t).width).length
   }

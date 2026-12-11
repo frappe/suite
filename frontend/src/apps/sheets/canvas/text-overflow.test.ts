@@ -82,7 +82,7 @@ function paintLong({
 function setInk(ink: string) {
   const root = document.documentElement
   root.removeAttribute('style')
-  root.style.setProperty('--ink-gray-7', ink)
+  root.style.setProperty('--ink-gray-8', ink)
   root.style.setProperty('--gray-950', INK_ON_LIGHT)
   root.style.setProperty('--gray-50', INK_ON_DARK)
 }

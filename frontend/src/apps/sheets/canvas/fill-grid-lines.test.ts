@@ -6,7 +6,6 @@ import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createRenderer, type RenderOptions } from './renderer.js'
 
 const GRID_LINE = '#E2E2E2'
-const HEADER_EDGE = '#999999'
 const FILL = '#92b9c6'
 const OTHER_FILL = '#f6c343'
 
@@ -247,7 +246,7 @@ describe('a cell fill leaves the grid lines alone', () => {
     for (let r = 0; r <= 4; r++) {
       const e = edgesOf(r, 1)
       expect(ctx.at(...e.left), `row ${r} left`).toBe(GRID_LINE)
-      expect(ctx.at(...e.top), `row ${r} top`).toBe(r === 0 ? HEADER_EDGE : GRID_LINE)
+      expect(ctx.at(...e.top), `row ${r} top`).toBe(GRID_LINE)
       expect(ctx.at(...e.right), `row ${r} right`).toBe(GRID_LINE)
     }
   })

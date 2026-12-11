@@ -1,5 +1,11 @@
 import { vi } from 'vitest'
 
+export class TrackingCanvas {
+  get letterSpacing(): string {
+    return '0px'
+  }
+}
+
 export function createMockCtx() {
   return {
     save: vi.fn(),
@@ -23,6 +29,7 @@ export function createMockCtx() {
     strokeStyle: '',
     lineWidth: 1,
     font: '',
+    letterSpacing: '0px',
     textBaseline: '',
     textAlign: '',
     lineDashOffset: 0,

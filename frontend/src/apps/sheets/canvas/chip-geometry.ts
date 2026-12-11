@@ -1,4 +1,10 @@
-import { DEFAULT_FONT_SIZE } from './constants.js'
+import {
+  BOLD_WEIGHT,
+  DEFAULT_FONT_SIZE,
+  FONT_FAMILY,
+  setTracking,
+  TEXT_WEIGHT,
+} from './constants.js'
 import type { CellFormat, ValidationRule } from './types.js'
 
 export const CHIP = {
@@ -27,12 +33,26 @@ export function chipPaletteColor(i: number): string {
   )
 }
 
+export function cellFontPx(fmt: CellFormat = {}): number {
+  return Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
+}
+
+export function cellFontWeight(fmt: CellFormat = {}): number {
+  return fmt.bold ? BOLD_WEIGHT : TEXT_WEIGHT
+}
+
 export function chipFont(fmt: CellFormat = {}): string {
-  const weight = fmt.bold ? 'bold' : 'normal'
   const style = fmt.italic ? 'italic' : 'normal'
-  const px = Math.max(8, Math.min(72, fmt.fontSize || DEFAULT_FONT_SIZE))
-  const family = fmt.fontFamily || 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
-  return `${style} ${weight} ${px}px ${family}`
+  const family = fmt.fontFamily || FONT_FAMILY
+  return `${style} ${cellFontWeight(fmt)} ${cellFontPx(fmt)}px ${family}`
+}
+
+export function applyCellFont(
+  ctx: { font: string; letterSpacing?: string },
+  fmt: CellFormat = {},
+): void {
+  ctx.font = chipFont(fmt)
+  setTracking(ctx, cellFontPx(fmt))
 }
 
 export function chipColor(
@@ -60,7 +80,7 @@ export function chipMetrics(
   cellW: number,
 ): ChipMetricsResult {
   ctx.save()
-  ctx.font = chipFont(fmt ?? {})
+  applyCellFont(ctx, fmt ?? {})
   const tw = ctx.measureText(text).width
   ctx.restore()
   const chipW = Math.min(cellW - CHIP.padX * 2, CHIP.innerPad + tw + CHIP.caretW)

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createOverlay } from './overlay.js'
+import { TrackingCanvas } from './painters/test-utils.js'
 
 const ASC = 0.97
 const DESC = 0.24
@@ -69,6 +70,12 @@ describe('in-cell editor lines up with the canvas', () => {
 
   it('adds no letter spacing the canvas does not draw', () => {
     expect(layout(150, 48, 100, 24).s.letterSpacing).toMatch(/^(0|0px|normal)?$/)
+  })
+
+  it('tracks the text 0.02em of its zoomed size when the canvas tracks', () => {
+    vi.stubGlobal('CanvasRenderingContext2D', TrackingCanvas)
+    expect(px(layout(150, 48, 100, 24, 13, 1.25).s.letterSpacing)).toBeCloseTo(0.325, 6)
+    expect(px(layout(150, 48, 100, 24, 20, 1).s.letterSpacing)).toBeCloseTo(0.4, 6)
   })
 
   it('puts its border on the selection frame', () => {
