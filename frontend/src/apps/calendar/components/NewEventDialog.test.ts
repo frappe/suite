@@ -332,9 +332,14 @@ const opened = () =>
   )
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')]
 const form = () =>
-  dialogs().find((dialog) => dialog.querySelector('input[placeholder="Add title"]'))
-const titleField = () => form()?.querySelector<HTMLInputElement>('input[placeholder="Add title"]')
+  dialogs().find((dialog) => dialog.querySelector('input[placeholder="Untitled event"]'))
+const titleField = () =>
+  form()?.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
 const trigger = () => form()?.querySelector('[data-meet-picker]')?.textContent
+const guestCount = () =>
+  [...(form()?.querySelectorAll('h3') ?? [])]
+    .find((heading) => heading.textContent === 'Guests')
+    ?.nextElementSibling?.textContent?.trim()
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === label)
 const NEW_LINK = 'New for this event'
@@ -376,6 +381,8 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
 
     expect(titleField()?.value).toBe('Q4 planning')
+    // The organiser and the one guest, as listed.
+    expect(guestCount()).toBe('2')
     expect(page.textContent).toBe('The mail')
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
     expect(router.push).not.toHaveBeenCalled()

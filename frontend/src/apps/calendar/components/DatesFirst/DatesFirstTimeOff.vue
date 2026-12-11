@@ -4,13 +4,13 @@
     <Teleport defer :to="asideTo ?? 'body'" :disabled="!asideTo || !active">
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
-    <!-- Unlabelled like the event's fields; left empty, it is called "Time off". -->
-    <FormControl v-model="title" :aria-label="__('Title')" :placeholder="__('Time off')" />
+    <!-- Left empty, it is called "Time off". -->
+    <FormControl v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
     <FormControl
       v-if="calendarOptions.length"
       v-model="calendar"
       type="select"
-      :aria-label="__('Calendar')"
+      :label="__('Calendar')"
       :options="calendarOptions"
     >
       <template #item-prefix="{ item }">

@@ -5,16 +5,17 @@
     </Teleport>
     <FormControl
       v-model="form.title"
-      :aria-label="__('Title')"
-      :placeholder="__('Add title')"
+      :label="__('Title')"
+      :placeholder="__('Untitled event')"
       :autofocus="!touch && !editing"
     />
 
     <SectionCard icon="lucide-users" :title="__('Guests')">
       <template #actions>
-        <!-- As wide as the field's end padding and chevron, so the count sits over them and the ✕s. -->
+        <!-- As wide as the field's end padding and chevron, so the count sits over them and the ✕s.
+             It counts the rows listed, the organiser's included. -->
         <span class="w-8 shrink-0 text-center text-sm text-ink-gray-5">
-          {{ guests.length }}
+          {{ (listed ?? guests).length }}
         </span>
       </template>
       <!-- A long list scrolls under the field and stops short of the card's lower edge. -->
@@ -148,8 +149,8 @@
     <FormControl
       v-model="form.description"
       type="textarea"
-      :aria-label="__('Description')"
-      :placeholder="__('Add description')"
+      :label="__('Description')"
+      :placeholder="__('Add notes, links or an agenda')"
       :rows="3"
     />
 
