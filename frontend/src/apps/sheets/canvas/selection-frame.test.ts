@@ -201,6 +201,55 @@ describe('range outline', () => {
   })
 })
 
+describe('range outline while dragging', () => {
+  function rangeStrokes(dragging: boolean) {
+    const { ctx, strokes } = recordingCtx()
+    const tints: Rect[] = []
+    const saved: number[] = []
+    ctx.globalAlpha = 1
+    ctx.save = () => void saved.push(ctx.globalAlpha)
+    ctx.restore = () => void (ctx.globalAlpha = saved.pop() ?? 1)
+    ctx.fillRect = (...rect: Rect) => void (ctx.globalAlpha === SEL_ALPHA && tints.push(rect))
+    createRenderer(fromPartial(ctx), fromPartial(createMockGeo())).render({
+      cssW: 600,
+      cssH: 300,
+      getValue: () => '',
+      cells: {},
+      sel: B2,
+      selEnd: { r: 3, c: 2 },
+      selMode: 'cell',
+      editing: false,
+      dragging,
+      freeze: { rows: 0, cols: 0 },
+      getDiffFor: null,
+      marchAnts: null,
+      marchPhase: 0,
+      pickerRect: null,
+      filterRect: null,
+      colDrag: null,
+      zoom: 1,
+    })
+    return {
+      outlines: strokes.filter((s) => s.lineWidth === 1).map((s) => s.rect),
+      frames: strokes.filter((s) => s.lineWidth !== 1).map((s) => s.rect),
+      tints,
+    }
+  }
+
+  it('draws only the fill and the active cell frame while the mouse is held', () => {
+    const { outlines, frames, tints } = rangeStrokes(true)
+    expect(outlines).toEqual([])
+    expect(frames).toEqual([[150.5, 48.5, 100, 24]])
+    expect(tints).toEqual([[150, 48, 200, 72]])
+  })
+
+  it('draws the range outline once the mouse is released', () => {
+    const { outlines, tints } = rangeStrokes(false)
+    expect(outlines).toContainEqual([150.5, 48.5, 200, 72])
+    expect(tints).toEqual([[150, 48, 200, 72]])
+  })
+})
+
 describe('copy outline and formula range border', () => {
   it('draws the marching ants centred on the gridlines, like the frame', () => {
     const { ctx, strokes } = recordingCtx()

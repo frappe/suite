@@ -72,6 +72,7 @@ export interface MouseOptions {
 
 export interface Mouse {
   colDrag(): ColDrag | null
+  selecting(): boolean
   preMousedownSel(): SelRange | null
   destroy(): void
 }
@@ -82,6 +83,8 @@ export function createMouse(o: MouseOptions): Mouse {
   const { canvas, geo, hits, picker, editor, sel: S, host } = o
 
   let dragging = false
+  let pressed: Cell | null = null
+  let moved = false
   let preSel: SelRange | null = null
   let headersOfCells: { cells: SelRange; made: SelRange } | null = null
   const sameRange = (a: SelRange, b: SelRange) =>
@@ -321,6 +324,8 @@ export function createMouse(o: MouseOptions): Mouse {
 
     dragging = true
     const m = o.resolveMaster(r, c)
+    pressed = m
+    moved = false
     if (e.shiftKey) o.extendSel(m.r, m.c)
     else {
       o.resetTabAnchor()
@@ -405,7 +410,10 @@ export function createMouse(o: MouseOptions): Mouse {
     }
     if (!dragging) return
     const h = geo.hitTest(e.clientX, e.clientY, rect)
-    if (h) o.extendSel(h.r, h.c)
+    if (!h) return
+    const m = o.resolveMaster(h.r, h.c)
+    if (!pressed || m.r !== pressed.r || m.c !== pressed.c) moved = true
+    o.extendSel(h.r, h.c)
   }
 
   function onMouseUp(e: MouseEvent): void {
@@ -419,7 +427,16 @@ export function createMouse(o: MouseOptions): Mouse {
         if (h && h.r === p.r && h.c === p.c) host.onDropdownClick?.(p.id, p.rule, p.pos)
       }
     }
+    endSelecting()
+  }
+
+  function endSelecting(): void {
+    if (!dragging) return
     dragging = false
+    const wasMoved = moved
+    moved = false
+    pressed = null
+    if (wasMoved) o.render()
   }
 
   function onMouseLeave(): void {
@@ -441,10 +458,15 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
+  document.addEventListener('mouseup', endSelecting)
 
   return {
     colDrag: () => drags.colDrag(),
+    selecting: () => dragging && moved,
     preMousedownSel: () => preSel,
-    destroy: () => drags.destroy(),
+    destroy: () => {
+      document.removeEventListener('mouseup', endSelecting)
+      drags.destroy()
+    },
   }
 }
