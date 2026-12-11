@@ -12444,13 +12444,18 @@
                   }
                 ],
                 "title": "Expires At"
+              },
+              "is_suite_login": {
+                "title": "Is Suite Login",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "description",
               "created_at",
-              "expires_at"
+              "expires_at",
+              "is_suite_login"
             ],
             "title": "Credential",
             "type": "object"
@@ -12546,6 +12551,10 @@
             ],
             "title": "Expires At"
           },
+          "is_suite_login": {
+            "title": "Is Suite Login",
+            "type": "boolean"
+          },
           "secret": {
             "title": "Secret",
             "type": "string"
@@ -12556,6 +12565,7 @@
           "description",
           "created_at",
           "expires_at",
+          "is_suite_login",
           "secret"
         ],
         "title": "NewCredential",
@@ -12681,13 +12691,18 @@
                   }
                 ],
                 "title": "Expires At"
+              },
+              "is_suite_login": {
+                "title": "Is Suite Login",
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "description",
               "created_at",
-              "expires_at"
+              "expires_at",
+              "is_suite_login"
             ],
             "title": "Credential",
             "type": "object"
@@ -12788,6 +12803,10 @@
             ],
             "title": "Expires At"
           },
+          "is_suite_login": {
+            "title": "Is Suite Login",
+            "type": "boolean"
+          },
           "secret": {
             "title": "Secret",
             "type": "string"
@@ -12798,6 +12817,7 @@
           "description",
           "created_at",
           "expires_at",
+          "is_suite_login",
           "secret"
         ],
         "title": "NewCredential",

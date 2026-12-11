@@ -115,11 +115,13 @@ class Provider:
         if method == "mail.accounts.set_password":
             account["password"] = args["password"]
             return None
-        if method == "mail.accounts.rotate_app_password":
+        if method == "mail.accounts.list_app_passwords":
+            return {"items": []}
+        if method == "mail.accounts.create_app_password":
             if not account["enabled"]:
                 frappe.throw("The mail server did not accept Mailroom's credentials.")
             account["app_passwords"] += 1
-            return {"app_password": f"app-secret-{account['app_passwords']}"}
+            return {"id": "suite", "secret": f"app-secret-{account['app_passwords']}"}
         if method == "mail.accounts.delete_account":
             del self.accounts[email]
             return None
@@ -1023,7 +1025,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             self.assertEqual(
                 mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
-            self.provider.fail = "mail.accounts.rotate_app_password"
+            self.provider.fail = "mail.accounts.create_app_password"
             self.assertFalse(mail.administer_account("onboard", **payload)["success"])
             for enabled in (False, True):
                 with self.subTest(provider_mailbox_enabled=enabled):

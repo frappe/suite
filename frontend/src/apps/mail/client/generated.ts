@@ -4662,6 +4662,7 @@ export type GetOwnCredentialsOutputCredential = {
   description: string
   created_at: string | null
   expires_at: string | null
+  is_suite_login: boolean
 }
 
 export type GetOwnCredentialsInput = { kind: 'app_password' | 'api_key' }
@@ -4701,6 +4702,7 @@ export type CreateOwnCredentialOutput = {
   description: string
   created_at: string | null
   expires_at: string | null
+  is_suite_login: boolean
   secret: string
 }
 
@@ -4758,6 +4760,7 @@ export type GetMemberCredentialsOutputCredential = {
   description: string
   created_at: string | null
   expires_at: string | null
+  is_suite_login: boolean
 }
 
 export type GetMemberCredentialsInput = { kind: 'app_password' | 'api_key'; member_id: string }
@@ -4798,6 +4801,7 @@ export type CreateMemberCredentialOutput = {
   description: string
   created_at: string | null
   expires_at: string | null
+  is_suite_login: boolean
   secret: string
 }
 

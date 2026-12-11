@@ -15,7 +15,11 @@
           </span>
         </ListCell>
         <ListCell class="justify-end">
+          <span v-if="item.is_suite_login" class="text-base text-ink-gray-5">
+            {{ __('Used by Suite') }}
+          </span>
           <Dropdown
+            v-else
             :options="[
               {
                 label: __('Revoke'),
@@ -107,6 +111,7 @@ interface Credential {
   description: string
   created_at: string | null
   expires_at: string | null
+  is_suite_login: boolean
 }
 
 const { kind, memberId } = defineProps<{ kind: Kind; memberId?: string }>()

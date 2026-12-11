@@ -194,7 +194,8 @@ class TestRegionalPreferences(IntegrationTestCase):
         client.call.side_effect = [
             {"description": "Suite setup invite-1", "locale": "fr-FR", "time_zone": "Europe/Paris"},
             None,
-            {"app_password": "new-secret"},
+            {"items": []},
+            {"id": "suite", "secret": "new-secret"},
         ]
         with patch("suite.mail.directory.get_client", return_value=client):
             result = provision_account(
@@ -206,6 +207,7 @@ class TestRegionalPreferences(IntegrationTestCase):
             [
                 "mail.accounts.get_account",
                 "mail.accounts.set_account_enabled",
-                "mail.accounts.rotate_app_password",
+                "mail.accounts.list_app_passwords",
+                "mail.accounts.create_app_password",
             ],
         )

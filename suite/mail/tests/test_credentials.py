@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import frappe
 
+from suite.mail import directory
 from suite.mail.api import admin
 from suite.mail.api import credentials as api
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
@@ -39,27 +40,48 @@ class TestCredentials(SuiteCloudTestCase):
         self.assertTrue(created["secret"])
         self.assertEqual(created["description"], "Thunderbird")
         listed = api.get_own_credentials("app_password")
-        self.assertEqual([row["description"] for row in listed], ["Thunderbird"])
+        self.assertEqual([row["description"] for row in listed], ["Thunderbird", "Suite"])
         self.assertNotIn("secret", listed[0])
         self.assertEqual(api.get_own_credentials("api_key"), [])
 
         api.revoke_own_credential("app_password", created["id"])
-        self.assertEqual(api.get_own_credentials("app_password"), [])
+        self.assertEqual([row["description"] for row in api.get_own_credentials("app_password")], ["Suite"])
 
-    def test_suites_own_sign_in_is_neither_listed_nor_revoked(self) -> None:
+    def test_suites_own_sign_in_is_listed_as_suites_and_cannot_be_revoked(self) -> None:
         own = list(self.fake.credentials[(self.member, "app_password")])
-        self.assertEqual([row["description"] for row in own], ["Suite Cloud"])
+        self.assertEqual([row["description"] for row in own], ["Suite"])
+        older = self.fake._add_credential(self.member, "app_password", "Suite Cloud")
 
         frappe.set_user(self.member)
-        self.assertEqual(api.get_own_credentials("app_password"), [])
-        with self.assertRaises(frappe.PermissionError):
-            api.revoke_own_credential("app_password", own[0]["id"])
-        with self.assertRaises(frappe.ValidationError):
-            api.create_own_credential("app_password", "Suite Cloud")
-        frappe.set_user("Administrator")
-        with self.assertRaises(frappe.PermissionError):
-            api.revoke_member_credential(self.member, "app_password", own[0]["id"])
-        self.assertEqual(len(self.fake.credentials[(self.member, "app_password")]), 1)
+        listed = api.get_own_credentials("app_password")
+        self.assertEqual(
+            {row["description"]: row["is_suite_login"] for row in listed},
+            {"Suite": True, "Suite Cloud": True},
+        )
+        for name in ("Suite", "Suite Cloud"):
+            with self.assertRaises(frappe.ValidationError):
+                api.create_own_credential("app_password", name)
+        for row in (own[0], older):
+            with self.assertRaises(frappe.PermissionError):
+                api.revoke_own_credential("app_password", row["id"])
+            with (
+                self.subTest(by="admin"),
+                self.set_user("Administrator"),
+                self.assertRaises(frappe.PermissionError),
+            ):
+                api.revoke_member_credential(self.member, "app_password", row["id"])
+        self.assertEqual(len(self.fake.credentials[(self.member, "app_password")]), 2)
+
+    def test_a_new_suite_sign_in_replaces_only_suites_earlier_ones(self) -> None:
+        self.fake._add_credential(self.member, "app_password", "Suite Cloud")
+        self.fake._add_credential(self.member, "app_password", "Thunderbird")
+
+        issued = directory.issue_suite_login(directory.get_client(), self.member)
+
+        rows = self.fake.credentials[(self.member, "app_password")]
+        self.assertEqual(sorted(row["description"] for row in rows), ["Suite", "Thunderbird"])
+        suite = next(row for row in rows if row["description"] == "Suite")
+        self.assertEqual(issued["app_password"], f"secret-{suite['id']}")
 
     def test_an_admin_manages_a_members_api_keys_that_the_member_then_sees(self) -> None:
         created = api.create_member_credential(self.member, "api_key", "Backup script")

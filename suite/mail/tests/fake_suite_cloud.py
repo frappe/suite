@@ -506,12 +506,6 @@ class FakeSuiteCloud:
         self._require(self.accounts, email)
         self.passwords[email] = password
 
-    def accounts__rotate_app_password(self, email) -> dict:
-        rows = self._credentials(email, "app_password")
-        rows[:] = [row for row in rows if row["description"] != "Suite Cloud"]
-        self._add_credential(email, "app_password", "Suite Cloud")
-        return {"app_password": f"apppassword-{email}"}
-
     def accounts__list_app_passwords(self, email) -> dict:
         return {"items": [dict(row) for row in self._credentials(email, "app_password")]}
 

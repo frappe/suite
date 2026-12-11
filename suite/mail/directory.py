@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 
 from suite.mail import suite_cloud
+from suite.mail.credentials import SUITE_LOGIN, is_suite_login
 from suite.mail.mailroom import MailroomUnavailableError, get_client
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_email
@@ -148,11 +149,10 @@ def create_account(
     disable_receiving: bool = False,
     operation: str | None = None,
 ) -> dict:
-    """Creates the account and returns its payload, including the app password (shown once).
+    """Creates the account and returns its payload, including Suite's app password (shown once).
 
     Mailroom requires a primary password, so the account gets a random one that nobody holds: the
     Suite password never reaches the mail server, and mail clients sign in with app passwords.
-    Mailroom makes the app password only on request, so it is a second call.
     ``disable_receiving`` makes it send-only: mail addressed to it bounces back to the sender.
     """
 
@@ -170,14 +170,14 @@ def create_account(
         disable_receiving=disable_receiving or None,
         description=f"Suite setup {operation}" if operation else None,
     )
-    return {**account, **client.call("mail.accounts.rotate_app_password", email=email)}
+    return {**account, **issue_suite_login(client, email)}
 
 
 def provision_account(email: str, *, operation: str, **options) -> dict:
     """Retry only an account positively identified as this operation's resource.
 
     A durable non-secret description bridges provider/local transactions. A lost
-    response is recovered by rotating the app credential, never deleting an
+    response is recovered by issuing Suite a new app password, never deleting an
     account whose ownership is uncertain or retrieving a previous secret.
     """
     existing = find_account(email)
@@ -187,7 +187,18 @@ def provision_account(email: str, *, operation: str, **options) -> dict:
     if existing.get("description") != f"Suite setup {operation}":
         frappe.throw(_("This business address is already claimed by another account"), frappe.ValidationError)
     client.call("mail.accounts.set_account_enabled", email=email, enabled=True)
-    return {**existing, **client.call("mail.accounts.rotate_app_password", email=email)}
+    return {**existing, **issue_suite_login(client, email)}
+
+
+def issue_suite_login(client, email: str) -> dict:
+    """Asks Mailroom for the app password Suite signs in with, and revokes any Suite held before."""
+
+    previous = client.call("mail.accounts.list_app_passwords", email=email)["items"]
+    created = client.call("mail.accounts.create_app_password", email=email, description=SUITE_LOGIN)
+    for row in previous:
+        if is_suite_login(row):
+            client.call("mail.accounts.delete_app_password", email=email, id=row["id"])
+    return {"app_password": created["secret"]}
 
 
 def delete_account(user: str) -> None:

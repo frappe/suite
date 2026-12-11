@@ -5,7 +5,7 @@ then runs against ``FakeSuiteCloud`` instead of the network, so the admin pages 
 real ones. Delete the state file to start again. Calls take turns at the file, so a web worker and
 a background worker do not undo each other's changes.
 
-Mailboxes are real: creating, deleting or rotating the app password of a mail account does the same
+Mailboxes are real: creating or deleting a mail account, or issuing Suite's app password for it, does the same
 on the Stalwart in the site's `mail` config (suite.mail.dev_stalwart), as Mailroom does on its
 mail cluster. So Mail and Calendar work for every account the fake makes. Groups and mailing lists
 stay in the fake only.
@@ -18,6 +18,7 @@ from typing import Any
 import frappe
 from frappe.utils.synchronization import filelock
 
+from suite.mail.credentials import SUITE_LOGIN
 from suite.mail.dev_stalwart import Stalwart
 from suite.mail.tests.fake_suite_cloud import FakeSuiteCloud
 
@@ -37,9 +38,9 @@ class DevSuiteCloud:
         if method == "mail.accounts.create_account":
             _create_mailbox(params["email"], params["password"], params.get("display_name"))
         result = self._call_fake(method, params)
-        if method == "mail.accounts.rotate_app_password":
+        if method == "mail.accounts.create_app_password" and params.get("description") == SUITE_LOGIN:
             with Stalwart() as stalwart:
-                return {**result, "app_password": _new_app_password(stalwart, params["email"])}
+                return {**result, "secret": _new_app_password(stalwart, params["email"])}
         if method == "mail.accounts.delete_account":
             with Stalwart() as stalwart:
                 if account := stalwart.get_account_id(params["email"]):

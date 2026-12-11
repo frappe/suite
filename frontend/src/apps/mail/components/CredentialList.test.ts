@@ -10,6 +10,7 @@ interface Row {
   description: string
   created_at: string
   expires_at: string | null
+  is_suite_login: boolean
 }
 
 interface Call {
@@ -39,6 +40,7 @@ vi.hoisted(() => {
         description: String(body.description),
         created_at: '2026-12-01T00:00:00Z',
         expires_at: typeof body.expires_at === 'string' ? body.expires_at : null,
+        is_suite_login: false,
       }
       rows.unshift(row)
       return respond({ ...row, secret: 'shown-once-secret' })
@@ -169,6 +171,23 @@ describe('Credentials', () => {
     )
   })
 
+  it('lists Suite’s own app password without a way to revoke it', async () => {
+    server.rows.set('maya@acme.test|app_password', [
+      {
+        id: 'suite-1',
+        description: 'Suite',
+        created_at: '2026-11-01T00:00:00Z',
+        expires_at: null,
+        is_suite_login: true,
+      },
+    ])
+    const element = mount({ kind: 'app_password', memberId: 'maya@acme.test' })
+    await vi.waitFor(() => expect(element.querySelector('[data-id="suite-1"]')).not.toBeNull())
+    const row = element.querySelector('[data-id="suite-1"]')
+    expect(row?.textContent).toContain('Used by Suite')
+    expect(row?.querySelector('button')).toBeNull()
+  })
+
   it('revokes a member’s API key only once the admin confirms', async () => {
     server.rows.set('maya@acme.test|api_key', [
       {
@@ -176,6 +195,7 @@ describe('Credentials', () => {
         description: 'Backup script',
         created_at: '2026-11-01T00:00:00Z',
         expires_at: null,
+        is_suite_login: false,
       },
     ])
     const element = mount({ kind: 'api_key', memberId: 'maya@acme.test' })
