@@ -17,7 +17,8 @@ FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.
 NAME = re.compile(r"\Asuite(?:-[a-z0-9]+)+\Z")
 MAX_FILE_BYTES = 256 * 1024
 MAX_FILES = 512
-LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+LINK = re.compile(r"\]\(([^)#\s]*)(?:#([^)\s]*))?\)")
+HEADING = re.compile(r"^#+ +(.+?) *$", re.M)
 
 
 def skill_folders() -> list[Path]:
@@ -26,8 +27,14 @@ def skill_folders() -> list[Path]:
 
 def local_links():
     for markdown in SKILLS.rglob("*.md"):
-        targets = LINK.findall(markdown.read_text(encoding="utf-8"))
-        yield from ((markdown, target) for target in targets if "://" not in target)
+        links = [link for link in LINK.findall(markdown.read_text(encoding="utf-8")) if "://" not in link[0]]
+        for target, anchor in links:
+            yield markdown, (markdown.parent / (target or markdown.name)).resolve(), anchor
+
+
+def anchors(markdown: Path) -> set[str]:
+    headings = HEADING.findall(markdown.read_text(encoding="utf-8"))
+    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 
 class SkillFolders(unittest.TestCase):
@@ -70,12 +77,29 @@ class SkillFolders(unittest.TestCase):
                 self.assertLessEqual(len(metadata["description"]), 1024)
                 self.assertEqual(json.loads(json.dumps(metadata, allow_nan=False)), metadata)
 
+    def test_frappes_own_loader_accepts_every_skill(self):
+        try:
+            from frappe.mcp.skill_files import SkillFiles
+        except ImportError:
+            self.skipTest("this Frappe serves no skills")
+
+        files = SkillFiles(SKILLS)
+        listed = sorted(path for path in files.paths() if path.name == "SKILL.md")
+        self.assertEqual(listed, [Path(folder.name, "SKILL.md") for folder in skill_folders()])
+        for path in listed:
+            with self.subTest(skill=path.parent.name):
+                files.frontmatter(path)
+
     def test_every_link_in_a_skill_reaches_a_file_in_it(self):
-        for markdown, target in local_links():
-            with self.subTest(file=markdown.relative_to(SKILLS), link=target):
+        for markdown, resolved, _anchor in local_links():
+            with self.subTest(file=markdown.relative_to(SKILLS), link=resolved.name):
                 skill = SKILLS / markdown.relative_to(SKILLS).parts[0]
-                resolved = (markdown.parent / target).resolve()
                 self.assertTrue(resolved.is_file())
                 self.assertTrue(
                     resolved.is_relative_to(skill.resolve()), "an installed skill holds only its folder"
                 )
+
+    def test_every_link_to_a_heading_finds_it(self):
+        for markdown, resolved, anchor in (link for link in local_links() if link[2]):
+            with self.subTest(file=markdown.relative_to(SKILLS), link=f"{resolved.name}#{anchor}"):
+                self.assertIn(anchor, anchors(resolved))

@@ -20,7 +20,7 @@ Use HTTP with an API key. It works for every Suite user. MCP's `call_method` wor
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
-- **MCP, as a System User.** Frappe's MCP server gives the `call_method` tool only to a System User, and a Suite user is not one. When your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name. A document written as a plain Frappe document is refused, so write only through the methods below.
+- **MCP, as a System User.** Frappe's MCP server lets in a System User, or a role the site adds for MCP, and gives the `call_method` tool only to a System User. A Suite user is not one. When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Call it with `{"method": "<method>", "args": {...}}`. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name. A document written as a plain Frappe document is refused, so write only through the methods below.
 
 Every HTTP answer wraps its result in `data`, except the Markdown read, which answers the Markdown itself. Over MCP the result is under `result`.
 
@@ -49,18 +49,18 @@ A Markdown file becomes a document through create, not through a Drive upload. A
 3. Create the document with that text as `markdown`. Make the title the file name without `.md`.
 4. One call takes up to 128 KB of Markdown. For a longer file, create with the first part, then `append` each next part. Split at a blank line outside a code block.
 
-When create answers `DriveConflict`, the title is taken: use the `free_title` it names, or ask the user.
+When create answers `DriveConflict`, the title is taken: use the `free_title` it names, or ask the user. Over MCP the refusal has only its message and no `free_title`: pick another title or ask.
 
 ## Append or replace
 
-- `append` adds after the body. It keeps everything already there.
+- `append` adds after the body. It keeps everything already there. An `append` sent again adds its text again, so after a lost answer, read the Markdown first to see whether it landed.
 - `replace` removes the whole body. Markdown has no place for colour, highlight, mentions or a picture's size, so a replace drops them. Comments on removed text lose their place. Prefer `append` unless the user asks to replace.
 
 There is no find-and-replace. To change a few words, read the Markdown, change it and `replace` with all of it. A replace takes no revision check, so what a person types between your read and your replace is lost. When others may be editing, tell the user. The old text stays in the version "Before a replace from Markdown".
 
 ## Read over MCP
 
-MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name": "<content_docname>"}`. `content_docname` is in the document's row, which create, write and `suite.drive.http.routes.node_get` answer. Read its `html`. It can be up to about five minutes behind the last write.
+MCP can't answer Markdown. Call `suite.writer.http.routes.document` with `{"name": "<content_docname>"}`. `content_docname` is in the document's row, which create, write and `suite.drive.http.routes.node_get` answer. Read its `html`. It can be up to about five minutes behind the last write. Never build a `replace` from it: what it misses would be lost. Over MCP, only `append`, or read the Markdown over HTTP first.
 
 ## When a call is refused
 
