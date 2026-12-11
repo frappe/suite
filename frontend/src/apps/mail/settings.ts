@@ -220,6 +220,18 @@ export const mailSettings = {
           description: () => __('Server details for apps such as Thunderbird or the Gmail app.'),
           keywords: () => __('IMAP, SMTP, POP'),
         },
+        {
+          id: 'app-passwords',
+          label: () => __('App passwords'),
+          description: () => __('Passwords for mail apps such as Thunderbird or the Gmail app.'),
+          keywords: () => __('IMAP, SMTP, mail client, sign in'),
+        },
+        {
+          id: 'mail-api-keys',
+          label: () => __('Mail API keys'),
+          description: () => __('Keys that let your scripts and apps reach your mail.'),
+          keywords: () => __('API key, JMAP, token'),
+        },
         { id: 'api-access', label: () => __('API access'), keywords: () => __('API key') },
         {
           id: 'push-subscriptions',

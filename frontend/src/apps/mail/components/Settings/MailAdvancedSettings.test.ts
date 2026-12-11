@@ -20,6 +20,7 @@ vi.mock('@/apps/mail/stores/user', () => ({
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.fn() }))
 vi.mock('./PushSubscriptionSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./AutomationSettings.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/apps/mail/components/CredentialList.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/api', async () => {
   const { api } = await import('@/apps/mail/client/generated')
   return {
@@ -186,6 +187,8 @@ it.each([
   ['login-details', 'Login details'],
   ['client-setup', 'Mail client setup'],
   ['api-access', 'API access'],
+  ['app-passwords', 'App passwords'],
+  ['mail-api-keys', 'Mail API keys'],
   ['rules', 'Rules'],
 ] as const)('opens %s when Settings is opened on it', (section, title) => {
   openSettings('mail.advanced', section)

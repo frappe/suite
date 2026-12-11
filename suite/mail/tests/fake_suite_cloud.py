@@ -507,8 +507,51 @@ class FakeSuiteCloud:
         self.passwords[email] = password
 
     def accounts__rotate_app_password(self, email) -> dict:
-        self._require(self.accounts, email)
+        rows = self._credentials(email, "app_password")
+        rows[:] = [row for row in rows if row["description"] != "Suite Cloud"]
+        self._add_credential(email, "app_password", "Suite Cloud")
         return {"app_password": f"apppassword-{email}"}
+
+    def accounts__list_app_passwords(self, email) -> dict:
+        return {"items": [dict(row) for row in self._credentials(email, "app_password")]}
+
+    def accounts__create_app_password(self, email, description="Suite", expires_at=None, **_) -> dict:
+        return self._add_credential(email, "app_password", description, expires_at)
+
+    def accounts__delete_app_password(self, email, id) -> None:
+        self._remove_credential(email, "app_password", id)
+
+    def accounts__list_api_keys(self, email) -> dict:
+        return {"items": [dict(row) for row in self._credentials(email, "api_key")]}
+
+    def accounts__create_api_key(self, email, description, expires_at=None, **_) -> dict:
+        return self._add_credential(email, "api_key", description, expires_at)
+
+    def accounts__delete_api_key(self, email, id) -> None:
+        self._remove_credential(email, "api_key", id)
+
+    def _credentials(self, email: str, kind: str) -> list[dict]:
+        self._require(self.accounts, email)
+        return self.__dict__.setdefault("credentials", {}).setdefault((email, kind), [])
+
+    def _add_credential(self, email: str, kind: str, description: str, expires_at=None) -> dict:
+        self.__dict__["credentials_made"] = self.__dict__.get("credentials_made", 0) + 1
+        made = self.__dict__["credentials_made"]
+        row = {
+            "id": f"{kind}-{made}",
+            "description": description,
+            "created_at": f"2026-12-01T00:00:{made % 60:02d}Z",
+            "expires_at": expires_at,
+            "allowed_ips": [],
+        }
+        self._credentials(email, kind).append(row)
+        return {**row, "secret": f"secret-{kind}-{made}"}
+
+    def _remove_credential(self, email: str, kind: str, credential_id: str) -> None:
+        rows = self._credentials(email, kind)
+        if not any(row["id"] == credential_id for row in rows):
+            frappe.throw(f"{credential_id} was not found.", frappe.DoesNotExistError)
+        rows[:] = [row for row in rows if row["id"] != credential_id]
 
     def accounts__set_aliases(self, email, aliases=None) -> dict:
         self._require(self.accounts, email)["aliases"] = self._alias_rows(aliases)
@@ -768,7 +811,7 @@ class FakeSuiteCloud:
 def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
     """Routes every Suite Cloud and Mailroom call made by the mail app to ``fake``; yields it."""
 
-    from suite.mail import account_lifecycle, directory, health, mailroom, storage, suite_cloud
+    from suite.mail import account_lifecycle, credentials, directory, health, mailroom, storage, suite_cloud
     from suite.mail.api import admin
     from suite.mail.doctype.user_settings.user_settings import UserSettings
 
@@ -779,7 +822,7 @@ def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
         for module in (suite_cloud, health):
             stack.enter_context(patch.object(module, "get_client", return_value=cloud_client))
         stack.enter_context(patch.object(suite_cloud, "build_client", return_value=cloud_client))
-        for module in (mailroom, directory, admin, account_lifecycle, storage):
+        for module in (mailroom, directory, admin, account_lifecycle, storage, credentials):
             stack.enter_context(patch.object(module, "get_client", return_value=mailroom_client))
         stack.enter_context(patch.object(UserSettings, "validate_jmap_settings"))
         yield fake

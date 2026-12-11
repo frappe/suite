@@ -44,7 +44,7 @@
 
       <CopyControl :label="__('Username')" :value="user.data?.email ?? ''" />
       <p class="text-ink-gray-5 text-sm">
-        {{ __('Sign in using your existing mail account password.') }}
+        {{ __('Sign in with an app password, not your account password.') }}
       </p>
     </div>
   </SettingsDialogRow>

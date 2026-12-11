@@ -90,6 +90,14 @@ from suite.mail.api.contacts import (
     get_contact_cards,
     get_contacts,
 )
+from suite.mail.api.credentials import (
+    create_member_credential,
+    create_own_credential,
+    get_member_credentials,
+    get_own_credentials,
+    revoke_member_credential,
+    revoke_own_credential,
+)
 from suite.mail.api.mail import (
     SyncedChanges,
     act_on_conversations,
@@ -213,6 +221,7 @@ from suite.mail.http.calendar import (
 from suite.mail.http.contacts import CONTRACT_ROUTES as CONTACT_CONTRACT_ROUTES
 from suite.mail.http.contacts import ROUTES as CONTACT_ROUTES
 from suite.mail.http.contacts import book, contact, update_book, update_contact
+from suite.mail.http.credentials import CONTRACT_ROUTES as CREDENTIAL_CONTRACT_ROUTES
 from suite.mail.http.exchanges import CONTRACT_ROUTES as EXCHANGE_CONTRACT_ROUTES
 from suite.mail.http.exchanges import ROUTES as EXCHANGE_ROUTES
 from suite.mail.http.exchanges import exchange, exchange_attachment, exchange_list
@@ -609,6 +618,7 @@ ROUTES += PREFERENCE_ROUTES
 
 
 CONTRACT_ROUTES += ADMIN_ACTION_CONTRACT_ROUTES
+CONTRACT_ROUTES += CREDENTIAL_CONTRACT_ROUTES
 
 
 ROUTES += IDENTITY_ROUTES

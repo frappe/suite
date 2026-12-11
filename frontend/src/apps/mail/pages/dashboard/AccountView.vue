@@ -189,6 +189,23 @@
           </ListRows>
         </List>
       </section>
+
+      <section
+        v-for="credential in CREDENTIAL_SECTIONS"
+        :key="credential.kind"
+        :aria-labelledby="`${uid}-${credential.kind}`"
+      >
+        <CredentialList :kind="credential.kind" :member-id="accountId">
+          <template #heading="{ count, add }">
+            <SectionHeading
+              :id="`${uid}-${credential.kind}`"
+              :title="credential.title"
+              :count="count"
+              @add="add"
+            />
+          </template>
+        </CredentialList>
+      </section>
     </div>
   </DashboardLayout>
   <Dialog v-model:open="showResetPassword" v-bind="RESET_PASSWORD_OPTIONS" />
@@ -282,6 +299,7 @@ import { useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type InputOf } from '@/api'
 import SectionHeading from '@/apps/mail/components/AccountSectionHeading.vue'
+import CredentialList from '@/apps/mail/components/CredentialList.vue'
 import DashboardDetailHeader from '@/apps/mail/components/DashboardDetailHeader.vue'
 import DashboardDetailHeaderSkeleton from '@/apps/mail/components/DashboardDetailHeaderSkeleton.vue'
 import AddAccountEmailModal from '@/apps/mail/components/Modals/AddAccountEmailModal.vue'
@@ -375,6 +393,10 @@ const storage = useQuery(api.suite.storage.get)
 const storageUser = computed(() => storage.data?.users.find((user) => user.name === accountId))
 const uid = useId()
 const SKELETON_SECTIONS = [__('Details'), __('Storage'), __('Email addresses')]
+const CREDENTIAL_SECTIONS = [
+  { kind: 'app_password', title: __('App passwords') },
+  { kind: 'api_key', title: __('API keys') },
+] as const
 const details = computed(() => {
   const member = data.value
   if (!member) return []

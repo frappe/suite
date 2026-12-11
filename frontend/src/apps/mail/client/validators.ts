@@ -83,6 +83,10 @@ import type {
   CreateMailImportOutput,
   CreateMailInput,
   CreateMailOutput,
+  CreateMemberCredentialInput,
+  CreateMemberCredentialOutput,
+  CreateOwnCredentialInput,
+  CreateOwnCredentialOutput,
   CreateSieveScriptInput,
   CreateSieveScriptOutput,
   CreateSignatureInput,
@@ -213,6 +217,8 @@ import type {
   GetMailingListRecipientsOutput,
   GetMailingListsInput,
   GetMailingListsOutput,
+  GetMemberCredentialsInput,
+  GetMemberCredentialsOutput,
   GetMemberInput,
   GetMemberOutput,
   GetMembersInput,
@@ -221,6 +227,8 @@ import type {
   GetMimeMessageOutput,
   GetOverviewInput,
   GetOverviewOutput,
+  GetOwnCredentialsInput,
+  GetOwnCredentialsOutput,
   GetParticipantIdentitiesInput,
   GetParticipantIdentitiesOutput,
   GetQuotaInput,
@@ -325,6 +333,10 @@ import type {
   RetryAccountCreationOutput,
   RetryFailedMailInput,
   RetryFailedMailOutput,
+  RevokeMemberCredentialInput,
+  RevokeMemberCredentialOutput,
+  RevokeOwnCredentialInput,
+  RevokeOwnCredentialOutput,
   SaveIdentityInput,
   SaveIdentityOutput,
   ScreenEmailAddressesInput,
@@ -6165,6 +6177,227 @@ export const operationVerifyDomain: Validators<VerifyDomainInput, VerifyDomainOu
       },
       'verify_domain output',
     )
+  },
+}
+
+export const operationGetOwnCredentials: Validators<
+  GetOwnCredentialsInput,
+  GetOwnCredentialsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetOwnCredentialsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' } },
+        required: ['kind'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_own_credentials input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetOwnCredentialsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Credential: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              description: { title: 'Description', type: 'string' },
+              created_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Created At' },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: ['id', 'description', 'created_at', 'expires_at'],
+            title: 'Credential',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/Credential' },
+        type: 'array',
+      },
+      'get_own_credentials output',
+    )
+  },
+}
+
+export const operationCreateOwnCredential: Validators<
+  CreateOwnCredentialInput,
+  CreateOwnCredentialOutput
+> = {
+  validateInput(value: unknown): asserts value is CreateOwnCredentialInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' },
+          description: { title: 'Description', type: 'string' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+        },
+        required: ['kind', 'description'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'create_own_credential input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CreateOwnCredentialOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          id: { title: 'Id', type: 'string' },
+          description: { title: 'Description', type: 'string' },
+          created_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Created At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+          secret: { title: 'Secret', type: 'string' },
+        },
+        required: ['id', 'description', 'created_at', 'expires_at', 'secret'],
+        title: 'NewCredential',
+        type: 'object',
+      },
+      'create_own_credential output',
+    )
+  },
+}
+
+export const operationRevokeOwnCredential: Validators<
+  RevokeOwnCredentialInput,
+  RevokeOwnCredentialOutput
+> = {
+  validateInput(value: unknown): asserts value is RevokeOwnCredentialInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' },
+          id: { title: 'Id', type: 'string' },
+        },
+        required: ['kind', 'id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'revoke_own_credential input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is RevokeOwnCredentialOutput {
+    assertSchema(value, { type: 'null' }, 'revoke_own_credential output')
+  },
+}
+
+export const operationGetMemberCredentials: Validators<
+  GetMemberCredentialsInput,
+  GetMemberCredentialsOutput
+> = {
+  validateInput(value: unknown): asserts value is GetMemberCredentialsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' },
+          member_id: { title: 'Member Id', type: 'string' },
+        },
+        required: ['kind', 'member_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_member_credentials input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetMemberCredentialsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Credential: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              description: { title: 'Description', type: 'string' },
+              created_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Created At' },
+              expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+            },
+            required: ['id', 'description', 'created_at', 'expires_at'],
+            title: 'Credential',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/Credential' },
+        type: 'array',
+      },
+      'get_member_credentials output',
+    )
+  },
+}
+
+export const operationCreateMemberCredential: Validators<
+  CreateMemberCredentialInput,
+  CreateMemberCredentialOutput
+> = {
+  validateInput(value: unknown): asserts value is CreateMemberCredentialInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' },
+          description: { title: 'Description', type: 'string' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+          member_id: { title: 'Member Id', type: 'string' },
+        },
+        required: ['kind', 'description', 'member_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'create_member_credential input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CreateMemberCredentialOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          id: { title: 'Id', type: 'string' },
+          description: { title: 'Description', type: 'string' },
+          created_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Created At' },
+          expires_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Expires At' },
+          secret: { title: 'Secret', type: 'string' },
+        },
+        required: ['id', 'description', 'created_at', 'expires_at', 'secret'],
+        title: 'NewCredential',
+        type: 'object',
+      },
+      'create_member_credential output',
+    )
+  },
+}
+
+export const operationRevokeMemberCredential: Validators<
+  RevokeMemberCredentialInput,
+  RevokeMemberCredentialOutput
+> = {
+  validateInput(value: unknown): asserts value is RevokeMemberCredentialInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          kind: { enum: ['app_password', 'api_key'], title: 'Kind', type: 'string' },
+          id: { title: 'Id', type: 'string' },
+          member_id: { title: 'Member Id', type: 'string' },
+        },
+        required: ['kind', 'id', 'member_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'revoke_member_credential input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is RevokeMemberCredentialOutput {
+    assertSchema(value, { type: 'null' }, 'revoke_member_credential output')
   },
 }
 
