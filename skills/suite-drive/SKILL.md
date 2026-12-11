@@ -44,10 +44,11 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
-- The views are `search`, `shared`, `recents`, `favourites` and `trash`. `trash` takes `root`, a node that `roots` answers, such as `?root=<personal node>`.
+- The main views are `search`, `shared`, `recents`, `favourites` and `trash`. `trash` takes `root`, a node that `roots` answers, such as `?root=<personal node>`.
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` says which app owns it: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 - Renaming, trashing and moving need edit access, and a move needs the right to add to the new folder too. Sharing needs manage access.
+- Taking an item out of the trash needs manage access, or edit access if you trashed it. When its old folder is gone, the call answers `DriveRestoreDestinationRequired`. Send it again with a `parent_node` to restore into.
 - An id that isn't found answers 404. Search by the item's title before you tell the user it's gone.
 - A move, rename or trash keeps the item's id.
 - Open any item in a browser at `$SITE/d/<node>`.
