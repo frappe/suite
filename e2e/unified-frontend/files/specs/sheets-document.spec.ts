@@ -361,7 +361,7 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	await openSheet(page);
 	const toolbar = page.locator(".sn-toolbar");
 	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
-	for (const width of [320, 768, 800, 850, 1000, 1080, 1160, 1180]) {
+	for (const width of [320, 768, 800, 850, 1000, 1024, 1080, 1160, 1180, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 800 });
 		await expect
 			.poll(() => topAreaLayout(page), { message: `${width} px` })
@@ -369,6 +369,14 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	}
 	await page.setViewportSize({ width: 800, height: 800 });
 	for (const name of ["Sort", "Filter", "Format"]) {
+		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+	}
+	await page.setViewportSize({ width: 1440, height: 800 });
+	const menus = toolbar.getByRole("navigation", { name: "Spreadsheet menus" });
+	for (const name of ["File", "Edit", "View", "Insert", "Format", "Data"]) {
+		await expect(menus.getByRole("menuitem", { name, exact: true })).toBeVisible();
+	}
+	for (const name of ["Merge cells", "Link", "Chart", "Sort", "Filter"]) {
 		await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
 	}
 });
