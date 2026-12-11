@@ -387,7 +387,9 @@ class IntegrationTestApplyingForLeave(FrappeAccountTestCase):
     def test_acting_on_leave_tells_the_site_and_reads_the_leave_afresh(self):
         self.leave += [self.held("LAP-OPEN", "Open"), self.held("LAP-APPROVED", "Approved")]
         on_site = {**self.held("LAP-OPEN", "Open"), "doctype": "Leave Application", "modified": "2026-12-11"}
-        self.site.pages[frappe_hr.DOCUMENT] = lambda asked: {"message": on_site if asked["name"] == "LAP-OPEN" else {}}
+        self.site.pages[frappe_hr.DOCUMENT] = lambda asked: {
+            "message": on_site if asked["name"] == "LAP-OPEN" else {}
+        }
         self.assertEqual(len(self.drawn()), 2)
         self.site.posted.clear()
 
