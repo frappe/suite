@@ -58,6 +58,7 @@ export interface Editor {
   retype(value: string): void
   reposition(): void
   afterRender(): void
+  releaseOverlay(): void
 }
 
 const HOLD_LIMIT_MS = 200
@@ -141,9 +142,9 @@ export function createEditor(o: EditorOptions): Editor {
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
+    o.picker.clear()
     if (keepShown) holdOverlay()
     else o.overlay.hide()
-    o.picker.clear()
     o.onCommit(value, isTypedOver)
   }
 
@@ -265,5 +266,6 @@ export function createEditor(o: EditorOptions): Editor {
     retype,
     reposition,
     afterRender,
+    releaseOverlay,
   }
 }

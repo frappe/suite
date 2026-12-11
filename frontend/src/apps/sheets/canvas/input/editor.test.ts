@@ -342,6 +342,35 @@ describe('closing after a commit', () => {
     expect(h.overlay.hide).toHaveBeenCalledTimes(1)
   })
 
+  it('a reference pick that repaints as it ends does not close the editor early', () => {
+    let editor: ReturnType<typeof setup>['editor'] | null = null
+    let written = false
+    const h = setup({
+      render: () => editor?.afterRender(),
+      onCommit: () => {
+        written = true
+      },
+      hasFinalValue: () => !written,
+    })
+    editor = h.editor
+    vi.mocked(h.picker.clear).mockImplementation(() => h.opts.render())
+    h.editor.open('=')
+    h.type('=A1')
+    h.press('Enter')
+    expect(h.overlay.hide).not.toHaveBeenCalled()
+  })
+
+  it('hides at once when the grid is cleared for another sheet', () => {
+    const h = held()
+    h.editor.open('1')
+    h.press('Enter')
+    h.editor.releaseOverlay()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+    h.makeFinal()
+    h.editor.afterRender()
+    expect(h.overlay.hide).toHaveBeenCalledTimes(1)
+  })
+
   it('gives up waiting after a short limit', () => {
     vi.useFakeTimers()
     try {
