@@ -60,6 +60,10 @@ export type Clipboard = ReturnType<typeof createClipboard>
 const COPIED_ORDER = 'sheets:copied-date-order'
 const DATE_CODE = /^[md]{1,2}[-/.]/i
 
+export class SystemClipboardError extends Error {
+  override name = 'SystemClipboardError'
+}
+
 export function createClipboard({
   cells,
   getCurrentSheet,
@@ -154,7 +158,11 @@ export function createClipboard({
       const text = rows.join('\n')
       _keepDateOrder(text)
       const ready = _ready
-      await navigator.clipboard?.writeText(text)
+      try {
+        await navigator.clipboard?.writeText(text)
+      } catch (error) {
+        throw new SystemClipboardError(error instanceof Error ? error.message : String(error))
+      }
       if (navigator.clipboard && _ready === ready) _systemText = text
     }
   }

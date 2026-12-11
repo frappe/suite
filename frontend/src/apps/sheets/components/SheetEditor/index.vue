@@ -818,7 +818,7 @@ import AskBar from './AskBar.vue'
 import ChartDialog from './ChartDialog.vue'
 import ChartOverlay from './ChartOverlay.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
-import { showFailure, useFailureToasts } from './feedback'
+import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
 import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
@@ -1559,7 +1559,15 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDirty,
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
-  flush: () => flushSave(),
+  flush: async () => {
+    await flushSave()
+    const reason = unsavedReason({
+      saveState: saveState.value,
+      banner: collab.banner.value,
+      isKeptOnDevice: !!collab.status.value?.isKeptOnDevice,
+    })
+    if (reason) throw new Error(reason)
+  },
 })
 
 let grid = null
@@ -4082,7 +4090,7 @@ function _applyHiddenRows() {
     .then(() => {
       if (currentSheet.value === sn) _paintHiddenRows()
     })
-    .catch((e) => console.error('[sheets] filter refresh failed', e))
+    .catch((e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'))
 }
 function _paintHiddenRows() {
   const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)

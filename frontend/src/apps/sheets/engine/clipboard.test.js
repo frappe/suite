@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { colLabel } from '../utils/cells.js'
-import { createClipboard } from './clipboard.js'
+import { createClipboard, SystemClipboardError } from './clipboard.js'
 
 function makeSheet(initial = {}) {
   const store = { ...initial }
@@ -602,8 +602,9 @@ describe('Sheets: copying when the system clipboard refuses the text', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const cb = createClipboard({ cells: makeSheet({ A1: 'x' }), getCurrentSheet: () => 'Sheet1' })
     const sel = { r0: 0, c0: 0, r1: 0, c1: 0 }
-    await expect(cb.copy(sel)).rejects.toThrow('Document is not focused.')
+    await expect(cb.copy(sel)).rejects.toThrow(SystemClipboardError)
     await expect(cb.cut(sel)).rejects.toThrow('Document is not focused.')
+    expect(cb.hasData()).toBe(true)
     vi.unstubAllGlobals()
   })
 })

@@ -1,5 +1,6 @@
 import { translate as __ } from '@/platform/translation'
 
+import { SystemClipboardError } from '../../engine/clipboard.js'
 import { isCanvasClipboardTarget } from '../../utils/clipboard-target.js'
 import { showFailure } from './feedback'
 
@@ -49,7 +50,16 @@ export function useClipboard({
     if (!_canvasActive()) return
     e.preventDefault()
     const src = getGrid().getSelection()
-    clipboard.copy(src).catch((err) => showFailure(__("Couldn't copy"), err))
+    clipboard
+      .copy(src)
+      .catch((err) =>
+        showFailure(
+          err instanceof SystemClipboardError
+            ? __('Copied in this sheet only')
+            : __("Couldn't copy"),
+          err,
+        ),
+      )
     clipboardHas.value = true
     getGrid().setMarchingAnts(src)
   }
@@ -61,7 +71,14 @@ export function useClipboard({
     const src = getGrid().getSelection()
     const sn = currentSheet.value
     if (_rectBlocked(src, sn)) return
-    clipboard.cut(src).catch((err) => showFailure(__("Couldn't cut"), err))
+    clipboard
+      .cut(src)
+      .catch((err) =>
+        showFailure(
+          err instanceof SystemClipboardError ? __('Cut in this sheet only') : __("Couldn't cut"),
+          err,
+        ),
+      )
     clipboardHas.value = true
     getGrid().setMarchingAnts(src)
   }

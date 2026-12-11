@@ -2,7 +2,7 @@ import { toast } from 'frappe-ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h } from 'vue'
 
-import { useFailureToasts } from './feedback'
+import { holdingPage, unsavedReason, useFailureToasts } from './feedback'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn() } }))
 
@@ -73,5 +73,42 @@ describe('Sheets: an action that fails anywhere in the editor', () => {
     rejected(new Error('engine crashed'))
     failed.unmount()
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('Sheets: whether a change reached the server', () => {
+  it('names why it did not, unless the change is kept on this device or still on its way', () => {
+    const offline = { text: "You're offline." }
+    expect(unsavedReason({ saveState: 'clean', banner: null, isKeptOnDevice: false })).toBe(null)
+    expect(unsavedReason({ saveState: 'saving', banner: null, isKeptOnDevice: false })).toBe(null)
+    expect(unsavedReason({ saveState: 'unsaved', banner: offline, isKeptOnDevice: true })).toBe(
+      null,
+    )
+    expect(unsavedReason({ saveState: 'unsaved', banner: offline, isKeptOnDevice: false })).toBe(
+      "You're offline.",
+    )
+    expect(unsavedReason({ saveState: 'failed', banner: null, isKeptOnDevice: false })).toBe(
+      "Your changes weren't saved",
+    )
+  })
+})
+
+describe('Sheets: two imports at once', () => {
+  it('keeps asking before the page is left until both are done', async () => {
+    const leaving = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    let first = () => {}
+    let second = () => {}
+    const a = holdingPage(() => new Promise<void>((r) => (first = r)))
+    const b = holdingPage(() => new Promise<void>((r) => (second = r)))
+    first()
+    await a
+    expect(leaving()).toBe(true)
+    second()
+    await b
+    expect(leaving()).toBe(false)
   })
 })

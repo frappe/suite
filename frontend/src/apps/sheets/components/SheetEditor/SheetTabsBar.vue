@@ -198,7 +198,8 @@ function submitRename() {
 
 function leaveRename() {
   if (!renamingName.value) return
-  if (!applyRename()) toast.error(__('A sheet with this name already exists'))
+  if (!applyRename() && !renameRejected.value)
+    toast.error(__('A sheet with this name already exists'))
   stopRenaming(false)
 }
 

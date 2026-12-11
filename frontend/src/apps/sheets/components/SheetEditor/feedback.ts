@@ -43,13 +43,27 @@ function holdPage(e: BeforeUnloadEvent) {
   e.returnValue = ''
 }
 
+let holds = 0
+
 export async function holdingPage<T>(run: () => Promise<T>): Promise<T> {
-  window.addEventListener('beforeunload', holdPage)
+  if (holds++ === 0) window.addEventListener('beforeunload', holdPage)
   try {
     return await run()
   } finally {
-    window.removeEventListener('beforeunload', holdPage)
+    if (--holds === 0) window.removeEventListener('beforeunload', holdPage)
   }
+}
+
+type SaveLook = {
+  saveState: string | null
+  banner: { text: string } | null
+  isKeptOnDevice: boolean
+}
+
+export function unsavedReason({ saveState, banner, isKeptOnDevice }: SaveLook): string | null {
+  if (saveState === 'failed') return banner?.text || __("Your changes weren't saved")
+  if (banner && saveState !== 'clean' && !isKeptOnDevice) return banner.text
+  return null
 }
 
 function isAbort(error: unknown): boolean {
