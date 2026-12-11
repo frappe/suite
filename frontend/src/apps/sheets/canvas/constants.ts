@@ -79,7 +79,10 @@ export const COLORS = {
     return _token('--surface-gray-2', '#F3F3F3')
   },
   get fullHeader() {
-    return _token('--surface-gray-3', '#EDEDED')
+    return _token('--ink-gray-9', '#171717')
+  },
+  get fullHeaderText() {
+    return _token('--ink-base', '#FFFFFF')
   },
   get fullHeaderLine() {
     return _token('--surface-gray-7', '#7C7C7C')

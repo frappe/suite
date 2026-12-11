@@ -135,7 +135,7 @@ export function createHeaderPainter(
     ctx.fillStyle = full ? COLORS.fullHeader : COLORS.activeHeader
     ctx.fillRect(x, y, w, h)
     ctx.font = MARKED_FONT
-    ctx.fillStyle = COLORS.activeHeaderText
+    ctx.fillStyle = full ? COLORS.fullHeaderText : COLORS.activeHeaderText
   }
 
   function _plainLabel(): void {
