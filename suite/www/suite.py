@@ -120,11 +120,12 @@ def get_boot():
         workspace = get_workspace()
         drive_roots = drive.root_locations()
 
+    from suite.meet import media_route
+
     return frappe._dict(
         {
             "site_name": frappe.local.site,
-            "meet_media_routing": bool(frappe.conf.get("meet_media_platform"))
-            and bool(frappe.get_cached_doc("Meet Settings").get("flock_rooms")),
+            "meet_media_routing": media_route.enabled(),
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",

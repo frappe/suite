@@ -13,6 +13,7 @@ import {
 	type MeetingType,
 } from "../helpers/meeting";
 import { meetHost } from "../helpers/auth";
+import { isFlockBackend } from "../helpers/backend";
 
 const isCI = !!process.env.CI;
 const previewTimeout = isCI ? 45_000 : 20_000;
@@ -23,10 +24,24 @@ function appUrl(pathname: string): string {
 	return new URL(pathname, baseURL).toString();
 }
 
+declare global {
+	interface Window {
+		meet_media_routing?: boolean;
+	}
+}
+
 async function gotoAppPage(page: Page, pathname: string): Promise<void> {
 	const url = appUrl(pathname);
 	const response = await page.goto(url);
-	if (!response || response.ok()) return;
+	if (!response || response.ok()) {
+		if (isFlockBackend && pathname.startsWith("/meet/")) {
+			const routing = await page.evaluate(() => window.meet_media_routing);
+			if (routing !== true) {
+				throw new Error(`Expected window.meet_media_routing === true on flock backend, got ${String(routing)}`);
+			}
+		}
+		return;
+	}
 
 	const traceback = (
 		await page.locator(".error-content").textContent().catch(() => "")
@@ -120,8 +135,18 @@ async function joinFromPreview(page: Page): Promise<void> {
 	) {
 		await joinButton.waitFor({ state: "visible", timeout: previewTimeout });
 		await expect(joinButton).toBeEnabled({ timeout: previewTimeout });
+		await expect(page.getByTestId("participant-tile-preview-local-user"))
+			.toHaveAttribute("data-video-enabled", "true", { timeout: 5_000 })
+			.catch(() => {});
 		try {
 			await joinButton.click({ timeout: previewTimeout });
+			if (isFlockBackend) {
+				const switchDialogButton = page.getByRole("button", { name: "Switch here" });
+				await expect(meetingLayout.or(switchDialogButton)).toBeVisible({ timeout: meetingReadyTimeout });
+				if (await switchDialogButton.isVisible().catch(() => false)) {
+					await switchDialogButton.click();
+				}
+			}
 			await waitForMeetingReady(page);
 			return;
 		} catch (error) {

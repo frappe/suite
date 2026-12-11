@@ -194,6 +194,34 @@ class TestMeetingMediaRoute(IntegrationTestCase):
         self.assertEqual(release_media_pin(meeting_id), {"released": True})
         self.assertIsNone(frappe.db.get_value("Meet Room", meeting_id, "media_call"))
 
+    def test_e2e_backend_toggle_requires_allow_tests_and_routes_non_e2ee_rooms(self):
+        from suite.meet.api.test_helpers import set_media_backend
+
+        room = frappe.get_doc("Meet Room", create())
+        self.addCleanup(lambda: frappe.cache.delete_value(media_route.E2E_ALL_ROOMS_CACHE_KEY))
+        client = flock.FlockClient(
+            {
+                "flock_url": "http://127.0.0.1:7880",
+                "flock_project": "e2e-project",
+                "flock_secret": "e2e-secret",
+                "flock_connection_source": "test",
+            }
+        )
+        with (
+            patch.dict(
+                frappe.conf,
+                {"allow_tests": True, "meet_media_platform": {"meet_sfu_url": "http://localhost:3000"}},
+            ),
+            patch.object(flock, "get_client", return_value=client),
+        ):
+            self.assertEqual(set_media_backend("flock"), {"backend": "flock"})
+            self.assertTrue(media_route.enabled())
+            self.assertIsNotNone(media_route.configuration(room))
+            with patch.dict(frappe.conf, {"allow_tests": False}):
+                self.assertIsNone(media_route.configuration(room))
+            self.assertEqual(set_media_backend("sfu"), {"backend": "sfu"})
+            self.assertIsNone(media_route.configuration(room))
+
     def clear_flock_rooms(self):
         settings = frappe.get_doc("Meet Settings")
         settings.flock_rooms = []

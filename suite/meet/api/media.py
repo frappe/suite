@@ -323,6 +323,8 @@ def status(
             if user in room.get_members() or (lease and lease.status == "admitted"):
                 return {**response, "status": "approved"}
             return {**response, "status": "waiting"}
+        if slot.get("connection") and slot.get("endpoint"):
+            return {**response, "status": "attachment_replaced"}
         return {**response, "status": "removed"}
     if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
         return {"status": "denied"}

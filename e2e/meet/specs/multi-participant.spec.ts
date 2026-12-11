@@ -1,6 +1,7 @@
 import { test, expect, joinFromPreview, appUrl } from "../fixtures/test";
 import { meetHost, meetHostName } from "../helpers/auth";
 import { loginViaApi } from "../../shared/auth";
+import { isFlockBackend } from "../helpers/backend";
 import { expectRemoteVideoReceiving } from "../helpers/media";
 
 declare global {
@@ -13,6 +14,7 @@ test.describe("Multi participant", () => {
 	test("guest can join after a transient preview access-check failure", async ({
 		createMeeting, createParticipant,
 	}) => {
+		test.skip(isFlockBackend, "Tests legacy SFU preview access-check retry");
 		const meetingId = await createMeeting();
 		const guest = await createParticipant();
 		let accessChecks = 0;
@@ -32,6 +34,7 @@ test.describe("Multi participant", () => {
 	test("loopback SFU override preserves a non-default HTTPS port", async ({
 		createMeeting, createParticipant,
 	}) => {
+		test.skip(isFlockBackend, "Tests legacy SFU preview URL override");
 		const meetingId = await createMeeting();
 		const previousEndpoint = process.env.MEET_TEST_SFU_URL;
 		let guest;
@@ -58,6 +61,7 @@ test.describe("Multi participant", () => {
 		test(`waits for initial capture before guest join (${allowCapture ? "allowed" : "denied"})`, async ({
 			hostPage, createMeeting, createParticipant,
 		}) => {
+			test.skip(isFlockBackend, "Tests legacy SFU preview capture gate");
 			const meetingId = await createMeeting();
 			const control = await createParticipant();
 			await Promise.all([
@@ -89,7 +93,7 @@ test.describe("Multi participant", () => {
 			}
 			await joinFromPreview(delayed.page);
 			await expect(delayed.page.getByTestId("meeting-layout")).toBeVisible();
-			await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
+			await expect(hostPage.locator("[data-testid^='participant-tile-']")).toHaveCount(3);
 			await expectRemoteVideoReceiving(delayed.page, meetHostName);
 			await expectRemoteVideoReceiving(delayed.page, "Capture Control");
 			if (allowCapture) {
@@ -128,7 +132,7 @@ test.describe("Multi participant", () => {
 		await guestTwo.joinAsGuest(meetingId, guestTwoName);
 		await expect(peopleHeading(3)).toBeVisible();
 
-		await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
+		await expect(hostPage.locator("[data-testid^='participant-tile-']")).toHaveCount(3);
 		await Promise.all([
 			expectRemoteVideoReceiving(hostPage, "Guest One"),
 			expectRemoteVideoReceiving(hostPage, "Guest Two"),

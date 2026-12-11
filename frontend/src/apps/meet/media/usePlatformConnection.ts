@@ -28,7 +28,7 @@ interface Admission {
 
 interface CallStatus {
   chat?: PlatformChatAccess
-  status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended'
+  status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended' | 'attachment_replaced'
   route?: AlternateMediaRoute
   role?: 'host' | 'cohost' | 'member'
   mute?: string
@@ -41,6 +41,7 @@ export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost'
 
 const messages = () => ({
   removed: __('You were removed from the meeting.'),
+  authority_closed: __('You were removed from the meeting.'),
   banned: __('You can’t join this meeting.'),
   session_ended: __('The meeting ended.'),
   room_ended: __('The meeting ended.'),
@@ -220,6 +221,22 @@ export function usePlatformConnection(
         state.value = 'closed'
         error.value = describeError(latest.error)
         clearTimeout(poll)
+        if (closeCode.value === 'authority_closed') {
+          void (async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250))
+              if (disposed || activation !== epoch || state.value !== 'closed') return
+              const result = await api<CallStatus>('status').catch(() => undefined)
+              if (disposed || activation !== epoch || state.value !== 'closed') return
+              if (result?.status === 'attachment_replaced') {
+                closeCode.value = 'attachment_replaced'
+                error.value = messages().attachment_replaced
+                return
+              }
+              if (result && result.status !== 'joined') return
+            }
+          })()
+        }
       })
     })
     return async (response: Admission) => {
@@ -276,6 +293,8 @@ export function usePlatformConnection(
         return
       }
       if (response.status === 'denied') {
+        guestProof = undefined
+        sessionStorage.removeItem(guestKey)
         closeCode.value = 'denied'
         state.value = 'closed'
         error.value = __('Your request to join was declined.')
@@ -295,7 +314,7 @@ export function usePlatformConnection(
       } else {
         throw new Error('Invalid meeting admission')
       }
-      schedulePoll()
+      schedulePoll(true)
     } catch (cause) {
       if (disposed || activation !== epoch) return
       state.value = 'preview'
@@ -304,53 +323,68 @@ export function usePlatformConnection(
     }
   }
 
-  function schedulePoll() {
+  async function pollStatus(activation: number) {
+    const result = await api<CallStatus>('status')
+    if (disposed || activation !== epoch) return
+    pollDelay = basePollDelay()
+    if (result.route) applyRoute(result.route)
+    if (result.status === 'approved' && state.value === 'waiting') {
+      await enter()
+      return
+    }
+    if (result.status === 'removed' || result.status === 'ended' || result.status === 'denied') {
+      if (result.status === 'denied') {
+        guestProof = undefined
+        sessionStorage.removeItem(guestKey)
+      }
+      closeCode.value = result.status
+      state.value = 'closed'
+      error.value =
+        result.status === 'denied'
+          ? __('Your request to join was declined.')
+          : result.status === 'ended'
+            ? messages().session_ended
+            : messages().removed
+      await safeLeaveClient()
+      return
+    }
+    callState.value = result
+    chatAccess.value = result.chat
+    if (result.mute && result.mute !== muteCommand) {
+      muteCommand = result.mute
+      await client.value?.setSource('mic', false)
+    }
+  }
+
+  async function refreshStatus() {
+    if (disposed || (state.value !== 'joined' && state.value !== 'waiting')) return
+    const activation = epoch
+    try {
+      await pollStatus(activation)
+    } catch {}
+  }
+
+  function schedulePoll(immediate = false) {
     clearTimeout(poll)
     const activation = epoch
-    poll = setTimeout(async () => {
-      try {
-        const result = await api<CallStatus>('status')
-        if (disposed || activation !== epoch) return
-        pollDelay = basePollDelay()
-        if (result.route) applyRoute(result.route)
-        if (result.status === 'approved' && state.value === 'waiting') {
-          await enter()
-          return
+    poll = setTimeout(
+      async () => {
+        try {
+          await pollStatus(activation)
+        } catch {
+          if (disposed || activation !== epoch) return
+          pollDelay = Math.min(15000, pollDelay * 2)
         }
         if (
-          result.status === 'removed' ||
-          result.status === 'ended' ||
-          result.status === 'denied'
+          !disposed &&
+          activation === epoch &&
+          (state.value === 'joined' || state.value === 'waiting')
         ) {
-          closeCode.value = result.status
-          state.value = 'closed'
-          error.value =
-            result.status === 'denied'
-              ? __('Your request to join was declined.')
-              : result.status === 'ended'
-                ? messages().session_ended
-                : messages().removed
-          await safeLeaveClient()
-          return
+          schedulePoll()
         }
-        callState.value = result
-        chatAccess.value = result.chat
-        if (result.mute && result.mute !== muteCommand) {
-          muteCommand = result.mute
-          await client.value?.setSource('mic', false)
-        }
-      } catch {
-        if (disposed || activation !== epoch) return
-        pollDelay = Math.min(15000, pollDelay * 2)
-      }
-      if (
-        !disposed &&
-        activation === epoch &&
-        (state.value === 'joined' || state.value === 'waiting')
-      ) {
-        schedulePoll()
-      }
-    }, pollDelay)
+      },
+      immediate ? 0 : pollDelay,
+    )
   }
 
   async function control(action: HostAction, target?: string) {
@@ -406,6 +440,7 @@ export function usePlatformConnection(
     guestName,
     enter,
     control,
+    refreshStatus,
     leave,
     isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),
   }
