@@ -99,7 +99,7 @@ it('sends people to app passwords for the password, where the site has a Mailroo
   openSettings('calendar.advanced', 'client-setup')
   const root = mount()
   const dialog = requireTestElement(root.querySelector('dialog'), HTMLElement)
-  expect(dialog.textContent).toContain('use an app password, not your Suite password')
+  expect(dialog.textContent).toContain('Use an app password for authentication.')
   const create = Array.from(dialog.querySelectorAll('button')).find(
     (button) => button.textContent === 'Create an app password',
   )

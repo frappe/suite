@@ -41,7 +41,7 @@
             <CopyControl :label="__('Username')" :value="config.username ?? ''" />
             <template v-if="hasMailDirectory">
               <p class="text-ink-gray-5 text-sm">
-                {{ __('For the password, use an app password, not your Suite password.') }}
+                {{ __('Use an app password for authentication.') }}
               </p>
               <Button
                 class="self-start"
