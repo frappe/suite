@@ -12,12 +12,18 @@ interface Row {
   expires_at: string | null
 }
 
-const server = vi.hoisted(() => ({
-  rows: new Map<string, Row[]>(),
-  calls: [] as { name: string; body: Record<string, unknown> }[],
-  made: 0,
-}))
+interface Call {
+  name: string
+  body: Record<string, unknown>
+}
+
+const server = vi.hoisted(() => {
+  const calls: Call[] = []
+  return { rows: new Map<string, Row[]>(), calls, made: 0 }
+})
 vi.hoisted(() => {
+  const respond = (message: Row[] | (Row & { secret: string }) | null) =>
+    new Response(JSON.stringify({ message }))
   globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input)
     const name = url.split('?')[0].split('.').pop() ?? ''
@@ -26,7 +32,6 @@ vi.hoisted(() => {
     const key = `${String(body.member_id ?? 'me')}|${String(body.kind)}`
     const rows = server.rows.get(key) ?? []
     server.rows.set(key, rows)
-    let message: unknown = rows
     if (name.startsWith('create_')) {
       server.made += 1
       const row = {
@@ -36,16 +41,16 @@ vi.hoisted(() => {
         expires_at: typeof body.expires_at === 'string' ? body.expires_at : null,
       }
       rows.unshift(row)
-      message = { ...row, secret: 'shown-once-secret' }
+      return respond({ ...row, secret: 'shown-once-secret' })
     }
     if (name.startsWith('revoke_')) {
       server.rows.set(
         key,
         rows.filter((row) => row.id !== body.id),
       )
-      message = null
+      return respond(null)
     }
-    return new Response(JSON.stringify({ message }))
+    return respond(rows)
   }
 })
 
