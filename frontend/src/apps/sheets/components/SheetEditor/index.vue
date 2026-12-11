@@ -818,6 +818,7 @@ import AskBar from './AskBar.vue'
 import ChartDialog from './ChartDialog.vue'
 import ChartOverlay from './ChartOverlay.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
+import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
 import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
@@ -1558,6 +1559,15 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   isDirty,
   isDayFirst: () => isDayFirst.value,
   openAt: (at, active) => _openAt(at, active),
+  flush: async () => {
+    await flushSave()
+    const reason = unsavedReason({
+      saveState: saveState.value,
+      banner: collab.banner.value,
+      isKeptOnDevice: !!collab.status.value?.isKeptOnDevice,
+    })
+    if (reason) throw new Error(reason)
+  },
 })
 
 let grid = null
@@ -2002,6 +2012,7 @@ const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJso
     requestContext: props.requestContext,
     isDayFirst: () => isDayFirst.value,
   })
+useFailureToasts(() => !!loadError.value)
 
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
@@ -2564,7 +2575,7 @@ function _setupGridInstance() {
       onFill(src, total, { withModifier = false } = {}) {
         if (_fillDestBlocked(src, total)) return
         _fillFromHandle(src, total, withModifier).catch((e) =>
-          console.error('[sheets] fill failed', e),
+          showFailure(__("Couldn't fill the cells"), e),
         )
       },
       onBatchCommit(cells) {
@@ -4079,7 +4090,7 @@ function _applyHiddenRows() {
     .then(() => {
       if (currentSheet.value === sn) _paintHiddenRows()
     })
-    .catch((e) => console.error('[sheets] filter refresh failed', e))
+    .catch((e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'))
 }
 function _paintHiddenRows() {
   const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)

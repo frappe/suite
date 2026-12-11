@@ -1,7 +1,10 @@
 import { reactive } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { parseRow, resolveSeparator } from '../../engine/split-text.js'
 import { cellId } from '../../utils/cells.js'
+import { showFailure } from './feedback'
 
 /**
  * Manages the Split Text to Columns feature: preview, apply, and cancel.
@@ -123,7 +126,7 @@ export function useSplitText({
   }
 
   function _preview(choice) {
-    _previewSplit(choice).catch((e) => console.error('[sheets] split preview failed', e))
+    _previewSplit(choice).catch((e) => showFailure(__("Couldn't preview the split"), e))
   }
 
   async function _previewSplit(choice) {

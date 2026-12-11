@@ -1,8 +1,11 @@
+import { translate as __ } from '@/platform/translation'
+
 import { planFill } from '../../engine/fill-series.js'
 import { inheritFormats, sureLook } from '../../engine/formula-format.js'
 import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
+import { showFailure } from './feedback'
 
 export function useFill({
   getGrid,
@@ -223,10 +226,10 @@ export function useFill({
     await _runFill(src, sel, 'copy')
   }
   function fillDown() {
-    _fillFromEdge(true).catch((e) => console.error('[sheets] fill down failed', e))
+    _fillFromEdge(true).catch((e) => showFailure(__("Couldn't fill the cells"), e))
   }
   function fillRight() {
-    _fillFromEdge(false).catch((e) => console.error('[sheets] fill right failed', e))
+    _fillFromEdge(false).catch((e) => showFailure(__("Couldn't fill the cells"), e))
   }
 
   return { fillFromHandle: _fillFromHandle, fillDown, fillRight }
