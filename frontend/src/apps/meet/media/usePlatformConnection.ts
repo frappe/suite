@@ -222,15 +222,20 @@ export function usePlatformConnection(
         error.value = describeError(latest.error)
         clearTimeout(poll)
         if (closeCode.value === 'authority_closed') {
-          void api<CallStatus>('status')
-            .then((result) => {
+          void (async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250))
               if (disposed || activation !== epoch || state.value !== 'closed') return
-              if (result.status === 'attachment_replaced') {
+              const result = await api<CallStatus>('status').catch(() => undefined)
+              if (disposed || activation !== epoch || state.value !== 'closed') return
+              if (result?.status === 'attachment_replaced') {
                 closeCode.value = 'attachment_replaced'
                 error.value = messages().attachment_replaced
+                return
               }
-            })
-            .catch(() => undefined)
+              if (result && result.status !== 'joined') return
+            }
+          })()
         }
       })
     })
@@ -288,6 +293,8 @@ export function usePlatformConnection(
         return
       }
       if (response.status === 'denied') {
+        guestProof = undefined
+        sessionStorage.removeItem(guestKey)
         closeCode.value = 'denied'
         state.value = 'closed'
         error.value = __('Your request to join was declined.')
@@ -326,6 +333,10 @@ export function usePlatformConnection(
       return
     }
     if (result.status === 'removed' || result.status === 'ended' || result.status === 'denied') {
+      if (result.status === 'denied') {
+        guestProof = undefined
+        sessionStorage.removeItem(guestKey)
+      }
       closeCode.value = result.status
       state.value = 'closed'
       error.value =
