@@ -113,7 +113,7 @@ it('asks for the mail account password where the site has no Mailroom', () => {
   state.directory = false
   openSettings('calendar.advanced', 'client-setup')
   const dialog = requireTestElement(mount().querySelector('dialog'), HTMLElement)
-  expect(dialog.textContent).toContain('use the password of your mail account')
+  expect(dialog.textContent).toContain('Use your mail account password for authentication.')
   expect(dialog.textContent).not.toContain('app password')
 })
 it.each([

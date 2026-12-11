@@ -55,7 +55,7 @@
           />
         </template>
         <p v-else class="text-ink-gray-5 text-sm">
-          {{ __('For the password, use the password of your mail account.') }}
+          {{ __('Use your mail account password for authentication.') }}
         </p>
       </div>
     </template>
