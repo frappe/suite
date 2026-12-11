@@ -30,7 +30,12 @@ curl -X PUT "$SITE/api/suite/drive/uploads/<upload_id>/chunk?offset=0" -H "$AUTH
 { "data": { "upload_id": "u7c2kq0p9d", "received": 48213 } }
 ```
 
-For a larger file, send it in parts of up to 16 MiB each. Send each part at `offset` = the `received` the last call answered.
+For a larger file, send it in parts of up to 16 MiB each. Start with `OFFSET=0`. Send the part that starts at `OFFSET`, then set `OFFSET` to the `received` the call answered. Stop when `received` is the file's size:
+
+```sh
+tail -c +$((OFFSET + 1)) costs.xlsx | head -c 16777216 | curl -X PUT "$SITE/api/suite/drive/uploads/<upload_id>/chunk?offset=$OFFSET" \
+  -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/octet-stream' --data-binary @-
+```
 
 **When `mode` is `direct`,** the answer also has `url` and `fields`. Post the file straight to that `url`, with every field first and the file last. This call goes to storage, not to Suite, so it takes no `AUTH` or `AGENT` header. Then finish as in step 3.
 

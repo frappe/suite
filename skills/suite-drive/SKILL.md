@@ -29,9 +29,9 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 | Task | HTTP | MCP `method` and `args` |
 | --- | --- | --- |
 | Find home | `GET /api/suite/drive/roots` | `suite.drive.http.routes.roots_discover` |
-| List a folder | `GET /api/suite/drive/nodes/<folder>/children` | `suite.drive.http.routes.node_children`, `{"node"}` |
-| Search by title | `GET /api/suite/drive/views/search?term=plan` | `suite.drive.http.routes.view_list`, `{"view": "search", "term"}` |
-| Get one item | `GET /api/suite/drive/nodes/<node>` | `suite.drive.http.routes.node_get`, `{"node"}` |
+| List a folder | `GET /api/suite/drive/nodes/<folder>/children` | `suite.drive.http.routes.node_children`, `{"node": "<folder>"}` |
+| Search by title | `GET /api/suite/drive/views/search?term=plan` | `suite.drive.http.routes.view_list`, `{"view": "search", "term": "plan"}` |
+| Get one item | `GET /api/suite/drive/nodes/<node>` | `suite.drive.http.routes.node_get`, `{"node": "<node>"}` |
 | Upload a file | [upload.md](upload.md) | HTTP only |
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.

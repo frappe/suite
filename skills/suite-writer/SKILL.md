@@ -30,7 +30,7 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 | --- | --- | --- |
 | Find a folder | `GET /api/suite/drive/roots`, then list or search | `suite.drive.http.routes.roots_discover`. The suite-drive skill lists and searches |
 | Create | `POST /api/suite/writer/documents` with `{"parent", "title", "markdown"}` | `suite.writer.http.routes.document_create`, same `args` |
-| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | `suite.writer.http.routes.document_write`, `{"node", "markdown", "mode"}` |
+| Append or replace | `POST /api/suite/writer/documents/<node>/body` with `{"markdown", "mode"}` | `suite.writer.http.routes.document_write`, `{"node": "<node>", "markdown": "...", "mode": "append"}` |
 | Read as Markdown | `GET /api/suite/drive/nodes/<node>/content?format=markdown` | HTTP only. See [Read over MCP](#read-over-mcp) |
 | Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
 
