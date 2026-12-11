@@ -1,4 +1,5 @@
 export type Source = 'mic' | 'camera' | 'screen'
+export type LocalInput = 'mic' | 'camera'
 
 export interface MediaGrant {
   token: string
@@ -50,11 +51,25 @@ export interface MediaCapture {
   reason?: string
 }
 
+export interface MediaHealthEntry {
+  readonly id: string
+  readonly state: 'checking' | 'unknown' | 'healthy' | 'degraded' | 'recovering' | 'exhausted'
+  readonly attempts: number
+}
+
+export interface ProcessorError {
+  readonly code: 'processor_failed'
+  readonly source: LocalInput
+  readonly cause: unknown
+}
+
 export interface MediaSnapshot {
   state: 'idle' | 'connected' | 'joined' | 'closed'
   recovery?: string
+  mediaHealth?: readonly MediaHealthEntry[]
   captions?: MediaCaptions
   transcription?: MediaCapture
+  processorError?: ProcessorError
   error?: Error & { code?: string }
   participants: readonly MediaPeer[]
   publications: readonly MediaPublication[]

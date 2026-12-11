@@ -13,6 +13,7 @@ import {
   type MediaSnapshot,
   type PlatformSession,
 } from './platformSdk'
+import { errorCodeOf, PlatformTelemetry } from './platformTelemetry'
 import type { AlternateMediaRoute } from './route'
 
 interface Admission {
@@ -74,6 +75,11 @@ export function usePlatformConnection(
   const closeCode = ref('')
   const guestName = ref('')
   const storageKey = `meet-connection:${meetingId}`
+  const telemetry = new PlatformTelemetry(() => ({
+    meetingId,
+    callId: route.value.call,
+    transport: route.value.transport,
+  }))
   const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
   const guestKey = `${storageKey}:guest`
   let conflict: string | undefined
@@ -122,14 +128,8 @@ export function usePlatformConnection(
       },
     )) as T
 
-  function codeOf(cause: unknown) {
-    return cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-      ? cause.code
-      : ''
-  }
-
   function describeError(cause: unknown) {
-    const errorCode = codeOf(cause)
+    const errorCode = errorCodeOf(cause)
     return (
       Object.entries(messages()).find(([code]) => code === errorCode)?.[1] ||
       (cause instanceof TransportError && cause.message) ||
@@ -213,11 +213,13 @@ export function usePlatformConnection(
         next.recovery === 'recovering' && previous
           ? { ...next, participants: previous.participants }
           : next
+      telemetry.observeSnapshot(next)
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
         if (latest.state !== 'closed' || latest.recovery === 'recovering') return
-        closeCode.value = codeOf(latest.error)
+        telemetry.recordSessionCloseError(latest.error)
+        closeCode.value = errorCodeOf(latest.error)
         state.value = 'closed'
         error.value = describeError(latest.error)
         clearTimeout(poll)
@@ -258,6 +260,7 @@ export function usePlatformConnection(
     const activation = ++epoch
     const previous = state.value
     state.value = 'connecting'
+    telemetry.startJoin()
     pollDelay = WAITING_POLL_MS
     error.value = ''
     closeCode.value = ''
@@ -309,6 +312,7 @@ export function usePlatformConnection(
         if (disposed || activation !== epoch) return
         chatAccess.value = response.chat
         state.value = 'joined'
+        telemetry.recordJoinSuccess()
         pollDelay = JOINED_POLL_MS
         await onAdmitted?.()
       } else {
@@ -317,6 +321,7 @@ export function usePlatformConnection(
       schedulePoll(true)
     } catch (cause) {
       if (disposed || activation !== epoch) return
+      telemetry.recordJoinFailure(cause)
       state.value = 'preview'
       error.value = describeError(cause)
       await safeLeaveClient()
@@ -404,6 +409,7 @@ export function usePlatformConnection(
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
+    telemetry.reset()
     await safeLeaveClient()
     try {
       if (leaving.call_id) await api('leave', leaving)
@@ -424,6 +430,7 @@ export function usePlatformConnection(
     ++epoch
     clearTimeout(poll)
     unsubscribe?.()
+    telemetry.reset()
     void safeLeaveClient()
   })
   return {
