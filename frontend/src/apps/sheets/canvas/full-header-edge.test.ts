@@ -22,9 +22,12 @@ function paint(
   sel: { r: number; c: number },
   selEnd: { r: number; c: number },
   frozen: { rows?: number; cols?: number } = {},
+  hidden: { rows?: number[]; cols?: number[] } = {},
 ) {
   const vm = createViewModel()
   vm.setFreeze(frozen.rows ?? 0, frozen.cols ?? 0)
+  vm.setHiddenRows(hidden.rows ?? [])
+  vm.setHiddenCols(hidden.cols ?? [])
   const geo = createGeometry(vm)
   const ctx = createMockCtx()
   const W = 900,
@@ -64,6 +67,12 @@ function paint(
   ctx.lineTo.mockImplementation((x: number, y: number) => {
     segs.push([at[0], at[1], x, y])
     at = [x, y]
+  })
+  ctx.fill.mockImplementation(() => {
+    const xs = segs.flatMap(([x0, , x1]) => [x0, x1])
+    const ys = segs.flatMap(([, y0, , y1]) => [y0, y1])
+    if (xs.length)
+      fill([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], ctx.fillStyle)
   })
   ctx.stroke.mockImplementation(() => {
     const half = ctx.lineWidth / 2
@@ -187,5 +196,21 @@ describe('a whole column or row selected', () => {
     const rows = paint('row', { r: 1, c: 0 }, { r: 1, c: 99 }, { rows: 1 })
     const [, y0, , y1] = rows.outline!
     expect(rows.run('y', ROW_HEADER_W / 2, 0, 500)).toEqual([y0, y1])
+  })
+
+  it('keeps the hidden-header chevrons at a frozen pane over the selected header', () => {
+    const cols = paint('col', { r: 0, c: 2 }, { r: 999, c: 2 }, { cols: 1 }, { cols: [1] })
+    const mainX = cols.geo.colX(2)
+    expect(cols.colour(mainX + 3, COL_HEADER_H / 2)).toBe(COLORS.fullHeaderMarker)
+    expect(cols.colour(mainX - 3, COL_HEADER_H / 2)).toBe(COLORS.headerText)
+    const rows = paint('row', { r: 2, c: 0 }, { r: 2, c: 99 }, { rows: 1 }, { rows: [1] })
+    const mainY = rows.geo.rowY(2)
+    expect(rows.colour(ROW_HEADER_W / 2, mainY + 3)).toBe(COLORS.fullHeaderMarker)
+  })
+
+  it('does not draw a hidden column line over the selected header edge', () => {
+    const { outline, run } = paint('col', { r: 0, c: 1 }, { r: 999, c: 2 }, {}, { cols: [3] })
+    const [x0, , x1] = outline!
+    expect(run('x', 2, 0, 900)).toEqual([x0, x1])
   })
 })
