@@ -192,16 +192,13 @@ async function replaceAll() {
 
 <style scoped>
 .fr-panel {
+  @apply rounded-5 shadow-2xl;
   position: fixed;
   top: 60px;
   right: 16px;
   z-index: 200;
   background: var(--surface-elevation-2);
   border: 1px solid var(--outline-elevation-2);
-  border-radius: 10px;
-  box-shadow:
-    0 0 1px rgba(0, 0, 0, 0.35),
-    0 6px 8px -4px rgba(0, 0, 0, 0.1);
   padding: 12px;
   width: 280px;
   display: flex;
@@ -214,7 +211,7 @@ async function replaceAll() {
   align-items: center;
 }
 .fr-title {
-  font-size: 13px;
+  @apply text-sm;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink-gray-9);
@@ -228,7 +225,7 @@ async function replaceAll() {
   flex: 1;
 }
 .fr-status {
-  font-size: 11px;
+  @apply text-2xs;
   letter-spacing: 0.02em;
   color: var(--ink-gray-5);
   text-align: center;

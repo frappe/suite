@@ -57,10 +57,10 @@ watch(open, (isOpen) => {
   padding-bottom: 4px;
 }
 .sn-ctx-menu :deep(.sn-tab-dot) {
+  @apply rounded-full;
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  border-radius: 9999px;
   border: 1px solid var(--outline-gray-2);
 }
 </style>

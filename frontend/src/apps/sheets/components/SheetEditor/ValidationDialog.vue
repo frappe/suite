@@ -334,8 +334,8 @@ function removeValidation() {
 }
 
 .sn-vd-missing {
+  @apply text-xs;
   margin: 0;
-  font-size: 12px;
   color: var(--ink-gray-5);
 }
 
@@ -345,7 +345,7 @@ function removeValidation() {
   gap: 6px;
 }
 .sn-vd-list-label {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-gray-5);
 }
 .sn-vd-item {
@@ -354,10 +354,10 @@ function removeValidation() {
   gap: 8px;
 }
 .sn-vd-swatch {
+  @apply rounded-3;
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
   border: 1px solid var(--outline-gray-2);
   cursor: pointer;
   padding: 0;
@@ -369,13 +369,12 @@ function removeValidation() {
     0 0 0 3.5px var(--outline-gray-4);
 }
 .sn-vd-item-input {
+  @apply text-sm rounded-4;
   flex: 1;
   min-width: 0;
   height: 28px;
   padding: 0 10px;
-  font-size: 13px;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   color: var(--ink-gray-9);
   background: var(--surface-base);
   outline: none;
@@ -384,13 +383,13 @@ function removeValidation() {
   border-color: var(--outline-gray-4);
 }
 .sn-vd-item-x {
+  @apply rounded-3;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
   border: none;
   background: transparent;
   color: var(--ink-gray-5);
@@ -405,18 +404,17 @@ function removeValidation() {
   height: 15px;
 }
 .sn-vd-add {
+  @apply text-sm rounded-3;
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   margin-top: 2px;
   padding: 4px 8px;
-  font-size: 13px;
   font-weight: 500;
   color: var(--ink-gray-7);
   background: transparent;
   border: none;
-  border-radius: 6px;
   cursor: pointer;
 }
 .sn-vd-add:hover {

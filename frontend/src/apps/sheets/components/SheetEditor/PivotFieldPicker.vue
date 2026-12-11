@@ -106,15 +106,11 @@ onBeforeUnmount(() => {
 }
 
 .pfp-pop {
+  @apply rounded-4 shadow-2xl;
   width: 240px;
   max-height: 195px;
   background: var(--surface-base, #ffffff);
   border: 1px solid var(--outline-gray-2, #e5e5e5);
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.03),
-    0 8px 24px -6px rgba(0, 0, 0, 0.12),
-    0 4px 8px -4px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -139,7 +135,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 13px;
+  @apply text-sm;
   line-height: 18px;
   border: 0;
   background: transparent;
@@ -173,11 +169,10 @@ onBeforeUnmount(() => {
   text-align: left;
   padding: 5px 8px;
   border: 0;
-  border-radius: 4px;
   background: transparent;
   color: var(--ink-gray-8, #262626);
   font: inherit;
-  font-size: 12.5px;
+  @apply rounded-1 text-xs;
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -192,8 +187,8 @@ onBeforeUnmount(() => {
 }
 
 .pfp-empty {
+  @apply text-xs;
   padding: 16px 10px;
-  font-size: 12px;
   color: var(--ink-gray-5, #737373);
   text-align: center;
 }
@@ -202,8 +197,8 @@ onBeforeUnmount(() => {
   width: 6px;
 }
 .pfp-list::-webkit-scrollbar-thumb {
+  @apply rounded-1;
   background: var(--outline-gray-3, #d4d4d4);
-  border-radius: 3px;
 }
 .pfp-list::-webkit-scrollbar-thumb:hover {
   background: var(--outline-gray-4, #a3a3a3);

@@ -118,8 +118,8 @@ const isCustom = computed(() => !COLOURS.includes(colour.value))
   border-top: 1px solid var(--outline-gray-1);
 }
 .sn-borders-label {
+  @apply text-xs;
   margin: 0 4px 6px;
-  font-size: 12px;
   color: var(--ink-gray-5);
 }
 .sn-borders-colours {
@@ -130,6 +130,7 @@ const isCustom = computed(() => !COLOURS.includes(colour.value))
   padding: 0 4px 2px;
 }
 .sn-borders-dot {
+  @apply rounded-full;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -137,7 +138,6 @@ const isCustom = computed(() => !COLOURS.includes(colour.value))
   width: 20px;
   height: 20px;
   border: 0;
-  border-radius: 9999px;
   cursor: pointer;
   color: var(--ink-gray-6);
 }
