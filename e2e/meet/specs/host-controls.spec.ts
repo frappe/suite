@@ -80,19 +80,19 @@ test.describe("Host controls", () => {
 		await expect(guest.page.getByTestId("meeting-layout")).toHaveCount(0);
 		if (isFlockBackend) {
 			await expect(guest.page.getByText("You were removed from the meeting.")).toBeVisible();
-		} else {
-			await expect
-				.poll(async () => {
-					const url = guest.page.url();
-					if (url.includes("/login")) {
-						return "login";
-					}
-					if (url.endsWith("/meet/")) {
-						return "home";
-					}
-					return "other";
-				})
-				.toMatch(/login|home/);
+			return;
 		}
+		await expect
+			.poll(async () => {
+				const url = guest.page.url();
+				if (url.includes("/login")) {
+					return "login";
+				}
+				if (url.endsWith("/meet/")) {
+					return "home";
+				}
+				return "other";
+			})
+			.toMatch(/login|home/);
 	});
 });

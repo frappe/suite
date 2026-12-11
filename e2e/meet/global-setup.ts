@@ -33,10 +33,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 	await waitForService(sfuHealthURL, "SFU server");
 	if (backend === "flock") {
 		const flockBaseURL = process.env.FLOCK_URL ?? "http://127.0.0.1:7880";
-		const flockHealthURL = flockBaseURL.endsWith("/health")
-			? flockBaseURL
-			: `${flockBaseURL.replace(/\/$/, "")}/health`;
-		await waitForService(flockHealthURL, "Flock gateway");
+		await waitForService(flockBaseURL.endsWith("/health") ? flockBaseURL : `${flockBaseURL.replace(/\/$/, "")}/health`, "Flock gateway");
 	}
 
 	const api = await request.newContext({ baseURL });

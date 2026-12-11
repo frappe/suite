@@ -41,10 +41,8 @@ def clear_rate_limits() -> None:
 
 
 def configure_flock_backend(flock_url: str, flock_project: str, flock_secret: str) -> None:
-    """Store a local Flock connection for E2E runs on sites with allow_tests enabled."""
     if not frappe.conf.get("allow_tests"):
         frappe.throw("configure_flock_backend requires allow_tests", frappe.PermissionError)
-
     from suite.meet import flock
     from suite.suite_core.utils import get_suite_cloud_config
 
@@ -62,11 +60,9 @@ def configure_flock_backend(flock_url: str, flock_project: str, flock_secret: st
 
 @whitelist_for_tests(methods=["POST"])
 def set_media_backend(backend: str = "sfu") -> dict[str, str]:
-    """Select whether non-E2EE Meet E2E rooms route to the legacy SFU or Flock."""
     frappe.only_for("System Manager")
     if backend not in ("sfu", "flock"):
         frappe.throw(f"Unsupported Meet E2E backend: {backend}", frappe.ValidationError)
-
     from suite.meet import flock, media_route
 
     if backend == "flock":
@@ -76,5 +72,4 @@ def set_media_backend(backend: str = "sfu") -> dict[str, str]:
         frappe.cache.set_value(media_route.E2E_ALL_ROOMS_CACHE_KEY, 1, expires_in_sec=3600)
     else:
         frappe.cache.delete_value(media_route.E2E_ALL_ROOMS_CACHE_KEY)
-
     return {"backend": backend}

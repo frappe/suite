@@ -3,21 +3,10 @@ export const STUB_MEDIA_SCRIPT = `(() => {
 
 	if (navigator.permissions?.query) {
 		const originalQuery = navigator.permissions.query.bind(navigator.permissions);
-		navigator.permissions.query = async (descriptor) => {
-			if (descriptor?.name === "camera" || descriptor?.name === "microphone") {
-				return {
-					name: descriptor.name,
-					state: "granted",
-					onchange: null,
-					addEventListener() {},
-					removeEventListener() {},
-					dispatchEvent() {
-						return false;
-					},
-				};
-			}
-			return originalQuery(descriptor);
-		};
+		navigator.permissions.query = async (descriptor) =>
+			descriptor?.name === "camera" || descriptor?.name === "microphone"
+				? { name: descriptor.name, state: "granted", onchange: null, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }
+				: originalQuery(descriptor);
 	}
 
 	if (!navigator.mediaDevices) {

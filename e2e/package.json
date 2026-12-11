@@ -9,7 +9,7 @@
     "test:meet": "playwright test -c meet/playwright.config.ts",
     "test:meet:sfu": "MEET_E2E_BACKEND=sfu playwright test -c meet/playwright.config.ts",
     "test:meet:flock": "MEET_E2E_BACKEND=flock playwright test -c meet/playwright.config.ts",
-    "test:meet:both": "node meet/run-all.mjs",
+    "test:meet:both": "yarn test:meet:sfu && yarn test:meet:flock",
     "test:meet-load": "node --test meet/load/*.test.mjs",
     "test:meet-captions": "playwright test -c meet/captions/playwright.config.ts",
     "test:meet-captions-unit": "node --test meet/captions/*.test.mjs",

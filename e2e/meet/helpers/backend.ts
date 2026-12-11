@@ -10,17 +10,7 @@ export function getMeetBackend(): MeetBackend {
 
 export const isFlockBackend = getMeetBackend() === "flock";
 
-export async function setMeetBackend(
-	request: APIRequestContext,
-	backend: MeetBackend,
-): Promise<void> {
-	const response = await request.post(
-		"/api/v2/method/suite.meet.api.test_helpers.set_media_backend",
-		{ data: { backend } },
-	);
-	if (!response.ok()) {
-		throw new Error(
-			`Failed to set Meet E2E backend to ${backend} (${response.status()}): ${await response.text()}`,
-		);
-	}
+export async function setMeetBackend(request: APIRequestContext, backend: MeetBackend): Promise<void> {
+	const response = await request.post("/api/v2/method/suite.meet.api.test_helpers.set_media_backend", { data: { backend } });
+	if (!response.ok()) throw new Error(`Failed to set Meet E2E backend to ${backend} (${response.status()}): ${await response.text()}`);
 }
