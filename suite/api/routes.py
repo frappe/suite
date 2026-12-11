@@ -568,7 +568,7 @@ def invitations_post(emails: Given = None) -> InvitationResult:
     return account.invite_users(_required_text(emails, "emails"))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @refusals_as_bad_request
 def signup_post(email: Given = None) -> None:
     account.request_signup(_required_text(email, "email"))

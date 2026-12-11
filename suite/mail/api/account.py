@@ -98,7 +98,7 @@ def _require_signup_domain(domain: str) -> None:
         frappe.throw(_("Domain {0} is not allowed for signup.").format(domain))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @dynamic_rate_limit()
 def resend_otp(account_request: str) -> None:
     """Resend OTP to the user"""
