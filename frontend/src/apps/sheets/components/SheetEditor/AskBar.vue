@@ -98,10 +98,9 @@ onMounted(async () => {
   width: min(620px, calc(100vw - 32px));
 }
 .ab-card {
+  @apply rounded-6 shadow-2xl;
   background: var(--surface-elevation-2, #fff);
   border: 1px solid var(--outline-gray-2);
-  border-radius: 12px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
   padding: 10px 12px;
 }
 .ab-input-row {
@@ -110,15 +109,15 @@ onMounted(async () => {
   gap: 8px;
 }
 .ab-spark {
-  font-size: 14px;
+  @apply text-base;
   line-height: 1;
 }
 .ab-input {
+  @apply text-base;
   flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
-  font-size: 14px;
   color: var(--ink-gray-9);
   padding: 6px 2px;
 }
@@ -135,14 +134,13 @@ onMounted(async () => {
   color: var(--ink-gray-5);
 }
 .ab-close {
+  @apply text-2xl rounded-1;
   border: 0;
   background: transparent;
   cursor: pointer;
-  font-size: 18px;
   line-height: 1;
   color: var(--ink-gray-5);
   padding: 0 4px;
-  border-radius: 4px;
 }
 .ab-close:hover {
   color: var(--ink-gray-8);
@@ -155,8 +153,8 @@ onMounted(async () => {
   max-width: 100%;
 }
 .ab-answer {
+  @apply text-sm;
   margin: 8px 2px 0;
-  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-gray-8);
   white-space: pre-wrap;
@@ -172,7 +170,7 @@ onMounted(async () => {
   border-top: 1px solid var(--outline-gray-1);
 }
 .ab-keep-text {
-  font-size: 13px;
+  @apply text-sm;
   color: var(--ink-gray-6);
 }
 .ab-keep-actions {

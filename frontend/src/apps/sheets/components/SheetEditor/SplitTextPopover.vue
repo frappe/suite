@@ -128,11 +128,10 @@ const style = computed(() => {
 
 <style scoped>
 .sn-sp-pop {
+  @apply rounded-4 shadow-2xl;
   position: absolute;
   background: var(--surface-base, #ffffff);
   border: 1px solid var(--outline-gray-2, #e5e5e5);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.12);
   padding: 4px;
   z-index: 40;
   min-width: 232px;
@@ -153,7 +152,7 @@ const style = computed(() => {
 }
 
 .sn-sp-header {
-  font-size: 11px;
+  @apply text-2xs;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-gray-5, #737373);
@@ -169,11 +168,10 @@ const style = computed(() => {
   background: transparent;
   border: 0;
   font: inherit;
+  @apply text-sm rounded-1;
   color: var(--ink-gray-8, #262626);
-  font-size: 13px;
   line-height: 18px;
   text-align: left;
-  border-radius: 4px;
 }
 .sn-sp-item {
   cursor: pointer;

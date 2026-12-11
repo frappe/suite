@@ -127,7 +127,7 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
       row.style.cssText = `display:flex;align-items:baseline;gap:10px;padding:6px 12px;cursor:pointer;white-space:nowrap;border-radius:4px;${i === idx ? `background:${ACTIVE_BG};` : ''}`
       const right =
         item.kind === 'sheet'
-          ? `<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-cyan-6, #0891b2);background:var(--surface-cyan-1, #ecfeff);border-radius:3px;padding:1px 5px;">sheet</span>`
+          ? `<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-cyan-6, #0891b2);background:var(--surface-cyan-1, #ecfeff);border-radius:3px;padding:1px 5px;">sheet</span>`
           : item.kind === 'range'
             ? `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">Tab to fill range</span>`
             : `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">${AC_FUNS.get(item.name) ?? ''}</span>`

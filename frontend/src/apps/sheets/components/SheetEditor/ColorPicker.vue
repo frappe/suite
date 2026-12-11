@@ -250,12 +250,12 @@ function contrast(hex) {
 
 <style scoped>
 .sn-cp-trigger {
+  @apply rounded-3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
   border: 1px solid var(--outline-gray-2);
   background: var(--surface-base);
   cursor: pointer;
@@ -266,19 +266,18 @@ function contrast(hex) {
   background: var(--surface-gray-2);
 }
 .sn-cp-trigger-sw {
+  @apply rounded-1;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
   border: 1px solid var(--outline-gray-2);
 }
 
 .sn-cp-pop {
+  @apply rounded-5 shadow-2xl;
   padding: 12px;
   width: 252px;
   background: var(--surface-elevation-2, #fff);
   border: 1px solid var(--outline-elevation-2, var(--outline-gray-2));
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
 }
 
 .sn-cp-grid {
@@ -288,9 +287,9 @@ function contrast(hex) {
   justify-content: space-between;
 }
 .sn-cp-sw {
+  @apply rounded-full;
   width: 20px;
   height: 20px;
-  border-radius: 9999px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   cursor: pointer;
   padding: 0;
@@ -319,19 +318,18 @@ function contrast(hex) {
   margin-top: 12px;
 }
 .sn-cp-hash {
-  font-size: 13px;
+  @apply text-sm;
   color: var(--ink-gray-5);
   margin-left: 2px;
 }
 .sn-cp-hex {
+  @apply text-sm rounded-4;
   flex: 1;
   min-width: 0;
   height: 30px;
   padding: 0 10px;
-  font-size: 13px;
   text-transform: uppercase;
   border: 1px solid var(--outline-gray-2);
-  border-radius: 8px;
   color: var(--ink-gray-9);
   background: var(--surface-base);
   outline: none;
@@ -340,13 +338,13 @@ function contrast(hex) {
   border-color: var(--outline-gray-4);
 }
 .sn-cp-iconbtn {
+  @apply rounded-4;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
   border: 1px solid var(--outline-gray-2);
   cursor: pointer;
   color: var(--ink-gray-7);

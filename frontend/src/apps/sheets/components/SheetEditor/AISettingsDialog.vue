@@ -168,7 +168,7 @@ async function save() {
   padding: 24px;
 }
 .ai-help {
-  font-size: 13px;
+  @apply text-sm;
   color: var(--ink-gray-6);
   margin: 0 0 16px;
   line-height: 1.5;
@@ -187,12 +187,12 @@ async function save() {
   min-width: 0;
 }
 .ai-row-title {
-  font-size: 13px;
+  @apply text-sm;
   font-weight: 500;
   color: var(--ink-gray-9);
 }
 .ai-row-sub {
-  font-size: 12px;
+  @apply text-xs;
   color: var(--ink-gray-5);
 }
 
@@ -203,7 +203,7 @@ async function save() {
 }
 
 .ai-label {
-  font-size: 13px;
+  @apply text-sm;
   font-weight: 500;
   color: var(--ink-gray-6);
   margin: 0 0 8px;
@@ -212,7 +212,7 @@ async function save() {
   margin-top: 16px;
 }
 .ai-key-state {
-  font-size: 11px;
+  @apply text-2xs;
   color: var(--ink-gray-5);
   margin: 6px 0 0;
 }

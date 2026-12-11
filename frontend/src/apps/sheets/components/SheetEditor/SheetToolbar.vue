@@ -486,6 +486,7 @@ const currencyIcon = computed(
 
 <style scoped>
 .sn-toolbar {
+  @apply rounded-full;
   container: sn-pill / inline-size;
   display: flex;
   align-items: center;
@@ -493,7 +494,6 @@ const currencyIcon = computed(
   height: 36px;
   margin: 0 8px 6px;
   padding: 0 6px;
-  border-radius: 9999px;
   background: var(--surface-gray-1);
   flex-shrink: 0;
 }
@@ -583,9 +583,9 @@ const currencyIcon = computed(
 }
 
 .sn-swatch-btn {
+  @apply rounded-4;
   position: relative;
   height: 28px;
-  border-radius: 8px;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -620,9 +620,9 @@ const currencyIcon = computed(
   pointer-events: none;
 }
 .sn-swatch-underline {
+  @apply rounded-none;
   width: 16px;
   height: 3px;
-  border-radius: 1px;
   pointer-events: none;
 }
 .sn-swatch-fill {
