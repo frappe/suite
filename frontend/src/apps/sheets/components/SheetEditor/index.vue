@@ -110,6 +110,7 @@
             :text-wrap-icon="textWrapIcon"
             :font-family-dropdown-options="fontFamilyDropdownOptions"
             :font-family-label="activeFontFamilyLabel"
+            :font-family-names="FONT_FAMILY_NAMES"
             :open-comments="openComments"
             @number-format="toggleNumberFmt"
             @adjust-decimals="adjustDecimals"
@@ -1698,6 +1699,8 @@ const borderDropdownOptions = computed(() =>
     setBorderStyle: (style) => (borderStyle.value = style),
   }),
 )
+
+const FONT_FAMILY_NAMES = FONT_FAMILY_OPTIONS.map((o) => o.label)
 
 const activeFontFamilyKey = computed(() => {
   const f = activeFormat.value?.fontFamily
