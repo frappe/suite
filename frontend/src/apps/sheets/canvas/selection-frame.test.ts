@@ -30,12 +30,12 @@ function frame(range: CellBlock = ONE, merge: MergeInfo | null = null) {
 }
 
 describe('selection frame', () => {
-  it('strokes 1.5px centred on the cell’s gridlines', () => {
-    expect(frame().strokes).toEqual([{ rect: [150.5, 48.5, 100, 24], lineWidth: 1.5 }])
+  it('strokes 2px from the cell’s gridline pixels inward', () => {
+    expect(frame().strokes).toEqual([{ rect: [151, 49, 99, 23], lineWidth: 2 }])
   })
 
   it('frames a merged active cell on its outer gridlines', () => {
-    expect(frame(ONE, { colSpan: 2, rowSpan: 3 }).strokes[0].rect).toEqual([150.5, 48.5, 200, 72])
+    expect(frame(ONE, { colSpan: 2, rowSpan: 3 }).strokes[0].rect).toEqual([151, 49, 199, 71])
   })
 
   it('keeps the whole frame on the side that meets a header', () => {
@@ -57,7 +57,7 @@ describe('selection frame', () => {
       1000,
       () => null,
     )
-    expect(clips[0].slice(0, 2)).toEqual([ROW_HEADER_W - 0.25, COL_HEADER_H - 0.25])
+    expect(clips[0].slice(0, 2)).toEqual([ROW_HEADER_W, COL_HEADER_H])
   })
 
   it('keeps the plain clip for a cell starting on the freeze line', () => {
@@ -105,7 +105,7 @@ describe('range outline', () => {
   it('outlines the whole range 1px on its gridline pixels, under the active frame', () => {
     expect(paint(B2, RANGE).strokes).toEqual([
       { rect: [150.5, 48.5, 200, 72], lineWidth: 1 },
-      { rect: [150.5, 48.5, 100, 24], lineWidth: 1.5 },
+      { rect: [151, 49, 99, 23], lineWidth: 2 },
     ])
   })
 
@@ -245,7 +245,7 @@ describe('range outline while dragging', () => {
   it('draws only the fill and the active cell frame while the mouse is held', () => {
     const { outlines, frames, tints } = rangeStrokes(true)
     expect(outlines).toEqual([])
-    expect(frames).toEqual([[150.5, 48.5, 100, 24]])
+    expect(frames).toEqual([[151, 49, 99, 23]])
     expect(tints).toEqual([[150, 48, 200, 72]])
   })
 

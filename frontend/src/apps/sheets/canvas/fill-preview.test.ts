@@ -75,7 +75,7 @@ describe('fill handle preview', () => {
   it('leaves the selection as it is: one cell framed and tinted', () => {
     const { strokes } = render(TARGET)
     const frame = strokes.filter((s) => s.colour === COLORS.selBorder)
-    expect(frame.map((s) => s.rect)).toEqual([[150.5, 48.5, 100, 24]])
+    expect(frame.map((s) => s.rect)).toEqual([[151, 49, 99, 23]])
     expect(frame.every((s) => s.dash.length === 0)).toBe(true)
   })
 

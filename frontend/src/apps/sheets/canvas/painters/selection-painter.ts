@@ -1,5 +1,6 @@
 import { cellId } from '../../utils/cells.js'
 import {
+  ACTIVE_W,
   COL_HEADER_H,
   COLORS,
   FRAME_W,
@@ -110,10 +111,8 @@ export function createSelectionPainter(
 
     const x = colX(sel.c),
       y = rowY(sel.r)
-    let clipX = sel.c < fc ? ROW_HEADER_W : mainX
-    let clipY = sel.r < fr ? COL_HEADER_H : mainY
-    if (x === ROW_HEADER_W && clipX === ROW_HEADER_W) clipX -= FRAME_W / 2 - GRID_LINE
-    if (y === COL_HEADER_H && clipY === COL_HEADER_H) clipY -= FRAME_W / 2 - GRID_LINE
+    const clipX = sel.c < fc ? ROW_HEADER_W : mainX
+    const clipY = sel.r < fr ? COL_HEADER_H : mainY
     ctx.save()
     ctx.beginPath()
     ctx.rect(clipX, clipY, Math.max(0, cssW - clipX), Math.max(0, cssH - clipY))
@@ -123,8 +122,15 @@ export function createSelectionPainter(
     const right = colX(sc1) + cw(sc1),
       bottom = rowY(sr1) + rh(sr1)
     ctx.strokeStyle = COLORS.selBorder
-    ctx.lineWidth = FRAME_W
-    ctx.strokeRect(x + GRID_LINE, y + GRID_LINE, mergedW, mergedH)
+    const outer = GRID_LINE - OUTLINE_W / 2
+    const inset = outer + ACTIVE_W / 2
+    ctx.lineWidth = ACTIVE_W
+    ctx.strokeRect(
+      x + inset,
+      y + inset,
+      mergedW + OUTLINE_W - ACTIVE_W,
+      mergedH + OUTLINE_W - ACTIVE_W,
+    )
     ctx.lineWidth = 1
     _drawFillHandle(right, bottom)
     ctx.restore()

@@ -115,7 +115,7 @@ describe('outlines on the sheet’s top and left edge', () => {
     const colours = late.filter((o) => o.kind === 'rect').map((o) => o.colour)
     expect(colours).toContain(COLORS.filterOutline)
     expect(colours.indexOf(COLORS.filterOutline)).toBeLessThan(colours.indexOf(COLORS.selBorder))
-    expect(late.filter((o) => o.kind === 'rect').at(-1)!.lineWidth).toBe(1.5)
+    expect(late.filter((o) => o.kind === 'rect').at(-1)!.lineWidth).toBe(2)
   })
 })
 
