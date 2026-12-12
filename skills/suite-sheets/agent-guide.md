@@ -8,9 +8,11 @@ Sign in as the user the agent works for, here with an API key. History and versi
 
 ```sh
 SITE=https://suite.example.com
-AUTH='Authorization: token <api_key>:<api_secret>'
+AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
 AGENT='X-Frappe-Agent: Claude'
 ```
+
+Keep the key and the secret in the environment. Never ask for them in a chat, and never use one pasted there.
 
 **1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
 

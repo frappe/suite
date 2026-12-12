@@ -17,15 +17,17 @@ Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serv
 
 The two ways in:
 
-- **HTTP.** An API key of the user you work for. Send both headers on every call, with your own name in the second:
+- **HTTP.** An API key of the user you work for, read from the environment. Send both headers on every call, with your own name in the second:
 
   ```sh
   SITE=https://<the user's Suite site>
-  AUTH='Authorization: token <api_key>:<api_secret>'
+  AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
   AGENT='X-Frappe-Agent: Claude'
   ```
 
   The agent header marks what you change as made by you for the user. Without it, the change reads as the user's own. To check the key, `GET $SITE/api/method/frappe.auth.get_logged_user` answers the user's email as `message`.
+
+  Never ask for the key or the secret in the chat, and never use one pasted there. A chat keeps what is typed in it. When a secret was pasted, tell the user to make a new one with **Regenerate secret**. When the variables are empty, ask the user to set `FRAPPE_API_KEY` and `FRAPPE_API_SECRET` in their own terminal and start you from it. They make the key in Suite: Settings, Drive, External access, turn on **Connect file apps**, then **Generate API key**. When that switch is missing, a Suite admin turns on **Let everyone connect file apps** first.
 - **MCP, as a System User.** When the server refuses you, or your MCP tools have no `call_method`, use HTTP. Below, "call `<method>` with `{...}`" names a method and its arguments: send them to `call_method` as `{"method": "<method>", "args": {...}}`. Call `frappe.auth.get_logged_user` to learn who you act as. An MCP call is always marked as an agent's. The mark takes its name from the OAuth app your client registered, else from the client name your client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name, and people see "Agent for <the user>".
 
 Every HTTP answer wraps its result in `data`. Over MCP the result is under `result`.
