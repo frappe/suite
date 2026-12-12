@@ -231,7 +231,7 @@ describe('collab presence', () => {
     expect(remoteStates().size).toBe(0)
   })
 
-  it('sends this tab’s caret at most ten times a second, the latest one last, with what it has applied', async () => {
+  it('sends this tab’s caret at most twenty times a second, the latest one last, with what it has applied', async () => {
     vi.useFakeTimers()
     const { presence, answer, emitted } = setup({ at: 12 })
     answer()
@@ -244,11 +244,11 @@ describe('collab presence', () => {
 
     await vi.advanceTimersByTimeAsync(200)
 
-    expect(emitted.length).toBeGreaterThanOrEqual(5)
-    expect(emitted.length).toBeLessThanOrEqual(6)
-    expect(emitted.at(-1)).toEqual({
+    expect(emitted.length).toBeGreaterThanOrEqual(10)
+    expect(emitted.length).toBeLessThanOrEqual(11)
+    expect(emitted.at(-1)).toStrictEqual({
       rooms: OWN_ROOMS,
-      state: { cursor: { step: 49 }, typed: 0, at: 12, idleFor: null, hiddenFor: null },
+      state: { cursor: { step: 49 }, at: 12 },
     })
   })
 
@@ -264,12 +264,10 @@ describe('collab presence', () => {
       states: [{ pid: PEER_PID, user: 'b@x.com', n: 1, state: { cursor, typed: 4 } }],
     })
 
-    expect(emitted.at(-1)?.state).toEqual({
+    expect(emitted.at(-1)?.state).toStrictEqual({
       cursor: null,
       typed: 3,
       at: 4,
-      idleFor: null,
-      hiddenFor: null,
     })
     expect(remoteStates().get(PEER_PID)?.typed).toBe(4)
   })
@@ -310,8 +308,9 @@ describe('collab presence', () => {
     window.dispatchEvent(new Event('keydown'))
 
     expect(beforeIdle).toBe(0)
-    expect(emitted.map(({ state }) => state.idleFor)).toEqual([IDLE_MS, null])
-    expect(idle).toMatchObject({ cursor: null, hiddenFor: null })
+    expect(emitted.map(({ state }) => state.idleFor ?? null)).toEqual([IDLE_MS, null])
+    expect(idle).toMatchObject({ cursor: null })
+    expect(idle?.hiddenFor).toBeUndefined()
   })
 
   it('sends one message when a tab is hidden, its caret with it, and one when it shows again', async () => {
@@ -327,7 +326,7 @@ describe('collab presence', () => {
     turn('hidden')
     turn('visible')
 
-    expect(emitted.map(({ state }) => [state.cursor, state.hiddenFor])).toEqual([
+    expect(emitted.map(({ state }) => [state.cursor, state.hiddenFor ?? null])).toEqual([
       [cursor, 0],
       [cursor, null],
     ])
@@ -449,7 +448,7 @@ describe('collab presence', () => {
     await renew()
     await renew()
 
-    expect(emitted.map(({ state }) => [state.cursor, state.hiddenFor])).toEqual([
+    expect(emitted.map(({ state }) => [state.cursor, state.hiddenFor ?? null])).toEqual([
       [cursor, null],
       [cursor, 0],
     ])
