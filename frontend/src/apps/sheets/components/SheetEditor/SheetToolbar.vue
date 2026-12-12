@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-toolbar">
+  <div class="sn-toolbar" :class="{ 'sn-toolbar--pill': phone }">
     <template v-if="$slots.menus">
       <slot name="menus" />
       <div class="sn-vr sn-menus-vr" />
@@ -338,7 +338,7 @@
               :aria-label="__('More tools')"
               :variant="open ? 'subtle' : 'ghost'"
               size="sm"
-              icon="lucide-ellipsis"
+              :icon="phone ? 'lucide-ellipsis' : 'lucide-chevrons-right'"
               :tooltip="__('More tools')"
             />
           </template>
@@ -361,7 +361,7 @@
 </template>
 
 <script setup lang="ts">
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
 import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
@@ -440,6 +440,7 @@ const GROUPS = [
 ] as const
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
+const phone = useMediaQuery('(max-width: 767.98px)')
 
 function groupState(name: ToolGroup) {
   const inert = props.readOnly && name !== 'insert'
@@ -496,16 +497,22 @@ const currencyIcon = computed(
 
 <style scoped>
 .sn-toolbar {
-  @apply rounded-full;
   container: sn-pill / inline-size;
   display: flex;
   align-items: center;
   gap: 2px;
   height: 36px;
+  padding: 0 8px;
+  background: var(--sn-bar-bg);
+  border-bottom: 1px solid var(--sn-bar-line);
+  flex-shrink: 0;
+}
+.sn-toolbar--pill {
+  @apply rounded-full;
   margin: 0 8px 6px;
   padding: 0 6px;
   background: var(--surface-gray-1);
-  flex-shrink: 0;
+  border-bottom: 0;
 }
 .sn-toolbar-tools {
   position: relative;
@@ -580,11 +587,17 @@ const currencyIcon = computed(
   width: 1px;
   height: 20px;
   margin: 0 4px;
-  background: var(--surface-gray-3);
+  background: var(--outline-gray-2);
   flex-shrink: 0;
+}
+.sn-toolbar--pill .sn-vr {
+  background: var(--surface-gray-3);
 }
 
 .sn-menus-vr {
+  margin: 0 10px;
+}
+.sn-toolbar--pill .sn-menus-vr {
   margin: 0 2px;
 }
 

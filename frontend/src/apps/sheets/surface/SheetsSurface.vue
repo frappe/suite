@@ -510,9 +510,13 @@ useDocumentLeaveGuard({
   container: sn-topbar / inline-size;
   justify-content: space-between;
   background: var(--sn-bar-bg);
-  border-bottom-color: transparent;
   position: relative;
   z-index: 10;
+}
+@media (max-width: 767.98px) {
+  .sheets-header {
+    border-bottom-color: transparent;
+  }
 }
 .sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);
