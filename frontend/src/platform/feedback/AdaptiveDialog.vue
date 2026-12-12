@@ -1,8 +1,4 @@
 <template>
-  <!--
-    The sheet draws its title in the drag handle, so with an icon the title moves
-    into the body, under the icon.
-  -->
   <BottomSheet
     v-if="isMobile"
     :open="isOpen"
@@ -84,7 +80,6 @@ const emit = defineEmits<{
   'after-leave': []
 }>()
 const slots = useSlots()
-// `icon` is ours: frappe-ui's Dialog badges its own icon, so a logo goes beside the title instead.
 const dialogSlots = () => Object.keys(slots).filter((name) => name !== 'icon')
 
 const { isMobile } = useScreenSize()
