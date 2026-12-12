@@ -3,7 +3,9 @@ import { createApp, defineComponent, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 import { AreaSidebar } from '@/platform/area-sidebar'
-import type { AreaDefinition } from '@/platform/contracts'
+import { owningAreaId, type AreaDefinition } from '@/platform/contracts'
+import { accountSheetAreas } from '@/shell/accountMenu'
+import AccountSheet from '@/shell/AccountSheet.vue'
 import { AREA_PROGRESS_KEY, type AreaProgressSource } from '@/shell/areaProgress'
 import MobileNav from '@/shell/MobileNav.vue'
 
@@ -40,10 +42,15 @@ vi.mock('frappe-ui', async () => {
     BottomSheet: (
       await import('../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')
     ).default,
+    SidebarItem: (
+      await import('../../../node_modules/frappe-ui/src/components/Sidebar/SidebarItem.vue')
+    ).default,
     Avatar: passthrough,
+    KeyboardShortcut: passthrough,
     ScrollArea: passthrough,
     Sidebar: passthrough,
     Skeleton: passthrough,
+    TabButtons: passthrough,
   }
 })
 
@@ -60,7 +67,8 @@ const areas: AreaDefinition[] = [
   area('home', 'Home'),
   area('files', 'Drive', '/drive'),
   { ...area('mail', 'Mail'), phonePlacement: 'account', menuIcon: 'lucide-mail' },
-  { ...area('people', 'People'), placement: 'account', menuIcon: 'lucide-users' },
+  { ...area('calendar', 'Calendar'), phonePlacement: 'account', menuIcon: 'lucide-calendar' },
+  { ...area('people', 'Contacts'), placement: 'nested', parent: 'mail' },
 ]
 
 const FilesPage = defineComponent({
@@ -81,6 +89,12 @@ async function mountAt(path: string, progress?: AreaProgressSource, openingArea?
       { path: '/home', component: { render: () => h('div', 'Home') }, meta: { area: 'home' } },
       { path: '/drive/:view?', component: FilesPage, meta: { area: 'files' } },
       { path: '/d/:node', component: DocumentPage, meta: { area: 'files' } },
+      { path: '/mail', component: { render: () => h('div', 'Mail') }, meta: { area: 'mail' } },
+      {
+        path: '/contacts',
+        component: { render: () => h('div', 'Contacts') },
+        meta: { area: 'people' },
+      },
     ],
   })
   await router.push(path)
@@ -126,11 +140,44 @@ describe('phone bottom nav', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/home'))
   })
 
-  it('leaves out the areas placed in the account menu or, on a phone, the account sheet', async () => {
+  it('leaves out the areas nested in another area or, on a phone, placed in the account sheet', async () => {
     const { item } = await mountAt('/home')
     expect(item('Home')).not.toBeNull()
-    expect(item('People')).toBeNull()
+    expect(item('Contacts')).toBeNull()
     expect(item('Mail')).toBeNull()
+    expect(item('Account').dataset.state).toBe('inactive')
+  })
+
+  it('lights Account in the bottom bar and Mail in the account sheet while inside Contacts', async () => {
+    const { item, router } = await mountAt('/contacts')
+    expect(item('Account').dataset.state).toBe('active')
+
+    const sheetRoot = document.createElement('div')
+    document.body.appendChild(sheetRoot)
+    const sheetApp = createApp({
+      setup: () => () =>
+        h(AccountSheet, {
+          open: true,
+          areas: accountSheetAreas(areas),
+          activeArea: owningAreaId(areas, 'people'),
+          badges: {},
+        }),
+    })
+    sheetApp.use(router)
+    sheetApp.mount(sheetRoot)
+    await nextTick()
+    try {
+      const sheetItems = [
+        ...document.body.querySelectorAll<HTMLElement>('[data-slot="sidebar-item"]'),
+      ]
+      const stateOf = (label: string) =>
+        sheetItems.find((el) => el.textContent?.trim() === label)?.dataset.state
+      expect(stateOf('Mail')).toBe('active')
+      expect(stateOf('Calendar')).toBe('inactive')
+    } finally {
+      sheetApp.unmount()
+      sheetRoot.remove()
+    }
   })
 
   it('highlights the area being opened, and a tap meanwhile never opens the shown page sidebar', async () => {

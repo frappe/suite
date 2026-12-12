@@ -60,16 +60,18 @@ export type AreaDefinition = AreaBase &
         menuIcon: string
       }
     | { placement: 'workspace'; phonePlacement?: never; menuIcon?: never }
-    | {
-        placement: 'account'
-        phonePlacement?: never
-        menuIcon: string
-      }
+    | { placement: 'nested'; parent: string; phonePlacement?: never; menuIcon?: never }
   )
 
-export type AccountArea = Extract<AreaDefinition, { placement: 'account' }>
-
 export type AccountSheetArea = Extract<AreaDefinition, { menuIcon: string }>
+
+export function owningAreaId(
+  areas: readonly AreaDefinition[],
+  areaId: string | undefined,
+): string | undefined {
+  const active = areas.find((area) => area.id === areaId)
+  return active?.placement === 'nested' ? active.parent : areaId
+}
 
 export interface DocumentTypeDefinition {
   key: string

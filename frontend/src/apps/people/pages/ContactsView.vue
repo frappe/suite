@@ -64,7 +64,7 @@ import { translate as __ } from '@/platform/translation'
 const { accountId } = defineProps<{
   accountId: string
 }>()
-usePageMeta(() => appPageMeta(__('Contacts'), 'People'))
+usePageMeta(() => appPageMeta(__('Contacts'), 'Contacts'))
 userStore()
 const listView = useTemplateRef('listView')
 const showAddContact = ref(false)

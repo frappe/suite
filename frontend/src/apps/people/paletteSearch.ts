@@ -16,7 +16,7 @@ function contactResult(account: string, contact: FoundContact): PaletteSearchRes
     title: contact.full_name || email || __('Unnamed contact'),
     icon: 'lucide-user text-ink-gray-7',
     location: email,
-    to: `/people/account/${encodeURIComponent(account)}/contacts/${encodeURIComponent(contact.id)}`,
+    to: `/contacts/account/${encodeURIComponent(account)}/contacts/${encodeURIComponent(contact.id)}`,
   }
 }
 
@@ -46,6 +46,6 @@ function useContactSearch(term: () => string | false): PaletteSearch {
 }
 
 export const peoplePaletteSearch: PaletteSearchSource = {
-  label: () => __('People'),
+  label: () => __('Contacts'),
   use: useContactSearch,
 }

@@ -18,7 +18,7 @@ test("the bottom nav replaces the rail and moves between areas", async ({ page }
 	await expect(nav.filter({ hasText: "More" })).toHaveCount(0);
 	await expect(nav.filter({ hasText: "Mail" })).toHaveCount(0);
 	await expect(nav.filter({ hasText: "Calendar" })).toHaveCount(0);
-	await expect(nav.filter({ hasText: "People" })).toHaveCount(0);
+	await expect(nav.filter({ hasText: "Contacts" })).toHaveCount(0);
 
 	await nav.filter({ hasText: "Drive" }).click();
 	await expect(page).toHaveURL(/\/drive$/);

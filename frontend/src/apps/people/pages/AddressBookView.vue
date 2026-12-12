@@ -161,7 +161,7 @@ function loadMoreContacts(event: Event) {
     void contacts.fetchNext().catch(() => {})
 }
 const addressBookDisplay = computed(() => addressBook.data?._name || addressBookName)
-usePageMeta(() => appPageMeta(addressBookDisplay.value, 'People'))
+usePageMeta(() => appPageMeta(addressBookDisplay.value, 'Contacts'))
 const breadcrumbs = computed(() => [
   {
     label: __('Address Books'),

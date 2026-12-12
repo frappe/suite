@@ -62,6 +62,7 @@
       <AccountSheet
         v-model:open="accountSheetOpen"
         :areas="accountSheetAreas(areas)"
+        :active-area="activeNavArea"
         :badges="badges"
       />
       <template v-if="!pageOwnsPhoneChrome" #nav>
@@ -104,7 +105,13 @@ import { computed, defineAsyncComponent, onUnmounted, ref, useTemplateRef, watch
 import { useRoute } from 'vue-router'
 
 import { AreaSidebarTarget } from '@/platform/area-sidebar'
-import type { AreaBadge, AreaDefinition, ScrollOwner, ShellFrame } from '@/platform/contracts'
+import {
+  owningAreaId,
+  type AreaBadge,
+  type AreaDefinition,
+  type ScrollOwner,
+  type ShellFrame,
+} from '@/platform/contracts'
 import { shellPhoneChromeRequested } from '@/platform/phone-chrome'
 import { railHidden } from '@/platform/rail'
 import { missingCapabilities, useSession } from '@/platform/session'
@@ -143,6 +150,7 @@ const SuiteSettingsDialog = defineAsyncComponent(
 const SuiteCommandPalette = defineAsyncComponent(() => import('@/shell/SuiteCommandPalette.vue'))
 const session = useSession()
 const activeArea = computed(() => props.activeArea)
+const activeNavArea = computed(() => owningAreaId(props.areas, activeArea.value?.id))
 const railShown = computed(() => !railHidden.value)
 useShortcutsKey()
 const unavailable = computed(() => {
