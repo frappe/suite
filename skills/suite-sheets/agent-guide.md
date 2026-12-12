@@ -146,6 +146,80 @@ curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Cont
 curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<node>/versions
 ```
 
+## Import an .xlsx or .csv file
+
+To make a spreadsheet from a file, upload the file to Drive, then make the spreadsheet from it. The import keeps what typed rows lose: formulas, merged cells, number formats, cell styles, row heights, column widths, hidden gridlines and tab colors. It does not read conditional formats or charts. A CSV becomes one sheet. Only `.xlsx` and `.csv` import. Save an `.xls` or `.ods` file as `.xlsx` first.
+
+**1. Open an upload** in a folder. The user needs upload access to it. `filename` is the file's title in Drive, and `size` is its length in bytes.
+
+```sh
+curl -X POST $SITE/api/suite/drive/uploads -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "parent_node": "<folder node>",
+  "filename": "budget.xlsx",
+  "size": 5579
+}'
+```
+
+```json
+{ "data": { "mode": "chunked", "upload_id": "ab9e8e41b8440f2e54a7" } }
+```
+
+A `filename` that is taken in the folder answers `DriveConflict` with `free_title`. Open the upload again with that title.
+
+**2. Send the file.** Put the file's bytes in the body, in parts of up to 16 MiB. `offset` is where the part starts in the file, from 0. The answer's `received` is the `offset` of the next part. A file of 16 MiB or less goes in one part.
+
+```sh
+curl -X PUT "$SITE/api/suite/drive/uploads/<upload_id>/chunk?offset=0" -H "$AUTH" -H "$AGENT" \
+  -H 'Content-Type: application/octet-stream' --data-binary @budget.xlsx
+```
+
+```json
+{ "data": { "upload_id": "ab9e8e41b8440f2e54a7", "received": 5579 } }
+```
+
+When step 1 answers `"mode": "direct"`, the site keeps files in object storage, and step 1 also answers `url` and `fields`. Send the file there instead: one form POST to `url`, with each of `fields` and then the file as `file`, and no `Authorization` header. Then go to step 3.
+
+**3. Finish the upload.** Send the same folder and title as in step 1. The answer is the file's row, as in step 2 of [The loop](#the-loop). Its `name` is the file's node.
+
+```sh
+curl -X POST $SITE/api/suite/drive/uploads/<upload_id>/finish -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "parent_node": "<folder node>",
+  "title": "budget.xlsx"
+}'
+```
+
+```json
+{ "data": { "name": "9qc8sfld63", "title": "budget.xlsx", "kind": "file", "parent_node": "84kgnp5ehu",
+  "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } }
+```
+
+**4. Make the spreadsheet** from the file. `from_node` is the file's node from step 3. `title` is the spreadsheet's title. With `"deduplicate_title": true`, a taken title becomes a free one, such as `Budget (2)`. Without it, a taken title answers `DriveConflict` with `free_title`.
+
+```sh
+curl -X POST $SITE/api/suite/drive/nodes -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "parent_node": "<folder node>",
+  "kind": "document",
+  "content_doctype": "Sheet",
+  "title": "Budget",
+  "from_node": "<file node>",
+  "deduplicate_title": true
+}'
+```
+
+The answer is the spreadsheet's row. Its `name` is the node every call in [The loop](#the-loop) takes. The file stays in the folder beside the spreadsheet. Trash it as in step 11 when the user does not want it.
+
+The spreadsheet converts after the import. Until then, a read answers `WriteBusy` with "This spreadsheet is not converted yet". Read again after a few seconds.
+
+What the import refuses:
+
+- A file that is not an `.xlsx` workbook or CSV text answers `DriveError` with "That file is not a spreadsheet Sheets can read". The file stays in Drive.
+- A file over 40 MB answers `DriveError`. So does a workbook past an import limit, such as 2,000,000 cells or too many merged cells. The message names the limit.
+- A workbook of over 200 sheets imports its first 200 sheets and drops the rest, with no refusal.
+- A workbook whose styles take too much room keeps its number formats and drops its other styles. Its formulas and merged cells stay.
+- Step 1 refuses a file over the site's file limit, 1 GB unless the site sets its own, with `DriveFileTooLarge`. It refuses a file the Drive has no room for with `DriveOverQuota`.
+- An upload left too long answers `DriveNotFound` with "Drive upload session was not found or has expired". Start again from step 1.
+- One user makes up to 300 of each of these four calls a minute.
+
 ## Values
 
 Each value in `rows` is typed into its cell as a user would type it:
