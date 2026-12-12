@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as yjs from 'yjs'
 
+import { decodeFrame } from './frames'
 import { openRoom } from './open'
 import {
   adapterAt,
   device,
   fakeServer,
+  frame,
   heldPushes,
   idle,
   join,
@@ -189,5 +191,28 @@ describe('committed text', () => {
       beforeArriving,
       reader.isCommitted(secondEnds),
     ]).toEqual([true, false, true])
+  })
+
+  it('uses client_id from the open frame when present, skipping the second session round-trip', async () => {
+    const server = fakeServer()
+    const endpoints = server.endpoints()
+    const origOpen = endpoints.open
+    endpoints.open = async (sid) => {
+      const { header, rows, checkpoint } = decodeFrame<Record<string, unknown>>(
+        (await origOpen(sid)).bytes,
+      )
+      server.sessions.set(sid!, { cid: 4242, acked: 0, shas: [] })
+      return frame({ ...header, client_id: 4242 }, rows, checkpoint ?? undefined)
+    }
+
+    const room = await join(endpoints)
+    room.doc.getText('t').insert(0, 'fast open')
+    await room.flush()
+
+    expect([
+      server.calls.includes('session'),
+      room.doc.clientID,
+      text(await join(server.endpoints())),
+    ]).toEqual([false, 4242, 'fast open'])
   })
 })
