@@ -91,6 +91,7 @@ LOG_FIELDS = (
     "schema_steps",
     "suspect_held",
     "state_bytes",
+    "tail_rows",
     "tail_bound",
     "trimmed_rev",
     "mode",

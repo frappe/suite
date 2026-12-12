@@ -8,12 +8,15 @@ from dataclasses import dataclass
 
 import frappe
 
-from suite.content import capacity, stage
+from suite.content import capacity, scheduling, stage
 from suite.content.log import Refusal
 from suite.content.snapshot import Snapshot
 
 PROTOCOL_VERSION = 1
 PACE_MS = 500
+PACE_FAST_MS = 250
+PACE_MEDIUM_MS = 350
+WRITERS_HIGH = 5
 RESTORE_TOKEN_LENGTH = 32
 PUSH_FIELD_TYPES = {
     "lineage": str,
@@ -79,7 +82,18 @@ def encode_frame(
     return b"".join((frame_head(header, len(checkpoint)), checkpoint, frame_tail(rows)))
 
 
-def open_header(log_read: Snapshot, *, can_write: bool) -> dict:
+def adaptive_pace_ms(active_writers: int, tail_rows: int) -> int:
+    """Pick the push pace for the document's current contention: 250ms for 1-2 writers, up to `PACE_MS` under load."""
+    if active_writers >= WRITERS_HIGH or tail_rows >= (scheduling.TAIL_ROWS * 3) // 4:
+        return PACE_MS
+
+    if active_writers >= 3 or tail_rows >= scheduling.TAIL_ROWS // 2:
+        return PACE_MEDIUM_MS
+
+    return PACE_FAST_MS
+
+
+def open_header(log_read: Snapshot, *, can_write: bool, pace_ms: int = PACE_MS) -> dict:
     """Build the header of the frame that opens a live document."""
     return {
         "state": "live",
@@ -87,7 +101,7 @@ def open_header(log_read: Snapshot, *, can_write: bool) -> dict:
         "lineage": log_read.lineage,
         "base": log_read.base,
         "can_write": can_write,
-        "pace_ms": PACE_MS,
+        "pace_ms": pace_ms,
         "q_epoch": log_read.q_epoch,
         "schema": log_read.schema,
     }
