@@ -1,6 +1,6 @@
 <template>
   <PageHeader class="hidden sm:flex">
-    <div class="flex h-12 min-w-0 flex-1 items-center space-x-2 py-2.5">
+    <div class="flex min-w-0 flex-1 items-center space-x-2">
       <Breadcrumbs
         v-if="!inboxTab"
         class="-ml-0.5"
@@ -13,18 +13,18 @@
       />
       <InboxHeaderTabs
         v-else
-        class="-my-2.5 min-w-0 self-stretch"
+        class="-mb-px min-w-0"
         :tabs="byLatestMail(inboxTabs, categoryCards)"
         :active="inboxTab"
         :route-for="routeForTab"
       />
     </div>
-    <div class="flex h-12 shrink-0 items-center py-2.5">
+    <div class="flex shrink-0 items-center">
       <HeaderActions view-menu :inbox="mailbox === store.mailboxIds.inbox" />
     </div>
   </PageHeader>
 
-  <div v-if="showDeleteBanner && !isMobile" class="space-x-1 border-b px-3 py-2.5 sm:px-5">
+  <div v-if="showDeleteBanner && !isMobile" class="flex h-12 items-center gap-1 border-b px-5">
     <span class="text-ink-gray-5">
       {{ __('Items in this folder will be automatically deleted after 30 days.') }}
     </span>
@@ -38,7 +38,7 @@
 
   <div
     class="relative flex max-sm:min-h-0 max-sm:flex-1 max-sm:!h-auto"
-    :class="showDeleteBanner ? 'h-[calc(100dvh-6.125rem)]' : 'h-[calc(100dvh-3.0625rem)]'"
+    :class="showDeleteBanner ? 'h-[calc(100dvh-6rem)]' : 'h-[calc(100dvh-3rem)]'"
   >
     <template v-if="listFramed">
       <ThreadPane

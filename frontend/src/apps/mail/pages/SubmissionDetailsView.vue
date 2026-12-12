@@ -1,23 +1,23 @@
 <template>
   <div class="flex h-full flex-col">
-    <header class="flex items-center border-b px-3 py-2.5 max-sm:p-0 sm:px-5">
+    <header v-if="isMobile" class="flex items-center border-b">
       <PhoneTitleHeader
-        v-if="isMobile"
         class="min-w-0 flex-1"
         :title="__('Outbox')"
         with-back
         compact
         @back="backToList"
       />
+    </header>
+    <PageHeader v-else>
       <Breadcrumbs
-        v-else
         :items="[
           { label: __('Outbox'), route: { name: 'mail-outbox', params: { accountId } } },
           ...(title ? [{ label: title }] : []),
         ]"
         class="-ml-0.5 min-w-0"
       />
-    </header>
+    </PageHeader>
 
     <div v-if="data" class="flex-1 overflow-y-auto px-3 py-4 max-sm:pb-20 sm:px-5 sm:py-6">
       <div class="mx-auto flex max-w-2xl flex-col gap-7">
@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { Breadcrumbs, Button, Skeleton, usePageMeta } from 'frappe-ui'
+import { Breadcrumbs, Button, PageHeader, Skeleton, usePageMeta } from 'frappe-ui'
 import { ArrowUpRight } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

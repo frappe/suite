@@ -14,7 +14,7 @@
     <slot name="filter" />
   </div>
 
-  <div v-else class="relative flex items-center border-b px-3.5 py-2.5 sm:px-5">
+  <div v-else class="relative flex h-12 shrink-0 items-center border-b px-5">
     <slot name="lead" />
 
     <div v-if="$slots.filter" ref="area" class="flex min-w-0 flex-1 items-center">
