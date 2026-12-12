@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, effectScope, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import CalendarTabBar from '@/apps/calendar/components/mobile/CalendarTabBar.vue'
-import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
@@ -77,11 +76,7 @@ async function mountAt(path: string) {
   const items = () => tabs().map((tab) => tab.textContent?.trim())
   const item = (label: string) => tabs().find((tab) => tab.textContent?.trim() === label)!
   const newEvent = () => document.querySelector<HTMLElement>('button[aria-label="Create"]')
-  const choice = (label: string) =>
-    [...document.querySelectorAll<HTMLElement>('button')].find(
-      (option) => option.textContent?.trim() === label,
-    )
-  return { router, nav, items, item, newEvent, choice }
+  return { router, nav, items, item, newEvent }
 }
 
 describe("Calendar's bottom bar", () => {
@@ -129,8 +124,8 @@ describe("Calendar's bottom bar", () => {
     )
   })
 
-  it('starts an event or time off from the round button, which stays off Search and an open event', async () => {
-    const { newEvent, choice, router } = await mountAt('/calendar/account/a/search')
+  it('opens the new form from the round button, which stays off Search and an open event', async () => {
+    const { newEvent, router } = await mountAt('/calendar/account/a/search')
     expect(newEvent()).toBeNull()
     await router.push('/calendar/account/a/week?event=e1')
     await nextTick()
@@ -139,30 +134,8 @@ describe("Calendar's bottom bar", () => {
     await router.push('/calendar/account/a/week')
     await nextTick()
     newEvent()!.click()
-    await vi.waitFor(() => expect(choice('Event')).toBeTruthy())
-    choice('Event')!.click()
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=1'),
     )
-
-    await router.push('/calendar/account/a/week')
-    await nextTick()
-    newEvent()!.click()
-    await vi.waitFor(() => expect(choice('Time off')).toBeTruthy())
-    choice('Time off')!.click()
-    await vi.waitFor(() =>
-      expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=time-off'),
-    )
-  })
-
-  it('steps aside while the event form is up, though the URL no longer says so', async () => {
-    const { nav } = await mountAt('/calendar/account/a/week')
-    const form = effectScope()
-    form.run(() => reportPhoneEventForm(ref(true)))
-    await nextTick()
-    expect(nav()).toBeNull()
-    form.stop()
-    await nextTick()
-    expect(nav()).not.toBeNull()
   })
 })

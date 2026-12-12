@@ -14,23 +14,25 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type LocationQueryValue } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
 import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client/generated'
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
+import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
+import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
+import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
 import FrappeConnectDialog from '@/apps/calendar/components/FrappeConnectDialog.vue'
 import EventDetailSheet from '@/apps/calendar/components/mobile/EventDetailSheet.vue'
 import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue'
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
-import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
-import TimeOffDialog from '@/apps/calendar/components/TimeOffDialog.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
+import { openEventFormPage } from '@/apps/calendar/composables/eventFormHandoff'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -39,10 +41,13 @@ import {
   canEditEvent,
   calendarColor as colorOf,
   drawnAsDraft,
+  FRAPPE_ACCOUNT,
+  FRAPPE_HOLIDAYS,
   isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
+import calendarDayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import {
   eventPeople,
@@ -63,7 +68,11 @@ import {
   viewForRoute,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
-import { notifyActions } from '@/apps/calendar/utils/notifyActions'
+import {
+  invitesOthers,
+  notifyActions,
+  notifyUpdateModal,
+} from '@/apps/calendar/utils/notifyActions'
 import { reanchoredRule } from '@/apps/calendar/utils/recurrence'
 import {
   isFirstOccurrence,
@@ -72,14 +81,13 @@ import {
 } from '@/apps/calendar/utils/recurringScope'
 import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/composables/useScreenSize'
+import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useFrappeAccount } from '@/platform/frappe-account'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 import { useRootStore } from '@/stores/root'
 
 const dayjs = inject('$dayjs')
@@ -266,16 +274,7 @@ const { calendars } = store
 const onVisibleCalendar = computed(() => onShownCalendar(calendars.data))
 watch(
   () => calendars.error,
-  (error) =>
-    error &&
-    raiseToast(
-      (error instanceof TransportError &&
-      error.type !== 'NetworkError' &&
-      error.type !== 'AbortError'
-        ? __(error.message)
-        : null) || __('Could not load calendars'),
-      'error',
-    ),
+  (error) => error && raiseToast(refusalText(error, __('Could not load calendars')), 'error'),
 )
 
 const calendarColor = (name: string) => colorOf(calendars.data, name)
@@ -322,6 +321,7 @@ watch(
   () => (heldRows.value = undefined),
 )
 const { connectedAs: frappeConnectedAs } = useFrappeAccount()
+useQuery(api.calendar.bookingPages.list, () => (isMobile.value ? {} : false))
 const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
   if (!store.accountId || !frappeConnectedAs.value) return false
   const { from, to } = windowFor(anchorMonth.value)
@@ -363,6 +363,30 @@ const withCalendarColor = (event) => {
   return { ...row, type: row.isAllDay ? TIME_OFF : TIME_OFF_HOURS }
 }
 
+const holidaysShown = computed(
+  () =>
+    !!frappeConnectedAs.value &&
+    !!calendars.data?.some(
+      (calendar) => calendar.visible && calendar.name === `${FRAPPE_ACCOUNT}|${FRAPPE_HOLIDAYS}`,
+    ),
+)
+const yearsOnShow = computed(() => {
+  const range = visibleRange.value
+  if (!range) return []
+  return [...new Set([range.startDate.slice(0, 4), range.endDate.slice(0, 4)])]
+})
+const daysOffQuery = (index: number) =>
+  useQuery(api.calendar.frappeAccount.leaveDaysOff, () => {
+    const year = yearsOnShow.value[index]
+    return holidaysShown.value && year ? { year } : false
+  })
+const daysOffInYears = [daysOffQuery(0), daysOffQuery(1)]
+const dayOffRows = computed(() =>
+  daysOffInYears
+    .flatMap((year) => year.data?.days_off ?? [])
+    .map((day) => ({ fromDate: day, toDate: day, isAllDay: true })),
+)
+
 const takesTheDay = (row: {
   account?: string
   status?: string | null
@@ -385,14 +409,7 @@ watch(
   (status) => {
     if (status !== 'pending') searchSettled.value = true
     if (eventSearch.error)
-      raiseToast(
-        (eventSearch.error instanceof TransportError &&
-        eventSearch.error.type !== 'NetworkError' &&
-        eventSearch.error.type !== 'AbortError'
-          ? __(eventSearch.error.message)
-          : null) || __('Could not search events'),
-        'error',
-      )
+      raiseToast(refusalText(eventSearch.error, __('Could not search events')), 'error')
   },
 )
 
@@ -446,20 +463,31 @@ const visibleTodayEvents = computed(
 )
 
 const showEditEvent = ref(false)
+const editKey = ref(0)
+const EDIT_START = { day: new Date(), kind: 'event' as const }
 
-const event = reactive({})
+const event = reactive<{ calendarEvent?: EditedEvent; [key: string]: unknown }>({})
 
 const withActualTitle = (event) => ({ ...event, title: event.actualTitle })
 
+const SLOT_TIME_FORMATS = ['h:mm a', 'h a', 'HH:mm']
+
 const handleOpenEvent = async (e) => {
-  if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
-  if (isTimeOff(e.calendarEvent)) {
-    timeOffEvent.value = e.calendarEvent
-    showTimeOff.value = true
-    return closeEventDetail()
+  if (!e.calendarEvent) {
+    const time =
+      !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null
+    return openDatesFirst({
+      day: calendarDayjs(e.date).toDate(),
+      time,
+      allDay: e.isFullDay === true,
+      kind: 'event',
+    })
   }
+  if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
+  if (isMobile.value) return editOnPhone(withActualTitle(e.calendarEvent))
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
+  editKey.value += 1
   showEditEvent.value = true
 
   await closeEventDetail()
@@ -475,6 +503,20 @@ const handleOpenEvent = async (e) => {
         account: opened.account,
       },
     })
+}
+
+const editOnPhone = async (opened: EditedEvent) => {
+  railOpen.value = null
+  const {
+    event: _event,
+    recurrence: _recurrence,
+    account: _account,
+    edit: _edit,
+    editRecurrence: _editRecurrence,
+    ...query
+  } = route.query
+  await router.replace({ query })
+  return openEventFormPage(router, { start: EDIT_START, event: opened })
 }
 
 const selectedCalendarEvent = ref(null)
@@ -549,36 +591,24 @@ const newEventDate = () => {
   return range.view === 'Month' ? start.add(1, 'week').startOf('month').toDate() : start.toDate()
 }
 
-const showTimeOff = ref(false)
-const timeOffDay = ref(new Date())
-const timeOffEvent = ref(null)
-const openTimeOff = (date: Date) => {
-  timeOffDay.value = date
-  timeOffEvent.value = null
-  showTimeOff.value = true
+const openTimeOff = (date: Date) => openDatesFirst({ day: date, kind: 'time-off' })
+
+const showDatesFirst = ref(false)
+const datesFirst = ref<{ key: number; start: DatesFirstStart } | null>(null)
+const openDatesFirst = (start: DatesFirstStart) => {
+  if (isMobile.value) return openEventFormPage(router, { start })
+  datesFirst.value = { key: (datesFirst.value?.key ?? 0) + 1, start }
+  showDatesFirst.value = true
 }
 
-const openNewEventFromRoute = (flag) => {
+const openNewEventFromRoute = async (flag) => {
   if (!flag) return
   const { new: _new, ...query } = route.query
-  router.replace({ query })
+  await router.replace({ query })
   const date = isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate()
   if (flag === 'time-off') openTimeOff(date)
   else handleOpenEvent({ date })
 }
-
-const createOptions = [
-  {
-    label: __('Event'),
-    icon: 'lucide-calendar',
-    onClick: () => handleOpenEvent({ date: newEventDate() }),
-  },
-  {
-    label: __('Time off'),
-    icon: 'lucide-tree-palm',
-    onClick: () => openTimeOff(newEventDate()),
-  },
-]
 
 watch(() => route.query.new, openNewEventFromRoute)
 
@@ -597,7 +627,7 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         id: 'calendar-time-off',
         label: 'Time off',
         enterHint: 'add time off',
-        icon: 'lucide-tree-palm',
+        icon: 'lucide-calendar-off',
         keywords: ['out of office', 'ooo', 'leave', 'holiday', 'vacation', 'away', 'busy'],
         run: () => openTimeOff(newEventDate()),
       },
@@ -776,10 +806,12 @@ watch(
   { immediate: true },
 )
 
+let closedEdit: LocationQueryValue | LocationQueryValue[] = null
 watch(
   () => showEditEvent.value,
   (val) => {
     if (val) return
+    closedEdit = route.query.edit ?? null
     if (route.query.edit) {
       const { edit: _edit, editRecurrence: _rec, account: _account, ...query } = route.query
       router.replace({ query })
@@ -791,10 +823,11 @@ watch(
   [() => eventRows.value, () => route.query.edit, () => route.query.editRecurrence],
   ([data, id, recurrence]) => {
     if (!id) {
+      closedEdit = null
       if (showEditEvent.value && event.calendarEvent) showEditEvent.value = false
       return
     }
-    if (showEditEvent.value) return
+    if (showEditEvent.value || id === closedEdit) return
     const match = findLinkedEvent([data], id, recurrence)
     if (match) handleOpenEvent({ calendarEvent: match })
   },
@@ -853,11 +886,8 @@ const handleUpdateEvent = () => {
   else submitEvent(false)
 }
 
-const hasParticipantsOtherThanUser = computed(
-  () =>
-    eventToBeUpdated.participants?.some((p) =>
-      participantIdentities.data.every((i) => i.email !== p.email),
-    ) ?? false,
+const hasParticipantsOtherThanUser = computed(() =>
+  invitesOthers(eventToBeUpdated.participants, participantIdentities.data),
 )
 
 const submitEvent = (sendEmail: boolean) => {
@@ -922,14 +952,7 @@ const onEventSaved = {
   },
   onError: (error) => {
     revertUpdate()
-    raiseToast(
-      (error instanceof TransportError &&
-      error.type !== 'NetworkError' &&
-      error.type !== 'AbortError'
-        ? __(error.message)
-        : null) || __('Could not update the event'),
-      'error',
-    )
+    raiseToast(refusalText(error, __('Could not update the event')), 'error')
   },
 }
 
@@ -1000,11 +1023,7 @@ const recurringScopeModalProps = computed(() => ({
   loading: editEvent.isPending || editEventInstance.isPending || splitSeries.isPending,
 }))
 
-const NOTIFY_MODAL_OPTIONS = {
-  title: __('Notify participants'),
-  icon: 'lucide-bell',
-  message: __('Send an email to let attendees know this event has been updated?'),
-}
+const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
 </script>
 
 <template>
@@ -1091,14 +1110,12 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <AdaptiveDropdown :options="createOptions" align="end">
-                  <Button
-                    variant="subtle"
-                    icon-left="lucide-calendar-plus"
-                    icon-right="lucide-chevron-down"
-                    :label="__('Create')"
-                  />
-                </AdaptiveDropdown>
+                <Button
+                  variant="subtle"
+                  icon-left="lucide-calendar-plus"
+                  :label="__('Create')"
+                  @click="handleOpenEvent({ date: newEventDate() })"
+                />
               </div>
             </div>
           </template>
@@ -1171,15 +1188,23 @@ const NOTIFY_MODAL_OPTIONS = {
     @reload-events="reloadEvents"
     @email-participants="emailParticipants"
   />
-  <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
+  <DatesFirstDialog
+    v-if="event.calendarEvent"
+    :key="`edit-${editKey}`"
+    v-model:open="showEditEvent"
+    :start="EDIT_START"
+    :event="event.calendarEvent"
+    @saved="reloadEvents"
+  />
   <TimeOffGround
-    :rows="visibleEvents.filter(takesTheDay)"
+    :rows="[...visibleEvents.filter(takesTheDay), ...dayOffRows]"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
-  <TimeOffDialog
-    v-model:open="showTimeOff"
-    :day="timeOffDay"
-    :event="timeOffEvent"
+  <DatesFirstDialog
+    v-if="datesFirst"
+    :key="datesFirst.key"
+    v-model:open="showDatesFirst"
+    :start="datesFirst.start"
     @saved="reloadEvents"
   />
   <RecurringScopeModal

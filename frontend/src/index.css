@@ -123,9 +123,37 @@ html[data-page-slide='back']::view-transition-old(root) {
 html[data-page-slide='back']::view-transition-new(root) {
   animation-name: page-slide-come-back;
 }
+[data-phone-tab-bar] {
+  view-transition-name: var(--phone-bar-transition, none);
+}
+html[data-page-slide='up'] [data-phone-tab-bar],
+html[data-page-slide='down'] [data-phone-tab-bar] {
+  view-transition-name: none;
+}
+html[data-page-slide='up']::view-transition-old(root),
+html[data-page-slide='down']::view-transition-new(root) {
+  animation-name: none;
+}
+html[data-page-slide='up']::view-transition-new(root) {
+  animation-name: page-slide-rise;
+}
+html[data-page-slide='down']::view-transition-old(root) {
+  z-index: 1;
+  animation-name: page-slide-drop;
+}
 @keyframes page-slide-in {
   from {
     transform: translateX(100%);
+  }
+}
+@keyframes page-slide-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes page-slide-drop {
+  to {
+    transform: translateY(100%);
   }
 }
 @keyframes page-slide-out {

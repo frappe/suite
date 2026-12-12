@@ -55,6 +55,16 @@ import type {
   EventsGetOutput,
   FrappeAccountEventsInput,
   FrappeAccountEventsOutput,
+  FrappeAccountLeaveActInput,
+  FrappeAccountLeaveActOutput,
+  FrappeAccountLeaveApplyInput,
+  FrappeAccountLeaveApplyOutput,
+  FrappeAccountLeaveDaysInput,
+  FrappeAccountLeaveDaysOffInput,
+  FrappeAccountLeaveDaysOffOutput,
+  FrappeAccountLeaveDaysOutput,
+  FrappeAccountLeaveFormInput,
+  FrappeAccountLeaveFormOutput,
   GetCalendarEventDensityWithSharedInput,
   GetCalendarEventDensityWithSharedOutput,
   GetCalendarEventsWithSharedInput,
@@ -1539,7 +1549,43 @@ export const operationFrappeAccountEvents: Validators<
       value,
       {
         $defs: {
-          CalendarEvent: {
+          Conferencing: {
+            properties: {
+              meeting_id: { title: 'Meeting Id', type: 'string' },
+              url: { title: 'Url', type: 'string' },
+            },
+            required: ['meeting_id', 'url'],
+            title: 'Conferencing',
+            type: 'object',
+          },
+          EventCalendar: {
+            properties: {
+              calendar: { title: 'Calendar', type: 'string' },
+              calendar_id: { title: 'Calendar Id', type: 'string' },
+              calendar_name: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Calendar Name',
+              },
+              color: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Color' },
+            },
+            required: ['calendar', 'calendar_id', 'calendar_name', 'color'],
+            title: 'EventCalendar',
+            type: 'object',
+          },
+          EventLink: {
+            properties: {
+              uid: { title: 'Uid', type: 'string' },
+              href: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Href' },
+              content_type: {
+                anyOf: [{ type: 'string' }, { type: 'null' }],
+                title: 'Content Type',
+              },
+            },
+            required: ['uid', 'href', 'content_type'],
+            title: 'EventLink',
+            type: 'object',
+          },
+          FrappeEvent: {
             properties: {
               name: { title: 'Name', type: 'string' },
               account: { title: 'Account', type: 'string' },
@@ -1606,6 +1652,8 @@ export const operationFrappeAccountEvents: Validators<
               },
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
               keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
+              may_act: { $ref: '#/$defs/LeaveActions' },
+              approver: { title: 'Approver', type: 'string' },
             },
             required: [
               'name',
@@ -1643,44 +1691,20 @@ export const operationFrappeAccountEvents: Validators<
               'links',
               'participants',
               'keywords',
+              'may_act',
+              'approver',
             ],
-            title: 'CalendarEvent',
+            title: 'FrappeEvent',
             type: 'object',
           },
-          Conferencing: {
+          LeaveActions: {
             properties: {
-              meeting_id: { title: 'Meeting Id', type: 'string' },
-              url: { title: 'Url', type: 'string' },
+              approve: { title: 'Approve', type: 'boolean' },
+              cancel: { title: 'Cancel', type: 'boolean' },
+              delete: { title: 'Delete', type: 'boolean' },
             },
-            required: ['meeting_id', 'url'],
-            title: 'Conferencing',
-            type: 'object',
-          },
-          EventCalendar: {
-            properties: {
-              calendar: { title: 'Calendar', type: 'string' },
-              calendar_id: { title: 'Calendar Id', type: 'string' },
-              calendar_name: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Calendar Name',
-              },
-              color: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Color' },
-            },
-            required: ['calendar', 'calendar_id', 'calendar_name', 'color'],
-            title: 'EventCalendar',
-            type: 'object',
-          },
-          EventLink: {
-            properties: {
-              uid: { title: 'Uid', type: 'string' },
-              href: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Href' },
-              content_type: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
-                title: 'Content Type',
-              },
-            },
-            required: ['uid', 'href', 'content_type'],
-            title: 'EventLink',
+            required: ['approve', 'cancel', 'delete'],
+            title: 'LeaveActions',
             type: 'object',
           },
           Participant: {
@@ -1729,10 +1753,229 @@ export const operationFrappeAccountEvents: Validators<
             type: 'object',
           },
         },
-        items: { $ref: '#/$defs/CalendarEvent' },
+        items: { $ref: '#/$defs/FrappeEvent' },
         type: 'array',
       },
       'frappe_account_events output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveForm: Validators<
+  FrappeAccountLeaveFormInput,
+  FrappeAccountLeaveFormOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveFormInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { on: { title: 'On', type: 'string' } },
+        required: ['on'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_form input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveFormOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          LeaveApprover: {
+            properties: {
+              email: { title: 'Email', type: 'string' },
+              full_name: { title: 'Full Name', type: 'string' },
+            },
+            required: ['email', 'full_name'],
+            title: 'LeaveApprover',
+            type: 'object',
+          },
+          LeaveType: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              balance: { anyOf: [{ type: 'number' }, { type: 'null' }], title: 'Balance' },
+              counts_holidays: {
+                anyOf: [{ type: 'boolean' }, { type: 'null' }],
+                title: 'Counts Holidays',
+              },
+            },
+            required: ['name', 'balance', 'counts_holidays'],
+            title: 'LeaveType',
+            type: 'object',
+          },
+        },
+        properties: {
+          leave_types: {
+            items: { $ref: '#/$defs/LeaveType' },
+            title: 'Leave Types',
+            type: 'array',
+          },
+          approver: { anyOf: [{ $ref: '#/$defs/LeaveApprover' }, { type: 'null' }] },
+          approvers: {
+            items: { $ref: '#/$defs/LeaveApprover' },
+            title: 'Approvers',
+            type: 'array',
+          },
+          reason_required: { title: 'Reason Required', type: 'boolean' },
+        },
+        required: ['leave_types', 'approver', 'approvers', 'reason_required'],
+        title: 'LeaveForm',
+        type: 'object',
+      },
+      'frappe_account_leave_form output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveDays: Validators<
+  FrappeAccountLeaveDaysInput,
+  FrappeAccountLeaveDaysOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveDaysInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          leave_type: { title: 'Leave Type', type: 'string' },
+          from: { title: 'From', type: 'string' },
+          to: { title: 'To', type: 'string' },
+          half_day_date: { title: 'Half Day Date', type: 'string' },
+        },
+        required: ['leave_type', 'from', 'to'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_days input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveDaysOutput {
+    assertSchema(
+      value,
+      {
+        properties: { days: { title: 'Days', type: 'number' } },
+        required: ['days'],
+        title: 'LeaveDays',
+        type: 'object',
+      },
+      'frappe_account_leave_days output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveDaysOff: Validators<
+  FrappeAccountLeaveDaysOffInput,
+  FrappeAccountLeaveDaysOffOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveDaysOffInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { year: { title: 'Year', type: 'string' } },
+        required: ['year'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_days_off input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveDaysOffOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          days_off: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            title: 'Days Off',
+          },
+        },
+        required: ['days_off'],
+        title: 'DaysOff',
+        type: 'object',
+      },
+      'frappe_account_leave_days_off output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveApply: Validators<
+  FrappeAccountLeaveApplyInput,
+  FrappeAccountLeaveApplyOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveApplyInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          leave_type: { title: 'Leave Type', type: 'string' },
+          from_date: { title: 'From Date', type: 'string' },
+          to_date: { title: 'To Date', type: 'string' },
+          half_day_date: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Half Day Date' },
+          reason: { title: 'Reason', type: 'string' },
+          approver: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Approver' },
+        },
+        required: ['leave_type', 'from_date', 'to_date', 'half_day_date', 'reason'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_apply input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveApplyOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          status: { title: 'Status', type: 'string' },
+          url: { title: 'Url', type: 'string' },
+        },
+        required: ['name', 'status', 'url'],
+        title: 'LeaveApplied',
+        type: 'object',
+      },
+      'frappe_account_leave_apply output',
+    )
+  },
+}
+
+export const operationFrappeAccountLeaveAct: Validators<
+  FrappeAccountLeaveActInput,
+  FrappeAccountLeaveActOutput
+> = {
+  validateInput(value: unknown): asserts value is FrappeAccountLeaveActInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          action: { enum: ['approve', 'cancel', 'delete'], title: 'Action', type: 'string' },
+        },
+        required: ['name', 'action'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'frappe_account_leave_act input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is FrappeAccountLeaveActOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          action: { enum: ['approve', 'cancel', 'delete'], title: 'Action', type: 'string' },
+        },
+        required: ['name', 'action'],
+        title: 'LeaveActed',
+        type: 'object',
+      },
+      'frappe_account_leave_act output',
     )
   },
 }

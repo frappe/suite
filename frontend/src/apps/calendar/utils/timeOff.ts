@@ -1,5 +1,5 @@
 import dayjs from '@/apps/calendar/utils/dayjs'
-import { eventLastDay, eventStartLocal, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
+import { eventBounds, eventStartLocal, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { formEventFields, formStart, type OpenedOccurrence } from '@/apps/calendar/utils/eventWrite'
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
 
@@ -44,27 +44,6 @@ export const timeOffSeriesOf = <T extends TimeOffOccurrence>(row: T): T =>
     ? { ...row, start: row.master_start, duration: row.master_duration ?? row.duration }
     : row
 
-type Day = ReturnType<typeof dayjs>
-
-const isWeekend = (day: Day) => day.day() === 0 || day.day() === 6
-
-export interface TimeOffReturn {
-  back: Day
-  workingDays: number
-}
-
-export function timeOffReturn(event: TimeOffEvent): TimeOffReturn | null {
-  if (!isAllDayEvent(event)) return null
-  const start = eventStartLocal(event)
-  const last = eventLastDay(start, event.duration, true) ?? start
-  let back = last.add(1, 'day')
-  while (isWeekend(back)) back = back.add(1, 'day')
-  let workingDays = 0
-  for (let day = start; !day.isAfter(last, 'day'); day = day.add(1, 'day'))
-    if (!isWeekend(day)) workingDays += 1
-  return { back, workingDays }
-}
-
 export interface TimeOffForm {
   title: string
   startDate: string
@@ -89,13 +68,12 @@ const asEvent = (form: TimeOffForm, calendarId: string, untitled: string) => ({
 export function timeOffFormOf(event: TimeOffEvent): TimeOffForm {
   const isAllDay = isAllDayEvent(event)
   const start = eventStartLocal(event)
-  const end = start.add(dayjs.duration(event.duration))
-  const last = isAllDay ? end.subtract(1, 'day') : end
+  const { end, lastDay } = eventBounds(start, event.duration, isAllDay)
   return {
     title: event.title ?? '',
     startDate: start.format('YYYY-MM-DD'),
     startTime: isAllDay ? '09:00' : start.format('HH:mm'),
-    endDate: (last.isBefore(start) ? start : last).format('YYYY-MM-DD'),
+    endDate: lastDay,
     endTime: isAllDay ? '17:00' : end.format('HH:mm'),
     isAllDay,
     recurrence_rule: event.recurrence_rule ?? {},

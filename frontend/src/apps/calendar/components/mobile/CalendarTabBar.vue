@@ -4,25 +4,22 @@
     :tabs
     :action="
       onCalendar && !route.query.event
-        ? { label: __('Create'), icon: 'lucide-calendar-plus', onClick: () => (createOpen = true) }
+        ? { label: __('Create'), icon: 'lucide-calendar-plus', onClick: openCreate }
         : undefined
     "
     :hidden="editing"
     :transition-name="showSettings ? undefined : 'calendar-tab-bar'"
   />
-  <AdaptiveDropdown v-model:open="createOpen" :options="createOptions" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { usePhoneEventFormOpen } from '@/apps/calendar/composables/phoneEventForm'
 import { userStore } from '@/apps/calendar/stores/user'
 import { lastCalendarView } from '@/apps/calendar/utils/lastView'
 import { routeForView, viewForRoute, viewIcon, viewLabel } from '@/apps/calendar/utils/mobileView'
 import { openAreaSidebar } from '@/platform/area-sidebar'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { whenIdle } from '@/platform/idle'
 import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
@@ -39,8 +36,7 @@ const accountLabel = computed(
 const searching = computed(() => route.name === 'calendar-search')
 const onProfile = computed(() => route.name === 'calendar-profile')
 const onCalendar = computed(() => !searching.value && !onProfile.value)
-const formOpen = usePhoneEventFormOpen()
-const editing = computed(() => formOpen.value || !!(route.query.edit || route.query.new))
+const editing = computed(() => !!(route.query.edit || route.query.new))
 
 const returnRoute = () => lastCalendarView() ?? routeForView('agenda')
 const currentView = computed(() => viewForRoute(onCalendar.value ? route.name : returnRoute()))
@@ -61,12 +57,7 @@ onMounted(() =>
   whenIdle(() => void import('@/apps/calendar/pages/ProfileView.vue').catch(() => undefined), 3000),
 )
 
-const createOpen = ref(false)
-const openCreate = (kind: string) => router.replace({ query: { ...route.query, new: kind } })
-const createOptions = [
-  { label: __('Event'), icon: 'lucide-calendar', onClick: () => openCreate('1') },
-  { label: __('Time off'), icon: 'lucide-tree-palm', onClick: () => openCreate('time-off') },
-]
+const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
 
 const tabs = computed(() => [
   {

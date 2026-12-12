@@ -157,11 +157,6 @@ const apply = () => {
   emit('updateRecurrenceRule', recurrenceRule.value)
   show.value = false
 }
-
-const removeRepeat = () => {
-  emit('updateRecurrenceRule', {})
-  show.value = false
-}
 </script>
 
 <template>
@@ -233,15 +228,18 @@ const removeRepeat = () => {
           <Repeat :size="14" class="mt-1 shrink-0 text-ink-gray-5" />
           <span class="min-w-0 flex-1">{{ getRepeatMessage(recurrenceRule) }}</span>
         </div>
-        <div v-if="isMobile" class="flex gap-2 pt-1">
-          <Button class="flex-1" :label="__('Remove repeat')" @click="removeRepeat" />
-          <Button class="flex-1" :label="__('Apply')" variant="solid" @click="apply" />
-        </div>
+        <Button
+          v-if="isMobile"
+          class="mt-1 w-full"
+          size="md"
+          :label="__('Apply')"
+          variant="solid"
+          @click="apply"
+        />
       </div>
     </template>
     <template v-if="!isMobile" #actions>
-      <div class="flex justify-end gap-2">
-        <Button :label="__('Remove repeat')" @click="removeRepeat" />
+      <div class="flex justify-end">
         <Button :label="__('Apply')" variant="solid" @click="apply" />
       </div>
     </template>

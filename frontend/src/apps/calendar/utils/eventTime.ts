@@ -27,6 +27,19 @@ export const eventStartLocal = (event: EventTiming & { time_zone?: string | null
     ? dayjs.tz(event.start, event.time_zone).tz(userTimeZone())
     : dayjs(event.start)
 
+/**
+ * Calendar's day view of the day an event starts, in the person's zone, with the event open.
+ * @param event the event, or the occurrence of one
+ * @param account the account it belongs to
+ */
+export const eventDayRoute = (
+  event: EventTiming & { id: string; time_zone?: string | null; recurrence_id?: string | null },
+  account: string,
+) => ({
+  path: `/calendar/account/${encodeURIComponent(account)}/day/${eventStartLocal(event).format('YYYY/M/D')}`,
+  query: { event: event.id, recurrence: event.recurrence_id || undefined },
+})
+
 const eventEnd = (start: Dayjs, duration?: string | null): Dayjs =>
   start.add(dayjs.duration(duration || 'PT0S'))
 
@@ -34,6 +47,19 @@ const allDayLast = (start: Dayjs, duration?: string | null): Dayjs => {
   const end = eventEnd(start, duration)
   if (!end.isAfter(start)) return start.startOf('day')
   return end.subtract(1, 'millisecond').startOf('day')
+}
+
+/**
+ * Where an event opened in a form ends, and the last day it covers: an all-day event's end is the
+ * day after its last, and none ends on a day before it starts.
+ * @param start when the event starts, in the person's zone
+ * @param duration the event's ISO duration
+ * @param allDay whether it is an all-day event
+ */
+export const eventBounds = (start: Dayjs, duration?: string | null, allDay = false) => {
+  const end = eventEnd(start, duration)
+  const last = allDay ? end.subtract(1, 'day') : end
+  return { end, lastDay: (last.isBefore(start, 'day') ? start : last).format('YYYY-MM-DD') }
 }
 
 const allDayCount = (start: Dayjs, duration?: string | null): number =>

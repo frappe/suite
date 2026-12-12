@@ -79,7 +79,11 @@ def taken_spans(
         and not (ignoring and event.get("id") == ignoring)
         and not (ignoring_uid and event.get("uid") == ignoring_uid)
     ]
-    taken += [(event_span(event, zone), True) for event in frappe_hr.events_in_window(host.user, start, end)]
+    taken += [
+        (event_span(event, zone), True)
+        for event in frappe_hr.events_in_window(host.user, start, end)
+        if event.get("free_busy_status") != "Free"
+    ]
     return sorted(
         ((span, away) for span, away in taken if span.end > start and span.start < end),
         key=lambda taken: taken[0].start,

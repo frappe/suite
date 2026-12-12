@@ -25,7 +25,8 @@ def answer(data, status: int = 200) -> MagicMock:
 
 class FakeFrappeSite:
     """A Frappe site, as its OAuth server and API answer one person signed in as `signed_in`:
-    each path in `pages` answers its data, any other path is not found."""
+    each path in `pages` answers its data, or what it gives for the query when it is a function;
+    any other path is not found."""
 
     def __init__(self, pages: dict | None = None):
         self.pages = dict(pages or {})
@@ -36,6 +37,8 @@ class FakeFrappeSite:
         self.issued = 0
         self.asked: list[str] = []
         self.posted: list[tuple[str, dict]] = []
+        self.made: dict[str, dict] = {}
+        self.refused: dict[str, str] = {}
 
     def get(self, url, params=None, headers=None, **kwargs):
         path = urlparse(url).path
@@ -44,8 +47,11 @@ class FakeFrappeSite:
             raise site.requests.ConnectionError
         if path == oauth.USERINFO:
             return answer({"email": self.signed_in, "sub": "abc"})
+        if path in self.refused:
+            return self.refusal(path)
         if path in self.pages:
-            return answer(self.pages[path])
+            page = self.pages[path]
+            return answer(page(params or {}) if callable(page) else page)
         return answer({}, 404)
 
     def post(self, url, data=None, json=None, **kwargs):
@@ -66,7 +72,17 @@ class FakeFrappeSite:
                     "expires_in": 3600,
                 }
             )
+        if path in self.refused:
+            return self.refusal(path)
+        if path in self.made:
+            return answer(self.made[path])
         return answer({})
+
+    def refusal(self, path: str) -> MagicMock:
+        """A rule of the site's own refusing, as Frappe answers a ValidationError."""
+
+        said = json.dumps([json.dumps({"message": self.refused[path], "indicator": "red"})])
+        return answer({"exc_type": "ValidationError", "_server_messages": said}, 417)
 
     def serving(self):
         return patch.multiple(site.requests, get=self.get, post=self.post)

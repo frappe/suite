@@ -4,7 +4,8 @@
       v-if="!hidden && !keyboard.up.value"
       ref="bar"
       :class="{ 'invisible translate-y-full': away }"
-      :style="transitionName ? { viewTransitionName: transitionName } : undefined"
+      data-phone-tab-bar
+      :style="transitionName ? { '--phone-bar-transition': transitionName } : undefined"
       class="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-end gap-3 px-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] transition-[transform,visibility] duration-200 ease-out"
     >
       <Button

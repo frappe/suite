@@ -217,7 +217,7 @@ import SlotPicker from '@/apps/calendar/booking/features/SlotPicker.vue'
 import { rangeLabel, zoneName } from '@/apps/calendar/booking/internal/labels'
 import { dayKey, monthOf, monthWindow, type Month } from '@/apps/calendar/booking/internal/slotDays'
 import { MeetIcon } from '@/apps/meet'
-import { failureLine, toast } from '@/platform/feedback'
+import { copyLink, failureLine } from '@/platform/feedback'
 import { usePageTitle } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -238,15 +238,8 @@ const meetShortUrl = computed(() => {
   return link.origin === window.location.origin ? path : `${link.host}/${path}`
 })
 
-async function copyMeetLink() {
-  if (!shown.value?.meet_url) return
-  try {
-    await navigator.clipboard.writeText(new URL(shown.value.meet_url, window.location.origin).href)
-  } catch {
-    toast.error(__('Could not copy the link'))
-    return
-  }
-  toast.success(__('Link copied'))
+function copyMeetLink() {
+  if (shown.value?.meet_url) void copyLink(shown.value.meet_url)
 }
 const moved = ref(false)
 

@@ -5,6 +5,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api, useQuery, type OutputOf } from '@/api'
 import {
   calendarColor,
+  calendarLabel,
   carriedVisibility,
   isFromFrappe,
   type SharedVisibility,
@@ -123,7 +124,7 @@ export const userStore = defineStore('calendar-user', () => {
   const calendarOptions = computed(() => {
     const accounts: UserAccount[] = userResource.data?.all_accounts ?? []
     return (calendars.data ?? []).map((cal) => ({
-      label: cal._name,
+      label: calendarLabel(cal).label,
       description:
         cal.account === accountId.value
           ? undefined
@@ -151,6 +152,12 @@ export const userStore = defineStore('calendar-user', () => {
     return candidates.find((i) => i.default) ?? candidates[0]
   })
 
+  const ownEmails = computed(() =>
+    [...(identities.data ?? []), ...(participantIdentities.data ?? [])].map(
+      (identity) => identity.email,
+    ),
+  )
+
   const loadForEventForm = async () => {
     if (userQuery.data === undefined) await loadUser().catch(() => undefined)
     resolveAccount(userData.value?.accounts)
@@ -175,5 +182,6 @@ export const userStore = defineStore('calendar-user', () => {
     calendarOptions,
     accountCalendarOptions,
     organizerIdentity,
+    ownEmails,
   }
 })

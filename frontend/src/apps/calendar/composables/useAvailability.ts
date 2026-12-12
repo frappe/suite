@@ -3,11 +3,11 @@ import { computed } from 'vue'
 
 import { api, useQuery } from '@/api'
 import type { GetParticipantAvailabilityInput } from '@/apps/calendar/client/generated'
+import { userStore } from '@/apps/calendar/stores/user'
 import {
   daysAwayIn,
   eventSpan,
   ownConflicts,
-  type AvailabilityCalendar,
   type BusyCandidate,
   type InviteeStatus,
   type Span,
@@ -21,11 +21,10 @@ export interface AvailabilitySource {
   span: () => Span | null
   account: () => string | undefined
   uid: () => string | undefined
-  calendars: () => AvailabilityCalendar[] | undefined
-  ownEmails: () => string[]
 }
 
 export function useAvailability(source: AvailabilitySource) {
+  const store = userStore()
   const span = computed(() => source.span())
 
   const days = computed(() => {
@@ -62,8 +61,8 @@ export function useAvailability(source: AvailabilitySource) {
       ...away,
       ...ownConflicts(ownEvents.data, span.value, {
         account,
-        ownEmails: source.ownEmails(),
-        calendars: source.calendars() ?? [],
+        ownEmails: store.ownEmails,
+        calendars: store.calendars.data ?? [],
         uid: source.uid(),
       }),
     ]

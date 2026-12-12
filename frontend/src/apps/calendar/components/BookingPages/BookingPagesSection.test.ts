@@ -67,6 +67,7 @@ vi.mock('@/platform/feedback', async () => {
   })
   return {
     confirm: feedback.confirm,
+    copyLink: (url: string) => navigator.clipboard.writeText(url),
     toast: {
       success: (message: string, options?: { action?: ToastAction }) => {
         feedback.toasts.push(message)

@@ -1,6 +1,11 @@
 import type { InputOf } from '@/api'
 import type { api } from '@/apps/calendar/client/api'
-import { fromEventZone, fromWallClock, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
+import {
+  fromEventZone,
+  fromWallClock,
+  inUserTimeZone,
+  shiftedMasterStart,
+} from '@/apps/calendar/utils/datetime'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
 import { reanchoredRule } from '@/apps/calendar/utils/recurrence'
@@ -12,7 +17,7 @@ export type EventFields = Omit<
   'account' | 'send_scheduling_messages'
 >
 
-type FormAlert =
+export type FormAlert =
   | { type: 'AbsoluteTrigger'; action: string; date: string; time: string }
   | {
       type: 'OffsetTrigger'
@@ -66,35 +71,24 @@ export const formStart = (form: EventForm) =>
 
 export const DEFAULT_DURATION_MINUTES = 60
 
-export function endFollowingStart(
-  form: EventForm,
-  previous: { date: string; time?: string },
-): Pick<EventForm, 'endDate' | 'endTime'> | null {
-  if (form.isAllDay) {
-    const days = dayjs(form.endDate).diff(dayjs(previous.date), 'day')
-    return {
-      endDate: dayjs(form.startDate).add(Math.max(days, 0), 'day').format('YYYY-MM-DD'),
-      endTime: form.endTime,
-    }
-  }
-  const start = dayjs(`${form.startDate}T${form.startTime}`)
-  if (!start.isValid()) return null
-  const gap = dayjs(`${form.endDate}T${form.endTime}`).diff(
-    dayjs(`${previous.date}T${previous.time}`),
-    'minute',
-  )
-  const end = start.add(gap > 0 ? gap : DEFAULT_DURATION_MINUTES, 'minute')
-  return { endDate: end.format('YYYY-MM-DD'), endTime: end.format('HH:mm') }
-}
+export const offsetAlert = (number: number, unit: string, action = 'Display'): FormAlert => ({
+  type: 'OffsetTrigger',
+  action,
+  number,
+  unit,
+  direction: -1,
+  relative_to: 'Start',
+})
 
-export function startBeforeEnd(form: EventForm): Pick<EventForm, 'startDate' | 'startTime'> | null {
-  if (!form.startDate || !form.endDate) return null
-  if (form.isAllDay) return form.endDate < form.startDate ? { startDate: form.endDate } : null
-  const end = dayjs(`${form.endDate}T${form.endTime}`)
-  if (!end.isValid() || end.isAfter(formStart(form))) return null
-  const start = end.subtract(DEFAULT_DURATION_MINUTES, 'minute')
-  return { startDate: start.format('YYYY-MM-DD'), startTime: start.format('HH:mm') }
-}
+export const morningAlert = (date: string, action = 'Display'): FormAlert => ({
+  type: 'AbsoluteTrigger',
+  action,
+  date,
+  time: '09:00',
+})
+
+export const defaultAlert = (isAllDay: boolean, startDate: string): FormAlert =>
+  isAllDay ? morningAlert(startDate) : offsetAlert(10, 'minutes')
 
 const formDuration = (form: EventForm) => {
   if (form.isAllDay) {
@@ -212,5 +206,67 @@ export function gridEventFields(event: GridEvent): EventFields {
     participants: event.participants,
     alerts: event.alerts,
     use_default_alerts: !!event.use_default_alerts,
+  }
+}
+
+const OFFSET_PARTS = /P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/
+const OFFSET_UNITS = ['weeks', 'days', 'hours', 'minutes']
+
+export function parseAlert(alert: {
+  type: string
+  action: string
+  when?: string
+  offset?: string
+  relative_to?: string
+}): FormAlert {
+  if (alert.type === 'AbsoluteTrigger') {
+    const when = inUserTimeZone(alert.when ?? '')
+    return {
+      type: 'AbsoluteTrigger',
+      action: alert.action,
+      date: when.format('YYYY-MM-DD'),
+      time: when.format('HH:mm'),
+    }
+  }
+  const offset = alert.offset ?? 'PT0S'
+  const counts = OFFSET_PARTS.exec(offset)?.slice(1).map(Number) ?? []
+  const at = counts.findIndex((count) => count > 0)
+  return {
+    type: 'OffsetTrigger',
+    action: alert.action,
+    number: at < 0 ? 0 : counts[at],
+    unit: OFFSET_UNITS[at] ?? 'minutes',
+    direction: offset.startsWith('-') ? -1 : 1,
+    relative_to: alert.relative_to,
+  }
+}
+
+export function changedFields(
+  current: Record<string, unknown>,
+  original: Record<string, unknown>,
+): Record<string, unknown> {
+  const keys = new Set([...Object.keys(current), ...Object.keys(original)])
+  const changed = Object.fromEntries(
+    [...keys].flatMap((key) =>
+      JSON.stringify(current[key]) !== JSON.stringify(original[key]) ? [[key, current[key]]] : [],
+    ),
+  )
+  if ('start' in changed && !('time_zone' in changed)) changed.time_zone = current.time_zone
+  if ('alerts' in changed) changed.use_default_alerts = false
+  return changed
+}
+
+export function instancePatch(
+  changed: Record<string, unknown>,
+  { eventZone, isAllDay }: { eventZone?: string | null; isAllDay?: boolean },
+) {
+  const { time_zone: zone, calendar_ids: _, ...rest } = changed
+  if (!('start' in rest) || !eventZone || isAllDay) return rest
+  return {
+    ...rest,
+    start: dayjs
+      .tz(String(rest.start), String(zone || userTimeZone()))
+      .tz(eventZone)
+      .format('YYYY-MM-DD[T]HH:mm:ss'),
   }
 }

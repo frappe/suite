@@ -37,6 +37,16 @@ const effects = new Map<string, Effects>(
     booking_page_book: { invalidates: ['booking_page_slots'] },
     booking_move: { invalidates: bookingReaders },
     booking_cancel: { invalidates: ['booking_slots'] },
+    frappe_account_leave_apply: {
+      invalidates: [
+        'frappe_account_events',
+        'frappe_account_leave_form',
+        'frappe_account_leave_days',
+      ],
+    },
+    frappe_account_leave_act: {
+      invalidates: ['frappe_account_events', 'frappe_account_leave_form'],
+    },
   }),
 )
 export const registration: OwnerRegistration = {

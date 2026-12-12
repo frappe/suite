@@ -5,7 +5,6 @@ import {
   timeOffFormOf,
   timeOffInput,
   timeOffProblem,
-  timeOffReturn,
   timeOffSeriesOf,
   type TimeOffForm,
 } from '@/apps/calendar/utils/timeOff'
@@ -121,23 +120,6 @@ describe('Time off', () => {
       start: '2026-12-04T13:00:00',
       duration: 'PT4H',
     })
-  })
-
-  it('says you are back on the next weekday, counting only weekdays off', () => {
-    const friday = timeOffReturn({
-      start: '2026-12-04T00:00:00',
-      duration: 'P1D',
-      show_without_time: 1,
-    })
-    expect(friday?.back.format('YYYY-MM-DD')).toBe('2026-12-07')
-    expect(friday?.workingDays).toBe(1)
-    const overWeekend = timeOffReturn({
-      start: '2026-12-03T00:00:00',
-      duration: 'P5D',
-      show_without_time: 1,
-    })
-    expect(overWeekend?.back.format('YYYY-MM-DD')).toBe('2026-12-08')
-    expect(overWeekend?.workingDays).toBe(3)
   })
 
   it('lines only your own days, and not for time off that was cancelled', () => {

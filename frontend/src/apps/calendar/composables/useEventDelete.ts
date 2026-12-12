@@ -11,15 +11,14 @@ import {
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
+import { refusalText } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 interface DeletableEvent {
   event_id?: string
   master_id?: string
   recurrence_id?: string
   master_start?: string
-  recurrence_rule?: Record<string, unknown>
   organizer?: string
   participants?: { email: string }[]
   account?: string
@@ -118,12 +117,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
       toast.promise(submit(sendEmail), {
         loading: recurring ? __('Deleting events…') : __('Deleting event…'),
         success: recurring ? __('Events deleted') : __('Event deleted'),
-        error: (error: unknown) =>
-          (error instanceof TransportError &&
-          error.type !== 'NetworkError' &&
-          error.type !== 'AbortError'
-            ? __(error.message)
-            : null) || __('Could not delete the event'),
+        error: (error: unknown) => refusalText(error, __('Could not delete the event')),
       })
     }
 
@@ -174,7 +168,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   const deleteOption = computed(() => ({
     label: __('Delete'),
     icon: Trash2,
-    theme: 'red',
+    theme: 'red' as const,
     onClick: requestDelete,
   }))
 

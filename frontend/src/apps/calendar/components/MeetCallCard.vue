@@ -4,7 +4,7 @@ import { computed, useId } from 'vue'
 
 import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
 import { MeetIcon } from '@/apps/meet'
-import { toast } from '@/platform/feedback'
+import { copyLink } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -33,16 +33,6 @@ const shortUrl = computed(() => {
   return link.origin === window.location.origin ? path : `${link.host}/${path}`
 })
 const showsLink = computed(() => on && (pickable || !!url))
-
-async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(fullUrl.value)
-  } catch {
-    toast.error(__('Could not copy the link'))
-    return
-  }
-  toast.success(__('Link copied'))
-}
 </script>
 
 <template>
@@ -77,7 +67,7 @@ async function copyLink() {
           :label="shortUrl"
           :tooltip="__('Copy link')"
           dir="ltr"
-          @click="copyLink"
+          @click="copyLink(fullUrl)"
         />
         <div v-if="$slots.actions" class="ms-1 shrink-0"><slot name="actions" /></div>
       </div>

@@ -309,6 +309,7 @@ import { useEditorMenu } from '@/apps/mail/utils/editorMenu'
 import { uploadFunction } from '@/apps/mail/utils/text-editor'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useKeyboardInsets, useStillDocument } from '@/platform/keyboard-insets'
+import { slideRouteChange } from '@/platform/page-slide'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -607,6 +608,7 @@ onBeforeRouteLeave(() => {
   leaving = true
   if (!closedByComposer && isUntouched.value) void discardMail()
   else saveDraft()
+  return slideRouteChange(router, 'down')
 })
 
 onUnmounted(() => saveDraft())

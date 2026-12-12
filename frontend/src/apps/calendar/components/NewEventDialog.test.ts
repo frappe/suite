@@ -1,7 +1,13 @@
 import { createPinia } from 'pinia'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  RouterView,
+  type Router,
+} from 'vue-router'
 
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar'
 import { format } from '@/platform/translation/format'
@@ -79,10 +85,30 @@ vi.mock('frappe-ui', async () => {
     }),
     FormControl: defineComponent({
       props: { modelValue: [String, Number, Boolean] },
-      setup: (props) => () => h('input', { value: props.modelValue }),
+      emits: ['update:modelValue'],
+      setup:
+        (props, { emit }) =>
+        () =>
+          h('input', {
+            value: props.modelValue,
+            onInput: (event: Event) =>
+              // SAFETY: the handler is bound to this input element.
+              emit('update:modelValue', (event.target as HTMLInputElement).value),
+          }),
     }),
+    Badge: passthrough,
+    Checkbox: passthrough,
+    Select: passthrough,
+    Textarea: passthrough,
+    TimePicker: passthrough,
     Avatar: passthrough,
-    BottomSheet: passthrough,
+    BottomSheet: defineComponent({
+      props: { title: String },
+      setup:
+        (props, { slots }) =>
+        () =>
+          h('div', [props.title, slots.default?.()]),
+    }),
     Combobox,
     Dropdown: defineComponent({
       props: ['button', 'options'],
@@ -148,6 +174,14 @@ vi.mock('frappe-ui', async () => {
     },
   }
 })
+const asked = vi.hoisted(() => new Array<string>())
+vi.mock('@/platform/feedback', async (original) => ({
+  ...(await original<object>()),
+  confirm: async ({ title }: { title: string }) => {
+    asked.push(title)
+    return true
+  },
+}))
 vi.mock('reka-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   const passthrough = defineComponent({
@@ -241,6 +275,7 @@ const page = document.createElement('div')
 beforeEach(async () => {
   localStorage.clear()
   toasts.length = 0
+  asked.length = 0
   server.writes.length = 0
   server.arrival = () => Promise.resolve()
   server.replies = new Map<string, unknown>([
@@ -257,8 +292,11 @@ beforeEach(async () => {
     ],
   ])
   router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    history: screenWidth < 640 ? createWebHistory() : createMemoryHistory(),
+    routes: [
+      { path: '/calendar/new', component: () => import('@/apps/calendar/pages/EventFormPage.vue') },
+      { path: '/:pathMatch(.*)*', component: { render: () => null } },
+    ],
   })
   await router.push('/mail/inbox/thread-1')
   vi.spyOn(router, 'push')
@@ -266,13 +304,14 @@ beforeEach(async () => {
   vi.resetModules()
   window.innerWidth = screenWidth
   renderErrors.length = 0
-  const { useNewEventDialog } = await import('@/apps/calendar')
+  const { useNewEventDialog, calendarDayjs } = await import('@/apps/calendar')
   app = createApp({
     setup() {
       open = useNewEventDialog()
-      return () => h('p', 'The mail')
+      return () => [h('p', 'The mail'), h(RouterView)]
     },
   })
+  app.provide('$dayjs', calendarDayjs)
   app.config.globalProperties.__ = format
   app.config.errorHandler = (error) => renderErrors.push(error)
   app.use(createPinia())
@@ -305,9 +344,14 @@ const opened = () =>
   )
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')]
 const form = () =>
-  dialogs().find((dialog) => dialog.querySelector('input[placeholder="Add title"]'))
-const titleField = () => form()?.querySelector<HTMLInputElement>('input[placeholder="Add title"]')
+  dialogs().find((dialog) => dialog.querySelector('input[placeholder="Untitled event"]'))
+const titleField = () =>
+  form()?.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
 const trigger = () => form()?.querySelector('[data-meet-picker]')?.textContent
+const guestCount = () =>
+  [...(form()?.querySelectorAll('h3') ?? [])]
+    .find((heading) => heading.textContent === 'Guests')
+    ?.nextElementSibling?.textContent?.trim()
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === label)
 const NEW_LINK = 'New for this event'
@@ -315,23 +359,20 @@ const options = () => [...document.querySelectorAll('[role="option"]')]
 const newLink = () => options().find((option) => option.textContent?.includes(NEW_LINK))
 const roomOptions = () =>
   options().filter(
-    (option) => !option.textContent?.includes(NEW_LINK) && !option.textContent?.includes('Create'),
+    (option) =>
+      !['New for this event', 'Create', 'No video call'].some((word) =>
+        option.textContent?.includes(word),
+      ),
   )
 const switchNamed = (name: string) =>
-  [...(form()?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find((toggle) => {
-    const labelId = toggle.getAttribute('aria-labelledby')
-    return (labelId && document.getElementById(labelId)?.textContent?.trim()) === name
-  })
+  [...(form()?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find(
+    (toggle) => toggle.getAttribute('aria-label') === name,
+  )
 const click = async (target: Element | null | undefined) => {
   if (!(target instanceof HTMLElement)) throw new Error('Nothing to click')
   target.click()
   await settle()
 }
-const selectedWhole = (field: HTMLInputElement | null | undefined) =>
-  !!field &&
-  document.activeElement === field &&
-  field.selectionStart === 0 &&
-  field.selectionEnd === field.value.length
 const loadingFrame = () => document.querySelector('[role="dialog"] [role="status"]')
 const created = () => server.writes.filter((write) => write.to === 'calendar.events.create')
 const roomUrl = (room: string) => `${window.location.origin}/meet/${room}`
@@ -347,23 +388,19 @@ const defaultInvite = (
 })
 
 describe("Calendar's new-event form opened over another area's page", () => {
-  it('opens a prefilled event in place, then asks before emailing guests', async () => {
+  it('opens a prefilled event in place and sends its invites', async () => {
     void open(draft)
     await opened()
 
     expect(titleField()?.value).toBe('Q4 planning')
+    expect(guestCount()).toBe('2')
     expect(page.textContent).toBe('The mail')
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
 
-    await click(button('Save'))
-    expect(document.body.textContent).toContain(
-      "Send an email to let attendees know they've been invited?",
-    )
     expect(server.writes).toEqual([])
-
-    await click(button('Send email'))
+    await click(button('Send invites'))
     expect(created()).toHaveLength(1)
     const input = created()[0].input
     expect(input).toMatchObject({
@@ -386,12 +423,10 @@ describe("Calendar's new-event form opened over another area's page", () => {
   it('offers the saved event in Calendar, on its own day, from the toast', async () => {
     const closing = open(draft)
     await opened()
-    await click(button('Save'))
-    await click(button('Skip'))
+    await click(button('Send invites'))
 
     await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
 
-    expect(created()[0].input).toMatchObject({ send_scheduling_messages: false })
     const [toast] = toasts
     expect(toast).toEqual({
       message: 'Event created',
@@ -427,8 +462,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     void open(draft)
     await opened()
 
-    await click(button('Save'))
-    await click(button('Send email'))
+    await click(button('Send invites'))
     expect(server.writes.map((write) => write.to)).toEqual(['calendar.events.create'])
     expect(created()[0].input.links).toEqual([
       expect.objectContaining({ href: `${window.location.origin}/meet/team-meet-room` }),
@@ -444,15 +478,15 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await click(newLink())
     expect(trigger()).toBe('New for this event')
 
-    await click(button('Save'))
-    await click(button('Send email'))
+    await click(button('Send invites'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: null },
     })
     expect(server.writes.map((write) => write.to)).toEqual([
       'meet.rooms.setDefaultInvite',
-      'meet.meetings.createCalendar',
+      'meet.rooms.createLink',
+      'calendar.events.create',
     ])
     expect(JSON.stringify(server.writes[1].input)).not.toContain('team-meet-room')
   })
@@ -492,8 +526,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(selected?.querySelector('.lucide-check')).not.toBeNull()
     await click(button('meet/sales-team'))
 
-    await click(button('Save'))
-    await click(button('Send email'))
+    await click(button('Send invites'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: 'sales-team' },
@@ -507,12 +540,14 @@ describe("Calendar's new-event form opened over another area's page", () => {
     ])
   })
 
-  it('sends nothing when it is cancelled', async () => {
+  it('sends nothing when it is closed untouched', async () => {
     const closed = vi.fn()
     void open(draft).then(closed)
     await opened()
 
-    await click(button('Cancel'))
+    await click(form()?.querySelector('[data-dismiss]'))
+    fading.finish()
+    await settle()
     expect(form()).toBeUndefined()
     expect(closed).toHaveBeenCalled()
     expect(server.writes).toEqual([])
@@ -523,14 +558,11 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
     const title = titleField()!
     title.value = 'Q4 planning, rescheduled'
-    title.dispatchEvent(new Event('input'))
+    title.dispatchEvent(new Event('input', { bubbles: true }))
     await settle()
 
     await click(form()?.querySelector('[data-dismiss]'))
-    expect(document.body.textContent).toContain('Discard changes?')
-    expect(server.writes).toEqual([])
-
-    await click(button('Discard'))
+    expect(asked).toEqual(['Discard changes?'])
     expect(form()).toBeUndefined()
     expect(server.writes).toEqual([])
   })
@@ -548,10 +580,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
     expect(loadingFrame()).toBeNull()
     expect(titleField()?.value).toBe('Q4 planning')
-    await settle()
-    expect(selectedWhole(titleField())).toBe(true)
-    await click(button('Save'))
-    await click(button('Send email'))
+    await click(button('Send invites'))
     expect(created()[0].input).toMatchObject({ account: 'acc', calendar_ids: ['cal-1'] })
   })
 
@@ -603,7 +632,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
     expect(document.body.classList).toContain('calendar-app')
 
-    await click(button('Cancel'))
+    await click(form()?.querySelector('[data-dismiss]'))
     expect(form()).toBeUndefined()
     expect(document.body.classList).toContain('calendar-app')
 
@@ -617,7 +646,10 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
   beforeAll(() => (screenWidth = 390))
   afterAll(() => (screenWidth = 1024))
 
-  it('shows its screen at once, loading, while the account and its calendars come', async () => {
+  const pageTitle = () =>
+    document.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
+
+  it('opens on a page of its own, loading while the account and its calendars come', async () => {
     let arrive = () => {}
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
     server.arrival = () => arrived
@@ -626,18 +658,38 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeNull(), {
       timeout: 5000,
     })
+    expect(router.currentRoute.value.fullPath).toBe('/calendar/new')
     expect(document.body.textContent).toContain('New event')
     expect(renderErrors).toEqual([])
 
     arrive()
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
-    const title = [...document.querySelectorAll('input')].find(
-      (field) => field.value === 'Q4 planning',
-    )
-    expect(title).toBeDefined()
-    await settle()
-    expect(selectedWhole(title)).toBe(true)
-    expect(button('Save')).toBeDefined()
+    expect(pageTitle()?.value).toBe('Q4 planning')
+    expect(button('Send')).toBeDefined()
     expect(renderErrors).toEqual([])
+  })
+
+  it('goes back to the mail once sent, handing back the event made', async () => {
+    const closing = open(draft)
+    await vi.waitFor(() => expect(button('Send')).toBeDefined(), { timeout: 5000 })
+
+    await click(button('Send'))
+    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
+    expect(created()).toHaveLength(1)
+    expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
+  })
+
+  it('asks before Back throws away a changed form, then goes back to the mail', async () => {
+    const closing = open(draft)
+    await vi.waitFor(() => expect(pageTitle()).not.toBeNull(), { timeout: 5000 })
+    pageTitle()!.value = 'Q4 planning, moved'
+    pageTitle()!.dispatchEvent(new Event('input'))
+    await settle()
+
+    router.back()
+    await expect(closing).resolves.toBeUndefined()
+    expect(asked).toEqual(['Discard changes?'])
+    expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
+    expect(server.writes).toEqual([])
   })
 })

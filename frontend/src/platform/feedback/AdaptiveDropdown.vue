@@ -74,7 +74,7 @@ type OptionItem = BaseItem &
     | { switch: true; switchValue?: boolean; onClick?: (on: boolean) => void }
   )
 
-type Options = (OptionItem | { group: string; options: OptionItem[] })[]
+type Options = (OptionItem | { group: string; hideLabel?: boolean; options: OptionItem[] })[]
 
 defineOptions({ inheritAttrs: false })
 
@@ -95,7 +95,7 @@ const groups = computed(() => {
   for (const entry of options ?? []) {
     if (entry && 'options' in entry) {
       const items = visible(entry.options ?? [])
-      if (items.length) grouped.push({ label: entry.group, items })
+      if (items.length) grouped.push({ label: entry.hideLabel ? '' : entry.group, items })
     } else if (entry) {
       flat.push(entry)
     }

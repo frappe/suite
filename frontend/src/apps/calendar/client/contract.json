@@ -3035,7 +3035,104 @@
       "body": null,
       "output": {
         "$defs": {
-          "CalendarEvent": {
+          "Conferencing": {
+            "properties": {
+              "meeting_id": {
+                "title": "Meeting Id",
+                "type": "string"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "meeting_id",
+              "url"
+            ],
+            "title": "Conferencing",
+            "type": "object"
+          },
+          "EventCalendar": {
+            "properties": {
+              "calendar": {
+                "title": "Calendar",
+                "type": "string"
+              },
+              "calendar_id": {
+                "title": "Calendar Id",
+                "type": "string"
+              },
+              "calendar_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Calendar Name"
+              },
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Color"
+              }
+            },
+            "required": [
+              "calendar",
+              "calendar_id",
+              "calendar_name",
+              "color"
+            ],
+            "title": "EventCalendar",
+            "type": "object"
+          },
+          "EventLink": {
+            "properties": {
+              "uid": {
+                "title": "Uid",
+                "type": "string"
+              },
+              "href": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Href"
+              },
+              "content_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Content Type"
+              }
+            },
+            "required": [
+              "uid",
+              "href",
+              "content_type"
+            ],
+            "title": "EventLink",
+            "type": "object"
+          },
+          "FrappeEvent": {
             "properties": {
               "name": {
                 "title": "Name",
@@ -3267,6 +3364,13 @@
                 },
                 "title": "Keywords",
                 "type": "array"
+              },
+              "may_act": {
+                "$ref": "#/$defs/LeaveActions"
+              },
+              "approver": {
+                "title": "Approver",
+                "type": "string"
               }
             },
             "required": [
@@ -3304,106 +3408,34 @@
               "sequence",
               "links",
               "participants",
-              "keywords"
+              "keywords",
+              "may_act",
+              "approver"
             ],
-            "title": "CalendarEvent",
+            "title": "FrappeEvent",
             "type": "object"
           },
-          "Conferencing": {
+          "LeaveActions": {
             "properties": {
-              "meeting_id": {
-                "title": "Meeting Id",
-                "type": "string"
+              "approve": {
+                "title": "Approve",
+                "type": "boolean"
               },
-              "url": {
-                "title": "Url",
-                "type": "string"
+              "cancel": {
+                "title": "Cancel",
+                "type": "boolean"
+              },
+              "delete": {
+                "title": "Delete",
+                "type": "boolean"
               }
             },
             "required": [
-              "meeting_id",
-              "url"
+              "approve",
+              "cancel",
+              "delete"
             ],
-            "title": "Conferencing",
-            "type": "object"
-          },
-          "EventCalendar": {
-            "properties": {
-              "calendar": {
-                "title": "Calendar",
-                "type": "string"
-              },
-              "calendar_id": {
-                "title": "Calendar Id",
-                "type": "string"
-              },
-              "calendar_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Calendar Name"
-              },
-              "color": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Color"
-              }
-            },
-            "required": [
-              "calendar",
-              "calendar_id",
-              "calendar_name",
-              "color"
-            ],
-            "title": "EventCalendar",
-            "type": "object"
-          },
-          "EventLink": {
-            "properties": {
-              "uid": {
-                "title": "Uid",
-                "type": "string"
-              },
-              "href": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Href"
-              },
-              "content_type": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Content Type"
-              }
-            },
-            "required": [
-              "uid",
-              "href",
-              "content_type"
-            ],
-            "title": "EventLink",
+            "title": "LeaveActions",
             "type": "object"
           },
           "Participant": {
@@ -3540,9 +3572,405 @@
           }
         },
         "items": {
-          "$ref": "#/$defs/CalendarEvent"
+          "$ref": "#/$defs/FrappeEvent"
         },
         "type": "array"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_form",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveForm",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "LeaveFormQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "$defs": {
+          "LeaveApprover": {
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "full_name"
+            ],
+            "title": "LeaveApprover",
+            "type": "object"
+          },
+          "LeaveType": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "balance": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Balance"
+              },
+              "counts_holidays": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Counts Holidays"
+              }
+            },
+            "required": [
+              "name",
+              "balance",
+              "counts_holidays"
+            ],
+            "title": "LeaveType",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "leave_types": {
+            "items": {
+              "$ref": "#/$defs/LeaveType"
+            },
+            "title": "Leave Types",
+            "type": "array"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LeaveApprover"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvers": {
+            "items": {
+              "$ref": "#/$defs/LeaveApprover"
+            },
+            "title": "Approvers",
+            "type": "array"
+          },
+          "reason_required": {
+            "title": "Reason Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "leave_types",
+          "approver",
+          "approvers",
+          "reason_required"
+        ],
+        "title": "LeaveForm",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_days",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveDays",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave/days",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "leave_type": {
+            "title": "Leave Type",
+            "type": "string"
+          },
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "half_day_date": {
+            "title": "Half Day Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leave_type",
+          "from",
+          "to"
+        ],
+        "title": "LeaveDaysQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "number"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "LeaveDays",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_days_off",
+      "kind": "query",
+      "publicName": "frappeAccount.leaveDaysOff",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "frappe-account/leave/days-off",
+      "pathParams": [],
+      "query": {
+        "properties": {
+          "year": {
+            "title": "Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "LeaveDaysOffQuery",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "properties": {
+          "days_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Off"
+          }
+        },
+        "required": [
+          "days_off"
+        ],
+        "title": "DaysOff",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_apply",
+      "kind": "mutation",
+      "publicName": "frappeAccount.applyLeave",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "frappe-account/leave",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "leave_type": {
+            "title": "Leave Type",
+            "type": "string"
+          },
+          "from_date": {
+            "title": "From Date",
+            "type": "string"
+          },
+          "to_date": {
+            "title": "To Date",
+            "type": "string"
+          },
+          "half_day_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Half Day Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver"
+          }
+        },
+        "required": [
+          "leave_type",
+          "from_date",
+          "to_date",
+          "half_day_date",
+          "reason"
+        ],
+        "title": "LeaveRequest",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "url"
+        ],
+        "title": "LeaveApplied",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "frappe_account_leave_act",
+      "kind": "mutation",
+      "publicName": "frappeAccount.actOnLeave",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "frappe-account/leave/act",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "cancel",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "title": "LeaveActionInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "cancel",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "title": "LeaveActed",
+        "type": "object"
       },
       "errors": [
         "BadRequest"

@@ -1,23 +1,17 @@
 import type { Router } from 'vue-router'
 
 import type { ComposeMailData } from '@/apps/mail/types'
-
-let pending: PendingCompose = {}
+import { pageHandoff } from '@/platform/page-slide'
 
 export type PendingCompose = { draft?: ComposeMailData; startAt?: 'to' }
 
-export const takePendingCompose = () => {
-  const taken = pending
-  pending = {}
-  return taken
-}
+const handoff = pageHandoff<PendingCompose>()
+
+export const takePendingCompose = (): PendingCompose => handoff.take() ?? {}
 
 export const openComposePage = (
   router: Router,
   accountId: string,
   draft?: ComposeMailData,
   startAt?: PendingCompose['startAt'],
-) => {
-  pending = { draft, startAt }
-  return router.push({ name: 'mail-compose', params: { accountId } })
-}
+) => handoff.open(router, { name: 'mail-compose', params: { accountId } }, { draft, startAt })
