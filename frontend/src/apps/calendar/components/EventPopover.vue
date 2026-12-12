@@ -8,6 +8,7 @@
         align="center"
         :side-offset="4"
         :collision-padding="10"
+        prioritize-position
         @interact-outside="onInteractOutside"
         @focus-outside="onFocusOutside"
       >
