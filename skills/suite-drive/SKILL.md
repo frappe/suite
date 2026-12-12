@@ -58,7 +58,6 @@ Every HTTP answer wraps its result in `data`. Over MCP the result is under `resu
 - Taking an item out of the trash needs manage access, or edit access if you trashed it. When its old folder is gone, the call answers `DriveRestoreDestinationRequired`. Send it again as `{"state": "Active", "parent_node": "<folder>"}` to restore into that folder.
 - An id that isn't found answers 404. Search by the item's title before you tell the user it's gone.
 - A move, rename or trash keeps the item's id.
-- A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, offer to take it out. For a refusal this page and upload.md don't name, don't guess and don't send it again. Give the user the call and the message.
 - When you name an item to the user, link its title to `$SITE/d/<node>`.
 
 These skills don't read or write comments. When asked, tell the user to comment in the browser.
@@ -72,3 +71,9 @@ Ask the user before you share an item, lower or remove someone's access, or tras
 Follow [upload.md](upload.md). It also turns an uploaded Excel or CSV file into a spreadsheet.
 
 An uploaded `.md` file stays a plain file. To make a Writer document of it, send its text to suite-writer's create call instead.
+
+## When a call is refused
+
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message. A 404 and `DriveRestoreDestinationRequired` are in [Calls](#calls), and an upload's refusals are in [upload.md](upload.md).
+
+For a refusal neither names, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, offer to take it out.
