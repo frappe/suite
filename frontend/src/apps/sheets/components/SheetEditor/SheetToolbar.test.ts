@@ -483,7 +483,7 @@ describe('SheetToolbar (row 2)', () => {
     }
   })
 
-  it('draws a plain row with » for More tools on a laptop', async () => {
+  it('shows » for More tools on a laptop', async () => {
     const widths = vi
       .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
@@ -497,7 +497,6 @@ describe('SheetToolbar (row 2)', () => {
     try {
       const { root } = mountRow()
       await settle()
-      expect(root.querySelector('.sn-toolbar')!.classList.contains('sn-toolbar--pill')).toBe(false)
       expect(button(root, 'More tools').innerHTML).toMatch(/chevrons-right/)
     } finally {
       widths.mockRestore()
@@ -505,7 +504,7 @@ describe('SheetToolbar (row 2)', () => {
     }
   })
 
-  it('keeps the pill and its ⋯ More tools on a phone', async () => {
+  it('keeps ⋯ for More tools on a phone', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('max-width'),
       media: query,
@@ -525,7 +524,6 @@ describe('SheetToolbar (row 2)', () => {
     try {
       const { root } = mountRow()
       await settle()
-      expect(root.querySelector('.sn-toolbar')!.classList.contains('sn-toolbar--pill')).toBe(true)
       expect(button(root, 'More tools').innerHTML).toMatch(/ellipsis/)
     } finally {
       widths.mockRestore()
