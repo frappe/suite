@@ -8,13 +8,16 @@ Sign in as the user the agent works for, here with an API key. History and versi
 
 ```sh
 SITE=https://suite.example.com
-AUTH='Authorization: token <api_key>:<api_secret>'
+AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
+AGENT='X-Frappe-Agent: Claude'
 ```
+
+Keep the key and the secret in the environment. Never ask for them in a chat, and never use one pasted there.
 
 **1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/roots
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/roots
 ```
 
 ```json
@@ -24,8 +27,8 @@ curl -H "$AUTH" $SITE/api/suite/drive/roots
 **2. Find a folder or a document.** List a folder, or search by title.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<folder node>/children
-curl -H "$AUTH" "$SITE/api/suite/drive/views/search?term=plan"
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<folder node>/children
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/views/search?term=plan"
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id every other call takes. A folder has `"kind": "folder"`, and a Writer document `"kind": "document"` with `"mime": "frappe/writer"`. When `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -37,20 +40,20 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 **3. Create a document** in a folder. The user needs upload access to it.
 
 ```sh
-curl -X POST $SITE/api/suite/writer/documents -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X POST $SITE/api/suite/writer/documents -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"parent": "<folder node>", "title": "Plan", "markdown": "# Plan\n\nShip **today**."}'
 ```
 
 **4. Read it as Markdown.** The answer is the Markdown itself, as `text/markdown`, not JSON. Only a signed-in user reads Markdown. A guest on a public link is refused.
 
 ```sh
-curl -H "$AUTH" "$SITE/api/suite/drive/nodes/<node>/content?format=markdown"
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/nodes/<node>/content?format=markdown"
 ```
 
 **5. Replace the body, or append to it.** `mode` is `replace` or `append`. The user needs edit access to the document.
 
 ```sh
-curl -X POST $SITE/api/suite/writer/documents/<node>/body -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X POST $SITE/api/suite/writer/documents/<node>/body -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"markdown": "## Later\n\nOne more thing.", "mode": "append"}'
 ```
 
@@ -63,7 +66,7 @@ Create and write both answer the document as its row in step 2, shown here with 
 **6. Share it with a user.** The user needs manage access, which the one who made the document has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"role": 40}'
 ```
 
@@ -88,7 +91,8 @@ curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" 
 - Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
 - Without the header, a call is the user's own. A call from a signed-in browser tab always is.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
-- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. Send the header there too, to name it. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name: `{ "via": "MCP", "name": null }`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.writer.http.routes.document_write`. A write as a plain document is refused.
+- Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
 
 ## Markdown
 

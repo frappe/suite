@@ -21,6 +21,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from suite import content, drive
+from suite.composition.http import SKILLS
 from suite.content import checker, checkpoints, compaction, convert, jobs, scheduling
 from suite.slides import content as slides_content
 from suite.slides.content import agent
@@ -43,6 +44,7 @@ OUTSIDER = "slides-agent-outsider@example.com"
 EDITOR = "slides-agent-editor@example.com"
 ATTRIBUTE = re.compile(r' \w+="[^"]*"')
 WORDS = re.compile(r">[^<]*<")
+GUIDE = SKILLS / "suite-slides" / "agent-guide.md"
 PLACEHOLDER_WORDS = ("Title", "Subtitle", "Insert first point here")
 UNCLOSED = ("<tr>", "<td>", "<td ", "<p>", "<")
 CHECK_SECONDS = 2
@@ -683,7 +685,7 @@ class TestPresentationWrites(LoggedDeckCase):
             slides_routes.presentation_read(node)
 
     def test_every_element_the_guide_shows_is_kept(self):
-        blocks = re.findall(r'```json\n(\{ "(?:id|type)".*?)```', slides_routes.AGENT_GUIDE.read_text(), re.S)
+        blocks = re.findall(r'```json\n(\{ "(?:id|type)".*?)```', GUIDE.read_text(), re.S)
         node = self.create([title_slide()])
         picture = self.stored_picture(node)
         video = self.stored_picture(node)
@@ -700,7 +702,7 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual(len(slide["elements"]), len(elements))
 
     def test_every_layout_slide_the_guide_shows_writes_its_words_and_picture(self):
-        blocks = re.findall(r'```json\n(\{ "layout".*?)```', slides_routes.AGENT_GUIDE.read_text(), re.S)
+        blocks = re.findall(r'```json\n(\{ "layout".*?)```', GUIDE.read_text(), re.S)
         node = self.create([title_slide()])
         picture = self.stored_picture(node)
         slides = [json.loads(block.replace("<picture id>", picture)) for block in blocks]

@@ -1196,7 +1196,11 @@ class TestContentWorkflows(IntegrationTestCase):
         with registered(spec()):
             frappe.set_user(USER)
             begin_mcp_call("create_document", {"doctype": CONTENT_DOCTYPE, "data": blank})
-            self.assertRaisesRegex(DriveForbidden, "call_method", frappe.get_doc(blank).insert)
+            self.assertRaisesRegex(
+                DriveForbidden,
+                "HTTP API with an API key, which works for every user. A System User can also use the call_method tool",
+                frappe.get_doc(blank).insert,
+            )
             begin_mcp_call(*SUITE_MCP_CALL)
             self.assertRaisesRegex(DriveConflict, "requires its node", frappe.get_doc(blank).insert)
 

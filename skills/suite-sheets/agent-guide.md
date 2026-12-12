@@ -8,13 +8,16 @@ Sign in as the user the agent works for, here with an API key. History and versi
 
 ```sh
 SITE=https://suite.example.com
-AUTH='Authorization: token <api_key>:<api_secret>'
+AUTH="Authorization: token $FRAPPE_API_KEY:$FRAPPE_API_SECRET"
+AGENT='X-Frappe-Agent: Claude'
 ```
+
+Keep the key and the secret in the environment. Never ask for them in a chat, and never use one pasted there.
 
 **1. Find home.** `personal` is the user's own Drive, and `organization` the shared one when the user has it.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/roots
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/roots
 ```
 
 ```json
@@ -24,8 +27,8 @@ curl -H "$AUTH" $SITE/api/suite/drive/roots
 **2. Find a folder or a spreadsheet.** List a folder, or search by title.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<folder node>/children
-curl -H "$AUTH" "$SITE/api/suite/drive/views/search?term=budget"
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<folder node>/children
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/drive/views/search?term=budget"
 ```
 
 Both answer rows, shown here with the fields an agent needs. `name` is the node id every other call takes. A folder has `"kind": "folder"`, and a spreadsheet `"kind": "document"` with `"mime": "frappe/sheet"`. When `next_cursor` is not null, send it as `cursor` for the next rows.
@@ -37,7 +40,7 @@ Both answer rows, shown here with the fields an agent needs. `name` is the node 
 **3. Create a spreadsheet** in a folder. The user needs upload access to it. `title` is up to 140 characters. `sheets` is a list of one or more sheets, in the order their tabs show. Each has a `name` and, when it holds anything, `rows` typed from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/sheets/spreadsheets -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "parent": "<folder node>",
   "title": "Budget",
   "sheets": [
@@ -50,7 +53,7 @@ curl -X POST $SITE/api/suite/sheets/spreadsheets -H "$AUTH" -H 'Content-Type: ap
 **4. Read it.** The answer is every sheet, in tab order, with what was typed in each cell, from A1 to the sheet's last used row. Each row runs to its last used cell, an empty cell between reads as `""`, and an empty row as `[]`. An empty sheet reads as `"rows": []`.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/sheets/spreadsheets/<node>
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>
 ```
 
 ```json
@@ -65,7 +68,7 @@ A read gives what was typed, not what a tab shows: a formula reads as the formul
 To see what a tab shows, read the values. The answer has the same shape, but a formula reads as its result, and a number as its format shows it, such as `"$1,200.00"` or `"15.0%"`. A date with no set style reads in the spreadsheet's date order: `"15/1/2026"` day first, or `"1/15/2026"` month first. A date typed as `"2026-01-15"` keeps that style. `NOW` and `TODAY` count in UTC. An error reads as a tab shows it, such as `"#DIV/0!"`, `"#CIRC!"`, `"#NAME?"` or `"#ERROR!"`. A formula that fills more cells, such as `=SEQUENCE(3)`, shows each filled cell at its place, and one with a typed cell in its way reads `"#SPILL!"`. `NOW`, `TODAY`, `RAND` and `RANDBETWEEN` are worked out again on each read, so their result can change. The values are each cell's result, not a picture of the tab: cells in hidden rows and columns and in rows a filter hides are in it, a sparkline reads blank, and a cell under a merge reads its own value, though a tab shows only the merge's top-left cell. Working out the values may take up to 10 seconds and about 1 GB of memory. A spreadsheet whose formulas need more is refused with `SheetsRefused`, and each values read is refused at once until the spreadsheet changes, for up to an hour: read it as typed.
 
 ```sh
-curl -H "$AUTH" $SITE/api/suite/sheets/spreadsheets/<node>/values
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/values
 ```
 
 ```json
@@ -80,7 +83,7 @@ To write, start from what the typed read gives, never the values: a result writt
 **5. Write a block of cells.** The user needs edit access to the spreadsheet. `sheet` names the sheet, whatever its case. `start` is the cell the block's top left lands on, such as `B2`. Each row of `rows` lands in the next row down. The cells around the block stay as they are.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "sheet": "Costs",
   "start": "C1",
   "rows": [["Paid"], [true], [false], [null]]
@@ -90,7 +93,7 @@ curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H 'Con
 **6. Add rows** below the sheet's last used row, from column A. On an empty sheet they land from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/rows -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/rows -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "sheet": "Notes",
   "rows": [["Rent goes up in March"], ["Food is a guess"]]
 }'
@@ -99,7 +102,7 @@ curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/rows -H "$AUTH" -H 'Cont
 **7. Add a sheet** after the others. `rows` is optional, typed from A1.
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/sheets -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/sheets -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "name": "Summary",
   "rows": [["Total cost", "=Costs!B4"]]
 }'
@@ -108,7 +111,7 @@ curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/sheets -H "$AUTH" -H 'Co
 **8. Set row heights.** A row is 28 pixels tall until it is sized. `start` is the first row's number, from 1, and each height in `heights` sizes the next row down. This one sizes rows 2, 3 and 5 and leaves row 4:
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/row-heights -H "$AUTH" -H 'Content-Type: application/json' -d '{
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/row-heights -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
   "sheet": "Costs",
   "start": 2,
   "heights": [60, 60, null, 120]
@@ -131,16 +134,16 @@ Create and each write answer the spreadsheet as its row in step 2, shown here wi
 **10. Share it with a user.** The user needs manage access, which the one who made the spreadsheet has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H 'Content-Type: application/json' \
+curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"role": 40}'
 ```
 
 **11. Rename it, trash it, or list its versions.** These are Drive's calls, as for any item. Rename and trash need edit access. `{"state": "Active"}` takes it out of the trash.
 
 ```sh
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H 'Content-Type: application/json' -d '{"title": "Budget 2027"}'
-curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H 'Content-Type: application/json' -d '{"state": "Trashed"}'
-curl -H "$AUTH" $SITE/api/suite/drive/nodes/<node>/versions
+curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"title": "Budget 2027"}'
+curl -X PATCH $SITE/api/suite/drive/nodes/<node> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{"state": "Trashed"}'
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/drive/nodes/<node>/versions
 ```
 
 ## Values
@@ -187,7 +190,8 @@ To change a few cells, write just those cells, with `null` for any between them.
 - Send `-H 'X-Frappe-Agent: Claude'`, with the agent's own name, on every call signed in with an API key or an OAuth token. What the call changes is then stored as the user's, made through that agent. An automatic version names the agent when the agent wrote the most of it.
 - Without the header, a call is the user's own. A call from a signed-in browser tab always is.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
-- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. Send the header there too, to name it. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
+- A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name: `{ "via": "MCP", "name": null }`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
+- Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
 
 ## Limits
 
