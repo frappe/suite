@@ -84,6 +84,9 @@ const daysOff = computed(() => {
   --day-off-grey: color-mix(in oklch, var(--surface-base), var(--surface-gray-1) 70%);
   --day-off-shade: linear-gradient(var(--day-off-grey), var(--day-off-grey));
 }
+.event :has(> div > .leading-mark) {
+  column-gap: 0.25rem;
+}
 .calendar-row span:has(> .leading-mark) {
   order: -1;
   align-self: center;
