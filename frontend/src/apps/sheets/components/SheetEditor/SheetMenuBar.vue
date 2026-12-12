@@ -160,8 +160,10 @@ const primitives = {
   padding-inline: 6px;
 }
 .sn-menubar-wide .sn-menubar-trigger {
-  font-weight: 500;
-  color: var(--ink-gray-9);
+  @apply text-sm;
+  padding-inline: 8px;
+  font-weight: 400;
+  color: var(--ink-gray-8);
 }
 .sn-menubar-narrow {
   display: none;

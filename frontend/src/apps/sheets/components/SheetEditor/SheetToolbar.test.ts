@@ -482,4 +482,63 @@ describe('SheetToolbar (row 2)', () => {
       room.mockRestore()
     }
   })
+
+  it('draws a plain row with » for More tools on a laptop', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 450 : 0
+    })
+    try {
+      const { root } = mountRow()
+      await settle()
+      expect(root.querySelector('.sn-toolbar')!.classList.contains('sn-toolbar--pill')).toBe(false)
+      expect(button(root, 'More tools').innerHTML).toMatch(/chevrons-right/)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('keeps the pill and its ⋯ More tools on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 250 : 0
+    })
+    try {
+      const { root } = mountRow()
+      await settle()
+      expect(root.querySelector('.sn-toolbar')!.classList.contains('sn-toolbar--pill')).toBe(true)
+      expect(button(root, 'More tools').innerHTML).toMatch(/ellipsis/)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+      vi.unstubAllGlobals()
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+    }
+  })
 })
