@@ -4,10 +4,7 @@
 import argparse
 import os
 import xml.etree.ElementTree as ET
-from configparser import ConfigParser
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
-from pathlib import Path
 
 MAX_XML_BYTES = 20 * 1024 * 1024
 
@@ -20,7 +17,7 @@ class Coverage:
     branches_total: int | None
 
 
-def parse_coverage(path: str, *, omit: tuple[str, ...] = ()) -> Coverage | None:
+def parse_coverage(path: str) -> Coverage | None:
     try:
         if os.path.getsize(path) > MAX_XML_BYTES:
             raise ValueError(f"report exceeds the {MAX_XML_BYTES // (1024 * 1024)} MiB limit")
@@ -31,30 +28,15 @@ def parse_coverage(path: str, *, omit: tuple[str, ...] = ()) -> Coverage | None:
         root = ET.fromstring(data)
         covered = int(root.attrib["lines-covered"])
         total = int(root.attrib["lines-valid"])
-        branches_covered = root.get("branches-covered")
-        branches_total = root.get("branches-valid")
-        excluded_branches_covered = 0
-        excluded_branches_total = 0
-        if omit:
-            for source in root.findall("./packages/package/classes/class"):
-                filename = "/" + source.attrib["filename"].lstrip("/")
-                if not any(fnmatchcase(filename, pattern) for pattern in omit):
-                    continue
-                for line in source.findall("./lines/line"):
-                    total -= 1
-                    covered -= int(line.attrib["hits"]) > 0
-                    if line.get("branch") == "true":
-                        counts = line.attrib["condition-coverage"].rsplit("(", 1)[1].removesuffix(")")
-                        covered_branches, total_branches = map(int, counts.split("/"))
-                        excluded_branches_covered += covered_branches
-                        excluded_branches_total += total_branches
+        branches_covered = root.attrib.get("branches-covered")
+        branches_total = root.attrib.get("branches-valid")
         return Coverage(
             covered,
             total,
-            int(branches_covered) - excluded_branches_covered if branches_covered is not None else None,
-            int(branches_total) - excluded_branches_total if branches_total is not None else None,
+            int(branches_covered) if branches_covered is not None else None,
+            int(branches_total) if branches_total is not None else None,
         )
-    except (FileNotFoundError, IndexError, KeyError, OSError, ET.ParseError, ValueError) as error:
+    except (FileNotFoundError, KeyError, OSError, ET.ParseError, ValueError) as error:
         print(f"Coverage unavailable for {path}: {error}")
         return None
 
@@ -162,12 +144,9 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
-    config = ConfigParser(interpolation=None)
-    config.read(Path(__file__).resolve().parents[2] / ".coveragerc")
-    backend_omit = tuple(config["report"]["omit"].split())
-    backend = parse_coverage(args.backend, omit=backend_omit)
+    backend = parse_coverage(args.backend)
     frontend = parse_coverage(args.frontend)
-    backend_baseline = parse_coverage(args.backend_baseline, omit=backend_omit)
+    backend_baseline = parse_coverage(args.backend_baseline)
     frontend_baseline = parse_coverage(args.frontend_baseline)
     report = render(
         effective_coverage(backend, backend_baseline, args.backend_status),
