@@ -98,7 +98,6 @@ function isReportable(error: unknown): boolean {
     return !IGNORED_MESSAGES.some((ignored) => error.startsWith(ignored))
   if (typeof error !== 'object' || error === null) return true
   if ('name' in error && error.name === 'AbortError') return false
-  // A deploy removed the chunk; watchBuild already offers a reload.
   if (staleChunkErrors.has(error)) return false
   return !isServerRefusal(error)
 }
