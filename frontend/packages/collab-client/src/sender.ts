@@ -11,7 +11,7 @@ import {
 } from './answers'
 import { backoffMs } from './backoff'
 import type { Copier } from './copier'
-import { encodePush, type PushHeader } from './frames'
+import { encodePush, type Limits, type PushHeader } from './frames'
 import type { Live } from './live'
 import {
   KEEPALIVE_QUOTA,
@@ -27,6 +27,7 @@ import type { SuspectReport } from './verdict'
 
 export interface SenderRoom extends AccessRoom {
   readonly lineage: string
+  readonly limits: Limits | null
   readonly bound: boolean
   readonly closed: boolean
   readonly held: Held | null
@@ -171,18 +172,19 @@ export class Sender {
 
   private async push({ header, body, pieces }: PreparedPush, request: { keepalive?: boolean }) {
     const { endpoints } = this.room.options
+    const compress = !!this.room.limits?.accepts_gzip
     if (!pieces) {
-      return readReply(await endpoints.push(body, request))
+      return readReply(await endpoints.push(body, { ...request, compress }))
     }
 
     const { lineage, expected_user, sid, from, to } = header
     const place = { lineage, expected_user, sid, from, to }
-    const refused = await putPieces(endpoints, pieces.stage, place, pieces.update)
+    const refused = await putPieces(endpoints, pieces.stage, place, pieces.update, compress)
     if (refused) {
       return refused
     }
 
-    return readReply(await endpoints.push(body, {}))
+    return readReply(await endpoints.push(body, { compress }))
   }
 
   private onPushFailed() {

@@ -1,4 +1,5 @@
 import base64
+import random
 import uuid
 from unittest.mock import Mock, patch
 
@@ -121,7 +122,7 @@ class TestWriterCollabRooms(CollabCase):
         header, _ = self.open_document(node)
         rooms = header["rooms"]
         small = self.typed_update(client_id, 1, "small")
-        large = self.typed_update(client_id, 2, "x" * 40_000)
+        large = self.typed_update(client_id, 2, base64.b64encode(random.Random(0).randbytes(40_000)).decode())
 
         with patch("frappe.publish_realtime") as publish:
             self.push(node, sid, client_id, 1, small)

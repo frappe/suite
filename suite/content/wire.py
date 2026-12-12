@@ -101,6 +101,7 @@ def limits(app: str, doc: frappe._dict) -> dict:
         "state_max": capacity.STATE_MAX,
         "state_bytes": int(doc.state_bytes),
         "tail_bound": int(doc.tail_bound),
+        "accepts_gzip": True,
     }
 
 

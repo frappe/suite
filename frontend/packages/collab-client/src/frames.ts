@@ -11,6 +11,7 @@ export interface Limits {
   state_max: number
   state_bytes: number
   tail_bound: number
+  accepts_gzip?: boolean
 }
 
 export interface RoomKeys {

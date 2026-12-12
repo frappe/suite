@@ -1,3 +1,4 @@
+import { inflateRaw } from './bytes'
 import type { RoomKeys, Row } from './frames'
 import { Hub, type HubMember } from './hub'
 import { lineageOf, parseRow, type JoinAnswer } from './payloads'
@@ -264,6 +265,19 @@ export class Live implements HubMember {
 
     if (row.content) {
       this.hooks.heardRows([{ rev, bytes: row.content.bytes }], row.content.schema)
+    } else if (row.compressed) {
+      void this.inflateAndHear(rev, row.compressed.bytes, row.compressed.schema)
+    } else {
+      this.repair()
+    }
+  }
+
+  private async inflateAndHear(rev: number, compressed: Uint8Array, schema: number) {
+    const bytes = await inflateRaw(compressed)
+    if (this.closed) return
+
+    if (bytes) {
+      this.hooks.heardRows([{ rev, bytes }], schema)
     } else {
       this.repair()
     }
