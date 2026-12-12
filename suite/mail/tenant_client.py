@@ -129,8 +129,8 @@ class TenantClient:
         verb, payload = encoded(verb_for(method), params)
         try:
             return self.session.request(verb, url, timeout=self.timeout, allow_redirects=False, **payload)
-        except requests.RequestException as e:
-            log_mail_error(f"{self.service} unreachable ({method})", str(e))
+        except requests.RequestException:
+            log_mail_error(f"{self.service} unreachable ({method})")
             frappe.throw(_("The service is unreachable; try again shortly."), self.unavailable)
 
     def on_suspended(self) -> None:

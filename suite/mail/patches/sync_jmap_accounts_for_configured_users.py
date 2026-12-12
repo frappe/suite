@@ -58,7 +58,7 @@ def sync_configured_users() -> None:
             frappe.db.commit()
         except Exception:
             frappe.db.rollback()
-            log_mail_error("JMAP Account Sync Error", f"Failed to sync JMAP accounts for user {user}")
+            log_mail_error(f"Failed to sync JMAP accounts for user {user}")
 
 
 def backfill_identity_fields(accounts: dict[str, dict]) -> None:

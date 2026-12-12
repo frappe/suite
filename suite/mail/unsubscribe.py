@@ -143,7 +143,7 @@ def _post_one_click(url: str) -> None:
             max_bytes=1024,
         )
     except Exception as error:
-        log_mail_error(_("Failed to unsubscribe"), f"{url}: {error!r}")
+        log_mail_error(_("Failed to unsubscribe from {0}").format(url))
         raise UnsubscribeFailed(_("Couldn't unsubscribe: the sender didn't answer.")) from error
     if response.status >= 400:
         log_mail_error(_("Failed to unsubscribe"), f"{url}: HTTP {response.status}")

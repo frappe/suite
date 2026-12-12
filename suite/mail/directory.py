@@ -58,10 +58,10 @@ def get_mailing_list_index() -> dict[str, list[str]]:
 
     try:
         index = build_mailing_list_index()
-    except (frappe.TooManyRequestsError, MailroomUnavailableError, ListingCutShortError) as e:
+    except (frappe.TooManyRequestsError, MailroomUnavailableError, ListingCutShortError):
         if index is None:
             raise
-        log_mail_error("Mailing list index could not be refreshed; the previous one is in use", str(e))
+        log_mail_error("Mailing list index could not be refreshed; the previous one is in use")
     else:
         frappe.cache.set_value(INDEX_KEY, index, expires_in_sec=INDEX_KEEP)
 
