@@ -3,6 +3,7 @@ import { useStorage } from '@vueuse/core'
 import { Button } from 'frappe-ui'
 import { computed } from 'vue'
 
+import { erpnextLogo } from '@/platform/brand'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useFrappeAccount, useFrappeConnect } from '@/platform/frappe-account'
 import { useScreenSize } from '@/platform/phone-width'
@@ -31,23 +32,28 @@ function onConnect() {
     v-model:open="open"
     :title="__('Connect your ERPNext account')"
     :message="__('See your holidays and leave in Calendar.')"
-    icon="lucide-tree-palm"
   >
+    <template #icon><img :src="erpnextLogo" alt="" /></template>
     <template #actions>
-      <div :class="isMobile ? 'flex flex-col gap-2' : 'flex justify-end gap-2'">
+      <div v-if="isMobile" class="flex flex-col gap-2">
         <Button
           variant="solid"
-          :size="isMobile ? 'lg' : 'md'"
-          :class="isMobile && 'w-full'"
+          size="lg"
+          class="w-full"
           :label="__('Connect')"
           :loading="connecting.isPending"
           @click="onConnect"
         />
+        <Button size="lg" class="w-full" :label="__('Not now')" @click="open = false" />
+      </div>
+      <div v-else class="flex justify-end gap-2">
+        <Button size="md" :label="__('Not now')" @click="open = false" />
         <Button
-          :size="isMobile ? 'lg' : 'md'"
-          :class="isMobile && 'w-full'"
-          :label="__('Not now')"
-          @click="open = false"
+          variant="solid"
+          size="md"
+          :label="__('Connect')"
+          :loading="connecting.isPending"
+          @click="onConnect"
         />
       </div>
     </template>
