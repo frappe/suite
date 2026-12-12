@@ -406,6 +406,15 @@ class TestGroupsAndLists(SuiteCloudTestCase):
 
         self.fake.mailing_lists__list_all_recipients = refuse
         self.assertEqual(directory.get_mailing_list_index(), index)
+        logged = frappe.get_all(
+            "Error Log",
+            filters={"method": ["like", "%could not be refreshed%"]},
+            fields=["name", "error"],
+            order_by="creation desc",
+            limit=1,
+        )
+        self.addCleanup(frappe.delete_doc, "Error Log", logged[0].name, ignore_permissions=True)
+        self.assertIn("TooManyRequestsError: Rate limit exceeded.", logged[0].error)
         calls = len(self.fake.calls)
         self.assertEqual(directory.get_mailing_list_index(), index)
         self.assertEqual(len(self.fake.calls), calls)

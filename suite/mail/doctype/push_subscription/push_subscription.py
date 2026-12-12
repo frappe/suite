@@ -581,12 +581,9 @@ def renew_expiring_push_subscriptions() -> None:
                 )
         except LockTimeoutError:
             continue
-        except Exception as e:
+        except Exception:
             log_mail_error(
-                _("Push Subscription Renewal Failed"),
-                _("Failed to renew push subscriptions for user {0}: {1}").format(
-                    get_user_display_id(user), str(e)
-                ),
+                _("Failed to renew push subscriptions for user {0}").format(get_user_display_id(user))
             )
 
 

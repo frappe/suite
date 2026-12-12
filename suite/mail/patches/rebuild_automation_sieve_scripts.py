@@ -59,10 +59,7 @@ def _rebuild_automation_sieve_scripts(accounts: list[str]) -> None:
             frappe.db.commit()
         except Exception:
             frappe.db.rollback()
-            log_mail_error(
-                "Rebuild Automation Sieve Patch Error",
-                f"Failed to rebuild the automation sieve script for JMAP account {account}",
-            )
+            log_mail_error(f"Failed to rebuild the automation sieve script for JMAP account {account}")
 
 
 def get_accounts_with_automation_rules() -> list[str]:

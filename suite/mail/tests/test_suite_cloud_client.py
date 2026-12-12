@@ -12,6 +12,7 @@ from suite.mail.suite_cloud import (
     SuiteCloudUnavailableError,
 )
 from suite.mail.tenant_client import ServiceSuspendedError, verb_for
+from suite.mail.utils import log_mail_error
 
 BASE = "https://cloud.frappemail.com/api/v2/method/suite_cloud.api."
 
@@ -174,8 +175,18 @@ class TestSuiteCloudClient(UnitTestCase):
 
     def test_unreachable_is_unavailable(self) -> None:
         with (
+            patch("suite.mail.tenant_client.log_mail_error", log_mail_error),
             patch.object(self.client.session, "request", side_effect=requests.ConnectionError("down")),
             self.assertRaises(SuiteCloudUnavailableError) as unreachable,
         ):
             self.client.call("tenant.ping")
         self.assertNotIn("Suite Cloud", str(unreachable.exception))
+        logged = frappe.get_all(
+            "Error Log",
+            filters={"method": ["like", "%Suite Cloud unreachable (tenant.ping)%"]},
+            fields=["name", "error"],
+            order_by="creation desc",
+            limit=1,
+        )
+        self.addCleanup(frappe.delete_doc, "Error Log", logged[0].name, ignore_permissions=True)
+        self.assertIn("ConnectionError: down", logged[0].error)

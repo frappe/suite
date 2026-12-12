@@ -42,10 +42,7 @@ def enable_screening_for_personal_accounts() -> None:
             frappe.db.commit()
         except Exception:
             frappe.db.rollback()
-            log_mail_error(
-                "Enable Screening Patch Error",
-                f"Failed to enable screening for JMAP account {account}",
-            )
+            log_mail_error(f"Failed to enable screening for JMAP account {account}")
 
 
 def get_eligible_personal_accounts() -> list[str]:

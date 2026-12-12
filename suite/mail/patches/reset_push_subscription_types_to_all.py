@@ -40,8 +40,5 @@ def execute() -> None:
                     _("Push Subscription Update Failed"),
                     _("Failed to reset push subscription types for user {0}:<br>{1}").format(user, errors),
                 )
-        except Exception as e:
-            log_mail_error(
-                _("Push Subscription Update Failed"),
-                _("Failed to reset push subscription types for user {0}: {1}").format(user, str(e)),
-            )
+        except Exception:
+            log_mail_error(_("Failed to reset push subscription types for user {0}").format(user))

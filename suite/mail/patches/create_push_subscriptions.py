@@ -23,10 +23,7 @@ def execute() -> None:
             ps = frappe.new_doc("Push Subscription")
             ps.user = user
             ps.insert(ignore_permissions=True)
-        except Exception as e:
-            log_mail_error(
-                _("Push Subscription Creation Failed"),
-                _("Failed to create push subscription for user {0}: {1}").format(user, str(e)),
-            )
+        except Exception:
+            log_mail_error(_("Failed to create push subscription for user {0}").format(user))
 
         time.sleep(0.1)

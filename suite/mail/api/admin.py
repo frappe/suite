@@ -866,9 +866,9 @@ def _attach_quotas(users: list[dict]) -> None:
         return
     try:
         quotas = get_client().call("mail.accounts.get_quotas", emails=emails)
-    except Exception as e:
+    except Exception:
         frappe.clear_last_message()
-        log_mail_error("Mailroom quota lookup failed", str(e))
+        log_mail_error("Mailroom quota lookup failed")
         return
     for user in users:
         quota = quotas.get(user.get("account"))
