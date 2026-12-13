@@ -173,6 +173,17 @@ jobs:
               path: /home/runner/.cache/yjs-judge
               key: ${{ steps.cache-keys.outputs.yjs_key }}
 
+          - name: Restore backend test timings
+            id: test-timings
+            if: steps.changes.outputs.backend == '1'
+            uses: actions/cache/restore@v6
+            with:
+              path: ${{ runner.temp }}/suite-test-timings.json
+              key: be-timings-v1-${{ env.DB_ENGINE }}-${{ github.run_id }}
+              restore-keys: |
+                be-timings-v1-${{ env.DB_ENGINE }}-
+                be-timings-v1-mariadb-
+
       - name: Save Pilot bench cache
         if: steps.changes.outputs.backend == '1' && runner.environment != 'self-hosted' && steps.bench-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -341,7 +352,9 @@ jobs:
             --app suite \
             --workers "$workers" \
             --retries 1 \
-            --coverage 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+            --coverage \
+            --timings-path "$RUNNER_TEMP/suite-test-timings.json" \
+            --write-timings "$RUNNER_TEMP/suite-test-timings.json" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
           exit "${PIPESTATUS[0]}"
 
       - parallel:
@@ -359,6 +372,8 @@ jobs:
                 --workers 6 \
                 --retries 1 \
                 --coverage \
+                --timings-path "$RUNNER_TEMP/suite-test-timings.json" \
+                --write-timings "$RUNNER_TEMP/suite-test-timings.json" \
                 --junit-xml-output "$GITHUB_WORKSPACE/test-results/backend/junit.xml" || status=$?
               if [[ -f sites/coverage.xml ]]; then
                 cp sites/coverage.xml "$GITHUB_WORKSPACE/test-results/backend/coverage.xml"
@@ -393,6 +408,14 @@ jobs:
               fi
 
               PATH="/tmp/node22/bin:$PATH" bash -c 'test "$(node --version)" = v22.13.0 && pilot frappe --site tail_site run-tests --module suite.writer.content.tests.test_converter'
+
+      - name: Save backend test timings
+        if: steps.changes.outputs.backend == '1'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/suite-test-timings.json
+          key: be-timings-v1-${{ env.DB_ENGINE }}-${{ github.run_id }}
 
       - name: Upload Drive Migration Evidence
         if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
