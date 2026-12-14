@@ -281,13 +281,61 @@ test("a sheet whose room can't open keeps the rail", async ({ page }) => {
 	await expect(page.getByRole("navigation", { name: "Areas" })).toBeVisible();
 });
 
+test("a phone opens a sheet the person may edit as view only, and a laptop edits it", async ({ page }) => {
+	const seen = watchPage(page);
+	await page.clock.install();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openSheet(page);
+	const pushes = () => seen.requests.filter((line) => PUSH.test(line)).length;
+	const formula = page.locator(".sn-formula-input");
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const goTo = async (cell: string) => {
+		await nameBox.fill(cell);
+		await nameBox.press("Enter");
+	};
+
+	await expect(page.getByRole("status").filter({ hasText: "Editing is available on desktop" })).toBeVisible();
+	await expect(page.locator(".sn-toolbar")).toHaveCount(0);
+	await expect(page.getByText("View only", { exact: true })).toBeVisible();
+	await expect(formula).toHaveAttribute("readonly", "");
+
+	await goTo("A1");
+	await page.keyboard.type("4242");
+	await page.keyboard.press("Enter");
+	await goTo("A1");
+	await expect(formula).toHaveValue("");
+	await page.clock.runFor(30_000);
+	expect(pushes()).toBe(0);
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(page.locator(".sn-toolbar").getByRole("button", { name: "Bold" })).toBeEnabled();
+	await expect(page.getByText("Editing is available on desktop")).toHaveCount(0);
+	await goTo("A1");
+	await page.keyboard.type("4242");
+	await page.keyboard.press("Enter");
+	await goTo("A1");
+	await expect(formula).toHaveValue("4242");
+	await page.clock.runFor(30_000);
+	await expect.poll(pushes).toBeGreaterThan(0);
+	expect(seen.errors).toEqual([]);
+});
+
+test("a phone turned sideways also opens the sheet view only", async ({ browser, baseURL }) => {
+	const phone = await browser.newContext({ baseURL, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+	const page = await phone.newPage();
+	await openSheet(page);
+	await expect(page.getByRole("status").filter({ hasText: "Editing is available on desktop" })).toBeVisible();
+	await expect(page.locator(".sn-toolbar")).toHaveCount(0);
+	await expect(page.locator(".sn-formula-input")).toHaveAttribute("readonly", "");
+	await phone.close();
+});
+
 test("the document actions fit on one row of a 320 px screen", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await openSheet(page);
 	const controls = [
 		[".sheets-header", "button", "More actions"],
 		[".sheets-header", "button", "Share"],
-		[".sn-toolbar", "menuitem", "Menu"],
 	] as const;
 	for (const [row, role, name] of controls) {
 		const bar = page.locator(row);
@@ -365,7 +413,7 @@ test("the top area doesn't overlap itself or leave the screen in narrow windows"
 	await openSheet(page);
 	const toolbar = page.locator(".sn-toolbar");
 	await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
-	for (const width of [320, 768, 800, 850, 1000, 1024, 1080, 1160, 1180, 1280, 1440]) {
+	for (const width of [768, 800, 850, 1000, 1024, 1080, 1160, 1180, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 800 });
 		await expect
 			.poll(() => topAreaLayout(page), { message: `${width} px` })

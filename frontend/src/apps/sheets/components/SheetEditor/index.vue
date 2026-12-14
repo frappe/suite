@@ -91,6 +91,7 @@
       <div class="sn-body">
         <div class="sn-main">
           <SheetToolbar
+            v-if="!phone"
             v-model:show-sort-filter="showSortFilter"
             v-model:border-color="borderColor"
             v-model:border-style="borderStyle"
@@ -852,6 +853,7 @@ import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
 import { usePersistence } from './usePersistence.js'
+import { usePhone } from './usePhone'
 import { usePivotIntegration } from './usePivotIntegration.js'
 import { useProtection } from './useProtection.js'
 import { useRemoteCursorNames } from './useRemoteCursorNames'
@@ -2018,6 +2020,7 @@ const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJso
   })
 useFailureToasts(() => !!loadError.value)
 
+const phone = usePhone()
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
 )

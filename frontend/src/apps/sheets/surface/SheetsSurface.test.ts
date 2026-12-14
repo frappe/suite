@@ -152,7 +152,13 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
 
         return h('button', { 'data-comment-menu': '', onClick: props.openComments })
       }
-      return () => [slots.header?.({}), menus(), slots.aside?.()]
+      return () => [
+        slots.header?.({}),
+        h('output', { 'data-writable': '' }, String(props.writable)),
+        menus(),
+        slots.banner?.(),
+        slots.aside?.(),
+      ]
     },
   }),
 }))
@@ -348,6 +354,50 @@ it("starts a comment on the cursor cell from the editor's Comment, for a comment
   await nextTick()
   expect(drafted).toEqual(['sheets:cell:A1!Sheet1'])
   expect(document.querySelector('[data-comments]')).not.toBeNull()
+})
+
+function screenIs(phone: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: phone,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+}
+
+describe('SheetsSurface on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const writable = () => document.querySelector('[data-writable]')?.textContent
+  const notice = () => document.querySelector('[data-phone-notice]')?.textContent?.trim() ?? null
+
+  it('opens a sheet the person may edit as view only, with a quiet line that editing is on desktop', async () => {
+    screenIs(true)
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({
+      writable: 'false',
+      notice: 'Editing is available on desktop',
+    })
+  })
+
+  it('keeps the sheet editable and shows no notice off a phone', async () => {
+    screenIs(false)
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({ writable: 'true', notice: null })
+  })
+
+  it('shows the notice to a viewer too, whose sheet stays view only', async () => {
+    screenIs(true)
+    role.value = 10
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({
+      writable: 'false',
+      notice: 'Editing is available on desktop',
+    })
+  })
 })
 
 describe('SheetsSurface losing edit access in the live room', () => {
