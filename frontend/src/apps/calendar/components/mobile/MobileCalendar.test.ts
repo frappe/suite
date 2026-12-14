@@ -89,3 +89,89 @@ describe('swiping the month on a phone', () => {
     expect(picked).toEqual(['2026-12-15'])
   })
 })
+
+describe('touching a day on a phone', () => {
+  // frappe-ui is stubbed here, so the grid is drawn as it draws a month: a day in a
+  // week row, holding the number that opens the day.
+  const day = (root: Element) => {
+    const calendar = root.querySelector('[data-pane="0"] > div:last-child')!
+    calendar.innerHTML = '<div data-week-row><div><button>20</button></div></div>'
+    return calendar.querySelector<HTMLElement>('[data-week-row] > div')!
+  }
+  const outlined = (root: Element) => !!root.querySelector('[data-press-band]:not([data-released])')
+  const touch = (on: Element, type: string, x = 100, y = 300) =>
+    on.dispatchEvent(
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches: type === 'touchend' ? [] : [{ screenX: x, screenY: y }],
+        changedTouches: [{ screenX: x, screenY: y }],
+      }),
+    )
+
+  it('outlines the day once the finger has rested on it, and lets it go as it lifts', async () => {
+    vi.useFakeTimers()
+    const { root } = mount(() => {})
+    await nextTick()
+    const cell = day(root)
+
+    touch(cell, 'touchstart')
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(true)
+    // The day keeps its place in the week, which is how TimeOffGround finds it.
+    expect(cell.parentElement!.firstElementChild).toBe(cell)
+    touch(cell, 'touchend')
+    expect(outlined(root)).toBe(false)
+  })
+
+  it('flashes the day for a tap quicker than the outline waits', async () => {
+    vi.useFakeTimers()
+    const { root } = mount(() => {})
+    await nextTick()
+    const cell = day(root)
+
+    touch(cell, 'touchstart')
+    touch(cell, 'touchend')
+    expect(outlined(root)).toBe(true)
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(false)
+  })
+
+  it('shows nothing when the finger sets off on a scroll or a swipe', async () => {
+    vi.useFakeTimers()
+    const { root } = mount(() => {})
+    await nextTick()
+    const cell = day(root)
+
+    touch(cell, 'touchstart', 100, 300)
+    expect(outlined(root)).toBe(false)
+    touch(cell, 'touchmove', 100, 330)
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(false)
+    touch(cell, 'touchend', 100, 360)
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(false)
+  })
+
+  it("outlines a week's all-day cell, where a tap makes an all-day event", async () => {
+    vi.useFakeTimers()
+    const { root } = mount(() => {})
+    await nextTick()
+    const calendar = root.querySelector('[data-pane="0"] > div:last-child')!
+    calendar.innerHTML =
+      '<div data-day-columns="7"><div class="cell" data-date-attr="d"></div></div>'
+
+    touch(calendar.querySelector('.cell')!, 'touchstart')
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(true)
+  })
+
+  it('leaves the day alone when the touch is on its number, which opens the day', async () => {
+    const { root } = mount(() => {})
+    await nextTick()
+    const cell = day(root)
+
+    vi.useFakeTimers()
+    touch(cell.querySelector('button')!, 'touchstart')
+    vi.advanceTimersByTime(150)
+    expect(outlined(root)).toBe(false)
+  })
+})
