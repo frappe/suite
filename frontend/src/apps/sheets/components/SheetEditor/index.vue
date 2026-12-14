@@ -2069,6 +2069,7 @@ _sheetTabs = useSheetTabs({
     _showSavedTopLeft()
   },
   isLoading: () => isInitialLoad.value,
+  shareCursor: () => _shareCursor(grid?.getActiveCell()),
 })
 const {
   sheetNames,
@@ -2194,6 +2195,13 @@ const remoteCursors = collab.cursors
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
+}
+function _shareCursor(id) {
+  const p = parseCellId(id)
+  if (!p) return
+  const sel = grid?.getSelection?.()
+  const range = sel ? { r0: sel.r0, c0: sel.c0, r1: sel.r1, c1: sel.c1 } : null
+  broadcastCursor(p.row, p.col, currentSheet.value, range)
 }
 
 const {
@@ -2446,19 +2454,7 @@ function _setupGridInstance() {
         _syncNumberFormat(id)
         computeSelectionStats()
         _paintTargetPicked = true
-        const p = parseCellId(id)
-        if (p) {
-          const sel = grid?.getSelection?.()
-          const range = sel
-            ? {
-                r0: sel.r0,
-                c0: sel.c0,
-                r1: sel.r1,
-                c1: sel.c1,
-              }
-            : null
-          broadcastCursor(p.row, p.col, currentSheet.value, range)
-        }
+        _shareCursor(id)
       },
       onCommit(id, value, isTypedOver) {
         const homeSheet = editingHomeSheet.value
