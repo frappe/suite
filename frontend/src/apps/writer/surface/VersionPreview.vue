@@ -14,6 +14,7 @@ import {
 
 import { fetchVersion, type DocumentSession } from '@/apps/drive'
 import PreviewPane from '@/apps/writer/components/PreviewPane.vue'
+import { DRIVE_FILE_URL } from '@/apps/writer/extensions/drive-files'
 import { DOCUMENT_MEDIA } from '@/apps/writer/extensions/drive-media'
 import type { LayoutSettings } from '@/apps/writer/utils/editor-layout'
 import { previewEditor } from '@/apps/writer/utils/preview-editor'
@@ -27,6 +28,7 @@ const props = defineProps<{
 }>()
 
 const media = inject(DOCUMENT_MEDIA, null)
+const driveFileUrl = inject(DRIVE_FILE_URL, null)
 
 const editor = shallowRef<Editor | null>(null)
 const loading = ref(true)
@@ -44,9 +46,14 @@ async function showVersion(seq: number) {
 
     const previousEditor = editor.value
     failed.value = false
-    editor.value = previewEditor(version.content, media, () => {
-      failed.value = true
-    })
+    editor.value = previewEditor(
+      version.content,
+      media,
+      () => {
+        failed.value = true
+      },
+      driveFileUrl,
+    )
     await nextTick()
     previousEditor?.destroy()
   } catch {

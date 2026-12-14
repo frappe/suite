@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { driveFileContent, type DriveFile } from '../components/core-editor/driveFileContent'
 import { writerEditorExtensions } from '../editor-extensions'
+import { previewEditor } from '../utils/preview-editor'
 
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
@@ -216,5 +217,22 @@ describe('a Drive file the reader holds only through a share link', () => {
 
     await vi.waitFor(() => expect(picture.dataset.mediaState).toBe('unavailable'))
     expect(signed).toEqual(['pic3'])
+  })
+
+  it('signs a Drive picture in a version preview editor too', async () => {
+    const { signed, sign } = signer()
+    editor = previewEditor(
+      '<p><img src="/api/suite/drive/nodes/pic4/content"></p>',
+      null,
+      () => {},
+      sign,
+    )
+    const picture = editor.view.dom.querySelector('img')!
+    picture.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() =>
+      expect(picture.getAttribute('src')).toBe('https://bucket.example/pic4?sig1'),
+    )
+    expect(signed).toEqual(['pic4'])
   })
 })

@@ -37,6 +37,7 @@ import TextPreview from './TextPreview.vue'
 import UploadNewVersion from './UploadNewVersion.vue'
 
 const RENEW_BEFORE_EXPIRY_MS = 2 * 60_000
+const RENEWAL_RETRY_MS = 30_000
 const MIN_RENEWAL_MS = 60_000
 const MAX_RENEWAL_MS = 10 * 60_000
 
@@ -60,11 +61,19 @@ useIntervalFn(() => viaLink.value && void signedDownload.refetch(), 10 * 60_000)
 const shownUrl = ref('')
 let shownRenewsAt = 0
 let renewed = false
+let frameRetry = 0
+let frameRenewal: ReturnType<typeof setTimeout> | undefined
 function showSigned() {
   shownUrl.value = signedView.data?.url ?? ''
   const expires = signedView.data?.expires
   const left = expires ? expires * 1000 - Date.now() - RENEW_BEFORE_EXPIRY_MS : Infinity
   shownRenewsAt = Date.now() + Math.min(Math.max(left, MIN_RENEWAL_MS), MAX_RENEWAL_MS)
+  frameRetry = 0
+}
+function scheduleFrameRenewal(delayMs: number) {
+  clearTimeout(frameRenewal)
+  if (!framesSignedUrl.value) return
+  frameRenewal = setTimeout(() => void renewShown(), Math.max(0, delayMs))
 }
 watch(
   [() => props.session.nodeId, () => signedView.data?.url],
@@ -77,13 +86,19 @@ watch(
   { immediate: true },
 )
 async function renewShown() {
+  clearTimeout(frameRenewal)
   try {
     await signedView.refetch()
   } catch (error) {
     if (isRefusal(error)) shownUrl.value = ''
+    else {
+      frameRetry += 1
+      scheduleFrameRenewal(Math.min(RENEWAL_RETRY_MS * frameRetry, MIN_RENEWAL_MS))
+    }
     return
   }
   showSigned()
+  scheduleFrameRenewal(shownRenewsAt - Date.now())
 }
 const contentUrl = computed(() =>
   viaLink.value
@@ -437,12 +452,11 @@ function mediaLoaded(event: Event) {
 const framesSignedUrl = computed(
   () => viaLink.value && preview.value.kind === 'pdf' && !narrow.value && !!shownUrl.value,
 )
-let frameRenewal: ReturnType<typeof setTimeout> | undefined
 watch(
   [framesSignedUrl, shownUrl],
   ([frames]) => {
-    clearTimeout(frameRenewal)
-    if (frames) frameRenewal = setTimeout(renewShown, Math.max(0, shownRenewsAt - Date.now()))
+    if (frames) scheduleFrameRenewal(shownRenewsAt - Date.now())
+    else clearTimeout(frameRenewal)
   },
   { immediate: true },
 )

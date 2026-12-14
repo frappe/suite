@@ -890,14 +890,20 @@ class TestBatch(DriveHTTPCase):
         shared = [create_folder(self.owner, self.folder, f"Shared {i}") for i in range(2)]
         self.mine.extend(shared)
         created = grant(self.folder, "$LINK", READ, self.owner)
+        destination = grant(self.mine[0], "$LINK", UPLOAD, self.owner)
         frappe.db.commit()
         self.addCleanup(self.revoke, created)
+        self.addCleanup(self.revoke, destination)
         token = created["principal"].split(":", 1)[1]
-        for change in ({"parent_node": self.mine[0]}, {"state": "Trashed"}):
+        dest_token = destination["principal"].split(":", 1)[1]
+        for change, links in (
+            ({"parent_node": self.mine[0]}, f"{token},{dest_token}"),
+            ({"state": "Trashed"}, token),
+        ):
             with self.subTest(change=change):
                 answer = self.data(
                     self.drive(
-                        "POST", f"{PREFIX}/nodes/batch", body={"nodes": shared, "patch": change}, links=token
+                        "POST", f"{PREFIX}/nodes/batch", body={"nodes": shared, "patch": change}, links=links
                     )
                 )
                 self.assertEqual(answer["ok"], [])

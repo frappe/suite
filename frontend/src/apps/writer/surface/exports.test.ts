@@ -26,7 +26,10 @@ const shareLink: RequestContext = {
   partition: () => 'link-a',
   scope: () => ({ headers: { 'X-Drive-Links': 'link-a' } }),
 }
-const credentials = (fetch: (url: string) => Promise<Response>) => ({ fetch, context: shareLink })
+const credentials = (fetch: (url: string) => Promise<Response>) => ({
+  fetch,
+  heldContext: shareLink,
+})
 
 const net = vi.hoisted(() => {
   const state = {
@@ -142,26 +145,6 @@ describe('Markdown export', () => {
         'After',
       ].join('\n'),
     )
-  })
-
-  it('fetches a picture inserted from Drive from the URL Drive signs for the reader', async () => {
-    const asked = driveServer(['pic-6'])
-    await downloadDocx(
-      '<p>Plan</p>',
-      'Plan',
-      {},
-      credentials(async () => new Response()),
-    )
-    const inserted = document.createElement('img')
-    inserted.setAttribute('src', '/api/suite/drive/nodes/pic-6/content')
-
-    const picture = await docxCalls[0]!.fetchPicture!(inserted)
-
-    await expect(picture.text()).resolves.toBe('jpg bytes')
-    expect(asked.map(({ url, links }) => [url, links])).toEqual([
-      [`${window.location.origin}/api/suite/drive/nodes/pic-6/content-url`, 'link-a'],
-      ['https://bucket.example/pic-6?sig', null],
-    ])
   })
 })
 

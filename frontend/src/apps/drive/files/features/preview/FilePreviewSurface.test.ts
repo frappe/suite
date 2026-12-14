@@ -120,6 +120,7 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 
 const requests = vi.hoisted(() => fromPartial<Array<{ id: string; input: unknown }>>([]))
 const revoked = vi.hoisted(() => new Set<string>())
+const transientFailures = vi.hoisted(() => new Map<string, number>())
 vi.mock('@/platform/transport', async (original) => ({
   ...(await original<typeof import('@/platform/transport')>()),
   transport: {
@@ -133,6 +134,11 @@ vi.mock('@/platform/transport', async (original) => ({
         if (input.node === 'refused') throw new Error('Refused')
         if (revoked.has(input.node ?? ''))
           throw new TransportError({ type: 'DriveNotFound', message: 'Gone', status: 404 })
+        const dropCount = transientFailures.get(input.node ?? '') ?? 0
+        if (dropCount > 0 && !input.download) {
+          transientFailures.set(input.node ?? '', dropCount - 1)
+          throw new TransportError({ type: 'NetworkError', message: 'Offline', status: 0 })
+        }
         const saves = input.download ? '&save' : ''
         const signed = requests.filter(
           (request) =>
@@ -228,6 +234,8 @@ afterEach(() => {
   account.status = 'guest'
   requests.length = 0
   revoked.clear()
+  transientFailures.clear()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -360,6 +368,19 @@ describe('a file this browser reaches only through a share link', () => {
     await vi.waitFor(() => expect(viewSignings('p2')).toBe(2))
     await new Promise((settle) => setTimeout(settle, 20))
     expect(frameSrc(root)).toBe('https://bucket.storage.example/p2?sig')
+  })
+
+  it('renews a desktop PDF URL on schedule and retries after a transient signing failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { root } = await mount(linked('p3', 'p3.pdf', 'application/pdf'), '/d/p3/p3-pdf')
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig'))
+
+    transientFailures.set('p3', 1)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig')
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig3'))
   })
 
   it('says the preview did not load when the link was removed while the PDF was open', async () => {
