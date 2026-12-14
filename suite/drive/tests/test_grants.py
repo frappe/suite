@@ -40,7 +40,7 @@ from suite.drive._core.principals import Principals, ticket_ok
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import create_root, personal_root_for, provision_personal_root
 from suite.drive.framework import principals_for
-from suite.drive.tests.fixtures import drop_personal_root
+from suite.drive.tests.fixtures import drop_personal_root, set_public_links
 from suite.tests.utils import ensure_user
 
 TARGET = "drive-grant-target@example.com"
@@ -1007,6 +1007,90 @@ class TestShareLinks(_GrantFixture):
 
         self.assertEqual(denied["role"], NONE)
         self.assertEqual(resolve_link(created["principal"].removeprefix("$LINK:"))["node"], self.folder.name)
+
+
+class TestPublicLinksTurnedOff(_GrantFixture):
+    """While the workspace does not allow public links, `$PUBLIC` and share links open nothing and
+    cannot be created, but their rows stay and can still be removed."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner = Principals(TARGET, (TARGET, "$GENERAL"), ("$PUBLIC",))
+        self.member = Principals(MANAGER, (MANAGER, "$GENERAL"), ("$PUBLIC",))
+
+    def _holder(self, link: dict) -> Principals:
+        return Principals("Guest", (), ("$PUBLIC", link["principal"]))
+
+    def test_links_and_public_access_pause_and_come_back_unchanged(self):
+        link = grant(self.folder.name, "$LINK", EDIT, self.admin)
+        grant(self.folder.name, "$PUBLIC", READ, self.admin)
+        grant(self.folder.name, MANAGER, COMMENT, self.admin)
+        token = link["principal"].removeprefix("$LINK:")
+
+        set_public_links(self, False)
+
+        self.assertEqual(effective_role(self.folder, self._holder(link)), NONE)
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, self._holder(link))
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, Principals("Guest", (), ("$PUBLIC",)))
+        with self.assertRaises(DriveNotFound):
+            resolve_link(token)
+        self.assertEqual(effective_role(self.folder, self.owner), MANAGE)
+        self.assertEqual(effective_role(self.folder, self.member), COMMENT)
+        self.assertEqual(frappe.db.count("Drive Grant", {"node": self.folder.name}), 3)
+
+        set_public_links(self, True)
+
+        self.assertEqual(effective_role(self.folder, self._holder(link)), EDIT)
+        self.assertEqual(effective_role(self.folder, Principals("Guest", (), ("$PUBLIC",))), READ)
+        self.assertEqual(resolve_link(token)["node"], self.folder.name)
+
+    def test_a_password_link_is_not_found_and_its_password_is_never_checked(self):
+        link = grant(self.folder.name, "$LINK", READ, self.admin, password="correct horse")
+        token = link["principal"].removeprefix("$LINK:")
+        set_public_links(self, False)
+
+        with patch("suite.drive._core.access._verify_link_password") as verify:
+            for password in ("correct horse", "wrong"):
+                with self.subTest(password=password), self.assertRaises(DriveNotFound):
+                    unlock_link(token, password)
+        verify.assert_not_called()
+
+    def test_nothing_new_opens_to_the_public_but_paused_links_can_be_removed_or_denied(self):
+        link = grant(self.folder.name, "$LINK", READ, self.admin)
+        grant(self.folder.name, "$PUBLIC", READ, self.admin)
+        child = self._child(self.folder.name, "Inside")
+        set_public_links(self, False)
+
+        refusals = {
+            "a new link": lambda: grant(self.folder.name, "$LINK", READ, self.admin),
+            "a new denying link": lambda: grant(self.folder.name, "$LINK", NONE, self.admin),
+            "publishing": lambda: grant(child.name, "$PUBLIC", READ, self.admin),
+            "a link's new role": lambda: update_grant(link["name"], self.admin, role=EDIT),
+            "a link's new expiry": lambda: update_grant(
+                link["name"], self.admin, role=READ, expires_on=add_to_date(now_datetime(), days=1)
+            ),
+            "a link's new URL": lambda: rotate_link(link["name"], self.admin),
+        }
+        for name, refused in refusals.items():
+            with self.subTest(name):
+                self._assert_no_mutation(refused, DriveForbidden)
+        self.assertEqual(frappe.db.get_value("Drive Grant", link["name"], "principal"), link["principal"])
+
+        self.assertEqual(grant(child.name, "$PUBLIC", NONE, self.admin)["role"], NONE)
+        self.assertEqual(grant(child.name, link["principal"], NONE, self.admin)["role"], NONE)
+        self.assertEqual(revoke_grant(link["name"], self.admin), 1)
+        self.assertEqual(revoke(self.folder.name, "$PUBLIC", self.admin), 1)
+
+    def test_an_explanation_does_not_count_paused_public_access(self):
+        grant(self.folder.name, "$PUBLIC", READ, self.admin)
+        set_public_links(self, False)
+
+        explained = explain(self.folder, self.admin, subject=Principals("$PUBLIC", (), ("$PUBLIC",)))
+
+        self.assertEqual(explained["role"], NONE)
+        self.assertFalse(any(row["held"] for row in explained["rows"]))
 
 
 class TestGrantFixtureIsolation(_GrantFixture):

@@ -28,6 +28,7 @@ from suite.drive._core.principals import TICKET_TTL, Principals, make_ticket, ti
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
+from suite.suite_core.utils import public_links_allowed
 
 POINT_SQL = """
 SELECT node, principal, role, password_hash
@@ -209,6 +210,15 @@ def effective_role(node: Mapping, principals: Principals) -> int:
     return _point_state(node, reaching(node, principals))[0]
 
 
+def _allow_open(rows: Iterable[Mapping], principals: Principals) -> Principals:
+    """Drop `$PUBLIC` and link principals when public links are off, asking only when an open row appears."""
+    if not principals.open:
+        return principals
+    if not any(row.principal in principals.open for row in rows):
+        return principals
+    return principals if public_links_allowed() else principals.without_open()
+
+
 def reaching(node: Mapping, principals: Principals) -> Principals:
     """Answer the caller's principals that count on `node`.
 
@@ -217,12 +227,18 @@ def reaching(node: Mapping, principals: Principals) -> Principals:
     restoring the node makes the same link work again. Person, group,
     `$GENERAL` and `$PUBLIC` grants are untouched.
 
+    While the workspace does not allow public links, neither `$PUBLIC` nor a
+    link reaches any node. Their grant rows stay, so turning public links back
+    on restores them as they were.
+
     A node read without its `state` costs one query, and only when the caller
     presents a link.
     """
     kept = principals.without_links()
     if kept is principals:
         return principals
+    if not public_links_allowed():
+        return principals.without_open()
     return kept if _state(node) == "Trashed" else principals
 
 
@@ -237,9 +253,16 @@ def effective_roles(
     chain_rows: list,
     principals: Principals,
 ) -> dict[str, int]:
-    """Resolve a page of children from the two grant result sets."""
+    """Resolve a page of children from the two grant result sets.
+
+    While the workspace does not allow public links, `$PUBLIC` and link rows count for nobody (`reaching`).
+    """
     if principals.is_system:
         return dict.fromkeys(child_rows, MANAGE)
+    principals = _allow_open(
+        (*chain_rows, *(row for rows in child_rows.values() for row in rows)),
+        principals,
+    )
 
     ticket_results = {}
     depth = {node_id: index for index, node_id in enumerate(chain)}
@@ -280,6 +303,7 @@ def _resolve_rows(
     unlock=False,
     ticket_results=None,
 ) -> int:
+    principals = _allow_open(rows, principals)
     ticket_results = ticket_results if ticket_results is not None else {}
     acc = Acc()
     for row in rows:
@@ -316,7 +340,7 @@ def locked_link_in_play(node: Mapping, principals: Principals, need: int) -> boo
 
 def _locked_link_in_rows(rows, depth, principals, need, ticket_results) -> bool:
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
+    if not links or not public_links_allowed():
         return False
     locked = any(
         row.principal in links
@@ -339,7 +363,7 @@ def expired_link_in_play(node: Mapping, principals: Principals, need: int) -> bo
 
 def _expired_link_in_rows(node, principals, need, current_rows, depth, ticket_results) -> bool:
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
+    if not links or not public_links_allowed():
         return False
     chain = chain_ids(node)
     expired_rows = frappe.db.sql(
@@ -375,6 +399,7 @@ def require(node: Mapping, need: int, principals: Principals) -> str | None:
         return None
     principals = reaching(node, principals)
     role, rows, depth, ticket_results = _point_state(node, principals)
+    principals = _allow_open(rows, principals)
     if role >= need:
         return _authorizing_link(rows, depth, principals, need, ticket_results)
     if _expired_link_in_rows(node, principals, need, rows, depth, ticket_results):
@@ -520,6 +545,10 @@ def describe_page(
     """
     if principals.is_system:
         return {child_id: _system_description() for child_id in child_rows}
+    principals = _allow_open(
+        (*chain_rows, *(row for rows in child_rows.values() for row in rows)),
+        principals,
+    )
     if not principals.all():
         return {child_id: _empty_description() for child_id in child_rows}
 
@@ -540,6 +569,7 @@ def describe_page(
 def _describe_rows(
     rows: list, depth: Mapping[str, int], principals: Principals, ticket_results: dict
 ) -> dict:
+    principals = _allow_open(rows, principals)
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
     acc = Acc()
     for row in unlocked:
@@ -641,6 +671,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
         {"chain": chain, "now": now()},
         as_dict=True,
     )
+    subject = _allow_open(rows, subject)
     acc = Acc()
     ticket_results = {}
     for row in rows:
@@ -835,8 +866,12 @@ def resolve_link(token: str) -> dict:
     Refuses an unknown or malformed token with `DriveNotFound`, and a token
     whose every capability row is past `expires_on` with `DriveLinkExpired`, so
     an expired link stays distinguishable from one that never existed (§6.4).
-    A token whose node is in Trash is refused as unknown (§6.10).
+    A token whose node is in Trash is refused as unknown (§6.10), and so is
+    every token while the workspace does not allow public links, before any
+    row is read.
     """
+    if not public_links_allowed():
+        raise DriveNotFound(_("Drive link was not found"))
     if not isinstance(token, str) or not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
     principal = f"$LINK:{token}"
@@ -900,6 +935,10 @@ def grant(
     row. `notify` mails a user principal. Both mails are queued after commit
     and never fail the grant (§9.5). `tell_target=False` leaves the person's
     bell to whatever else tells them, as the comment that mentions them does.
+
+    While the workspace does not allow public links, a new link and any grant
+    that opens a node to `$PUBLIC` or a link are refused. A deny is not, and
+    neither is `revoke`, so a manager can still clear away what is paused.
     """
     node = _node_or_not_found(node_id)
     _require_manage(node, principals)
@@ -910,6 +949,8 @@ def grant(
     if not principal_kind:
         frappe.throw(_("Drive grant principal is invalid"), frappe.ValidationError)
     _validate_principal_target(principal, principal_kind)
+    if _opens_to_public(principal, principal_kind, role) and not public_links_allowed():
+        raise DriveForbidden(_("Public links are disabled for this workspace"))
 
     if principal == "$PUBLIC" and role > READ:
         raise DriveForbidden(_("Public Drive access cannot exceed Read"))
@@ -1021,6 +1062,11 @@ def grant(
         if recipient:
             queue_share_email(node_id, recipient, role, path, principals.user)
     return written
+
+
+def _opens_to_public(principal: str, principal_kind: str, role: int) -> bool:
+    """Whether this grant would mint a share link or give `$PUBLIC` or a link a role."""
+    return principal == "$LINK" or (role > NONE and principal_kind in ("open", "link"))
 
 
 def _only_takes_access_away(
@@ -1173,6 +1219,8 @@ def rotate_link(grant_id: str, principals: Principals) -> dict:
     _require_manage(node, principals)
     if not existing.principal.startswith("$LINK:"):
         frappe.throw(_("Only a Drive share link can be rotated"), frappe.ValidationError)
+    if not public_links_allowed():
+        raise DriveForbidden(_("Public links are disabled for this workspace"))
 
     new_principal = _mint_link_principal()
     savepoint = f"drive_rotate_{uuid4().hex[:12]}"
@@ -1217,8 +1265,11 @@ def unlock_link(token: str, password: str) -> dict:
     """Verify one link password and return a stateless, 30-day proof.
 
     A link whose node is in Trash is refused as unknown before any password is
-    checked, so its holder learns nothing about it (§6.10).
+    checked, so its holder learns nothing about it (§6.10). Every link is,
+    while the workspace does not allow public links.
     """
+    if not public_links_allowed():
+        raise DriveNotFound(_("Drive link was not found"))
     if not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
     capabilities = _link_capabilities(f"$LINK:{token}")
@@ -1569,6 +1620,40 @@ def announce_access(node: Mapping) -> None:
     )
     for name, doctype in documents:
         call_app_after_commit(callbacks[doctype], name, "access")
+
+
+def announce_public_link_access() -> None:
+    """Call `access_changed` for every document reached by a `$PUBLIC` or `$LINK:` grant once this write commits."""
+    from suite.drive._core.content import call_app_after_commit, registry
+
+    callbacks = {doctype: spec.access_changed for doctype, spec in registry().items() if spec.access_changed}
+    if not callbacks:
+        return
+    grant_nodes = frappe.db.sql(
+        """
+        SELECT DISTINCT n.name, n.kind, n.root, n.path
+        FROM `tabDrive Grant` g
+        JOIN `tabDrive Node` n ON n.name = g.node
+        WHERE (g.principal = '$PUBLIC' OR g.principal LIKE '$LINK:%')
+          AND g.role > 0
+        """,
+        as_dict=True,
+    )
+    announced: set[str] = set()
+    for grant_node in grant_nodes:
+        documents = frappe.db.sql(
+            """
+            SELECT name, content_doctype FROM `tabDrive Node`
+            WHERE content_doctype IN %(doctypes)s
+              AND (name = %(node)s OR (root = %(root)s AND (%(is_root)s OR path LIKE %(prefix)s)))
+            """,
+            {"doctypes": tuple(callbacks), **subtree_values(grant_node)},
+        )
+        for name, doctype in documents:
+            if name in announced:
+                continue
+            announced.add(name)
+            call_app_after_commit(callbacks[doctype], name, "access")
 
 
 def _single_address(value) -> bool:

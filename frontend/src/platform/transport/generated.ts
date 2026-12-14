@@ -796,6 +796,7 @@ export type SiteGetOutput = {
   can_onboard: boolean
   workspace_name: string
   workspace_logo: string
+  allow_public_links: boolean
 }
 
 export type SiteGetError = never
@@ -843,6 +844,7 @@ export type SitePatchCompleteOnboardingOutput = {
   can_onboard: boolean
   workspace_name: string
   workspace_logo: string
+  allow_public_links: boolean
 }
 
 export type SitePatchCompleteOnboardingError = 'BadRequest' | 'PermissionError'
@@ -866,13 +868,18 @@ const operationSitePatchCompleteOnboarding: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSitePatchCompleteOnboarding,
 }
 
-export type SitePatchUpdateSiteSettingsInput = { workspace_name: string; workspace_logo?: string }
+export type SitePatchUpdateSiteSettingsInput = {
+  workspace_name?: string
+  workspace_logo?: string
+  allow_public_links?: boolean
+}
 
 export type SitePatchUpdateSiteSettingsOutput = {
   is_onboarded: boolean
   can_onboard: boolean
   workspace_name: string
   workspace_logo: string
+  allow_public_links: boolean
 }
 
 export type SitePatchUpdateSiteSettingsError = 'BadRequest' | 'PermissionError'

@@ -9,6 +9,7 @@ from frappe.utils import get_url
 
 from suite import __version__, drive
 from suite.api.account import get_onboarding_state, get_workspace
+from suite.suite_core.utils import public_links_allowed
 
 no_cache = 1
 
@@ -114,10 +115,12 @@ def get_boot():
     if frappe.session.user == "Guest":
         onboarding_state = {"is_onboarded": False, "can_onboard": False}
         workspace = {"workspace_name": "", "workspace_logo": ""}
+        allow_public_links = False
         drive_roots = None
     else:
         onboarding_state = get_onboarding_state()
         workspace = get_workspace()
+        allow_public_links = public_links_allowed()
         drive_roots = drive.root_locations()
 
     from suite.meet import media_route
@@ -135,6 +138,7 @@ def get_boot():
             "suite_can_onboard": onboarding_state["can_onboard"],
             "suite_workspace_name": workspace["workspace_name"],
             "suite_workspace_logo": workspace["workspace_logo"],
+            "suite_allow_public_links": allow_public_links,
             "disable_slides_service_worker": bool(frappe.conf.get("disable_slides_service_worker")),
             "max_file_size": get_max_file_size(),
             "drive_roots": drive_roots,

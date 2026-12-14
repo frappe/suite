@@ -83,11 +83,12 @@ function mountPicker(
     notify: boolean,
   ) => Promise<PickedPerson[]> = async () => [],
   nodeKind = 'file',
+  allowPublicLinks = true,
 ) {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
-    setup: () => () => h(SharePicker, { nodeKind, share }),
+    setup: () => () => h(SharePicker, { nodeKind, share, allowPublicLinks }),
   })
   app.mount(root)
   cleanup = () => {
@@ -121,7 +122,7 @@ const staged = () =>
   )
 
 describe('Share picker', () => {
-  it('says the same on screen and to a screen reader: emails too, except on a root, which holds no links', async () => {
+  it('says the same on screen and to a screen reader: emails too, except on a root, which holds no links, or while public links are off', async () => {
     const offersLink = (options: HTMLElement[]) =>
       options.some((option) => option.textContent?.includes('Gets a link by email when you share'))
 
@@ -135,6 +136,12 @@ describe('Share picker', () => {
     expect(rootField.placeholder).toBe('Add people or groups')
     expect(rootField.getAttribute('aria-label')).toBe('Add people or groups')
     expect(offersLink(await type(rootField, 'new@example.com'))).toBe(false)
+    cleanup?.()
+
+    const linksOffField = mountPicker(undefined, 'file', false)
+    expect(linksOffField.placeholder).toBe('Add people or groups')
+    expect(linksOffField.getAttribute('aria-label')).toBe('Add people or groups')
+    expect(offersLink(await type(linksOffField, 'new@example.com'))).toBe(false)
   })
 
   it('closes suggestions after a pick so the person shows, keeping search focused for the next pick', async () => {

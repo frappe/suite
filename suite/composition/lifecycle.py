@@ -56,6 +56,7 @@ def after_install():
     from suite.slides.content import turn_on as turn_slides_on
     from suite.slides.install import seed_system_templates
     from suite.suite_core.file_size import set_default_max_file_size
+    from suite.suite_core.utils import store_public_links_default
     from suite.writer.content import turn_on as turn_writer_on
 
     _run("mail.after_install", mail_after_install)
@@ -67,6 +68,7 @@ def after_install():
     _run("sheets.turn_on", turn_sheets_on)
     _run("slides.turn_on", turn_slides_on)
     _run("suite_core.set_default_max_file_size", set_default_max_file_size)
+    _run("suite_core.store_public_links_default", store_public_links_default)
     _run("drive.index_group_membership", index_group_membership)
     _run("drive.validate_content_registry", validate_content_registry)
     _run("slides.seed_system_templates", seed_system_templates)

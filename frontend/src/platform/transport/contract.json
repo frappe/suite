@@ -2564,13 +2564,18 @@
           "workspace_logo": {
             "title": "Workspace Logo",
             "type": "string"
+          },
+          "allow_public_links": {
+            "title": "Allow Public Links",
+            "type": "boolean"
           }
         },
         "required": [
           "is_onboarded",
           "can_onboard",
           "workspace_name",
-          "workspace_logo"
+          "workspace_logo",
+          "allow_public_links"
         ],
         "title": "Site",
         "type": "object"
@@ -2661,13 +2666,18 @@
           "workspace_logo": {
             "title": "Workspace Logo",
             "type": "string"
+          },
+          "allow_public_links": {
+            "title": "Allow Public Links",
+            "type": "boolean"
           }
         },
         "required": [
           "is_onboarded",
           "can_onboard",
           "workspace_name",
-          "workspace_logo"
+          "workspace_logo",
+          "allow_public_links"
         ],
         "title": "Site",
         "type": "object"
@@ -2700,11 +2710,12 @@
           "workspace_logo": {
             "title": "Workspace Logo",
             "type": "string"
+          },
+          "allow_public_links": {
+            "title": "Allow Public Links",
+            "type": "boolean"
           }
         },
-        "required": [
-          "workspace_name"
-        ],
         "title": "UpdateSiteSettings",
         "type": "object"
       },
@@ -2725,13 +2736,18 @@
           "workspace_logo": {
             "title": "Workspace Logo",
             "type": "string"
+          },
+          "allow_public_links": {
+            "title": "Allow Public Links",
+            "type": "boolean"
           }
         },
         "required": [
           "is_onboarded",
           "can_onboard",
           "workspace_name",
-          "workspace_logo"
+          "workspace_logo",
+          "allow_public_links"
         ],
         "title": "Site",
         "type": "object"

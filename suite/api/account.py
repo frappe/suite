@@ -74,6 +74,18 @@ def update_workspace(workspace_name: str, workspace_logo: str = "") -> None:
         delete_logo_file(old_logo)
 
 
+def update_public_links(allow_public_links: bool) -> None:
+    """Turn public links on or off for the whole workspace.
+
+    Off pauses existing public and link grants rather than deleting them, so turning it back on restores
+    every one of them.
+    """
+    require_admin()
+    settings = frappe.get_single("Suite Settings")
+    settings.allow_public_links = 1 if allow_public_links else 0
+    settings.save(ignore_permissions=True)
+
+
 def validate_workspace_logo(workspace_logo: str) -> None:
     """The logo is served as a world-readable public file, so only site-local
     raster uploads are allowed: no external URLs (beacons), no /private paths,

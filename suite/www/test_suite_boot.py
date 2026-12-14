@@ -27,6 +27,9 @@ class SuiteBoot(unittest.TestCase):
                 return_value={"workspace_name": "Acme", "workspace_logo": "/files/logo.png"},
             )
         )
+        self.public_links_allowed = self.enterContext(
+            mock.patch("suite.www.suite.public_links_allowed", return_value=True)
+        )
         self.roots = {"personal": {"node": "root-1", "title": "My files"}, "organization": None}
         self.root_locations = self.enterContext(
             mock.patch("suite.www.suite.drive.root_locations", return_value=self.roots)
@@ -42,8 +45,13 @@ class SuiteBoot(unittest.TestCase):
         self.assertIs(boot["disable_slides_service_worker"], False)
         self.assertEqual(boot["max_file_size"], 1024 * 1024 * 1024)
         self.assertEqual(boot["drive_roots"], self.roots)
+        self.assertIs(boot["suite_allow_public_links"], True)
         self.assertNotIn("suite_flip_shell", boot)
         self.assertNotIn("suite_flip_files", boot)
+
+    def test_a_workspace_without_public_links_tells_its_signed_in_page(self):
+        self.public_links_allowed.return_value = False
+        self.assertIs(www.get_boot()["suite_allow_public_links"], False)
 
     def test_kill_switch_reaches_the_boot(self):
         self.frappe.conf.get.side_effect = lambda key, default=None: (
@@ -59,7 +67,9 @@ class SuiteBoot(unittest.TestCase):
         self.assertEqual(boot["suite_workspace_name"], "")
         self.assertEqual(boot["suite_workspace_logo"], "")
         self.assertIsNone(boot["drive_roots"])
+        self.assertIs(boot["suite_allow_public_links"], False)
         self.get_onboarding_state.assert_not_called()
+        self.public_links_allowed.assert_not_called()
         self.get_workspace.assert_not_called()
         self.root_locations.assert_not_called()
 

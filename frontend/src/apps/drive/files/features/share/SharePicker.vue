@@ -110,12 +110,16 @@ import type { PickedPerson } from './shareModel'
 
 type Person = PeopleGetOutput['rows'][number]
 
-const props = defineProps<{
-  nodeKind: string
-  disabled?: boolean
-  autofocus?: boolean
-  share: (people: PickedPerson[], role: number, notify: boolean) => Promise<PickedPerson[]>
-}>()
+const props = withDefaults(
+  defineProps<{
+    nodeKind: string
+    disabled?: boolean
+    autofocus?: boolean
+    allowPublicLinks?: boolean
+    share: (people: PickedPerson[], role: number, notify: boolean) => Promise<PickedPerson[]>
+  }>(),
+  { allowPublicLinks: true },
+)
 const picked = defineModel<number>('picked', { default: 0 })
 
 const combobox = useTemplateRef<{ focus: (options?: FocusOptions) => void }>('combobox')
@@ -147,8 +151,9 @@ const roleChoices = computed(() => [
 ])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const invitesByEmail = computed(() => props.nodeKind !== 'root' && props.allowPublicLinks)
 const fieldLabel = computed(() =>
-  props.nodeKind === 'root' ? __('Add people or groups') : __('Add people, groups or emails'),
+  invitesByEmail.value ? __('Add people, groups or emails') : __('Add people or groups'),
 )
 
 const options = computed(() => [
@@ -188,7 +193,7 @@ const options = computed(() => [
         ? __('A link gives at most Edit')
         : __('Gets a link by email when you share'),
     condition: ({ query: typed }: { query: string }) =>
-      props.nodeKind !== 'root' &&
+      invitesByEmail.value &&
       EMAIL.test(typed.trim()) &&
       !rows.value.some((person) => person.kind === 'user' && person.email === typed.trim()),
     onClick: ({ query: typed }: { query: string }) => {
@@ -278,8 +283,22 @@ function cancel() {
   void nextTick(() => combobox.value?.focus())
 }
 
+watch(invitesByEmail, (allowed) => {
+  if (!allowed) staged.value = staged.value.filter((person) => person.kind !== 'email')
+})
+
 async function submit() {
-  staged.value = await props.share(staged.value, role.value, notify.value)
+  const toShare = invitesByEmail.value
+    ? staged.value
+    : staged.value.filter((person) => person.kind !== 'email')
+  if (!toShare.length) {
+    staged.value = []
+    return
+  }
+  const remaining = await props.share(toShare, role.value, notify.value)
+  staged.value = invitesByEmail.value
+    ? remaining
+    : remaining.filter((person) => person.kind !== 'email')
   combobox.value?.focus()
 }
 </script>

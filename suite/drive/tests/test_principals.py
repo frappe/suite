@@ -12,7 +12,7 @@ from suite.drive._core.principals import (
     ticket_ok,
     valid_link_principals,
 )
-from suite.drive.framework import agent_for_request, principals_for_request
+from suite.drive.framework import agent_for_request, principals_for_principal, principals_for_request
 
 TOKEN_A = "AbCdEfGhIjKlMnOpQrSt12"
 TOKEN_B = "zYxWvUtSrQpOnMlKjIhG98"
@@ -117,6 +117,26 @@ class TestRequestPrincipals(UnitTestCase):
             ("user@example.com", "$GROUP:alpha", "$GROUP:beta", "$GENERAL"),
         )
         self.assertEqual(principals.open, ("$PUBLIC",))
+
+    @patch("suite.drive.framework.public_links_allowed", return_value=False)
+    @patch("suite.drive.framework.is_drive_admin", return_value=False)
+    @patch("suite.drive.framework._user_groups", return_value=("alpha",))
+    @patch("suite.drive.framework.frappe.session")
+    def test_without_public_links_no_request_holds_public_or_a_link(self, session, _groups, _admin, _allowed):
+        self.request.headers = {"X-Drive-Links": f"{TOKEN_A}.1999999999.{'b' * 64},{TOKEN_B}"}
+        for user in ("Guest", "user@example.com"):
+            with self.subTest(user=user):
+                session.user = user
+                principals = principals_for_request()
+                self.assertEqual(principals.open, ())
+                self.assertIsNone(principals.ticket_for(f"$LINK:{TOKEN_A}"))
+        self.assertEqual(principals.own, ("user@example.com", "$GROUP:alpha", "$GENERAL"))
+
+    @patch("suite.drive.framework.public_links_allowed", return_value=False)
+    def test_without_public_links_an_explained_principal_holds_no_public_or_link(self, _allowed):
+        for principal in ("$PUBLIC", f"$LINK:{TOKEN_A}", "$GENERAL"):
+            with self.subTest(principal=principal):
+                self.assertEqual(principals_for_principal(principal).open, ())
 
     @patch("suite.drive.framework.is_drive_admin", return_value=True)
     @patch("suite.drive.framework._user_groups", return_value=())

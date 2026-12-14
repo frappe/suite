@@ -20,6 +20,27 @@ def ensure_rootless_user(*users: str) -> None:
         drop_personal_root(user)
 
 
+def set_public_links(test, allowed: bool) -> None:
+    """Turn the workspace's Allow Public Links setting on or off until the test ends."""
+    previous = frappe.db.get_singles_dict("Suite Settings", cast=False).get("allow_public_links")
+    _save_public_links(allowed)
+    test.addCleanup(_restore_public_links, previous)
+
+
+def _save_public_links(allowed: bool) -> None:
+    settings = frappe.get_single("Suite Settings")
+    settings.allow_public_links = int(allowed)
+    settings.save(ignore_permissions=True)
+
+
+def _restore_public_links(previous: str | int | None) -> None:
+    if previous is None:
+        frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": "allow_public_links"})
+        frappe.clear_document_cache("Suite Settings", "Suite Settings")
+        return
+    _save_public_links(bool(int(previous)))
+
+
 def skip_if_shared_root_exists(test) -> None:
     """Skip a test that creates the site's one Shared root when it already has one.
 

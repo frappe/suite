@@ -76,6 +76,12 @@ class Principals:
                 return exp, mac
         return None
 
+    def without_open(self) -> Principals:
+        """Return these principals with no `$PUBLIC` and no share link, or these same ones when they hold none."""
+        if not self.open and not self.link_tickets:
+            return self
+        return replace(self, open=(), link_tickets=())
+
     def without_links(self) -> Principals:
         """Return these principals with no share link, or these same ones when none was presented."""
         kept = tuple(principal for principal in self.open if not principal.startswith("$LINK:"))

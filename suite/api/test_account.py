@@ -6,6 +6,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.api import account
+from suite.suite_core.utils import public_links_allowed
+from suite.tests.utils import ensure_user
 
 
 class AccountTestBase(unittest.TestCase):
@@ -30,6 +32,7 @@ class GuardedEndpoints(AccountTestBase):
             "invite_users": lambda: account.invite_users("bob@example.com"),
             "get_users": lambda: account.get_users(),
             "get_pending_invites": lambda: account.get_pending_invites(),
+            "update_public_links": lambda: account.update_public_links(False),
         }
         for name, call in endpoints.items():
             with self.subTest(endpoint=name):
@@ -180,3 +183,29 @@ class GetUsersOnSite(IntegrationTestCase):
         self.assertEqual(member.user_type, "Website User")
 
         self.assertIn(member.name, [user["name"] for user in account.get_users()])
+
+
+class UpdatePublicLinksOnSite(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(frappe.set_user, "Administrator")
+        self.addCleanup(self._set_as_administrator, public_links_allowed())
+
+    def _set_as_administrator(self, allowed: bool) -> None:
+        frappe.set_user("Administrator")
+        account.update_public_links(allowed)
+
+    def test_only_an_admin_turns_public_links_off_and_on(self):
+        member = f"public-links-member-{uuid4().hex[:8]}@example.com"
+        ensure_user(member)
+        self._set_as_administrator(True)
+
+        frappe.set_user(member)
+        with self.assertRaises(frappe.PermissionError):
+            account.update_public_links(False)
+        self.assertTrue(public_links_allowed())
+
+        self._set_as_administrator(False)
+        self.assertFalse(public_links_allowed())
+        self._set_as_administrator(True)
+        self.assertTrue(public_links_allowed())
