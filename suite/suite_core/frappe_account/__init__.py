@@ -81,10 +81,11 @@ def post(user: str, path: str, body: dict):
 
 def _as(user: str, method: str, path: str, **request):
     site_url = oauth.settings().site_url
+    token = oauth.access_token(user)
     try:
-        return _call(site_url, method, path, oauth.access_token(user), request)
+        return _call(site_url, method, path, token, request)
     except SiteRefused:
-        return _call(site_url, method, path, oauth.access_token(user, force_refresh=True), request)
+        return _call(site_url, method, path, oauth.access_token(user, refused=token), request)
 
 
 def _call(site_url: str, method: str, path: str, token: str, request: dict):
