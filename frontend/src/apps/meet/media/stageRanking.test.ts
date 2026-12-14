@@ -7,16 +7,18 @@ it('swaps one slot for a sustained speaker and moves no one else', () => {
   vi.useFakeTimers()
   let state!: SharedStageState
   const ranking = new StageRanking((next) => (state = next))
-  ranking.inventory(
-    ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, video: id !== 'e' })),
-    {},
-  )
-  const everyone = state.presentationOrders![5]
-  ranking.activity(['e'])
-  vi.advanceTimersByTime(1100)
-  ranking.activity(['e'])
-  expect(state.presentationOrders![5]).toEqual(everyone)
-  expect(state.presentationOrders![4]).toEqual(['a', 'b', 'c', 'e'])
-  ranking.close()
-  vi.useRealTimers()
+  try {
+    ranking.inventory(
+      ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, video: id !== 'e' })),
+      {},
+    )
+    const everyone = state.presentationOrders![5]
+    ranking.activity(['e'])
+    vi.advanceTimersByTime(1000)
+    expect(state.presentationOrders![5]).toEqual(everyone)
+    expect(state.presentationOrders![4]).toEqual(['a', 'b', 'c', 'e'])
+  } finally {
+    ranking.close()
+    vi.useRealTimers()
+  }
 })

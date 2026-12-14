@@ -19,6 +19,8 @@ import { getInitials } from '../utils/text'
 import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
 import { StageRanking } from './stageRanking'
 
+const SPEAKER_HOLD_MS = 800
+
 export function usePlatformStage(
   snapshot: Ref<MediaSnapshot | undefined>,
   local: Ref<User>,
@@ -279,6 +281,7 @@ export function usePlatformStage(
     string,
     { track: MediaStreamTrack; source: MediaStreamAudioSourceNode; analyser: AnalyserNode }
   >()
+  const heardAt = new Map<string, number>()
   function startSpeakerDetection() {
     if (audioContext || !window.AudioContext) return
     audioContext = new AudioContext()
@@ -308,7 +311,10 @@ export function usePlatformStage(
         .sort((left, right) => right.energy - left.energy)
         .slice(0, 3)
         .map(({ id }) => id)
-      ranking.activity(activeSpeakerIds.value)
+      const now = Date.now()
+      for (const { id } of speakers) heardAt.set(id, now)
+      for (const [id, at] of heardAt) if (now - at > SPEAKER_HOLD_MS) heardAt.delete(id)
+      ranking.activity([...heardAt.keys()])
     }, 250)
   }
 
@@ -327,8 +333,9 @@ export function usePlatformStage(
     sharedStage.value = state
   })
   watch(
-    [participants, raisedHands],
-    ([members, hands]) => {
+    [participants, raisedHands, () => snapshot.value?.recovery],
+    ([members, hands, recovery]) => {
+      if (recovery === 'recovering') return
       ranking.inventory(
         Object.values(members).map((member) => ({
           id: member.user_id,
@@ -337,7 +344,7 @@ export function usePlatformStage(
         hands,
       )
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
 
   const localNetworkQuality = computed(() => {

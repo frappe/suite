@@ -31,14 +31,7 @@ export class StageRanking {
     presentationOrders: {},
   }
 
-  constructor(
-    private readonly publish: (state: SharedStageState) => void,
-    private readonly now: () => number = Date.now,
-  ) {}
-
-  get snapshot(): SharedStageState {
-    return this.state
-  }
+  constructor(private readonly publish: (state: SharedStageState) => void) {}
 
   inventory(members: StageMember[], hands: Record<string, string>): void {
     this.members = members
@@ -54,7 +47,7 @@ export class StageRanking {
   }
 
   activity(ids: string[]): void {
-    const now = this.now()
+    const now = Date.now()
     const current = new Set(ids)
     for (const id of this.candidates.keys()) if (!current.has(id)) this.candidates.delete(id)
     for (const id of current) {
@@ -104,7 +97,7 @@ export class StageRanking {
 
   private reconcile = (): void => {
     this.close()
-    const now = this.now()
+    const now = Date.now()
     for (const [id, value] of this.candidates) if (value.until <= now) this.candidates.delete(id)
     for (const [id, value] of this.recent) if (value.until <= now) this.recent.delete(id)
     const active = new Set(
