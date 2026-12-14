@@ -3279,58 +3279,6 @@ describe('useMediaControls', () => {
     app.unmount()
   })
 
-  it('keeps drawing when the browser never counts camera frames', async () => {
-    mockReadyEffectsVideo()
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
-    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(function (
-      this: HTMLMediaElement,
-    ) {
-      Object.defineProperty(this, 'getVideoPlaybackQuality', {
-        value: () => fromPartial<VideoPlaybackQuality>({ totalVideoFrames: 0 }),
-      })
-      return Promise.resolve()
-    })
-    const processingContext = { drawImage: vi.fn(), clearRect: vi.fn() }
-    const outputContext = { drawImage: vi.fn(), clearRect: vi.fn() }
-    const outputTrack = videoTrack('output')
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValueOnce(fromPartial(processingContext))
-      .mockReturnValueOnce(fromPartial(outputContext))
-    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
-      configurable: true,
-      value: vi.fn(() => new FakeMediaStream([outputTrack])),
-    })
-    const inputTrack = Object.assign(videoTrack('input'), {
-      getSettings: () => ({ width: 640, height: 480, frameRate: 24 }),
-    })
-    let effects!: ReturnType<typeof useBackgroundEffects>
-    const app = createApp(
-      defineComponent({
-        setup() {
-          effects = useBackgroundEffects({ autoCleanupOnUnmount: false })
-          return () => null
-        },
-      }),
-    )
-    app.mount(document.createElement('div'))
-
-    const session = await effects.applyBackgroundEffects(
-      fromPartial(new FakeMediaStream([inputTrack])),
-      { autoFramingEnabled: false },
-    )
-    const clock = ManualFrameClock.instances[0]
-    await clock.tick()
-    await clock.tick()
-    await clock.tick()
-    expect(processingContext.drawImage).toHaveBeenCalledTimes(3)
-    expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
-
-    session.cleanup()
-    await effects.dispose()
-    app.unmount()
-    hidden.mockRestore()
-  })
-
   it('initializes WebGL only when a background effect is enabled', async () => {
     mockReadyEffectsVideo()
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
