@@ -4,7 +4,7 @@ const send_reply = require("./acknowledge");
 const ROOM_PATTERN = /^sc:[A-Za-z0-9_-]{32}$/;
 const ROOMS_MAX = 8;
 const STATE_BYTES_MAX = 2048;
-const FLUSH_MS = 100;
+const FLUSH_MS = 25;
 const MESSAGES_PER_SECOND = 50;
 const CARETS_MAX = 50;
 const ROSTER_MAX = 50;
@@ -21,13 +21,11 @@ const sites = new Map();
 const joinableBySite = new Map();
 let flushTimer = null;
 let arrivals = 0;
+let writeBucket = WRITES_PER_SECOND;
+let lastRefillAt = Date.now();
 
 function is_room(room) {
 	return typeof room === "string" && ROOM_PATTERN.test(room);
-}
-
-function has_caret_slot(members, entry) {
-	return entry.hasCaret || [...members.values()].filter((other) => other.hasCaret).length < CARETS_MAX;
 }
 
 function string_bytes(text, budget) {
@@ -156,43 +154,55 @@ function grown(duration, elapsed) {
 
 function presence_state(entry) {
 	const elapsed = Date.now() - entry.stateAt;
-	const state = {
-		...entry.state,
-		idleFor: grown(entry.state.idleFor, elapsed),
-		hiddenFor: grown(entry.state.hiddenFor, elapsed),
-	};
-	return {
-		pid: entry.pid,
-		user: entry.user,
-		arrival: entry.arrival,
-		n: entry.clock,
-		state,
-	};
+	const state = { ...entry.state };
+	for (const key of ["idleFor", "hiddenFor"]) {
+		if (state[key] == null) delete state[key];
+		else state[key] = grown(state[key], elapsed);
+	}
+
+	return { pid: entry.pid, user: entry.user, arrival: entry.arrival, n: entry.clock, state };
 }
 
-function flush_site(site, writeBudget) {
+function refill_write_bucket() {
+	const now = Date.now();
+	const elapsed = Math.max(0, now - lastRefillAt);
+	lastRefillAt = now;
+	writeBucket = Math.min(WRITES_PER_SECOND, writeBucket + (WRITES_PER_SECOND * elapsed) / MS_PER_SECOND);
+}
+
+function flush_site(site) {
 	for (const [room, pids] of [...site.dirty]) {
-		const members = site.rooms.get(room);
-		const recipients = site.nsp.adapter?.rooms?.get(room)?.size ?? members?.size ?? 0;
-		if (writeBudget.hasSent && recipients > writeBudget.remaining) continue;
+		const roomState = site.rooms.get(room);
+		const members = roomState?.members;
+		const roomSize = site.nsp.adapter?.rooms?.get(room)?.size ?? members?.size ?? 0;
+		const states = [];
+		let singleSocket = null;
+		for (const pid of pids) {
+			const member = members?.get(pid);
+			if (member) {
+				states.push(presence_state(member));
+				singleSocket = states.length === 1 ? member.socket : null;
+			}
+		}
+
+		if (!states.length) {
+			site.dirty.delete(room);
+			continue;
+		}
+
+		const recipients = singleSocket ? Math.max(0, roomSize - 1) : roomSize;
+		if (recipients > writeBucket && writeBucket < WRITES_PER_SECOND) continue;
 
 		site.dirty.delete(room);
-		const states = [...pids].flatMap((pid) => { const member = members?.get(pid); return member ? [presence_state(member)] : [] });
-		if (!states.length) continue;
-
-		writeBudget.remaining -= recipients;
-		writeBudget.hasSent = true;
-		site.nsp.to(room).except(GUESTS).emit("suite_collab_presence", { room, states });
+		writeBucket = Math.max(0, writeBucket - recipients);
+		(singleSocket ?? site.nsp).to(room).except(GUESTS).emit("suite_collab_presence", { room, states });
 	}
 }
 
 function flush_sites() {
-	const writeBudget = {
-		remaining: (WRITES_PER_SECOND * FLUSH_MS) / MS_PER_SECOND,
-		hasSent: false,
-	};
+	refill_write_bucket();
 	for (const [siteName, site] of sites) {
-		flush_site(site, writeBudget);
+		flush_site(site);
 		if (!site.rooms.size && !site.dirty.size) {
 			sites.delete(siteName);
 		}
@@ -238,10 +248,11 @@ function leave_rooms(connection, site, wanted) {
 	const left = [...connection.joinedRooms].filter((room) => !wanted.has(room));
 	for (const room of left) {
 		connection.joinedRooms.delete(room);
-		const members = site.rooms.get(room);
-		members?.delete(pid);
+		const roomState = site.rooms.get(room);
+		if (roomState?.members.get(pid)?.hasCaret) roomState.caretCount--;
+		roomState?.members.delete(pid);
 		site.dirty.get(room)?.delete(pid);
-		if (members && !members.size) {
+		if (roomState && !roomState.members.size) {
 			site.rooms.delete(room);
 		}
 
@@ -268,10 +279,11 @@ function join_rooms(connection, site, wanted) {
 		}
 
 		if (!site.rooms.has(room)) {
-			site.rooms.set(room, new Map());
+			site.rooms.set(room, { members: new Map(), caretCount: 0 });
 		}
 
 		const entry = {
+			socket,
 			pid,
 			user,
 			arrival,
@@ -279,7 +291,7 @@ function join_rooms(connection, site, wanted) {
 			hasCaret: false,
 			clock: 0,
 		};
-		site.rooms.get(room).set(pid, entry);
+		site.rooms.get(room).members.set(pid, entry);
 		socket.to(room).except(GUESTS).emit("suite_collab_presence_join", { room, pid, user, arrival });
 	}
 }
@@ -332,7 +344,7 @@ function join_reply(connection, rooms) {
 	if (connection.isGuest) return reply;
 
 	for (const room of rooms) {
-		add_room_to_reply(reply, room, site.rooms.get(room)?.values() ?? []);
+		add_room_to_reply(reply, room, site.rooms.get(room)?.members.values() ?? []);
 	}
 
 	return reply;
@@ -400,11 +412,14 @@ function record_presence(connection, rooms, state) {
 	const { pid } = connection;
 	const site = site_of(connection.socket);
 	for (const room of rooms) {
-		const members = site.rooms.get(room);
-		const entry = members?.get(pid);
+		const roomState = site.rooms.get(room);
+		const entry = roomState?.members.get(pid);
 		if (!entry) continue;
 
-		const hasCaret = state.cursor != null && has_caret_slot(members, entry);
+		const hasCaret = state.cursor != null && (entry.hasCaret || roomState.caretCount < CARETS_MAX);
+		if (hasCaret !== entry.hasCaret) {
+			roomState.caretCount += hasCaret ? 1 : -1;
+		}
 		entry.state = state;
 		if (state.cursor != null && !hasCaret) {
 			entry.state = { ...state, cursor: null };
@@ -472,7 +487,7 @@ function collab_handlers(socket) {
 function entries_held_in(site) {
 	const dirtyEntries = [...site.dirty.values()].reduce((count, pids) => count + 1 + pids.size, 0);
 	const memberEntries = [...site.rooms.values()].reduce(
-		(count, members) => count + 1 + members.size,
+		(count, roomState) => count + 1 + roomState.members.size,
 		0,
 	);
 	return dirtyEntries + memberEntries;
