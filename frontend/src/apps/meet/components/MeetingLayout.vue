@@ -349,10 +349,14 @@ const {
     ),
     activeSpeakerIds,
     sharedStageParticipantIds: computed(
-      () => meetingCtx?.participantStore.sharedStage?.participantIds ?? [],
+      () =>
+        (stage?.sharedStage ? stage.sharedStage.value : meetingCtx?.participantStore.sharedStage)
+          ?.participantIds ?? [],
     ),
     sharedStagePresentationOrders: computed(
-      () => meetingCtx?.participantStore.sharedStage?.presentationOrders ?? {},
+      () =>
+        (stage?.sharedStage ? stage.sharedStage.value : meetingCtx?.participantStore.sharedStage)
+          ?.presentationOrders ?? {},
     ),
     stableSpeakerIds: computed(
       () => meetingCtx?.participantStore.stableSpeakerIds ?? stage?.activeSpeakerIds.value ?? [],
