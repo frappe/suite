@@ -595,7 +595,6 @@ async function leave(): Promise<boolean> {
   await save(true, { discardable: true })
   return false
 }
-// True while leaving cannot simply close: there is something to ask about or save first.
 const held = computed(() => busy.value || written.value)
 defineExpose({ leave, held })
 

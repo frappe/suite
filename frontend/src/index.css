@@ -141,10 +141,6 @@ html[data-page-slide='down']::view-transition-old(root) {
   z-index: 1;
   animation-name: page-slide-drop;
 }
-/*
- * A screen inside a sheet moves on its own: the sheet and the page behind it
- * stay where they are, as a sheet's own navigation does on the phone.
- */
 html[data-page-slide^='sheet-'] .sheet-screen {
   view-transition-name: sheet-screen;
 }
@@ -211,12 +207,6 @@ html[data-page-slide='sheet-back']::view-transition-new(sheet-screen) {
   @apply text-lg-medium;
 }
 
-/*
- * A sheet that holds a whole screen, such as the phone's event form, stands as
- * tall as the screen allows rather than hugging its content. Its body passes
- * that height on, so the screen's own regions scroll. The screen sets the two
- * variables to keep the sheet above an iOS keyboard.
- */
 .bottom-sheet-content:has(> div > .sheet-screen) {
   bottom: var(--sheet-screen-bottom, 0px);
   height: calc(var(--sheet-screen-height, 100dvh) - env(safe-area-inset-top) - 0.75rem);

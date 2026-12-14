@@ -134,7 +134,6 @@ const selectView = (view: MobileView) => {
     },
     query: onCalendar.value ? route.query : {},
   }
-  // After a frame, so the tile and the sheet's close show before the new view renders.
   requestAnimationFrame(() =>
     setTimeout(() => void router.push(to).finally(() => (picked.value = null))),
   )

@@ -1,8 +1,4 @@
 <template>
-  <!--
-    A swipe cannot be taken back once the sheet has flown off, so the sheet offers
-    it only while closing needs no question. Otherwise Close asks first.
-  -->
   <BottomSheet
     v-if="isMobile"
     :open="open"
@@ -85,8 +81,6 @@ const saved = () => {
   open.value = false
 }
 
-// On the phone Back closes the sheet, asking first as Close does. Kept, it goes
-// back on the history, so the next Back asks again.
 const asking = ref(false)
 useHistoryEntry(
   computed({
@@ -105,8 +99,6 @@ async function closeFromBack() {
   }
 }
 
-// iOS keeps the page its full height under the keyboard, so the sheet is fitted
-// to what is still visible above it. The rule that reads these is in index.css.
 const { height: visibleHeight, bottom: keyboardHeight } = useKeyboardInsets()
 const screen = useTemplateRef<HTMLElement>('screen')
 const sheet = () => screen.value?.closest<HTMLElement>('[data-slot="content"]')
@@ -115,10 +107,6 @@ watchEffect(() => {
   sheet()?.style.setProperty('--sheet-screen-height', `${visibleHeight.value}px`)
 })
 
-// A swipe takes the keyboard down as it starts, as native sheets do. Otherwise
-// Android, which shrinks the page for the keyboard, shows the calendar squashed
-// behind the sheet as it goes. frappe-ui has no drag event, so this watches the
-// offset it writes while the sheet follows the finger (0px is the spring back).
 watchEffect((onCleanup) => {
   const surface = sheet()
   if (!surface) return

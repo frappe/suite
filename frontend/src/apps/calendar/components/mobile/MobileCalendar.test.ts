@@ -91,8 +91,6 @@ describe('swiping the month on a phone', () => {
 })
 
 describe('touching a day on a phone', () => {
-  // frappe-ui is stubbed here, so the grid is drawn as it draws a month: a day in a
-  // week row, holding the number that opens the day.
   const day = (root: Element) => {
     const calendar = root.querySelector('[data-pane="0"] > div:last-child')!
     calendar.innerHTML = '<div data-week-row><div><button>20</button></div></div>'
@@ -116,7 +114,6 @@ describe('touching a day on a phone', () => {
     touch(cell, 'touchstart')
     vi.advanceTimersByTime(150)
     expect(outlined(root)).toBe(true)
-    // The day keeps its place in the week, which is how TimeOffGround finds it.
     expect(cell.parentElement!.firstElementChild).toBe(cell)
     touch(cell, 'touchend')
     expect(outlined(root)).toBe(false)

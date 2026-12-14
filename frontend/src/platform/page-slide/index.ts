@@ -1,7 +1,6 @@
 import { nextTick } from 'vue'
 import type { RouteLocationRaw, Router } from 'vue-router'
 
-/** `sheet-` moves only the screen inside a sheet (`.sheet-screen`); the page around it stays. */
 export type PageSlide = 'forward' | 'back' | 'up' | 'down' | 'sheet-forward' | 'sheet-back'
 
 let swipedBackAt = 0

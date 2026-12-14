@@ -5,7 +5,6 @@ import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeed
 
 const HOUR = 60
 
-// A day's hour grid as frappe-ui draws it: 24 rows of HOUR px, in a positioned grid.
 function hourGrid() {
   const grid = document.createElement('div')
   grid.dataset.timeGrid = ''
@@ -34,12 +33,10 @@ describe('pressing the hour grid on a phone', () => {
     const grid = hourGrid()
     const feedback = createPressFeedback()
 
-    // At the top of 8:00 the event is 7:30 to 8:30, across two rows.
     feedback.press(rowAt(grid, 8), finger(8 * HOUR + 2))
     vi.advanceTimersByTime(150)
     expect(marked()).toEqual({ top: `${7.5 * HOUR}px`, height: `${HOUR}px` })
 
-    // Halfway down 8:00 it is 8:00 to 9:00.
     feedback.press(rowAt(grid, 8), finger(8.5 * HOUR))
     vi.advanceTimersByTime(150)
     expect(marked()).toEqual({ top: `${8 * HOUR}px`, height: `${HOUR}px` })

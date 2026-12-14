@@ -689,7 +689,6 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await expect(closing).resolves.toBeUndefined()
     expect(pageTitle()).toBeNull()
     expect(server.writes).toEqual([])
-    // Back is the mail's again: no step is left over from the sheet.
     await vi.waitFor(() => expect(history.state).not.toHaveProperty('suiteOverlay'))
   })
 
@@ -711,7 +710,6 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     const sheet = document.querySelector<HTMLElement>('[data-slot="content"]')!
     pageTitle()!.focus()
 
-    // frappe-ui writes the offset while the sheet follows the finger.
     sheet.style.transform = 'translateY(0px)'
     await settle()
     expect(document.activeElement).toBe(pageTitle())

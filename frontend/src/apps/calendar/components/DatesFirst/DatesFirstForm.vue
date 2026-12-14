@@ -5,7 +5,6 @@
       :class="{ 'invisible absolute inset-0': subpageTitle !== null }"
       :inert="subpageTitle !== null"
     >
-      <!-- No ✕ or title in the sheet: a swipe closes it, or Back, which asks first if changed. -->
       <h1 class="sr-only">{{ heading }}</h1>
       <div
         v-if="loading"
@@ -17,7 +16,6 @@
       </div>
       <div v-else ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref="scrolled" class="flex flex-col gap-5 px-4 pb-2 pt-3">
-          <!-- A switch, not tabs: it picks what is being made. -->
           <TabButtons
             v-if="tabs.length > 1"
             v-model="kind"

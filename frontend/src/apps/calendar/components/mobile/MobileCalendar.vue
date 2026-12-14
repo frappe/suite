@@ -383,20 +383,12 @@ const onTouchCancel = () => {
 .phone-calendar :deep([data-phone-scroller] .w-14.shrink-0) {
   border-bottom-width: 1px;
 }
-/* The month's last week too: the phone's grid has no frame, so it would end open. */
 .phone-calendar :deep(.grid-cols-7.border-b:last-child) {
   border-bottom-width: 1px;
 }
 
-/*
- * Touch feedback (pressFeedback.ts): a rounded outline just inside the day, or the
- * hour a new event would take, not a ground, so it reads apart from a day off's
- * grey shade (TimeOffGround) and shows over it. It fades as the finger lifts.
- */
 .phone-calendar :deep([data-press-band]) {
   position: absolute;
-  /* Over the hour rows, which are positioned and would draw their lines across
-     it; under the events, which come after it and stack from 1. */
   z-index: 1;
   pointer-events: none;
   transition: opacity 200ms ease-out;

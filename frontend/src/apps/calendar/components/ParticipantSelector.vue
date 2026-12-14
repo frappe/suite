@@ -66,8 +66,6 @@ const toOption = (contact: ContactSuggestion): ContactOption => ({
 })
 const contacts = computed<ContactOption[]>(() => (suggestions.data ?? []).map(toOption))
 
-// With nothing typed, the screen of its own offers the people last mailed, so it
-// opens on someone to add rather than an empty field.
 const SUGGESTED = 6
 const recent = useQuery(api.mail.contacts.suggest, () =>
   props.variant === 'inline' && props.account

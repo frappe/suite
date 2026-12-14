@@ -488,8 +488,6 @@ const handleOpenEvent = async (e) => {
     })
   }
   if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
-  // On the phone the sheet's own history entry stands for the edit, and Back
-  // steps off it. The URL beneath must already be clear, or that step reopens it.
   if (isMobile.value) await closeEventDetail()
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
@@ -823,7 +821,6 @@ watch(
     if (showEditEvent.value || id === closedEdit) return
     const match = findLinkedEvent([data], id, recurrence)
     if (!match) return
-    // A link to an edit is taken off the URL on the phone first: see handleOpenEvent.
     if (isMobile.value) void clearEditQuery().then(() => handleOpenEvent({ calendarEvent: match }))
     else handleOpenEvent({ calendarEvent: match })
   },

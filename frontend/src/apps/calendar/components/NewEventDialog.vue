@@ -34,7 +34,6 @@ watch(
   },
   { immediate: true },
 )
-// On the phone the sheet takes Back itself, so it can ask before throwing changes away.
 useHistoryEntry(
   computed({
     get: () => shown.value && !isMobile.value,

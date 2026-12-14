@@ -120,8 +120,6 @@ watch(
   },
 )
 
-// For a choice in the sheet that navigates: the sheet starts down at once, rather
-// than once the next page has rendered.
 defineExpose({ closeSheet: () => void (sheetOpen.value = false) })
 
 watch(showSettings, (open) => {

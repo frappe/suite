@@ -24,7 +24,6 @@ vi.hoisted(() => {
     if (!url.includes('get_email_suggestions')) throw new Error(`Unexpected request: ${url}`)
     const body = input instanceof Request ? await input.clone().text() : String(init?.body ?? '')
     const leo = { name: 'Leo Park', email: 'leo@northwind.test', user_image: '/files/leo.png' }
-    // Nothing typed: the people last mailed, which can include a guest and the user.
     const lastMailed = [
       leo,
       { name: 'Mia Chen', email: 'mia@northwind.test' },
