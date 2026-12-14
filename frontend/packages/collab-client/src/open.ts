@@ -78,12 +78,17 @@ async function openLive(
   header: LiveOpenHeader,
   checkpoint: Uint8Array | null,
   rows: Row[],
+  sid: string,
 ) {
   const doc = new yjs.Doc()
-  const sid = randomHex(SID_BYTES)
   let canWrite = !!header.can_write
   if (canWrite) {
-    canWrite = await openSession(options, doc, sid)
+    const clientId = header.client_id
+    if (typeof clientId === 'number' && Number.isInteger(clientId) && clientId > 0) {
+      doc.clientID = clientId
+    } else {
+      canWrite = await openSession(options, doc, sid)
+    }
   }
 
   const init: RoomInit = {
@@ -100,9 +105,10 @@ async function openLive(
 }
 
 export async function openRoom(options: OpenOptions): Promise<Opened> {
+  const sid = randomHex(SID_BYTES)
   let openAnswer
   try {
-    openAnswer = await options.endpoints.open()
+    openAnswer = await options.endpoints.open(sid)
   } catch (error) {
     return openFromDevice(options, error)
   }
@@ -116,7 +122,7 @@ export async function openRoom(options: OpenOptions): Promise<Opened> {
     return { state: header.state }
   }
 
-  const room = await openLive(options, header, checkpoint, rows)
+  const room = await openLive(options, header, checkpoint, rows, sid)
   return { state: 'live', room }
 }
 
