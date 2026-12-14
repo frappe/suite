@@ -450,6 +450,22 @@ class TestLinkCodesStayOnThisOrigin(BoundaryCase):
                     answer = routes.node_get_content(node="n1")
         self.assertEqual((answer.status_code, answer.headers["Location"]), (302, self.STORAGE_URL))
 
+    def test_a_document_asked_for_with_link_codes_streams_its_export_from_this_origin(self):
+        row = frappe._dict({"name": "n1", "kind": "document", "title": "Plan"})
+        with self.request(**{"X-Drive-Links": "l" * 22}):
+            with patch.object(routes.node_core, "get", return_value=row):
+                with patch.object(
+                    routes.content,
+                    "export_document",
+                    return_value=(io.BytesIO(b"<h1>Plan</h1>"), "text/html", "Plan.html"),
+                ) as exported:
+                    answer = routes.node_get_content(node="n1", download="1")
+        exported.assert_called_once_with(SOMEONE, "n1", None)
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(answer.get_data(), b"<h1>Plan</h1>")
+        self.assertEqual(answer.headers["Content-Disposition"], "attachment; filename=Plan.html")
+        self.assertNotIn("Location", answer.headers)
+
     def test_a_version_asked_for_with_link_codes_comes_from_this_origin(self):
         with self.request(**{"X-Drive-Links": "l" * 22}):
             with patch.object(routes.versions, "version_content_url", return_value={"url": self.STORAGE_URL}):

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { titleExtension } from './filename'
+import { attachmentName, titleExtension } from './filename'
 
 describe('titleExtension', () => {
   it.each([
@@ -15,5 +15,18 @@ describe('titleExtension', () => {
     ['clip.tenletters', 'tenletters'],
   ])('%s has extension %s', (title, extension) => {
     expect(titleExtension(title)).toBe(extension)
+  })
+})
+
+describe('attachmentName', () => {
+  it.each([
+    ['attachment; filename=Plan.html', 'Plan.html'],
+    ['attachment; filename="Q3 \\"draft\\".html"', 'Q3 "draft".html'],
+    ["attachment; filename=Plan.html; filename*=UTF-8''%D0%9F%D0%BB%D0%B0%D0%BD.html", 'План.html'],
+    ["attachment; filename*=UTF-8''%E0%A4%A; filename=Plan.html", 'Plan.html'],
+    ['attachment', null],
+    [null, null],
+  ])('%s names the file %s', (disposition, name) => {
+    expect(attachmentName(disposition)).toBe(name)
   })
 })

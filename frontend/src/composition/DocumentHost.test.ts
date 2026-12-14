@@ -20,6 +20,7 @@ const testState = vi.hoisted(() => ({
   holdsLink: vi.fn(() => false),
   forget: vi.fn(),
   hideRail: vi.fn(),
+  download: vi.fn(async () => {}),
   surface: { name: 'WriterTestSurface', render: (): VNode | null => null },
   preview: { name: 'FileTestSurface', props: ['session'], render: (): VNode | null => null },
 }))
@@ -44,6 +45,7 @@ vi.mock('@/apps/drive', async () => {
     isDriveNodeLocked: testState.nodeLocked,
     holdsDriveLink: testState.holdsLink,
     filePreviewSurface: testState.preview,
+    downloadDriveDocument: testState.download,
     openDocumentSession: testState.open,
     driveNodeRoute,
     openingLocation,
@@ -151,6 +153,7 @@ afterEach(() => {
   testState.holdsLink.mockReturnValue(false)
   testState.forget.mockReset()
   testState.hideRail.mockReset()
+  testState.download.mockClear()
   document.cookie = 'user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
   document.body.innerHTML = ''
 })
@@ -523,6 +526,18 @@ describe('DocumentHost', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
     expect(testState.open).toHaveBeenCalledTimes(2)
     expect(root.querySelector("[aria-label='Opening document']")).toBeNull()
+    app.unmount()
+  })
+
+  it('downloads a document it has no surface for through Drive, which carries the share link', async () => {
+    const opened = session('Unknown')
+    testState.open.mockResolvedValue(opened)
+    const { root, app } = await mountHost()
+
+    await vi.waitFor(() => expect(root.textContent).toContain('No preview'))
+    root.querySelector<HTMLButtonElement>("button[label='Download']")!.click()
+
+    expect(testState.download).toHaveBeenCalledExactlyOnceWith(opened)
     app.unmount()
   })
 

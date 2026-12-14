@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Component } from 'vue'
 
-import { filePreviewSurface, nodeContentUrl, type DocumentSession } from '@/apps/drive'
+import { filePreviewSurface, type DocumentSession } from '@/apps/drive'
 import type { DocumentTypeDefinition } from '@/platform/contracts'
 
 export const FILE_CONTENT_DOCTYPE = 'File'
@@ -24,6 +24,7 @@ import { computed, defineAsyncComponent, inject, onBeforeUnmount, shallowRef, wa
 import { useRoute, useRouter } from 'vue-router'
 
 import {
+  downloadDriveDocument,
   DriveDocumentHeaderSkeleton,
   driveNodeRoute,
   DriveUnlockScreen,
@@ -95,7 +96,9 @@ usePageIcon(() => {
   return contentDoctype ? findDocumentType(contentDoctype)?.icon : undefined
 })
 
-const downloadUrl = computed(() => nodeContentUrl(nodeId.value, { download: true }))
+function downloadDocument() {
+  if (session.value) return downloadDriveDocument(session.value)
+}
 
 const refused = computed(
   () => session.value?.state.value === 'Refused' || (session.value?.access.value.role ?? 0) < 10,
@@ -289,7 +292,7 @@ onBeforeUnmount(() => {
         class="mt-4"
         :label="__('Download')"
         icon-left="lucide-download"
-        :href="downloadUrl"
+        @click="downloadDocument"
       />
     </div>
   </div>

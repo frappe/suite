@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api, client } from '@/api'
+import { rememberDriveLink } from '@/apps/drive'
 import { useSession } from '@/platform/session'
 import { TransportError, type Operation } from '@/platform/transport'
 
@@ -9,8 +10,11 @@ import { downloadItems, settledDownload, type DriveDownload } from './downloads'
 const server = vi.hoisted(() => {
   const polls: unknown[] = []
   const signed: unknown[] = []
-  return { polls, signed, calls: 0 }
+  const started: unknown[] = []
+  return { polls, signed, started, calls: 0 }
 })
+const { saveAs } = vi.hoisted(() => ({ saveAs: vi.fn<(file: Blob, name: string) => void>() }))
+vi.mock('file-saver', () => ({ saveAs, default: { saveAs } }))
 
 vi.mock('@/platform/transport', async (original) => {
   const actual = await original<typeof import('@/platform/transport')>()
@@ -21,6 +25,10 @@ vi.mock('@/platform/transport', async (original) => {
         if (operation.id === 'node_content_url') {
           server.signed.push(input)
           return { url: `https://bucket.storage.example/${input.node}?sig&save`, expires: 1 }
+        }
+        if (operation.id === 'download_start') {
+          server.started.push(input)
+          return { ...preparing, status: 'Failed' }
         }
         if (operation.id !== 'download_get') return {}
         server.calls += 1
@@ -53,7 +61,9 @@ beforeAll(async () => {
 beforeEach(() => {
   server.polls = []
   server.signed = []
+  server.started = []
   server.calls = 0
+  saveAs.mockClear()
   vi.useFakeTimers({ toFake: ['setTimeout'] })
 })
 afterEach(() => {
@@ -120,5 +130,63 @@ describe('Downloading one file', () => {
     ])
     expect(server.signed).toEqual([{ node: 'n2', download: true }])
     expect(assign).toHaveBeenCalledWith('https://bucket.storage.example/n2?sig&save')
+  })
+})
+
+describe('Downloading one document', () => {
+  let assign: ReturnType<typeof vi.fn>
+  let asked: Request[]
+  const answer = (response: () => Response) => {
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      asked.push(new Request(new URL(url, window.location.href), init))
+      return response()
+    })
+  }
+  beforeEach(() => {
+    asked = []
+    assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('saves the export under the name the server gave it, asking with the share link the guest holds', async () => {
+    rememberDriveLink('D000000000000000000001', 'doc-1')
+    answer(
+      () =>
+        new Response('<h1>Plan</h1>', {
+          headers: {
+            'Content-Type': 'text/html',
+            'Content-Disposition':
+              "attachment; filename=Plan.html; filename*=UTF-8''Pl%C3%A1n.html",
+          },
+        }),
+    )
+
+    await downloadItems([
+      { name: 'doc-1', title: 'Plán', kind: 'document', access: { role: 10, via_link: '$LINK:a' } },
+    ])
+
+    expect(asked.map((request) => request.url)).toEqual([
+      `${window.location.origin}/api/suite/drive/nodes/doc-1/content?download=1`,
+    ])
+    expect(asked[0]!.headers.get('X-Drive-Links')).toContain('D000000000000000000001')
+    expect(saveAs).toHaveBeenCalledOnce()
+    const [saved, name] = saveAs.mock.calls[0]!
+    expect(name).toBe('Plán.html')
+    await expect(saved.text()).resolves.toBe('<h1>Plan</h1>')
+    expect(server.signed).toEqual([])
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('zips a document that has no export, as it would among other items', async () => {
+    answer(() => Response.json({ errors: [{ type: 'DriveConflict' }] }, { status: 409 }))
+
+    await downloadItems([{ name: 'sheet-1', title: 'Budget', kind: 'document' }])
+
+    expect(server.started).toEqual([{ nodes: ['sheet-1'] }])
+    expect(saveAs).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
   })
 })
