@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { grantAccess, ROLE, type DriveNode } from "../../drive-backed-apps/helpers/drive";
-import { demoUser, openDemoScene } from "../demo";
+import { demoUser, openDemoScene, userIdOf } from "../demo";
 import { defineFlow, setupFlow } from "../flow";
 import { perScene, type BaseScene, type Hold } from "../scene";
 import { copySeededDeck, createDeck, expectEditor, withoutServiceWorker } from "./slides-helpers";
@@ -276,7 +276,7 @@ async function pressUntil(page: Page, key: string, arrived: () => Promise<void>)
 }
 
 async function openAs(scene: BaseScene, role: number): Promise<Page> {
-	await grantAccess(scene.api, decks.get(scene).name, LEO.email, role);
+	await grantAccess(scene.api, decks.get(scene).name, await userIdOf(scene, LEO), role);
 	const page = await scene.pageAs(LEO);
 	await page.goto(deckPath(scene));
 	return page;

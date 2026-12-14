@@ -5,7 +5,6 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from suite import mail
-from suite.tests.utils import ensure_user
 
 
 def has_account_rows(account: str) -> bool:
@@ -21,10 +20,14 @@ class TestForgetLocalAccount(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self.addCleanup(frappe.db.rollback)
-        self.user = f"forget-mail-{frappe.generate_hash(length=8)}@example.test"
-        ensure_user(self.user)
+        self.email = f"forget-mail-{frappe.generate_hash(length=8)}@example.test"
+        user = frappe.get_doc(
+            {"doctype": "User", "email": self.email, "first_name": "Forget", "send_welcome_email": 0}
+        )
+        user.flags.random_id = True
+        self.user = user.insert(ignore_permissions=True).name
         self.settings = frappe.db.get_value("User Settings", {"user": self.user})
-        frappe.db.set_value("User Settings", self.settings, "username", self.user)
+        frappe.db.set_value("User Settings", self.settings, "username", self.email)
         set_encrypted_password("User Settings", self.settings, "app-secret", "app_password")
 
     def link_account(self, named_after: str) -> str:
@@ -44,7 +47,7 @@ class TestForgetLocalAccount(IntegrationTestCase):
         return account
 
     def test_forgetting_removes_the_users_account_and_keeps_one_they_only_reach(self):
-        own = self.link_account(self.user)
+        own = self.link_account(self.email)
         reached = self.link_account("someone-else@example.test")
         frappe.local.request_cache.clear()
 

@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { createDocument, grantAccess, ROLE, trashAndPurge, type DriveNode } from "../../drive-backed-apps/helpers/drive";
-import { demoUser, openDemoScene } from "../demo";
+import { demoUser, openDemoScene, userIdOf } from "../demo";
 import { defineFlow, setupFlow } from "../flow";
 import { perScene, type BaseScene } from "../scene";
 import { header } from "./writer-sheets-helpers";
@@ -283,7 +283,7 @@ async function gateWrites(page: Page): Promise<{ fail(): Promise<void> }> {
 const writes = perScene<{ fail(): Promise<void> }>("draw: held writes");
 
 async function openAs(scene: BaseScene, role: number): Promise<Page> {
-	await grantAccess(scene.api, drawings.get(scene).name, LEO.email, role);
+	await grantAccess(scene.api, drawings.get(scene).name, await userIdOf(scene, LEO), role);
 	const page = await scene.pageAs(LEO);
 	await page.goto(`/d/${drawings.get(scene).name}`);
 	return page;

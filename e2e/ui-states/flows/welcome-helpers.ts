@@ -32,13 +32,13 @@ def run(data):
     user.add_roles("Suite User")
     if data["temporary"]:
         write(
-            data["email"],
+            user.name,
             must_change_password=1,
             temporary_expires_at=add_to_date(now_datetime(), days=7),
             status="Password change required",
         )
     if not data["welcome"]:
-        frappe.defaults.clear_user_default(NEEDS_WELCOME, data["email"])
+        frappe.defaults.clear_user_default(NEEDS_WELCOME, user.name)
     return data["email"]
 `;
 
@@ -47,16 +47,16 @@ def run(data):
     from suite.drive._core.roots import archive_personal_root, personal_root_for, purge_root
     from suite.drive.framework import principals_for
     frappe.set_user("Administrator")
-    email = data["email"]
-    if not frappe.db.exists("User", email):
+    user = frappe.db.get_value("User", {"email": data["email"]})
+    if not user:
         return False
-    root = personal_root_for(email)
+    root = personal_root_for(user)
     if root:
-        archive_personal_root(email)
+        archive_personal_root(user)
         purge_root(root, principals_for("Administrator"))
-    frappe.delete_doc("User", email, ignore_permissions=True, force=True)
-    frappe.db.delete("Suite Account State", {"user": email})
-    frappe.defaults.clear_default(parent=email)
+    frappe.delete_doc("User", user, ignore_permissions=True, force=True)
+    frappe.db.delete("Suite Account State", {"user": user})
+    frappe.defaults.clear_default(parent=user)
     return True
 `;
 
