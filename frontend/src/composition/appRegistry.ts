@@ -32,17 +32,12 @@ export function findArea(id: string): AreaDefinition | undefined {
   return areaDefinitions.find((area) => area.id === id)
 }
 
-// Only the tab gets these colours; the rail keeps its gray icons.
 const TAB_INK = new Map<string, FaviconInk>([
   [mailArea.id, 'blue'],
   [calendarArea.id, 'blue'],
   [meetArea.id, 'red'],
 ])
 
-/**
- * The icon for a browser tab on an area's pages, so open tabs tell sub-apps apart.
- * Home and workspace pages such as Admin are Suite itself and keep the Suite logo.
- */
 export function areaTabIcon(id: string | undefined): TabIcon | undefined {
   const area = id ? findArea(id) : undefined
   if (!area || area.id === homeArea.id || area.placement === 'workspace') return undefined

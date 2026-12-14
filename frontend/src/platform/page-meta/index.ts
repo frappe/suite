@@ -136,13 +136,11 @@ export function appPageMeta(pageTitle: string | undefined, appName: string) {
   return { title: appDocumentTitle(pageTitle, appName) }
 }
 
-/** An icon component for the browser tab, drawn in `ink`, which defaults to gray. */
 export interface TabIcon {
   icon: Component
   ink?: FaviconInk
 }
 
-/** The icon a route shows in the browser tab when no view sets one, such as its area's icon. */
 export type RouteIcon = (route: RouteLocationNormalizedLoaded) => TabIcon | undefined
 
 export function installPageMeta(
