@@ -103,24 +103,22 @@ class IntegrationTestRateLimit(IntegrationTestCase):
             else:
                 frappe.local.request = previous_request
 
-    def test_creating_existing_limits_again_adds_no_rows(self):
-        for _ in range(2):
-            create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)
-            for value in ("Low", "Normal"):
-                create_rate_limit(method_path=OUTER_PATH, key="priority", value=value, limit=10, seconds=3600)
+    def test_creating_existing_limits_again_adds_no_rows_and_keeps_a_tuned_limit(self):
+        self.create_limits()
+        frappe.db.set_value("Rate Limit", {"method_path": OUTER_PATH, "value": "Low"}, "limit", 25)
 
-        self.assertEqual(frappe.db.count("Rate Limit", {"method_path": OUTER_PATH, "seconds": 3600}), 3)
+        self.create_limits()
 
-    def test_creating_an_existing_limit_again_keeps_a_tuned_value(self):
-        create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)
-        frappe.db.set_value("Rate Limit", {"method_path": OUTER_PATH, "seconds": 3600}, "limit", 25)
-
-        create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)
-
-        self.assertEqual(
-            frappe.get_all("Rate Limit", filters={"method_path": OUTER_PATH, "seconds": 3600}, pluck="limit"),
-            [25],
+        limits = frappe.get_all(
+            "Rate Limit", filters={"method_path": OUTER_PATH, "seconds": 3600}, pluck="limit"
         )
+        self.assertEqual(sorted(limits), [10, 10, 25])
+
+    @staticmethod
+    def create_limits() -> None:
+        create_rate_limit(method_path=OUTER_PATH, limit=10, seconds=3600)
+        for value in ("Low", "Normal"):
+            create_rate_limit(method_path=OUTER_PATH, key="priority", value=value, limit=10, seconds=3600)
 
     @staticmethod
     def _counter_key(path: str, seconds: int = 60) -> bytes:
