@@ -36,6 +36,8 @@ from suite.composition.demo.cast import (
     Person,
     acting_as,
     email_of,
+    existing_users,
+    user_of,
 )
 from suite.mail.dev_stalwart import MAIL, Stalwart
 
@@ -49,13 +51,13 @@ LISTS = {
 def seed() -> None:
     """Create the Northwind mailboxes, mail and calendars; add only what is missing."""
     with acting_as("Administrator"):
-        missing = [person.email for person in PEOPLE if not frappe.db.exists("User", person.email)]
+        missing = [person.email for person in PEOPLE if not frappe.db.exists("User", {"email": person.email})]
         if missing:
             frappe.throw(f"Run suite.composition.demo.drive.seed first. Missing users: {', '.join(missing)}")
         with Stalwart() as stalwart:
             provision(stalwart)
             for person in PEOPLE:
-                link(stalwart, person.email)
+                link(stalwart, person)
                 frappe.db.commit()
             accept_colleagues()
             now = datetime.now(ZoneInfo(get_system_timezone()))
@@ -70,8 +72,8 @@ def seed() -> None:
 def reset() -> None:
     """Unlink the Northwind users from Mail and delete their accounts, lists and domain."""
     with acting_as("Administrator"), Stalwart() as stalwart:
-        for person in PEOPLE:
-            mail_product.forget_local_account(person.email)
+        for user in existing_users():
+            mail_product.forget_local_account(user)
         frappe.db.commit()
         remove(stalwart)
         print("Removed the Northwind mail accounts, lists and domain.")
@@ -155,24 +157,26 @@ def account_payload(person: Person, domain: str) -> dict:
     }
 
 
-def link(stalwart: Stalwart, email: str) -> None:
-    """Point the user's User Settings at their account, minting an app password when needed."""
-    name = frappe.db.get_value("User Settings", {"user": email})
+def link(stalwart: Stalwart, person: Person) -> None:
+    """Point the person's User Settings at their account, minting an app password when needed."""
+    name = frappe.db.get_value("User Settings", {"user": person.user})
     if not name:
-        frappe.throw(f"{email} has no User Settings.")
+        frappe.throw(f"{person.email} has no User Settings.")
     if frappe.get_doc("User Settings", name).client:
         return
     settings = frappe.get_doc("User Settings", name)
-    settings.username = email
-    settings.app_password = stalwart.create_app_password(email, f"Northwind demo on {frappe.local.site}")
+    settings.username = person.email
+    settings.app_password = stalwart.create_app_password(
+        person.email, f"Northwind demo on {frappe.local.site}"
+    )
     settings.save(ignore_permissions=True)
 
 
-def personal_account(email: str) -> str:
+def personal_account(user: str) -> str:
     """The user's personal JMAP account id; fails loudly when the user is not linked."""
     from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 
-    account = get_user_personal_jmap_account(email, raise_exception=True)
+    account = get_user_personal_jmap_account(user, raise_exception=True)
     assert account
     return account
 
@@ -183,8 +187,8 @@ def accept_colleagues() -> None:
 
     addresses = [*EMAILS, *(f"{name}@{DOMAIN}" for name in LISTS)]
     for person in PEOPLE:
-        with acting_as(person.email):
-            account = personal_account(person.email)
+        with acting_as(person.user):
+            account = personal_account(person.user)
             others = [address for address in addresses if address != person.email]
             screen_email_addresses(account, others, "Accepted", override=False)
         frappe.db.commit()
@@ -301,8 +305,8 @@ def name_calendars() -> None:
     from suite.mail.jmap import get_default_calendar_id
 
     for person in PEOPLE:
-        with acting_as(person.email):
-            account = personal_account(person.email)
+        with acting_as(person.user):
+            account = personal_account(person.user)
             calendar = get_default_calendar_id(account, raise_exception=True)
             assert calendar
             edit_calendar(account, calendar, name=person.name)
@@ -317,10 +321,10 @@ def schedule(stalwart: Stalwart, now: datetime) -> int:
     for event in agenda.EVENTS:
         ics = calendar_file(event, monday, now, method="REQUEST" if event.attendees else "PUBLISH")
         for key in event.participants:
-            email = email_of(key)
-            blob = Mailbox(stalwart, email).upload(ics, "text/calendar")
-            with acting_as(email):
-                add_invite_to_calendar(personal_account(email), blob)
+            blob = Mailbox(stalwart, email_of(key)).upload(ics, "text/calendar")
+            user = user_of(key)
+            with acting_as(user):
+                add_invite_to_calendar(personal_account(user), blob)
             count += 1
     return count
 

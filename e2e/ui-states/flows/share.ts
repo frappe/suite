@@ -184,16 +184,16 @@ export const share = defineFlow<Event>({
 	async enter(scene) {
 		const { api, people } = scene;
 		const launch = await createFolder(api, "Launch plan", scene.folder.name);
-		await grantAccess(api, launch.name, people.peer.email, ROLE.EDIT);
+		await grantAccess(api, launch.name, people.peer.user, ROLE.EDIT);
 		const agency = await createFolder(api, "Agency", scene.folder.name);
-		await grantAccess(api, agency.name, people.actor.email, ROLE.MANAGE);
+		await grantAccess(api, agency.name, people.actor.user, ROLE.MANAGE);
 		await grantAccess(api, agency.name, "$GENERAL", ROLE.READ);
-		await grantAccess(api, agency.name, people.fresh.email, ROLE.READ);
+		await grantAccess(api, agency.name, people.fresh.user, ROLE.READ);
 		const pressKit = await createFolder(api, "Press kit", agency.name);
-		await grantAccess(api, pressKit.name, people.actor.email, ROLE.MANAGE);
-		await grantAccess(api, pressKit.name, people.fresh.email, ROLE.EDIT);
+		await grantAccess(api, pressKit.name, people.actor.user, ROLE.MANAGE);
+		await grantAccess(api, pressKit.name, people.fresh.user, ROLE.EDIT);
 		const handover = await createFolder(api, "Handover", scene.folder.name);
-		await grantAccess(api, handover.name, people.peer.email, ROLE.MANAGE);
+		await grantAccess(api, handover.name, people.peer.user, ROLE.MANAGE);
 		agencyFolder.set(scene, agency);
 		await scene.goto(folderPath(scene.folder));
 		await scene.hold(GRANTS);

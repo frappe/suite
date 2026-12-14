@@ -262,12 +262,13 @@ def forget_local_account(user: str) -> None:
 
     Accounts of other people that the user can reach stay. The caller removes the server's account.
     """
-    from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
+    from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts, get_username
     from suite.mail.store import get_account_namespace
     from suite.store import destroy_namespace, get_blob_base_path, get_data_base_path, get_search_base_path
 
+    login = get_username(user) or user
     for account in get_user_jmap_accounts(user):
-        if frappe.db.get_value("JMAP Account", account, "_name") != user:
+        if frappe.db.get_value("JMAP Account", account, "_name") != login:
             continue
         for doctype in LOCAL_ACCOUNT_DOCTYPES:
             frappe.db.delete(doctype, {"account": account})

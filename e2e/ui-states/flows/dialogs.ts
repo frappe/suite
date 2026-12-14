@@ -195,8 +195,8 @@ export const dialogs = defineFlow<Event>({
 	async enter(scene) {
 		const filled = await fillFolder(scene.api, scene.folder.name);
 		const shared = await createFolder(scene.api, "Client review", scene.folder.name);
-		await grantAccess(scene.api, shared.name, scene.people.peer.email, ROLE.READ);
-		await grantAccess(scene.api, filled.brief.name, scene.people.peer.email, ROLE.COMMENT);
+		await grantAccess(scene.api, shared.name, scene.people.peer.user, ROLE.READ);
+		await grantAccess(scene.api, filled.brief.name, scene.people.peer.user, ROLE.COMMENT);
 		content.set(scene, filled);
 		await scene.goto(folderPath(scene.folder));
 		await expect(scene.page.getByRole("button", { name: "Actions for Logo.png", exact: true })).toBeVisible();

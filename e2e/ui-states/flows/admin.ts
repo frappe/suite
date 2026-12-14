@@ -307,18 +307,18 @@ async function storageRoots(scene: BaseScene): Promise<{ name: string; user: str
 	return (await frappeData<{ roots: { name: string; user: string | null }[] }>(await scene.api.get("/api/suite/storage"))).roots;
 }
 
-async function removeMember(scene: BaseScene, admin: APIRequestContext, email: string, root: string | undefined): Promise<void> {
-	const deleted = await admin.delete(`/api/resource/User/${encodeURIComponent(email)}`);
-	if (!deleted.ok() && deleted.status() !== 404) throw new Error(`admin: could not delete ${email}: ${await deleted.text()}`);
+async function removeMember(scene: BaseScene, admin: APIRequestContext, user: string, root: string | undefined): Promise<void> {
+	const deleted = await admin.delete(`/api/resource/User/${encodeURIComponent(user)}`);
+	if (!deleted.ok() && deleted.status() !== 404) throw new Error(`admin: could not delete ${user}: ${await deleted.text()}`);
 	if (!root) return;
 	const purged = await scene.api.delete(`/api/suite/drive/roots/${root}`);
-	if (!purged.ok() && purged.status() !== 404) throw new Error(`admin: could not purge ${email}'s Drive root: ${await purged.text()}`);
+	if (!purged.ok() && purged.status() !== 404) throw new Error(`admin: could not purge ${user}'s Drive root: ${await purged.text()}`);
 }
 
 async function sweepStaleCast(scene: BaseScene, admin: APIRequestContext): Promise<void> {
 	const roots = await storageRoots(scene);
 	for (const [first] of CAST) {
-		const filters = JSON.stringify([["name", "like", `${first.toLowerCase()}.%@northwind.test`]]);
+		const filters = JSON.stringify([["email", "like", `${first.toLowerCase()}.%@northwind.test`]]);
 		const stale = await frappeData<{ name: string }[]>(await admin.get("/api/resource/User", { params: { filters } }));
 		for (const { name } of stale) await removeMember(scene, admin, name, roots.find((root) => root.user === name)?.name);
 	}
@@ -326,13 +326,13 @@ async function sweepStaleCast(scene: BaseScene, admin: APIRequestContext): Promi
 
 async function castMember(scene: BaseScene, admin: APIRequestContext, first: string, last: string): Promise<Extra> {
 	const email = `${first.toLowerCase()}.${scene.name("x").split(" ")[1]}@northwind.test`;
-	scene.defer(async () => removeMember(scene, admin, email, (await storageRoots(scene)).find((root) => root.user === email)?.name));
-	await frappeData(
+	const { name: user } = await frappeData<{ name: string }>(
 		await admin.post("/api/resource/User", {
 			data: { email, first_name: first, last_name: last, send_welcome_email: 0, new_password: CAST_PASSWORD, roles: [{ role: "Suite User" }] },
 		}),
 	);
-	const root = (await storageRoots(scene)).find((candidate) => candidate.user === email)?.name;
+	scene.defer(async () => removeMember(scene, admin, user, (await storageRoots(scene)).find((root) => root.user === user)?.name));
+	const root = (await storageRoots(scene)).find((candidate) => candidate.user === user)?.name;
 	if (!root) throw new Error(`admin: ${email} has no Drive root`);
 	return { email, password: CAST_PASSWORD, personal_root: root };
 }

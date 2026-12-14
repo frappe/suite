@@ -218,7 +218,7 @@ export const home = defineFlow<Event, BaseScene>({
 		async ADD_PHOTO(scene) {
 			benchPython(
 				siteOf(DEMO_URL),
-				"def run(data):\n    frappe.db.set_value('User', data['email'], 'user_image', data['image'])\n    return True",
+				"def run(data):\n    frappe.db.set_value('User', {'email': data['email']}, 'user_image', data['image'])\n    return True",
 				{ email: newcomer.get(scene).email, image: "/assets/frappe/images/smiley.png" },
 			);
 			await scene.page.reload();

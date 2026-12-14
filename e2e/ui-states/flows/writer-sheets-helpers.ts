@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createDocument, grantAccess, trashAndPurge, type DriveNode } from "../../drive-backed-apps/helpers/drive";
-import { demoUser, type DemoPerson } from "../demo";
+import { demoUser, userIdOf, type DemoPerson } from "../demo";
 import { perScene, type BaseScene } from "../scene";
 
 export const WRITER_DOCTYPE = "Writer Document";
@@ -15,7 +15,7 @@ export async function createPathDocument(scene: BaseScene, label: string, doctyp
 }
 
 export async function grantTo(scene: BaseScene, node: string, person: DemoPerson, role: number): Promise<void> {
-	await grantAccess(scene.api, node, demoUser(person).email, role);
+	await grantAccess(scene.api, node, await userIdOf(scene, demoUser(person)), role);
 }
 
 const otherPages = perScene<Page>("a second person's page");

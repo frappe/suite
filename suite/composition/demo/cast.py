@@ -29,6 +29,14 @@ class Person:
     def email(self) -> str:
         return f"{self.key}@{DOMAIN}"
 
+    @property
+    def user(self) -> str:
+        """Their user ID, found by email: a site gives new users random IDs."""
+        user = frappe.db.get_value("User", {"email": self.email})
+        if not user:
+            raise LookupError(f"No user has the address {self.email}")
+        return user
+
 
 PEOPLE = (
     Person("Maya", "Chen", "Product", "Product lead / Suite Admin", admin=True),
@@ -45,6 +53,15 @@ EMAILS = tuple(person.email for person in PEOPLE)
 
 def email_of(key: str) -> str:
     return PEOPLE_BY_KEY[key].email
+
+
+def user_of(key: str) -> str:
+    return PEOPLE_BY_KEY[key].user
+
+
+def existing_users() -> list[str]:
+    """The IDs of the Northwind users this site holds."""
+    return frappe.get_all("User", filters={"email": ["in", EMAILS]}, pluck="name")
 
 
 @contextmanager

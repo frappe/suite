@@ -23,7 +23,7 @@ from frappe.utils import get_url
 from suite import drive
 from suite.api.account import delete_logo_file
 from suite.composition.demo import assets, content, mail
-from suite.composition.demo.cast import EMAILS, PEOPLE, acting_as, email_of
+from suite.composition.demo.cast import EMAILS, PEOPLE, acting_as, existing_users, user_of
 from suite.drive._core import activity, comments, nodes
 from suite.drive._core.access import grant, revoke_grant
 from suite.drive._core.roots import archive_personal_root, create_root, purge_root
@@ -110,7 +110,7 @@ def seed() -> None:
             shared = frappe.db.get_value("Drive Root", {"kind": "Shared", "state": "Active"})
             if not shared:
                 shared = create_root(kind="Shared", title="Drive").name
-            with acting_as(email_of("maya")):
+            with acting_as(user_of("maya")):
                 folders = _organization_folders(shared)
             frappe.db.commit()
             uploaded = assets.uploaded_files()
@@ -146,14 +146,15 @@ def reset() -> None:
             if frappe.conf.mail:
                 mail.reset()
             admin = principals_for("Administrator")
+            users = existing_users()
             shared_roots = frappe.get_all("Drive Root", filters={"kind": "Shared"}, pluck="name")
             shared_nodes = (
                 frappe.get_all(
                     "Drive Node",
-                    filters={"root": ["in", shared_roots], "owner": ["in", EMAILS]},
+                    filters={"root": ["in", shared_roots], "owner": ["in", users]},
                     fields=["name", "path"],
                 )
-                if shared_roots
+                if shared_roots and users
                 else []
             )
             for row in sorted(shared_nodes, key=lambda row: len(row.path or "")):
@@ -166,13 +167,13 @@ def reset() -> None:
                     continue
                 nodes.purge(admin, row.name)
             frappe.db.commit()
-            for person in PEOPLE:
+            for user in users:
                 roots = frappe.get_all(
-                    "Drive Root", filters={"kind": "Personal", "user": person.email}, fields=["name", "state"]
+                    "Drive Root", filters={"kind": "Personal", "user": user}, fields=["name", "state"]
                 )
                 for root in roots:
                     if root.state == "Active":
-                        archive_personal_root(person.email)
+                        archive_personal_root(user)
                     purge_root(root.name, admin)
                 frappe.db.commit()
             _restore_branding()
@@ -185,12 +186,11 @@ def reset() -> None:
                     for grant_name in grants:
                         revoke_grant(grant_name, admin)
                     frappe.delete_doc("User Group", group, ignore_permissions=True)
-            for contact in frappe.get_all("Contact", filters={"user": ["in", EMAILS]}, pluck="name"):
-                frappe.delete_doc("Contact", contact, ignore_permissions=True)
-            for person in PEOPLE:
-                if frappe.db.exists("User", person.email):
-                    frappe.delete_doc("User", person.email, ignore_permissions=True)
-            storage.forget_users(EMAILS)
+            for user in users:
+                for contact in frappe.get_all("Contact", filters={"user": user}, pluck="name"):
+                    frappe.delete_doc("Contact", contact, ignore_permissions=True)
+                frappe.delete_doc("User", user, ignore_permissions=True)
+            storage.forget_users(users)
             frappe.db.commit()
             print("Removed Northwind demo users, groups, personal roots, and organization content.")
         except Exception:
@@ -200,8 +200,7 @@ def reset() -> None:
 
 def _exists() -> bool:
     return bool(
-        frappe.db.exists("User", {"name": ["in", EMAILS]})
-        or frappe.db.exists("Drive Root", {"user": ["in", EMAILS]})
+        frappe.db.exists("User", {"email": ["in", EMAILS]})
         or frappe.db.exists("User Group", {"name": ["in", [PREFIX + team for team in TEAMS]]})
     )
 
@@ -223,14 +222,14 @@ def _users_and_groups(password: str) -> None:
         if person.admin:
             user.add_roles("Suite Admin")
     for team in TEAMS:
-        members = [person.email for person in PEOPLE if person.team == team]
+        members = [person.user for person in PEOPLE if person.team == team]
         if team == "Product":
-            members.append(email_of("leo"))
+            members.append(user_of("leo"))
         frappe.get_doc(
             {
                 "doctype": "User Group",
                 "__newname": PREFIX + team,
-                "user_group_members": [{"user": email} for email in members],
+                "user_group_members": [{"user": user} for user in members],
             }
         ).insert(ignore_permissions=True)
 
@@ -246,9 +245,9 @@ def _branding() -> None:
     frappe.db.set_single_value("Suite Settings", {"workspace_name": WORKSPACE, "workspace_logo": logo})
     for person in PEOPLE:
         image = assets.brand_file(
-            f"avatars/{person.key}.png", f"{person.key}-avatar.png", "User", person.email, "user_image"
+            f"avatars/{person.key}.png", f"{person.key}-avatar.png", "User", person.user, "user_image"
         )
-        frappe.db.set_value("User", person.email, "user_image", image)
+        frappe.db.set_value("User", person.user, "user_image", image)
 
 
 def _restore_branding() -> None:
@@ -282,7 +281,7 @@ def _organization_folders(shared: str) -> dict[str, str]:
 
 def _organization_content(folders: dict[str, str], uploaded: dict[str, bytes]) -> dict[str, str]:
     result = {}
-    with acting_as(email_of("maya")):
+    with acting_as(user_of("maya")):
         handbook = drive.ensure_folder(folders["Company"], "Handbook")
         result["welcome"] = create_document(handbook, "Welcome to Northwind", content.ONBOARDING)
         reference = drive.ensure_folder(handbook, "Policies and reference")
@@ -294,21 +293,21 @@ def _organization_content(folders: dict[str, str], uploaded: dict[str, bytes]) -
         result["spec"] = create_document(project, "Collections product specification", content.PRODUCT_SPEC)
         result["meeting"] = create_document(project, "Launch readiness - 19 October", content.MEETING)
     frappe.db.commit()
-    with acting_as(email_of("leo")):
+    with acting_as(user_of("leo")):
         research = drive.ensure_folder(drive.ensure_folder(folders["Design"], "Research"), "October studies")
         result["research"] = create_document(research, "Collections usability study", content.DESIGN)
         _store(research, "Northwind brand cover.png", uploaded)
     frappe.db.commit()
-    with acting_as(email_of("arjun")):
+    with acting_as(user_of("arjun")):
         releases = drive.ensure_folder(folders["Engineering"], "Releases")
         result["playbook"] = create_document(releases, "Release playbook", content.ENGINEERING)
         _store(releases, "Beta customer feedback.csv", uploaded)
     frappe.db.commit()
-    with acting_as(email_of("theo")):
+    with acting_as(user_of("theo")):
         launch = drive.ensure_folder(folders["Marketing"], "November launch")
         brief = create_document(launch, "Beacon beta launch brief", content.MARKETING)
         result["launch brief"] = brief
-        with acting_as(email_of("maya")):
+        with acting_as(user_of("maya")):
             _grant(brief, "$PUBLIC", drive.READ)
             _grant(brief, "$GENERAL", drive.READ)
             _grant(brief, f"$GROUP:{PREFIX}Marketing", drive.MANAGE)
@@ -318,7 +317,7 @@ def _organization_content(folders: dict[str, str], uploaded: dict[str, bytes]) -
             folders["Marketing"], imports, "November sales pipeline", assets.PIPELINE
         )
     frappe.db.commit()
-    with acting_as(email_of("sofia")):
+    with acting_as(user_of("sofia")):
         planning = drive.ensure_folder(folders["Finance"], "Q4 planning")
         imports = drive.ensure_folder(planning, "Imports")
         result["budget"] = assets.spreadsheet(planning, imports, "Q4 operating budget", assets.BUDGET)
@@ -330,8 +329,8 @@ def _organization_content(folders: dict[str, str], uploaded: dict[str, bytes]) -
 def _personal_content(uploaded: dict[str, bytes]) -> dict[str, str]:
     result = {}
     for person in PEOPLE:
-        with acting_as(person.email):
-            root = drive.ensure_personal_root(person.email)
+        with acting_as(person.user):
+            root = drive.ensure_personal_root(person.user)
             if root is None:
                 raise RuntimeError(f"Missing personal root for {person.email}")
             work = drive.ensure_folder(root, "Working notes")
@@ -349,21 +348,21 @@ def _personal_content(uploaded: dict[str, bytes]) -> dict[str, str]:
 def _sharing_and_activity(personal: dict[str, str], shared: dict[str, str], folders: dict[str, str]) -> None:
     for person in PEOPLE:
         colleague, role = PERSONAL_SHARES[person.key]
-        with acting_as(person.email):
-            _grant(personal[person.email], email_of(colleague), role)
-    with acting_as(email_of("maya")):
+        with acting_as(person.user):
+            _grant(personal[person.email], user_of(colleague), role)
+    with acting_as(user_of("maya")):
         for key in ("spec", "budget", "hiring"):
-            _grant(shared[key], email_of("leo"), drive.COMMENT)
-        _grant(shared["spec"], email_of("arjun"), drive.EDIT)
-        _grant(shared["meeting"], email_of("theo"), drive.COMMENT)
+            _grant(shared[key], user_of("leo"), drive.COMMENT)
+        _grant(shared["spec"], user_of("arjun"), drive.EDIT)
+        _grant(shared["meeting"], user_of("theo"), drive.COMMENT)
     for key, anchor, author, text, responder, response in CONVERSATIONS:
-        with acting_as(email_of(author)):
+        with acting_as(user_of(author)):
             thread = comments.create_thread(principals_for(frappe.session.user), shared[key], anchor, text)
-        with acting_as(email_of(responder)):
+        with acting_as(user_of(responder)):
             comments.reply(principals_for(frappe.session.user), thread["name"], response)
     for person in PEOPLE:
-        with acting_as(person.email):
-            principals = principals_for(person.email)
+        with acting_as(person.user):
+            principals = principals_for(person.user)
             activity.set_favourite(principals, personal[person.email])
             activity.set_favourite(principals, folders[person.team])
             for node in (personal[person.email], shared["welcome"], shared["review"]):

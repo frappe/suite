@@ -8,7 +8,7 @@ from frappe.tests import IntegrationTestCase
 
 from suite import content, drive
 from suite.composition.demo import drive as demo
-from suite.composition.demo.cast import EMAILS, acting_as, email_of
+from suite.composition.demo.cast import EMAILS, acting_as, existing_users, user_of
 from suite.drive import MANAGE, READ, UPLOAD
 from suite.drive._core import nodes
 from suite.drive._core.access import effective_role, grant
@@ -35,7 +35,7 @@ def active_shared_root() -> str | None:
 def node_titled(title: str) -> frappe._dict:
     return frappe.db.get_value(
         "Drive Node",
-        {"title": title, "owner": ["in", EMAILS]},
+        {"title": title, "owner": ["in", existing_users()]},
         ["name", "root", "path", "kind"],
         as_dict=True,
     )
@@ -82,7 +82,7 @@ def purge_if_active(node: str) -> None:
 
 class TestDemoSeed(IntegrationTestCase):
     def setUp(self):
-        if frappe.db.exists("User", {"name": ["in", EMAILS]}):
+        if existing_users():
             self.skipTest("This site holds Northwind accounts, and the test would remove them")
         patcher = patch.dict(frappe.local.conf, {"mail": None})
         patcher.start()
@@ -104,7 +104,7 @@ class TestDemoSeed(IntegrationTestCase):
     def store_colleague_files(self) -> tuple[str, str]:
         """Have a non-demo user store one file beside the demo folders and one inside a demo folder."""
         folder = node_titled(demo.PREFIX + "Company").name
-        grant(folder, self.colleague, UPLOAD, principals_for(email_of("maya")), notify=False)
+        grant(folder, self.colleague, UPLOAD, principals_for(user_of("maya")), notify=False)
         with acting_as(self.colleague):
             outside = drive.store_file(active_shared_root(), "Not demo.txt", BytesIO(b"keep me"))
             self.addCleanup(purge_if_active, outside)
@@ -115,15 +115,19 @@ class TestDemoSeed(IntegrationTestCase):
     def measure_mail(self) -> None:
         """Record Mail usage for one demo user and for the non-demo user."""
         _doc, _policy, measurements = storage.state()
-        measurements["personal"] = {email_of("maya"): 123, self.colleague: 7}
+        measurements["personal"] = {user_of("maya"): 123, self.colleague: 7}
         frappe.db.set_value("Suite Storage State", "site", "measurements", frappe.as_json(measurements))
 
     def test_seed_fills_the_site_and_reset_removes_it(self):
         frappe.set_user("Guest")
-        with patch("frappe.enqueue"):
+        with (
+            patch("frappe.enqueue"),
+            patch("frappe.core.doctype.user.user.email_as_user_id_in_tests", return_value=False, create=True),
+        ):
             demo.seed()
         self.assertEqual(frappe.session.user, "Guest")
         frappe.set_user("Administrator")
+        users = existing_users()
 
         welcome = content.find(APP, node_titled("Welcome to Northwind").name)
         self.assertEqual(welcome.head_rev, 1)
@@ -131,8 +135,8 @@ class TestDemoSeed(IntegrationTestCase):
 
         brief = node_titled("Beacon beta launch brief")
         self.assertEqual(effective_role(brief, principals_for("Guest")), READ)
-        self.assertEqual(effective_role(brief, principals_for(email_of("leo"))), READ)
-        self.assertEqual(effective_role(brief, principals_for(email_of("theo"))), MANAGE)
+        self.assertEqual(effective_role(brief, principals_for(user_of("leo"))), READ)
+        self.assertEqual(effective_role(brief, principals_for(user_of("theo"))), MANAGE)
 
         for title, first in (
             ("Q3 review and Q4 priorities", "Q3 review / Q4 priorities"),
@@ -156,14 +160,14 @@ class TestDemoSeed(IntegrationTestCase):
         frappe.set_user("Administrator")
 
         self.assertEqual(branding(), BRANDING)
-        self.assertFalse(frappe.db.exists("User", {"name": ["in", EMAILS]}))
+        self.assertFalse(frappe.db.exists("User", {"name": ["in", users]}))
         self.assertFalse(frappe.db.exists("Contact Email", {"email_id": ["in", EMAILS]}))
-        self.assertFalse(frappe.db.exists("Drive Node", {"owner": ["in", EMAILS]}))
-        self.assertFalse(frappe.db.exists("Drive Root", {"user": ["in", EMAILS]}))
+        self.assertFalse(frappe.db.exists("Drive Node", {"owner": ["in", users]}))
+        self.assertFalse(frappe.db.exists("Drive Root", {"user": ["in", users]}))
         groups = [demo.PREFIX + team for team in demo.TEAMS]
         self.assertFalse(frappe.db.exists("User Group", {"name": ["in", groups]}))
         _doc, policy, measurements = storage.state()
-        self.assertFalse(set(EMAILS) & set(policy.get("users", {})))
+        self.assertFalse(set(users) & set(policy.get("users", {})))
         self.assertEqual(measurements["personal"], {self.colleague: 7})
 
         self.assertTrue(frappe.db.exists("User", self.colleague))

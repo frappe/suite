@@ -51,6 +51,10 @@ export function demoUser(person: DemoPerson): Credentials {
 	return { email: identityOf(person).email, password };
 }
 
+export async function userIdOf(scene: BaseScene, user: Credentials): Promise<string> {
+	return callMethod<string>(await scene.as(user), "frappe.auth.get_logged_user");
+}
+
 export function openDemoScene(browser: Browser, person: DemoPerson = "maya"): Promise<BaseScene> {
 	return openBrowserScene(browser, DEMO_URL, demoUser(person));
 }
