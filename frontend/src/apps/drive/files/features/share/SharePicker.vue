@@ -295,7 +295,10 @@ async function submit() {
     staged.value = []
     return
   }
-  staged.value = await props.share(toShare, role.value, notify.value)
+  const remaining = await props.share(toShare, role.value, notify.value)
+  staged.value = invitesByEmail.value
+    ? remaining
+    : remaining.filter((person) => person.kind !== 'email')
   combobox.value?.focus()
 }
 </script>

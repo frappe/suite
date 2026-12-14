@@ -1636,9 +1636,7 @@ def announce_public_link_access() -> None:
         JOIN `tabDrive Node` n ON n.name = g.node
         WHERE (g.principal = '$PUBLIC' OR g.principal LIKE '$LINK:%')
           AND g.role > 0
-          AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
         """,
-        {"now": now()},
         as_dict=True,
     )
     announced: set[str] = set()
