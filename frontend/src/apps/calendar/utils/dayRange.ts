@@ -32,6 +32,7 @@ export const rangeDates = (range: DayRange) =>
 /**
  * The days a month grid for `date` can show: its month, and a week either side for the days the
  * grid shows from the months beside it, so a December grid reaches into January.
+ * @param date any day in the month on show, as YYYY-MM-DD
  */
 export function monthGridSpan(date: string): DayRange {
   const month = dayjs(date).startOf('month')
