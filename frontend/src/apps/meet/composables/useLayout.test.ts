@@ -516,25 +516,3 @@ it('retains the same slots regardless of intermediate computed reads', () => {
     ['c', 1],
   ])
 })
-
-it('keeps tiles in place when speakers change and everyone fits', () => {
-  const participants = ref<Record<string, Participant>>(
-    Object.fromEntries(
-      ['c', 'a', 'b'].map((id) => [
-        id,
-        fromPartial<Participant>({ user_id: id, user_name: id, video_enabled: id !== 'b' }),
-      ]),
-    ),
-  )
-  const deps = {
-    activeSpeakerIds: ref<string[]>([]),
-    stableSpeakerIds: ref<string[]>([]),
-    raisedHands: ref<Record<string, string>>({}),
-  }
-  const layout = useLayout(participants, ref([]), deps, ref(0), { localTileCount: 0 })
-  const order = () => layout.displayParticipants.value.list.map((p) => p.user_id)
-  expect(order()).toEqual(['c', 'a', 'b'])
-  deps.activeSpeakerIds.value = ['b']
-  deps.raisedHands.value = { a: '2026-10-01T10:00:00Z' }
-  expect(order()).toEqual(['c', 'a', 'b'])
-})

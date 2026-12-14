@@ -1,12 +1,23 @@
-import { computed, onScopeDispose, ref, shallowReactive, watch, watchEffect, type Ref } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  ref,
+  shallowReactive,
+  shallowRef,
+  watch,
+  watchEffect,
+  type Ref,
+} from 'vue'
 
 import type { User } from '../composables/useCurrentUser'
 import type { PinnedTile } from '../composables/useGridLayout'
 import type { DisplayScreenShare } from '../composables/useMediaState'
 import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
 import type { Participant } from '../utils/media/ParticipantManager'
+import type { SharedStageState } from '../utils/sharedStage'
 import { getInitials } from '../utils/text'
 import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
+import { StageRanking } from './stageRanking'
 
 export function usePlatformStage(
   snapshot: Ref<MediaSnapshot | undefined>,
@@ -297,6 +308,7 @@ export function usePlatformStage(
         .sort((left, right) => right.energy - left.energy)
         .slice(0, 3)
         .map(({ id }) => id)
+      ranking.activity(activeSpeakerIds.value)
     }, 250)
   }
 
@@ -307,6 +319,26 @@ export function usePlatformStage(
       ),
     )
   }
+  const raisedHands = computed(() =>
+    activity ? activityByConnection(activity.hands.raisedHands) : {},
+  )
+  const sharedStage = shallowRef<SharedStageState | null>(null)
+  const ranking = new StageRanking((state) => {
+    sharedStage.value = state
+  })
+  watch(
+    [participants, raisedHands],
+    ([members, hands]) => {
+      ranking.inventory(
+        Object.values(members).map((member) => ({
+          id: member.user_id,
+          video: Boolean(member.video_enabled),
+        })),
+        hands,
+      )
+    },
+    { immediate: true },
+  )
 
   const localNetworkQuality = computed(() => {
     const current = snapshot.value
@@ -344,10 +376,11 @@ export function usePlatformStage(
     micOn: computed(() => Boolean(localTracks.value.mic ?? waitingTracks?.value.mic)),
     participants,
     activeSpeakerIds,
+    sharedStage,
     grid,
     localNetworkQuality,
     activity: activity && {
-      raisedHands: computed(() => activityByConnection(activity.hands.raisedHands)),
+      raisedHands,
       reactions: computed(() => activityByConnection(activity.reactions.reactions)),
     },
     video: {
@@ -379,6 +412,7 @@ export function usePlatformStage(
     tileObserver?.disconnect()
     for (const { detach } of attachments.values()) detach()
     clearInterval(speakerTimer)
+    ranking.close()
     void audioContext?.close()
   })
 

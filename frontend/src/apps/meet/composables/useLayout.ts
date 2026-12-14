@@ -166,8 +166,6 @@ export function useLayout(
     }
   }
 
-  const arrivals = new Map<string, number>()
-  let arrivalCount = 0
   let personalSlots: (string | undefined)[] = []
   let personalLayoutKey = ''
   let personalOverflowSlot: number | undefined
@@ -187,9 +185,6 @@ export function useLayout(
         remotes.some((p) => p.user_id === id),
       )
       const remoteCapacity = getRemoteCapacity(remotes.length, pinnedParticipantIds)
-      const present = new Set(remotes.map((p) => p.user_id))
-      for (const id of arrivals.keys()) if (!present.has(id)) arrivals.delete(id)
-      for (const id of present) if (!arrivals.has(id)) arrivals.set(id, arrivalCount++)
 
       const stableSpeakers = layoutDeps.stableSpeakerIds.value || []
       const activeSpeakers = layoutDeps.activeSpeakerIds.value || []
@@ -208,8 +203,6 @@ export function useLayout(
               (ranking.get(b.user_id) ?? Number.MAX_SAFE_INTEGER) ||
             (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0)
           )
-        if (remoteCapacity >= remotes.length)
-          return (arrivals.get(a.user_id) ?? 0) - (arrivals.get(b.user_id) ?? 0)
         return (
           (priorityMap.get(a.user_id) ?? 6) - (priorityMap.get(b.user_id) ?? 6) ||
           (raisedHands[a.user_id] ?? '').localeCompare(raisedHands[b.user_id] ?? '') ||
