@@ -27,22 +27,15 @@
 import { Avatar } from 'frappe-ui'
 import { computed } from 'vue'
 
-import type { AccountArea } from '@/platform/contracts'
 import { Dropdown } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { useAccountMenu } from '@/shell/accountMenu'
 
-const props = withDefaults(
-  defineProps<{
-    areas: readonly AccountArea[]
-    rail?: boolean
-  }>(),
-  { rail: false },
-)
+withDefaults(defineProps<{ rail?: boolean }>(), { rail: false })
 
 const session = useSession()
-const accountOptions = useAccountMenu(() => props.areas)
+const accountOptions = useAccountMenu()
 const accountLabel = computed(
   () => session.user.value?.fullName || session.user.value?.id || __('Account'),
 )

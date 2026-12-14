@@ -31,5 +31,9 @@ export const peopleGuard = async (to: RouteLocationNormalized) => {
   )
 
   if (to.meta.shortcut)
-    return { ...resolveShortcut(to.name, to.params, store.accountId), query: to.query }
+    return {
+      ...resolveShortcut(to.name, to.params, store.accountId),
+      query: to.query,
+      hash: to.hash,
+    }
 }

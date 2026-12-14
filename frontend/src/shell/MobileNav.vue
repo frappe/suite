@@ -19,7 +19,11 @@
       </span>
     </FrappeMobileNavItem>
     <slot name="bell-tab" />
-    <FrappeMobileNavItem :label="__('Account')" @click="$emit('open-account')">
+    <FrappeMobileNavItem
+      :label="__('Account')"
+      :active="accountActive"
+      @click="$emit('open-account')"
+    >
       <Avatar :image="session.user.value?.avatar ?? undefined" :label="accountLabel" size="md" />
     </FrappeMobileNavItem>
   </FrappeMobileNav>
@@ -35,7 +39,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { hasAreaSidebar, openAreaSidebar } from '@/platform/area-sidebar'
-import type { AreaDefinition } from '@/platform/contracts'
+import { owningAreaId, type AreaDefinition } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { useAreaProgress } from '@/shell/areaProgress'
@@ -55,6 +59,10 @@ const accountLabel = computed(
   () => session.user.value?.fullName || session.user.value?.id || __('Account'),
 )
 const items = computed(() => deriveMobileNav(props.areas, props.activeArea, hasAreaSidebar))
+const accountActive = computed(() => {
+  const owner = owningAreaId(props.areas, props.activeArea)
+  return props.areas.some((area) => area.id === owner && area.phonePlacement === 'account')
+})
 const areaProgress = useAreaProgress()
 const router = useRouter()
 

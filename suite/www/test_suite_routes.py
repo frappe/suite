@@ -14,6 +14,8 @@ class SuiteRoutes(IntegrationTestCase):
             "drive/recent",
             "mail",
             "calendar",
+            "contacts",
+            "contacts/account/alice@example.com/contacts",
             "people",
             "people/alice@example.com",
             "admin",

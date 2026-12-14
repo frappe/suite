@@ -19,6 +19,7 @@
               :label="area.label()"
               :icon="area.menuIcon"
               :route="area.to"
+              :active="activeArea !== undefined ? area.id === activeArea : undefined"
               :suffix="badges[area.id]?.count ? String(badges[area.id]!.count) : undefined"
               @click="close"
             />
@@ -59,6 +60,7 @@ import { openSettings } from '@/shell/settings/useSettingsDialog'
 defineProps<{
   open: boolean
   areas: readonly AccountSheetArea[]
+  activeArea?: string
   badges: Readonly<Record<string, AreaBadge | undefined>>
 }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()

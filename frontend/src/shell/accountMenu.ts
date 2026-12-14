@@ -1,23 +1,16 @@
 import { KeyboardShortcut, type DropdownOptions } from 'frappe-ui'
 import { computed, h, type ComputedRef } from 'vue'
 
-import type { AccountArea, AccountSheetArea, AreaDefinition } from '@/platform/contracts'
+import type { AccountSheetArea, AreaDefinition } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
-export function accountAreas(areas: readonly AreaDefinition[]): AccountArea[] {
-  return areas.filter((area): area is AccountArea => area.placement === 'account')
-}
-
 export function accountSheetAreas(areas: readonly AreaDefinition[]): AccountSheetArea[] {
-  return areas.filter(
-    (area): area is AccountSheetArea =>
-      area.placement === 'account' || area.phonePlacement === 'account',
-  )
+  return areas.filter((area): area is AccountSheetArea => area.phonePlacement === 'account')
 }
 
-export function useAccountMenu(areas: () => readonly AccountArea[]): ComputedRef<DropdownOptions> {
+export function useAccountMenu(): ComputedRef<DropdownOptions> {
   const session = useSession()
 
   return computed<DropdownOptions>(() => {
@@ -49,7 +42,6 @@ export function useAccountMenu(areas: () => readonly AccountArea[]): ComputedRef
         group: __('Go to'),
         hideLabel: true,
         options: [
-          ...areas().map((area) => ({ label: area.label(), icon: area.menuIcon, route: area.to })),
           {
             label: __('Keyboard shortcuts'),
             icon: 'lucide-keyboard',

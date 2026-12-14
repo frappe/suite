@@ -216,8 +216,8 @@ async function mountPalette(
     routes: [
       { path: '/mail', component: page, meta: { area: 'mail' } },
       { path: '/home', component: page, meta: { area: 'home' } },
-      { path: '/people', component: page, meta: { area: 'people' } },
-      { path: '/people/account/:accountId/contacts/:contactName', component: page },
+      { path: '/contacts', component: page, meta: { area: 'people' } },
+      { path: '/contacts/account/:accountId/contacts/:contactName', component: page },
       { path: '/calendar/account/:accountId/month/:year/:month/:day', component: page },
       { path: '/meet/:meetingId', component: page },
       { path: '/d/:node/:slug?', component: page },
@@ -278,7 +278,7 @@ describe('Suite command palette', () => {
   })
 
   it('finds Drive items by name from a page with no search of its own, and opens one with Enter', async () => {
-    const router = await mountPalette('/people')
+    const router = await mountPalette('/contacts')
     const input = await openPalette()
     expect(input.placeholder).toBe('Search Suite')
 
@@ -304,7 +304,7 @@ describe('Suite command palette', () => {
   })
 
   it('keeps matching commands above the Drive results', async () => {
-    await mountPalette('/people')
+    await mountPalette('/contacts')
     const rows = await search(await openPalette(), 'settings')
     expect(rows.map((row) => rowText(row).name)).toEqual(['Settings', 'Quarterly plan', 'Plans'])
     expect(groupLabels()).toEqual(['Suggested', 'Drive'])
@@ -313,7 +313,7 @@ describe('Suite command palette', () => {
   it('finds events, contacts and meeting rooms from Home, grouped by app', async () => {
     await mountPalette('/home', everyApp)
     await search(await openPalette(), 'plan', 'Plan sync')
-    await vi.waitFor(() => expect(groupLabels()).toEqual(['Drive', 'Calendar', 'Meet', 'People']))
+    await vi.waitFor(() => expect(groupLabels()).toEqual(['Drive', 'Calendar', 'Meet', 'Contacts']))
     const rows = document.querySelectorAll('[role="dialog"] [data-slot="command-palette-item"]')
     expect([...rows].map((row) => rowText(row).name)).toEqual([
       'Quarterly plan',
@@ -331,7 +331,7 @@ describe('Suite command palette', () => {
     expect(rowText(contact).folder).toBe('priya@example.com')
     contact.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe('/people/account/acc/contacts/contact-1'),
+      expect(router.currentRoute.value.path).toBe('/contacts/account/acc/contacts/contact-1'),
     )
   })
 

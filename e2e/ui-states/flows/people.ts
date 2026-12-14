@@ -182,7 +182,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Confirmed: back on the contacts list, without the contact, and a “Contact deleted.” toast." },
 		},
 		breadcrumbLanding: {
-			meta: { description: "The “Contacts” breadcrumb on a contact's page links to /mail/contacts, and Mail redirects that back to the People contacts list." },
+			meta: { description: "The “Contacts” breadcrumb on a contact's page links to /mail/contacts, and Mail redirects that back to the contacts list in Contacts." },
 		},
 		addressBooks: {
 			meta: { description: "Address Books: the account's books by name, the default one marked Default, and a search field." },
@@ -232,11 +232,11 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Confirmed: back on Address Books without it, and an “Address book deleted.” toast." },
 		},
 		contactsPhone: {
-			meta: { description: "Contacts at phone width: a menu button opens People's navigation, and Add Contact stays in the header." },
+			meta: { description: "Contacts at phone width: a menu button opens the Contacts navigation, and Add Contact stays in the header." },
 			on: { OPEN_NAV: "phoneNav" },
 		},
 		phoneNav: {
-			meta: { description: "People's navigation as a sheet over the phone page: the account, Contacts and Address Books." },
+			meta: { description: "The Contacts navigation as a sheet over the phone page: the account, Back to Mail, Contacts and Address Books." },
 		},
 	},
 });
@@ -267,8 +267,8 @@ const SEED: NewContact[] = [
 	{ full_name: "Elena Rossi", kind: "Individual", emails: [{ address: "elena.rossi@meridian.example", type: "Work" }] },
 ];
 
-const contactsPath = (scene: BaseScene) => `/people/account/${context.get(scene).account}/contacts`;
-const booksPath = (scene: BaseScene) => `/people/account/${context.get(scene).account}/address-books`;
+const contactsPath = (scene: BaseScene) => `/contacts/account/${context.get(scene).account}/contacts`;
+const booksPath = (scene: BaseScene) => `/contacts/account/${context.get(scene).account}/address-books`;
 
 async function seedContacts(scene: BaseScene, contacts: NewContact[], books?: string[]): Promise<void> {
 	const ctx = context.get(scene);
@@ -320,7 +320,7 @@ async function seedBook(scene: BaseScene): Promise<string> {
 
 export const people = defineFlow<Event, BaseScene>({
 	id: "people",
-	title: "People",
+	title: "Contacts",
 	source: "frontend/src/apps/people/pages/ContactsView.vue",
 	open: (browser) => openDemoScene(browser, "maya"),
 	machine,
@@ -546,6 +546,7 @@ export const people = defineFlow<Event, BaseScene>({
 		async OPEN_NAV(scene) {
 			await scene.page.getByRole("button", { name: "Open navigation" }).click();
 			await expect(scene.page.getByRole("dialog").getByText("Address Books")).toBeVisible();
+			await expect(scene.page.getByRole("dialog").getByRole("link", { name: "Back to Mail" })).toBeVisible();
 		},
 	},
 });

@@ -66,7 +66,7 @@ describe('an area whose code is still loading', () => {
   it.each([
     ['/mail', 'mail', 'Mail', 'list'],
     ['/calendar', 'calendar', 'Calendar', 'calendar'],
-    ['/people', 'people', 'People', 'list'],
+    ['/contacts', 'people', 'Contacts', 'list'],
     ['/drive', 'files', 'Drive', 'list'],
     ['/admin', 'admin', 'Suite Admin', 'list'],
   ])('frames %s with its sidebar and pane skeletons', async (path, area, title, pane) => {
@@ -93,7 +93,7 @@ describe('an area whose code is still loading', () => {
     expect(surface?.classList).not.toContain('p-4')
     cleanup?.()
 
-    const people = await land('/people')
+    const people = await land('/contacts')
     expect(people.querySelector('[data-phone-header]')).toBeNull()
   })
 
