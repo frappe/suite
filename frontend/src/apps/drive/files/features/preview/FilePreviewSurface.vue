@@ -10,6 +10,7 @@ import { nodeContentUrl, openAsSpreadsheet, opensAsSpreadsheet } from '@/apps/dr
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
+import { formatBytes } from '../../internal/format'
 import { rootPath, trashLocation, useLocationTitle } from '../../internal/locations'
 import { previewKind } from '../../internal/previewKind'
 import { announceTrash } from '../changeToast'
@@ -406,6 +407,11 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       :location="location"
     >
       <template #status>
+        <span
+          class="relative top-[0.5px] shrink-0 whitespace-nowrap ps-0.5 text-sm text-ink-gray-5"
+          data-testid="file-size"
+          >{{ formatBytes(file.size.value) }}</span
+        >
         <UploadNewVersion
           v-if="canReplace && parent"
           ref="upload"
