@@ -102,7 +102,12 @@ export function buildMenuBar(a) {
       group: 'Cells',
       hideLabel: true,
       options: [
-        item(__('Find and replace'), 'lucide-text-search', a.openFindReplace, { phone: true }),
+        item(
+          a.mayEdit ? __('Find and replace') : __('Find'),
+          'lucide-text-search',
+          a.openFindReplace,
+          { phone: true },
+        ),
         submenu(
           __('Paste special'),
           'lucide-clipboard',

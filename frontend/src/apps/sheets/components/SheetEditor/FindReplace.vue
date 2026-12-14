@@ -1,12 +1,12 @@
 <template>
   <div ref="panelRef" class="fr-panel">
     <div class="fr-header">
-      <span class="fr-title">{{ __('Find & Replace') }}</span>
+      <span class="fr-title">{{ canReplace ? __('Find & Replace') : __('Find') }}</span>
       <Button
         variant="ghost"
         size="sm"
         icon="lucide-x"
-        :aria-label="__('Close find and replace')"
+        :aria-label="canReplace ? __('Close find and replace') : __('Close find')"
         @click="emit('close')"
       />
     </div>
@@ -20,6 +20,7 @@
       @keydown.escape="emit('close')"
     />
     <FormControl
+      v-if="canReplace"
       v-model="replaceQuery"
       type="text"
       size="sm"
@@ -35,6 +36,7 @@
         @click="findNext"
       />
       <Button
+        v-if="canReplace"
         class="fr-grow"
         variant="outline"
         size="sm"
@@ -42,6 +44,7 @@
         @click="replaceCurrent"
       />
       <Button
+        v-if="canReplace"
         class="fr-grow"
         variant="outline"
         size="sm"
@@ -63,6 +66,7 @@ const props = defineProps({
   read: { type: Function, required: true },
   write: { type: Function, required: true },
   isProtected: { type: Function, default: null },
+  canReplace: { type: Boolean, default: true },
 })
 const emit = defineEmits(['close', 'navigateTo'])
 

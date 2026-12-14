@@ -324,7 +324,7 @@ describe('buildMenuBar', () => {
       'Star',
       'AI settings',
     ])
-    expect(labels(menu(menus, 'Edit'))).toEqual(['Find and replace'])
+    expect(labels(menu(menus, 'Edit'))).toEqual(['Find'])
     expect(labels(menu(menus, 'View'))).toEqual([
       'Zoom in',
       'Zoom out',
@@ -392,12 +392,10 @@ describe('phoneMenuItems', () => {
     const menus: Menu[] = buildMenuBar(args)
     const phone: Option[] = phoneMenuItems(menus)
 
-    expect(phone.map((o) => o.label)).toEqual(['Download', 'Print', 'Find and replace'])
+    expect(phone.map((o) => o.label)).toEqual(['Download', 'Print', 'Find'])
     expect(phone[0]).toBe(items(menu(menus, 'File').options).find((o) => o.label === 'Download'))
     expect(phone[1]).toBe(items(menu(menus, 'File').options).find((o) => o.label === 'Print'))
-    expect(phone[2]).toBe(
-      items(menu(menus, 'Edit').options).find((o) => o.label === 'Find and replace'),
-    )
+    expect(phone[2]).toBe(items(menu(menus, 'Edit').options).find((o) => o.label === 'Find'))
     expect(items(phone[0].submenu!).map((o) => o.label)).toEqual(['CSV', 'XLSX'])
 
     for (const option of items(phone)) option.onClick?.()
