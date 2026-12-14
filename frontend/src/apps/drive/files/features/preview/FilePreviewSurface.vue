@@ -63,6 +63,7 @@ let shownRenewsAt = 0
 let renewed = false
 let frameRetry = 0
 let frameRenewal: ReturnType<typeof setTimeout> | undefined
+let unmounted = false
 function showSigned() {
   shownUrl.value = signedView.data?.url ?? ''
   const expires = signedView.data?.expires
@@ -72,7 +73,7 @@ function showSigned() {
 }
 function scheduleFrameRenewal(delayMs: number) {
   clearTimeout(frameRenewal)
-  if (!framesSignedUrl.value) return
+  if (unmounted || !framesSignedUrl.value) return
   frameRenewal = setTimeout(() => void renewShown(), Math.max(0, delayMs))
 }
 watch(
@@ -87,9 +88,11 @@ watch(
 )
 async function renewShown() {
   clearTimeout(frameRenewal)
+  const asked = props.session.nodeId
   try {
     await signedView.refetch()
   } catch (error) {
+    if (unmounted || props.session.nodeId !== asked) return
     if (isRefusal(error)) shownUrl.value = ''
     else {
       frameRetry += 1
@@ -97,6 +100,7 @@ async function renewShown() {
     }
     return
   }
+  if (unmounted || props.session.nodeId !== asked) return
   showSigned()
   scheduleFrameRenewal(shownRenewsAt - Date.now())
 }
@@ -468,7 +472,10 @@ useEventListener(document, 'visibilitychange', () => {
   )
     void renewShown()
 })
-onBeforeUnmount(() => clearTimeout(frameRenewal))
+onBeforeUnmount(() => {
+  unmounted = true
+  clearTimeout(frameRenewal)
+})
 const pagerLoading = computed(() => !!folder.value && siblings.status === 'pending')
 </script>
 

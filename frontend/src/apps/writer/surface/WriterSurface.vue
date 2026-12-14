@@ -373,7 +373,7 @@ provide(RENAME_DOCUMENT, async (title) => {
 })
 
 provide(DOCUMENT_MEDIA, (id) => props.session.media(id))
-provide(DRIVE_FILE_URL, signedDriveFileUrl(props.session.credentials.heldContext))
+provide(DRIVE_FILE_URL, signedDriveFileUrl(props.session.credentials))
 
 function showVersion(shown: DocumentVersion | null) {
   if (!shown) {

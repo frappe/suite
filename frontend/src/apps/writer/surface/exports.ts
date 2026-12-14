@@ -7,7 +7,10 @@ import { mediaNodeId } from '@/apps/writer/extensions/drive-media'
 import { currentTabHTML } from '@/apps/writer/extensions/tabs'
 import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
 
-type ExportCredentials = Pick<DocumentSession['credentials'], 'fetch' | 'heldContext'>
+type ExportCredentials = Pick<
+  DocumentSession['credentials'],
+  'fetch' | 'heldContext' | 'heldContextFor'
+>
 
 export type ExportScope = 'document' | 'tab'
 
@@ -43,7 +46,7 @@ function fileStem(title: string): string {
 }
 
 function pictureFetch(credentials: ExportCredentials): PictureFetch {
-  const fileUrl = signedDriveFileUrl(credentials.heldContext)
+  const fileUrl = signedDriveFileUrl(credentials)
   return async (image) => {
     const src = image.getAttribute('src') ?? ''
     const id = mediaNodeId(src, image.getAttribute('data-node'))
