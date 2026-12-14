@@ -34,7 +34,11 @@ def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
     for grant in grants:
         by_node[grant.node].append(grant)
     members = _group_members({grant.principal for grant in grants})
-    allow_public = public_links_allowed()
+    has_open = any(
+        grant.role > 0 and (grant.principal == "$PUBLIC" or grant.principal.startswith("$LINK:"))
+        for grant in grants
+    )
+    allow_public = public_links_allowed() if has_open else True
     return {name: _audience(chain, by_node, members, allow_public) for name, chain in chains.items()}
 
 

@@ -352,3 +352,39 @@ it('pauses public and link access while public links are off, offering only to r
   expect(writes).toContainEqual({ id: 'node_delete_grant', principal: '$PUBLIC' })
   expect(local.size).toBe(0)
 })
+
+it('handles expired, inherited, and denied public/link rows cleanly while public links are off', async () => {
+  const { local, writes, transport } = server([
+    {
+      grant: grant('$PUBLIC', 10, { name: 'folder-pub', node: 'folder' }),
+      redacted: false,
+      source_node: 'folder',
+      source_title: 'Handbook',
+    },
+  ])
+  local.set('$LINK:blocked', grant('$LINK:blocked', 0, { name: 'deny-link' }))
+  const { root, items, choose } = await mount(transport, false)
+  const pub = 'Public on the web'
+  const link = 'Anyone with this link'
+
+  expect(root.querySelector('[role="switch"]')).toBeNull()
+  expect(items(pub)).toEqual(['Block public access here'])
+  expect(items(link)).toEqual(['Remove deny'])
+
+  choose(pub, 'Block public access here')
+  await vi.waitFor(() =>
+    expect(writes).toContainEqual({ id: 'node_put_grant', principal: '$PUBLIC', role: 0 }),
+  )
+  choose(link, 'Remove deny')
+  await vi.waitFor(() =>
+    expect(writes).toContainEqual({ id: 'grant_delete', principal: 'deny-link' }),
+  )
+  expect(confirm).not.toHaveBeenCalled()
+
+  cleanup?.()
+  const expired = server()
+  expired.local.set('$PUBLIC', grant('$PUBLIC', 10, { expires_on: '2020-01-01' }))
+  const expiredView = await mount(expired.transport, false)
+  expect(expiredView.root.querySelector('[role="switch"]')).toBeNull()
+  expect(expiredView.items(pub)).toEqual(['Remove'])
+})

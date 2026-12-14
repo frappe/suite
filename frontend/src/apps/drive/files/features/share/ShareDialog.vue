@@ -78,7 +78,7 @@ const emit = defineEmits<{ 'after-leave': []; changed: [value: boolean] }>()
 const isPhone = useMediaQuery('(max-width: 767px)')
 const picked = ref(0)
 const session = useSession()
-const { workspaceName, allowPublicLinks } = useWorkspace()
+const { workspaceName, allowPublicLinks, refreshWorkspace } = useWorkspace()
 const state = useShare(props.node, {
   me: session.user.value?.id,
   confirmLoss: (after) => {
@@ -128,6 +128,9 @@ const caption = computed(() =>
     : __('Opens for people with access'),
 )
 
-onMounted(() => void state.load())
+onMounted(() => {
+  void state.load()
+  void refreshWorkspace?.()
+})
 watch(state.changed, (value) => value && emit('changed', true))
 </script>

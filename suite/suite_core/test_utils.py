@@ -66,7 +66,8 @@ class TestSuiteCloudConfig(IntegrationTestCase):
 class TestPublicLinksSetting(IntegrationTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.addCleanup(self._stored, 1)
+        previous = frappe.db.get_singles_dict("Suite Settings", cast=False).get("allow_public_links")
+        self.addCleanup(self._stored, int(previous) if previous is not None else None)
 
     def _stored(self, value: int | None) -> None:
         frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": "allow_public_links"})
@@ -79,6 +80,12 @@ class TestPublicLinksSetting(IntegrationTestCase):
             with self.subTest(stored=stored):
                 self._stored(stored)
                 self.assertIs(public_links_allowed(), allowed)
+
+    def test_set_single_value_invalidates_a_warm_read(self) -> None:
+        self._stored(1)
+        self.assertIs(public_links_allowed(), True)
+        frappe.db.set_single_value("Suite Settings", "allow_public_links", 0, update_modified=False)
+        self.assertIs(public_links_allowed(), False)
 
     def test_a_site_that_never_stored_the_setting_keeps_public_links_on(self) -> None:
         self._stored(None)

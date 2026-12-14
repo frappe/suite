@@ -43,4 +43,33 @@ describe('workspace', () => {
     })
     expect(links.value).toBe(false)
   })
+
+  it('refreshes the workspace setting from the server even after a server boot', async () => {
+    window.suite_workspace_name = 'Northwind'
+    window.suite_allow_public_links = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                is_onboarded: true,
+                can_onboard: true,
+                workspace_name: 'Northwind',
+                workspace_logo: '',
+                allow_public_links: false,
+              },
+            }),
+          ),
+      ),
+    )
+
+    const { useWorkspace } = await load()
+    const workspace = useWorkspace()
+    expect(workspace.allowPublicLinks.value).toBe(true)
+
+    await workspace.refreshWorkspace()
+    expect(workspace.allowPublicLinks.value).toBe(false)
+  })
 })

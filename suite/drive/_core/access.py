@@ -210,6 +210,15 @@ def effective_role(node: Mapping, principals: Principals) -> int:
     return _point_state(node, reaching(node, principals))[0]
 
 
+def _allow_open(rows: Iterable[Mapping], principals: Principals) -> Principals:
+    """Drop `$PUBLIC` and link principals when public links are off, asking only when an open row appears."""
+    if not principals.open:
+        return principals
+    if not any(row.principal in principals.open for row in rows):
+        return principals
+    return principals if public_links_allowed() else principals.without_open()
+
+
 def reaching(node: Mapping, principals: Principals) -> Principals:
     """Answer the caller's principals that count on `node`.
 
@@ -225,11 +234,11 @@ def reaching(node: Mapping, principals: Principals) -> Principals:
     A node read without its `state` costs one query, and only when the caller
     presents a link.
     """
-    if not public_links_allowed():
-        return principals.without_open()
     kept = principals.without_links()
     if kept is principals:
         return principals
+    if not public_links_allowed():
+        return principals.without_open()
     return kept if _state(node) == "Trashed" else principals
 
 
@@ -250,8 +259,10 @@ def effective_roles(
     """
     if principals.is_system:
         return dict.fromkeys(child_rows, MANAGE)
-    if not public_links_allowed():
-        principals = principals.without_open()
+    principals = _allow_open(
+        (*chain_rows, *(row for rows in child_rows.values() for row in rows)),
+        principals,
+    )
 
     ticket_results = {}
     depth = {node_id: index for index, node_id in enumerate(chain)}
@@ -292,6 +303,7 @@ def _resolve_rows(
     unlock=False,
     ticket_results=None,
 ) -> int:
+    principals = _allow_open(rows, principals)
     ticket_results = ticket_results if ticket_results is not None else {}
     acc = Acc()
     for row in rows:
@@ -328,7 +340,7 @@ def locked_link_in_play(node: Mapping, principals: Principals, need: int) -> boo
 
 def _locked_link_in_rows(rows, depth, principals, need, ticket_results) -> bool:
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
+    if not links or not public_links_allowed():
         return False
     locked = any(
         row.principal in links
@@ -351,7 +363,7 @@ def expired_link_in_play(node: Mapping, principals: Principals, need: int) -> bo
 
 def _expired_link_in_rows(node, principals, need, current_rows, depth, ticket_results) -> bool:
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
+    if not links or not public_links_allowed():
         return False
     chain = chain_ids(node)
     expired_rows = frappe.db.sql(
@@ -387,6 +399,7 @@ def require(node: Mapping, need: int, principals: Principals) -> str | None:
         return None
     principals = reaching(node, principals)
     role, rows, depth, ticket_results = _point_state(node, principals)
+    principals = _allow_open(rows, principals)
     if role >= need:
         return _authorizing_link(rows, depth, principals, need, ticket_results)
     if _expired_link_in_rows(node, principals, need, rows, depth, ticket_results):
@@ -532,8 +545,10 @@ def describe_page(
     """
     if principals.is_system:
         return {child_id: _system_description() for child_id in child_rows}
-    if not public_links_allowed():
-        principals = principals.without_open()
+    principals = _allow_open(
+        (*chain_rows, *(row for rows in child_rows.values() for row in rows)),
+        principals,
+    )
     if not principals.all():
         return {child_id: _empty_description() for child_id in child_rows}
 
@@ -554,6 +569,7 @@ def describe_page(
 def _describe_rows(
     rows: list, depth: Mapping[str, int], principals: Principals, ticket_results: dict
 ) -> dict:
+    principals = _allow_open(rows, principals)
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
     acc = Acc()
     for row in unlocked:
@@ -655,6 +671,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
         {"chain": chain, "now": now()},
         as_dict=True,
     )
+    subject = _allow_open(rows, subject)
     acc = Acc()
     ticket_results = {}
     for row in rows:
@@ -1603,6 +1620,42 @@ def announce_access(node: Mapping) -> None:
     )
     for name, doctype in documents:
         call_app_after_commit(callbacks[doctype], name, "access")
+
+
+def announce_public_link_access() -> None:
+    """Call `access_changed` for every document reached by a `$PUBLIC` or `$LINK:` grant once this write commits."""
+    from suite.drive._core.content import call_app_after_commit, registry
+
+    callbacks = {doctype: spec.access_changed for doctype, spec in registry().items() if spec.access_changed}
+    if not callbacks:
+        return
+    grant_nodes = frappe.db.sql(
+        """
+        SELECT DISTINCT n.name, n.kind, n.root, n.path
+        FROM `tabDrive Grant` g
+        JOIN `tabDrive Node` n ON n.name = g.node
+        WHERE (g.principal = '$PUBLIC' OR g.principal LIKE '$LINK:%')
+          AND g.role > 0
+          AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+        """,
+        {"now": now()},
+        as_dict=True,
+    )
+    announced: set[str] = set()
+    for grant_node in grant_nodes:
+        documents = frappe.db.sql(
+            """
+            SELECT name, content_doctype FROM `tabDrive Node`
+            WHERE content_doctype IN %(doctypes)s
+              AND (name = %(node)s OR (root = %(root)s AND (%(is_root)s OR path LIKE %(prefix)s)))
+            """,
+            {"doctypes": tuple(callbacks), **subtree_values(grant_node)},
+        )
+        for name, doctype in documents:
+            if name in announced:
+                continue
+            announced.add(name)
+            call_app_after_commit(callbacks[doctype], name, "access")
 
 
 def _single_address(value) -> bool:

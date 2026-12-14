@@ -173,15 +173,19 @@ def principals_for(user: str | None = None) -> Principals:
     """
     session_user = frappe.session.user
     user = user or session_user
-    allow_public = public_links_allowed()
-    credentials = _request_credentials() if user == session_user and allow_public else ()
+    credentials = _request_credentials() if user == session_user else ()
     links = tuple(credential.principal for credential in credentials)
+    if (user == "Guest" or links) and not public_links_allowed():
+        credentials = ()
+        links = ()
+        open_principals: tuple[str, ...] = ()
+    else:
+        open_principals = ("$PUBLIC", *links)
     tickets = tuple(
         (credential.principal, credential.exp, credential.mac)
         for credential in credentials
         if credential.exp is not None and credential.mac is not None
     )
-    open_principals = ("$PUBLIC", *links) if allow_public else ()
     if user == "Guest":
         return Principals(
             user=user,
@@ -663,14 +667,15 @@ def _list_predicate(node_column: str, user: str | None) -> str:
     principals = principals_for(user)
     if principals.is_system:
         return ""
-    if not principals.all():
+    open_principals = principals.open if (principals.open and public_links_allowed()) else ()
+    if not principals.own and not open_principals:
         return "1=0"
 
     own = _nearest_role("drive_own", principals.own, skip_locked=False, deny_wins=True)
-    other = _nearest_role("drive_open", principals.open, skip_locked=True, deny_wins=False)
+    other = _nearest_role("drive_open", open_principals, skip_locked=True, deny_wins=False)
     named = named_role(principals)
     own_depth = _nearest_depth("drive_own", principals.own, skip_locked=False)
-    other_depth = _nearest_depth("drive_open", principals.open, skip_locked=True)
+    other_depth = _nearest_depth("drive_open", open_principals, skip_locked=True)
     return (
         "EXISTS (SELECT 1 FROM `tabDrive Node` `drive_node` "
         f"WHERE `drive_node`.`name` = {node_column} "
@@ -750,6 +755,14 @@ def _applies_expr(alias: str) -> str:
         f"OR (COALESCE(`drive_node`.`path`, '') <> '' "
         f"AND {_path_position(alias)} > 0))"
     )
+
+
+def on_suite_settings_update(doc: Document, method: str | None = None) -> None:
+    """Rotate live document rooms when public links are turned off so connected link/public readers drop out."""
+    if doc.has_value_changed("allow_public_links") and not doc.allow_public_links:
+        from suite.drive._core.access import announce_public_link_access
+
+        announce_public_link_access()
 
 
 def _depth_expr(alias: str) -> str:

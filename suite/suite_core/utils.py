@@ -85,13 +85,15 @@ def public_links_allowed() -> bool:
     """Whether people may share by link or publish to the web: Suite Settings' Allow Public Links.
 
     Off pauses every `$PUBLIC` and `$LINK:` grant without deleting it, so turning it back on restores
-    them as they were. Drive asks on every request, so this reads the cached Suite Settings and
-    costs no query. Without a database there is no setting to read, and links stay allowed.
+    them as they were. Reads through `get_single_value` so the value is cached only within this
+    request or transaction (`frappe.db.value_cache`), never in the shared document cache where a
+    concurrent reader could repopulate a stale On after disable commits. Without a database there is
+    no setting to read, and links stay allowed.
     """
 
     if not frappe.db:
         return True
-    return bool(frappe.get_cached_doc("Suite Settings").allow_public_links)
+    return bool(frappe.db.get_single_value("Suite Settings", "allow_public_links"))
 
 
 def store_public_links_default() -> None:

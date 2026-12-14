@@ -21,6 +21,19 @@ function setWorkspace(data: WorkspaceInfo) {
 }
 
 let devFetchStarted = false
+let refreshing: Promise<void> | null = null
+
+function refreshWorkspace() {
+  if (refreshing) return refreshing
+  refreshing = client
+    .query(api.suite.site.get)
+    .then(setWorkspace)
+    .catch(() => {})
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
 
 function ensureWorkspaceLoaded() {
   if (hasServerBoot || devFetchStarted) return
@@ -40,5 +53,6 @@ export function useWorkspace() {
     workspaceLogo: readonly(workspaceLogo),
     allowPublicLinks: readonly(allowPublicLinks),
     setWorkspace,
+    refreshWorkspace,
   }
 }

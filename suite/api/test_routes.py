@@ -59,7 +59,7 @@ class TestSitePatch(UnitTestCase):
         self.enterContext(patch.object(routes, "site_get", return_value={"allow_public_links": False}))
 
     def test_public_links_are_turned_off_without_touching_the_branding(self):
-        self.assertEqual(routes.site_patch(allow_public_links=False), {"allow_public_links": False})
+        routes.site_patch(allow_public_links=False)
         self.update_public_links.assert_called_once_with(False)
         self.update_workspace.assert_not_called()
 

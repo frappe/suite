@@ -210,6 +210,7 @@ doc_events = {
     },
     "Suite Settings": {
         "validate": ["suite.mail.signup.validate_settings"],
+        "on_update": ["suite.drive.framework.on_suite_settings_update"],
     },
     "JMAP Account": {
         "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],

@@ -160,7 +160,7 @@
               </template>
             </div>
             <form
-              v-if="editing?.key === row.key"
+              v-if="editing?.key === row.key && (allowPublicLinks || !opensToPublic(row))"
               class="flex items-center gap-2 pb-3 pl-11"
               @submit.prevent="save(row)"
             >
@@ -200,7 +200,7 @@
         </p>
       </section>
       <ShareLinkDialog
-        v-if="creatingLink && node"
+        v-if="allowPublicLinks && creatingLink && node"
         v-model:open="creatingLink"
         :state="state"
         :node-kind="node.kind"
@@ -222,7 +222,7 @@ import {
   type DropdownItem,
   type DropdownOption,
 } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { GENERAL, PUBLIC, roleLabel, type PrincipalKind } from '@/apps/drive/client/grants'
 import type { DrivePerson } from '@/apps/drive/client/types'
@@ -421,7 +421,7 @@ function expiredDescription(access: Extract<GeneralAccess, { state: 'expired' }>
 }
 
 function showsPublicSwitch(access: GeneralAccess): boolean {
-  return !publicFromAncestor.value && access.state !== 'denied'
+  return props.allowPublicLinks && !publicFromAncestor.value && access.state !== 'denied'
 }
 
 function rowValue(row: UnifiedRow): string {
@@ -502,21 +502,49 @@ function rowOptions(row: UnifiedRow): DropdownItem[] {
 }
 
 function removalWhileOff(row: UnifiedRow): DropdownItem[] {
-  if (row.type === 'local' && row.kind === 'link')
+  if (row.type === 'inherited')
+    return row.inherited.deniable
+      ? [
+          {
+            label: __('Deny access here'),
+            icon: 'lucide-ban',
+            onClick: () => void props.state.deny(rowPrincipal(row)),
+          },
+        ]
+      : []
+  if (row.type === 'local' && row.kind === 'link') {
+    if (row.grantRow.denied)
+      return [
+        {
+          label: __('Remove deny'),
+          icon: 'lucide-x',
+          theme: 'red',
+          onClick: () => void props.state.remove(row.grantRow),
+        },
+      ]
     return [
       {
         label: __('Delete link'),
         icon: 'lucide-trash-2',
         theme: 'red',
-        onClick: () => void deleteLink(row.grantRow),
+        onClick: () =>
+          void (row.grantRow.expired ? props.state.remove(row.grantRow) : deleteLink(row.grantRow)),
       },
     ]
-  if (row.type !== 'general' || row.access.state === 'off' || row.access.state === 'inherited')
-    return []
+  }
+  if (row.type !== 'general' || row.access.state === 'off') return []
   const access = row.access
+  if (access.state === 'inherited')
+    return [
+      {
+        label: __('Block public access here'),
+        icon: 'lucide-ban',
+        onClick: () => void props.state.deny(PUBLIC),
+      },
+    ]
   return [
     {
-      label: __('Remove'),
+      label: access.state === 'denied' ? __('Remove block') : __('Remove'),
       icon: 'lucide-x',
       theme: 'red',
       onClick: () =>
@@ -703,8 +731,21 @@ function closeEditor() {
   editing.value = null
 }
 
+watch(
+  () => props.allowPublicLinks,
+  (allowed) => {
+    if (allowed) return
+    creatingLink.value = false
+    if (editing.value?.key.startsWith('local:$LINK:')) closeEditor()
+  },
+)
+
 async function save(row: UnifiedRow) {
   if (row.type !== 'local' || !editing.value) return
+  if (!props.allowPublicLinks && opensToPublic(row)) {
+    closeEditor()
+    return
+  }
   if (editing.value.mode === 'password') {
     const typed = password.value
     password.value = ''

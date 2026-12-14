@@ -6,10 +6,12 @@ from unittest.mock import Mock, patch
 import frappe
 
 from suite import drive
+from suite.api.account import update_public_links
 from suite.content import live
 from suite.content.http import routes
 from suite.drive._core.access import grant, revoke
 from suite.drive._core.principals import Principals
+from suite.drive.tests.fixtures import set_public_links
 from suite.writer import content as writer_content
 from suite.writer.content.tests.drive_callback_case import move_as_writer
 from suite.writer.content.tests.support import (
@@ -85,6 +87,42 @@ class TestWriterCollabRooms(CollabCase):
             with patch("frappe.publish_realtime") as publish:
                 revoke(node, "$PUBLIC", owner)
                 frappe.db.commit()
+            writer_rooms = self.open_document(node)[0]["rooms"]["keys"]
+            frappe.set_user("Guest")
+            guest_pull = call_route(routes.updates_get, node)
+        frappe.set_user(WRITER)
+
+        lineage = self.open_document(node)[0]["lineage"]
+        controls = [
+            (event.args, event.kwargs)
+            for event in publish.call_args_list
+            if event.args[0] == "suite_collab_ctl"
+        ]
+        told_old_room = (
+            ("suite_collab_ctl", {"lineage": lineage, "kind": "access"}),
+            {"room": guest_rooms[0]},
+        )
+        self.assertEqual(controls, [told_old_room])
+        self.assertFalse({*guest_rooms} & {*writer_rooms})
+        self.assertEqual(guest_pull.status_code, 404)
+
+    def test_turning_public_links_off_moves_the_rooms_so_an_open_guest_tab_hears_no_more(self):
+        self.set_mode("on")
+        set_public_links(self, True)
+        node = self.new_document()
+        owner = Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",))
+        grant(node, "$PUBLIC", drive.READ, owner)
+        frappe.db.commit()
+        one_epoch = Mock(time=Mock(return_value=150 * 2100 + 10))
+
+        with patch.object(live, "time", one_epoch):
+            frappe.set_user("Guest")
+            guest_rooms = self.open_document(node)[0]["rooms"]["keys"]
+            frappe.set_user("Administrator")
+            with patch("frappe.publish_realtime") as publish:
+                update_public_links(False)
+                frappe.db.commit()
+            frappe.set_user(WRITER)
             writer_rooms = self.open_document(node)[0]["rooms"]["keys"]
             frappe.set_user("Guest")
             guest_pull = call_route(routes.updates_get, node)

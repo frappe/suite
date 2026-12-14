@@ -283,8 +283,19 @@ function cancel() {
   void nextTick(() => combobox.value?.focus())
 }
 
+watch(invitesByEmail, (allowed) => {
+  if (!allowed) staged.value = staged.value.filter((person) => person.kind !== 'email')
+})
+
 async function submit() {
-  staged.value = await props.share(staged.value, role.value, notify.value)
+  const toShare = invitesByEmail.value
+    ? staged.value
+    : staged.value.filter((person) => person.kind !== 'email')
+  if (!toShare.length) {
+    staged.value = []
+    return
+  }
+  staged.value = await props.share(toShare, role.value, notify.value)
   combobox.value?.focus()
 }
 </script>
