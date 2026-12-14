@@ -1,0 +1,124 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-14 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "meet_room",
+  "status",
+  "sharer",
+  "node",
+  "content_doctype",
+  "title",
+  "role",
+  "version",
+  "link_grant",
+  "link_token",
+  "kept_alive_at",
+  "ended_at",
+  "end_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "meet_room",
+   "fieldtype": "Link",
+   "label": "Meet Room",
+   "options": "Meet Room",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nEnded",
+   "default": "Active",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sharer",
+   "fieldtype": "Link",
+   "label": "Sharer",
+   "options": "User",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "node",
+   "fieldtype": "Data",
+   "label": "Drive Node",
+   "reqd": 1
+  },
+  {
+   "fieldname": "content_doctype",
+   "fieldtype": "Data",
+   "label": "Content DocType",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title"
+  },
+  {
+   "fieldname": "role",
+   "fieldtype": "Select",
+   "label": "Role",
+   "options": "view\nedit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Int",
+   "label": "Version",
+   "default": "1"
+  },
+  {
+   "fieldname": "link_grant",
+   "fieldtype": "Data",
+   "label": "Link Grant"
+  },
+  {
+   "fieldname": "link_token",
+   "fieldtype": "Password",
+   "label": "Link Token"
+  },
+  {
+   "fieldname": "kept_alive_at",
+   "fieldtype": "Datetime",
+   "label": "Kept Alive At"
+  },
+  {
+   "fieldname": "ended_at",
+   "fieldtype": "Datetime",
+   "label": "Ended At"
+  },
+  {
+   "fieldname": "end_reason",
+   "fieldtype": "Select",
+   "label": "End Reason",
+   "options": "\nstopped\nreplaced\nsharer_left"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meet",
+ "name": "Meet Content Share",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

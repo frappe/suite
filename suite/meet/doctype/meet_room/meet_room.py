@@ -561,6 +561,9 @@ class MeetRoom(Document):
                 frappe.throw(_("Guest is not in this meeting"), frappe.PermissionError)
             media_route.ban_guest(self, guest_id)
         guest_access.ban(self.name, guest_id)
+        from suite.meet import content_share
+
+        content_share.guest_banned(self)
         return {"meeting_id": self.name, "guest_id": guest_id, "status": "banned"}
 
     @frappe.whitelist(methods=["POST"])

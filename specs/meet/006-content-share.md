@@ -118,9 +118,14 @@ scroll, sheet tab and viewport) instead of moving independently.
   given `focused`; Meet mounts it with a `DocumentSession` opened through the
   Call Grant and reads the definitions through `DOCUMENT_TYPES_KEY`.
 - Content Share state is owned by Suite, not the media backend, so it works on
-  both media backends from ADR 0016. Suite publishes changes through Frappe
-  realtime to admitted participants and returns the current share in the join
-  snapshot.
+  both media backends from ADR 0016
+  ([ADR 0017](../../suite/meet/docs/adr/0017-own-content-share-in-suite.md)).
+  Suite publishes `meeting:content_share`, without the token, to members and
+  admitted guests; an admitted participant asks `contentShares.current` for the
+  share and its token on join and after each event.
+- The Sharer's browser keeps the share alive every 30 seconds; Suite ends a share
+  not kept alive for 90 seconds, which covers the Sharer leaving and the call
+  ending.
 - The Follow position is ephemeral presence published through the content
   layer's awareness, not through Meet signalling.
 - A Focused surface has no route-leave guards. On unmount (leaving the call or
@@ -152,9 +157,9 @@ scroll, sheet tab and viewport) instead of moving independently.
    producer: `create_link`, `rotate_link` and `revoke_link`, run as the session
    user and needing Manage. No change to Drive's access rules. Meet uses them in
    slice 3.
-3. **Share lifecycle.** Meet Room live state for the Content Share, API to
-   start, change role and stop, realtime events, join snapshot, auto-stop on
-   leave or end, and an ADR for state ownership.
+3. **Share lifecycle.** `suite.meet.content_share` and the `Meet Content Share`
+   row: start, replace, role change, stop, keep-alive and lapse, guest-ban
+   rotation, realtime event, and `contentShares.*` routes (ADR 0017).
 4. **Stage tile.** Picker, Present menu entry, tile in `MeetingLayout` with pin
    and layout behaviour, Open in product, notifications.
 5. **Follow.** Position publishing and following in each focused surface.
