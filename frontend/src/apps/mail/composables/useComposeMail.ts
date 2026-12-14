@@ -39,6 +39,7 @@ import {
   moveRecipient as moveRecipientBetweenFields,
   type RecipientField,
 } from '@/apps/mail/utils/recipientFields'
+import { suppressedExplanation } from '@/apps/mail/utils/submission'
 import {
   CustomImageExtension,
   mailEditorKit,
@@ -514,29 +515,43 @@ export const useComposeMail = (options: ComposeMailOptions) => {
       }
     }
   }
-  const confirmResult = ({
-    status,
-    thread_id,
-    submission_id,
-    send_at,
-    undo_send_period,
-  }: OutputOf<typeof api.mail.messages.create>) => {
+  type SendResult = OutputOf<typeof api.mail.messages.create>
+  type RefusedRecipient = SendResult['refused_recipients'][number]
+  const confirmResult = (result: SendResult) => {
+    const { status, refused_recipients: refused = [] } = result
     if (isOpen() && status !== 'Submitted') return
     if (status === 'Drafted' && isSavingDraft.value) raiseToast(__('Draft saved'))
-    else if (status === 'Submitted' && send_at && submission_id && sendMode.value === 'undo')
+    if (status !== 'Submitted') return
+    if (!isSentToNobody(refused)) confirmSent(result)
+    for (const recipient of refused)
+      toast.error(__('Not sent to {0}', [recipient.email]), {
+        description: recipient.suppressed ? suppressedExplanation() : recipient.smtp_reply,
+        duration: Infinity,
+      })
+  }
+  const isSentToNobody = (refused: RefusedRecipient[]) => {
+    const refusedEmails = new Set(refused.map((recipient) => recipient.email.toLowerCase()))
+    return (
+      refused.length > 0 &&
+      [...mail.to, ...mail.cc, ...mail.bcc].every((recipient) =>
+        refusedEmails.has(recipient.email.toLowerCase()),
+      )
+    )
+  }
+  const confirmSent = ({ thread_id, submission_id, send_at, undo_send_period }: SendResult) => {
+    if (send_at && submission_id && sendMode.value === 'undo')
       offerUndoSend(
         sentAs,
         submission_id,
         undoSendWindowMs(undo_send_period),
         thread_id ?? undefined,
       )
-    else if (status === 'Submitted' && send_at && sendMode.value === 'scheduled')
+    else if (send_at && sendMode.value === 'scheduled')
       raiseToast(__('Send scheduled'), 'success', {
         label: __('View'),
         onClick: () => router.push(`${accountPath()}/outbox`),
       })
-    else if (status === 'Submitted')
-      raiseToast(__('Message sent'), 'success', viewSentAction(thread_id))
+    else raiseToast(__('Message sent'), 'success', viewSentAction(thread_id))
   }
 
   const writes = effectScope(true)

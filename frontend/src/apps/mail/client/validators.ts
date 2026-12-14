@@ -9579,6 +9579,18 @@ export const operationCreateMail: Validators<CreateMailInput, CreateMailOutput> 
     assertSchema(
       value,
       {
+        $defs: {
+          RefusedRecipient: {
+            properties: {
+              email: { title: 'Email', type: 'string' },
+              smtp_reply: { title: 'Smtp Reply', type: 'string' },
+              suppressed: { title: 'Suppressed', type: 'boolean' },
+            },
+            required: ['email', 'smtp_reply', 'suppressed'],
+            title: 'RefusedRecipient',
+            type: 'object',
+          },
+        },
         properties: {
           name: { title: 'Name', type: 'string' },
           id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Id' },
@@ -9586,6 +9598,11 @@ export const operationCreateMail: Validators<CreateMailInput, CreateMailOutput> 
           error: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Error' },
           thread_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Thread Id' },
           submission_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Submission Id' },
+          refused_recipients: {
+            items: { $ref: '#/$defs/RefusedRecipient' },
+            title: 'Refused Recipients',
+            type: 'array',
+          },
           send_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Send At' },
           undo_send_period: {
             anyOf: [{ type: 'integer' }, { type: 'null' }],
@@ -9599,6 +9616,7 @@ export const operationCreateMail: Validators<CreateMailInput, CreateMailOutput> 
           'error',
           'thread_id',
           'submission_id',
+          'refused_recipients',
           'send_at',
           'undo_send_period',
         ],
@@ -9710,6 +9728,18 @@ export const operationUpdateDraftMail: Validators<UpdateDraftMailInput, UpdateDr
     assertSchema(
       value,
       {
+        $defs: {
+          RefusedRecipient: {
+            properties: {
+              email: { title: 'Email', type: 'string' },
+              smtp_reply: { title: 'Smtp Reply', type: 'string' },
+              suppressed: { title: 'Suppressed', type: 'boolean' },
+            },
+            required: ['email', 'smtp_reply', 'suppressed'],
+            title: 'RefusedRecipient',
+            type: 'object',
+          },
+        },
         properties: {
           name: { title: 'Name', type: 'string' },
           id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Id' },
@@ -9717,6 +9747,11 @@ export const operationUpdateDraftMail: Validators<UpdateDraftMailInput, UpdateDr
           error: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Error' },
           thread_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Thread Id' },
           submission_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Submission Id' },
+          refused_recipients: {
+            items: { $ref: '#/$defs/RefusedRecipient' },
+            title: 'Refused Recipients',
+            type: 'array',
+          },
           send_at: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Send At' },
           undo_send_period: {
             anyOf: [{ type: 'integer' }, { type: 'null' }],
@@ -9730,6 +9765,7 @@ export const operationUpdateDraftMail: Validators<UpdateDraftMailInput, UpdateDr
           'error',
           'thread_id',
           'submission_id',
+          'refused_recipients',
           'send_at',
           'undo_send_period',
         ],
@@ -10732,6 +10768,7 @@ export const operationGetSubmissions: Validators<GetSubmissionsInput, GetSubmiss
               },
               reason: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Reason' },
               smtp_reply: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Smtp Reply' },
+              suppressed: { title: 'Suppressed', type: 'boolean' },
               delivered: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Delivered' },
               displayed: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Displayed' },
               retries: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Retries' },
@@ -10742,6 +10779,7 @@ export const operationGetSubmissions: Validators<GetSubmissionsInput, GetSubmiss
               'status',
               'reason',
               'smtp_reply',
+              'suppressed',
               'delivered',
               'displayed',
               'retries',
@@ -10895,6 +10933,7 @@ export const operationGetScheduledMail: Validators<GetScheduledMailInput, GetSch
                 },
                 reason: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Reason' },
                 smtp_reply: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Smtp Reply' },
+                suppressed: { title: 'Suppressed', type: 'boolean' },
                 delivered: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Delivered' },
                 displayed: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Displayed' },
                 retries: { anyOf: [{ type: 'integer' }, { type: 'null' }], title: 'Retries' },
@@ -10905,6 +10944,7 @@ export const operationGetScheduledMail: Validators<GetScheduledMailInput, GetSch
                 'status',
                 'reason',
                 'smtp_reply',
+                'suppressed',
                 'delivered',
                 'displayed',
                 'retries',

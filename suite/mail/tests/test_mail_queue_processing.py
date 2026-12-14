@@ -79,6 +79,7 @@ class _Processing(unittest.TestCase):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.server.respond("EmailSubmission/get", {"accountId": ACCOUNT, "state": "s", "list": []})
 
         self.addCleanup(frappe.flags.update, {"read_only": frappe.flags.read_only})
         frappe.flags.read_only = True
@@ -162,6 +163,57 @@ class RefusedMail(_Processing):
 
         self.assertEqual((doc.status, doc.submission_id, doc.id), ("Submitted", "s1", "e1"))
         self.assertFalse(doc.retries)
+
+
+class RefusedRecipients(_Processing):
+    """The server takes a submission even when it refuses some of its recipients at RCPT TO, such
+    as an address suppressed after a hard bounce. Those show only in the submission's
+    deliveryStatus, and no bounce follows."""
+
+    SUPPRESSED = "550 5.1.1 Recipient address suppressed after a hard bounce"
+    MISSING = "550 5.1.2 Mailbox does not exist."
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.server.respond("Email/set", DRAFTED)
+        self.server.respond("EmailSubmission/set", SUBMITTED)
+
+    def test_recipients_refused_while_submitting_are_recorded_and_the_rest_is_sent(self):
+        delivery = {
+            "gone@example.test": {"delivered": "no", "smtpReply": self.SUPPRESSED, "displayed": "unknown"},
+            "missing@example.test": {"delivered": "no", "smtpReply": self.MISSING, "displayed": "unknown"},
+            "rcpt@example.test": {
+                "delivered": "queued",
+                "smtpReply": "250 2.1.5 Queued",
+                "displayed": "unknown",
+            },
+        }
+        self.server.respond(
+            "EmailSubmission/get",
+            {"accountId": ACCOUNT, "state": "s", "list": [{"id": "s1", "deliveryStatus": delivery}]},
+        )
+
+        doc = self.process(
+            recipients=json.dumps([{"type": "To", "email": email} for email in delivery]),
+        )
+
+        self.assertEqual((doc.status, doc.submission_id), ("Submitted", "s1"))
+        self.assertEqual(
+            doc.refusals,
+            [
+                {"email": "gone@example.test", "smtp_reply": self.SUPPRESSED, "suppressed": True},
+                {"email": "missing@example.test", "smtp_reply": self.MISSING, "suppressed": False},
+            ],
+        )
+
+    def test_a_delivery_status_that_cannot_be_read_leaves_the_mail_sent(self):
+        self.server.fail("EmailSubmission/get", "serverFail")
+
+        with mock.patch.object(mail_queue, "log_mail_error") as logged:
+            doc = self.process()
+
+        self.assertEqual((doc.status, doc.submission_id, doc.refusals), ("Submitted", "s1", []))
+        self.assertIn("could not read the delivery status of s1", logged.call_args.args[0])
 
 
 class HeldMail(_Processing):
@@ -484,7 +536,9 @@ class SentMail(_Processing):
 
         self.assertEqual((doc.status, doc.submission_id), ("Submitted", "s1"))
         self.assertFalse(doc.retries)
-        logged.assert_called_once()
+        self.assertEqual(
+            {call.args[0] for call in logged.call_args_list}, {"Failed to refresh the JMAP session"}
+        )
 
 
 class CachedCopies(_Processing):

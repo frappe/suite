@@ -18,6 +18,7 @@ const load = async () => await import('./submissionActivity')
 const recipient = (email: string, overrides: Partial<RecipientState> = {}): RecipientState => ({
   email,
   status: 'sent',
+  suppressed: false,
   ...overrides,
 })
 
@@ -121,6 +122,30 @@ describe('activityEntries', () => {
     expect(titles(entries)).toEqual(['Release to the mail server'])
     expect(entries[0]).toMatchObject({ pending: true, time: '2026-08-31T08:00:00Z', theme: 'blue' })
     expect(entries[0].detail).toMatch(/· 1 recipient$/)
+  })
+
+  it('tells a recipient refused from a scheduled send now, with why it was refused', async () => {
+    const { activityEntries } = await load()
+    const refusal = '550 5.1.1 Recipient address suppressed after a hard bounce'
+    const entries = activityEntries(
+      details({
+        status: 'scheduled',
+        recipients_status: [
+          recipient('gone@example.com', { status: 'failed', reason: refusal, suppressed: true }),
+          recipient('bob@example.com', { status: 'scheduled' }),
+        ],
+      }),
+    )
+    expect(titles(entries)).toEqual([
+      'Release to the mail server',
+      'Delivery failed for gone@example.com',
+    ])
+    expect(entries[1]).toMatchObject({
+      theme: 'red',
+      reply: refusal,
+      detail:
+        'This address bounced before, so it is no longer sent to. Ask your admin if it works again.',
+    })
   })
 
   it('tells a plain send as its release and what each recipient got', async () => {
