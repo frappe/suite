@@ -59,6 +59,11 @@ class TestDocumentWrites(DriveCallbackCase):
         self.addCleanup(self.delete_log, node)
         return node
 
+    def create_uncompacted(self, markdown: str) -> str:
+        """Create a document with no compaction queued, so the CI worker can't recount a doc row the test sets."""
+        with patch.object(scheduling, "request_compaction"):
+            return self.create(markdown)
+
     def body_of(self, node: str) -> str:
         frame = read_open(call_route(routes.document_get, node).get_data())
         doc: pycrdt.Doc = pycrdt.Doc()
@@ -264,7 +269,7 @@ class TestDocumentWrites(DriveCallbackCase):
         )
 
     def test_a_replace_asked_again_after_a_refusal_keeps_one_version_of_the_head(self):
-        node = self.create("First.")
+        node = self.create_uncompacted("First.")
         room = self.doc_row(node).state_bytes
         self.set_doc(node, state_bytes=capacity.STATE_MAX)
 
@@ -625,7 +630,7 @@ class TestDocumentWrites(DriveCallbackCase):
         self.assertEqual(self.blocks_of(node), "<paragraph>First.</paragraph>")
 
     def test_a_full_document_refuses_the_write_and_names_no_retry(self):
-        node = self.create("First.")
+        node = self.create_uncompacted("First.")
         self.set_doc(node, state_bytes=capacity.STATE_MAX)
 
         with self.assertRaisesRegex(WriteRefused, "doc_full") as refused:
@@ -634,7 +639,7 @@ class TestDocumentWrites(DriveCallbackCase):
         self.assertNotIn("retry_ms", self.answer_of(refused.exception))
 
     def test_a_document_waiting_for_room_answers_busy_and_when_to_retry(self):
-        node = self.create("First.")
+        node = self.create_uncompacted("First.")
         room = {"state_bytes": capacity.STATE_MAX - 1, "tail_rows": 1}
         self.set_doc(node, **room, next_compaction_at=None, last_compaction_ms=None)
 
