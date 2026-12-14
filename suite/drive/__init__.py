@@ -34,6 +34,17 @@ reservation the producer charged those bytes to in advance, all in one step.
 Both run as the Frappe session user, so a job sets the owner with
 `frappe.set_user` around them.
 
+A producer can also hand out access it controls: Meet sharing a document into
+a call. `create_link` mints an ordinary share link on a node, with a required
+expiry, and answers its grant id and token. The producer delivers the token to
+the people it chooses; they present it like any other link. `rotate_link`
+replaces the token, so only holders of the new one keep access, and
+`revoke_link` deletes the link. All three run as the session user, need MANAGE
+on the node, and apply every share-link rule of §5.9: Edit at most, refused
+while the workspace does not allow public links, recorded in the node's
+activity, and announced to the node's live documents. The producer revokes the
+link when its reason ends; the expiry ends it if the producer cannot.
+
 `create_document` writes the node and the document in one transaction and
 links them reciprocally. Both sides are set once and never change, so a
 document with no node cannot exist. `copy` runs the app's `duplicate` factory,
@@ -172,6 +183,7 @@ which is what an offboarded user looks like.
 | `ensure_folder` | one indexed read of the parent's children; on a miss, one folder create under the parent-chain lock |
 | `record_visit` | one READ check and one upsert of the caller's `Drive Recent` row |
 | `store_file` | one pass over the bytes to hash and store them, then one file create under the parent-chain lock |
+| `create_link` / `rotate_link` / `revoke_link` | one grant write under the tree lock, one activity row, and one access announcement to the node's live documents |
 
 On a Suite Cloud site, the first addition that finds Mail usage or the site
 allowance unmeasured first measures it: one Mail provider round trip, made
@@ -246,9 +258,9 @@ def transfer_user_drive(
     return transfer(user, to_user, to_drive, fingerprint, _principals(), confirm_access=confirm_access)
 
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import IO, TYPE_CHECKING, NoReturn
+from typing import IO, TYPE_CHECKING, NoReturn, TypedDict
 
 from suite.drive._core.activity import MessageActor, MessageApp
 from suite.drive._core.content import (
@@ -289,6 +301,13 @@ from suite.drive.http.node_shape import NodeShape
 
 if TYPE_CHECKING:
     from werkzeug.wrappers import Response
+
+
+class ShareLink(TypedDict):
+    """A share link a producer minted: its grant id, which it keeps, and its token, which it hands out."""
+
+    grant: str
+    token: str
 
 
 def check(node: str, role: int) -> str | None:
@@ -745,6 +764,34 @@ def store_file(
     )
 
 
+def create_link(node: str, role: int, *, expires_on: datetime) -> ShareLink:
+    """Mint a share link on `node` giving `role` until `expires_on`; answer its grant id and token. Needs MANAGE."""
+    from suite.drive._core.access import grant
+
+    return _share_link(grant(node, "$LINK", role, _principals(), expires_on=expires_on))
+
+
+def rotate_link(grant: str) -> ShareLink:
+    """Replace the token of the share link `grant`, keeping its role and expiry. Needs MANAGE."""
+    from suite.drive._core.access import rotate_link as _rotate_link
+
+    return _share_link(_rotate_link(grant, _principals()))
+
+
+def revoke_link(grant: str) -> bool:
+    """Delete the share link `grant`; answer False when it is already gone. Needs MANAGE."""
+    from suite.drive._core.access import revoke_grant
+
+    try:
+        return revoke_grant(grant, _principals()) > 0
+    except DriveNotFound:
+        return False
+
+
+def _share_link(row: Mapping[str, object]) -> ShareLink:
+    return {"grant": str(row["name"]), "token": str(row["principal"]).removeprefix("$LINK:")}
+
+
 def root_locations() -> dict | None:
     """Answer the caller's Files locations, as `GET roots` does; `None` when Drive refuses, so the boot goes on.
 
@@ -788,6 +835,7 @@ __all__ = (
     "NodeShape",
     "PersonOnNode",
     "Satellite",
+    "ShareLink",
     "administration_usage",
     "adopt_media",
     "agent_columns",
@@ -799,6 +847,7 @@ __all__ = (
     "copy",
     "create_document",
     "create_file",
+    "create_link",
     "create_storage_reservation",
     "ensure_folder",
     "ensure_personal_root",
@@ -832,8 +881,10 @@ __all__ = (
     "refuse_shared_row",
     "release_storage_reservation",
     "resolve_share_link",
+    "revoke_link",
     "rollback_savepoint",
     "root_locations",
+    "rotate_link",
     "set_user_active",
     "store_file",
     "stored_agent",
