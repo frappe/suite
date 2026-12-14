@@ -1237,6 +1237,42 @@ describe('Select on a touch screen', () => {
   })
 })
 
+describe('Two files selected on a view link', () => {
+  it('offers neither Move nor Move to trash, in the bar, the menu or the keys', async () => {
+    for (const name of ['v1', 'v2']) {
+      server.nodes.set(
+        name,
+        node(name, `${name}.png`, {
+          parent_node: 'folder-8',
+          access: { role: 10, via_link: '$LINK:V000000000000000000001' },
+        }),
+      )
+    }
+    const { root } = await mount('/drive/f/folder-8/shared')
+    await vi.waitFor(() => expect(titles()).toHaveLength(2))
+    menuItem('v1', 'Select')?.onClick()
+    menuItem('v2', 'Select')?.onClick()
+    await nextTick()
+    expect(root.textContent).toContain('2 selected')
+
+    const labels = [...root.querySelectorAll('[label]')].map((item) => item.getAttribute('label'))
+    expect(labels).toContain('Download')
+    expect(labels).not.toContain('Move')
+    expect(labels).not.toContain('Move to trash')
+    const menu = listing.menu!(listing.rows[0]!)
+      .flatMap((group) => group.options)
+      .map((item) => item.label)
+    expect(menu).toContain('Download')
+    expect(menu).not.toContain('Move')
+    expect(menu).not.toContain('Move to trash')
+    shortcuts
+      .find((candidate) => candidate.description === 'Move selected items to Trash')
+      ?.handler(new KeyboardEvent('keydown', { cancelable: true }))
+    await nextTick()
+    expect(server.calls.filter((call) => call.id === 'node_batch')).toEqual([])
+  })
+})
+
 describe('Select all in a folder with more to load', () => {
   const bar = (root: HTMLElement) =>
     [...root.querySelectorAll('span')].find((span) => /selected$/.test(span.textContent ?? ''))

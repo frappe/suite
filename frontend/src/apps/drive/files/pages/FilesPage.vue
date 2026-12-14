@@ -983,64 +983,83 @@ const moreOptions = computed<DropdownItem[]>(() => [
       ]),
 ])
 const bulkActions = computed(() => {
-  const allow = (action: keyof NodeActions) => allAllow(selectedRows.value, action, signedIn.value)
+  const rows = selectedRows.value
+  const allow = (action: keyof NodeActions) => allAllow(rows, action, signedIn.value)
+  const offered = (action: keyof NodeActions) =>
+    rows.length
+      ? allow(action)
+      : listing.rows.some((row) => nodeActions(row, signedIn.value)[action])
   return trashActions.value
     ? [
-        {
-          label: 'Restore',
-          icon: 'lucide-undo-2',
-          disabled: trash.pending.value || !allow('restore'),
-          onClick: runRestore,
-        },
-        {
-          key: 'delete-forever',
-          label: 'Delete forever',
-          icon: 'lucide-trash-2',
-          disabled: trash.pending.value || !allow('deleteForever'),
-          onClick: runPurge,
-        },
+        ...(offered('restore')
+          ? [
+              {
+                label: 'Restore',
+                icon: 'lucide-undo-2',
+                disabled: trash.pending.value || !allow('restore'),
+                onClick: runRestore,
+              },
+            ]
+          : []),
+        ...(offered('deleteForever')
+          ? [
+              {
+                key: 'delete-forever',
+                label: 'Delete forever',
+                icon: 'lucide-trash-2',
+                disabled: trash.pending.value || !allow('deleteForever'),
+                onClick: runPurge,
+              },
+            ]
+          : []),
       ]
     : [
-        {
-          key: 'move',
-          label: 'Move',
-          icon: 'lucide-folder-input',
-          disabled: !allow('move'),
-          onClick: beginBulkMove,
-        },
+        ...(offered('move')
+          ? [
+              {
+                key: 'move',
+                label: 'Move',
+                icon: 'lucide-folder-input',
+                disabled: !allow('move'),
+                onClick: beginBulkMove,
+              },
+            ]
+          : []),
         {
           label: __('Download'),
           icon: 'lucide-download',
           disabled: !allow('download'),
-          onClick: () => downloadItems(selectedRows.value),
+          onClick: () => downloadItems(rows),
         },
         ...(signedIn.value
           ? [
               {
                 label:
-                  selectedRows.value.length && selectedRows.value.every((row) => row.favourite)
-                    ? __('Unstar')
-                    : __('Star'),
+                  rows.length && rows.every((row) => row.favourite) ? __('Unstar') : __('Star'),
                 icon: 'lucide-star',
                 disabled: !allow('star'),
-                onClick: () => starRows(selectedRows.value),
+                onClick: () => starRows(rows),
               },
             ]
           : []),
-        {
-          key: 'trash',
-          label: 'Move to trash',
-          icon: 'lucide-trash-2',
-          disabled: !allow('trash'),
-          onClick: runBulkTrash,
-        },
+        ...(offered('trash')
+          ? [
+              {
+                key: 'trash',
+                label: 'Move to trash',
+                icon: 'lucide-trash-2',
+                disabled: !allow('trash'),
+                onClick: runBulkTrash,
+              },
+            ]
+          : []),
         ...(recentActions.value
           ? [
               {
                 label: 'Remove from Recent',
                 icon: 'lucide-list-x',
-                disabled: clearRecentMutation.isPending || !selectedRows.value.length,
-                onClick: () => removeFromRecent(selectedRows.value),
+                disabled: clearRecentMutation.isPending || !rows.length,
+                onClick: () => removeFromRecent(rows),
               },
             ]
           : []),
