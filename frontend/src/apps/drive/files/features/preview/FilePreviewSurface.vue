@@ -217,7 +217,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   else if (event.key === 'ArrowRight') show(next.value)
 })
 
-// A phone header has room for the pager, Share and the menu; the rest moves into the menu.
 const narrow = useMediaQuery('(max-width: 767px)')
 const downloadInMenu = computed(() => narrow.value && !empty.value && !!downloadUrl.value)
 const fullscreenInMenu = computed(() => narrow.value && canFullscreen.value)
