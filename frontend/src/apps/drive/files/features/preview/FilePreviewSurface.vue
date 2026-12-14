@@ -9,6 +9,7 @@ import { driveNodeRoute, useDriveDialogs } from '@/apps/drive'
 import { nodeContentUrl, openAsSpreadsheet, opensAsSpreadsheet } from '@/apps/drive/client/nodes'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
+import { isRefusal } from '@/platform/transport'
 
 import { formatBytes } from '../../internal/format'
 import { rootPath, trashLocation, useLocationTitle } from '../../internal/locations'
@@ -35,6 +36,10 @@ import { TEXT_PREVIEW_LIMIT } from './textContent'
 import TextPreview from './TextPreview.vue'
 import UploadNewVersion from './UploadNewVersion.vue'
 
+const RENEW_BEFORE_EXPIRY_MS = 2 * 60_000
+const MIN_RENEWAL_MS = 60_000
+const MAX_RENEWAL_MS = 10 * 60_000
+
 const props = defineProps<{ session: FilePreviewSession }>()
 const route = useRoute()
 const router = useRouter()
@@ -53,20 +58,32 @@ const signedDownload = useQuery(api.drive.nodes.contentUrl, () =>
 )
 useIntervalFn(() => viaLink.value && void signedDownload.refetch(), 10 * 60_000)
 const shownUrl = ref('')
+let shownRenewsAt = 0
 let renewed = false
+function showSigned() {
+  shownUrl.value = signedView.data?.url ?? ''
+  const expires = signedView.data?.expires
+  const left = expires ? expires * 1000 - Date.now() - RENEW_BEFORE_EXPIRY_MS : Infinity
+  shownRenewsAt = Date.now() + Math.min(Math.max(left, MIN_RENEWAL_MS), MAX_RENEWAL_MS)
+}
 watch(
   [() => props.session.nodeId, () => signedView.data?.url],
-  ([node, url], [previous]) => {
+  ([node], [previous]) => {
     if (node !== previous) {
-      shownUrl.value = url ?? ''
+      showSigned()
       renewed = false
-    } else if (!shownUrl.value) shownUrl.value = url ?? ''
+    } else if (!shownUrl.value) showSigned()
   },
   { immediate: true },
 )
 async function renewShown() {
-  await signedView.refetch()
-  shownUrl.value = signedView.data?.url ?? ''
+  try {
+    await signedView.refetch()
+  } catch (error) {
+    if (isRefusal(error)) shownUrl.value = ''
+    return
+  }
+  showSigned()
 }
 const contentUrl = computed(() =>
   viaLink.value
@@ -417,6 +434,27 @@ function mediaLoaded(event: Event) {
   if (resumeAt !== null && player instanceof HTMLMediaElement) player.currentTime = resumeAt
   resumeAt = null
 }
+const framesSignedUrl = computed(
+  () => viaLink.value && preview.value.kind === 'pdf' && !narrow.value && !!shownUrl.value,
+)
+let frameRenewal: ReturnType<typeof setTimeout> | undefined
+watch(
+  [framesSignedUrl, shownUrl],
+  ([frames]) => {
+    clearTimeout(frameRenewal)
+    if (frames) frameRenewal = setTimeout(renewShown, Math.max(0, shownRenewsAt - Date.now()))
+  },
+  { immediate: true },
+)
+useEventListener(document, 'visibilitychange', () => {
+  if (
+    document.visibilityState === 'visible' &&
+    framesSignedUrl.value &&
+    Date.now() >= shownRenewsAt
+  )
+    void renewShown()
+})
+onBeforeUnmount(() => clearTimeout(frameRenewal))
 const pagerLoading = computed(() => !!folder.value && siblings.status === 'pending')
 </script>
 
