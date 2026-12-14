@@ -79,7 +79,7 @@ def open_document(
     pace_ms = adaptive_pace_ms(1, int(doc.tail_rows))
     header = {**open_header(snapshot, can_write=can_write, pace_ms=pace_ms), **live_fields(app, doc)}
     if can_write and stage.valid_id(sid):
-        with contextlib.suppress(log.Refusal):
+        with contextlib.suppress(Exception):
             header["client_id"] = sessions.issue_session(
                 app, doc.id, sid, frappe.session.user, drive.agent_for_request()
             )
