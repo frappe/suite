@@ -23,7 +23,6 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import frappe
 from frappe import _
 from frappe.utils import add_to_date, get_datetime, get_url, now_datetime
-from frappe.utils.synchronization import filelock
 
 from suite.suite_core.frappe_account.site import REGISTER, SiteRefused, SiteRejected, call_site
 
@@ -125,32 +124,39 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
     _redirect(flow["return_to"], "connected")
 
 
-def access_token(user: str, force_refresh: bool = False) -> str:
-    """A live access token for `user`, refreshed first when it is about to run out.
+def access_token(user: str, refused: str | None = None) -> str:
+    """A live access token for `user`: the one kept, or a new one when it is about to run out or
+    the site refused `refused`, the token it was sent.
 
-    A refresh the site refuses means the sign-in is over there — revoked, or the person disabled —
-    so the connection goes, and the person connects again.
+    The site replaces the refresh token on every refresh and refuses the one it replaced, so a
+    refresh commits the transaction under way, whose snapshot can be older than another worker's
+    refresh, and locks the sign-in until the new one is saved. A worker that waited for another's
+    refresh reads the token it saved, and uses it. A refresh the site refuses is then a refusal of
+    the latest refresh token: the sign-in is over there — revoked, or the person disabled — so the
+    connection goes, and the person connects again.
     """
 
-    account = _account(user)
-    if not force_refresh and not _expiring(account):
-        return account.get_password("access_token")
-
-    with filelock(f"frappe_account_token_{hashlib.sha256(user.encode()).hexdigest()[:16]}"):
+    if not refused:
         account = _account(user)
-        if not force_refresh and not _expiring(account):
+        if not _expiring(account):
             return account.get_password("access_token")
-        try:
-            token = _post_token(
-                {"grant_type": "refresh_token", "refresh_token": account.get_password("refresh_token")}
-            )
-        except SiteRefused:
-            account.flags.signed_out_there = True
-            account.delete(ignore_permissions=True)
-            frappe.db.commit()
-            raise
-        _keep(user, token)
-        return token["access_token"]
+
+    frappe.db.commit()  # nosemgrep
+    account = _locked_account(user)
+    access = account.get_password("access_token")
+    if access != refused and not _expiring(account):
+        return access
+    try:
+        token = _post_token(
+            {"grant_type": "refresh_token", "refresh_token": account.get_password("refresh_token")}
+        )
+    except SiteRefused:
+        account.flags.signed_out_there = True
+        account.delete(ignore_permissions=True)
+        frappe.db.commit()
+        raise
+    _keep(user, token)
+    return token["access_token"]
 
 
 def disconnect(user: str) -> None:
@@ -292,6 +298,15 @@ def _revoke(token: str) -> None:
 
 def _account(user: str):
     if not frappe.db.exists(ACCOUNT, user):
+        frappe.throw(_("Connect your ERPNext account first."))
+    return frappe.get_doc(ACCOUNT, user)
+
+
+def _locked_account(user: str):
+    """`user`'s account as last committed, locked until this transaction ends. The lock is taken
+    before anything is read, so the snapshot the rest is read from starts once it is held."""
+
+    if not frappe.db.get_value(ACCOUNT, user, "name", for_update=True):
         frappe.throw(_("Connect your ERPNext account first."))
     return frappe.get_doc(ACCOUNT, user)
 

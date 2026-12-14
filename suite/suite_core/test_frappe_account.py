@@ -12,7 +12,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
 from suite.suite_core.frappe_account import oauth, site
-from suite.tests.utils import ensure_user
+from suite.tests.utils import ensure_user, stub_db
 
 SITE = "https://erp.example.com"
 
@@ -26,7 +26,8 @@ def answer(data, status: int = 200) -> MagicMock:
 class FakeFrappeSite:
     """A Frappe site, as its OAuth server and API answer one person signed in as `signed_in`:
     each path in `pages` answers its data, or what it gives for the query when it is a function;
-    any other path is not found."""
+    any other path is not found. Like Frappe's OAuth server, it revokes a refresh token once it
+    has refreshed it, and refuses it after that."""
 
     def __init__(self, pages: dict | None = None):
         self.pages = dict(pages or {})
@@ -39,6 +40,7 @@ class FakeFrappeSite:
         self.posted: list[tuple[str, dict]] = []
         self.made: dict[str, dict] = {}
         self.refused: dict[str, str] = {}
+        self.revoked: set[str] = set()
 
     def get(self, url, params=None, headers=None, **kwargs):
         path = urlparse(url).path
@@ -62,8 +64,12 @@ class FakeFrappeSite:
                 return answer({}, 404)
             return answer({"client_id": "REGISTERED", "client_secret": "REGISTERED-SECRET"}, 201)
         if path == oauth.TOKEN:
-            if self.refresh_status != 200 and (data or {}).get("grant_type") == "refresh_token":
-                return answer({"error": "invalid_grant"}, self.refresh_status)
+            if (data or {}).get("grant_type") == "refresh_token":
+                if self.refresh_status != 200:
+                    return answer({"error": "invalid_grant"}, self.refresh_status)
+                if data["refresh_token"] in self.revoked:
+                    return answer({"error": "invalid_grant"}, 400)
+                self.revoked.add(data["refresh_token"])
             self.issued += 1
             return answer(
                 {
@@ -271,6 +277,16 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
             self.assertRaises(site.SiteRefused, oauth.access_token, self.user)
         self.assertFalse(frappe.db.exists(oauth.ACCOUNT, self.user))
 
+    def test_an_access_token_refused_after_another_request_replaced_it_is_not_refreshed_again(self):
+        self.connect()
+
+        with self.site.serving():
+            self.assertEqual(oauth.access_token(self.user, refused="ACCESS-1"), "ACCESS-2")
+            self.assertEqual(oauth.access_token(self.user, refused="ACCESS-1"), "ACCESS-2")
+
+        refreshed = [data["refresh_token"] for _path, data in self.site.posted if "refresh_token" in data]
+        self.assertEqual(refreshed, ["REFRESH-1"])
+
     def test_disconnecting_signs_out_there(self):
         self.connect()
 
@@ -292,3 +308,67 @@ class IntegrationTestConnecting(FrappeAccountTestCase):
 
         self.assertFalse(frappe.db.exists(oauth.ACCOUNT, self.user))
         self.assertFalse(frappe.db.get_single_value(oauth.SETTINGS, "client_id"))
+
+
+class IntegrationTestRefreshingAtOnce(IntegrationTestCase):
+    """Two workers refreshing one sign-in at once, each on a database connection of its own, as web
+    workers are: each sees what the other commits only as MariaDB shows it to a transaction already
+    under way. Their commits are real, so the connection is Administrator's, who exists on every
+    site, and the test removes it."""
+
+    user = "Administrator"
+
+    def setUp(self) -> None:
+        super().setUp()
+        if frappe.db.exists(oauth.ACCOUNT, self.user):
+            self.skipTest("Administrator has a connection of their own on this site.")
+        settings = frappe.get_doc(
+            {
+                "doctype": oauth.SETTINGS,
+                "enabled": 1,
+                "site_url": SITE,
+                "client_id": "suite-client",
+                "client_secret": "SECRET",
+            }
+        )
+        unsaved = patch.object(oauth, "settings", return_value=settings)
+        unsaved.start()
+        self.addCleanup(unsaved.stop)
+        self.site = FakeFrappeSite()
+        self.addCleanup(self.forget)
+        with stub_db(self.worker()):
+            oauth._keep(
+                self.user,
+                {"access_token": "ACCESS-0", "refresh_token": "REFRESH-0", "expires_in": 60},
+                site_user=self.site.signed_in,
+            )
+
+    def worker(self):
+        with stub_db(frappe.local.db):
+            frappe.connect(set_admin_as_user=False)
+            db = frappe.local.db
+        self.addCleanup(db.close)
+        return db
+
+    def forget(self) -> None:
+        with stub_db(self.worker()):
+            frappe.db.delete(oauth.ACCOUNT, {"name": self.user})
+            frappe.db.delete("__Auth", {"doctype": oauth.ACCOUNT, "name": self.user})
+            frappe.db.commit()  # nosemgrep
+
+    def test_a_worker_that_waited_out_anothers_refresh_takes_its_token_and_keeps_the_connection(self):
+        first, second = self.worker(), self.worker()
+        with stub_db(first):
+            frappe.db.get_value(oauth.ACCOUNT, self.user, "token_expires_at")
+
+        with stub_db(second), self.site.serving():
+            self.assertEqual(oauth.access_token(self.user), "ACCESS-1")
+        with stub_db(first), self.site.serving():
+            self.assertEqual(oauth.access_token(self.user), "ACCESS-1")
+
+        refreshed = [data["refresh_token"] for _path, data in self.site.posted if "refresh_token" in data]
+        self.assertEqual(refreshed, ["REFRESH-0"])
+        with stub_db(self.worker()):
+            self.assertEqual(
+                frappe.get_doc(oauth.ACCOUNT, self.user).get_password("refresh_token"), "REFRESH-1"
+            )
