@@ -125,7 +125,7 @@ export class SyncHost {
         void this.offerKept(session)
       },
       statusChanged: (status) => {
-        if (!status.unsent && this.waitingTabs.length) {
+        if (!status.unsent && !this.isActing && this.waitingTabs.length) {
           this.waitingTabs = []
           this.show(this.everything(session))
         }
