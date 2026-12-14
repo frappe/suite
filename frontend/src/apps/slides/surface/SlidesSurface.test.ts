@@ -597,6 +597,33 @@ describe('a deck on the content layer', () => {
     await vi.waitFor(() => expect(circles()).not.toBeNull())
   })
 
+  it('in a call, follows the sharer to the slide they show, and stops when moved away', async () => {
+    const room = roomOf('one', 'two')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 2'))
+    const ids = fromAny<StoreSlide[], unknown>(editorSlides.value).map(({ clientId }) => clientId)
+
+    room.join({ pid: 2, user: 'ana@example.com', arrival: 2, idleSince: null })
+    room.presence.awareness.states.set(2, { cursor: { slide: ids[1] } })
+    room.presence.awareness.emit('change', [{ added: [2], updated: [], removed: [] }, 'remote'])
+
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
+    expect(mounted.follows).toEqual([])
+
+    requireTestElement(
+      mounted.root.querySelector('[aria-label="Previous slide"]'),
+      HTMLElement,
+    ).click()
+
+    await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
+  })
+
   describe('a draft this device kept from before the live room', () => {
     const KEPT = [{ name: 'row-1', elements: [{ type: 'text', content: 'Unsent words' }] }]
 

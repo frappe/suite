@@ -16,6 +16,14 @@ interface Caret {
   head: unknown
 }
 
+export interface PeerPosition {
+  anchor?: unknown
+  head?: unknown
+  elements?: string[]
+  count?: number
+  slide?: string
+}
+
 function caretOf(cursor: unknown): Caret | null {
   if (!cursor || typeof cursor !== 'object' || !('anchor' in cursor) || !('head' in cursor)) {
     return null
@@ -32,12 +40,20 @@ export function sharedPresence(presence: RoomPresence) {
   const { awareness } = presence
   let caret: Caret | null = null
   let selected: string[] = []
+  let slide: string | null = null
 
   function publish() {
-    const selection = selected.length
-      ? { elements: selected.slice(0, MAX_SHARED_ELEMENTS), count: selected.length }
-      : null
-    const position = caret || selection ? { ...caret, ...selection } : null
+    if (!caret && !selected.length && !slide) {
+      awareness.setLocalStateField(CURSOR, null)
+      return
+    }
+
+    const position: PeerPosition = { ...caret }
+    if (selected.length) {
+      position.elements = selected.slice(0, MAX_SHARED_ELEMENTS)
+      position.count = selected.length
+    }
+    if (slide) position.slide = slide
     awareness.setLocalStateField(CURSOR, position)
   }
 
@@ -82,7 +98,20 @@ export function sharedPresence(presence: RoomPresence) {
       selected = ids
       publish()
     },
+    publishSlide(id: string | null) {
+      slide = id
+      publish()
+    },
   }
+}
+
+export function slideOf(cursor: unknown): string | null {
+  return cursor &&
+    typeof cursor === 'object' &&
+    'slide' in cursor &&
+    typeof cursor.slide === 'string'
+    ? cursor.slide
+    : null
 }
 
 export function selectionOf(cursor: unknown) {

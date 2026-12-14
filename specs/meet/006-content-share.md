@@ -25,8 +25,9 @@ admitted participants. _Avoid_: Share, Invite.
 **Focused surface**: a product's document surface without the Drive title bar,
 side panels or navigation, showing only what the call needs.
 
-**Follow**: a participant's local choice to mirror the Sharer's position (slide,
-scroll, sheet tab and viewport) instead of moving independently.
+**Follow**: a participant's local choice to mirror the Sharer's place instead of
+moving independently: their slide in Slides, their sheet tab in Sheets, and their
+caret in Writer.
 
 ## Behavior
 
@@ -126,8 +127,10 @@ scroll, sheet tab and viewport) instead of moving independently.
 - The Sharer's browser keeps the share alive every 30 seconds; Suite ends a share
   not kept alive for 90 seconds, which covers the Sharer leaving and the call
   ending.
-- The Follow position is ephemeral presence published through the content
-  layer's awareness, not through Meet signalling.
+- The Follow position travels in each product's own presence cursor through the
+  content layer, not through Meet signalling: Slides adds the shown slide to it;
+  Sheets and Writer follow the selection and caret they already share. Only
+  editors publish presence, and the Sharer always can edit.
 - A Focused surface has no route-leave guards. On unmount (leaving the call or
   stopping the share) the collab room sends unsent edits, and the surface keeps a
   recovery copy of work that is not saved. Hidden tiles stay mounted, as Call
@@ -162,7 +165,9 @@ scroll, sheet tab and viewport) instead of moving independently.
    rotation, realtime event, and `contentShares.*` routes (ADR 0017).
 4. **Stage tile.** Picker, Present menu entry, tile in `MeetingLayout` with pin
    and layout behaviour, Open in product, notifications.
-5. **Follow.** Position publishing and following in each focused surface.
+5. **Follow.** A focused surface takes `follow` (a user id) and emits
+   `update:follow` with `null` when the participant moves on their own; the tile
+   follows the Sharer by default and offers "Follow <name>" again.
 6. **Recording card.** Recorder projection carries the share title and Sharer
    name; versioned per ADR 0009.
 7. **Draw on the content layer.** Yjs schema, editor spec, conversion of

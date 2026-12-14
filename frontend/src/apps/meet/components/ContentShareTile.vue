@@ -26,6 +26,14 @@
         :label="__('Not end-to-end encrypted')"
       />
       <template v-if="pinned && interactive">
+        <Button
+          v-if="!controller?.isSharer.value && !following"
+          size="sm"
+          variant="ghost"
+          icon-left="lucide-locate-fixed"
+          :label="__('Follow {0}', [share.sharer_name])"
+          @click="following = true"
+        />
         <Dropdown v-if="controller?.isSharer.value && share.granted" :options="roleOptions">
           <Button size="sm" variant="ghost" :label="roleLabel" icon-right="lucide-chevron-down" />
         </Dropdown>
@@ -53,7 +61,9 @@
         :key="session.nodeId"
         :session="session"
         focused
+        :follow="followed"
         class="h-full min-h-0 w-full min-w-0"
+        @update:follow="following = false"
       />
       <div v-else-if="failure" class="m-auto max-w-sm px-6 text-center" role="status">
         <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
@@ -111,6 +121,14 @@ const ICONS = new Map([
   ['Presentation', 'lucide-presentation'],
 ])
 const icon = computed(() => ICONS.get(props.share.content_doctype) ?? 'lucide-file')
+const following = ref(true)
+const followed = computed(() =>
+  following.value && !controller?.isSharer.value ? props.share.sharer : null,
+)
+watch(
+  () => props.share.name,
+  () => (following.value = true),
+)
 const roleLabel = computed(() =>
   props.share.role === 'edit' ? __('Everyone can edit') : __('Everyone can view'),
 )

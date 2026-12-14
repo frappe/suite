@@ -455,6 +455,7 @@ export async function openedSurface({
   panels = ['comments', 'versions'],
   credentials,
   focused = false,
+  follow,
 }: {
   path?: string
   role?: number
@@ -466,6 +467,7 @@ export async function openedSurface({
   panels?: DocumentSession['panels']['value']
   credentials?: DocumentSession['credentials']
   focused?: boolean
+  follow?: string
 } = {}) {
   const docname = `p${++fakeServer.opens}`
   const loads: Array<Promise<void | Response>> = []
@@ -566,6 +568,7 @@ export async function openedSurface({
     const opening = { ...shell, name: docname, is_composite: composite ? 1 : 0, ...deck }
     return answer(deck?.is_converted ? opening : { ...opening, slides })
   })
+  const follows: (string | null)[] = []
   const access = ref({ role })
   const opened = session(docname, access, media, panels, credentials)
   const view = { render: () => null }
@@ -575,7 +578,12 @@ export async function openedSurface({
       {
         path: '/d/:node',
         component: SlidesSurface,
-        props: () => ({ session: opened, focused }),
+        props: () => ({
+          session: opened,
+          focused,
+          follow,
+          'onUpdate:follow': (user: string | null) => follows.push(user),
+        }),
         children: [
           { path: 'present', name: 'slides-slideshow', component: view },
           { path: ':slug?', name: 'document-host', component: view },
@@ -593,7 +601,7 @@ export async function openedSurface({
     await vi.waitFor(() => expect(thumbnails(root)).toHaveLength(slides.length))
   }
 
-  return { app, root, docname, router, access, loads, session: opened }
+  return { app, root, docname, router, access, loads, session: opened, follows }
 }
 
 export function shown() {

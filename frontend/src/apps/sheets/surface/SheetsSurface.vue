@@ -64,7 +64,9 @@ interface SheetEditorHandle {
 const props = defineProps<{
   session: DocumentSession
   focused?: boolean
+  follow?: string | null
 }>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 const editor = ref<SheetEditorHandle | null>(null)
 const panel = ref<DocumentPanel | null>(null)
 const bodyRevision = ref(0)
@@ -439,6 +441,8 @@ useDocumentLeaveGuard(
         :version="preview?.bytes"
         :open-comments="openComments"
         :file-actions="focused ? undefined : fileActions"
+        :follow-user="follow ?? undefined"
+        @unfollow="emit('update:follow', null)"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
       >

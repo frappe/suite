@@ -84,6 +84,7 @@ import {
 } from '@/apps/slides/stores/presentation'
 import {
   changeEditorSlide,
+  currentSlide,
   focusedSlide,
   handleInsertSlide,
   setSlideIndex,
@@ -141,7 +142,9 @@ const Slideshow = defineAsyncComponent(() => import('@/apps/slides/pages/Slidesh
 const props = defineProps<{
   session: DocumentSession
   focused?: boolean
+  follow?: string | null
 }>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 const loading = ref(true)
 const loaded = ref(false)
 const loadError = ref('')
@@ -244,6 +247,29 @@ const convertedRoom = useConvertedRoom({
   onCopyKept: () => void syncRoomKept(),
 })
 provide('livePresence', convertedRoom.presence)
+let followedSlide: string | null = null
+watch(
+  () =>
+    [
+      props.follow ? (convertedRoom.slideOfUser.value.get(props.follow) ?? null) : null,
+      slides.value,
+    ] as const,
+  ([target]) => {
+    if (!target) return
+    followedSlide = target
+    const index = slides.value.findIndex((slide) => slide.clientId === target)
+    if (index >= 0 && index !== slideIndex.value) changeEditorSlide(index, false)
+  },
+  { immediate: true },
+)
+watch(
+  () => currentSlide.value?.clientId ?? null,
+  (shown) => {
+    if (props.follow && loaded.value && followedSlide && shown !== followedSlide) {
+      emit('update:follow', null)
+    }
+  },
+)
 const roomPeople = convertedRoom.people
 const { isNavigationPanelOpen } = useNavigationPanel()
 const canvasReadonly = computed(() => inReadonlyMode.value || phone.value)

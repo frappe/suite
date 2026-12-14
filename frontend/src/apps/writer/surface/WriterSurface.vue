@@ -74,6 +74,7 @@ import {
 import { goToPlace, readingPlace } from './readingPlace'
 import { restoreVersion, type VersionRestore } from './restoreVersion'
 import { saveFirst } from './saveFirst'
+import { useFollowCaret } from './useFollowCaret'
 import { useWriterCollab } from './useWriterCollab'
 import { versionImages } from './versionImages'
 import VersionPreview from './VersionPreview.vue'
@@ -92,7 +93,12 @@ interface EditorSurface {
   isUnreadable?: boolean
 }
 
-const props = defineProps<{ session: DocumentSession; focused?: boolean }>()
+const props = defineProps<{
+  session: DocumentSession
+  focused?: boolean
+  follow?: string | null
+}>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 
 type EditorView =
   | {
@@ -608,6 +614,15 @@ async function saveBeforeVersion() {
 }
 
 useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery }, props.focused)
+
+if (props.focused) {
+  useFollowCaret({
+    follow: () => props.follow,
+    presence: () => room.value?.presence,
+    scroller: () => (editorSurface.value ? liveScroller() : null),
+    unfollow: () => emit('update:follow', null),
+  })
+}
 
 function warnBeforeUnload(event: Event) {
   const unloadGuard: Pick<LeaveGuardOptions, 'state' | 'retainRecovery'> = {

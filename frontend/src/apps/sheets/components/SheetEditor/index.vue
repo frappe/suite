@@ -890,6 +890,7 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
@@ -943,8 +944,12 @@ const props = defineProps({
     type: Object,
     default: () => ({ copy: [], document: [], remove: [] }),
   },
+  followUser: {
+    type: String,
+    default: null,
+  },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen'])
+const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -2228,6 +2233,14 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
+useFollowSheet({
+  followUser: () => props.followUser,
+  users: presentUsers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  unfollow: () => emit('unfollow'),
+})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
