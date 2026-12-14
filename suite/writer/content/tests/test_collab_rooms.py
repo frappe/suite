@@ -11,7 +11,6 @@ from suite.content import live
 from suite.content.http import routes
 from suite.drive._core.access import grant, revoke
 from suite.drive._core.principals import Principals
-from suite.drive.tests.fixtures import set_public_links
 from suite.writer import content as writer_content
 from suite.writer.content.tests.drive_callback_case import move_as_writer
 from suite.writer.content.tests.support import (
@@ -108,7 +107,22 @@ class TestWriterCollabRooms(CollabCase):
 
     def test_turning_public_links_off_moves_the_rooms_so_an_open_guest_tab_hears_no_more(self):
         self.set_mode("on")
-        set_public_links(self, True)
+        previous = frappe.db.get_singles_dict("Suite Settings", cast=False).get("allow_public_links")
+        frappe.set_user("Administrator")
+        update_public_links(True)
+        frappe.db.commit()
+
+        def restore_public_links() -> None:
+            frappe.set_user("Administrator")
+            if previous is None:
+                frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": "allow_public_links"})
+                frappe.clear_document_cache("Suite Settings", "Suite Settings")
+            else:
+                update_public_links(bool(int(previous)))
+            frappe.db.commit()
+
+        self.addCleanup(restore_public_links)
+        frappe.set_user(WRITER)
         node = self.new_document()
         owner = Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",))
         grant(node, "$PUBLIC", drive.READ, owner)
