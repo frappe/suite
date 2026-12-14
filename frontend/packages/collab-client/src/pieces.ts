@@ -35,6 +35,7 @@ export async function putPieces(
   stageId: string,
   place: PiecePlace,
   update: Uint8Array,
+  compress = false,
 ): Promise<Reply | null> {
   const pieceHeader = pieceHeaderFor(place, update)
   for (
@@ -44,7 +45,7 @@ export async function putPieces(
   ) {
     const piece = update.subarray(offset, offset + PIECE_BYTES)
     const body = encodePush(pieceHeader, piece)
-    const answer = await endpoints.stage(stageId, pieceIndex, body)
+    const answer = await endpoints.stage(stageId, pieceIndex, body, { compress })
     const reply = readReply(answer)
     if (reply.status !== HTTP_OK) {
       return reply

@@ -1,3 +1,4 @@
+export { compressGzip } from './bytes'
 export { type Limits } from './frames'
 export { CollabOpenError } from './answers'
 export { covers } from './covers'

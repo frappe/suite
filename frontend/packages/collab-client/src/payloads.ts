@@ -16,6 +16,7 @@ interface RowContent {
 export interface HeardRow {
   rev: number
   content: RowContent | null
+  compressed: RowContent | null
 }
 
 export interface HeardMember {
@@ -90,20 +91,25 @@ export function parseJoinAnswer(heard: unknown): JoinAnswer | null {
 }
 
 export function parseRow(heard: unknown, lineage: string): HeardRow | null {
-  const { lineage: rowLineage, rev, schema, u } = fieldsOf(heard)
+  const { lineage: rowLineage, rev, schema, u, z } = fieldsOf(heard)
   if (rowLineage !== lineage || typeof rev !== 'number') {
     return null
   }
 
   let content: RowContent | null = null
+  let compressed: RowContent | null = null
   if (typeof u === 'string' && typeof schema === 'number') {
     const bytes = decodedOrNull(u)
     content = bytes && { bytes, schema }
+  } else if (typeof z === 'string' && typeof schema === 'number') {
+    const bytes = decodedOrNull(z)
+    compressed = bytes && { bytes, schema }
   }
 
   return {
     rev,
     content,
+    compressed,
   }
 }
 

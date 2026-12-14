@@ -1,4 +1,5 @@
 import {
+  compressGzip,
   openDeviceStore,
   openRoom,
   readSavedState,
@@ -88,6 +89,15 @@ function jsonBody(value: ContentRequest) {
   return new TextEncoder().encode(JSON.stringify(value))
 }
 
+async function maybeCompressBody(
+  body: Uint8Array<ArrayBuffer>,
+  headers: Record<string, string>,
+  options?: { keepalive?: boolean; compress?: boolean },
+) {
+  const gz = options?.compress && !options.keepalive ? await compressGzip(body) : null
+  return gz ? { body: gz, headers: { ...headers, 'Content-Encoding': 'gzip' } } : { body, headers }
+}
+
 function syncEndpoints(
   transport: BytesTransport,
   node: string,
@@ -103,11 +113,12 @@ function syncEndpoints(
       }
       return transport.requestBytes(PULL, input, { headers })
     },
-    push: (body, options) => {
+    push: async (body, options) => {
+      const prepared = await maybeCompressBody(body, headers, options)
       const bytesOptions = {
-        body,
+        body: prepared.body,
         keepalive: options?.keepalive,
-        headers,
+        headers: prepared.headers,
       }
       return transport.requestBytes(PUSH, { node }, bytesOptions)
     },
@@ -120,13 +131,17 @@ function stagingEndpoints(
   headers: Record<string, string>,
 ): Pick<CollabEndpoints, 'stage' | 'render'> {
   return {
-    stage: (stageId, pieceIndex, body) => {
+    stage: async (stageId, pieceIndex, body, options) => {
       const input = {
         node,
         stage_id: stageId,
         piece_index: pieceIndex,
       }
-      return transport.requestBytes(STAGE, input, { body, headers })
+      const prepared = await maybeCompressBody(body, headers, options)
+      return transport.requestBytes(STAGE, input, {
+        body: prepared.body,
+        headers: prepared.headers,
+      })
     },
     render: (stageId) => {
       const body = jsonBody({ stage_id: stageId })

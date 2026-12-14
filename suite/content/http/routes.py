@@ -7,7 +7,9 @@ answers `signed_out` rather than a permission verdict. Guests are heard for
 the same reason, but only to read: guest editing waits for stage G.
 """
 
+import gzip
 import json
+import zlib
 from collections.abc import Callable
 
 import frappe
@@ -17,7 +19,7 @@ from werkzeug.wrappers import Response
 
 from suite import content, drive
 from suite.composition.http import Route
-from suite.content import editors
+from suite.content import editors, stage
 
 ROUTES = (
     Route(
@@ -120,6 +122,11 @@ ROUTES = (
 )
 
 EXPECTED_USER_HEADER = "X-Expected-User"
+COMPRESS_MIN_BYTES = 256
+FAST_COMPRESS_THRESHOLD = 256 * 1024
+COMPRESS_LEVEL = 5
+FAST_COMPRESS_LEVEL = 1
+MAX_REQUEST_BODY_BYTES = stage.PIECE_MAX + stage.HEADER_MAX + stage.LENGTH_PREFIX_BYTES
 
 READS_A_MINUTE = 300
 PUSHES_A_MINUTE = 600
@@ -159,7 +166,8 @@ def document_get(node: str) -> Response:
 def updates_get(node: str, since_rev: str | None = None, q_epoch: str | None = None) -> Response:
     """Answer the rows after `since_rev`."""
     return respond_or_refuse(
-        lambda: content.pull_rows(authorized(node, drive.READ), node, since_rev, q_epoch)
+        lambda: content.pull_rows(authorized(node, drive.READ), node, since_rev, q_epoch),
+        compress=True,
     )
 
 
@@ -171,7 +179,9 @@ def updates_post(node: str) -> Response:
     def authorize(expected_user: object) -> str:
         return authorize_node(node, drive.EDIT, expected_user)
 
-    return respond_or_refuse(lambda: content.push_rows(node, frappe.request.get_data(), authorize))
+    return respond_or_refuse(
+        lambda: content.push_rows(node, request_bytes(MAX_REQUEST_BODY_BYTES), authorize)
+    )
 
 
 @frappe.whitelist(allow_guest=True, methods=["PUT"])
@@ -180,7 +190,11 @@ def stage_put(node: str, stage_id: str, piece_index: str) -> Response:
     """Stage one piece of a change too big for one push."""
     return respond_or_refuse(
         lambda: content.stage_piece(
-            authorized(node, drive.EDIT), node, stage_id, piece_index, frappe.request.get_data()
+            authorized(node, drive.EDIT),
+            node,
+            stage_id,
+            piece_index,
+            request_bytes(MAX_REQUEST_BODY_BYTES),
         )
     )
 
@@ -300,7 +314,48 @@ def require_expected_user(expected_user: object) -> None:
     raise content.Refusal(409, "user_changed")
 
 
-def respond_or_refuse(answer: Callable[[], bytes | content.Gzipped | tuple[int, dict]]) -> Response:
+def request_bytes(max_bytes: int) -> bytes:
+    """Read the request body, inflating gzip with strict EOF and byte bounds when `Content-Encoding: gzip`."""
+    raw = frappe.request.get_data()
+    encoding = (frappe.get_request_header("Content-Encoding") or "").strip().lower()
+    if not encoding or encoding == "identity":
+        return raw
+
+    if encoding != "gzip":
+        raise content.Refusal(415, "unsupported_encoding")
+
+    decompressor = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    try:
+        data = decompressor.decompress(raw, max_bytes + 1)
+    except zlib.error:
+        raise content.Refusal(400, "malformed") from None
+
+    if len(data) > max_bytes or decompressor.unconsumed_tail:
+        raise content.Refusal(413, "too_large")
+
+    if not decompressor.eof or decompressor.unused_data:
+        raise content.Refusal(400, "malformed")
+
+    return data
+
+
+def binary_response(reply: bytes) -> Response:
+    """Return a binary collab frame, gzip-compressed when the caller accepts gzip and it shrinks."""
+    headers = {"Vary": "Accept-Encoding"}
+    body = reply
+    if len(reply) >= COMPRESS_MIN_BYTES and frappe.request.accept_encodings["gzip"] > 0:
+        level = FAST_COMPRESS_LEVEL if len(reply) > FAST_COMPRESS_THRESHOLD else COMPRESS_LEVEL
+        compressed = gzip.compress(reply, compresslevel=level)
+        if len(compressed) < len(reply):
+            body = compressed
+            headers["Content-Encoding"] = "gzip"
+
+    return Response(body, status=200, mimetype="application/octet-stream", headers=headers)
+
+
+def respond_or_refuse(
+    answer: Callable[[], bytes | content.Gzipped | tuple[int, dict]], *, compress: bool = False
+) -> Response:
     """`answer`'s frame, or its status and JSON body, as the response; a refusal as its own."""
     try:
         reply = answer()
@@ -313,6 +368,8 @@ def respond_or_refuse(answer: Callable[[], bytes | content.Gzipped | tuple[int, 
         return response
 
     if isinstance(reply, bytes):
+        if compress:
+            return binary_response(reply)
         return Response(reply, status=200, mimetype="application/octet-stream")
 
     status, body = reply

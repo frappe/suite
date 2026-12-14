@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import * as yjs from 'yjs'
 
 import { adapterAt, base64, fakeServer, fakeTime, idle, join, text } from './test-support'
 import type { CollabRoom, OpenOptions } from './types'
@@ -410,5 +411,55 @@ describe('collab room live', () => {
     await vi.advanceTimersByTimeAsync(100)
 
     expect([whileDown, threadsChanged.mock.calls.length]).toEqual([0, 1])
+  })
+
+  it('inflates raw-deflate compressed live rows without falling back to a pull', async () => {
+    const server = fakeServer()
+    const writer = await join(server.endpoints())
+    const reader = await join(server.endpoints(), { socket: server.socket() })
+    const pullsBefore = server.pulls.length
+
+    const sampleDoc = new yjs.Doc()
+    sampleDoc.clientID = 77
+    sampleDoc.getText('t').insert(0, 'compressed collaborative payload '.repeat(20))
+    const rawUpdate = yjs.encodeStateAsUpdate(sampleDoc)
+
+    const stream = new CompressionStream('deflate-raw')
+    const writeStream = stream.writable.getWriter()
+    const written = writeStream.write(rawUpdate.slice()).then(() => writeStream.close())
+    const compressed = new Uint8Array(await new Response(stream.readable).arrayBuffer())
+    await written
+
+    server.realtime.sockets[0].hear('suite_collab_row', {
+      lineage: writer.lineage,
+      rev: 1,
+      schema: 1,
+      z: base64(compressed),
+    })
+
+    await vi.waitFor(() => {
+      expect(text(reader)).toBe('compressed collaborative payload '.repeat(20))
+    })
+    expect(server.pulls.length).toBe(pullsBefore)
+  })
+
+  it('repairs without an unhandled rejection when a compressed live row is corrupt', async () => {
+    const server = fakeServer()
+    const writer = await join(server.endpoints())
+    const reader = await join(server.endpoints(), { socket: server.socket() })
+    await type(writer, 'saved')
+    const pullsBefore = server.pulls.length
+
+    server.realtime.sockets[0].hear('suite_collab_row', {
+      lineage: writer.lineage,
+      rev: 1,
+      schema: 1,
+      z: btoa('not-valid-deflate-bytes'),
+    })
+
+    await vi.waitFor(() => {
+      expect(server.pulls.length).toBeGreaterThan(pullsBefore)
+    })
+    expect(text(reader)).toBe('saved')
   })
 })
