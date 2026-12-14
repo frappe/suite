@@ -84,6 +84,7 @@
       <slot
         name="header"
         :view-only="readOnly"
+        :phone-menu="phoneMenu"
         :status="ReuseTopbarStatus"
         :actions="ReuseTopbarActions"
       />
@@ -253,11 +254,11 @@
               :selected-id="selectedChartId"
               :suppressed="chartDialogOpen"
               @select="selectChart"
-              @edit="openChartEdit"
-              @delete="onChartDelete"
+              @edit="(id) => phone || openChartEdit(id)"
+              @delete="(id) => phone || onChartDelete(id)"
               @refresh="onChartRefresh"
-              @move="onChartMove"
-              @resize="onChartResize"
+              @move="(id, at) => phone || onChartMove(id, at)"
+              @resize="(id, size) => phone || onChartResize(id, size)"
             />
 
             <NotesPanel
@@ -295,7 +296,7 @@
               @replace="replaceLinkWithTitle"
             />
 
-            <div v-if="showSortFilter" class="sn-filter-overlay">
+            <div v-if="showSortFilter && !phone" class="sn-filter-overlay">
               <button
                 v-for="col in visibleFilterCols"
                 :key="col.col"
@@ -359,7 +360,7 @@
             />
           </div>
 
-          <div v-if="showAddRows" class="sn-addrows">
+          <div v-if="showAddRows && !phone" class="sn-addrows">
             <span class="sn-addrows-label">{{ __('Add') }}</span>
             <input
               v-model.number="addRowsCount"
@@ -523,7 +524,7 @@
         :sheet="currentSheet"
         :find="_findCells"
         :read="_readIds"
-        :write="_replaceCells"
+        :write="(before, after, sn) => phone || _replaceCells(before, after, sn)"
         :is-protected="(id) => _cellSilentlyProtected(id)"
         @close="closeFindReplace"
         @navigate-to="onNavigateTo"
@@ -615,12 +616,12 @@
         v-for="sl in activeSlicers"
         :key="sl.id"
         :slicer="sl"
-        @drag-start="(e) => startSlicerDrag(sl, e)"
-        @change-col="(col) => changeSlicerColumn(sl, col)"
-        @remove="removeSlicer(sl)"
-        @select-all="selectAllSlicer(sl)"
-        @clear="clearSlicerValues(sl)"
-        @toggle="(v) => toggleSlicerValue(sl, v)"
+        @drag-start="(e) => phone || startSlicerDrag(sl, e)"
+        @change-col="(col) => phone || changeSlicerColumn(sl, col)"
+        @remove="phone || removeSlicer(sl)"
+        @select-all="phone || selectAllSlicer(sl)"
+        @clear="phone || clearSlicerValues(sl)"
+        @toggle="(v) => phone || toggleSlicerValue(sl, v)"
       />
 
       <div
@@ -826,7 +827,7 @@ import FindReplace from './FindReplace.vue'
 import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
-import { buildMenuBar } from './menubar.config.js'
+import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
 import PivotDialog from './PivotDialog.vue'
@@ -2021,6 +2022,7 @@ const { loadError, legacyCurrent, importedFrom, loadSheet, loadBody, workbookJso
 useFailureToasts(() => !!loadError.value)
 
 const phone = usePhone()
+const phoneMenu = computed(() => (phone.value ? phoneMenuItems(menuBar.value) : []))
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
 )

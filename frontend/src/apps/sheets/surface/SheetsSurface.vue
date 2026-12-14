@@ -159,6 +159,17 @@ function commentOnCell() {
 
 const header = useTemplateRef<{ focusTitle(): void }>('header')
 const documentActions = useDriveDocumentActions(props.session)
+const versionHistory = computed(() =>
+  props.session.panels.value.includes('versions')
+    ? [
+        {
+          label: __('Version history'),
+          icon: 'lucide-history',
+          onClick: () => showPanel('versions'),
+        },
+      ]
+    : [],
+)
 const fileActions = computed(() => ({
   copy: documentActions.value.file,
   document: [
@@ -166,15 +177,7 @@ const fileActions = computed(() => ({
       ? [{ label: __('Rename'), icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
       : []),
     ...starAction(props.session),
-    ...(props.session.panels.value.includes('versions')
-      ? [
-          {
-            label: __('Version history'),
-            icon: 'lucide-history',
-            onClick: () => showPanel('versions'),
-          },
-        ]
-      : []),
+    ...versionHistory.value,
   ],
   remove: documentActions.value.remove,
 }))
@@ -430,7 +433,7 @@ useDocumentLeaveGuard({
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
       >
-        <template #header="{ viewOnly, status: EditorStatus, actions: EditorActions }">
+        <template #header="{ viewOnly, phoneMenu, status: EditorStatus, actions: EditorActions }">
           <DriveDocumentHeader
             ref="header"
             class="sheets-header"
@@ -454,6 +457,7 @@ useDocumentLeaveGuard({
                 :panel="panel"
                 :settings="menuSettings"
                 :file="[]"
+                :discard="phone ? [...phoneMenu, ...versionHistory] : undefined"
                 :remove="[]"
                 @toggle-panel="togglePanel"
               />
@@ -474,7 +478,7 @@ useDocumentLeaveGuard({
             @restore="confirmRestore(preview.version)"
           />
         </template>
-        <template v-else-if="phone" #banner>
+        <template v-else-if="phone && access.writable.value" #banner>
           <p
             class="flex shrink-0 items-center gap-1.5 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-1.5 text-p-sm text-ink-gray-6"
             role="status"

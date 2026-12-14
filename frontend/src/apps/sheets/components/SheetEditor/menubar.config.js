@@ -18,6 +18,13 @@ function forAccess(groups, { mayEdit, readOnly, canArrange }) {
 
 const submenu = (label, icon, groups, extra = {}) => ({ label, icon, submenu: groups, ...extra })
 
+export function phoneMenuItems(menus) {
+  return menus
+    .flatMap((m) => m.options)
+    .flatMap((g) => g.options ?? [g])
+    .filter((o) => o.phone)
+}
+
 export function buildMenuBar(a) {
   const file = [
     { group: 'Copy', hideLabel: true, options: a.file.copy },
@@ -34,14 +41,24 @@ export function buildMenuBar(a) {
           ],
           { write: true, arranges: true },
         ),
-        submenu(__('Download'), 'lucide-download', [
-          item(__('CSV'), 'lucide-download', a.downloadCSV),
-          item(__('XLSX'), 'lucide-download', a.downloadXLSX),
-        ]),
-        submenu(__('Print'), 'lucide-printer', [
-          item(__('This sheet'), 'lucide-printer', () => a.print('sheet')),
-          item(__('All sheets'), 'lucide-printer', () => a.print('all')),
-        ]),
+        submenu(
+          __('Download'),
+          'lucide-download',
+          [
+            item(__('CSV'), 'lucide-download', a.downloadCSV),
+            item(__('XLSX'), 'lucide-download', a.downloadXLSX),
+          ],
+          { phone: true },
+        ),
+        submenu(
+          __('Print'),
+          'lucide-printer',
+          [
+            item(__('This sheet'), 'lucide-printer', () => a.print('sheet')),
+            item(__('All sheets'), 'lucide-printer', () => a.print('all')),
+          ],
+          { phone: true },
+        ),
       ],
     },
     { group: 'Document', hideLabel: true, options: a.file.document },
@@ -85,7 +102,7 @@ export function buildMenuBar(a) {
       group: 'Cells',
       hideLabel: true,
       options: [
-        item(__('Find and replace'), 'lucide-text-search', a.openFindReplace),
+        item(__('Find and replace'), 'lucide-text-search', a.openFindReplace, { phone: true }),
         submenu(
           __('Paste special'),
           'lucide-clipboard',

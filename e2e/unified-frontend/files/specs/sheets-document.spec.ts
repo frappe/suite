@@ -304,12 +304,26 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await page.keyboard.press("Enter");
 	await goTo("A1");
 	await expect(formula).toHaveValue("");
+	await goTo("A1000");
+	await expect(page.locator(".sn-addrows")).toHaveCount(0);
+	const more = page.locator(".sheets-header").getByRole("button", { name: "More actions" });
+	await more.click();
+	for (const name of ["Download", "Print", "Find and replace", "Version history"]) {
+		await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+	}
+	await page.keyboard.press("Escape");
 	await page.clock.runFor(30_000);
 	expect(pushes()).toBe(0);
 
 	await page.setViewportSize({ width: 1280, height: 800 });
+	await goTo("A1000");
+	await expect(page.locator(".sn-addrows")).toBeVisible();
 	await expect(page.locator(".sn-toolbar").getByRole("button", { name: "Bold" })).toBeEnabled();
 	await expect(page.getByText("Editing is available on desktop")).toHaveCount(0);
+	await more.click();
+	await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toBeVisible();
+	await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toHaveCount(0);
+	await page.keyboard.press("Escape");
 	await goTo("A1");
 	await page.keyboard.type("4242");
 	await page.keyboard.press("Enter");
