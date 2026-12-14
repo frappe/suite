@@ -36,6 +36,7 @@ from suite.content.wire import (
     PROTOCOL_VERSION,
     Gzipped,
     PushHeader,
+    adaptive_pace_ms,
     encode_frame,
     frame_head,
     frame_tail,
@@ -72,7 +73,8 @@ def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = 
         return state_frame("unconverted")
 
     scheduling.request_if_due(app, doc.id, jobs.COMPACT)
-    header = {**open_header(snapshot, can_write=can_write), **live_fields(app, doc)}
+    pace_ms = adaptive_pace_ms(1, int(doc.tail_rows))
+    header = {**open_header(snapshot, can_write=can_write, pace_ms=pace_ms), **live_fields(app, doc)}
     rows = with_tombstones(snapshot)
     if accepts_gzip:
         gzipped = gzipped_frame(app, doc.id, header, rows, snapshot)
