@@ -217,8 +217,16 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   else if (event.key === 'ArrowRight') show(next.value)
 })
 
+// A phone header has room for the pager, Share and the menu; the rest moves into the menu.
+const narrow = useMediaQuery('(max-width: 767px)')
+const downloadInMenu = computed(() => narrow.value && !empty.value && !!downloadUrl.value)
+const fullscreenInMenu = computed(() => narrow.value && canFullscreen.value)
+
 const menu = computed(() => ({
   link: [
+    ...(fullscreenInMenu.value
+      ? [{ label: __('Fullscreen'), icon: 'lucide-maximize', onClick: enterFullscreen }]
+      : []),
     ...(opensAsSheet.value
       ? [{ label: __('Open as spreadsheet'), icon: 'lucide-sheet', onClick: openAsSheet }]
       : []),
@@ -231,9 +239,26 @@ const menu = computed(() => ({
       onClick: () => void dialogs.showDetails(props.session.nodeId),
     },
   ],
-  transfer: canReplace.value
-    ? [{ label: 'Upload new version', icon: 'lucide-upload', onClick: () => upload.value?.pick() }]
-    : [],
+  transfer: [
+    ...(downloadInMenu.value
+      ? [
+          {
+            label: __('Download'),
+            icon: 'lucide-download',
+            onClick: () => window.location.assign(downloadUrl.value),
+          },
+        ]
+      : []),
+    ...(canReplace.value
+      ? [
+          {
+            label: 'Upload new version',
+            icon: 'lucide-upload',
+            onClick: () => upload.value?.pick(),
+          },
+        ]
+      : []),
+  ],
   file: [
     ...(can.value.rename
       ? [{ label: 'Rename', icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
@@ -321,7 +346,6 @@ const markdown = computed(
     preview.value.language === 'markdown' &&
     file.value.size.value <= TEXT_PREVIEW_LIMIT,
 )
-const narrow = useMediaQuery('(max-width: 767px)')
 const markdownViews = computed(() => [
   { label: 'Preview', value: 'preview', icon: narrow.value ? 'lucide-eye' : undefined },
   { label: 'Source', value: 'source', icon: narrow.value ? 'lucide-code' : undefined },
@@ -458,7 +482,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           />
         </div>
         <Button
-          v-if="(opensAsSheet || sheetLoading) && preview.kind === 'text' && !empty"
+          v-if="(opensAsSheet || sheetLoading) && preview.kind === 'text' && !empty && !narrow"
           :class="sheetLoading && 'invisible'"
           :label="__('Open as spreadsheet')"
           icon-left="lucide-sheet"
@@ -466,7 +490,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           @click="openAsSheet"
         />
         <Button
-          v-if="!empty && downloadUrl"
+          v-if="!empty && downloadUrl && !downloadInMenu"
           variant="ghost"
           icon="lucide-download"
           :tooltip="__('Download')"
@@ -474,7 +498,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           :href="downloadUrl"
         />
         <Button
-          v-if="canFullscreen"
+          v-if="canFullscreen && !fullscreenInMenu"
           variant="ghost"
           icon="lucide-maximize"
           :tooltip="__('Fullscreen')"

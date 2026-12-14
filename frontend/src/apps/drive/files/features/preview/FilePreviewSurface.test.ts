@@ -736,5 +736,25 @@ describe('file preview', () => {
         Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
       }
     })
+
+    it('moves Download and Fullscreen into the menu on a phone', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }))
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+      try {
+        const { root } = await mount(session('c', 'c.png', 'image/png'), '/d/c/c-png')
+
+        expect(root.querySelector('header [aria-label="Download"]')).toBeNull()
+        expect(root.querySelector('header [aria-label="Fullscreen"]')).toBeNull()
+        expect(menuItem(root, 'Download')).toBeDefined()
+        expect(menuItem(root, 'Fullscreen')).toBeDefined()
+      } finally {
+        Reflect.deleteProperty(document, 'fullscreenEnabled')
+      }
+    })
   })
 })
