@@ -34,9 +34,10 @@ export function useSheetTabs({
     _captureCurrentView()
     getGrid()?.clearAll()
     currentSheet.value = name
-    _applyViewFor(name)
+    const isKeeping = !preserveEdit && !!isLoading?.()
+    _applyViewFor(name, isKeeping ? { sameSheet: true } : undefined)
     if (!preserveEdit) {
-      const kept = isLoading?.() ? getGrid()?.getActiveCell() : null
+      const kept = isKeeping ? getGrid()?.getActiveCell() : null
       activeCell.value = kept || 'A1'
       showInput(kept || 'A1')
       if (!kept) getGrid()?.moveTo(0, 0)

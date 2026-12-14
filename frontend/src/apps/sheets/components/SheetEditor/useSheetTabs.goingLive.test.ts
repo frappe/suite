@@ -82,6 +82,17 @@ describe('an imported sheet going live', () => {
     expect(h.grid.getActiveCell()).toBe('B52')
   })
 
+  it('moves a cell kept past the end of a smaller first tab onto its last row', () => {
+    for (let i = 0; i < 5; i++) h.press('ArrowDown')
+    h.tabs.viewRestore({ Saved: { totalRows: 3, totalCols: 2 } })
+
+    h.goLive()
+
+    expect(h.grid.getActiveCell()).toBe('A3')
+    expect(h.activeCell.value).toBe('A3')
+    expect(h.showInput).toHaveBeenLastCalledWith('A3')
+  })
+
   it('opens a tab at A1 once loaded, as before', () => {
     h.goLive()
     h.press('ArrowDown')
