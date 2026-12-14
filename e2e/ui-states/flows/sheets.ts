@@ -161,7 +161,7 @@ const machine = setupFlow<Event>().createMachine({
 			meta: { description: "Sort range: the range's address in the title, the column to sort by and the order." },
 		},
 		documentMenu: {
-			meta: { description: "More actions: Comments, then Copy link. The file actions are in the File menu." },
+			meta: { description: "More actions: Comments, Copy link, Keyboard shortcuts, then Version history. The other file actions are in the File menu." },
 		},
 		findReplace: {
 			meta: { description: "Find & Replace opens at the top right: Find, Replace with, Find next, Replace and All." },

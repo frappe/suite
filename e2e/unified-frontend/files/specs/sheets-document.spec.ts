@@ -311,7 +311,12 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	for (const name of ["Download", "Print", "Find", "Version history"]) {
 		await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
 	}
-	await page.keyboard.press("Escape");
+	await page.getByRole("menuitem", { name: "Find", exact: true }).click();
+	await expect(page.getByPlaceholder("Find", { exact: true })).toBeVisible();
+	await expect(page.getByPlaceholder("Replace with")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Replace", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Replace all", exact: true })).toHaveCount(0);
+	await page.getByRole("button", { name: "Close find" }).click();
 	await page.clock.runFor(30_000);
 	expect(pushes()).toBe(0);
 
