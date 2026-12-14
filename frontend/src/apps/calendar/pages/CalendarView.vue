@@ -48,6 +48,7 @@ import {
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
 import calendarDayjs from '@/apps/calendar/utils/dayjs'
+import { monthGridSpan } from '@/apps/calendar/utils/dayRange'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import {
   eventPeople,
@@ -371,6 +372,10 @@ const holidaysShown = computed(
     ),
 )
 const yearsOnShow = computed(() => {
+  if (isMobile.value) {
+    const { first, last } = monthGridSpan(mobileDate.value)
+    return [...new Set([first.slice(0, 4), last.slice(0, 4)])]
+  }
   const range = visibleRange.value
   if (!range) return []
   return [...new Set([range.startDate.slice(0, 4), range.endDate.slice(0, 4)])]
