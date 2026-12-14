@@ -1,5 +1,6 @@
 import gzip
 from datetime import timedelta
+from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 
@@ -9,12 +10,14 @@ from frappe import storage
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
+import suite
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import copies, copy_jobs, fast_copies, node, places, upgrades
+from suite.sheets.sync import copies, copy_jobs, fast_copies, node, places, saves, upgrades
 from suite.sheets.sync.tables import ensure_tables
 from suite.sheets.sync.tests.support import OpenSheet, add_sheet, delete_sheet, typed
 
+FORMAT_UNDO = Path(suite.__file__).parents[1] / "frontend/src/apps/sheets/sync/__fixtures__/format-undo.json"
 HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
 
 
@@ -327,3 +330,29 @@ class TestLineRules(SheetCase):
         all_but_one = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 499_999]]}
         self.assertEqual(self.save(all_but_one)["rev"], 1)
         self.assertEqual(self.save({**all_but_one, "ids": [[0, 1, 1]]})["refused"], "last-line")
+
+
+class TestUndoneFormats(SheetCase):
+    def push(self, change: dict) -> dict:
+        self.seq += 1
+        doc = self.doc
+        push = {
+            "lineage": doc.lineage,
+            "epoch": int(doc.epoch),
+            "apply": int(doc.apply_version),
+            "session": self.session,
+            "changes": [{"seq": self.seq, "change": change}],
+        }
+        [answer] = saves.push_changes(
+            self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user, None
+        )["answers"]
+        return answer
+
+    def test_the_undo_of_a_first_format_that_a_tab_sends_is_saved(self):
+        bold, undo = orjson.loads(FORMAT_UNDO.read_bytes())
+
+        self.assertEqual(self.push(bold)["rev"], 1)
+        self.assertEqual(self.push(undo)["rev"], 2)
+
+        without_set = {**undo, "ops": [{k: v for k, v in undo["ops"][0].items() if k != "set"}]}
+        self.assertEqual(self.push(without_set)["refused"], "malformed")

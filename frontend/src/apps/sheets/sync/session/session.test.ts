@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import formatUndo from '../__fixtures__/format-undo.json'
 import type { SavedCopy } from '../copy'
 import { emptyCopy, MAIN, set, TestWorkbook } from '../test-workbook'
 import { APPLY_VERSION } from '../version'
@@ -212,6 +213,24 @@ describe('a sheet on the new sync', () => {
     session.cancel()
     await settle(100)
     expect([tab.text('A1'), net.server.head]).toEqual(['', 2])
+  })
+
+  it('sends the undo of a first format as the change the server test pushes', async () => {
+    const net = new Net()
+    const tab = await net.open()
+    const bold: Edit = {
+      op: 'format',
+      sheet: MAIN,
+      ranges: [[[[0, 1, 1]], [[0, 1, 1]]]],
+      set: { bold: true },
+    }
+
+    tab.session.edit(bold)
+    await settle(100)
+    tab.session.undo()
+    await settle(100)
+
+    expect(net.server.changes(0).map(({ change }) => change)).toEqual(formatUndo)
   })
 
   it('sends half an emoji as a mark that every server takes', async () => {
