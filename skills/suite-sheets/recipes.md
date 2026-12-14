@@ -4,10 +4,10 @@ Recipes for the spreadsheet tasks users ask for most, and the traps an agent fal
 
 ## Import a file in one command
 
-For "upload this Excel file and convert it", run the script beside this file. It takes the `SITE`, `AUTH` and `AGENT` that SKILL.md sets, so export them first:
+For "upload this Excel file and convert it", run the script beside this file. It reads the key from `FRAPPE_API_KEY` and `FRAPPE_API_SECRET`, as SKILL.md does, and takes the `SITE` and `AGENT` that SKILL.md sets, so export those first:
 
 ```sh
-export SITE AUTH AGENT
+export SITE AGENT
 python3 <this skill's folder>/import-sheet.py <file.xlsx|file.csv> [folder node] [title]
 ```
 

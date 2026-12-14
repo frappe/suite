@@ -34,9 +34,15 @@ def header_value(variable, name):
 
 def sign_in():
     site = os.environ.get("SITE", "").rstrip("/")
-    token = header_value("AUTH", "Authorization")
-    if not site or not token:
-        stop("Export SITE and AUTH as the suite-sheets skill sets them: export SITE AUTH AGENT")
+    key = os.environ.get("FRAPPE_API_KEY", "").strip()
+    secret = os.environ.get("FRAPPE_API_SECRET", "").strip()
+    token = f"token {key}:{secret}" if key and secret else header_value("AUTH", "Authorization")
+    if not site:
+        stop("Export SITE as the suite-sheets skill sets it: export SITE AGENT")
+    if not token:
+        stop(
+            "FRAPPE_API_KEY and FRAPPE_API_SECRET are empty. Ask the user to set them in their own terminal."
+        )
     headers = {"Authorization": token, "Accept": "application/json"}
     agent = header_value("AGENT", "X-Frappe-Agent")
     if agent:
@@ -141,7 +147,7 @@ if SIZE > MAX_IMPORT_BYTES:
 SITE, HEADERS = sign_in()
 
 try:
-    FOLDER = sys.argv[2] if len(sys.argv) > 2 else call("GET", "roots")["personal"]["node"]
+    FOLDER = (sys.argv[2] if len(sys.argv) > 2 else "").strip() or call("GET", "roots")["personal"]["node"]
     filename, session = open_upload(PATH.name)
     if session.get("mode") == "direct":
         send_direct(session)
@@ -157,7 +163,7 @@ try:
             "parent_node": FOLDER,
             "kind": "document",
             "content_doctype": "Sheet",
-            "title": sys.argv[3] if len(sys.argv) > 3 else PATH.stem,
+            "title": (sys.argv[3] if len(sys.argv) > 3 else "").strip() or PATH.stem,
             "from_node": file_node,
             "deduplicate_title": True,
         },
