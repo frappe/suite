@@ -121,10 +121,13 @@ def next_clocks(payloads: Iterable[bytes]) -> dict[int, int]:
     return clocks
 
 
-def check_closed(app: str, doc_id: str, row: Row, client_id: int, start_clocks: dict[int, int]) -> None:
+def check_closed(
+    app: str, doc_id: str, row: Row, client_id: int, start_clocks: dict[int, int], writer_next_clock: int
+) -> None:
     """Refuse a row that breaks its writer's clocks or needs an uncommitted struct, under the doc's lock."""
-    clients = referenced_clients(row, client_id)
+    clients = referenced_clients(row, client_id) - {client_id}
     committed = committed_clocks(app, doc_id, clients, start_clocks)
+    committed[client_id] = max(start_clocks.get(client_id, 0), writer_next_clock)
     check_follows(row, client_id, committed)
 
 
@@ -162,6 +165,9 @@ def committed_clocks(
 ) -> dict[int, int]:
     """Load the next clock of each of `clients`: from its session, or the start a copy began with."""
     clocks = {client: start_clocks.get(client, 0) for client in clients}
+    if not clients:
+        return clocks
+
     session = Table(table(app, "session"))
     sessions = (
         frappe.qb.from_(session)

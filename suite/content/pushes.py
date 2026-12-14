@@ -243,6 +243,7 @@ def admit_row(
     header: PushHeader,
     row: ingest.Row,
     row_bound: int,
+    session_next_clock: int,
 ) -> None:
     """Refuse a row the document has no room for, or one that doesn't continue its writer's clocks."""
     try:
@@ -251,7 +252,7 @@ def admit_row(
         raise Refusal(423, full.reason, retry_ms=full.retry_ms) from None
 
     try:
-        ingest.check_closed(app, doc_id, row, header.client_id, start_clocks(doc))
+        ingest.check_closed(app, doc_id, row, header.client_id, start_clocks(doc), session_next_clock)
     except ingest.Unclosed as unclosed:
         raise Refusal(409, unclosed.reason, **unclosed.extra) from None
 
@@ -429,7 +430,7 @@ def commit_row(
     """Write the push as the next rev, move its session on and commit; answers the rev and its chain."""
     header = unsent.header
     row_bound = capacity.row_bound(unsent.row.update, len(unsent.payload))
-    admit_row(app, doc_id, doc, header, unsent.row, row_bound)
+    admit_row(app, doc_id, doc, header, unsent.row, row_bound, int(session.next_clock or 0))
     rev = int(doc.head_rev) + 1
     now = now_datetime()
     chain = insert_row(app, doc_id, doc, header, unsent.payload, row_bound, rev, now)
