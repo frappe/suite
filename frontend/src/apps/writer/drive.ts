@@ -2,10 +2,21 @@ import type { UploadedMedia, UploadFunction } from 'frappe-ui/editor'
 import { watch } from 'vue'
 
 import { api, client, useUpload } from '@/api'
+import type { CredentialGrouper } from '@/apps/drive'
+import type { DriveFileUrl } from '@/apps/writer/extensions/drive-files'
 import { randomId } from '@/platform/random-id'
 
 export function embedUrl(node: string): string {
   return `/api/method/suite.writer.api.embed.get?id=${encodeURIComponent(node)}`
+}
+
+export function signedDriveFileUrl(
+  credentials: Pick<CredentialGrouper, 'heldContextFor'>,
+): DriveFileUrl {
+  return async (node) => {
+    const context = credentials.heldContextFor([node])
+    return (await client.query(api.drive.nodes.contentUrl, { node }, { context })).url
+  }
 }
 
 export async function uploadMedia(

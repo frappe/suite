@@ -10,7 +10,11 @@ import { BlurredSelection } from '@/apps/writer/extensions/blurred-selection'
 import { CaretAtEyeLevel } from '@/apps/writer/extensions/caret-at-eye-level'
 import CleanStyles from '@/apps/writer/extensions/clean-styles'
 import { CoreEditorExtension } from '@/apps/writer/extensions/core-editor'
-import { DriveFiles, type PickDriveFile } from '@/apps/writer/extensions/drive-files'
+import {
+  DriveFiles,
+  type DriveFileUrl,
+  type PickDriveFile,
+} from '@/apps/writer/extensions/drive-files'
 import { DriveMedia, type DocumentMedia } from '@/apps/writer/extensions/drive-media'
 import EmbedExtension from '@/apps/writer/extensions/embed-extension'
 import ExtendedParagraph from '@/apps/writer/extensions/extended-paragraph'
@@ -51,6 +55,7 @@ export interface WriterEditorOptions {
   scrollParent: () => HTMLElement | Window
   media: DocumentMedia | null
   pickDriveFile?: PickDriveFile
+  driveFileUrl?: DriveFileUrl | null
   mentionMenu?: Component
 }
 
@@ -129,7 +134,10 @@ export function writerEditorExtensions(options: WriterEditorOptions): AnyExtensi
     }),
     MediaDownload,
     DriveMedia.configure({ media: options.media }),
-    DriveFiles.configure({ pickFile: options.pickDriveFile ?? null }),
+    DriveFiles.configure({
+      pickFile: options.pickDriveFile ?? null,
+      fileUrl: options.driveFileUrl ?? null,
+    }),
     WriterSlashCommands,
     LinkEditing,
   ]

@@ -23,7 +23,7 @@ import {
 import type { DriveNode } from '@/apps/drive/client/types'
 import type { SessionStatus } from '@/platform/session'
 import { translationPlugin } from '@/platform/translation'
-import type { Operation } from '@/platform/transport'
+import { TransportError, type Operation } from '@/platform/transport'
 
 import { previewImage } from './imageCache'
 import type { FilePreviewSession } from './session'
@@ -119,6 +119,8 @@ function typeOf(row: Row): string {
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const requests = vi.hoisted(() => fromPartial<Array<{ id: string; input: unknown }>>([]))
+const revoked = vi.hoisted(() => new Set<string>())
+const transientFailures = vi.hoisted(() => new Map<string, number>())
 vi.mock('@/platform/transport', async (original) => ({
   ...(await original<typeof import('@/platform/transport')>()),
   transport: {
@@ -130,6 +132,13 @@ vi.mock('@/platform/transport', async (original) => ({
       if (operation.id === 'node_patch.trash') return { name: input.node, state: 'Trashed' }
       if (operation.id === 'node_content_url') {
         if (input.node === 'refused') throw new Error('Refused')
+        if (revoked.has(input.node ?? ''))
+          throw new TransportError({ type: 'DriveNotFound', message: 'Gone', status: 404 })
+        const dropCount = transientFailures.get(input.node ?? '') ?? 0
+        if (dropCount > 0 && !input.download) {
+          transientFailures.set(input.node ?? '', dropCount - 1)
+          throw new TransportError({ type: 'NetworkError', message: 'Offline', status: 0 })
+        }
         const saves = input.download ? '&save' : ''
         const signed = requests.filter(
           (request) =>
@@ -224,6 +233,9 @@ afterEach(() => {
   folderAnswer = null
   account.status = 'guest'
   requests.length = 0
+  revoked.clear()
+  transientFailures.clear()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -327,6 +339,59 @@ describe('a file this browser reaches only through a share link', () => {
     await vi.waitFor(() => expect(viewSignings('k')).toBe(2))
     await new Promise((settle) => setTimeout(settle, 20))
     expect(videoSrc(root)).toBe('https://bucket.storage.example/k?sig')
+  })
+
+  const frameSrc = (root: HTMLElement) => root.querySelector('iframe')?.getAttribute('src')
+  const returnAfter = (ms: number) => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms)
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('shows a PDF on a desktop from a newly signed URL when coming back after the old one ran low', async () => {
+    const { root } = await mount(linked('p1', 'p1.pdf', 'application/pdf'), '/d/p1/p1-pdf')
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p1?sig'))
+
+    returnAfter(11 * 60_000)
+
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p1?sig2'))
+  })
+
+  it('keeps a PDF on a desktop on its URL when coming back before it runs low', async () => {
+    const { root } = await mount(linked('p2', 'p2.pdf', 'application/pdf'), '/d/p2/p2-pdf')
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p2?sig'))
+
+    returnAfter(60_000)
+
+    await vi.waitFor(() => expect(viewSignings('p2')).toBe(2))
+    await new Promise((settle) => setTimeout(settle, 20))
+    expect(frameSrc(root)).toBe('https://bucket.storage.example/p2?sig')
+  })
+
+  it('renews a desktop PDF URL on schedule and retries after a transient signing failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { root } = await mount(linked('p3', 'p3.pdf', 'application/pdf'), '/d/p3/p3-pdf')
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig'))
+
+    transientFailures.set('p3', 1)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig')
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/p3?sig3'))
+  })
+
+  it('says the preview did not load when the link was removed while the PDF was open', async () => {
+    const { root } = await mount(linked('x', 'x.pdf', 'application/pdf'), '/d/x/x-pdf')
+    await vi.waitFor(() => expect(frameSrc(root)).toBe('https://bucket.storage.example/x?sig'))
+    revoked.add('x')
+
+    returnAfter(11 * 60_000)
+
+    await vi.waitFor(() => expect(root.textContent).toContain('Could not load the preview'))
+    expect(root.querySelector('iframe')).toBeNull()
   })
 
   it('signs the URL again once when it fails to load, then says the preview did not load', async () => {

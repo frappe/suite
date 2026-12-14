@@ -1,12 +1,14 @@
 import { api, client } from '@/api'
 import type { DownloadGetOutput } from '@/apps/drive/client/generated'
 import { nodeContentUrl } from '@/apps/drive/client/nodes'
+import { documentCredentials } from '@/apps/drive/client/session'
 import type { DriveNode } from '@/apps/drive/client/types'
 import { toast, type ToastId } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
+import { attachmentName } from '../internal/filename'
 import { formatBytes } from '../internal/format'
 import { MAX_BATCH_NODES } from './batches'
 import { subject } from './changeToast'
@@ -24,14 +26,16 @@ interface SettleOptions {
   onConnection?: (connected: boolean) => void
 }
 
-const ZIPPED_KINDS = new Set(['folder', 'link'])
+const ZIPPED_KINDS = new Set(['folder', 'link', 'document'])
 const SETTLED_DOWNLOAD_TOAST_MS = 5000
+const CONFLICT = 409
 
 export async function downloadItems(
   rows: readonly (Pick<DriveNode, 'name' | 'title' | 'kind'> &
     Pick<Partial<DriveNode>, 'access'>)[],
 ): Promise<void> {
   const [only] = rows
+  if (rows.length === 1 && only?.kind === 'document' && (await saveExport(only))) return
   if (rows.length === 1 && only && !ZIPPED_KINDS.has(only.kind)) {
     if (!only.access?.via_link) {
       window.location.assign(nodeContentUrl(only.name, { download: true }))
@@ -97,6 +101,20 @@ export async function downloadItems(
         : undefined
     settle('error', __('Could not download {0}', [name]), reason)
   }
+}
+
+async function saveExport(node: Pick<DriveNode, 'name' | 'title'>): Promise<boolean> {
+  const response = await documentCredentials(node.name)
+    .fetch(nodeContentUrl(node.name, { download: true }))
+    .catch(() => null)
+  if (response?.status === CONFLICT) return false
+  if (!response?.ok) {
+    toast.error(__('Could not download {0}', [node.title]))
+    return true
+  }
+  const [blob, { saveAs }] = await Promise.all([response.blob(), import('file-saver')])
+  saveAs(blob, attachmentName(response.headers.get('Content-Disposition')) ?? node.title)
+  return true
 }
 
 export async function settledDownload(

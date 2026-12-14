@@ -368,6 +368,11 @@ class DriveHTTPCase(IntegrationTestCase):
         self.assertIn("data", payload, payload)
         return payload["data"]
 
+    def revoke(self, created):
+        frappe.db.rollback()
+        frappe.db.delete("Drive Grant", {"name": created["name"]})
+        frappe.db.commit()
+
     def refusal(self, response, status, kind):
         self.assertEqual(response.status_code, status, response.get_data(as_text=True))
         errors = response.json.get("errors")
@@ -433,11 +438,6 @@ class TestAuthentication(DriveHTTPCase):
         response = self.drive("DELETE", f"{PREFIX}/nodes/{self.file}")
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json["errors"][0]["type"], "PermissionError")
-
-    def revoke(self, created):
-        frappe.db.rollback()
-        frappe.db.delete("Drive Grant", {"name": created["name"]})
-        frappe.db.commit()
 
 
 class TestAddressing(DriveHTTPCase):
@@ -885,6 +885,35 @@ class TestBatch(DriveHTTPCase):
         )
         self.assertEqual(answer["ok"], [])
         self.assertEqual(answer["failed"][0]["type"], "DriveNotFound")
+
+    def test_a_guest_on_a_view_link_can_neither_move_nor_trash_two_files(self):
+        shared = [create_folder(self.owner, self.folder, f"Shared {i}") for i in range(2)]
+        self.mine.extend(shared)
+        created = grant(self.folder, "$LINK", READ, self.owner)
+        destination = grant(self.mine[0], "$LINK", UPLOAD, self.owner)
+        frappe.db.commit()
+        self.addCleanup(self.revoke, created)
+        self.addCleanup(self.revoke, destination)
+        token = created["principal"].split(":", 1)[1]
+        dest_token = destination["principal"].split(":", 1)[1]
+        for change, links in (
+            ({"parent_node": self.mine[0]}, f"{token},{dest_token}"),
+            ({"state": "Trashed"}, token),
+        ):
+            with self.subTest(change=change):
+                answer = self.data(
+                    self.drive(
+                        "POST", f"{PREFIX}/nodes/batch", body={"nodes": shared, "patch": change}, links=links
+                    )
+                )
+                self.assertEqual(answer["ok"], [])
+                self.assertEqual([row["node"] for row in answer["failed"]], shared)
+                self.assertEqual({row["type"] for row in answer["failed"]}, {"DriveForbidden"})
+        self.reread()
+        for node in shared:
+            self.assertEqual(
+                frappe.db.get_value("Drive Node", node, ["parent_node", "state"]), (self.folder, "Active")
+            )
 
     def test_a_batch_over_the_cap_is_a_bad_request(self):
         response = self.as_owner(
@@ -1528,11 +1557,6 @@ class TestByteEgress(DriveHTTPCase):
             body={"image": "bm90IGFuIGltYWdl", "mime": "image/png"},
         )
         self.refusal(response, 403, "DriveForbidden")
-
-    def revoke(self, created):
-        frappe.db.rollback()
-        frappe.db.delete("Drive Grant", {"name": created["name"]})
-        frappe.db.commit()
 
 
 class TestRoots(DriveHTTPCase):

@@ -36,6 +36,8 @@ import type { ThreadPlaces } from '@/apps/writer/collab/highlights'
 import { withinTenSeconds } from '@/apps/writer/collab/timeout'
 import CollabTextEditor from '@/apps/writer/components/CollabTextEditor.vue'
 import ReadOnlyEditor from '@/apps/writer/components/ReadOnlyEditor.vue'
+import { signedDriveFileUrl } from '@/apps/writer/drive'
+import { DRIVE_FILE_URL } from '@/apps/writer/extensions/drive-files'
 import { DOCUMENT_MEDIA } from '@/apps/writer/extensions/drive-media'
 import DocumentSkeleton from '@/apps/writer/opening/DocumentSkeleton.vue'
 import { isOpening } from '@/apps/writer/opening/openingEditor'
@@ -371,6 +373,7 @@ provide(RENAME_DOCUMENT, async (title) => {
 })
 
 provide(DOCUMENT_MEDIA, (id) => props.session.media(id))
+provide(DRIVE_FILE_URL, signedDriveFileUrl(props.session.credentials))
 
 function showVersion(shown: DocumentVersion | null) {
   if (!shown) {

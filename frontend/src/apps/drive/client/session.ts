@@ -48,6 +48,7 @@ export type DocumentVersion = NodeVersionsOutputVersionShape
 export interface CredentialGrouper {
   readonly context: RequestContext
   readonly heldContext: RequestContext
+  heldContextFor(nodeIds: readonly string[]): RequestContext
   group(nodeIds: readonly string[]): CredentialGroup[]
   fetch: CredentialFetch
   fetchHeld: CredentialFetch
@@ -434,6 +435,10 @@ export function documentCredentials(nodeId: string): CredentialGrouper {
       partition: () => driveLinks.partition(),
       scope: () => driveLinks.scopeHeld([nodeId]),
     },
+    heldContextFor: (nodeIds) => ({
+      partition: () => driveLinks.partition(),
+      scope: () => driveLinks.scopeHeld([nodeId, ...nodeIds]),
+    }),
     group: (nodeIds) =>
       driveLinks.group(nodeIds, [nodeId]).map((group) => ({
         nodeIds: group.nodeIds,

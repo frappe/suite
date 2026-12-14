@@ -231,6 +231,18 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
   }
 }
 
+export async function downloadDriveDocument(session: DocumentSession): Promise<void> {
+  const { downloadItems } = await import('@/apps/drive/files/features/downloads')
+  await downloadItems([
+    {
+      name: session.nodeId,
+      title: session.title.value,
+      kind: 'document',
+      access: session.access.value,
+    },
+  ])
+}
+
 export function recordDriveVisit(node: string): Promise<void> {
   return recordVisit(node)
 }

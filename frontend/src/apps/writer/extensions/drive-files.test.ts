@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { driveFileContent, type DriveFile } from '../components/core-editor/driveFileContent'
 import { writerEditorExtensions } from '../editor-extensions'
+import { previewEditor } from '../utils/preview-editor'
 
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
@@ -22,7 +23,11 @@ afterEach(() => {
   editor = undefined
 })
 
-function writerEditor(content: string, picked?: () => Promise<DriveFile | undefined>) {
+function writerEditor(
+  content: string,
+  picked?: () => Promise<DriveFile | undefined>,
+  driveFileUrl?: (node: string) => Promise<string>,
+) {
   editor = new Editor({
     element: document.createElement('div'),
     content,
@@ -32,6 +37,7 @@ function writerEditor(content: string, picked?: () => Promise<DriveFile | undefi
       onAnchors: () => {},
       scrollParent: () => window,
       media: null,
+      driveFileUrl,
       pickDriveFile:
         picked &&
         (async () => {
@@ -126,5 +132,107 @@ describe('a Drive file the reader cannot load', () => {
     picture.dispatchEvent(new Event('error'))
 
     expect(picture.getAttribute('src')).toBe('https://example.com/a.png')
+  })
+})
+
+describe('a Drive file the reader holds only through a share link', () => {
+  const signer = (refused: readonly string[] = []) => {
+    const signed: string[] = []
+    const sign = async (node: string) => {
+      signed.push(node)
+      if (refused.includes(node)) throw new Error('Not found')
+      return `https://bucket.example/${node}?sig${signed.length}`
+    }
+    return { signed, sign }
+  }
+
+  it('shows the picture from the URL Drive signs for the reader, and saves the Drive address', async () => {
+    const { signed, sign } = signer()
+    const content = '<p><img src="/api/suite/drive/nodes/pic%201/content" alt="Plan"></p>'
+    const writer = writerEditor(content, undefined, sign)
+    const picture = writer.view.dom.querySelector('img')!
+    picture.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() =>
+      expect(picture.getAttribute('src')).toBe('https://bucket.example/pic 1?sig1'),
+    )
+    expect(signed).toEqual(['pic 1'])
+    expect(picture.dataset.mediaState).toBeUndefined()
+    expect(writer.getHTML()).toContain('src="/api/suite/drive/nodes/pic%201/content"')
+  })
+
+  it('shows the placeholder when Drive will not sign the file for the reader', async () => {
+    const writer = writerEditor(
+      '<p><img src="/api/suite/drive/nodes/pic2/content"></p>',
+      undefined,
+      signer(['pic2']).sign,
+    )
+    const picture = writer.view.dom.querySelector('img')!
+    picture.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() => expect(picture.dataset.mediaState).toBe('unavailable'))
+    expect(writer.getHTML()).toContain('src="/api/suite/drive/nodes/pic2/content"')
+  })
+
+  it('signs a playing video again when its URL runs out, and resumes where it was', async () => {
+    const { signed, sign } = signer()
+    const writer = writerEditor(
+      '<video src="/api/suite/drive/nodes/vid1/content"></video>',
+      undefined,
+      sign,
+    )
+    const video = writer.view.dom.querySelector('video')!
+    video.dispatchEvent(new Event('error'))
+    await vi.waitFor(() =>
+      expect(video.getAttribute('src')).toBe('https://bucket.example/vid1?sig1'),
+    )
+    video.dispatchEvent(new Event('loadeddata'))
+    video.currentTime = 42
+
+    video.dispatchEvent(new Event('error'))
+    await vi.waitFor(() =>
+      expect(video.getAttribute('src')).toBe('https://bucket.example/vid1?sig2'),
+    )
+    video.currentTime = 0
+    video.dispatchEvent(new Event('loadeddata'))
+
+    expect(video.currentTime).toBe(42)
+    expect(signed).toEqual(['vid1', 'vid1'])
+  })
+
+  it('gives up with the placeholder when a newly signed URL fails before it loads', async () => {
+    const { signed, sign } = signer()
+    const writer = writerEditor(
+      '<p><img src="/api/suite/drive/nodes/pic3/content"></p>',
+      undefined,
+      sign,
+    )
+    const picture = writer.view.dom.querySelector('img')!
+    picture.dispatchEvent(new Event('error'))
+    await vi.waitFor(() =>
+      expect(picture.getAttribute('src')).toBe('https://bucket.example/pic3?sig1'),
+    )
+
+    picture.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() => expect(picture.dataset.mediaState).toBe('unavailable'))
+    expect(signed).toEqual(['pic3'])
+  })
+
+  it('signs a Drive picture in a version preview editor too', async () => {
+    const { signed, sign } = signer()
+    editor = previewEditor(
+      '<p><img src="/api/suite/drive/nodes/pic4/content"></p>',
+      null,
+      () => {},
+      sign,
+    )
+    const picture = editor.view.dom.querySelector('img')!
+    picture.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() =>
+      expect(picture.getAttribute('src')).toBe('https://bucket.example/pic4?sig1'),
+    )
+    expect(signed).toEqual(['pic4'])
   })
 })

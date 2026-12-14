@@ -80,6 +80,7 @@ import { hasDefaultDocumentTitle, useDriveDialogs } from '@/apps/drive'
 import { uploadMedia } from '@/apps/writer/drive'
 import { writerEditorExtensions } from '@/apps/writer/editor-extensions'
 import emitter from '@/apps/writer/emitter'
+import { DRIVE_FILE_URL } from '@/apps/writer/extensions/drive-files'
 import { DOCUMENT_MEDIA } from '@/apps/writer/extensions/drive-media'
 import { currentTabHTML } from '@/apps/writer/extensions/tabs'
 import { RENAME_DOCUMENT } from '@/apps/writer/renameDocument'
@@ -184,6 +185,7 @@ const writerEditorOptions = {
   },
   scrollParent: () => scrollParent.value!,
   media: inject(DOCUMENT_MEDIA, null),
+  driveFileUrl: inject(DRIVE_FILE_URL, null),
   mentionMenu: MentionMenu,
   pickDriveFile: async () => {
     const file = await driveDialogs.pickFile({

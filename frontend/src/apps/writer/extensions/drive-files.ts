@@ -1,9 +1,14 @@
 import { Extension, type Editor, type JSONContent } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { InjectionKey } from 'vue'
 
 import { translate as __ } from '@/platform/translation/translate'
 
 export type PickDriveFile = () => Promise<JSONContent | undefined>
+
+export type DriveFileUrl = (node: string) => Promise<string>
+
+export const DRIVE_FILE_URL: InjectionKey<DriveFileUrl> = Symbol('writer drive file url')
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -13,7 +18,18 @@ declare module '@tiptap/core' {
   }
 }
 
-const CONTENT_URL = /^\/api\/suite\/drive\/nodes\/[^/?#]+\/content$/
+const CONTENT_URL = /^\/api\/suite\/drive\/nodes\/([^/?#]+)\/content(?:[?#]|$)/
+const MEDIA_ELEMENTS = 'img, video'
+
+export function driveFileNodeId(src: string | null): string | null {
+  const encoded = src?.match(CONTENT_URL)?.[1]
+  if (!encoded) return null
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return null
+  }
+}
 
 function insertDriveFile(editor: Editor, content: JSONContent): boolean {
   const link = content.marks?.[0]
@@ -26,11 +42,14 @@ function insertDriveFile(editor: Editor, content: JSONContent): boolean {
   return editor.chain().focus().insertContent(content).run()
 }
 
-export const DriveFiles = Extension.create<{ pickFile: PickDriveFile | null }>({
+export const DriveFiles = Extension.create<{
+  pickFile: PickDriveFile | null
+  fileUrl: DriveFileUrl | null
+}>({
   name: 'driveFiles',
 
   addOptions() {
-    return { pickFile: null }
+    return { pickFile: null, fileUrl: null }
   },
 
   addCommands() {
@@ -48,29 +67,95 @@ export const DriveFiles = Extension.create<{ pickFile: PickDriveFile | null }>({
   },
 
   addProseMirrorPlugins() {
+    const fileUrl = this.options.fileUrl
     return [
       new Plugin({
         key: new PluginKey('driveFiles'),
         view: (view) => {
-          view.dom.addEventListener('error', showUnavailable, true)
-          for (const element of view.dom.querySelectorAll('img, video'))
-            if (hasFailed(element)) showUnavailable({ target: element })
-          return { destroy: () => view.dom.removeEventListener('error', showUnavailable, true) }
+          const display = new DriveFileDisplay(view.dom, fileUrl)
+          return { destroy: () => display.destroy() }
         },
       }),
     ]
   },
 })
 
-function hasFailed(element: Element): boolean {
-  if (element instanceof HTMLImageElement) return element.complete && !element.naturalWidth
-  return element instanceof HTMLVideoElement && element.error !== null
+interface SignedFile {
+  node: string
+  src: string
+  loaded: boolean
+  resumeAt: number | null
 }
 
-function showUnavailable(event: Pick<Event, 'target'>): void {
-  const element = event.target
-  if (!(element instanceof HTMLImageElement || element instanceof HTMLVideoElement)) return
-  if (!CONTENT_URL.test(element.getAttribute('src') ?? '')) return
+type MediaElement = HTMLImageElement | HTMLVideoElement
+
+class DriveFileDisplay {
+  private readonly signed = new WeakMap<Element, SignedFile>()
+  private readonly signing = new WeakSet<Element>()
+  private destroyed = false
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly fileUrl: DriveFileUrl | null,
+  ) {
+    root.addEventListener('error', this.onError, true)
+    root.addEventListener('load', this.onLoad, true)
+    root.addEventListener('loadeddata', this.onLoad, true)
+    for (const element of root.querySelectorAll(MEDIA_ELEMENTS))
+      if (isMedia(element) && hasFailed(element)) void this.failed(element)
+  }
+
+  destroy(): void {
+    this.destroyed = true
+    this.root.removeEventListener('error', this.onError, true)
+    this.root.removeEventListener('load', this.onLoad, true)
+    this.root.removeEventListener('loadeddata', this.onLoad, true)
+  }
+
+  private readonly onError = (event: Event): void => {
+    if (isMedia(event.target)) void this.failed(event.target)
+  }
+
+  private readonly onLoad = (event: Event): void => {
+    const element = event.target
+    if (!isMedia(element)) return
+    const shown = this.signed.get(element)
+    if (!shown || element.getAttribute('src') !== shown.src) return
+    shown.loaded = true
+    if (shown.resumeAt !== null && element instanceof HTMLVideoElement)
+      element.currentTime = shown.resumeAt
+    shown.resumeAt = null
+  }
+
+  private async failed(element: MediaElement): Promise<void> {
+    if (this.signing.has(element)) return
+    const src = element.getAttribute('src')
+    const shown = this.signed.get(element)
+    const expired = shown !== undefined && src === shown.src
+    const node = expired ? shown.node : driveFileNodeId(src)
+    if (!node) return
+    if (!this.fileUrl || (expired && !shown.loaded)) return showUnavailable(element)
+    const resumeAt = expired && element instanceof HTMLVideoElement ? element.currentTime : null
+    this.signing.add(element)
+    const url = await this.fileUrl(node).catch(() => null)
+    this.signing.delete(element)
+    if (this.destroyed || element.getAttribute('src') !== src) return
+    if (!url) return showUnavailable(element)
+    this.signed.set(element, { node, src: url, loaded: false, resumeAt })
+    element.setAttribute('src', url)
+  }
+}
+
+function isMedia(target: EventTarget | null): target is MediaElement {
+  return target instanceof HTMLImageElement || target instanceof HTMLVideoElement
+}
+
+function hasFailed(element: MediaElement): boolean {
+  if (element instanceof HTMLImageElement) return element.complete && !element.naturalWidth
+  return element.error !== null
+}
+
+function showUnavailable(element: MediaElement): void {
   element.setAttribute('data-media-state', 'unavailable')
   const placeholder = unavailablePicture(element)
   if (element instanceof HTMLImageElement) {

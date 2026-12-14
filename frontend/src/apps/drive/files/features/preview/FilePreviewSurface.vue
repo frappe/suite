@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventListener, useIntervalFn, useMediaQuery } from '@vueuse/core'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { Button, Spinner, TabButtons } from 'frappe-ui'
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationPathRaw } from 'vue-router'
@@ -34,6 +34,7 @@ import type { FilePreviewSession } from './session'
 import { TEXT_PREVIEW_LIMIT } from './textContent'
 import TextPreview from './TextPreview.vue'
 import UploadNewVersion from './UploadNewVersion.vue'
+import { usePreviewContent } from './usePreviewContent'
 
 const props = defineProps<{ session: FilePreviewSession }>()
 const route = useRoute()
@@ -43,41 +44,28 @@ const locationTitle = useLocationTitle()
 const file = computed(() => props.session)
 const mime = computed(() => file.value.mime ?? '')
 const previewUrl = computed(() => file.value.preview.value?.url ?? '')
-const revision = ref(0)
 const viaLink = computed(() => !!props.session.access.value.via_link)
-const signedView = useQuery(api.drive.nodes.contentUrl, () =>
-  viaLink.value ? { node: props.session.nodeId } : false,
+const narrow = useMediaQuery('(max-width: 767px)')
+const preview = computed(() =>
+  previewKind({
+    title: props.session.title.value,
+    mime: file.value.mime,
+    hasPreview: !!previewUrl.value,
+  }),
 )
-const signedDownload = useQuery(api.drive.nodes.contentUrl, () =>
-  viaLink.value ? { node: props.session.nodeId, download: true } : false,
-)
-useIntervalFn(() => viaLink.value && void signedDownload.refetch(), 10 * 60_000)
-const shownUrl = ref('')
-let renewed = false
-watch(
-  [() => props.session.nodeId, () => signedView.data?.url],
-  ([node, url], [previous]) => {
-    if (node !== previous) {
-      shownUrl.value = url ?? ''
-      renewed = false
-    } else if (!shownUrl.value) shownUrl.value = url ?? ''
-  },
-  { immediate: true },
-)
-async function renewShown() {
-  await signedView.refetch()
-  shownUrl.value = signedView.data?.url ?? ''
-}
-const contentUrl = computed(() =>
-  viaLink.value
-    ? shownUrl.value
-    : nodeContentUrl(props.session.nodeId, { revision: revision.value }),
-)
-const downloadUrl = computed(() =>
-  viaLink.value
-    ? (signedDownload.data?.url ?? '')
-    : nodeContentUrl(props.session.nodeId, { download: true, revision: revision.value }),
-)
+const {
+  url: contentUrl,
+  downloadUrl,
+  signingFailed,
+  mediaFailed,
+  loadFailed,
+  mediaLoaded,
+  replaced: contentReplaced,
+} = usePreviewContent({
+  node: () => props.session.nodeId,
+  viaLink: () => viaLink.value,
+  autoRenew: () => preview.value.kind === 'pdf' && !narrow.value,
+})
 const empty = computed(() => file.value.size.value === 0)
 const account = useSession()
 const signedIn = computed(() => account.status.value === 'authenticated')
@@ -217,7 +205,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   else if (event.key === 'ArrowRight') show(next.value)
 })
 
-const narrow = useMediaQuery('(max-width: 767px)')
 const downloadInMenu = computed(() => narrow.value && !empty.value && !!downloadUrl.value)
 const fullscreenInMenu = computed(() => narrow.value && canFullscreen.value)
 
@@ -329,16 +316,8 @@ async function move() {
 
 async function replaced() {
   await file.value.refreshPreview()
-  revision.value += 1
-  if (viaLink.value) await Promise.all([renewShown(), signedDownload.refetch()])
+  await contentReplaced()
 }
-const preview = computed(() =>
-  previewKind({
-    title: props.session.title.value,
-    mime: file.value.mime,
-    hasPreview: !!previewUrl.value,
-  }),
-)
 const markdown = computed(
   () =>
     preview.value.kind === 'text' &&
@@ -396,27 +375,6 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(releaseImages)
-const mediaFailed = ref(false)
-watch(contentUrl, () => (mediaFailed.value = false))
-let resumeAt: number | null = null
-
-async function loadFailed(event?: Event) {
-  if (!viaLink.value || renewed) {
-    mediaFailed.value = true
-    return
-  }
-  renewed = true
-  const player = event?.currentTarget
-  resumeAt = player instanceof HTMLMediaElement ? player.currentTime : null
-  await renewShown()
-}
-
-function mediaLoaded(event: Event) {
-  renewed = false
-  const player = event.currentTarget
-  if (resumeAt !== null && player instanceof HTMLMediaElement) player.currentTime = resumeAt
-  resumeAt = null
-}
 const pagerLoading = computed(() => !!folder.value && siblings.status === 'pending')
 </script>
 
@@ -516,10 +474,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       </template>
     </DocumentHeader>
     <div ref="stage" class="flex min-h-0 flex-1 flex-col bg-surface-base">
-      <PreviewFailed
-        v-if="!empty && viaLink && !contentUrl && signedView.status === 'error'"
-        :download="downloadUrl"
-      />
+      <PreviewFailed v-if="!empty && signingFailed" :download="downloadUrl" />
       <div v-else-if="!empty && !contentUrl" class="flex min-h-0 flex-1">
         <Spinner size="lg" theme="gray" class="m-auto" />
       </div>

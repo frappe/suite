@@ -99,10 +99,10 @@ const transfer = computed(() => {
   const title = props.session.title.value
   return [
     exportOption(__('Export as DOCX'), (html) =>
-      downloadDocx(html, title, props.settings, props.session.credentials.fetch),
+      downloadDocx(html, title, props.settings, props.session.credentials),
     ),
     exportOption(__('Export as Markdown'), (html) =>
-      downloadMarkdown(html, title, props.session.credentials.fetch),
+      downloadMarkdown(html, title, props.session.credentials),
     ),
     {
       label: __('Export as PDF'),
