@@ -65,6 +65,7 @@ _UNCONFIRMED = "unconfirmed"
 _UNPROCESSED = "unprocessed"
 _ACCOUNT_REFUSED = "accountRefused"
 MIN_HOLD_SECONDS = 2
+RATE_LIMIT_MINUTES = 1
 
 
 class MailQueue(OwnerFromUser, Document):
@@ -332,6 +333,17 @@ class MailQueue(OwnerFromUser, Document):
             blobs = _get_cached_blobs(self.account, [self.blob_id])
             if content := blobs.get(self.blob_id):
                 return content.decode("utf-8")
+
+    @property
+    def is_rate_limited(self) -> bool:
+        """Whether the server refused the submission only because the sender is over its per-minute
+        limit, a refusal that lifts on its own."""
+
+        if self.status != "Failed to Submit":
+            return False
+
+        response = json_loads(self._response, default={})
+        return _is_rate_limit(_refusal(response.get("submit"), f"submit-{self.name}"))
 
     @property
     def response(self) -> str | None:
@@ -958,12 +970,17 @@ class MailQueue(OwnerFromUser, Document):
                         }
                     )
                 elif submit_error and not draft_error:
-                    retries = cint(self.retries) + 1
+                    if _is_rate_limit(submit_error):
+                        retries = cint(self.retries)
+                        next_retry_after = add_to_date(now(), minutes=RATE_LIMIT_MINUTES)
+                    else:
+                        retries = cint(self.retries) + 1
+                        next_retry_after = get_next_retry_after(retries)
                     kwargs.update(
                         {
                             "status": "Failed to Submit",
                             "retries": retries,
-                            "next_retry_after": get_next_retry_after(retries),
+                            "next_retry_after": next_retry_after,
                         }
                     )
 
@@ -1074,6 +1091,20 @@ def _refusal(answer: dict | None, creation_id: str) -> dict | None:
     return answer.get("error") or (answer.get("notCreated") or {}).get(creation_id)
 
 
+def _is_rate_limit(refusal: dict | None) -> bool:
+    """Whether a submission refusal is a sending-rate limit: JMAP's `rateLimit`, or the
+    "452 4.4.5 Rate limit exceeded" a Stalwart cluster answers at MAIL FROM as `forbiddenMailFrom`."""
+
+    if not refusal:
+        return False
+    if refusal.get("type") == "rateLimit":
+        return True
+    return (
+        refusal.get("type") == "forbiddenMailFrom"
+        and "rate limit" in (refusal.get("description") or "").lower()
+    )
+
+
 def get_next_retry_after(retries: int) -> str:
     """Returns the next retry after datetime."""
 
@@ -1082,16 +1113,28 @@ def get_next_retry_after(retries: int) -> str:
 
 
 def process_pending_emails(mails: list[str]) -> None:
-    """Process pending emails."""
+    """Process pending emails.
+
+    Once the server refuses a sender for its per-minute limit, the rest of that sender's mail in
+    this job is put back as Pending, due when the limit lifts, and other senders' mail goes on.
+    A rate-limited mail is not a failure toward the abort rule.
+    """
 
     failed_mails = []
+    rate_limited_accounts: set[str] = set()
     total_count = len(mails)
 
     for mail in mails:
         doc: MailQueue = frappe.get_doc("Mail Queue", mail)
+        if doc.account in rate_limited_accounts:
+            doc._db_set(status="Pending", next_retry_after=add_to_date(now(), minutes=RATE_LIMIT_MINUTES))
+            continue
+
         doc._process()
 
-        if doc.status in ["Failed", "Failed to Draft", "Failed to Submit"]:
+        if doc.is_rate_limited:
+            rate_limited_accounts.add(doc.account)
+        elif doc.status in ["Failed", "Failed to Draft", "Failed to Submit"]:
             failed_mails.append(mail)
 
             retries = len(failed_mails)
@@ -1127,10 +1170,12 @@ def enqueue_process_pending_emails(batch_size: int | None = None, max_batch_size
         frappe.qb.from_(MQ)
         .select(MQ.name)
         .where(
-            (MQ.status == "Pending")
+            (
+                (MQ.status == "Pending")
+                & (MQ.next_retry_after.isnull() | (MQ.next_retry_after <= now_datetime()))
+            )
             | (
-                (MQ.retries > 0)
-                & (MQ.retries < MQ.max_retries)
+                (MQ.retries < MQ.max_retries)
                 & (MQ.next_retry_after <= now_datetime())
                 & (MQ.status.isin(["Failed", "Failed to Draft", "Failed to Submit"]))
             )

@@ -12,10 +12,13 @@ import json
 import shutil
 import tempfile
 import unittest
+from collections import Counter
+from datetime import timedelta
 from unittest import mock
 
 import frappe
 import httpx
+from frappe.tests import IntegrationTestCase
 from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
@@ -537,3 +540,131 @@ class CachedCopies(_Processing):
         self.process(save_as_draft=1)
 
         self.assertEqual(self.cached("e1"), {"id": "e1", "draft": 1})
+
+
+RATE_LIMITED = {"type": "forbiddenMailFrom", "description": "452 4.4.5 Rate limit exceeded, try again later."}
+
+
+class RateLimitedSubmission(_Processing):
+    """A cluster takes so many submissions a minute from one signed-in sender, then refuses the
+    rest with a 452 until the minute is over."""
+
+    def test_a_submission_refused_for_the_senders_rate_is_retried_in_a_minute_without_using_a_retry(self):
+        refusals = {"Stalwart's 452": RATE_LIMITED, "JMAP rateLimit": {"type": "rateLimit"}}
+        for name, refusal in refusals.items():
+            with self.subTest(name):
+                self.server.respond("Email/set", DRAFTED)
+                self.server.respond("EmailSubmission/set", {"notCreated": {f"submit-{QUEUE}": refusal}})
+                before = frappe.utils.now_datetime()
+
+                doc = self.process(retries=2, max_retries=3)
+
+                self.assertEqual(doc.status, "Failed to Submit")
+                self.assertEqual(doc.retries, 2)
+                self.assertTrue(
+                    frappe.utils.add_to_date(before, seconds=59)
+                    <= frappe.utils.get_datetime(doc.next_retry_after)
+                    <= frappe.utils.add_to_date(before, seconds=61)
+                )
+
+
+class RateLimitedSenders(_Processing, IntegrationTestCase):
+    """The pending-mail worker sends a job's mail one after another. Each sender may submit
+    `PER_MINUTE` a minute; the rest of its mail waits, while other senders' mail goes out."""
+
+    PER_MINUTE = 2
+
+    def setUp(self) -> None:
+        super().setUp()
+        frappe.flags.read_only = False
+        frappe.db.delete("Mail Queue", {"name": ("like", "rate-%")})
+        self.accepted: Counter = Counter()
+        self.refused: Counter = Counter()
+        self.server.handle("Email/set", self.draft)
+        self.server.handle("EmailSubmission/set", self.submit)
+        self.clock = frappe.utils.now_datetime().replace(second=1, microsecond=0)
+        for name, read in (("now_datetime", lambda: self.clock), ("now", lambda: str(self.clock))):
+            patcher = mock.patch.object(mail_queue, name, side_effect=read)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def draft(self, arguments: dict, _server) -> dict:
+        return {
+            "created": {
+                ref: {"id": f"e-{ref}", "blobId": "B", "threadId": "t", "size": 1}
+                for ref in arguments.get("create") or {}
+            },
+            "destroyed": arguments.get("destroy") or [],
+        }
+
+    def submit(self, arguments: dict, _server) -> dict:
+        ((ref, submission),) = arguments["create"].items()
+        sender = submission["envelope"]["mailFrom"]["email"]
+        minute = self.clock.replace(second=0)
+        if self.accepted[sender, minute] >= self.PER_MINUTE:
+            self.refused[sender] += 1
+            return {"notCreated": {ref: RATE_LIMITED}}
+        self.accepted[sender, minute] += 1
+        return {"created": {ref: {"id": f"s-{ref}"}}}
+
+    def queue(self, sender: str, count: int) -> list[str]:
+        names = []
+        for i in range(count):
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Mail Queue",
+                    "name": f"rate-{sender.split('@')[0]}-{i:03}",
+                    "account": sender,
+                    "user": USER,
+                    "from_email": sender,
+                    "subject": "News",
+                    "text_body": "News",
+                    "recipients": json.dumps([{"type": "To", "email": "rcpt@example.test"}]),
+                    "delivery_mode": "Batch",
+                    "newsletter": 1,
+                    "priority": "Low",
+                    "status": "Pending",
+                    "max_retries": 3,
+                }
+            )
+            doc.db_insert()
+            names.append(doc.name)
+        return names
+
+    def statuses(self, names: list[str]) -> list[str]:
+        return [frappe.db.get_value("Mail Queue", name, "status") for name in names]
+
+    def test_a_sender_over_its_rate_waits_while_other_senders_mail_goes_out(self):
+        newsletter = self.queue("big@example.test", 60)
+        others = self.queue("b@example.test", 2) + self.queue("c@example.test", 2)
+
+        mail_queue.process_pending_emails(newsletter + others)
+
+        self.assertEqual(self.statuses(others), ["Submitted"] * 4)
+        self.assertEqual(
+            self.statuses(newsletter), ["Submitted"] * 2 + ["Failed to Submit"] + ["Pending"] * 57
+        )
+        self.assertEqual(self.refused, {"big@example.test": 1})
+
+    def test_mail_refused_for_its_senders_rate_does_not_abort_the_job(self):
+        self.PER_MINUTE = 0
+        mails = [name for i in range(60) for name in self.queue(f"s{i}@example.test", 1)]
+
+        mail_queue.process_pending_emails(mails)
+
+        self.assertEqual(self.statuses(mails), ["Failed to Submit"] * 60)
+
+    def test_a_newsletter_past_the_senders_rate_goes_out_in_full(self):
+        newsletter = self.queue("big@example.test", 7)
+
+        def run_inline(method, mails, **_kwargs) -> None:
+            method([mail for mail in mails if mail in newsletter])
+
+        with mock.patch.object(mail_queue.frappe, "enqueue", side_effect=run_inline):
+            for _scheduler_run in range(4):
+                mail_queue.enqueue_process_pending_emails(batch_size=1000, max_batch_size=100_000)
+                self.clock += timedelta(minutes=5)
+
+        self.assertEqual(self.statuses(newsletter), ["Submitted"] * 7)
+        self.assertEqual(sum(self.accepted.values()), 7)
+        self.assertFalse(any(frappe.db.get_value("Mail Queue", name, "retries") for name in newsletter))
