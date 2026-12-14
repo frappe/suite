@@ -656,7 +656,8 @@ export function useBackgroundEffects({
           const sourceFrame = document.hidden
             ? undefined
             : video.getVideoPlaybackQuality?.().totalVideoFrames
-          if (sourceFrame !== undefined && sourceFrame === lastSourceFrame) return
+          if (sourceFrame !== undefined && sourceFrame > 0 && sourceFrame === lastSourceFrame)
+            return
           await drawCameraFrame(video)
           if (!shouldContinueProcessing(sessionId)) return
 
