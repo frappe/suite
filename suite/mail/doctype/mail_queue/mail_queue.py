@@ -53,6 +53,7 @@ from suite.mail.jmap import (
     never_applied,
 )
 from suite.mail.utils import get_config, log_mail_error
+from suite.mail.utils.delivery_status import is_suppressed_reply
 from suite.mail.utils.dt import parsedate_to_datetime
 from suite.mail.utils.html_to_text import html_to_text, to_flowed
 from suite.mail.utils.quoted_content import unlink_lookalike_links
@@ -105,6 +106,7 @@ class MailQueue(OwnerFromUser, Document):
         raw_message: DF.Code | None
         reaction: DF.Data | None
         recipients: DF.JSON | None
+        refused_recipients: DF.JSON | None
         reply_to: DF.JSON | None
         retries: DF.Int
         save_as_draft: DF.Check
@@ -344,6 +346,16 @@ class MailQueue(OwnerFromUser, Document):
 
         response = json_loads(self._response, default={})
         return _is_rate_limit(_refusal(response.get("submit"), f"submit-{self.name}"))
+
+    @property
+    def refusals(self) -> list[dict]:
+        """The recipients the server refused when it took the submission: each one's email, SMTP
+        reply, and whether the address is suppressed after a hard bounce."""
+
+        return [
+            {**recipient, "suppressed": is_suppressed_reply(recipient["smtp_reply"])}
+            for recipient in json_loads(self.refused_recipients, default=[])
+        ]
 
     @property
     def response(self) -> str | None:
@@ -768,6 +780,33 @@ class MailQueue(OwnerFromUser, Document):
         except Exception:
             log_mail_error(f"Mail Queue: could not drop the cached copy of {id}", frappe.get_traceback())
 
+    def _get_refused_recipients(self, client, submission_id: str) -> list[dict]:
+        """The recipients the server refused while it took submission `submission_id`, each with
+        its SMTP reply.
+
+        A recipient refused at RCPT TO, such as an address suppressed after a hard bounce, does
+        not fail the submission and gets no bounce: it shows only in the submission's
+        deliveryStatus, which the answer to EmailSubmission/set leaves out. A failure to read it
+        is logged, and never the reason a mail that was sent reads as failed.
+        """
+
+        try:
+            with client.batch() as b:
+                h = b.submission.email_submission.get(ids=[submission_id], properties=["deliveryStatus"])
+            submissions = [s.to_wire() for s in h.result.items]
+        except Exception:
+            log_mail_error(
+                f"Mail Queue: could not read the delivery status of {submission_id}", frappe.get_traceback()
+            )
+            return []
+
+        delivery = (submissions[0].get("deliveryStatus") if submissions else None) or {}
+        return [
+            {"email": email, "smtp_reply": status.get("smtpReply") or ""}
+            for email, status in delivery.items()
+            if status.get("delivered") == "no"
+        ]
+
     def _process(self) -> None:
         """Create, Update or Submit the Email."""
 
@@ -992,6 +1031,9 @@ class MailQueue(OwnerFromUser, Document):
 
             if submit_created and draft_created:
                 self._forget_cached(draft_created["id"])
+
+            if submit_created and (refused := self._get_refused_recipients(client, submit_created["id"])):
+                kwargs["refused_recipients"] = json.dumps(refused)
         except Exception as e:
             kwargs.update({"status": "Failed", "error_log": frappe.get_traceback(with_context=True)})
             if answered:

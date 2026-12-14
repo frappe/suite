@@ -1982,6 +1982,7 @@ def create_mail(
         "error": doc.error_message,
         "thread_id": doc.thread_id,
         "submission_id": doc.submission_id,
+        "refused_recipients": doc.refusals,
         "send_at": to_utc_z(doc.send_at),
         "undo_send_period": undo_send_period,
     }
@@ -2050,6 +2051,7 @@ def update_draft_mail(
         "error": queue.error_message,
         "thread_id": queue.thread_id,
         "submission_id": queue.submission_id,
+        "refused_recipients": queue.refusals,
         "send_at": to_utc_z(queue.send_at),
         "undo_send_period": undo_send_period,
     }

@@ -272,6 +272,12 @@ SearchFilter = TypedDict(
 )
 
 
+class RefusedRecipient(TypedDict):
+    email: str
+    smtp_reply: str
+    suppressed: bool
+
+
 class DraftResult(TypedDict):
     name: str
     id: str | None
@@ -279,6 +285,7 @@ class DraftResult(TypedDict):
     error: str | None
     thread_id: str | None
     submission_id: str | None
+    refused_recipients: list[RefusedRecipient]
     send_at: str | None
     undo_send_period: int | None
 
@@ -296,6 +303,7 @@ class RecipientState(TypedDict):
     status: Status
     reason: str | None
     smtp_reply: str | None
+    suppressed: bool
     delivered: str | None
     displayed: str | None
     retries: int | None

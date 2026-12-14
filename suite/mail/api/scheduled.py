@@ -21,7 +21,9 @@ best-effort with the admin connection, exposing only messages matching the accou
 submissions; without it rows just lack the retry detail. A delivery report mailed back to the
 account settles a recipient the server still calls undecided: Stalwart v0.16 never updates
 deliveryStatus after a delivery fails, so the bounce, matched by the same ENVID, is the only
-record of it (see suite.mail.bounces).
+record of it (see suite.mail.bounces). A recipient the server refused while taking the
+submission, such as an address suppressed after a hard bounce, is the exception: it is "no" in
+deliveryStatus from the start, held or not, and no bounce follows.
 
 The referenced Email may have been deleted after scheduling (EmailSubmission/get then returns a
 dangling emailId): such a delivery can still be cancelled — there is just no message to move
@@ -71,6 +73,7 @@ from suite.mail.jmap import (
     omit_none,
 )
 from suite.mail.utils import log_mail_error
+from suite.mail.utils.delivery_status import is_suppressed_reply
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_utc_z
 from suite.mail.utils.validation import JMAPId, UtcZ
 from suite.utils.validation import parse, without_blanks
@@ -414,6 +417,7 @@ def _recipient_states(submission: dict, queue_message: dict | None, reports: lis
                 or report.get("status")
                 or status.get("smtpReply"),
                 "smtp_reply": status.get("smtpReply"),
+                "suppressed": is_suppressed_reply(status.get("smtpReply")),
                 "delivered": status.get("delivered"),
                 "displayed": status.get("displayed"),
                 "retries": queued.get("retryCount"),
@@ -430,7 +434,12 @@ def _recipient_status(
     """One recipient's latest place in the lifecycle, computed from the submission's
     DeliveryStatus (delivered: queued/yes/no/unknown, displayed: unknown/yes). The MTA
     queue's live state only refines what "queued" currently means — a first attempt in
-    flight or a failed one waiting to retry."""
+    flight or a failed one waiting to retry. A recipient the server refused while taking a held
+    submission has failed already."""
+
+    delivered = delivery.get("delivered")
+    if delivered == "no":
+        return "failed"
 
     if held:
         return "scheduled"
@@ -438,9 +447,6 @@ def _recipient_status(
     if delivery.get("displayed") == "yes":
         return "displayed"
 
-    delivered = delivery.get("delivered")
-    if delivered == "no":
-        return "failed"
     if delivered == "yes":
         return "delivered"
     if delivered == "queued" or (delivered is None and queue_status):

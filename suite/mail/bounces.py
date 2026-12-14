@@ -3,7 +3,10 @@
 """Bounces: the delivery reports (RFC 3464) mailed back about mail an account sent.
 
 Stalwart v0.16 never updates an EmailSubmission's deliveryStatus or dsnBlobIds after a delivery
-fails, so the report that lands in the Inbox is the only record of the failure. A report names
+fails, so the report that lands in the Inbox is the only record of the failure. A recipient the
+server refused while taking the submission, such as an address suppressed after a hard bounce, is
+the other way round: it is in deliveryStatus from the start and gets no report (see the Mail
+Queue's refused_recipients). A report names
 the envelope it is about by its Original-Envelope-Id: the ENVID Suite gives every submission,
 which is also the name of the Mail Queue row that sent it.
 

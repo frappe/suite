@@ -6717,6 +6717,12 @@ export type CreateMailInputDraftAttachment = {
 
 export type CreateMailInputRecipientInput = { email: string; display_name?: string | null }
 
+export type CreateMailOutputRefusedRecipient = {
+  email: string
+  smtp_reply: string
+  suppressed: boolean
+}
+
 export type CreateMailInput = {
   account: string
   from_email: string
@@ -6743,6 +6749,7 @@ export type CreateMailOutput = {
   error: string | null
   thread_id: string | null
   submission_id: string | null
+  refused_recipients: Array<CreateMailOutputRefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
 }
@@ -6799,6 +6806,12 @@ export type UpdateDraftMailInputDraftAttachment = {
 
 export type UpdateDraftMailInputRecipientInput = { email: string; display_name?: string | null }
 
+export type UpdateDraftMailOutputRefusedRecipient = {
+  email: string
+  smtp_reply: string
+  suppressed: boolean
+}
+
 export type UpdateDraftMailInput = {
   account: string
   from_email: string
@@ -6823,6 +6836,7 @@ export type UpdateDraftMailOutput = {
   error: string | null
   thread_id: string | null
   submission_id: string | null
+  refused_recipients: Array<UpdateDraftMailOutputRefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
 }
@@ -7659,6 +7673,7 @@ export type GetSubmissionsOutputRecipientState = {
     | 'displayed'
   reason: string | null
   smtp_reply: string | null
+  suppressed: boolean
   delivered: string | null
   displayed: string | null
   retries: number | null
@@ -7750,6 +7765,7 @@ export type GetScheduledMailOutputRecipientState = {
     | 'displayed'
   reason: string | null
   smtp_reply: string | null
+  suppressed: boolean
   delivered: string | null
   displayed: string | null
   retries: number | null

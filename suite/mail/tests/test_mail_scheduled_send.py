@@ -1036,6 +1036,42 @@ class TestRefusedOutboxCalls(_FakeServerCase):
         self.assertIsNone(details["identity_email"])
 
 
+class TestRefusedRecipient(_FakeServerCase):
+    """A recipient the server refused while it took the submission, such as an address suppressed
+    after a hard bounce, is "no" in deliveryStatus from the start, even while the send is held."""
+
+    SUPPRESSED = "550 5.1.1 Recipient address suppressed after a hard bounce"
+
+    def test_a_recipient_refused_from_a_held_send_shows_as_failed_and_suppressed(self):
+        server = self.serve()
+        server.respond("EmailSubmission/query", {"ids": ["sub1"], "total": 1})
+        server.respond("Email/get", {"state": "s1", "list": [], "notFound": []})
+        self.hold(
+            server,
+            envelope={
+                "mailFrom": {"email": USER},
+                "rcptTo": [{"email": "gone@example.test"}, {"email": "rcpt@example.test"}],
+            },
+            deliveryStatus={
+                "gone@example.test": {
+                    "delivered": "no",
+                    "smtpReply": self.SUPPRESSED,
+                    "displayed": "unknown",
+                },
+                "rcpt@example.test": {"delivered": "queued", "smtpReply": "250 2.1.5 Queued"},
+            },
+        )
+
+        row = get_submissions(ACCOUNT)["rows"][0]
+
+        self.assertEqual(row["status"], "scheduled")
+        self.assertEqual(
+            [(r["email"], r["status"], r["suppressed"]) for r in row["recipients_status"]],
+            [("gone@example.test", "failed", True), ("rcpt@example.test", "scheduled", False)],
+        )
+        self.assertEqual(row["delivery_errors"], [{"email": "gone@example.test", "reason": self.SUPPRESSED}])
+
+
 class TestRetryFailedMail(_FakeServerCase):
     """A retry resubmits the email and then drops the failed record. Once the email is
     resubmitted the retry has succeeded, whatever becomes of the old record: an error there

@@ -6,6 +6,19 @@ import re
 
 _RECIPIENT_LINE = re.compile(r"^<([^<>\s]+@[^<>\s]+)>:?\s*(.*)$")
 
+SUPPRESSED_REPLY = "recipient address suppressed after a hard bounce"
+
+
+def is_suppressed_reply(smtp_reply: str | None) -> bool:
+    """Whether `smtp_reply` refuses an address that is no longer sent to because it hard-bounced.
+
+    The mail server refuses such an address at RCPT TO with "550 5.1.1 Recipient address
+    suppressed after a hard bounce". Only the text marks it: a mailbox that does not exist gets
+    the same code.
+    """
+
+    return SUPPRESSED_REPLY in (smtp_reply or "").lower()
+
 
 def parse_delivery_status(content: bytes | str) -> dict:
     """Parses a `message/delivery-status` part into per-message and per-recipient fields.

@@ -96,7 +96,14 @@ vi.hoisted(() => {
       server.saves.push({ method, body: JSON.parse(String(init?.body ?? '{}')) })
       await server.saveAnswered
       const draft = { name: 'draft-1', id: 'draft-1', status: 'Drafted', error: null }
-      const sent = { thread_id: null, submission_id: null, send_at: null, undo_send_period: null }
+      const sent = {
+        thread_id: null,
+        submission_id: null,
+        refused_recipients: [],
+        refused_recipients: [],
+        send_at: null,
+        undo_send_period: null,
+      }
       return Response.json({ message: { ...draft, ...sent } })
     }
     const message =

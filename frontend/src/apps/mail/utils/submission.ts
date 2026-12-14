@@ -84,6 +84,9 @@ export const statusLabel = (status: SubmissionStatus | string) =>
     cancelled: __('Cancelled'),
   })[status] || status
 
+export const suppressedExplanation = () =>
+  __('This address bounced before, so it is no longer sent to. Ask your admin if it works again.')
+
 export type StatusTheme = 'red' | 'amber' | 'blue' | 'green' | 'gray'
 
 export const statusTheme = (status: SubmissionStatus | string): StatusTheme => {

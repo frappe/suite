@@ -21992,6 +21992,31 @@
         "type": "object"
       },
       "output": {
+        "$defs": {
+          "RefusedRecipient": {
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "smtp_reply": {
+                "title": "Smtp Reply",
+                "type": "string"
+              },
+              "suppressed": {
+                "title": "Suppressed",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "email",
+              "smtp_reply",
+              "suppressed"
+            ],
+            "title": "RefusedRecipient",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -22045,6 +22070,13 @@
             ],
             "title": "Submission Id"
           },
+          "refused_recipients": {
+            "items": {
+              "$ref": "#/$defs/RefusedRecipient"
+            },
+            "title": "Refused Recipients",
+            "type": "array"
+          },
           "send_at": {
             "anyOf": [
               {
@@ -22075,6 +22107,7 @@
           "error",
           "thread_id",
           "submission_id",
+          "refused_recipients",
           "send_at",
           "undo_send_period"
         ],
@@ -22375,6 +22408,31 @@
         "type": "object"
       },
       "output": {
+        "$defs": {
+          "RefusedRecipient": {
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "smtp_reply": {
+                "title": "Smtp Reply",
+                "type": "string"
+              },
+              "suppressed": {
+                "title": "Suppressed",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "email",
+              "smtp_reply",
+              "suppressed"
+            ],
+            "title": "RefusedRecipient",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -22428,6 +22486,13 @@
             ],
             "title": "Submission Id"
           },
+          "refused_recipients": {
+            "items": {
+              "$ref": "#/$defs/RefusedRecipient"
+            },
+            "title": "Refused Recipients",
+            "type": "array"
+          },
           "send_at": {
             "anyOf": [
               {
@@ -22458,6 +22523,7 @@
           "error",
           "thread_id",
           "submission_id",
+          "refused_recipients",
           "send_at",
           "undo_send_period"
         ],
@@ -24474,6 +24540,10 @@
                 ],
                 "title": "Smtp Reply"
               },
+              "suppressed": {
+                "title": "Suppressed",
+                "type": "boolean"
+              },
               "delivered": {
                 "anyOf": [
                   {
@@ -24524,6 +24594,7 @@
               "status",
               "reason",
               "smtp_reply",
+              "suppressed",
               "delivered",
               "displayed",
               "retries",
@@ -24859,6 +24930,10 @@
                 ],
                 "title": "Smtp Reply"
               },
+              "suppressed": {
+                "title": "Suppressed",
+                "type": "boolean"
+              },
               "delivered": {
                 "anyOf": [
                   {
@@ -24909,6 +24984,7 @@
               "status",
               "reason",
               "smtp_reply",
+              "suppressed",
               "delivered",
               "displayed",
               "retries",

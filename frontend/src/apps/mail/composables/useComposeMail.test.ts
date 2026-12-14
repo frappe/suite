@@ -779,6 +779,58 @@ describe('a send the mail server refuses', () => {
   })
 })
 
+describe('recipients the mail server refused while taking the send', () => {
+  const suppressed = {
+    email: 'gone@brightwave.example',
+    smtp_reply: '550 5.1.1 Recipient address suppressed after a hard bounce',
+    suppressed: true,
+  }
+
+  it('names each, with why, beside the toast for the rest that went', async () => {
+    const composer = compose()
+    composer.mail.cc = [{ email: 'gone@brightwave.example' }]
+    server.updateDraft.mockResolvedValueOnce({
+      id: 'sent-1',
+      status: 'Submitted',
+      error: null,
+      refused_recipients: [suppressed],
+    })
+
+    await composer.sendMail()
+
+    expect(raiseToast).toHaveBeenCalledWith('Message sent', 'success', undefined)
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Not sent to gone@brightwave.example', {
+      description:
+        'This address bounced before, so it is no longer sent to. Ask your admin if it works again.',
+      duration: Infinity,
+    })
+  })
+
+  it('says nothing went when every recipient was refused', async () => {
+    const composer = compose()
+    composer.mail.to = [{ email: 'Gone@Brightwave.example' }]
+    const missing = {
+      email: 'missing@brightwave.example',
+      smtp_reply: '550 5.1.2 Mailbox does not exist.',
+    }
+    composer.mail.bcc = [{ email: missing.email }]
+    server.updateDraft.mockResolvedValueOnce({
+      id: 'sent-1',
+      status: 'Submitted',
+      error: null,
+      refused_recipients: [suppressed, { ...missing, suppressed: false }],
+    })
+
+    await composer.sendMail()
+
+    expect(raiseToast).not.toHaveBeenCalled()
+    expect(toastError).toHaveBeenCalledWith('Not sent to missing@brightwave.example', {
+      description: missing.smtp_reply,
+      duration: Infinity,
+    })
+  })
+})
+
 describe('a send that is out', () => {
   it('holds the composer locked from the press until the answer, and lets go on a refusal', async () => {
     const composer = compose()
