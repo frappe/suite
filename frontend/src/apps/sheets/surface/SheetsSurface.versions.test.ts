@@ -34,6 +34,7 @@ const seen = vi.hoisted(() => ({
   panelMounts: 0,
   loadGate: fromPartial<Promise<void> | null>(null),
   liveConnects: true,
+  liveReads: 0,
   restored: fromPartial<string[]>([]),
 }))
 vi.mock('@/apps/drive', async () => {
@@ -128,7 +129,11 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
         whenLoaded: async () => {
           await gate
         },
-        docState: () => (props.version ? null : docs.live),
+        docState: () => {
+          if (props.version) return null
+          seen.liveReads++
+          return docs.live
+        },
         showChanges: (cells: unknown) => record.showChanges.push(cells),
         goToCell: (sheet: string, cell: string) => {
           record.goTo.push(`${sheet}!${cell}`)
@@ -219,6 +224,7 @@ beforeEach(() => {
   seen.panelMounts = 0
   seen.loadGate = null
   seen.liveConnects = true
+  seen.liveReads = 0
   seen.restored = []
   const live = new Y.Doc()
   Y.applyUpdate(live, Y.encodeStateAsUpdate(versionDoc))
@@ -342,6 +348,16 @@ describe('SheetsSurface version preview', () => {
     expect(seen.editors.length).toBeGreaterThan(editorsBefore)
     expect(seen.panelMounts).toBe(1)
     expect(document.querySelectorAll('[data-editor] [data-side-panel]')).toHaveLength(1)
+  })
+
+  it('reads the live sheet once for all the versions shown until the way back', async () => {
+    await openVersions()
+
+    await show(version)
+    await show({ ...version, seq: 4 })
+
+    expect(fetchVersion).toHaveBeenCalledTimes(2)
+    expect(seen.liveReads).toBe(1)
   })
 
   it('takes a new name for the version it shows without reading it again', async () => {

@@ -12,6 +12,7 @@ export function useSheetTabs({
   refreshActiveFormat,
   onSwitch,
   isLoading,
+  shareCursor,
 }) {
   const sheetNames = ref(names())
 
@@ -30,19 +31,31 @@ export function useSheetTabs({
     grid.viewRestore?.(_viewBySheet[name] || {}, opts)
   }
 
+  function _selection() {
+    return JSON.stringify(getGrid()?.getSelection?.() ?? null)
+  }
+
+  function _isMoved() {
+    const { r0, c0, r1, c1 } = getGrid()?.getSelection?.() ?? {}
+    return !!(r0 || c0 || r1 || c1)
+  }
+
   function switchSheet(name, { preserveEdit = false } = {}) {
     _captureCurrentView()
     getGrid()?.clearAll()
     currentSheet.value = name
-    _applyViewFor(name)
+    const isKeeping = !preserveEdit && !!isLoading?.()
+    const was = _selection()
+    _applyViewFor(name, isKeeping ? { sameSheet: true } : undefined)
     if (!preserveEdit) {
-      const kept = isLoading?.() ? getGrid()?.getActiveCell() : null
+      const kept = isKeeping ? getGrid()?.getActiveCell() : null
       activeCell.value = kept || 'A1'
       showInput(kept || 'A1')
       if (!kept) getGrid()?.moveTo(0, 0)
     }
     refreshActiveFormat()
     onSwitch?.()
+    if (isKeeping && _selection() === was && _isMoved()) shareCursor?.()
   }
 
   function _freeName(name, from) {
@@ -121,6 +134,7 @@ export function useSheetTabs({
   function syncNames() {
     sheetNames.value = names()
     if (!sheetNames.value.includes(currentSheet.value)) switchSheet(sheetNames.value[0])
+    else if (isLoading?.() && _isMoved()) shareCursor?.()
   }
 
   function viewSnapshot() {

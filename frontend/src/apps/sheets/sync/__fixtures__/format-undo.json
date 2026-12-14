@@ -1,0 +1,29 @@
+[
+  {
+    "v": 1,
+    "frame": 0,
+    "ops": [
+      {
+        "op": "format",
+        "sheet": "0.1",
+        "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]],
+        "set": { "bold": true }
+      }
+    ]
+  },
+  {
+    "v": 1,
+    "frame": 1,
+    "ops": [
+      {
+        "op": "format",
+        "sheet": "0.1",
+        "ranges": [[[[0, 1, 1]], [[0, 1, 1]]]],
+        "unset": ["bold"],
+        "expect": { "prop": "bold", "value": true },
+        "set": {}
+      }
+    ],
+    "undo": 1
+  }
+]

@@ -33,11 +33,13 @@ function wasMoved(node: string): boolean {
 
 export async function openSheetSync(options: OpenSheetOptions): Promise<OpenedSync> {
   const node = options.session.nodeId
-  try {
-    return await openYjsSync(options)
-  } catch (error) {
-    if (isMoved(error)) remember(node)
-    else if (navigator.onLine || !wasMoved(node)) throw error
+  if (!wasMoved(node)) {
+    try {
+      return await openYjsSync(options)
+    } catch (error) {
+      if (!isMoved(error)) throw error
+      remember(node)
+    }
   }
   const { openNewSync } = await import('../sync/editor/start')
   return openNewSync(options)

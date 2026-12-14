@@ -38,3 +38,12 @@ it('without internet, tries the new sync only for a sheet known to be on it', as
   await expect(open('old')).rejects.toBe(offline)
   expect(openNewSync).toHaveBeenCalledTimes(2)
 })
+
+it("opens a sheet this device saw move straight on the new sync, without asking today's sync", async () => {
+  openYjsSync.mockRejectedValueOnce(moved)
+  await open('new')
+
+  expect(await open('new')).toEqual({ state: 'live' })
+  expect(openYjsSync).toHaveBeenCalledOnce()
+  expect(openNewSync).toHaveBeenCalledTimes(2)
+})
