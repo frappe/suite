@@ -18,15 +18,18 @@ vi.mock('@/apps/calendar/stores/user', () => ({
 
 const requests = vi.hoisted(() => fromPartial<string[]>([]))
 vi.hoisted(() => {
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input)
     requests.push(url)
     if (!url.includes('get_email_suggestions')) throw new Error(`Unexpected request: ${url}`)
-    return new Response(
-      JSON.stringify({
-        message: [{ name: 'Leo Park', email: 'leo@northwind.test', user_image: '/files/leo.png' }],
-      }),
-    )
+    const body = input instanceof Request ? await input.clone().text() : String(init?.body ?? '')
+    const leo = { name: 'Leo Park', email: 'leo@northwind.test', user_image: '/files/leo.png' }
+    const lastMailed = [
+      leo,
+      { name: 'Mia Chen', email: 'mia@northwind.test' },
+      { name: 'Me', email: 'me@northwind.test' },
+    ]
+    return new Response(JSON.stringify({ message: /"text":""/.test(body) ? lastMailed : [leo] }))
   }
 })
 
@@ -39,8 +42,8 @@ afterEach(() => {
   requests.length = 0
 })
 
-function mount() {
-  const participants = ref<unknown[]>([])
+function mount(props: Record<string, unknown> = {}, guests: unknown[] = []) {
+  const participants = ref<unknown[]>(guests)
   const element = document.createElement('div')
   document.body.append(element)
   app = createApp({
@@ -49,8 +52,10 @@ function mount() {
         account: 'me@northwind.test',
         modelValue: participants.value,
         'onUpdate:modelValue': (value: unknown[]) => (participants.value = value),
+        ...props,
       }),
   })
+  app.config.globalProperties.__ = (text: string) => text
   app.mount(element)
   return { participants, element }
 }
@@ -81,6 +86,24 @@ describe('ParticipantSelector', () => {
     expect(element.textContent).toContain('Leo Park')
     const photo = element.querySelector('img[alt="Leo Park"]')
     expect(photo?.getAttribute('src')).toBe('/files/leo.png')
+  })
+
+  it('suggests the people last mailed before anything is typed, leaving out guests and the user', async () => {
+    const mia = { email: 'mia@northwind.test', full_name: 'Mia Chen' }
+    const { participants, element } = mount(
+      { variant: 'inline', excludedEmails: ['me@northwind.test'] },
+      [mia],
+    )
+    const suggestions = () =>
+      Array.from(element.querySelectorAll('button')).map((row) => row.textContent ?? '')
+
+    await vi.waitFor(() => expect(element.textContent).toContain('Suggested'))
+    expect(suggestions()).toEqual([expect.stringContaining('leo@northwind.test')])
+
+    element.querySelector('button')!.click()
+    await vi.waitFor(() => expect(participants.value).toHaveLength(2))
+    expect(participants.value[1]).toMatchObject({ email: 'leo@northwind.test' })
+    expect(element.textContent).not.toContain('Suggested')
   })
 
   it('adds each address of a pasted list instead of searching for the whole list', async () => {

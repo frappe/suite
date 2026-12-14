@@ -595,7 +595,8 @@ async function leave(): Promise<boolean> {
   await save(true, { discardable: true })
   return false
 }
-defineExpose({ leave })
+const held = computed(() => busy.value || written.value)
+defineExpose({ leave, held })
 
 const createdId = (result: unknown) =>
   typeof result === 'string'

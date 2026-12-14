@@ -2,7 +2,7 @@
 import { useNow, useStorage } from '@vueuse/core'
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
 import { Ellipsis } from 'lucide-vue-next'
-import { computed, inject } from 'vue'
+import { computed, inject, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
@@ -114,12 +114,17 @@ const onCalendar = computed(
   () => route.name !== 'calendar-search' && route.name !== 'calendar-profile',
 )
 const currentView = computed<MobileView>(() => viewForRoute(route.name))
-const isCurrentView = (view: MobileView) => onCalendar.value && view === currentView.value
+const picked = ref<MobileView | null>(null)
+const isCurrentView = (view: MobileView) =>
+  onCalendar.value && view === (picked.value ?? currentView.value)
 
+const sidebar = useTemplateRef('sidebar')
 const selectView = (view: MobileView) => {
-  if (onCalendar.value && view === currentView.value) return
+  if (isCurrentView(view)) return
+  picked.value = view
+  sidebar.value?.closeSheet()
   const day = routeDate(route.params)
-  router.push({
+  const to = {
     name: routeForView(view),
     params: {
       accountId: store.accountId,
@@ -128,12 +133,21 @@ const selectView = (view: MobileView) => {
       day: String(day.date()),
     },
     query: onCalendar.value ? route.query : {},
-  })
+  }
+  requestAnimationFrame(() =>
+    setTimeout(() => void router.push(to).finally(() => (picked.value = null))),
+  )
 }
 </script>
 
 <template>
-  <AreaSidebar area="calendar" :title="__('Calendar')" :sheet-title="false" sheet-flush>
+  <AreaSidebar
+    ref="sidebar"
+    area="calendar"
+    :title="__('Calendar')"
+    :sheet-title="false"
+    sheet-flush
+  >
     <AccountSwitcher
       v-if="!isMobile"
       :accounts="user.data.accounts"

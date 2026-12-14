@@ -4,18 +4,20 @@ import { useRoute, useRouter } from 'vue-router'
 
 import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
 import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
-import { viewInCalendar } from '@/apps/calendar/composables/eventFormHandoff'
 import { useCalendarBody } from '@/apps/calendar/composables/useCalendarBody'
+import { viewInCalendar } from '@/apps/calendar/composables/viewInCalendar'
 import { userStore } from '@/apps/calendar/stores/user'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import { useHistoryEntry } from '@/platform/history-entry'
+import { useScreenSize } from '@/platform/phone-width'
 
 const { draft, from } = defineProps<{ draft: NewEventDraft; from: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [event: CreatedEvent]; afterLeave: [] }>()
 
 const store = userStore()
+const { isMobile } = useScreenSize()
 const route = useRoute()
 const router = useRouter()
 
@@ -32,7 +34,12 @@ watch(
   },
   { immediate: true },
 )
-useHistoryEntry(shown)
+useHistoryEntry(
+  computed({
+    get: () => shown.value && !isMobile.value,
+    set: (value) => (shown.value = value),
+  }),
+)
 let showed = false
 watch(
   shown,

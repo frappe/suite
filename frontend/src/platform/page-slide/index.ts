@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 import type { RouteLocationRaw, Router } from 'vue-router'
 
-export type PageSlide = 'forward' | 'back' | 'up' | 'down'
+export type PageSlide = 'forward' | 'back' | 'up' | 'down' | 'sheet-forward' | 'sheet-back'
 
 let swipedBackAt = 0
 if (typeof window !== 'undefined')

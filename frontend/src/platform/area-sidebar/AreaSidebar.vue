@@ -120,6 +120,8 @@ watch(
   },
 )
 
+defineExpose({ closeSheet: () => void (sheetOpen.value = false) })
+
 watch(showSettings, (open) => {
   if (open) sheetOpen.value = false
 })

@@ -108,6 +108,7 @@ import {
 } from 'vue'
 
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
+import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeedback'
 import { timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
@@ -320,14 +321,20 @@ const measureSeams = () => {
   }
 }
 
+const pressFeedback = createPressFeedback()
+
 const onTouchStart = (e: TouchEvent) => {
+  pressFeedback.release()
   if (slide.moving || swapping) return gesture.cancel()
   const touch = e.touches[0]
-  if (touch) gesture.start(touch.screenX, touch.screenY, performance.now(), e.touches.length)
+  if (!touch) return
+  gesture.start(touch.screenX, touch.screenY, performance.now(), e.touches.length)
+  if (e.touches.length === 1) pressFeedback.press(e.target, touch)
 }
 const onTouchMove = (e: TouchEvent) => {
   const touch = e.touches[0]
   if (!touch) return
+  pressFeedback.move(touch)
   const { phase, dx } = gesture.move(touch.screenX, touch.screenY, performance.now())
   if (phase !== 'drag') return
   if (!slide.dx) {
@@ -339,6 +346,7 @@ const onTouchMove = (e: TouchEvent) => {
   if (e.cancelable) e.preventDefault()
 }
 const onTouchEnd = (e: TouchEvent) => {
+  pressFeedback.lift()
   const touch = e.changedTouches[0]
   const width = box.value?.clientWidth ?? window.innerWidth
   const offset = touch ? gesture.end(touch.screenX, performance.now(), width) : null
@@ -360,6 +368,7 @@ const stepTo = (offset: SwipeOffset) => {
   step(offset)
 }
 const onTouchCancel = () => {
+  pressFeedback.release()
   gesture.cancel()
   heading.value = 0
   if (slide.dx) settleTo(0)
@@ -373,5 +382,25 @@ const onTouchCancel = () => {
 .phone-calendar :deep([data-time-attr]:not(:has(~ [data-time-attr])) > :first-child),
 .phone-calendar :deep([data-phone-scroller] .w-14.shrink-0) {
   border-bottom-width: 1px;
+}
+.phone-calendar :deep(.grid-cols-7.border-b:last-child) {
+  border-bottom-width: 1px;
+}
+
+.phone-calendar :deep([data-press-band]) {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.phone-calendar :deep([data-press-band]::after) {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px var(--outline-gray-8);
+}
+.phone-calendar :deep([data-press-band][data-released]) {
+  opacity: 0;
 }
 </style>

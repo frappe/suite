@@ -543,7 +543,7 @@ const openInDesk = () =>
               <div class="px-4.5 py-2">
                 <Button
                   variant="subtle"
-                  :size="variant === 'sheet' ? 'md' : 'sm'"
+                  :size="variant === 'sheet' ? 'lg' : 'sm'"
                   class="w-full"
                   :label="__('Join')"
                   @click="joinMeet"
@@ -749,7 +749,7 @@ const openInDesk = () =>
           <div class="shrink-0 px-4.5 pt-2" :class="variant === 'sheet' ? 'pb-1' : 'pb-3'">
             <Button
               variant="solid"
-              :size="variant === 'sheet' ? 'md' : 'sm'"
+              :size="variant === 'sheet' ? 'lg' : 'sm'"
               class="w-full"
               :label="__('Approve')"
               :loading="isApprovingLeave"
@@ -804,7 +804,7 @@ const openInDesk = () =>
           <div class="shrink-0 px-4.5 pb-1 pt-2">
             <Button
               variant="subtle"
-              size="md"
+              :size="variant === 'sheet' ? 'lg' : 'md'"
               class="w-full"
               @click="emit('emailParticipants', participantsToEmail)"
             >

@@ -62,7 +62,7 @@
         />
       </div>
       <p class="text-p-sm text-ink-gray-6">{{ formatAlertPhrase(draft) }}</p>
-      <Button v-if="isMobile" variant="solid" size="md" :label="__('Done')" @click="done" />
+      <Button v-if="isMobile" variant="solid" size="lg" :label="__('Done')" @click="done" />
     </div>
     <template v-if="!isMobile" #actions>
       <div class="flex justify-end gap-2">

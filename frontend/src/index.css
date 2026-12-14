@@ -141,6 +141,37 @@ html[data-page-slide='down']::view-transition-old(root) {
   z-index: 1;
   animation-name: page-slide-drop;
 }
+html[data-page-slide^='sheet-'] .sheet-screen {
+  view-transition-name: sheet-screen;
+}
+html[data-page-slide^='sheet-']::view-transition-old(root),
+html[data-page-slide^='sheet-']::view-transition-new(root) {
+  animation: none;
+}
+html[data-page-slide^='sheet-']::view-transition-group(sheet-screen) {
+  overflow: clip;
+  animation: none;
+}
+html[data-page-slide^='sheet-']::view-transition-old(sheet-screen),
+html[data-page-slide^='sheet-']::view-transition-new(sheet-screen) {
+  mix-blend-mode: normal;
+  animation-duration: 300ms;
+  animation-timing-function: var(--page-slide-ease);
+  animation-fill-mode: both;
+}
+html[data-page-slide='sheet-forward']::view-transition-old(sheet-screen) {
+  animation-name: page-slide-give-way;
+}
+html[data-page-slide='sheet-forward']::view-transition-new(sheet-screen) {
+  animation-name: page-slide-in;
+}
+html[data-page-slide='sheet-back']::view-transition-old(sheet-screen) {
+  z-index: 1;
+  animation-name: page-slide-out;
+}
+html[data-page-slide='sheet-back']::view-transition-new(sheet-screen) {
+  animation-name: page-slide-come-back;
+}
 @keyframes page-slide-in {
   from {
     transform: translateX(100%);
@@ -174,6 +205,17 @@ html[data-page-slide='down']::view-transition-old(root) {
 
 .bottom-sheet-content > :first-child > h2 {
   @apply text-lg-medium;
+}
+
+.bottom-sheet-content:has(> div > .sheet-screen) {
+  bottom: var(--sheet-screen-bottom, 0px);
+  height: calc(var(--sheet-screen-height, 100dvh) - env(safe-area-inset-top) - 0.75rem);
+  max-height: none;
+}
+.bottom-sheet-content > div:has(> .sheet-screen) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 html.phone-bar [data-sonner-toaster][data-y-position='bottom'] {

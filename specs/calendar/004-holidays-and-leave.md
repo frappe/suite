@@ -57,12 +57,14 @@ their holidays and their leave from Frappe HR on that site. Their busy time foll
   creates an Open leave application on the site for the approver picked, and Calendar draws it at
   once as awaiting approval. When HR refuses, such as for an overlap, the person sees HR's own
   words.
-- On the phone it is a page of its own, which rises from the bottom and drops away when closed.
-  Its header holds the button that closes it and the page's name. The tabs come first in the
+- On the phone it is a sheet as tall as the screen, over the page it was opened from. It slides
+  up, and a swipe down closes it while nothing in it has changed. Once something has, the sheet
+  holds against a swipe, and Back asks first. It has no ✕ and no title; an existing event keeps
+  its ⋯ menu at the top. The tabs come first in the
   form and scroll away with it. The title comes next, then a When card. The card's heading names
   the picked days, and tapping them opens the month in a sheet to change them. The Guests card opens a screen of its own for
   the guest list, and an event's Options card stays open. Back closes the guest screen first,
-  then the page, the way the header's ✕ does. Each list of choices opens as a sheet, and the times
+  then the sheet. Each list of choices opens as a sheet, and the times
   use the phone's own time picker. An alert has no ✕ there: its sheet ends with **Remove alert**.
   A leave application starts with the leave type, where an event has its title.
 - A leave application's approver and reason share one card: its heading names the approver, and

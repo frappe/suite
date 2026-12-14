@@ -2,7 +2,17 @@
   <div class="flex h-9 items-center gap-3">
     <span class="lucide-calendar-days size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
     <dt class="flex-1 whitespace-nowrap text-base text-ink-gray-7">{{ __('Calendar') }}</dt>
-    <dd class="-me-[9px] flex min-w-0 shrink items-center">
+    <dd
+      v-if="options.length === 1"
+      class="flex min-w-0 shrink items-center gap-2 text-base text-ink-gray-7"
+    >
+      <span
+        class="size-2.5 shrink-0 rounded-full"
+        :style="{ background: eventColor(options[0]!.color) }"
+      />
+      <span class="truncate">{{ options[0]!.label }}</span>
+    </dd>
+    <dd v-else class="-me-[9px] flex min-w-0 shrink items-center">
       <FormSelect
         v-model="calendar"
         variant="ghost"

@@ -32,7 +32,6 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
-import { openEventFormPage } from '@/apps/calendar/composables/eventFormHandoff'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -489,11 +488,12 @@ const handleOpenEvent = async (e) => {
     })
   }
   if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
-  if (isMobile.value) return editOnPhone(withActualTitle(e.calendarEvent))
+  if (isMobile.value) await closeEventDetail()
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
   editKey.value += 1
   showEditEvent.value = true
+  if (isMobile.value) return
 
   await closeEventDetail()
 
@@ -508,20 +508,6 @@ const handleOpenEvent = async (e) => {
         account: opened.account,
       },
     })
-}
-
-const editOnPhone = async (opened: EditedEvent) => {
-  railOpen.value = null
-  const {
-    event: _event,
-    recurrence: _recurrence,
-    account: _account,
-    edit: _edit,
-    editRecurrence: _editRecurrence,
-    ...query
-  } = route.query
-  await router.replace({ query })
-  return openEventFormPage(router, { start: EDIT_START, event: opened })
 }
 
 const selectedCalendarEvent = ref(null)
@@ -601,7 +587,6 @@ const openTimeOff = (date: Date) => openDatesFirst({ day: date, kind: 'time-off'
 const showDatesFirst = ref(false)
 const datesFirst = ref<{ key: number; start: DatesFirstStart } | null>(null)
 const openDatesFirst = (start: DatesFirstStart) => {
-  if (isMobile.value) return openEventFormPage(router, { start })
   datesFirst.value = { key: (datesFirst.value?.key ?? 0) + 1, start }
   showDatesFirst.value = true
 }
@@ -817,12 +802,13 @@ watch(
   (val) => {
     if (val) return
     closedEdit = route.query.edit ?? null
-    if (route.query.edit) {
-      const { edit: _edit, editRecurrence: _rec, account: _account, ...query } = route.query
-      router.replace({ query })
-    }
+    if (route.query.edit) void clearEditQuery()
   },
 )
+function clearEditQuery() {
+  const { edit: _edit, editRecurrence: _rec, account: _account, ...query } = route.query
+  return router.replace({ query })
+}
 
 watch(
   [() => eventRows.value, () => route.query.edit, () => route.query.editRecurrence],
@@ -834,7 +820,9 @@ watch(
     }
     if (showEditEvent.value || id === closedEdit) return
     const match = findLinkedEvent([data], id, recurrence)
-    if (match) handleOpenEvent({ calendarEvent: match })
+    if (!match) return
+    if (isMobile.value) void clearEditQuery().then(() => handleOpenEvent({ calendarEvent: match }))
+    else handleOpenEvent({ calendarEvent: match })
   },
   { immediate: true },
 )

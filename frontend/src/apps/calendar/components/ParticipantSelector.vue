@@ -58,13 +58,19 @@ const searchPending = computed(
   () =>
     !!searchText.value && (debouncedSearch.value !== searchText.value || suggestions.isFetching),
 )
-const contacts = computed<ContactOption[]>(() =>
-  (suggestions.data ?? []).map((contact) => ({
-    ...contact,
-    label: contact.email,
-    value: contact.email,
-    description: contact.name || undefined,
-  })),
+const toOption = (contact: ContactSuggestion): ContactOption => ({
+  ...contact,
+  label: contact.email,
+  value: contact.email,
+  description: contact.name || undefined,
+})
+const contacts = computed<ContactOption[]>(() => (suggestions.data ?? []).map(toOption))
+
+const SUGGESTED = 6
+const recent = useQuery(api.mail.contacts.suggest, () =>
+  props.variant === 'inline' && props.account
+    ? { account: props.account, text: '', limit: SUGGESTED * 2 }
+    : false,
 )
 
 const combobox = ref<{ clear: () => void } | null>(null)
@@ -96,6 +102,18 @@ const options = computed<ContactOption[]>(() =>
 )
 
 const isSearching = computed(() => !!searchText.value)
+
+const suggested = computed<ContactOption[]>(() =>
+  (recent.data ?? [])
+    .filter(
+      (contact) =>
+        !normalizedExcludedEmails.value.includes(contact.email.toLowerCase()) &&
+        !isAdded(contact.email),
+    )
+    .slice(0, SUGGESTED)
+    .map(toOption),
+)
+const rows = computed(() => (isSearching.value ? options.value : suggested.value))
 
 const addParticipants = (contacts: ContactSuggestion[]) => {
   const added: typeof participants.value = []
@@ -191,9 +209,19 @@ const removeParticipant = (email: string) => {
       />
     </div>
     <div :class="compact ? '' : 'space-y-3'">
-      <template v-if="variant === 'inline' && isSearching">
+      <EventParticipantList
+        v-if="variant !== 'inline' || !isSearching"
+        :participants="visibleParticipants"
+        :invitee-status="inviteeStatus"
+        :compact="compact"
+        @remove-participant="removeParticipant"
+      />
+      <div v-if="variant === 'inline' && (isSearching || rows.length)" class="space-y-3">
+        <h4 v-if="!isSearching" class="text-sm-medium text-ink-gray-5">
+          {{ __('Suggested') }}
+        </h4>
         <button
-          v-for="option in options"
+          v-for="option in rows"
           :key="option.value"
           type="button"
           :disabled="isAdded(option.email)"
@@ -215,19 +243,12 @@ const removeParticipant = (email: string) => {
             {{ __('Added') }}
           </span>
         </button>
-        <p v-if="!options.length" class="px-2 py-1.5 text-p-sm text-ink-gray-5">
+        <p v-if="isSearching && !options.length" class="px-2 py-1.5 text-p-sm text-ink-gray-5">
           {{
             searchPending ? __('Loading...') : __('No matches. Press Enter to add this address.')
           }}
         </p>
-      </template>
-      <EventParticipantList
-        v-else
-        :participants="visibleParticipants"
-        :invitee-status="inviteeStatus"
-        :compact="compact"
-        @remove-participant="removeParticipant"
-      />
+      </div>
     </div>
   </div>
 </template>
