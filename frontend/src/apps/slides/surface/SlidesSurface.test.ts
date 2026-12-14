@@ -227,6 +227,20 @@ describe("the header's view-only badge", () => {
   })
 })
 
+describe('a presentation shown in a call', () => {
+  it('gives a viewer the slide to fit with previous and next, and no header', async () => {
+    mounted = await openedSurface({ role: 10, focused: true })
+    const next = await vi.waitFor(() =>
+      requireTestElement(mounted!.root.querySelector('[aria-label="Next slide"]'), HTMLElement),
+    )
+
+    expect(mounted.root.querySelector('header')).toBeNull()
+    expect(mounted.root.textContent).toContain('1 of 2')
+    next.click()
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
+  })
+})
+
 describe('Slides Present button', () => {
   const unwired = slidesRouter.currentRoute
 

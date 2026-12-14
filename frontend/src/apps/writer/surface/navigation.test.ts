@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createApp, h } from 'vue'
 
-import { resolveDocumentLeave, resolveDocumentUnload, type DocumentSaveState } from './navigation'
+import {
+  resolveDocumentLeave,
+  resolveDocumentUnload,
+  useDocumentLeaveGuard,
+  type DocumentSaveState,
+} from './navigation'
 
 describe('document leave decisions', () => {
   it('leaves a clean document without prompting', async () => {
@@ -84,5 +90,31 @@ describe('closing the tab', () => {
     }
     resolveDocumentUnload(guard, event)
     expect([event.defaultPrevented, retainRecovery.mock.calls.length]).toEqual([false, 0])
+  })
+})
+
+describe('closing a focused document', () => {
+  function closedWith(state: DocumentSaveState) {
+    const retainRecovery = vi.fn()
+    const guarded = {
+      setup() {
+        useDocumentLeaveGuard({ state: () => state, flush: vi.fn(), retainRecovery }, true)
+        return () => h('div')
+      },
+    }
+    const app = createApp(guarded)
+    app.mount(document.createElement('div'))
+    app.unmount()
+    return retainRecovery
+  }
+
+  it('keeps a recovery copy of work that is not saved', () => {
+    for (const state of ['unsaved', 'saving', 'failed'] as const) {
+      expect(closedWith(state)).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('keeps nothing for a saved document', () => {
+    expect(closedWith('clean')).not.toHaveBeenCalled()
   })
 })

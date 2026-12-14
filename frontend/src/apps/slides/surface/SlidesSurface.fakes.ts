@@ -454,6 +454,7 @@ export async function openedSurface({
   deck,
   panels = ['comments', 'versions'],
   credentials,
+  focused = false,
 }: {
   path?: string
   role?: number
@@ -464,6 +465,7 @@ export async function openedSurface({
   deck?: Record<string, unknown>
   panels?: DocumentSession['panels']['value']
   credentials?: DocumentSession['credentials']
+  focused?: boolean
 } = {}) {
   const docname = `p${++fakeServer.opens}`
   const loads: Array<Promise<void | Response>> = []
@@ -573,7 +575,7 @@ export async function openedSurface({
       {
         path: '/d/:node',
         component: SlidesSurface,
-        props: () => ({ session: opened }),
+        props: () => ({ session: opened, focused }),
         children: [
           { path: 'present', name: 'slides-slideshow', component: view },
           { path: ':slug?', name: 'document-host', component: view },
@@ -587,7 +589,7 @@ export async function openedSurface({
   const root = document.createElement('div')
   document.body.append(root)
   app.mount(root)
-  if (!firstLoad && !composite && !deck?.is_converted) {
+  if (!firstLoad && !composite && !deck?.is_converted && !focused) {
     await vi.waitFor(() => expect(thumbnails(root)).toHaveLength(slides.length))
   }
 

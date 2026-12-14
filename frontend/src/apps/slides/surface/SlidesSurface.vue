@@ -139,6 +139,7 @@ const Slideshow = defineAsyncComponent(() => import('@/apps/slides/pages/Slidesh
 
 const props = defineProps<{
   session: DocumentSession
+  focused?: boolean
 }>()
 const loading = ref(true)
 const loaded = ref(false)
@@ -244,15 +245,16 @@ const convertedRoom = useConvertedRoom({
 provide('livePresence', convertedRoom.presence)
 const roomPeople = convertedRoom.people
 const { isNavigationPanelOpen } = useNavigationPanel()
-const isNoticeBesidePanel = computed(() => !phone.value && isNavigationPanelOpen.value)
 const canvasReadonly = computed(() => inReadonlyMode.value || phone.value)
 const editing = computed(() => !canvasReadonly.value)
+const fitsSlide = computed(() => phone.value || (props.focused && !editing.value))
+const isNoticeBesidePanel = computed(() => !fitsSlide.value && isNavigationPanelOpen.value)
 const isPanelOverProperties = computed(() => editing.value && !previewed.value)
 const { open: showThemeDialog, offer: offerTheme } = useNewPresentationTheme(
   props.session.contentDocname,
   computed(() => !inReadonlyMode.value),
 )
-useHideRail()
+useHideRail(() => !props.focused)
 
 const releaseContext = setDocumentContext(
   props.session.contentDocname,
@@ -847,11 +849,14 @@ const saveState = computed<DocumentSaveState>(() =>
 async function flush() {
   flushLive()
 }
-useDocumentLeaveGuard({
-  state: () => saveState.value,
-  flush,
-  retainRecovery,
-})
+useDocumentLeaveGuard(
+  {
+    state: () => saveState.value,
+    flush,
+    retainRecovery,
+  },
+  props.focused,
+)
 watch(convertedRoom.saveState, (state) => {
   if (!isConverted.value) return
 
@@ -973,6 +978,7 @@ onBeforeUnmount(() => {
     @click="focusedSlide = null"
   >
     <DriveDocumentHeader
+      v-if="!focused"
       :session="session"
       title-label="Presentation title"
       :save-state="saveState"
@@ -1062,7 +1068,7 @@ onBeforeUnmount(() => {
           />
           <SlidesVersionPreview :session="session" :seq="String(previewed.seq)" />
         </template>
-        <template v-else-if="phone">
+        <template v-else-if="fitsSlide">
           <div class="relative flex min-h-0 flex-1">
             <SlideContainer v-if="presentationDoc" fit />
           </div>
