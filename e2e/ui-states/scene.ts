@@ -1,5 +1,5 @@
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Route } from "@playwright/test";
-import { readRun } from "../drive-backed-apps/global-setup";
+import { readRun, type RunUser } from "../drive-backed-apps/global-setup";
 import { createFolder, type DriveNode, openRowMenu, trashAndPurge } from "../drive-backed-apps/helpers/drive";
 import { loginViaApi, type Credentials } from "../shared/auth";
 import { acrossRestarts } from "./bench";
@@ -15,9 +15,9 @@ export interface Hold {
 }
 
 export interface People {
-	actor: Credentials;
-	peer: Credentials;
-	fresh: Credentials;
+	actor: RunUser;
+	peer: RunUser;
+	fresh: RunUser;
 }
 
 export interface BaseScene {

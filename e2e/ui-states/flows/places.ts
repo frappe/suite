@@ -188,7 +188,7 @@ export const places = defineFlow<Event>({
 			const peer = await scene.as(scene.people.peer);
 			const folder = await recreateFolder(peer, SHARED_TITLE);
 			await uploadFile(peer, "Colour palette.md", Buffer.from("# Palette\n"), folder.name, "text/markdown");
-			await grantAccess(peer, folder.name, scene.people.actor.email, ROLE.READ);
+			await grantAccess(peer, folder.name, scene.people.actor.user, ROLE.READ);
 			sharedFolder.set(scene, folder);
 			await goPlace(scene, "Shared with me", "Shared with me");
 			await expectItem(scene, folder);

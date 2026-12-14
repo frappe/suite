@@ -21,7 +21,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 	await loginViaApi(admin);
 	for (const [index, user] of readRun(STATE_DIR).users.entries()) {
 		const [first_name, last_name] = NAMES[index % NAMES.length];
-		const response = await admin.put(`/api/resource/User/${encodeURIComponent(user.email)}`, {
+		const response = await admin.put(`/api/resource/User/${encodeURIComponent(user.user)}`, {
 			data: { first_name, last_name },
 		});
 		if (!response.ok()) throw new Error(`Renaming ${user.email} failed: ${response.status()}`);

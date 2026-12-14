@@ -17,9 +17,13 @@ export function testApiUrl(baseURL: string): string {
 	return process.env.E2E_TEST_API_URL ?? baseURL;
 }
 
+export interface RunUser extends Credentials {
+	user: string;
+}
+
 export interface Run {
 	run_id: string;
-	users: Credentials[];
+	users: RunUser[];
 }
 
 export function readRun(stateDir: string): Run {
