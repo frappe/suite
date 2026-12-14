@@ -38,29 +38,30 @@ def _user_emails(run_id: str, user_count: int = USER_COUNT) -> list[str]:
     return [f"drive-writer-e2e-{run_id}-{number}@example.test" for number in range(1, user_count + 1)]
 
 
-def _existing_user_emails(run_id: str) -> list[str]:
+def _existing_users(run_id: str) -> list[str]:
+    """The IDs of this run's users, found by email: a user's ID is their email only on older sites."""
     run_id = _validate_run_id(run_id)
     return frappe.get_all(
         "User",
-        filters={"name": ["like", f"drive-writer-e2e-{run_id}-%@example.test"]},
+        filters={"email": ["like", f"drive-writer-e2e-{run_id}-%@example.test"]},
         pluck="name",
-        order_by="name",
+        order_by="email",
     )
 
 
-def _user_result(email: str, password: str | None = None) -> dict:
-    result = {"email": email, "user": email, "personal_root": personal_root_for(email)}
+def _user_result(user: str, email: str, password: str | None = None) -> dict:
+    result = {"email": email, "user": user, "personal_root": personal_root_for(user)}
     if password is not None:
         result["password"] = password
     return result
 
 
-def _purge_user_drive_data(email: str) -> None:
+def _purge_user_drive_data(user: str) -> None:
     """Archive and purge the user's Personal root, with every node in it."""
-    root = personal_root_for(email)
+    root = personal_root_for(user)
     if not root:
         return
-    archive_personal_root(email)
+    archive_personal_root(user)
     purge_root(root, principals_for("Administrator"))
 
 
@@ -71,10 +72,11 @@ def provision_users(run_id: str, password: str = DEFAULT_PASSWORD, user_count: i
     if not password:
         frappe.throw("password is required")
 
-    existing = [email for email in emails if frappe.db.exists("User", email)]
+    existing = frappe.get_all("User", filters={"email": ["in", emails]}, pluck="email")
     if existing:
         frappe.throw(f"E2E users already exist for run_id {run_id}: {', '.join(existing)}")
 
+    users = []
     for number, email in enumerate(emails, 1):
         user = frappe.get_doc(
             {
@@ -89,9 +91,10 @@ def provision_users(run_id: str, password: str = DEFAULT_PASSWORD, user_count: i
         user.insert(ignore_permissions=True)
         user.reload()
         user.add_roles("Suite User")
-        frappe.defaults.clear_user_default(NEEDS_WELCOME, email)
+        frappe.defaults.clear_user_default(NEEDS_WELCOME, user.name)
+        users.append(_user_result(user.name, email, password))
 
-    return {"run_id": run_id, "users": [_user_result(email, password) for email in emails]}
+    return {"run_id": run_id, "users": users}
 
 
 @whitelist_for_tests(methods=["POST"])
@@ -113,7 +116,7 @@ def create_user_group(run_id: str, name: str, members: str) -> dict:
 @whitelist_for_tests(methods=["POST"])
 def cleanup_users(run_id: str) -> dict:
     """Delete only the users, groups and Drive data named by this run id."""
-    emails = _existing_user_emails(run_id)
+    users = _existing_users(run_id)
     deleted = []
 
     for group in frappe.get_all(
@@ -122,11 +125,9 @@ def cleanup_users(run_id: str) -> dict:
         frappe.db.delete("Drive Grant", {"principal": f"$GROUP:{group}"})
         frappe.delete_doc("User Group", group, ignore_permissions=True, force=True)
 
-    for email in emails:
-        if not frappe.db.exists("User", email):
-            continue
-        _purge_user_drive_data(email)
-        frappe.delete_doc("User", email, ignore_permissions=True)
-        deleted.append(email)
+    for user in users:
+        _purge_user_drive_data(user)
+        frappe.delete_doc("User", user, ignore_permissions=True)
+        deleted.append(user)
 
     return {"run_id": run_id, "deleted_users": deleted}

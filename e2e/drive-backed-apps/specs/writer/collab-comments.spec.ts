@@ -170,7 +170,7 @@ test.describe("Writer collaboration comments", () => {
 		collaborator,
 	}) => {
 		const { page } = owner;
-		const [handle = ""] = collaborator.user.user.split("@");
+		const [handle = ""] = collaborator.user.email.split("@");
 		await openWriterDocument(page, node);
 		const panel = await openComments(page);
 		await panel.getByRole("button", { name: "Add a comment" }).click();
