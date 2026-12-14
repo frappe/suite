@@ -1,12 +1,13 @@
 import type { Editor } from '@tiptap/core'
 
 import type { DocumentSession } from '@/apps/drive'
-import { embedUrl } from '@/apps/writer/drive'
+import { embedUrl, signedDriveFileUrl } from '@/apps/writer/drive'
+import { driveFileNodeId } from '@/apps/writer/extensions/drive-files'
 import { mediaNodeId } from '@/apps/writer/extensions/drive-media'
 import { currentTabHTML } from '@/apps/writer/extensions/tabs'
 import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
 
-type MediaFetch = DocumentSession['credentials']['fetch']
+type ExportCredentials = Pick<DocumentSession['credentials'], 'fetch' | 'context'>
 
 export type ExportScope = 'document' | 'tab'
 
@@ -41,21 +42,27 @@ function fileStem(title: string): string {
   return title.replace(/[<>:"/\\|?*]/g, '').trim() || 'Document'
 }
 
-function pictureFetch(fetchMedia: MediaFetch): PictureFetch {
-  return (image) => {
+function pictureFetch(credentials: ExportCredentials): PictureFetch {
+  const fileUrl = signedDriveFileUrl(credentials.context)
+  return async (image) => {
     const src = image.getAttribute('src') ?? ''
     const id = mediaNodeId(src, image.getAttribute('data-node'))
-    if (!id) return fetch(src)
-    return fetchMedia(embedUrl(id))
+    if (id) return credentials.fetch(embedUrl(id))
+    const node = driveFileNodeId(src)
+    return fetch(node ? await fileUrl(node) : src)
   }
 }
 
-export async function toMarkdown(html: string, fetchMedia: MediaFetch): Promise<MarkdownExport> {
+export async function toMarkdown(
+  html: string,
+  credentials: ExportCredentials,
+): Promise<MarkdownExport> {
   const page = new DOMParser().parseFromString(html, 'text/html')
   const media: MarkdownExport['media'] = []
-  const fetchPicture = pictureFetch(fetchMedia)
+  const fetchPicture = pictureFetch(credentials)
   for (const image of page.body.querySelectorAll('img')) {
-    if (!mediaNodeId(image.getAttribute('src'), image.getAttribute('data-node'))) continue
+    const src = image.getAttribute('src')
+    if (!mediaNodeId(src, image.getAttribute('data-node')) && !driveFileNodeId(src)) continue
     const response = await fetchPicture(image).catch(() => null)
     if (!response?.ok) continue
     const blob = await response.blob()
@@ -71,10 +78,10 @@ export async function toMarkdown(html: string, fetchMedia: MediaFetch): Promise<
 export async function downloadMarkdown(
   html: string,
   title: string,
-  fetchMedia: MediaFetch,
+  credentials: ExportCredentials,
 ): Promise<void> {
   const [{ markdown, media }, { saveAs }] = await Promise.all([
-    toMarkdown(html, fetchMedia),
+    toMarkdown(html, credentials),
     import('file-saver'),
   ])
   const stem = fileStem(title)
@@ -94,8 +101,8 @@ export async function downloadDocx(
   html: string,
   title: string,
   settings: Record<string, unknown>,
-  fetchMedia: MediaFetch,
+  credentials: ExportCredentials,
 ): Promise<void> {
   const { downloadDocxFromHtml } = await import('@/apps/writer/utils/docxexporter')
-  await downloadDocxFromHtml(html, `${fileStem(title)}.docx`, settings, pictureFetch(fetchMedia))
+  await downloadDocxFromHtml(html, `${fileStem(title)}.docx`, settings, pictureFetch(credentials))
 }

@@ -2,10 +2,16 @@ import type { UploadedMedia, UploadFunction } from 'frappe-ui/editor'
 import { watch } from 'vue'
 
 import { api, client, useUpload } from '@/api'
+import type { DriveFileUrl } from '@/apps/writer/extensions/drive-files'
 import { randomId } from '@/platform/random-id'
+import type { RequestContext } from '@/platform/transport'
 
 export function embedUrl(node: string): string {
   return `/api/method/suite.writer.api.embed.get?id=${encodeURIComponent(node)}`
+}
+
+export function signedDriveFileUrl(context: RequestContext): DriveFileUrl {
+  return async (node) => (await client.query(api.drive.nodes.contentUrl, { node }, { context })).url
 }
 
 export async function uploadMedia(
