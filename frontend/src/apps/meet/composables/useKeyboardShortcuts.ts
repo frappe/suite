@@ -1,6 +1,7 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { reactive } from 'vue'
 
+import { useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { pushToTalkEnabled } from '../data/mediaPreferences'
@@ -13,6 +14,8 @@ export const meetingControls = reactive({
 
 export function useKeyboardShortcuts(isActive?: () => boolean) {
   const isActiveFn = isActive || (() => true)
+  const inContentShare = useInteractionWithin((target) => !!target.closest('[data-content-share]'))
+  const ownsKeyboard = () => isNotTyping() && !inContentShare.value
 
   let unmutedByPushToTalk = false
 
@@ -21,7 +24,7 @@ export function useKeyboardShortcuts(isActive?: () => boolean) {
       combo: 'Mod+D',
       description: __('Toggle microphone'),
       group: __('Meeting controls'),
-      enabled: isNotTyping,
+      enabled: ownsKeyboard,
       handler: () => {
         if (isActiveFn()) meetingControls.toggleMicrophone()
       },
@@ -30,7 +33,7 @@ export function useKeyboardShortcuts(isActive?: () => boolean) {
       combo: 'Mod+E',
       description: __('Toggle camera'),
       group: __('Meeting controls'),
-      enabled: isNotTyping,
+      enabled: ownsKeyboard,
       handler: () => {
         if (isActiveFn()) meetingControls.toggleCamera()
       },
@@ -39,7 +42,7 @@ export function useKeyboardShortcuts(isActive?: () => boolean) {
       combo: 'Space',
       description: __('Push to talk'),
       group: __('Meeting controls'),
-      enabled: isNotTyping,
+      enabled: () => pushToTalkEnabled.value && ownsKeyboard(),
       onHold: () => {
         if (isActiveFn() && pushToTalkEnabled.value && !meetingControls.isMicOn) {
           unmutedByPushToTalk = true

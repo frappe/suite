@@ -128,6 +128,12 @@ class ContentShareStart(RoomRef):
     replace: NotRequired[bool]
 
 
+class ContentShareNew(RoomRef):
+    content_doctype: Literal["Writer Document", "Sheet", "Presentation"]
+    role: Literal["view", "edit"]
+    replace: NotRequired[bool]
+
+
 class ContentShareRole(RoomRef):
     share: str
     role: Literal["view", "edit"]
@@ -422,6 +428,7 @@ calendar_meeting = schedule.create_scheduled_meeting
 room_link = schedule.create_meet_link
 recording_list = recordings.get_recordings
 content_share_start = content_share.start
+content_share_start_new = content_share.start_new
 content_share_role = content_share.set_role
 content_share_stop = content_share.stop
 content_share_keep_alive = content_share.keep_alive
@@ -750,6 +757,16 @@ ROUTES += (
         errors=(content_share.ContentShareActive,),
         kind="mutation",
         public_name="contentShares.start",
+    ),
+    Route(
+        "POST",
+        "content-shares/new",
+        "content_share_start_new",
+        body=ContentShareNew,
+        output=content_share.ContentShare,
+        errors=(content_share.ContentShareActive,),
+        kind="mutation",
+        public_name="contentShares.startNew",
     ),
     Route(
         "POST",

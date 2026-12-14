@@ -669,6 +669,47 @@ const operationContentShareStart: MutationRef<
   loadValidators: async () => (await import('./validators')).operationContentShareStart,
 }
 
+export type ContentShareStartNewInput = {
+  meeting_id: string
+  content_doctype: 'Writer Document' | 'Sheet' | 'Presentation'
+  role: 'view' | 'edit'
+  replace?: boolean
+}
+
+export type ContentShareStartNewOutput = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type ContentShareStartNewError = 'ContentShareActive'
+
+const operationContentShareStartNew: MutationRef<
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput,
+  ContentShareStartNewError
+> = {
+  id: 'content_share_start_new',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.startNew',
+  method: 'POST',
+  path: 'content-shares/new',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['ContentShareActive'],
+  loadValidators: async () => (await import('./validators')).operationContentShareStartNew,
+}
+
 export type ContentShareRoleInput = { meeting_id: string; share: string; role: 'view' | 'edit' }
 
 export type ContentShareRoleOutput = {
@@ -1714,6 +1755,7 @@ export const api = {
   },
   contentShares: {
     start: operationContentShareStart,
+    startNew: operationContentShareStartNew,
     setRole: operationContentShareRole,
     stop: operationContentShareStop,
     keepAlive: operationContentShareKeepAlive,

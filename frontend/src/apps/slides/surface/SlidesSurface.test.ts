@@ -1994,6 +1994,23 @@ describe('a deck on the content layer', () => {
       expect(elementIds(doc, blank)).toHaveLength(1)
     })
 
+    it('in a call, leaves Mod+D to the meeting until someone works in the presentation', async () => {
+      convertedRoom('one')
+      mounted = await openedSurface({ deck: { is_converted: true }, focused: true })
+      await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
+      const slideCount = () => fromAny<StoreSlide[], unknown>(editorSlides.value).length
+
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await press('Mod+D')
+      expect(slideCount()).toBe(1)
+
+      requireTestElement(mounted.root.firstElementChild, HTMLElement).dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      )
+      await press('Mod+D')
+      await vi.waitFor(() => expect(slideCount()).toBe(2))
+    })
+
     it('starts the slideshow from Mod+P', async () => {
       convertedRoom('one')
       mounted = await openedSurface({ deck: { is_converted: true } })

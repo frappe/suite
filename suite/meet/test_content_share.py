@@ -64,6 +64,17 @@ class TestContentShare(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             self._current(OUTSIDER)
 
+    def test_a_new_document_is_made_in_the_sharers_meet_folder_titled_after_the_room_and_shared(self):
+        frappe.set_user(SHARER)
+        started = content_share.start_new(self.room.name, "Sheet", "edit")
+
+        node = frappe.db.get_value(
+            "Drive Node", started["node"], ["title", "content_doctype", "parent_node"], as_dict=True
+        )
+        self.assertEqual((node.title, node.content_doctype), (self.room.title or self.room.name, "Sheet"))
+        self.assertEqual(frappe.db.get_value("Drive Node", node.parent_node, "title"), "Meet")
+        self.assertEqual(self._current(MEMBER)["name"], started["name"])
+
     def test_changing_the_role_hands_out_a_new_token_at_that_role(self):
         started = self._start(role="view")
 

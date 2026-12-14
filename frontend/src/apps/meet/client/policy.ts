@@ -67,6 +67,7 @@ const effects = {
   room_token: 'none',
   e2ee_device: 'none',
   content_share_start: { invalidates: ['drive.node_grants'] },
+  content_share_start_new: { invalidates: ['drive.node_grants', 'drive.view_list'] },
   content_share_role: { invalidates: ['drive.node_grants'] },
   content_share_stop: { invalidates: ['drive.node_grants'] },
   content_share_keep_alive: 'none',

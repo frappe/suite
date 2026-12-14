@@ -424,6 +424,7 @@ export function usePlatformStage(
   })
 
   return {
+    grid,
     participants,
     peers,
     localTracks,

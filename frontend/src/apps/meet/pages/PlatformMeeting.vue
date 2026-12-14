@@ -98,6 +98,8 @@
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
             @visibility-change="toolbarVisible = $event"
+            :can-share-document="contentShare.canShare.value"
+            @share-document="isShareDocumentOpen = true"
             @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"
             @toggle-captions="toggleCaptions"
@@ -112,6 +114,11 @@
             @toggle-chat="toggleChat"
             @device-changed="changeDevice"
             @end-call="confirmDeparture"
+          />
+          <ShareDocumentDialog
+            v-if="contentShare.canShare.value"
+            v-model:open="isShareDocumentOpen"
+            :controller="contentShare"
           />
         </template>
       </MeetingStageFrame>
@@ -241,7 +248,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
-import { useSession } from '@/platform/session'
+import { getCookieSessionUser, useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 import CaptionOverlay from '../components/CaptionOverlay.vue'
@@ -260,9 +267,11 @@ import PeoplePanel from '../components/PeoplePanel.vue'
 import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
+import ShareDocumentDialog from '../components/ShareDocumentDialog.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
+import { provideContentShare } from '../composables/useContentShare'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useMeetingNotifications } from '../composables/useMeetingNotifications'
@@ -289,6 +298,7 @@ import { usePlatformConnection, type HostAction } from '../media/usePlatformConn
 import { usePlatformMediaEffects } from '../media/usePlatformMediaEffects'
 import { usePlatformRecording } from '../media/usePlatformRecording'
 import { usePlatformStage } from '../media/usePlatformStage'
+import { useSocket } from '../socket'
 import audioNotificationManager from '../utils/audioNotifications'
 
 const session = useSession()
@@ -313,6 +323,7 @@ const {
   refreshStatus,
   leave: disconnect,
   isRecovering,
+  guestProof,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
 const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
@@ -346,6 +357,7 @@ const waitingTracks = computed(() =>
   state.value === 'waiting' ? { camera: previewCamera.value, mic: previewMic.value } : {},
 )
 const {
+  grid,
   participants,
   peers,
   localTracks,
@@ -372,6 +384,16 @@ const cohostIds = computed(() =>
 const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
 const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
 const canManage = computed(() => isHost.value || isCohost.value)
+const contentShare = provideContentShare({
+  meetingId: props.meetingId,
+  socket: useSocket(),
+  grid,
+  localUserId: getCookieSessionUser,
+  canModerate: () => canManage.value,
+  isJoined: () => state.value === 'joined',
+  guestProof,
+})
+const isShareDocumentOpen = ref(false)
 const recording = usePlatformRecording(
   client,
   snapshot,

@@ -222,6 +222,7 @@
               "
               :recording-status="recording.state.value?.status"
               :recording-loading="recording.startLoading.value || recording.stopLoading.value"
+              :can-share-document="contentShare.canShare.value"
               @update:is-reaction-picker-open="isReactionPickerOpen = $event"
               @toggle-chat="toggleChat"
               @toggle-people="togglePeople"
@@ -238,6 +239,12 @@
               @device-changed="handleDeviceChanged"
               @visibility-change="isToolbarVisible = $event"
               @manage-recording="handleRecordingAction"
+              @share-document="isShareDocumentOpen = true"
+            />
+            <ShareDocumentDialog
+              v-if="contentShare.canShare.value"
+              v-model:open="isShareDocumentOpen"
+              :controller="contentShare"
             />
           </div>
         </div>
@@ -319,6 +326,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { api, client, useQuery } from '@/api'
 import { session, userResource } from '@/boot/session'
 import { appPageMeta } from '@/platform/page-meta'
+import { getCookieSessionUser } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
 import { confirmLeave } from '@/utils/confirmLeave'
@@ -338,13 +346,15 @@ import RecordingIndicator from '../components/RecordingIndicator.vue'
 import RecordingPreflightDialog from '../components/RecordingPreflightDialog.vue'
 import RecordingStopDialog from '../components/RecordingStopDialog.vue'
 import RejectionOverlay from '../components/RejectionOverlay.vue'
+import ShareDocumentDialog from '../components/ShareDocumentDialog.vue'
 import StatsForNerdsOverlay from '../components/StatsForNerdsOverlay.vue'
 import { useAloneCallReminder } from '../composables/useAloneCallReminder'
 import { useBackgroundEffects } from '../composables/useBackgroundEffects'
 import { useCaptions } from '../composables/useCaptions'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
-import { useConnectionState } from '../composables/useConnectionState'
+import { readActiveGuestSession, useConnectionState } from '../composables/useConnectionState'
+import { provideContentShare } from '../composables/useContentShare'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useE2EEState } from '../composables/useE2EEState'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
@@ -771,6 +781,20 @@ const isInCall = computed(
   () => !showPreview.value && !connectionState.connectionMoved && !hasConnectionError.value,
 )
 watchEffect(() => document.documentElement.classList.toggle('meet-in-call', isInCall.value))
+const contentShare = provideContentShare({
+  meetingId: meetingId.value,
+  socket: useSocket(),
+  grid: gridLayout,
+  localUserId: getCookieSessionUser,
+  canModerate: () => isCurrentUserHost.value || isCurrentUserCohost.value,
+  isJoined: () =>
+    isInCall.value && sfuConnection.isSetupComplete.value && !lobbyStore.isWaitingForApproval,
+  guestProof: () => {
+    const guest = session.isLoggedIn ? null : readActiveGuestSession(meetingId.value)
+    return guest ? { guest_id: guest.guestId, guest_session_token: guest.guestSessionToken } : null
+  },
+})
+const isShareDocumentOpen = ref(false)
 onUnmounted(() => document.documentElement.classList.remove('meet-in-call'))
 const canLeaveMeeting = ref(false)
 const aloneCallReminder = useAloneCallReminder(() => {

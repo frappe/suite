@@ -134,11 +134,11 @@ scroll, sheet tab and viewport) instead of moving independently.
   layout requires.
 - Phone layout: the tile fills the stage; editing tools collapse to the product's
   phone toolbar.
-- Keyboard: focus decides the owner. With focus inside the Content Share tile the
-  product's shortcuts apply and Meet's microphone, camera and push-to-talk
-  shortcuts stand down; outside it, Meet's apply and the product's do not. Meet
-  claims Space only while push-to-talk is on. Microphone and camera remain on the
-  toolbar.
+- Keyboard: the last place a participant pointed or focused decides the owner.
+  After working inside the Content Share tile the product's shortcuts apply and
+  Meet's microphone, camera and push-to-talk shortcuts stand down; after working
+  anywhere else Meet's apply and the product's do not. Meet claims Space only
+  while push-to-talk is on. Microphone and camera remain on the toolbar.
 
 ## Open questions
 

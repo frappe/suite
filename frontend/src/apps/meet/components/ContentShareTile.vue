@@ -1,0 +1,173 @@
+<template>
+  <div
+    class="relative flex flex-col overflow-hidden rounded-6 bg-surface-base text-ink-gray-8"
+    :data-content-share="share.name"
+  >
+    <div
+      class="flex h-10 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3"
+      :class="{ 'pointer-events-auto': pinned }"
+    >
+      <span class="size-4 shrink-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
+      <span class="min-w-0 truncate text-base font-medium" :title="share.title">
+        {{ share.title || __('Untitled') }}
+      </span>
+      <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
+        {{
+          controller?.isSharer.value
+            ? __('You are sharing')
+            : __('{0} is sharing', [share.sharer_name])
+        }}
+      </span>
+      <Badge
+        v-if="isEncryptedCall"
+        variant="subtle"
+        theme="amber"
+        size="sm"
+        :label="__('Not end-to-end encrypted')"
+      />
+      <template v-if="pinned && interactive">
+        <Dropdown v-if="controller?.isSharer.value && share.granted" :options="roleOptions">
+          <Button size="sm" variant="ghost" :label="roleLabel" icon-right="lucide-chevron-down" />
+        </Dropdown>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="lucide-external-link"
+          :tooltip="__('Open in a new tab')"
+          :aria-label="__('Open in a new tab')"
+          @click="openInTab"
+        />
+        <Button
+          v-if="controller?.canStop.value"
+          size="sm"
+          variant="subtle"
+          :label="__('Stop sharing')"
+          @click="controller.stop()"
+        />
+      </template>
+    </div>
+    <div class="relative flex min-h-0 flex-1" :inert="!pinned || !interactive || undefined">
+      <component
+        :is="surface"
+        v-if="surface && session"
+        :key="session.nodeId"
+        :session="session"
+        focused
+        class="h-full min-h-0 w-full min-w-0"
+      />
+      <div v-else-if="failure" class="m-auto max-w-sm px-6 text-center" role="status">
+        <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
+        <p class="mt-2 text-p-sm text-ink-gray-6">{{ failure }}</p>
+      </div>
+      <div
+        v-else
+        class="m-auto text-sm text-ink-gray-5"
+        role="status"
+        :aria-label="__('Opening document')"
+      >
+        <span class="lucide-loader-circle size-5 animate-spin" aria-hidden="true" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Badge, Button, Dropdown } from 'frappe-ui'
+import { computed, inject, onBeforeUnmount, ref, shallowRef, watch, type Component } from 'vue'
+
+import {
+  driveNodeRoute,
+  openDocumentSession,
+  rememberDriveLink,
+  type DocumentSession,
+} from '@/apps/drive'
+import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
+import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
+
+import { useContentShare, type ContentShare } from '../composables/useContentShare'
+import { useE2EEState } from '../composables/useE2EEState'
+
+const props = withDefaults(
+  defineProps<{
+    share: ContentShare
+    pinned: boolean
+    interactive?: boolean
+  }>(),
+  { interactive: true },
+)
+
+const controller = useContentShare()
+const isEncryptedCall = useE2EEState().isContextReady
+const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
+const session = shallowRef<DocumentSession | null>(null)
+const surface = shallowRef<Component | null>(null)
+const failure = ref('')
+let opening = 0
+
+const ICONS = new Map([
+  ['Writer Document', 'lucide-file-text'],
+  ['Sheet', 'lucide-sheet'],
+  ['Presentation', 'lucide-presentation'],
+])
+const icon = computed(() => ICONS.get(props.share.content_doctype) ?? 'lucide-file')
+const roleLabel = computed(() =>
+  props.share.role === 'edit' ? __('Everyone can edit') : __('Everyone can view'),
+)
+const roleOptions = computed(() => [
+  { label: __('Everyone can view'), onClick: () => controller?.setRole('view') },
+  { label: __('Everyone can edit'), onClick: () => controller?.setRole('edit') },
+])
+
+function present(next: DocumentSession | null, nextSurface: Component | null) {
+  const previous = session.value
+  session.value = next
+  surface.value = nextSurface
+  if (previous !== next) previous?.dispose()
+}
+
+function openInTab() {
+  window.open(driveNodeRoute(props.share.node, props.share.title).path, '_blank', 'noopener')
+}
+
+watch(
+  () => [props.share.node, props.share.version, props.share.token] as const,
+  async ([node, , token]) => {
+    const request = ++opening
+    present(null, null)
+    failure.value = ''
+    const definition = documentTypes.find(
+      (type) => type.focusable && type.contentDoctype === props.share.content_doctype,
+    )
+    if (!definition) {
+      failure.value = __('This document can’t be shown in a call')
+      return
+    }
+    if (token) rememberDriveLink(token, node)
+    try {
+      const opened = await openDocumentSession(node)
+      const loaded = await definition.loadSurface().catch((reason: unknown) => {
+        opened.dispose()
+        throw reason
+      })
+      if (request !== opening) {
+        opened.dispose()
+        return
+      }
+      present(opened, loaded)
+    } catch (reason) {
+      if (request !== opening) return
+      failure.value =
+        reason instanceof TransportError && [401, 403, 404, 410].includes(reason.status)
+          ? __('Ask {0} for access to see this document', [props.share.sharer_name])
+          : __('Could not open this document')
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  opening += 1
+  present(null, null)
+})
+</script>

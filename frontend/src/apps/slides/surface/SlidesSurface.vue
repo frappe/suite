@@ -107,6 +107,7 @@ import { othersPresentWarning, type RestoreNotice } from '@/platform/collab/rest
 import UsersBar from '@/platform/collab/UsersBar.vue'
 import { useHideRail } from '@/platform/rail'
 import { getCookieSessionUser, useSession } from '@/platform/session'
+import { useInteractionWithin } from '@/platform/shortcuts'
 import { translate } from '@/platform/translation'
 
 import { createSlidesAccess } from './access'
@@ -272,9 +273,14 @@ const history = useCommandHistory(slides, {
   actionOrder: historyMetaActionOrder,
 })
 setCommandHistory(history)
+const surfaceRoot = useTemplateRef<HTMLElement>('surfaceRoot')
+const keyboardInSurface = props.focused
+  ? useInteractionWithin((target) => !!surfaceRoot.value?.contains(target))
+  : null
 useShortcuts(
   computed(() => canvasReadonly.value || !!previewed.value),
   inSlideShowMode,
+  () => !keyboardInSurface || keyboardInSurface.value,
 )
 provide('inReadonlyMode', canvasReadonly)
 provide('inSlideShowMode', inSlideShowMode)
@@ -973,6 +979,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="surfaceRoot"
     class="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface-base"
     :inert="presenting"
     @click="focusedSlide = null"

@@ -1,0 +1,207 @@
+import type { Socket } from 'socket.io-client'
+import {
+  computed,
+  inject,
+  onScopeDispose,
+  provide,
+  shallowRef,
+  watch,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
+
+import { api, client } from '@/api'
+import { toast } from '@/platform/feedback'
+import { translate as __ } from '@/platform/translation'
+
+import type {
+  ContentShareCurrentOutputContentShare,
+  ContentShareStartNewInput,
+} from '../client/generated'
+import { isUnknownRecord } from '../types'
+import type { GridLayout } from './useGridLayout'
+
+export type ContentShare = ContentShareCurrentOutputContentShare
+export type ShareRole = ContentShare['role']
+export type NewDocumentType = ContentShareStartNewInput['content_doctype']
+
+export const KEEP_ALIVE_MS = 30_000
+export const CONTENT_SHARE_EVENT = 'meeting:content_share'
+
+export interface GuestProof {
+  guest_id: string
+  guest_session_token: string
+}
+
+export interface ContentShareOptions {
+  meetingId: string
+  socket: Socket | null
+  grid: GridLayout
+  localUserId: () => string | null
+  canModerate: () => boolean
+  isJoined: () => boolean
+  guestProof: () => GuestProof | null
+  setInterval?: typeof globalThis.setInterval
+  clearInterval?: typeof globalThis.clearInterval
+}
+
+export interface ContentShareController {
+  readonly share: Readonly<Ref<ContentShare | null>>
+  readonly isSharer: ComputedRef<boolean>
+  readonly canStop: ComputedRef<boolean>
+  readonly canShare: ComputedRef<boolean>
+  start(node: string, role: ShareRole, replace?: boolean): Promise<void>
+  startNew(type: NewDocumentType, role: ShareRole, replace?: boolean): Promise<void>
+  setRole(role: ShareRole): Promise<void>
+  stop(): Promise<void>
+}
+
+const contentShareKey: InjectionKey<ContentShareController> = Symbol('meet-content-share')
+
+export function createContentShare(options: ContentShareOptions): ContentShareController {
+  const schedule = options.setInterval ?? globalThis.setInterval
+  const unschedule = options.clearInterval ?? globalThis.clearInterval
+  const share = shallowRef<ContentShare | null>(null)
+  const isSharer = computed(() => !!share.value && share.value.sharer === options.localUserId())
+  const canStop = computed(() => isSharer.value || (!!share.value && options.canModerate()))
+  const canShare = computed(() => options.isJoined() && !options.guestProof())
+  let reading = 0
+  let keepAlive: ReturnType<typeof globalThis.setInterval> | undefined
+
+  async function refresh() {
+    const request = ++reading
+    if (!options.isJoined()) {
+      share.value = null
+      return
+    }
+    const current = await client.mutation(
+      api.meet.contentShares.current,
+      { meeting_id: options.meetingId, ...options.guestProof() },
+      { silent: true },
+    )
+    if (request === reading) share.value = current
+  }
+
+  function show(next: ContentShare) {
+    reading += 1
+    share.value = next
+  }
+
+  function onEvent(value: unknown) {
+    if (!isUnknownRecord(value) || value.meeting_id !== options.meetingId) return
+    const announced = isUnknownRecord(value.share) ? value.share : null
+    if (!announced) {
+      reading += 1
+      share.value = null
+      return
+    }
+    if (announced.name !== share.value?.name || announced.version !== share.value?.version) {
+      void refresh().catch(() => {})
+    }
+  }
+
+  async function start(node: string, role: ShareRole, replace = false) {
+    show(
+      await client.mutation(
+        api.meet.contentShares.start,
+        { meeting_id: options.meetingId, node, role, replace },
+        { silent: true },
+      ),
+    )
+  }
+
+  async function startNew(type: NewDocumentType, role: ShareRole, replace = false) {
+    show(
+      await client.mutation(
+        api.meet.contentShares.startNew,
+        { meeting_id: options.meetingId, content_doctype: type, role, replace },
+        { silent: true },
+      ),
+    )
+  }
+
+  async function setRole(role: ShareRole) {
+    const current = share.value
+    if (!current || current.role === role) return
+    show(
+      await client.mutation(api.meet.contentShares.setRole, {
+        meeting_id: options.meetingId,
+        share: current.name,
+        role,
+      }),
+    )
+  }
+
+  async function stop() {
+    const current = share.value
+    if (!current) return
+    await client.mutation(api.meet.contentShares.stop, {
+      meeting_id: options.meetingId,
+      share: current.name,
+    })
+    if (share.value?.name === current.name) {
+      reading += 1
+      share.value = null
+    }
+  }
+
+  async function keepSharing() {
+    const current = share.value
+    if (!current) return
+    const kept = await client.mutation(
+      api.meet.contentShares.keepAlive,
+      { meeting_id: options.meetingId, share: current.name },
+      { silent: true },
+    )
+    if (!kept) await refresh()
+  }
+
+  watch(options.isJoined, () => void refresh().catch(() => {}), { immediate: true })
+
+  watch(isSharer, (sharing) => {
+    if (keepAlive !== undefined) unschedule(keepAlive)
+    keepAlive = sharing
+      ? schedule(() => void keepSharing().catch(() => {}), KEEP_ALIVE_MS)
+      : undefined
+  })
+
+  watch(
+    () => share.value?.name,
+    (name, previous) => {
+      if (previous) options.grid.unpinTile('content', previous)
+      if (name) options.grid.pinTile('content', name)
+    },
+  )
+
+  watch(share, (next, before) => {
+    const me = options.localUserId()
+    if (next && next.name !== before?.name && next.sharer !== me) {
+      toast.info(__('{0} is sharing {1}', [next.sharer_name, next.title]))
+    } else if (!next && before && before.sharer !== me) {
+      toast.info(__('{0} stopped sharing', [before.sharer_name]))
+    }
+  })
+
+  options.socket?.on(CONTENT_SHARE_EVENT, onEvent)
+
+  onScopeDispose(() => {
+    options.socket?.off(CONTENT_SHARE_EVENT, onEvent)
+    if (keepAlive !== undefined) unschedule(keepAlive)
+    const current = share.value
+    if (current) options.grid.unpinTile('content', current.name)
+    if (current && isSharer.value) void stop().catch(() => {})
+  })
+
+  return { share, isSharer, canStop, canShare, start, startNew, setRole, stop }
+}
+
+export function provideContentShare(options: ContentShareOptions): ContentShareController {
+  const controller = createContentShare(options)
+  provide(contentShareKey, controller)
+  return controller
+}
+
+export function useContentShare(): ContentShareController | null {
+  return inject(contentShareKey, null)
+}

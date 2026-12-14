@@ -91,6 +91,23 @@ def start(meeting_id: str, node: str, role: str, replace: bool = False) -> Conte
 
 
 @frappe.whitelist(methods=["POST"])
+def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = False) -> ContentShare:
+    """Create a document of `content_doctype` in the caller's Meet folder, titled after the room, and share it."""
+    room = _locked_room(meeting_id)
+    user = _signed_in_participant(room)
+    if content_doctype not in SHAREABLE:
+        frappe.throw(_("This document can't be shared into a call"), frappe.ValidationError)
+    if (active := _active(room.name)) and not replace:
+        raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
+    root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
+    if not root:
+        frappe.throw(_("You have no Drive to keep the document in"), frappe.PermissionError)
+    folder = drive.ensure_folder(root, _("Meet"))
+    node = drive.create_document(folder, room.title or room.name, content_doctype=content_doctype)
+    return start(meeting_id, node, role, replace)
+
+
+@frappe.whitelist(methods=["POST"])
 def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
     """Change what participants may do; the Sharer only. Participants receive a new token."""
     room = _locked_room(meeting_id)

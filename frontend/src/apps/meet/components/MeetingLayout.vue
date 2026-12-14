@@ -56,6 +56,16 @@
         :style="tileStyle"
       />
 
+      <ContentShareTile
+        v-if="contentShared"
+        :key="`content-${contentShared.name}`"
+        :share="contentShared"
+        :pinned="isPinnedContent"
+        :interactive="interactive"
+        :class="isPinnedContent ? 'pinned-tile' : undefined"
+        :style="isPinnedContent ? pinnedTileStyles[`content-${contentShared.name}`] : tileStyle"
+      />
+
       <ParticipantTile
         v-for="shareTile in allScreenShareTiles"
         :key="shareTile.pinId"
@@ -103,6 +113,7 @@ import { computed, inject, onBeforeUnmount, ref, watch, type ComputedRef, type R
 
 import { translate as __ } from '@/platform/translation'
 
+import { useContentShare } from '../composables/useContentShare'
 import { useLayout } from '../composables/useLayout'
 import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
@@ -113,6 +124,7 @@ import { useTileAdaptiveStreaming } from '../composables/useTileAdaptiveStreamin
 import type { Participant } from '../utils/media/ParticipantManager'
 import type { SFUMeetingManager } from '../utils/SFUMeetingManager'
 import { getInitials } from '../utils/text'
+import ContentShareTile from './ContentShareTile.vue'
 import FloatingReactions from './FloatingReactions.vue'
 import GroupTile from './GroupTile.vue'
 import ParticipantTile from './ParticipantTile.vue'
@@ -325,8 +337,16 @@ const localParticipant = computed(() => {
   return { user_id, user_name, avatar, initials: getInitials(user_name) }
 })
 
+const contentShare = useContentShare()
+const contentShared = computed(() => contentShare?.share.value ?? null)
+const isPinnedContent = computed(() =>
+  pinnedTiles.value.some((t) => t.type === 'content' && t.id === contentShared.value?.name),
+)
+
 const extraTileCount = computed(
-  () => allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length,
+  () =>
+    allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length +
+    (contentShared.value && !isPinnedContent.value ? 1 : 0),
 )
 
 const { isMobile } = useResponsiveGrid()

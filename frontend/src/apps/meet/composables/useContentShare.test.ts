@@ -1,0 +1,231 @@
+import { fromPartial } from '@total-typescript/shoehorn'
+import type { Socket } from 'socket.io-client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref, type EffectScope } from 'vue'
+
+import { api, client } from '@/api'
+import { toast } from '@/platform/feedback'
+
+import { createContentShare, KEEP_ALIVE_MS, type ContentShare } from './useContentShare'
+import { useGridLayout } from './useGridLayout'
+
+vi.mock('@/platform/feedback', () => ({ toast: { info: vi.fn() } }))
+
+vi.mock('@/api', async (original) => ({
+  ...(await original<typeof import('@/api')>()),
+  client: { mutation: vi.fn() },
+}))
+
+interface FakeServer {
+  share: ContentShare | null
+  reads: number
+  kept: number
+}
+
+const server: FakeServer = {
+  share: null,
+  reads: 0,
+  kept: 0,
+}
+
+function shared(changes: Partial<ContentShare> = {}): ContentShare {
+  return {
+    name: 'share-1',
+    version: 1,
+    sharer: 'ana@example.com',
+    sharer_name: 'Ana',
+    node: 'node-1',
+    content_doctype: 'Writer Document',
+    title: 'Agenda',
+    role: 'edit',
+    granted: true,
+    token: 'token-1',
+    ...changes,
+  }
+}
+
+interface ShareRequest {
+  node?: string
+  share?: string
+}
+
+function answer(reference: unknown, input: ShareRequest) {
+  if (reference === api.meet.contentShares.current) {
+    server.reads += 1
+    return server.share
+  }
+  if (reference === api.meet.contentShares.start) {
+    server.share = shared({ sharer: 'me@example.com', node: String(input.node) })
+    return server.share
+  }
+  if (reference === api.meet.contentShares.keepAlive) {
+    server.kept += 1
+    return server.share?.name === input.share
+  }
+  if (reference === api.meet.contentShares.stop) {
+    server.share = null
+    return null
+  }
+  throw new Error('unexpected request')
+}
+
+function fakeSocket() {
+  const listeners = new Map<string, (value: unknown) => void>()
+  return {
+    announce: (share: Partial<ContentShare> | null) =>
+      listeners.get('meeting:content_share')?.({ meeting_id: 'room-1', share }),
+    socket: fromPartial<Socket>({
+      on: (event: string, listener: (value: unknown) => void) => listeners.set(event, listener),
+      off: (event: string) => listeners.delete(event),
+    }),
+  }
+}
+
+const grid = useGridLayout()
+let scope: EffectScope | null = null
+const joined = ref(true)
+interface FakeTimers {
+  scheduled: (() => void)[]
+  cleared: number
+}
+
+const timers: FakeTimers = { scheduled: [], cleared: 0 }
+
+function opened(localUserId = 'me@example.com') {
+  const { socket, announce } = fakeSocket()
+  scope = effectScope()
+  const controller = scope.run(() =>
+    createContentShare({
+      meetingId: 'room-1',
+      socket,
+      grid,
+      localUserId: () => localUserId,
+      canModerate: () => false,
+      isJoined: () => joined.value,
+      guestProof: () => null,
+      setInterval: fromPartial<typeof globalThis.setInterval>((run: () => void, ms: number) => {
+        expect(ms).toBe(KEEP_ALIVE_MS)
+        timers.scheduled.push(run)
+        return timers.scheduled.length
+      }),
+      clearInterval: () => {
+        timers.cleared += 1
+      },
+    }),
+  )
+  if (!controller) throw new Error('The test scope stopped before the share was created')
+  return { controller, announce }
+}
+
+async function settled() {
+  await vi.waitFor(() =>
+    expect(vi.mocked(client.mutation).mock.results.every((r) => r.type !== 'incomplete')).toBe(
+      true,
+    ),
+  )
+  await nextTick()
+  await Promise.resolve()
+}
+
+describe('a call’s content share', () => {
+  beforeEach(() => {
+    vi.mocked(client.mutation).mockImplementation(
+      fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
+    )
+    Object.assign(server, { share: null, reads: 0, kept: 0 })
+    Object.assign(timers, { scheduled: [], cleared: 0 })
+    grid.resetGridLayout()
+    joined.value = true
+  })
+
+  afterEach(() => {
+    scope?.stop()
+    scope = null
+    vi.clearAllMocks()
+  })
+
+  it('shows and pins the share once joined, and clears it when the share ends', async () => {
+    server.share = shared()
+    joined.value = false
+    const { controller, announce } = opened()
+    await settled()
+    expect([controller.share.value, server.reads]).toEqual([null, 0])
+
+    joined.value = true
+    await settled()
+
+    expect(controller.share.value?.token).toBe('token-1')
+    expect(grid.pinnedTiles.value).toEqual([{ type: 'content', id: 'share-1' }])
+
+    announce(null)
+    await settled()
+
+    expect(controller.share.value).toBeNull()
+    expect(grid.pinnedTiles.value).toEqual([])
+  })
+
+  it('asks again only when an announced share moves on, so a rotated token arrives', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+
+    announce({ name: 'share-1', version: 1 })
+    await settled()
+    expect(server.reads).toBe(1)
+
+    server.share = shared({ version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+
+    expect(server.reads).toBe(2)
+    expect(controller.share.value?.token).toBe('token-2')
+  })
+
+  it('keeps a share alive only while this person is sharing it', async () => {
+    const { controller } = opened()
+    await settled()
+
+    await controller.start('node-9', 'view')
+    await settled()
+    expect(timers.scheduled).toHaveLength(1)
+    timers.scheduled[0]()
+    await settled()
+    expect(server.kept).toBe(1)
+
+    await controller.stop()
+    await settled()
+    expect([controller.share.value, timers.cleared]).toEqual([null, 1])
+  })
+
+  it('tells the others when someone starts or stops sharing, but not the sharer', async () => {
+    server.share = shared()
+    const { announce } = opened()
+    await settled()
+    announce(null)
+    await settled()
+
+    expect(vi.mocked(toast.info).mock.calls.map(([text]) => text)).toEqual([
+      'Ana is sharing Agenda',
+      'Ana stopped sharing',
+    ])
+
+    scope?.stop()
+    vi.mocked(toast.info).mockClear()
+    const own = opened('ana@example.com')
+    server.share = shared()
+    own.announce({ name: 'share-1', version: 1 })
+    await settled()
+    own.announce(null)
+    await settled()
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('does not keep alive somebody else’s share', async () => {
+    server.share = shared()
+    const { controller } = opened('me@example.com')
+    await settled()
+
+    expect(controller.share.value?.sharer).toBe('ana@example.com')
+    expect(timers.scheduled).toHaveLength(0)
+  })
+})

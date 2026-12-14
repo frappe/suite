@@ -34,8 +34,21 @@
           <MeetCameraOffIcon v-else />
         </ToolbarButton>
 
+        <Dropdown v-if="presentOptions.length > 1" :options="presentOptions">
+          <ToolbarButton :show-tooltip="isVisible" :title="__('Present')">
+            <MeetPresentIcon />
+          </ToolbarButton>
+        </Dropdown>
         <ToolbarButton
-          v-if="canScreenShare()"
+          v-else-if="canShareDocument && !canScreenShare()"
+          :show-tooltip="isVisible"
+          :title="__('Share a document')"
+          @click="$emit('share-document')"
+        >
+          <MeetPresentIcon />
+        </ToolbarButton>
+        <ToolbarButton
+          v-else-if="canScreenShare()"
           :variant="isScreenSharing ? 'muted' : 'default'"
           :show-tooltip="isVisible"
           :title="__('Toggle screen share')"
@@ -231,6 +244,7 @@ const props = defineProps<{
   canManageRecording?: boolean
   recordingStatus?: string
   recordingLoading?: boolean
+  canShareDocument?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -250,6 +264,7 @@ const emit = defineEmits<{
   'update:isReactionPickerOpen': [value: boolean]
   'visibility-change': [visible: boolean]
   'manage-recording': []
+  'share-document': []
 }>()
 
 const { isMobile } = useResponsiveGrid()
@@ -310,6 +325,23 @@ const diagnosticOptions = () => [
     },
   },
 ]
+
+const presentOptions = computed(() =>
+  props.canShareDocument && !props.isScreenSharing && canScreenShare()
+    ? [
+        {
+          icon: 'lucide-monitor-up',
+          label: __('Share screen'),
+          onClick: () => emit('toggle-screen-share'),
+        },
+        {
+          icon: 'lucide-file-text',
+          label: __('Share a document'),
+          onClick: () => emit('share-document'),
+        },
+      ]
+    : [],
+)
 
 const moreOptions = computed(() =>
   props.mediaOnly

@@ -36,6 +36,8 @@ import type {
   ContentShareRoleInput,
   ContentShareRoleOutput,
   ContentShareStartInput,
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput,
   ContentShareStartOutput,
   ContentShareStopInput,
   ContentShareStopOutput,
@@ -971,6 +973,67 @@ export const operationContentShareStart: Validators<
         type: 'object',
       },
       'content_share_start output',
+    )
+  },
+}
+
+export const operationContentShareStartNew: Validators<
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput
+> = {
+  validateInput(value: unknown): asserts value is ContentShareStartNewInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          content_doctype: {
+            enum: ['Writer Document', 'Sheet', 'Presentation'],
+            title: 'Content Doctype',
+            type: 'string',
+          },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          replace: { title: 'Replace', type: 'boolean' },
+        },
+        required: ['meeting_id', 'content_doctype', 'role'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'content_share_start_new input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ContentShareStartNewOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          version: { title: 'Version', type: 'integer' },
+          sharer: { title: 'Sharer', type: 'string' },
+          sharer_name: { title: 'Sharer Name', type: 'string' },
+          node: { title: 'Node', type: 'string' },
+          content_doctype: { title: 'Content Doctype', type: 'string' },
+          title: { title: 'Title', type: 'string' },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          granted: { title: 'Granted', type: 'boolean' },
+          token: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token' },
+        },
+        required: [
+          'name',
+          'version',
+          'sharer',
+          'sharer_name',
+          'node',
+          'content_doctype',
+          'title',
+          'role',
+          'granted',
+        ],
+        title: 'ContentShare',
+        type: 'object',
+      },
+      'content_share_start_new output',
     )
   },
 }
