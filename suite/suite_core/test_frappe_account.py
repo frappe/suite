@@ -354,7 +354,7 @@ class IntegrationTestRefreshingAtOnce(IntegrationTestCase):
         with stub_db(self.worker()):
             frappe.db.delete(oauth.ACCOUNT, {"name": self.user})
             frappe.db.delete("__Auth", {"doctype": oauth.ACCOUNT, "name": self.user})
-            frappe.db.commit()  # nosemgrep
+            frappe.db.commit()
 
     def test_a_worker_that_waited_out_anothers_refresh_takes_its_token_and_keeps_the_connection(self):
         first, second = self.worker(), self.worker()

@@ -141,7 +141,7 @@ def access_token(user: str, refused: str | None = None) -> str:
         if not _expiring(account):
             return account.get_password("access_token")
 
-    frappe.db.commit()  # nosemgrep
+    frappe.db.commit()
     account = _locked_account(user)
     access = account.get_password("access_token")
     if access != refused and not _expiring(account):
