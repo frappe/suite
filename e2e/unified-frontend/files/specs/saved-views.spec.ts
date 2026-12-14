@@ -70,8 +70,9 @@ test("a reader of a shared folder sees it in Shared with me and opens it read-on
 	await expect(page.getByRole("button", { name: "New", exact: true })).toHaveCount(0);
 
 	await page.locator(`[data-node='${inside.name}']`).click({ modifiers: ["ControlOrMeta"] });
-	await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
-	await expect(page.getByRole("button", { name: "Move to trash" })).toBeDisabled();
+	await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Move", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Move to trash" })).toHaveCount(0);
 	await context.close();
 });
 
