@@ -231,7 +231,7 @@ const apply = () => {
         <Button
           v-if="isMobile"
           class="mt-1 w-full"
-          size="md"
+          size="lg"
           :label="__('Apply')"
           variant="solid"
           @click="apply"

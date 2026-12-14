@@ -3,7 +3,7 @@
     <Button
       v-if="touch"
       variant="solid"
-      size="md"
+      size="lg"
       :label="touchLabel ?? label"
       :disabled
       :loading

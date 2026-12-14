@@ -103,11 +103,26 @@ vi.mock('frappe-ui', async () => {
     TimePicker: passthrough,
     Avatar: passthrough,
     BottomSheet: defineComponent({
-      props: { title: String },
-      setup:
-        (props, { slots }) =>
-        () =>
-          h('div', [props.title, slots.default?.()]),
+      props: { open: Boolean, title: String, dismissible: { type: Boolean, default: true } },
+      emits: ['update:open', 'after-leave'],
+      setup: (props, { slots, emit }) => {
+        watch(
+          () => props.open,
+          (open) => {
+            if (!open) fading.finish = () => emit('after-leave')
+          },
+        )
+        return () =>
+          props.open
+            ? h('div', { role: 'dialog', 'data-slot': 'content' }, [
+                props.title,
+                slots.default?.(),
+                props.dismissible
+                  ? h('button', { 'data-swipe': '', onClick: () => emit('update:open', false) })
+                  : null,
+              ])
+            : null
+      },
     }),
     Combobox,
     Dropdown: defineComponent({
@@ -293,10 +308,7 @@ beforeEach(async () => {
   ])
   router = createRouter({
     history: screenWidth < 640 ? createWebHistory() : createMemoryHistory(),
-    routes: [
-      { path: '/calendar/new', component: () => import('@/apps/calendar/pages/EventFormPage.vue') },
-      { path: '/:pathMatch(.*)*', component: { render: () => null } },
-    ],
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
   })
   await router.push('/mail/inbox/thread-1')
   vi.spyOn(router, 'push')
@@ -649,7 +661,7 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
   const pageTitle = () =>
     document.querySelector<HTMLInputElement>('input[placeholder="Untitled event"]')
 
-  it('opens on a page of its own, loading while the account and its calendars come', async () => {
+  it('opens in a sheet over the mail, loading while the account and its calendars come', async () => {
     let arrive = () => {}
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
     server.arrival = () => arrived
@@ -658,7 +670,7 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeNull(), {
       timeout: 5000,
     })
-    expect(router.currentRoute.value.fullPath).toBe('/calendar/new')
+    expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
     expect(document.body.textContent).toContain('New event')
     expect(renderErrors).toEqual([])
 
@@ -667,6 +679,46 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     expect(pageTitle()?.value).toBe('Q4 planning')
     expect(button('Send')).toBeDefined()
     expect(renderErrors).toEqual([])
+  })
+
+  it('swipes away untouched, sending nothing', async () => {
+    const closing = open(draft)
+    await vi.waitFor(() => expect(pageTitle()).not.toBeNull(), { timeout: 5000 })
+
+    await click(document.querySelector('[data-swipe]'))
+    await expect(closing).resolves.toBeUndefined()
+    expect(pageTitle()).toBeNull()
+    expect(server.writes).toEqual([])
+    // Back is the mail's again: no step is left over from the sheet.
+    await vi.waitFor(() => expect(history.state).not.toHaveProperty('suiteOverlay'))
+  })
+
+  it('holds a changed form against a swipe', async () => {
+    void open(draft)
+    await vi.waitFor(() => expect(pageTitle()).not.toBeNull(), { timeout: 5000 })
+    expect(document.querySelector('[data-swipe]')).not.toBeNull()
+
+    pageTitle()!.value = 'Q4 planning, moved'
+    pageTitle()!.dispatchEvent(new Event('input'))
+    await settle()
+    expect(document.querySelector('[data-swipe]')).toBeNull()
+    expect(pageTitle()).not.toBeNull()
+  })
+
+  it('takes the keyboard down as a swipe starts, not when the sheet springs back', async () => {
+    void open(draft)
+    await vi.waitFor(() => expect(pageTitle()).not.toBeNull(), { timeout: 5000 })
+    const sheet = document.querySelector<HTMLElement>('[data-slot="content"]')!
+    pageTitle()!.focus()
+
+    // frappe-ui writes the offset while the sheet follows the finger.
+    sheet.style.transform = 'translateY(0px)'
+    await settle()
+    expect(document.activeElement).toBe(pageTitle())
+
+    sheet.style.transform = 'translateY(24px)'
+    await settle()
+    expect(document.activeElement).not.toBe(pageTitle())
   })
 
   it('goes back to the mail once sent, handing back the event made', async () => {

@@ -141,6 +141,41 @@ html[data-page-slide='down']::view-transition-old(root) {
   z-index: 1;
   animation-name: page-slide-drop;
 }
+/*
+ * A screen inside a sheet moves on its own: the sheet and the page behind it
+ * stay where they are, as a sheet's own navigation does on the phone.
+ */
+html[data-page-slide^='sheet-'] .sheet-screen {
+  view-transition-name: sheet-screen;
+}
+html[data-page-slide^='sheet-']::view-transition-old(root),
+html[data-page-slide^='sheet-']::view-transition-new(root) {
+  animation: none;
+}
+html[data-page-slide^='sheet-']::view-transition-group(sheet-screen) {
+  overflow: clip;
+  animation: none;
+}
+html[data-page-slide^='sheet-']::view-transition-old(sheet-screen),
+html[data-page-slide^='sheet-']::view-transition-new(sheet-screen) {
+  mix-blend-mode: normal;
+  animation-duration: 300ms;
+  animation-timing-function: var(--page-slide-ease);
+  animation-fill-mode: both;
+}
+html[data-page-slide='sheet-forward']::view-transition-old(sheet-screen) {
+  animation-name: page-slide-give-way;
+}
+html[data-page-slide='sheet-forward']::view-transition-new(sheet-screen) {
+  animation-name: page-slide-in;
+}
+html[data-page-slide='sheet-back']::view-transition-old(sheet-screen) {
+  z-index: 1;
+  animation-name: page-slide-out;
+}
+html[data-page-slide='sheet-back']::view-transition-new(sheet-screen) {
+  animation-name: page-slide-come-back;
+}
 @keyframes page-slide-in {
   from {
     transform: translateX(100%);
@@ -174,6 +209,23 @@ html[data-page-slide='down']::view-transition-old(root) {
 
 .bottom-sheet-content > :first-child > h2 {
   @apply text-lg-medium;
+}
+
+/*
+ * A sheet that holds a whole screen, such as the phone's event form, stands as
+ * tall as the screen allows rather than hugging its content. Its body passes
+ * that height on, so the screen's own regions scroll. The screen sets the two
+ * variables to keep the sheet above an iOS keyboard.
+ */
+.bottom-sheet-content:has(> div > .sheet-screen) {
+  bottom: var(--sheet-screen-bottom, 0px);
+  height: calc(var(--sheet-screen-height, 100dvh) - env(safe-area-inset-top) - 0.75rem);
+  max-height: none;
+}
+.bottom-sheet-content > div:has(> .sheet-screen) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 html.phone-bar [data-sonner-toaster][data-y-position='bottom'] {

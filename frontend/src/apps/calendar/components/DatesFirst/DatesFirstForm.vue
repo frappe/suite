@@ -5,20 +5,8 @@
       :class="{ 'invisible absolute inset-0': subpageTitle !== null }"
       :inert="subpageTitle !== null"
     >
-      <header
-        class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
-      >
-        <Button variant="ghost" icon="lucide-x" :aria-label="__('Close')" @click="requestClose" />
-        <h1 class="min-w-0 flex-1 truncate text-base font-medium">{{ heading }}</h1>
-        <AdaptiveDropdown v-if="event" :options="[deleteOption]">
-          <Button
-            variant="ghost"
-            icon="lucide-more-horizontal"
-            :disabled="isDeleting"
-            :aria-label="__('Event options')"
-          />
-        </AdaptiveDropdown>
-      </header>
+      <!-- No ✕ or title in the sheet: a swipe closes it, or Back, which asks first if changed. -->
+      <h1 class="sr-only">{{ heading }}</h1>
       <div
         v-if="loading"
         class="flex flex-1 items-center justify-center"
@@ -29,10 +17,28 @@
       </div>
       <div v-else ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref="scrolled" class="flex flex-col gap-5 px-4 pb-2 pt-3">
-          <div v-if="tabs.length > 1" class="-mt-2 border-b">
-            <TabButtons v-model="kind" :options="tabs" variant="underline" class="-mb-px" />
+          <!-- A switch, not tabs: it picks what is being made. -->
+          <TabButtons
+            v-if="tabs.length > 1"
+            v-model="kind"
+            :options="tabs"
+            variant="ghost"
+            size="md"
+            class="w-full [&>div>[data-slot=tab-button]]:flex-1 [&>div]:w-full [&_[data-slot=tab-button]>span]:w-full"
+          />
+          <div v-if="event" class="flex items-center gap-1">
+            <div ref="titleSlot" class="min-w-0 flex-1" />
+            <AdaptiveDropdown :options="[deleteOption]">
+              <Button
+                variant="ghost"
+                icon="lucide-more-horizontal"
+                class="ms-auto shrink-0"
+                :disabled="isDeleting"
+                :aria-label="__('Event options')"
+              />
+            </AdaptiveDropdown>
           </div>
-          <div ref="titleSlot" class="empty:hidden" />
+          <div v-else ref="titleSlot" class="empty:hidden" />
           <SectionCard icon="lucide-clock" :title="__('When')">
             <template #actions>
               <button
@@ -58,7 +64,7 @@
               <RangeMonth :range touch @pick="pick" />
               <Button
                 variant="solid"
-                size="md"
+                size="lg"
                 :label="__('Done')"
                 class="w-full"
                 @click="showMonth = false"
@@ -88,9 +94,7 @@
       </div>
     </div>
     <div v-show="subpageTitle" class="flex min-h-0 flex-1 flex-col">
-      <header
-        class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
-      >
+      <header class="flex shrink-0 items-center gap-2 pb-2.5 pl-2 pr-4">
         <Button
           variant="ghost"
           icon="lucide-chevron-left"
@@ -183,7 +187,7 @@
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { BottomSheet, Button, Dropdown, LoadingIndicator, TabButtons } from 'frappe-ui'
 import { DialogDescription, DialogTitle } from 'reka-ui'
-import { computed, provide, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, provide, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import DatesFirstEvent from '@/apps/calendar/components/DatesFirst/DatesFirstEvent.vue'
 import DatesFirstLeave from '@/apps/calendar/components/DatesFirst/DatesFirstLeave.vue'
@@ -267,8 +271,8 @@ useHistoryEntry(
 const subpage: FormSubpage = {
   target: subpageBody,
   shown: subpageTitle,
-  open: (title) => void slideChange('forward', () => void (subpageTitle.value = title)),
-  close: () => void slideChange('back', () => void (subpageTitle.value = null)),
+  open: (title) => void slideChange('sheet-forward', () => void (subpageTitle.value = title)),
+  close: () => void slideChange('sheet-back', () => void (subpageTitle.value = null)),
 }
 provide(FORM_SUBPAGE, subpage)
 
@@ -453,19 +457,20 @@ function openedWhen(opened: EditedEvent) {
   }
 }
 
-type Leavable = { leave: () => Promise<boolean> }
-let eventBody: Leavable | null = null
+type Leavable = { leave: () => Promise<boolean>; held: boolean }
+const eventBody = shallowRef<Leavable | null>(null)
 const keepBody = (tab: string, body: unknown) => {
   if (tab !== 'event') return
-  // SAFETY: the event tab's ref is always DatesFirstEvent, which exposes `leave`.
-  eventBody = body as Leavable | null
+  // SAFETY: the event tab's ref is always DatesFirstEvent, which exposes `leave` and `held`.
+  eventBody.value = body as Leavable | null
 }
 const canLeave = () =>
-  kind.value !== 'event' || !eventBody ? Promise.resolve(true) : eventBody.leave()
+  kind.value !== 'event' || !eventBody.value ? Promise.resolve(true) : eventBody.value.leave()
 async function requestClose() {
   if (await canLeave()) emit('close')
 }
-defineExpose({ canLeave, requestClose })
+const held = computed(() => kind.value === 'event' && !!eventBody.value?.held)
+defineExpose({ canLeave, requestClose, held })
 
 const saved = () => emit('saved')
 </script>
