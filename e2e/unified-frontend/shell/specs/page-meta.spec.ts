@@ -10,29 +10,34 @@ function favicon(page: import("@playwright/test").Page) {
 	return page.locator("link[rel='icon']").first();
 }
 
-test("each area route sets its title and keeps the Suite favicon", async ({ page }) => {
+test("each area route sets its title, and sub-app tabs show the sub-app's icon", async ({ page }) => {
 	await page.goto("/home");
 	await expect(page).toHaveTitle("Home");
 	await expect(favicon(page)).toHaveAttribute("href", SUITE_FAVICON);
 
 	await page.goto("/drive");
 	await expect(page).toHaveTitle("My files");
-	await expect(favicon(page)).toHaveAttribute("href", SUITE_FAVICON);
+	await expect(favicon(page)).toHaveAttribute("href", APP_FAVICON);
 
 	await page.goto("/drive/starred");
 	await expect(page).toHaveTitle("Starred");
-	await expect(favicon(page)).toHaveAttribute("href", SUITE_FAVICON);
+	await expect(favicon(page)).toHaveAttribute("href", APP_FAVICON);
 
 	await page.goto("/drive/trash");
 	await expect(page).toHaveTitle("Trash");
 });
 
-test("client-side navigation updates the title", async ({ page }) => {
+test("client-side navigation updates the title and the tab icon", async ({ page }) => {
 	await page.goto("/drive");
 	await expect(page).toHaveTitle("My files");
+	await expect(favicon(page)).toHaveAttribute("href", APP_FAVICON);
 	await page.getByRole("group", { name: "Views" }).getByRole("link", { name: "Recent" }).click();
 	await expect(page).toHaveURL(/\/drive\/recent$/);
 	await expect(page).toHaveTitle("Recent");
+
+	await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Home" }).click();
+	await expect(page).toHaveURL(/\/home$/);
+	await expect(favicon(page)).toHaveAttribute("href", SUITE_FAVICON);
 });
 
 test("a hosted document sets the page title and its own app favicon", async ({ page, baseURL }) => {

@@ -8,7 +8,9 @@ import { meetArea } from '@/apps/meet'
 import { peopleArea } from '@/apps/people'
 import { adminArea } from '@/composition/admin'
 import { homeArea } from '@/composition/home'
+import type { FaviconInk } from '@/platform/app-icons'
 import type { AreaBadge, AreaDefinition, RegisteredPaletteSearch } from '@/platform/contracts'
+import type { TabIcon } from '@/platform/page-meta'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
@@ -28,6 +30,18 @@ export const paletteSearchSources: readonly RegisteredPaletteSearch[] = areaDefi
 
 export function findArea(id: string): AreaDefinition | undefined {
   return areaDefinitions.find((area) => area.id === id)
+}
+
+const TAB_INK = new Map<string, FaviconInk>([
+  [mailArea.id, 'blue'],
+  [calendarArea.id, 'blue'],
+  [meetArea.id, 'red'],
+])
+
+export function areaTabIcon(id: string | undefined): TabIcon | undefined {
+  const area = id ? findArea(id) : undefined
+  if (!area || area.id === homeArea.id || area.placement === 'workspace') return undefined
+  return { icon: area.icon, ink: TAB_INK.get(area.id) }
 }
 
 export interface AppRegistry {

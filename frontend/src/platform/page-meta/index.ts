@@ -6,10 +6,16 @@ import {
   onScopeDispose,
   onUnmounted,
   watch,
+  type Component,
 } from 'vue'
 import type { HistoryState, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 
-import { appFaviconHref, type AppIconName } from '@/platform/app-icons'
+import {
+  appFaviconHref,
+  componentFaviconHref,
+  type AppIconName,
+  type FaviconInk,
+} from '@/platform/app-icons'
 
 type Registration<T> = {
   id: symbol
@@ -21,6 +27,8 @@ type Registration<T> = {
 let order = 0
 let installedRouter: Router | null = null
 let routeTitle = ''
+let routeIconOf: RouteIcon = () => undefined
+let routeIcon: TabIcon | undefined
 let suiteFavicon: string | null = null
 
 function overrides<T>(isSet: (value: T) => boolean, render: () => void) {
@@ -128,8 +136,19 @@ export function appPageMeta(pageTitle: string | undefined, appName: string) {
   return { title: appDocumentTitle(pageTitle, appName) }
 }
 
-export function installPageMeta(router: Router): () => void {
+export interface TabIcon {
+  icon: Component
+  ink?: FaviconInk
+}
+
+export type RouteIcon = (route: RouteLocationNormalizedLoaded) => TabIcon | undefined
+
+export function installPageMeta(
+  router: Router,
+  { routeIcon: iconOf = () => undefined }: { routeIcon?: RouteIcon } = {},
+): () => void {
   installedRouter = router
+  routeIconOf = iconOf
   applyRouteMeta(router.currentRoute.value, router.options.history.state)
   const remove = router.afterEach((to, _from, failure) => {
     if (!failure) applyRouteMeta(to, router.options.history.state)
@@ -141,6 +160,8 @@ export function installPageMeta(router: Router): () => void {
     remove()
     schemeQuery?.removeEventListener('change', onSchemeChange)
     if (installedRouter === router) installedRouter = null
+    routeIconOf = () => undefined
+    routeIcon = undefined
     if (typeof document !== 'undefined' && suiteFavicon) {
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (link && link.getAttribute('href') !== suiteFavicon) {
@@ -164,6 +185,7 @@ export function applyRouteMeta(
   state: HistoryState = {},
 ): void {
   routeTitle = openingTitle(state) ?? (typeof route.meta.title === 'string' ? route.meta.title : '')
+  routeIcon = routeIconOf(route)
   renderTitle()
   renderIcon()
 }
@@ -182,10 +204,12 @@ function renderIcon(): void {
   if (typeof document === 'undefined') return
   const link = faviconLink()
   suiteFavicon ??= link.getAttribute('href')
+  const theme = systemDarkQuery()?.matches ? 'dark' : 'light'
   const icon = icons.current()
-  const href = icon
-    ? appFaviconHref(icon, systemDarkQuery()?.matches ? 'dark' : 'light')
-    : suiteFavicon
+  const href =
+    (icon && appFaviconHref(icon, theme)) ||
+    (routeIcon && componentFaviconHref(routeIcon.icon, theme, routeIcon.ink)) ||
+    suiteFavicon
   if (href && link.getAttribute('href') !== href) link.setAttribute('href', href)
 }
 

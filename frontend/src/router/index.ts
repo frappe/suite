@@ -9,7 +9,7 @@ import {
 } from 'vue-router'
 
 import { api, client, writesSettled } from '@/api'
-import { areaDefinitions, areaIsAvailable, findArea } from '@/composition/appRegistry'
+import { areaDefinitions, areaIsAvailable, areaTabIcon, findArea } from '@/composition/appRegistry'
 import { takeLinkFragment } from '@/composition/linkFragment'
 import { needsSiteSetup } from '@/composition/onboarding/onboarding'
 import { redirectOldPath } from '@/composition/redirects'
@@ -172,7 +172,7 @@ router.beforeEach(async (to, from) => {
   return true
 })
 
-installPageMeta(router)
+installPageMeta(router, { routeIcon: (route) => areaTabIcon(route.meta.area) })
 installScrollRestoration(router)
 installLoadFailureRecovery(router, loadFailure)
 installPwa(session, {
