@@ -100,7 +100,6 @@ vi.hoisted(() => {
         thread_id: null,
         submission_id: null,
         refused_recipients: [],
-        refused_recipients: [],
         send_at: null,
         undo_send_period: null,
       }
