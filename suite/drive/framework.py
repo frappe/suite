@@ -27,6 +27,7 @@ from suite.drive._core.access import SITE_TIER, check, own_tier
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
 from suite.drive._core.principals import Agent, Principals, parse_link_header
 from suite.drive._core.roles import DEFAULT_PTYPE_ROLE, EDIT, PTYPE_ROLE, READ
+from suite.suite_core.utils import public_links_allowed
 
 ACCESS_NODE_FIELDS = ("name", "kind", "root", "path", "state")
 
@@ -166,21 +167,26 @@ def principals_for(user: str | None = None) -> Principals:
     Link credentials belong to the request, so they are read only when `user`
     is the session user. A permission hook asked about somebody else answers
     from that person's own principals alone.
+
+    While the workspace does not allow public links, the caller holds neither
+    `$PUBLIC` nor a link, so nothing public or shared by link opens for them.
     """
     session_user = frappe.session.user
     user = user or session_user
-    credentials = _request_credentials() if user == session_user else ()
+    allow_public = public_links_allowed()
+    credentials = _request_credentials() if user == session_user and allow_public else ()
     links = tuple(credential.principal for credential in credentials)
     tickets = tuple(
         (credential.principal, credential.exp, credential.mac)
         for credential in credentials
         if credential.exp is not None and credential.mac is not None
     )
+    open_principals = ("$PUBLIC", *links) if allow_public else ()
     if user == "Guest":
         return Principals(
             user=user,
             own=(),
-            open=("$PUBLIC", *links),
+            open=open_principals,
             is_admin=False,
             link_tickets=tickets,
         )
@@ -189,7 +195,7 @@ def principals_for(user: str | None = None) -> Principals:
     return Principals(
         user=user,
         own=own,
-        open=("$PUBLIC", *links),
+        open=open_principals,
         is_admin=is_drive_admin(user),
         link_tickets=tickets,
         is_system=user == "Administrator",
@@ -218,6 +224,9 @@ def principals_for_principal(principal: str) -> Principals:
     locked, the same rule `require` applies on every other surface (§4.8);
     `has_password` on the listed grant row is what names the password itself.
 
+    While the workspace does not allow public links, no subject holds
+    `$PUBLIC` or a link, as no caller does (`principals_for`).
+
     The five spellings are §4.4's exactly, the same set `grant` accepts.
     `Administrator` and `Guest` can hold no grant, so explaining one would
     answer a question no grant row can pose.
@@ -225,19 +234,21 @@ def principals_for_principal(principal: str) -> Principals:
     if not isinstance(principal, str) or not principal.strip():
         frappe.throw(_("A Drive principal is required"), frappe.ValidationError)
     principal = principal.strip()
+    public = ("$PUBLIC",) if public_links_allowed() else ()
     if principal == "$PUBLIC":
-        return Principals(user=principal, own=(), open=("$PUBLIC",), is_admin=False)
+        return Principals(user=principal, own=(), open=public, is_admin=False)
     if principal.startswith("$LINK:"):
-        return Principals(user=principal, own=(), open=("$PUBLIC", principal), is_admin=False)
+        link = (principal,) if public else ()
+        return Principals(user=principal, own=(), open=(*public, *link), is_admin=False)
     if principal == "$GENERAL" or principal.startswith("$GROUP:"):
-        return Principals(user=principal, own=(principal,), open=("$PUBLIC",), is_admin=False)
+        return Principals(user=principal, own=(principal,), open=public, is_admin=False)
     if principal.startswith("$") or principal in frappe.STANDARD_USERS:
         frappe.throw(
             _("Drive principal {0} is not a known spelling").format(principal), frappe.ValidationError
         )
     if not frappe.db.exists("User", principal):
         frappe.throw(_("Drive principal {0} names no user").format(principal), frappe.ValidationError)
-    return dataclasses.replace(principals_for(principal), open=("$PUBLIC",), link_tickets=())
+    return dataclasses.replace(principals_for(principal), open=public, link_tickets=())
 
 
 def validate_content_registry() -> None:

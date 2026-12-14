@@ -19,6 +19,7 @@ declare global {
     suite_can_onboard?: boolean
     suite_workspace_name?: string
     suite_workspace_logo?: string
+    suite_allow_public_links?: boolean
     disable_slides_service_worker?: boolean
     max_file_size?: number
     translatedMessages?: Record<string, string>

@@ -23,7 +23,7 @@ from suite.drive._core.principals import Principals
 from suite.drive._core.roles import EDIT, MANAGE, NONE, READ
 from suite.drive._core.roots import create_root
 from suite.drive.doctype.drive_node.drive_node import on_doctype_update
-from suite.drive.tests.fixtures import drop_personal_root
+from suite.drive.tests.fixtures import drop_personal_root, set_public_links
 from suite.tests.utils import ensure_user
 
 VIEWER = "drive-views-viewer@example.com"
@@ -37,6 +37,10 @@ class TestListingContract(UnitTestCase):
         (VIEWER, "$GROUP:viewers", "$GENERAL"),
         ("$PUBLIC",),
     )
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch("suite.drive._core.access.public_links_allowed", return_value=True))
 
     def test_cursor_is_an_opaque_base64_offset(self):
         cursor = encode_cursor(50)
@@ -798,6 +802,44 @@ class TestDriveViews(IntegrationTestCase):
                 "linked": {"kind": "link", "people": 1},
             },
         )
+
+    def test_audience_does_not_advertise_public_or_link_access_while_public_links_are_off(self):
+        published = self._node(self.personal.name, "Published")
+        self._grant(published.name, "$PUBLIC", READ)
+        linked = self._node(self.personal.name, "Linked")
+        self._grant(linked.name, "$LINK:views-audience-token", READ)
+        everyone = self._node(self.personal.name, "Everyone")
+        self._grant(everyone.name, "$GENERAL", READ)
+        self._grant(everyone.name, "$PUBLIC", READ)
+        set_public_links(self, False)
+
+        found = audiences(
+            frappe.get_all(
+                "Drive Node", filters={"root": self.personal.name}, fields=["name", "root", "path", "kind"]
+            )
+        )
+
+        self.assertEqual(
+            [found[node.name]["kind"] for node in (published, linked, everyone)],
+            ["people", "people", "organization"],
+        )
+
+    def test_a_listing_does_not_open_public_or_linked_children_while_public_links_are_off(self):
+        folder = self._node(self.other.name, "Shared out")
+        self._grant(folder.name, VIEWER, READ)
+        published = self._node(folder.name, "Published")
+        self._grant(published.name, "$PUBLIC", EDIT)
+        linked = self._node(folder.name, "Linked")
+        self._grant(linked.name, "$LINK:views-listing-token", EDIT)
+        holder = Principals(VIEWER, (VIEWER, "$GENERAL"), ("$PUBLIC", "$LINK:views-listing-token"))
+
+        def roles():
+            rows = children(holder, folder.name, with_access=True)["rows"]
+            return {row["title"]: row["access"]["role"] for row in rows}
+
+        self.assertEqual(roles(), {"Published": EDIT, "Linked": EDIT})
+        set_public_links(self, False)
+        self.assertEqual(roles(), {"Published": READ, "Linked": READ})
 
     def test_audience_counts_who_can_open_the_node_by_the_access_rule(self):
         def counted(node):

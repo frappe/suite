@@ -49,6 +49,7 @@ from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.composition.welcome import complete_welcome, get_started_hidden, hide_get_started, needs_welcome
 from suite.suite_core import frappe_account
 from suite.suite_core.push import PushResult, subscribe, unsubscribe
+from suite.suite_core.utils import public_links_allowed
 from suite.utils.user import generate_user_keys
 
 Given = str | int | float | bool | list | dict | None
@@ -86,6 +87,7 @@ class Site(TypedDict):
     can_onboard: bool
     workspace_name: str
     workspace_logo: str
+    allow_public_links: bool
 
 
 class CompleteOnboarding(TypedDict):
@@ -99,8 +101,9 @@ class Workspace(TypedDict):
 
 
 class UpdateSiteSettings(TypedDict):
-    workspace_name: str
+    workspace_name: NotRequired[str]
     workspace_logo: NotRequired[str]
+    allow_public_links: NotRequired[bool]
 
 
 class User(TypedDict):
@@ -502,7 +505,11 @@ def account_patch(welcomed: Given = None, get_started_hidden: Given = None) -> A
 
 @frappe.whitelist(methods=["GET"])
 def site_get() -> Site:
-    return {**account.get_onboarding_state(), **account.get_workspace()}
+    return {
+        **account.get_onboarding_state(),
+        **account.get_workspace(),
+        "allow_public_links": public_links_allowed(),
+    }
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
@@ -518,20 +525,27 @@ def site_patch(
     timezone: Given = None,
     workspace_name: Given = None,
     workspace_logo: Given = None,
+    allow_public_links: Given = None,
 ) -> Site:
     onboarding = is_onboarded is not None or timezone is not None
-    settings = workspace_name is not None or workspace_logo is not None
+    branding = workspace_name is not None or workspace_logo is not None
+    settings = branding or allow_public_links is not None
     if onboarding == settings:
         frappe.throw(_("Change onboarding or site settings in one request"), BadRequest)
     if onboarding:
         if is_onboarded is not True:
             frappe.throw(_("A site can only be marked onboarded"), BadRequest)
         account.mark_onboarded(timezone=_optional_text(timezone, "timezone"))
-    else:
+        return site_get()
+    if allow_public_links is not None and not isinstance(allow_public_links, bool):
+        frappe.throw(_("allow_public_links must be true or false"), BadRequest)
+    if branding:
         account.update_workspace(
             _required_text(workspace_name, "workspace_name"),
             _optional_text(workspace_logo, "workspace_logo") or "",
         )
+    if isinstance(allow_public_links, bool):
+        account.update_public_links(allow_public_links)
     return site_get()
 
 

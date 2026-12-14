@@ -11,6 +11,8 @@ from suite.suite_core.utils import (
     get_suite_cloud_config,
     has_suite_cloud_config,
     is_suite_cloud_configured,
+    public_links_allowed,
+    store_public_links_default,
 )
 
 SITE_CONFIG = {
@@ -59,3 +61,35 @@ class TestSuiteCloudConfig(IntegrationTestCase):
     def test_the_mail_config_no_longer_carries_suite_cloud(self) -> None:
         self.assertFalse(set(SITE_CONFIG) & set(get_config()))
         self.assertRaisesRegex(frappe.ValidationError, "not found", get_config, "suite_cloud_url")
+
+
+class TestPublicLinksSetting(IntegrationTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(self._stored, 1)
+
+    def _stored(self, value: int | None) -> None:
+        frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": "allow_public_links"})
+        frappe.clear_document_cache("Suite Settings", "Suite Settings")
+        if value is not None:
+            frappe.db.set_single_value("Suite Settings", "allow_public_links", value, update_modified=False)
+
+    def test_the_stored_setting_decides(self) -> None:
+        for stored, allowed in ((1, True), (0, False)):
+            with self.subTest(stored=stored):
+                self._stored(stored)
+                self.assertIs(public_links_allowed(), allowed)
+
+    def test_a_site_that_never_stored_the_setting_keeps_public_links_on(self) -> None:
+        self._stored(None)
+        store_public_links_default()
+        self.assertIs(public_links_allowed(), True)
+
+    def test_storing_the_default_keeps_an_admins_choice_to_turn_them_off(self) -> None:
+        self._stored(0)
+        store_public_links_default()
+        self.assertIs(public_links_allowed(), False)
+
+    def test_without_a_database_public_links_stay_allowed(self) -> None:
+        with patch.object(frappe.local, "db", None):
+            self.assertIs(public_links_allowed(), True)

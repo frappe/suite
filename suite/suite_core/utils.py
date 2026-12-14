@@ -79,3 +79,28 @@ def is_suite_cloud_configured(raise_exception: bool = False) -> bool:
     if raise_exception:
         frappe.throw(_("Suite Cloud is not configured. Please check the site config."))
     return False
+
+
+def public_links_allowed() -> bool:
+    """Whether people may share by link or publish to the web: Suite Settings' Allow Public Links.
+
+    Off pauses every `$PUBLIC` and `$LINK:` grant without deleting it, so turning it back on restores
+    them as they were. Drive asks on every request, so this reads the cached Suite Settings and
+    costs no query. Without a database there is no setting to read, and links stay allowed.
+    """
+
+    if not frappe.db:
+        return True
+    return bool(frappe.get_cached_doc("Suite Settings").allow_public_links)
+
+
+def store_public_links_default() -> None:
+    """Store Allow Public Links as on where the site has no value for it yet.
+
+    A Check with no stored value reads as off, and Frappe writes a single's defaults only when it is
+    first saved, so a new or upgraded site would otherwise pause every public link it has.
+    """
+
+    stored = frappe.db.get_singles_dict("Suite Settings", cast=False)
+    if stored.get("allow_public_links") is None:
+        frappe.db.set_single_value("Suite Settings", "allow_public_links", 1, update_modified=False)

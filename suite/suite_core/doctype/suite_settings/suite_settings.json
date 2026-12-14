@@ -14,6 +14,8 @@
   "allow_signup",
   "column_break_signup",
   "signup_domains",
+  "sharing_section",
+  "allow_public_links",
   "setup_section",
   "is_onboarded",
   "min_builds"
@@ -77,6 +79,18 @@
    "mandatory_depends_on": "eval: doc.allow_signup"
   },
   {
+   "fieldname": "sharing_section",
+   "fieldtype": "Section Break",
+   "label": "Sharing"
+  },
+  {
+   "default": "1",
+   "description": "Let people share Drive files and folders with public links or make them public on the web.",
+   "fieldname": "allow_public_links",
+   "fieldtype": "Check",
+   "label": "Allow Public Links"
+  },
+  {
    "fieldname": "setup_section",
    "fieldtype": "Section Break",
    "label": "Setup"
@@ -98,7 +112,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Suite Settings",

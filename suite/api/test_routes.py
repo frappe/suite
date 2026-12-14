@@ -43,5 +43,40 @@ class TestHandlers(UnitTestCase):
         "get_onboarding_state",
         return_value={"is_onboarded": True, "can_onboard": True},
     )
-    def test_site_get_composes_existing_workflows(self, _state, _workspace):
-        self.assertEqual(routes.site_get()["workspace_name"], "Acme")
+    @patch.object(routes, "public_links_allowed", return_value=False)
+    def test_site_get_composes_existing_workflows(self, _public_links, _state, _workspace):
+        site = routes.site_get()
+        self.assertEqual(site["workspace_name"], "Acme")
+        self.assertIs(site["allow_public_links"], False)
+
+
+class TestSitePatch(UnitTestCase):
+    def setUp(self):
+        super().setUp()
+        self.update_public_links = self.enterContext(patch.object(routes.account, "update_public_links"))
+        self.update_workspace = self.enterContext(patch.object(routes.account, "update_workspace"))
+        self.mark_onboarded = self.enterContext(patch.object(routes.account, "mark_onboarded"))
+        self.enterContext(patch.object(routes, "site_get", return_value={"allow_public_links": False}))
+
+    def test_public_links_are_turned_off_without_touching_the_branding(self):
+        self.assertEqual(routes.site_patch(allow_public_links=False), {"allow_public_links": False})
+        self.update_public_links.assert_called_once_with(False)
+        self.update_workspace.assert_not_called()
+
+    def test_branding_and_public_links_change_in_one_request(self):
+        routes.site_patch(workspace_name="Acme", allow_public_links=True)
+        self.update_workspace.assert_called_once_with("Acme", "")
+        self.update_public_links.assert_called_once_with(True)
+
+    def test_a_public_links_value_that_is_not_true_or_false_changes_nothing(self):
+        for value in ("0", 1, "false"):
+            with self.subTest(value=value), self.assertRaises(routes.BadRequest):
+                routes.site_patch(workspace_name="Acme", allow_public_links=value)
+        self.update_workspace.assert_not_called()
+        self.update_public_links.assert_not_called()
+
+    def test_public_links_and_onboarding_are_not_changed_together(self):
+        with self.assertRaises(routes.BadRequest):
+            routes.site_patch(is_onboarded=True, allow_public_links=True)
+        self.mark_onboarded.assert_not_called()
+        self.update_public_links.assert_not_called()

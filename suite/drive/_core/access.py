@@ -28,6 +28,7 @@ from suite.drive._core.principals import TICKET_TTL, Principals, make_ticket, ti
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
 from suite.drive._core.roots import lock_trees
 from suite.drive._core.times import publish
+from suite.suite_core.utils import public_links_allowed
 
 POINT_SQL = """
 SELECT node, principal, role, password_hash
@@ -217,9 +218,15 @@ def reaching(node: Mapping, principals: Principals) -> Principals:
     restoring the node makes the same link work again. Person, group,
     `$GENERAL` and `$PUBLIC` grants are untouched.
 
+    While the workspace does not allow public links, neither `$PUBLIC` nor a
+    link reaches any node. Their grant rows stay, so turning public links back
+    on restores them as they were.
+
     A node read without its `state` costs one query, and only when the caller
     presents a link.
     """
+    if not public_links_allowed():
+        return principals.without_open()
     kept = principals.without_links()
     if kept is principals:
         return principals
@@ -237,9 +244,14 @@ def effective_roles(
     chain_rows: list,
     principals: Principals,
 ) -> dict[str, int]:
-    """Resolve a page of children from the two grant result sets."""
+    """Resolve a page of children from the two grant result sets.
+
+    While the workspace does not allow public links, `$PUBLIC` and link rows count for nobody (`reaching`).
+    """
     if principals.is_system:
         return dict.fromkeys(child_rows, MANAGE)
+    if not public_links_allowed():
+        principals = principals.without_open()
 
     ticket_results = {}
     depth = {node_id: index for index, node_id in enumerate(chain)}
@@ -520,6 +532,8 @@ def describe_page(
     """
     if principals.is_system:
         return {child_id: _system_description() for child_id in child_rows}
+    if not public_links_allowed():
+        principals = principals.without_open()
     if not principals.all():
         return {child_id: _empty_description() for child_id in child_rows}
 
@@ -835,8 +849,12 @@ def resolve_link(token: str) -> dict:
     Refuses an unknown or malformed token with `DriveNotFound`, and a token
     whose every capability row is past `expires_on` with `DriveLinkExpired`, so
     an expired link stays distinguishable from one that never existed (§6.4).
-    A token whose node is in Trash is refused as unknown (§6.10).
+    A token whose node is in Trash is refused as unknown (§6.10), and so is
+    every token while the workspace does not allow public links, before any
+    row is read.
     """
+    if not public_links_allowed():
+        raise DriveNotFound(_("Drive link was not found"))
     if not isinstance(token, str) or not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
     principal = f"$LINK:{token}"
@@ -900,6 +918,10 @@ def grant(
     row. `notify` mails a user principal. Both mails are queued after commit
     and never fail the grant (§9.5). `tell_target=False` leaves the person's
     bell to whatever else tells them, as the comment that mentions them does.
+
+    While the workspace does not allow public links, a new link and any grant
+    that opens a node to `$PUBLIC` or a link are refused. A deny is not, and
+    neither is `revoke`, so a manager can still clear away what is paused.
     """
     node = _node_or_not_found(node_id)
     _require_manage(node, principals)
@@ -910,6 +932,8 @@ def grant(
     if not principal_kind:
         frappe.throw(_("Drive grant principal is invalid"), frappe.ValidationError)
     _validate_principal_target(principal, principal_kind)
+    if _opens_to_public(principal, principal_kind, role) and not public_links_allowed():
+        raise DriveForbidden(_("Public links are disabled for this workspace"))
 
     if principal == "$PUBLIC" and role > READ:
         raise DriveForbidden(_("Public Drive access cannot exceed Read"))
@@ -1021,6 +1045,11 @@ def grant(
         if recipient:
             queue_share_email(node_id, recipient, role, path, principals.user)
     return written
+
+
+def _opens_to_public(principal: str, principal_kind: str, role: int) -> bool:
+    """Whether this grant would mint a share link or give `$PUBLIC` or a link a role."""
+    return principal == "$LINK" or (role > NONE and principal_kind in ("open", "link"))
 
 
 def _only_takes_access_away(
@@ -1173,6 +1202,8 @@ def rotate_link(grant_id: str, principals: Principals) -> dict:
     _require_manage(node, principals)
     if not existing.principal.startswith("$LINK:"):
         frappe.throw(_("Only a Drive share link can be rotated"), frappe.ValidationError)
+    if not public_links_allowed():
+        raise DriveForbidden(_("Public links are disabled for this workspace"))
 
     new_principal = _mint_link_principal()
     savepoint = f"drive_rotate_{uuid4().hex[:12]}"
@@ -1217,8 +1248,11 @@ def unlock_link(token: str, password: str) -> dict:
     """Verify one link password and return a stateless, 30-day proof.
 
     A link whose node is in Trash is refused as unknown before any password is
-    checked, so its holder learns nothing about it (§6.10).
+    checked, so its holder learns nothing about it (§6.10). Every link is,
+    while the workspace does not allow public links.
     """
+    if not public_links_allowed():
+        raise DriveNotFound(_("Drive link was not found"))
     if not _valid_link_token(token):
         raise DriveNotFound(_("Drive link was not found"))
     capabilities = _link_capabilities(f"$LINK:{token}")

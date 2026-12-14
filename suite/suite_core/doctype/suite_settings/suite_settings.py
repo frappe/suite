@@ -15,6 +15,7 @@ class SuiteSettings(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        allow_public_links: DF.Check
         allow_signup: DF.Check
         contact_email: DF.Data | None
         is_onboarded: DF.Check

@@ -5,16 +5,19 @@ import { api, client } from '@/api'
 interface WorkspaceInfo {
   workspace_name: string
   workspace_logo: string
+  allow_public_links?: boolean
 }
 
 const hasServerBoot = window.suite_workspace_name !== undefined
 
 const workspaceName = ref(window.suite_workspace_name?.trim() ?? '')
 const workspaceLogo = ref(window.suite_workspace_logo ?? '')
+const allowPublicLinks = ref(window.suite_allow_public_links ?? true)
 
 function setWorkspace(data: WorkspaceInfo) {
   workspaceName.value = data.workspace_name.trim()
   workspaceLogo.value = data.workspace_logo
+  if (data.allow_public_links !== undefined) allowPublicLinks.value = data.allow_public_links
 }
 
 let devFetchStarted = false
@@ -35,6 +38,7 @@ export function useWorkspace() {
   return {
     workspaceName: readonly(workspaceName),
     workspaceLogo: readonly(workspaceLogo),
+    allowPublicLinks: readonly(allowPublicLinks),
     setWorkspace,
   }
 }

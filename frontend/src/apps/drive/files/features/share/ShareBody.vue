@@ -18,6 +18,7 @@
         :node-kind="node.kind"
         :disabled="state.isPending(PICKER)"
         :autofocus="autofocusPicker"
+        :allow-public-links="allowPublicLinks"
         :share="share"
       />
       <Skeleton v-else class="h-7 w-full" aria-hidden="true" />
@@ -49,13 +50,21 @@
         <div class="mb-1 flex h-7 items-center justify-between gap-3">
           <h3 class="text-base-medium">{{ __('Who has access') }}</h3>
           <Button
-            v-if="sections?.links"
+            v-if="sections?.links && allowPublicLinks"
             icon-left="lucide-link"
             variant="ghost"
             :label="__('Create link')"
             @click="creatingLink = true"
           />
         </div>
+        <p
+          v-if="sections?.links && !allowPublicLinks"
+          role="note"
+          class="mb-1 flex items-center gap-1.5 text-p-sm text-ink-gray-5"
+        >
+          <span class="lucide-info size-4 shrink-0" aria-hidden="true" />
+          {{ __('Public links are turned off for this workspace.') }}
+        </p>
         <ul v-if="!sections" :aria-label="__('Loading who has access')">
           <li v-for="index in 3" :key="index" :class="ROW_CLASS">
             <div class="flex h-[60px] items-center gap-3">
@@ -104,7 +113,10 @@
               </div>
               <Switch
                 v-if="
-                  row.type === 'general' && row.kind === 'public' && showsPublicSwitch(row.access)
+                  row.type === 'general' &&
+                  row.kind === 'public' &&
+                  !isPaused(row) &&
+                  showsPublicSwitch(row.access)
                 "
                 size="sm"
                 class="shrink-0"
@@ -233,7 +245,10 @@ import {
 import SharePicker from './SharePicker.vue'
 import { PICKER, UNDO_ROW, type ShareState } from './useShare'
 
-const props = defineProps<{ state: ShareState; autofocusPicker?: boolean }>()
+const props = withDefaults(
+  defineProps<{ state: ShareState; autofocusPicker?: boolean; allowPublicLinks?: boolean }>(),
+  { allowPublicLinks: true },
+)
 const picked = defineModel<number>('picked', { default: 0 })
 const node = computed(() => props.state.node.value)
 const sections = computed(() => props.state.sections.value)
@@ -263,7 +278,7 @@ const rows = computed<UnifiedRow[]>(() => {
   const current = sections.value
   if (!current) return []
   const result: UnifiedRow[] = []
-  if (current.public)
+  if (current.public && (props.allowPublicLinks || current.public.state !== 'off'))
     result.push({
       type: 'general',
       key: PUBLIC,
@@ -354,6 +369,7 @@ function sourceTitle(row: UnifiedRow): string {
 
 function rowDescription(row: UnifiedRow): string {
   if (row.type === 'owner') return row.person.email ?? __('Owns this item')
+  if (isPaused(row)) return __('Paused — public links are off')
   if (row.type === 'general') {
     if (row.kind === 'public' && row.access.state === 'denied')
       return __('Public access blocked here')
@@ -410,6 +426,7 @@ function showsPublicSwitch(access: GeneralAccess): boolean {
 
 function rowValue(row: UnifiedRow): string {
   if (row.type === 'owner') return __('Owner')
+  if (isPaused(row)) return __('Paused')
   if (row.type === 'general') {
     if (row.access.state === 'off') return __('No access')
     if (row.access.state === 'denied') return row.kind === 'public' ? __('Blocked') : __('Denied')
@@ -422,14 +439,31 @@ function rowValue(row: UnifiedRow): string {
   return __(roleLabel(row.grantRow.grant.role))
 }
 
+function opensToPublic(row: UnifiedRow): boolean {
+  return (
+    (row.type === 'general' && row.kind === 'public') ||
+    (row.type !== 'owner' && row.kind === 'link')
+  )
+}
+
+function isPaused(row: UnifiedRow): boolean {
+  if (props.allowPublicLinks || !opensToPublic(row)) return false
+  if (row.type === 'general')
+    return row.access.state === 'local' || row.access.state === 'inherited'
+  if (row.type === 'local') return !row.grantRow.denied && !row.grantRow.expired
+  return row.type === 'inherited' && row.inherited.entry.grant.role > 0
+}
+
 function isMuted(row: UnifiedRow): boolean {
   return (
+    isPaused(row) ||
     (row.type === 'general' && row.access.state === 'expired') ||
     (row.type === 'local' && row.grantRow.expired)
   )
 }
 
 function changesRole(row: UnifiedRow): boolean {
+  if (isPaused(row)) return false
   if (row.type === 'local') return !row.grantRow.denied && !row.grantRow.expired
   return (
     row.type === 'general' &&
@@ -443,6 +477,8 @@ function linkUrl(row: UnifiedRow): string {
 }
 
 function hasMenu(row: UnifiedRow): boolean {
+  if (isPaused(row) || (!props.allowPublicLinks && opensToPublic(row)))
+    return rowOptions(row).length > 0
   return (
     row.type === 'general' ||
     row.type === 'local' ||
@@ -451,6 +487,7 @@ function hasMenu(row: UnifiedRow): boolean {
 }
 
 function rowOptions(row: UnifiedRow): DropdownItem[] {
+  if (!props.allowPublicLinks && opensToPublic(row)) return removalWhileOff(row)
   if (row.type === 'general') return generalOptions(row)
   if (row.type === 'inherited')
     return [
@@ -462,6 +499,32 @@ function rowOptions(row: UnifiedRow): DropdownItem[] {
     ]
   if (row.type === 'owner') return []
   return localOptions(row)
+}
+
+function removalWhileOff(row: UnifiedRow): DropdownItem[] {
+  if (row.type === 'local' && row.kind === 'link')
+    return [
+      {
+        label: __('Delete link'),
+        icon: 'lucide-trash-2',
+        theme: 'red',
+        onClick: () => void deleteLink(row.grantRow),
+      },
+    ]
+  if (row.type !== 'general' || row.access.state === 'off' || row.access.state === 'inherited')
+    return []
+  const access = row.access
+  return [
+    {
+      label: __('Remove'),
+      icon: 'lucide-x',
+      theme: 'red',
+      onClick: () =>
+        void (access.state === 'local'
+          ? props.state.setPublic(false)
+          : props.state.remove(access.row)),
+    },
+  ]
 }
 
 function generalOptions(row: Extract<UnifiedRow, { type: 'general' }>): DropdownItem[] {

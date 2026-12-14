@@ -14,6 +14,7 @@ from frappe.utils import now
 
 from suite.drive._core.access import EXPLAIN_SQL, Acc, chain_ids
 from suite.drive._core.principals import Principals
+from suite.suite_core.utils import public_links_allowed
 
 AudienceKind = Literal["public", "organization", "link", "people"]
 
@@ -33,23 +34,27 @@ def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
     for grant in grants:
         by_node[grant.node].append(grant)
     members = _group_members({grant.principal for grant in grants})
-    return {name: _audience(chain, by_node, members) for name, chain in chains.items()}
+    allow_public = public_links_allowed()
+    return {name: _audience(chain, by_node, members, allow_public) for name, chain in chains.items()}
 
 
-def _audience(chain: list[str], by_node: Mapping[str, list], members: Mapping[str, set[str]]) -> dict:
+def _audience(
+    chain: list[str], by_node: Mapping[str, list], members: Mapping[str, set[str]], allow_public: bool
+) -> dict:
     grants = [grant for node in chain for grant in by_node.get(node, ())]
     depth = {node: index for index, node in enumerate(chain)}
-    return {"kind": _kind(grants), "people": _people(grants, depth, members)}
+    return {"kind": _kind(grants, allow_public), "people": _people(grants, depth, members)}
 
 
-def _kind(grants: list) -> AudienceKind:
+def _kind(grants: list, allow_public: bool) -> AudienceKind:
+    """Answer the widest audience the grants give; while public links are off, `$PUBLIC` and links give none."""
     nearest = {grant.principal: grant.role for grant in grants}
     allowed = {principal for principal, role in nearest.items() if role}
-    if "$PUBLIC" in allowed:
+    if allow_public and "$PUBLIC" in allowed:
         return "public"
     if "$GENERAL" in allowed:
         return "organization"
-    if any(principal.startswith("$LINK:") for principal in allowed):
+    if allow_public and any(principal.startswith("$LINK:") for principal in allowed):
         return "link"
     return "people"
 

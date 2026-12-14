@@ -8,7 +8,7 @@
   >
     <div class="px-4 pb-8">
       <ShareDialogHeader :node="state.node.value" :placeholders="placeholders" />
-      <ShareBody v-model:picked="picked" :state="state" />
+      <ShareBody v-model:picked="picked" :state="state" :allow-public-links="allowPublicLinks" />
       <ShareDialogFooter
         class="mt-5 border-t border-outline-gray-1 pt-4"
         :address="address"
@@ -28,7 +28,12 @@
   >
     <div class="-mx-1 -mt-2 px-1">
       <ShareDialogHeader :node="state.node.value" :placeholders="placeholders" />
-      <ShareBody v-model:picked="picked" :state="state" autofocus-picker />
+      <ShareBody
+        v-model:picked="picked"
+        :state="state"
+        :allow-public-links="allowPublicLinks"
+        autofocus-picker
+      />
     </div>
     <template #actions>
       <ShareDialogFooter
@@ -73,7 +78,7 @@ const emit = defineEmits<{ 'after-leave': []; changed: [value: boolean] }>()
 const isPhone = useMediaQuery('(max-width: 767px)')
 const picked = ref(0)
 const session = useSession()
-const { workspaceName } = useWorkspace()
+const { workspaceName, allowPublicLinks } = useWorkspace()
 const state = useShare(props.node, {
   me: session.user.value?.id,
   confirmLoss: (after) => {
@@ -118,7 +123,7 @@ const address = computed(() => {
   return driveNodeRoute(name, title, kind === 'root' ? 'folder' : kind).path
 })
 const caption = computed(() =>
-  isOpen(state.sections.value?.public ?? null)
+  allowPublicLinks.value && isOpen(state.sections.value?.public ?? null)
     ? __('Opens for anyone on the web')
     : __('Opens for people with access'),
 )

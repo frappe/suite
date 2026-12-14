@@ -50,7 +50,16 @@ export const mutationEffects = {
   'frappe.user.reset_password': 'none',
   'frappe.user.update_password': 'none',
   'site_patch.complete_onboarding': { invalidates: ['site_get', 'account_get', 'drive.view_list'] },
-  'site_patch.update_site_settings': { invalidates: ['site_get', 'workspace_get'] },
+  'site_patch.update_site_settings': {
+    invalidates: [
+      'site_get',
+      'workspace_get',
+      'drive.node_get',
+      'drive.node_children',
+      'drive.node_grants',
+      'drive.view_list',
+    ],
+  },
   account_patch: { invalidates: ['account_get', 'drive.view_list'] },
   'suite.generate_user_keys': { invalidates: ['drive.webdav_get'] },
   invitations_post: {
