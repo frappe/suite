@@ -387,6 +387,15 @@ describe('file preview', () => {
     })
   })
 
+  it('shows the file size beside its name', async () => {
+    const { root } = await mount(
+      session('g', 'photo.jpg', 'image/jpeg', 2.4 * 1024 * 1024),
+      '/d/g/photo-jpg',
+    )
+
+    expect(root.querySelector('header [data-testid="file-size"]')?.textContent).toBe('2.4 MB')
+  })
+
   it('steps through only the files the filtered listing showed', async () => {
     const { root, router } = await mount(
       session('c', 'c.png', 'image/png'),
@@ -725,6 +734,26 @@ describe('file preview', () => {
       } finally {
         Reflect.deleteProperty(document, 'fullscreenEnabled')
         Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
+      }
+    })
+
+    it('moves Download and Fullscreen into the menu on a phone', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }))
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+      try {
+        const { root } = await mount(session('c', 'c.png', 'image/png'), '/d/c/c-png')
+
+        expect(root.querySelector('header [aria-label="Download"]')).toBeNull()
+        expect(root.querySelector('header [aria-label="Fullscreen"]')).toBeNull()
+        expect(menuItem(root, 'Download')).toBeDefined()
+        expect(menuItem(root, 'Fullscreen')).toBeDefined()
+      } finally {
+        Reflect.deleteProperty(document, 'fullscreenEnabled')
       }
     })
   })

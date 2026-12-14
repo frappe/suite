@@ -10,6 +10,7 @@ import { nodeContentUrl, openAsSpreadsheet, opensAsSpreadsheet } from '@/apps/dr
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
+import { formatBytes } from '../../internal/format'
 import { rootPath, trashLocation, useLocationTitle } from '../../internal/locations'
 import { previewKind } from '../../internal/previewKind'
 import { announceTrash } from '../changeToast'
@@ -216,8 +217,15 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   else if (event.key === 'ArrowRight') show(next.value)
 })
 
+const narrow = useMediaQuery('(max-width: 767px)')
+const downloadInMenu = computed(() => narrow.value && !empty.value && !!downloadUrl.value)
+const fullscreenInMenu = computed(() => narrow.value && canFullscreen.value)
+
 const menu = computed(() => ({
   link: [
+    ...(fullscreenInMenu.value
+      ? [{ label: __('Fullscreen'), icon: 'lucide-maximize', onClick: enterFullscreen }]
+      : []),
     ...(opensAsSheet.value
       ? [{ label: __('Open as spreadsheet'), icon: 'lucide-sheet', onClick: openAsSheet }]
       : []),
@@ -230,9 +238,26 @@ const menu = computed(() => ({
       onClick: () => void dialogs.showDetails(props.session.nodeId),
     },
   ],
-  transfer: canReplace.value
-    ? [{ label: 'Upload new version', icon: 'lucide-upload', onClick: () => upload.value?.pick() }]
-    : [],
+  transfer: [
+    ...(downloadInMenu.value
+      ? [
+          {
+            label: __('Download'),
+            icon: 'lucide-download',
+            onClick: () => window.location.assign(downloadUrl.value),
+          },
+        ]
+      : []),
+    ...(canReplace.value
+      ? [
+          {
+            label: 'Upload new version',
+            icon: 'lucide-upload',
+            onClick: () => upload.value?.pick(),
+          },
+        ]
+      : []),
+  ],
   file: [
     ...(can.value.rename
       ? [{ label: 'Rename', icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
@@ -320,7 +345,6 @@ const markdown = computed(
     preview.value.language === 'markdown' &&
     file.value.size.value <= TEXT_PREVIEW_LIMIT,
 )
-const narrow = useMediaQuery('(max-width: 767px)')
 const markdownViews = computed(() => [
   { label: 'Preview', value: 'preview', icon: narrow.value ? 'lucide-eye' : undefined },
   { label: 'Source', value: 'source', icon: narrow.value ? 'lucide-code' : undefined },
@@ -406,6 +430,11 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       :location="location"
     >
       <template #status>
+        <span
+          class="relative top-[0.5px] shrink-0 whitespace-nowrap ps-0.5 text-sm text-ink-gray-5"
+          data-testid="file-size"
+          >{{ formatBytes(file.size.value) }}</span
+        >
         <UploadNewVersion
           v-if="canReplace && parent"
           ref="upload"
@@ -452,7 +481,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           />
         </div>
         <Button
-          v-if="(opensAsSheet || sheetLoading) && preview.kind === 'text' && !empty"
+          v-if="(opensAsSheet || sheetLoading) && preview.kind === 'text' && !empty && !narrow"
           :class="sheetLoading && 'invisible'"
           :label="__('Open as spreadsheet')"
           icon-left="lucide-sheet"
@@ -460,7 +489,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           @click="openAsSheet"
         />
         <Button
-          v-if="!empty && downloadUrl"
+          v-if="!empty && downloadUrl && !downloadInMenu"
           variant="ghost"
           icon="lucide-download"
           :tooltip="__('Download')"
@@ -468,7 +497,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
           :href="downloadUrl"
         />
         <Button
-          v-if="canFullscreen"
+          v-if="canFullscreen && !fullscreenInMenu"
           variant="ghost"
           icon="lucide-maximize"
           :tooltip="__('Fullscreen')"
