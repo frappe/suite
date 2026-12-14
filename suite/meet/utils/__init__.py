@@ -11,14 +11,7 @@ def after_app_install(app_name: str | None = None):
 
 
 def assign_suite_role_to_all_users() -> None:
-    """Give every enabled user the Suite User role.
-
-    Each user is saved on its own savepoint. On an existing site one user can fail to save for
-    reasons unrelated to Suite (Frappe's User.on_update re-saves the user's Contact, which fails on
-    legacy data such as two primary email rows or a link to a deleted record). Such a user is
-    skipped and logged to Error Log instead of failing the whole install, which would otherwise
-    leave the app half-installed. Only a validation error is skipped; any other error still fails
-    the install."""
+    """Give every enabled user the Suite User role, skipping and logging any who fail validation on save."""
 
     if not frappe.db.exists("Role", SUITE_USER_ROLE):
         return

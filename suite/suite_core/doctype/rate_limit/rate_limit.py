@@ -83,15 +83,7 @@ def create_rate_limit(
     methods: str = "ALL",
     ignore_in_developer_mode: bool = True,
 ) -> RateLimit:
-    """Create a Rate Limit document, or return the one that already holds the same limit.
-
-    Install hooks call this for their default limits, and an install that failed after they ran
-    leaves those rows behind. Creating a limit with a key and value again would trip the
-    `unique_rate_limit` index and fail every retry. A limit without them would be added twice
-    instead, because the index treats NULLs as distinct, so this lookup, not the index, is what
-    stops that duplicate. The lookup matches the index columns and reads an empty key or value as
-    not set. An existing row is returned as it is, so a limit a System Manager has since raised or
-    lowered is kept."""
+    """Create a Rate Limit document, or return the one that already holds the same limit."""
 
     if existing := frappe.db.get_value(
         "Rate Limit",
