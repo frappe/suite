@@ -1,0 +1,179 @@
+# Content share
+
+Status: proposed
+
+Scope: sharing a Writer document, Sheet, Slides deck or Drawing into a live Meet
+call as a stage tile that renders the product's own document surface in a
+focused mode. No media streams are exchanged; each participant's browser renders
+and edits the document through the content layer, as it would in the product.
+
+Related: [Meet context](../../suite/meet/CONTEXT.md) (Shared Stage, Recorder
+Endpoint), [ADR 0011](../../suite/meet/docs/adr/0011-project-the-recorded-shared-stage.md),
+[ADR 0016](../../suite/meet/docs/adr/0016-pin-the-media-backend-for-each-call.md),
+`frontend/CONTEXT.md` (Document surface, Guest surface).
+
+## Language
+
+**Content Share**: one interval during which a participant presents one Drive
+content document on the Shared Stage. _Avoid_: Screen share, Embed.
+
+**Sharer**: the participant who started the Content Share.
+
+**Call Grant**: the temporary Drive access a Content Share gives the call's
+admitted participants. _Avoid_: Share, Invite.
+
+**Focused surface**: a product's document surface without the Drive title bar,
+side panels or navigation, showing only what the call needs.
+
+**Follow**: a participant's local choice to mirror the Sharer's position (slide,
+scroll, sheet tab and viewport) instead of moving independently.
+
+## Behavior
+
+### Starting and stopping
+
+- The toolbar's Present menu offers "Share a document" beside "Share screen".
+  It opens a picker with recent and searchable Drive documents of the supported
+  types and "New" for each type. A new document is created in the Sharer's
+  Personal Root under a "Meet" folder, titled after the Meet Room.
+- The Sharer chooses what participants may do: **View** or **Edit**. The choice
+  can change during the share.
+- A call has at most one Content Share, as with the auto-pinned screen share
+  today. Starting one while another is active asks to replace it. A screen share
+  and a Content Share may coexist; both are tiles and the newest auto-pins.
+- The Sharer, a host or a co-host can stop it. It also stops when the Sharer
+  leaves the call or the call ends. A Sharer's reconnect within the existing
+  grace window does not stop it.
+- Starting and stopping is announced as a Meet notification, like a screen share.
+
+### Access
+
+- The Call Grant gives every admitted participant, including guests, the role
+  the Sharer chose: View (Read) or Edit, never above the Sharer's own role.
+  Waiting, removed or banned participants receive none.
+- The Call Grant is an ordinary Drive share link on the document, which Meet
+  mints, rotates and revokes as the Sharer through `suite.drive`'s
+  `create_link`, `rotate_link` and `revoke_link`. Drive's access rules are
+  unchanged: a link only adds access, a participant keeps any higher role of
+  their own, their own explicit deny still wins, and a trashed document is not
+  reached. The link shows in the document's share dialog and activity like any
+  other.
+- Meet keeps the token on the server and sends it only to admitted
+  participants, who present it as a Drive link. It is a bearer token, not bound
+  to the participant.
+- Stopping or replacing the share, the call ending, or the Sharer leaving
+  revokes the link from the server. Removing or banning a participant rotates it,
+  and the others receive the new token. Drive announces each change, the
+  document's live rooms move, and anyone relying only on the link drops out at
+  once with their unsent edits kept on their device.
+- The link expires four hours after the share starts, Meet's maximum Recording
+  Session length, so it ends even if Meet cannot revoke it, for example when the
+  Sharer has since lost Manage.
+- Only a Sharer with Manage creates a Call Grant. A Sharer with Edit but not
+  Manage, or any Sharer while workspace public links are off, may still share:
+  participants who already have access see the document and the rest see "Ask
+  <owner> for access". A Sharer below Edit cannot share the document.
+- A guest given Edit on a Slides deck views it, as Slides does not yet let guests
+  edit.
+- End-to-end encrypted rooms may share content, but the stage tile states that
+  the document is not end-to-end encrypted, as the media-backend pin does today.
+
+### On the stage
+
+- The Content Share appears as a tile in place of a participant tile and auto-pins
+  like a screen share, with the standard sidebar. Unpinning, pinning and the
+  layout settings treat it like a screen-share tile.
+- The tile mounts the product's focused surface:
+  - Writer: the document body, with live carets, comments in the margin and the
+    formatting toolbar when editing.
+  - Sheets: the grid, formula bar and sheet tabs.
+  - Slides: the current slide filling the tile, with the slide strip and editing
+    tools only when editing. The Sharer's controls include next/previous.
+  - Draw: the whiteboard canvas with the drawing toolbar.
+- Each tile has an "Open in <product>" action that opens the full document in a
+  new tab, and a Follow toggle. Follow is on by default and turns off when the
+  participant navigates independently; "Follow <name>" turns it back on.
+- Participant presence (carets, selections, cursors) uses the participant's
+  Meet name and avatar colour.
+
+### Recording and captions
+
+- In v1 a Recording Artifact shows a card "<name> is sharing <title>" where the
+  tile would be. The recorder receives no document access.
+- Captions and reactions overlay the Content Share tile as they overlay a screen
+  share.
+
+### Draw becomes multiplayer
+
+- Drawings move onto the content layer: a Drawing's body is a Yjs document
+  logged through `suite.content`, like Writer, Sheets and Slides. Snapshot saves
+  and conflict-recovery copies give way to live sync. Existing drawings convert
+  on first open.
+- The Draw app outside Meet gains the same live editing and presence.
+
+## Constraints
+
+- Meet does not render product internals. A `DocumentTypeDefinition` marked
+  `focusable` has a document surface that also renders as a Focused surface when
+  given `focused`; Meet mounts it with a `DocumentSession` opened through the
+  Call Grant and reads the definitions through `DOCUMENT_TYPES_KEY`.
+- Content Share state is owned by Suite, not the media backend, so it works on
+  both media backends from ADR 0016. Suite publishes changes through Frappe
+  realtime to admitted participants and returns the current share in the join
+  snapshot.
+- The Follow position is ephemeral presence published through the content
+  layer's awareness, not through Meet signalling.
+- A Focused surface has no route-leave guards. On unmount (leaving the call or
+  stopping the share) the collab room sends unsent edits, and the surface keeps a
+  recovery copy of work that is not saved. Hidden tiles stay mounted, as Call
+  layout requires.
+- Phone layout: the tile fills the stage; editing tools collapse to the product's
+  phone toolbar.
+- Keyboard: focus decides the owner. With focus inside the Content Share tile the
+  product's shortcuts apply and Meet's microphone, camera and push-to-talk
+  shortcuts stand down; outside it, Meet's apply and the product's do not. Meet
+  claims Space only while push-to-talk is on. Microphone and camera remain on the
+  toolbar.
+
+## Open questions
+
+- When the Sharer leaves for good, the share ends. Should it pass to a host or
+  co-host instead?
+- Should stopping offer the Sharer "Keep access", turning the Call Grant into
+  ordinary Drive shares for signed-in participants at their call role?
+
+## Slices
+
+1. **Focused surface contract.** Add `focusable` to `DocumentTypeDefinition`
+   and a `focused` prop to the Writer, Sheets and Slides surfaces: no Drive
+   header or file actions, no route-leave guards, a recovery copy kept on unmount
+   for unsaved work. No Meet changes.
+2. **Call Grant.** `suite.drive` exposes its existing share-link workflows to a
+   producer: `create_link`, `rotate_link` and `revoke_link`, run as the session
+   user and needing Manage. No change to Drive's access rules. Meet uses them in
+   slice 3.
+3. **Share lifecycle.** Meet Room live state for the Content Share, API to
+   start, change role and stop, realtime events, join snapshot, auto-stop on
+   leave or end, and an ADR for state ownership.
+4. **Stage tile.** Picker, Present menu entry, tile in `MeetingLayout` with pin
+   and layout behaviour, Open in product, notifications.
+5. **Follow.** Position publishing and following in each focused surface.
+6. **Recording card.** Recorder projection carries the share title and Sharer
+   name; versioned per ADR 0009.
+7. **Draw on the content layer.** Yjs schema, editor spec, conversion of
+   existing drawings, presence; then the Draw focused surface in Meet.
+
+Slices 1–4 deliver a usable share for Writer, Sheets and Slides. Slice 7 runs in
+parallel and lands Draw when complete.
+
+## Verification
+
+- Behavioral tests through each module interface: the Call Grant (mint, rotate,
+  revoke, Manage required, revoke of a gone link answers False), share lifecycle
+  (single share, replace, stop on leave/end, reconnect grace), and the stage
+  layout's pinning with a Content Share tile.
+- An end-to-end test with two signed-in participants and one guest: share a
+  Writer document with Edit, type from each, observe live edits, stop, and
+  confirm the guest loses access.
+- Draw conversion tested against existing drawing fixtures before any
+  production drawing is converted.
