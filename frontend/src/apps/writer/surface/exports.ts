@@ -7,10 +7,7 @@ import { mediaNodeId } from '@/apps/writer/extensions/drive-media'
 import { currentTabHTML } from '@/apps/writer/extensions/tabs'
 import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
 
-type ExportCredentials = Pick<
-  DocumentSession['credentials'],
-  'fetch' | 'heldContext' | 'heldContextFor'
->
+type ExportCredentials = Pick<DocumentSession['credentials'], 'fetch' | 'heldContextFor'>
 
 export type ExportScope = 'document' | 'tab'
 

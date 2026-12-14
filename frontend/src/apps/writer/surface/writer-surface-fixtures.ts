@@ -47,6 +47,7 @@ function surfaceSession(
     credentials: {
       context: {},
       heldContext: {},
+      heldContextFor: () => ({}),
       fetch,
       fetchHeld: fetch,
       group: () => [],

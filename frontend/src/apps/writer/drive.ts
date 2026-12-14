@@ -11,10 +11,10 @@ export function embedUrl(node: string): string {
 }
 
 export function signedDriveFileUrl(
-  credentials: Pick<CredentialGrouper, 'heldContext' | 'heldContextFor'>,
+  credentials: Pick<CredentialGrouper, 'heldContextFor'>,
 ): DriveFileUrl {
   return async (node) => {
-    const context = credentials.heldContextFor?.([node]) ?? credentials.heldContext
+    const context = credentials.heldContextFor([node])
     return (await client.query(api.drive.nodes.contentUrl, { node }, { context })).url
   }
 }

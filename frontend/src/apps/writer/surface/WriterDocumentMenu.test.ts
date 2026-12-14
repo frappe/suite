@@ -66,6 +66,7 @@ const session = fromPartial<DocumentSession>({
   credentials: {
     context: { partition: () => 'test', scope: () => ({}) },
     heldContext: { partition: () => 'test', scope: () => ({}) },
+    heldContextFor: () => ({ partition: () => 'test', scope: () => ({}) }),
     group: vi.fn(),
     fetch: vi.fn(),
     fetchHeld: vi.fn(),

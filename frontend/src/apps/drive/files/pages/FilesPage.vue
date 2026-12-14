@@ -991,27 +991,19 @@ const bulkActions = computed(() => {
       : listing.rows.some((row) => nodeActions(row, signedIn.value)[action])
   return trashActions.value
     ? [
-        ...(offered('restore')
-          ? [
-              {
-                label: 'Restore',
-                icon: 'lucide-undo-2',
-                disabled: trash.pending.value || !allow('restore'),
-                onClick: runRestore,
-              },
-            ]
-          : []),
-        ...(offered('deleteForever')
-          ? [
-              {
-                key: 'delete-forever',
-                label: 'Delete forever',
-                icon: 'lucide-trash-2',
-                disabled: trash.pending.value || !allow('deleteForever'),
-                onClick: runPurge,
-              },
-            ]
-          : []),
+        {
+          label: 'Restore',
+          icon: 'lucide-undo-2',
+          disabled: trash.pending.value || !allow('restore'),
+          onClick: runRestore,
+        },
+        {
+          key: 'delete-forever',
+          label: 'Delete forever',
+          icon: 'lucide-trash-2',
+          disabled: trash.pending.value || !allow('deleteForever'),
+          onClick: runPurge,
+        },
       ]
     : [
         ...(offered('move')

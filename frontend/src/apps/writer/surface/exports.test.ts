@@ -28,7 +28,7 @@ const shareLink: RequestContext = {
 }
 const credentials = (fetch: (url: string) => Promise<Response>) => ({
   fetch,
-  heldContext: shareLink,
+  heldContextFor: () => shareLink,
 })
 
 const net = vi.hoisted(() => {
