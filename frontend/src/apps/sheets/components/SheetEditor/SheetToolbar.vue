@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-toolbar" :class="{ 'sn-toolbar--pill': phone }">
+  <div class="sn-toolbar">
     <template v-if="$slots.menus">
       <slot name="menus" />
       <div class="sn-vr sn-menus-vr" />
@@ -338,7 +338,7 @@
               :aria-label="__('More tools')"
               :variant="open ? 'subtle' : 'ghost'"
               size="sm"
-              :icon="phone ? 'lucide-ellipsis' : 'lucide-chevrons-right'"
+              icon="lucide-chevrons-right"
               :tooltip="__('More tools')"
             />
           </template>
@@ -361,7 +361,7 @@
 </template>
 
 <script setup lang="ts">
-import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
+import { createReusableTemplate } from '@vueuse/core'
 import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
@@ -440,7 +440,6 @@ const GROUPS = [
 ] as const
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
-const phone = useMediaQuery('(max-width: 767.98px)')
 
 function groupState(name: ToolGroup) {
   const inert = props.readOnly && name !== 'insert'
@@ -506,13 +505,6 @@ const currencyIcon = computed(
   background: var(--sn-bar-bg);
   border-bottom: 1px solid var(--sn-bar-line);
   flex-shrink: 0;
-}
-.sn-toolbar--pill {
-  @apply rounded-full;
-  margin: 0 8px 6px;
-  padding: 0 6px;
-  background: var(--surface-gray-1);
-  border-bottom: 0;
 }
 .sn-toolbar-tools {
   position: relative;
@@ -590,15 +582,9 @@ const currencyIcon = computed(
   background: var(--outline-gray-2);
   flex-shrink: 0;
 }
-.sn-toolbar--pill .sn-vr {
-  background: var(--surface-gray-3);
-}
 
 .sn-menus-vr {
   margin: 0 10px;
-}
-.sn-toolbar--pill .sn-menus-vr {
-  margin: 0 2px;
 }
 
 :is(.sn-toolbar, .sn-more) :deep(.sn-font-family) {

@@ -28,6 +28,7 @@ const shown = vi.hoisted(() => ({
   copy: vi.fn(),
   trash: vi.fn(),
   star: vi.fn(),
+  phoneMenu: [{ label: 'Download' }, { label: 'Print' }, { label: 'Find and replace' }],
 }))
 vi.mock('@/apps/drive', async () => {
   const { computed } = await import('vue')
@@ -152,7 +153,13 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
 
         return h('button', { 'data-comment-menu': '', onClick: props.openComments })
       }
-      return () => [slots.header?.({}), menus(), slots.aside?.()]
+      return () => [
+        slots.header?.({ phoneMenu: shown.phoneMenu }),
+        h('output', { 'data-writable': '' }, String(props.writable)),
+        menus(),
+        slots.banner?.(),
+        slots.aside?.(),
+      ]
     },
   }),
 }))
@@ -348,6 +355,71 @@ it("starts a comment on the cursor cell from the editor's Comment, for a comment
   await nextTick()
   expect(drafted).toEqual(['sheets:cell:A1!Sheet1'])
   expect(document.querySelector('[data-comments]')).not.toBeNull()
+})
+
+function screenIs(phone: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: phone,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+}
+
+describe('SheetsSurface on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const writable = () => document.querySelector('[data-writable]')?.textContent
+  const notice = () => document.querySelector('[data-phone-notice]')?.textContent?.trim() ?? null
+
+  it('opens a sheet the person may edit as view only, with a quiet line that editing is on desktop', async () => {
+    screenIs(true)
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({
+      writable: 'false',
+      notice: 'Editing is available on desktop',
+    })
+  })
+
+  it('keeps the sheet editable and shows no notice off a phone', async () => {
+    screenIs(false)
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({ writable: 'true', notice: null })
+  })
+
+  it("adds the editor's Download, Print and Find, then Version history, to the ⋯ menu", async () => {
+    screenIs(true)
+    await mountSurface()
+
+    const added: unknown = shown.menu.discard
+    if (!Array.isArray(added)) throw new Error('the ⋯ menu got no phone items')
+    expect(added.map((item: FileItem) => item.label)).toEqual([
+      'Download',
+      'Print',
+      'Find and replace',
+      'Version history',
+    ])
+    expect(added.slice(0, 3)).toEqual(shown.phoneMenu)
+    added.slice(0, 3).forEach((item, i) => expect(item).toBe(shown.phoneMenu[i]))
+    expect(added[3]).toBe(fileItem('document', 'Version history'))
+  })
+
+  it('leaves the ⋯ menu as it was off a phone', async () => {
+    screenIs(false)
+    await mountSurface()
+
+    expect(shown.menu.discard).toBeUndefined()
+  })
+
+  it('tells a viewer nothing about desktop, whose sheet stays view only there too', async () => {
+    screenIs(true)
+    role.value = 10
+    await mountSurface()
+
+    expect({ writable: writable(), notice: notice() }).toEqual({ writable: 'false', notice: null })
+  })
 })
 
 describe('SheetsSurface losing edit access in the live room', () => {

@@ -15,6 +15,7 @@ import {
 } from '@/apps/drive'
 import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
+import { usePhone } from '@/apps/sheets/components/SheetEditor/usePhone'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
@@ -110,8 +111,10 @@ const canCopy = computed(
 const editorKey = computed(() =>
   preview.value ? `version-${preview.value.version.seq}` : `sheet-${bodyRevision.value}`,
 )
+const phone = usePhone()
+const mayEditHere = computed(() => access.writable.value && !phone.value)
 const editorWritable = computed(
-  () => access.writable.value && !restoring.value && preview.value === null,
+  () => mayEditHere.value && !restoring.value && preview.value === null,
 )
 useHideRail(() => access.readable.value && !editor.value?.hasLoadError)
 const cursor = computed<CellAnchor | null>(() =>
@@ -156,6 +159,17 @@ function commentOnCell() {
 
 const header = useTemplateRef<{ focusTitle(): void }>('header')
 const documentActions = useDriveDocumentActions(props.session)
+const versionHistory = computed(() =>
+  props.session.panels.value.includes('versions')
+    ? [
+        {
+          label: __('Version history'),
+          icon: 'lucide-history',
+          onClick: () => showPanel('versions'),
+        },
+      ]
+    : [],
+)
 const fileActions = computed(() => ({
   copy: documentActions.value.file,
   document: [
@@ -163,15 +177,7 @@ const fileActions = computed(() => ({
       ? [{ label: __('Rename'), icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
       : []),
     ...starAction(props.session),
-    ...(props.session.panels.value.includes('versions')
-      ? [
-          {
-            label: __('Version history'),
-            icon: 'lucide-history',
-            onClick: () => showPanel('versions'),
-          },
-        ]
-      : []),
+    ...versionHistory.value,
   ],
   remove: documentActions.value.remove,
 }))
@@ -427,7 +433,7 @@ useDocumentLeaveGuard({
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
       >
-        <template #header="{ viewOnly, status: EditorStatus, actions: EditorActions }">
+        <template #header="{ viewOnly, phoneMenu, status: EditorStatus, actions: EditorActions }">
           <DriveDocumentHeader
             ref="header"
             class="sheets-header"
@@ -451,6 +457,7 @@ useDocumentLeaveGuard({
                 :panel="panel"
                 :settings="menuSettings"
                 :file="[]"
+                :discard="phone ? [...phoneMenu, ...versionHistory] : undefined"
                 :remove="[]"
                 @toggle-panel="togglePanel"
               />
@@ -462,7 +469,7 @@ useDocumentLeaveGuard({
           <SheetVersionBar
             :preview="preview"
             :step="previewStep"
-            :writable="access.writable.value"
+            :writable="mayEditHere"
             :can-copy="canCopy"
             :restoring="restoring"
             @exit="leavePreview"
@@ -470,6 +477,16 @@ useDocumentLeaveGuard({
             @copy="makeCopy(preview.version)"
             @restore="confirmRestore(preview.version)"
           />
+        </template>
+        <template v-else-if="phone && access.writable.value" #banner>
+          <p
+            class="flex shrink-0 items-center gap-1.5 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-1.5 text-p-sm text-ink-gray-6"
+            role="status"
+            data-phone-notice
+          >
+            <span class="lucide-monitor size-3.5 shrink-0" aria-hidden="true" />
+            {{ __('Editing is available on desktop') }}
+          </p>
         </template>
 
         <template #aside>
@@ -484,7 +501,7 @@ useDocumentLeaveGuard({
           :comments="comments"
           :sheets="sheetNames"
           :can-comment="access.canComment.value"
-          :can-edit-document="access.writable.value"
+          :can-edit-document="mayEditHere"
           :go-to-cell="goToCell"
           :previewed-version="picked"
           :is-restoring-version="restoring"
@@ -512,11 +529,6 @@ useDocumentLeaveGuard({
   background: var(--sn-bar-bg);
   position: relative;
   z-index: 10;
-}
-@media (max-width: 767.98px) {
-  .sheets-header {
-    border-bottom-color: transparent;
-  }
 }
 .sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);

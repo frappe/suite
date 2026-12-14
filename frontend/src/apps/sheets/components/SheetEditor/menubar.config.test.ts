@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 // @ts-expect-error — plain JS config factory, no type declarations.
-import { buildMenuBar } from './menubar.config.js'
+import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 
 type Option = {
   label: string
@@ -383,5 +383,27 @@ describe('buildMenuBar', () => {
     expect(named('Ask AI…')).toBeUndefined()
     expect(named('Cell history')).toBeUndefined()
     expect(named('Remove filter')).toBeDefined()
+  })
+})
+
+describe('phoneMenuItems', () => {
+  it('hands the phone ⋯ menu the menu bar items Download, Print and Find, as a viewer has them', () => {
+    const { fns, args } = actions({ mayEdit: false, readOnly: true })
+    const menus: Menu[] = buildMenuBar(args)
+    const phone: Option[] = phoneMenuItems(menus)
+
+    expect(phone.map((o) => o.label)).toEqual(['Download', 'Print', 'Find and replace'])
+    expect(phone[0]).toBe(items(menu(menus, 'File').options).find((o) => o.label === 'Download'))
+    expect(phone[1]).toBe(items(menu(menus, 'File').options).find((o) => o.label === 'Print'))
+    expect(phone[2]).toBe(
+      items(menu(menus, 'Edit').options).find((o) => o.label === 'Find and replace'),
+    )
+    expect(items(phone[0].submenu!).map((o) => o.label)).toEqual(['CSV', 'XLSX'])
+
+    for (const option of items(phone)) option.onClick?.()
+    expect(fns.downloadCSV).toHaveBeenCalledOnce()
+    expect(fns.downloadXLSX).toHaveBeenCalledOnce()
+    expect(fns.print.mock.calls).toEqual([['sheet'], ['all']])
+    expect(fns.openFindReplace).toHaveBeenCalledOnce()
   })
 })
