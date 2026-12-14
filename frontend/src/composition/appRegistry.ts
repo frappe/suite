@@ -1,4 +1,4 @@
-import { computed, type Component, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { calendarArea, useUpcomingSummary } from '@/apps/calendar'
@@ -8,7 +8,9 @@ import { meetArea } from '@/apps/meet'
 import { peopleArea } from '@/apps/people'
 import { adminArea } from '@/composition/admin'
 import { homeArea } from '@/composition/home'
+import type { FaviconInk } from '@/platform/app-icons'
 import type { AreaBadge, AreaDefinition, RegisteredPaletteSearch } from '@/platform/contracts'
+import type { TabIcon } from '@/platform/page-meta'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
@@ -30,14 +32,21 @@ export function findArea(id: string): AreaDefinition | undefined {
   return areaDefinitions.find((area) => area.id === id)
 }
 
+// Only the tab gets these colours; the rail keeps its gray icons.
+const TAB_INK = new Map<string, FaviconInk>([
+  [mailArea.id, 'blue'],
+  [calendarArea.id, 'blue'],
+  [meetArea.id, 'red'],
+])
+
 /**
  * The icon for a browser tab on an area's pages, so open tabs tell sub-apps apart.
  * Home and workspace pages such as Admin are Suite itself and keep the Suite logo.
  */
-export function areaTabIcon(id: string | undefined): Component | undefined {
+export function areaTabIcon(id: string | undefined): TabIcon | undefined {
   const area = id ? findArea(id) : undefined
   if (!area || area.id === homeArea.id || area.placement === 'workspace') return undefined
-  return area.icon
+  return { icon: area.icon, ink: TAB_INK.get(area.id) }
 }
 
 export interface AppRegistry {

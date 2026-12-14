@@ -36,6 +36,8 @@ function faviconInk() {
   )
 }
 
+const escape = (text: string) => text.replace(/[()]/g, '\\$&')
+
 const FolderIcon = defineComponent(
   () => () => h('svg', { viewBox: '0 0 24 24' }, [h('path', { d: 'M3 7h18' })]),
 )
@@ -128,7 +130,12 @@ describe('page meta', () => {
   it("shows a document's icon, else its area's icon, else the Suite logo as the favicon", () => {
     document.head.innerHTML = '<link rel="icon" href="/suite-logo.svg">'
     const uninstall = installPageMeta(router(routeIn('drive')), {
-      routeIcon: (route) => (route.meta.area === 'drive' ? FolderIcon : undefined),
+      routeIcon: (route) =>
+        route.meta.area === 'drive'
+          ? { icon: FolderIcon }
+          : route.meta.area === 'mail'
+            ? { icon: FolderIcon, ink: 'blue' }
+            : undefined,
     })
     const folder = faviconInk()
     expect(folder).toMatch(/^#383838 .*<path d="M3 7h18"/)
@@ -144,6 +151,8 @@ describe('page meta', () => {
 
     applyRouteMeta(routeIn('home'))
     expect(faviconInk()).toBe('/suite-logo.svg')
+    applyRouteMeta(routeIn('mail'))
+    expect(faviconInk()).toMatch(new RegExp(`^${escape(colors.light.blue[800])} `))
     applyRouteMeta(routeIn('drive'))
     expect(faviconInk()).toBe(folder)
 
@@ -168,7 +177,9 @@ describe('page meta', () => {
       }),
     )
     try {
-      const uninstall = installPageMeta(router(routeIn('drive')), { routeIcon: () => FolderIcon })
+      const uninstall = installPageMeta(router(routeIn('drive')), {
+        routeIcon: () => ({ icon: FolderIcon }),
+      })
       expect(faviconInk()).toMatch(/^#e2e2e2 /)
       const releaseSheet = usePageIcon(() => 'sheets')
       expect(faviconInk()).toBe(colors.dark.green[200])

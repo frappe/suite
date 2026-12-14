@@ -10,7 +10,12 @@ import {
 } from 'vue'
 import type { HistoryState, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 
-import { appFaviconHref, componentFaviconHref, type AppIconName } from '@/platform/app-icons'
+import {
+  appFaviconHref,
+  componentFaviconHref,
+  type AppIconName,
+  type FaviconInk,
+} from '@/platform/app-icons'
 
 type Registration<T> = {
   id: symbol
@@ -23,7 +28,7 @@ let order = 0
 let installedRouter: Router | null = null
 let routeTitle = ''
 let routeIconOf: RouteIcon = () => undefined
-let routeIcon: Component | undefined
+let routeIcon: TabIcon | undefined
 let suiteFavicon: string | null = null
 
 function overrides<T>(isSet: (value: T) => boolean, render: () => void) {
@@ -131,8 +136,14 @@ export function appPageMeta(pageTitle: string | undefined, appName: string) {
   return { title: appDocumentTitle(pageTitle, appName) }
 }
 
+/** An icon component for the browser tab, drawn in `ink`, which defaults to gray. */
+export interface TabIcon {
+  icon: Component
+  ink?: FaviconInk
+}
+
 /** The icon a route shows in the browser tab when no view sets one, such as its area's icon. */
-export type RouteIcon = (route: RouteLocationNormalizedLoaded) => Component | undefined
+export type RouteIcon = (route: RouteLocationNormalizedLoaded) => TabIcon | undefined
 
 export function installPageMeta(
   router: Router,
@@ -199,7 +210,7 @@ function renderIcon(): void {
   const icon = icons.current()
   const href =
     (icon && appFaviconHref(icon, theme)) ||
-    (routeIcon && componentFaviconHref(routeIcon, theme)) ||
+    (routeIcon && componentFaviconHref(routeIcon.icon, theme, routeIcon.ink)) ||
     suiteFavicon
   if (href && link.getAttribute('href') !== href) link.setAttribute('href', href)
 }
