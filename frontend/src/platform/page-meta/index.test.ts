@@ -1,7 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { colors } from 'frappe-ui/tailwind/tokens'
 import { describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref } from 'vue'
+import { defineComponent, effectScope, h, nextTick, ref } from 'vue'
 
 import {
   applyRouteMeta,
@@ -31,8 +31,14 @@ function faviconInk() {
   const href = document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? ''
   if (!href.startsWith('data:image/svg+xml,')) return href
   const svg = decodeURIComponent(href.slice('data:image/svg+xml,'.length))
-  return svg.match(/stroke="(oklch\([^)]*\))"/)?.[1]
+  return (
+    svg.match(/stroke="(oklch\([^)]*\))"/)?.[1] ?? `${svg.match(/ color="([^"]*)"/)?.[1]} ${svg}`
+  )
 }
+
+const FolderIcon = defineComponent(
+  () => () => h('svg', { viewBox: '0 0 24 24' }, [h('path', { d: 'M3 7h18' })]),
+)
 
 describe('page meta', () => {
   it('arbitrates title overrides and restores the route fallback', () => {
@@ -119,10 +125,13 @@ describe('page meta', () => {
     expect(newDocumentType({ newDocument: 'Writer Document' }, 1_000)).toBeNull()
   })
 
-  it("shows a content document's own icon as the favicon and keeps the Suite logo elsewhere", () => {
+  it("shows a document's icon, else its area's icon, else the Suite logo as the favicon", () => {
     document.head.innerHTML = '<link rel="icon" href="/suite-logo.svg">'
-    const uninstall = installPageMeta(router(routeIn('drive')))
-    expect(faviconInk()).toBe('/suite-logo.svg')
+    const uninstall = installPageMeta(router(routeIn('drive')), {
+      routeIcon: (route) => (route.meta.area === 'drive' ? FolderIcon : undefined),
+    })
+    const folder = faviconInk()
+    expect(folder).toMatch(/^#383838 .*<path d="M3 7h18"/)
 
     const releaseWriter = usePageIcon(() => 'writer')
     expect(faviconInk()).toBe(colors.light.blue[800])
@@ -131,11 +140,17 @@ describe('page meta', () => {
     releaseSheet()
     expect(faviconInk()).toBe(colors.light.blue[800])
     releaseWriter()
-    expect(faviconInk()).toBe('/suite-logo.svg')
+    expect(faviconInk()).toBe(folder)
 
-    usePageIcon(() => 'writer')
+    applyRouteMeta(routeIn('home'))
+    expect(faviconInk()).toBe('/suite-logo.svg')
+    applyRouteMeta(routeIn('drive'))
+    expect(faviconInk()).toBe(folder)
+
+    const releaseAfterUninstall = usePageIcon(() => 'writer')
     uninstall()
     expect(faviconInk()).toBe('/suite-logo.svg')
+    releaseAfterUninstall()
   })
 
   it('switches the favicon with the OS colour scheme so Safari gets dark favicons too', () => {
@@ -153,7 +168,8 @@ describe('page meta', () => {
       }),
     )
     try {
-      const uninstall = installPageMeta(router(routeIn('drive')))
+      const uninstall = installPageMeta(router(routeIn('drive')), { routeIcon: () => FolderIcon })
+      expect(faviconInk()).toMatch(/^#e2e2e2 /)
       const releaseSheet = usePageIcon(() => 'sheets')
       expect(faviconInk()).toBe(colors.dark.green[200])
 
@@ -162,6 +178,7 @@ describe('page meta', () => {
       expect(faviconInk()).toBe(colors.light.green[800])
 
       releaseSheet()
+      expect(faviconInk()).toMatch(/^#383838 /)
       uninstall()
       expect(listeners.size).toBe(0)
     } finally {

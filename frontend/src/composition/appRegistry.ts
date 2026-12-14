@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue'
+import { computed, type Component, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { calendarArea, useUpcomingSummary } from '@/apps/calendar'
@@ -28,6 +28,16 @@ export const paletteSearchSources: readonly RegisteredPaletteSearch[] = areaDefi
 
 export function findArea(id: string): AreaDefinition | undefined {
   return areaDefinitions.find((area) => area.id === id)
+}
+
+/**
+ * The icon for a browser tab on an area's pages, so open tabs tell sub-apps apart.
+ * Home and workspace pages such as Admin are Suite itself and keep the Suite logo.
+ */
+export function areaTabIcon(id: string | undefined): Component | undefined {
+  const area = id ? findArea(id) : undefined
+  if (!area || area.id === homeArea.id || area.placement === 'workspace') return undefined
+  return area.icon
 }
 
 export interface AppRegistry {
