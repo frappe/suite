@@ -28,7 +28,7 @@ const shown = vi.hoisted(() => ({
   copy: vi.fn(),
   trash: vi.fn(),
   star: vi.fn(),
-  phoneMenu: [{ label: 'Download' }, { label: 'Print' }, { label: 'Find and replace' }],
+  phoneMenu: [{ label: 'Download' }, { label: 'Print' }, { label: 'Find' }],
 }))
 vi.mock('@/apps/drive', async () => {
   const { computed } = await import('vue')
@@ -289,8 +289,7 @@ it('leaves the ⋯ menu only Comments, Copy link and shortcuts, and moves the fi
 
   expect(shown.menu.file).toEqual([])
   expect(shown.menu.remove).toEqual([])
-  for (const prop of ['transfer', 'review', 'link', 'discard'])
-    expect(shown.menu[prop]).toBeUndefined()
+  for (const prop of ['transfer', 'review', 'link']) expect(shown.menu[prop]).toBeUndefined()
   expect(toggles()).toEqual(['comments'])
 
   expect(fileLabels('copy')).toEqual(['Make a copy'])
@@ -398,7 +397,7 @@ describe('SheetsSurface on a phone', () => {
     expect(added.map((item: FileItem) => item.label)).toEqual([
       'Download',
       'Print',
-      'Find and replace',
+      'Find',
       'Version history',
     ])
     expect(added.slice(0, 3)).toEqual(shown.phoneMenu)
@@ -406,11 +405,14 @@ describe('SheetsSurface on a phone', () => {
     expect(added[3]).toBe(fileItem('document', 'Version history'))
   })
 
-  it('leaves the ⋯ menu as it was off a phone', async () => {
+  it('adds only Version history, the File menu item itself, to the ⋯ menu off a phone', async () => {
     screenIs(false)
     await mountSurface()
 
-    expect(shown.menu.discard).toBeUndefined()
+    const added: unknown = shown.menu.discard
+    if (!Array.isArray(added)) throw new Error('the ⋯ menu got no Version history')
+    expect(added.map((item: FileItem) => item.label)).toEqual(['Version history'])
+    expect(added[0]).toBe(fileItem('document', 'Version history'))
   })
 
   it('tells a viewer nothing about desktop, whose sheet stays view only there too', async () => {

@@ -457,7 +457,7 @@ useDocumentLeaveGuard({
                 :panel="panel"
                 :settings="menuSettings"
                 :file="[]"
-                :discard="phone ? [...phoneMenu, ...versionHistory] : undefined"
+                :discard="phone ? [...phoneMenu, ...versionHistory] : versionHistory"
                 :remove="[]"
                 @toggle-panel="togglePanel"
               />

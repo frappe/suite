@@ -525,6 +525,7 @@
         :find="_findCells"
         :read="_readIds"
         :write="(before, after, sn) => phone || _replaceCells(before, after, sn)"
+        :can-replace="writable"
         :is-protected="(id) => _cellSilentlyProtected(id)"
         @close="closeFindReplace"
         @navigate-to="onNavigateTo"

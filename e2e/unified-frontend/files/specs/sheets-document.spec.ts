@@ -308,7 +308,7 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await expect(page.locator(".sn-addrows")).toHaveCount(0);
 	const more = page.locator(".sheets-header").getByRole("button", { name: "More actions" });
 	await more.click();
-	for (const name of ["Download", "Print", "Find and replace", "Version history"]) {
+	for (const name of ["Download", "Print", "Find", "Version history"]) {
 		await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
 	}
 	await page.keyboard.press("Escape");
@@ -322,6 +322,7 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await expect(page.getByText("Editing is available on desktop")).toHaveCount(0);
 	await more.click();
 	await expect(page.getByRole("menuitem", { name: "Copy link", exact: true })).toBeVisible();
+	await expect(page.getByRole("menuitem", { name: "Version history", exact: true })).toBeVisible();
 	await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await goTo("A1");

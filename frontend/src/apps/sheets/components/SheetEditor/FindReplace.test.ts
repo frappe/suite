@@ -13,7 +13,7 @@ vi.mock('frappe-ui', async () => ({
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
 
-function mountPanel() {
+function mountPanel(extra: Record<string, unknown> = {}) {
   const active = ref('Sheet1')
   const cells = {
     Sheet1: { A1: 'apple from first tab' },
@@ -51,6 +51,7 @@ function mountPanel() {
           edits.push({ sheet, before, after })
           Object.assign(cells[sheet]!, after)
         },
+        ...extra,
       }),
   })
   app.use(translationPlugin)
@@ -163,5 +164,33 @@ describe('Find and replace across tabs', () => {
     panel.click('Replace')
     expect(panel.edits).toEqual([])
     expect(panel.cells.Sheet2).toEqual({ A1: 'second tab must survive', B2: 'unrelated text' })
+  })
+})
+
+describe('Find for someone who cannot edit', () => {
+  const controls = (root: HTMLElement) => ({
+    title: root.querySelector('.fr-title')?.textContent?.trim(),
+    inputs: [...root.querySelectorAll('input')].map((input) => input.placeholder),
+    buttons: [...root.querySelectorAll('button')].flatMap((button) =>
+      button.textContent?.trim() ? [button.textContent.trim()] : [],
+    ),
+  })
+
+  it('shows only Find, with no replace field or Replace buttons', () => {
+    const panel = mountPanel({ canReplace: false })
+    expect(controls(panel.root)).toEqual({
+      title: 'Find',
+      inputs: ['Find'],
+      buttons: ['Find next'],
+    })
+  })
+
+  it("keeps an editor's replace field and buttons", () => {
+    const panel = mountPanel()
+    expect(controls(panel.root)).toEqual({
+      title: 'Find & Replace',
+      inputs: ['Find', 'Replace with'],
+      buttons: ['Find next', 'Replace', 'Replace all'],
+    })
   })
 })
