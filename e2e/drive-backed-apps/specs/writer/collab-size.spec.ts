@@ -108,14 +108,14 @@ test.describe("Writer collaboration", () => {
 	for (const bareRefusal of [false, true]) {
 		const testTitle = bareRefusal
 			? "a bare 413 from a proxy leaves a paste unsent, says so, and saves once let through"
-			: "a paste a 200 KiB proxy refuses stays unsent, says so, and saves once the proxy lets it through";
+			: "a paste a 128 KiB proxy refuses stays unsent, says so, and saves once the proxy lets it through";
 		test(testTitle, async ({ owner, testApi, baseURL }) => {
 			test.setTimeout(90_000);
-			const proxy = await bodyLimitProxy(baseURL!, 200 * 2 ** 10, bareRefusal);
+			const proxy = await bodyLimitProxy(baseURL!, 128 * 2 ** 10, bareRefusal);
 			try {
 				await owner.page.goto(`${proxy.origin}/d/${node}`);
 				await expect(writerEditor(owner.page)).toBeVisible();
-				const bigPaste = "p".repeat(300 * 2 ** 10);
+				const bigPaste = incompressibleText(300 * 2 ** 10);
 
 				await pasteText(owner.page, bigPaste);
 
@@ -340,3 +340,15 @@ test.describe("Writer collaboration", () => {
 		).toBeVisible();
 	});
 });
+
+function incompressibleText(length: number): string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+	let seed = 1;
+	let text = "";
+	for (let i = 0; i < length; i++) {
+		seed = (seed * 48271) % 2147483647;
+		text += alphabet[seed % alphabet.length];
+	}
+
+	return text;
+}
