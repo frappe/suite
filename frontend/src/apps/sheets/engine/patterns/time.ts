@@ -49,7 +49,7 @@ function _format(seconds: number, ctx: ParsedTime): string {
 }
 
 function _classifyStep(times: readonly ParsedTime[]): { step: number } | null {
-  if (times.length === 1) return { step: 60 }
+  if (times.length === 1) return { step: 3600 }
   const diffs: number[] = []
   for (let i = 1; i < times.length; i++) {
     const current = times[i]

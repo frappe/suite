@@ -222,3 +222,30 @@ describe('fill handle with dates', () => {
     expect([t.cells.A2, t.cells.A3]).toEqual(['4/4/2026', '5/4/2026'])
   })
 })
+
+describe('fill handle with Ctrl held', () => {
+  it('copies 5 | 3/4/2026 down, as Excel flips the whole drag to Copy Cells', async () => {
+    const t = setup({ A1: '5', B1: '3/4/2026' })
+    await t.fill.fillFromHandle(
+      { r0: 0, c0: 0, r1: 0, c1: 1 },
+      { r0: 0, c0: 0, r1: 2, c1: 1 },
+      true,
+    )
+    expect([t.cells.A2, t.cells.B2, t.cells.A3, t.cells.B3]).toEqual([
+      '5',
+      '3/4/2026',
+      '5',
+      '3/4/2026',
+    ])
+  })
+
+  it('counts a lone 5 down to 6, 7', async () => {
+    const t = setup({ A1: '5' })
+    await t.fill.fillFromHandle(
+      { r0: 0, c0: 0, r1: 0, c1: 0 },
+      { r0: 0, c0: 0, r1: 2, c1: 0 },
+      true,
+    )
+    expect([t.cells.A2, t.cells.A3]).toEqual(['6', '7'])
+  })
+})
