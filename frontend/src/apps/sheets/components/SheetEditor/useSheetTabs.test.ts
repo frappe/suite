@@ -121,4 +121,18 @@ describe('sheet tabs', () => {
     tabs.switchSheet('Sheet2', { preserveEdit: true })
     expect(grid.viewRestore).toHaveBeenLastCalledWith({}, undefined)
   })
+
+  it('keeps a held cell edit through a switch that preserves the edit, and only then', () => {
+    const grid = {
+      viewSnapshot: vi.fn(() => ({})),
+      viewRestore: vi.fn(),
+      clearAll: vi.fn(),
+      moveTo: vi.fn(),
+    }
+    const { tabs } = setup(['Sheet1', 'Sheet2'], grid)
+    tabs.switchSheet('Sheet2', { preserveEdit: true })
+    expect(grid.clearAll).toHaveBeenLastCalledWith({ keepEdit: true })
+    tabs.switchSheet('Sheet1')
+    expect(grid.clearAll).toHaveBeenLastCalledWith({ keepEdit: false })
+  })
 })

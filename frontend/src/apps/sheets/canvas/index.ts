@@ -510,8 +510,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       for (const [id, value] of Object.entries(map)) store(id, value)
       scheduleRender()
     },
-    clearAll() {
-      editor.releaseOverlay()
+    clearAll({ keepEdit = false } = {}) {
+      if (!keepEdit) editor.releaseOverlay()
       for (const k of Object.keys(data)) delete data[k]
       render()
     },
