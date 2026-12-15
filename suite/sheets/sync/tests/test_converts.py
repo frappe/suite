@@ -1,13 +1,19 @@
+import contextlib
 import gzip
 import json
 import struct
+import time
 import uuid
 from unittest.mock import patch
 
 import frappe
 import pycrdt
 from frappe.tests import IntegrationTestCase
+from frappe.utils.background_jobs import create_job_id, get_queue
 from frappe.utils.logging import connection_for
+from rq.executions import Execution
+from rq.job import Job, JobStatus
+from rq.registry import StartedJobRegistry
 
 from suite import content, drive
 from suite.content import Refusal, conversions, live, log, logged, tables
@@ -60,6 +66,7 @@ class TestConvertAll(IntegrationTestCase):
         keep_new_sheets_on_todays_sync(self)
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
+        self.started = frappe.utils.now_datetime()
 
     def old_sheet(self, sheets_data: str = DEVELOP_BODY, *, logged_in: bool = True) -> str:
         """A sheet on today's sync with `sheets_data` as its body; with `logged_in`, converted to its log there."""
@@ -100,13 +107,16 @@ class TestConvertAll(IntegrationTestCase):
         finally:
             frappe.set_user(OWNER)
 
-    def hourly(self, *, setting: str = "new", running: bool = False) -> list[str] | None:
-        """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing."""
+    def hourly(self, *, setting: str = "new", running: bool | None = False) -> list[str] | None:
+        """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing.
+        `running` None reads the convert job's real state in the queue."""
         frappe.set_user("Administrator")
         try:
             with (
                 patch.dict(frappe.local.conf, sheets_new_sync=setting),
-                patch.object(converts, "is_job_enqueued", return_value=running),
+                patch.object(converts, "is_job_enqueued", return_value=running)
+                if running is not None
+                else contextlib.nullcontext(),
                 patch.object(frappe, "enqueue") as enqueue,
             ):
                 converts.retry_left()
@@ -330,14 +340,59 @@ class TestConvertAll(IntegrationTestCase):
         self.assertIn("suite.sheets.sync.converts.retry_left", frappe.get_hooks("scheduler_events")["hourly"])
 
     def test_sheets_a_killed_convert_left_behind_convert_on_the_next_hourly_run(self):
-        sheets = [self.old_sheet(), self.old_sheet(logged_in=False)]
+        done, *left = [self.old_sheet(), self.old_sheet(logged_in=False), self.old_sheet()]
+        convert = converts.convert
 
-        queued = self.hourly()
+        def killed_after_the_first(node: str) -> list[str]:
+            if node != done:
+                raise SystemExit("worker restarted")
+            return convert(node)
 
-        self.assertLessEqual(set(sheets), set(queued or []))
-        self.assertEqual(self.run_queued(queued, sheets)["converted"], {sheet: [] for sheet in sheets})
-        self.assertEqual([system_of(sheet) for sheet in sheets], ["new", "new"])
-        self.assertTrue(set(sheets).isdisjoint(self.hourly() or []))
+        with patch.object(converts, "convert", killed_after_the_first), self.assertRaises(SystemExit):
+            self.convert_all([done, *left])
+        frappe.db.rollback()
+        self.assertEqual([system_of(sheet) for sheet in (done, *left)], ["new", "old", "old"])
+        self.assertEqual(self.error_logs({"reference_name": ["in", [done, *left]]}), [])
+        self.assertEqual(self.error_logs({"method": converts.FINISHED, "creation": [">", self.started]}), [])
+
+        queued = self.hourly() or []
+
+        self.assertNotIn(done, queued)
+        self.assertLessEqual(set(left), set(queued))
+        self.assertEqual(self.run_queued(queued, left)["converted"], {sheet: [] for sheet in left})
+        self.assertEqual([system_of(sheet) for sheet in left], ["new", "new"])
+        self.assertTrue(set(left).isdisjoint(self.hourly() or []))
+
+    def killed_convert_job(self) -> tuple[Job, StartedJobRegistry]:
+        """The convert job as RQ holds it after its worker was killed mid-run: started, no heartbeat for 2 minutes."""
+        queue = get_queue(converts.QUEUE)
+        job = Job.create(
+            converts.CONVERT_ALL,
+            id=create_job_id(converts.JOB_ID),
+            connection=queue.connection,
+            origin=queue.name,
+        )
+        job.set_status(JobStatus.STARTED)
+        job.save()
+        registry = StartedJobRegistry(queue=queue)
+        with queue.connection.pipeline() as pipeline:
+            execution = Execution.create(job, 90, pipeline=pipeline)
+            pipeline.execute()
+        self.addCleanup(job.delete)
+        self.addCleanup(registry.remove_execution, execution)
+        queue.connection.zadd(registry.key, {execution.composite_key: time.time() - 120}, xx=True)
+        return job, registry
+
+    def test_a_killed_convert_job_holds_the_retry_only_until_the_queue_marks_it_failed(self):
+        sheet = self.old_sheet()
+        job, registry = self.killed_convert_job()
+
+        self.assertIsNone(self.hourly(running=None))
+
+        registry.cleanup()
+
+        self.assertEqual(job.get_status(), JobStatus.FAILED)
+        self.assertIn(sheet, self.hourly(running=None) or [])
 
     def test_with_no_sheet_left_it_reads_once_and_queues_and_logs_nothing(self):
         logs = connection_for("Error Log")
