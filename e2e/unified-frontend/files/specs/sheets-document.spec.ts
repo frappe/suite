@@ -231,6 +231,22 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	expect(seen.errors).toEqual([]);
 });
 
+test("a click on another cell while the cell menu is open selects that cell", async ({ page }) => {
+	await openSheet(page);
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const canvas = page.locator("canvas").first();
+	const menu = page.locator(".sn-ctx-menu [role=menu]");
+
+	await canvas.click({ position: { x: 80, y: 40 } });
+	await expect(nameBox).toHaveValue("A1");
+	await canvas.click({ button: "right", position: { x: 80, y: 40 } });
+	await expect(menu).toBeVisible();
+
+	await canvas.click({ position: { x: 600, y: 120 } });
+	await expect(menu).toHaveCount(0);
+	await expect(nameBox).toHaveValue("F4");
+});
+
 const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
 
 
