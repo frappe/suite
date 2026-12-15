@@ -28,10 +28,6 @@ body:has(.sn-slicer) .menu-content.menu-content {
   z-index: 9500;
 }
 
-body:has(.sn-ctx-menu) [data-slot='content']:has(> .sn-cp-pop) {
-  z-index: 9500;
-}
-
 body:has(.dialog-overlay) .sn-pivot-highlight,
 body:has(.dialog-overlay) .sn-pivot-fab,
 body:has(.dialog-overlay) .sn-remote-cursor,

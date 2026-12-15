@@ -7,7 +7,7 @@ import { TransportError } from '@/platform/transport'
 
 import { changedCells, type ChangedCell } from '../collab/changes'
 import { readStoredVersion, writeVersionToCopy } from '../collab/restore'
-import { isOnNewSync } from '../sync/versionKind'
+import { isOnNewSync, isSavedCopy } from '../sync/versionKind'
 import { stampLabel } from './records'
 
 export interface VersionPreview {
@@ -39,12 +39,6 @@ export async function readPreview(
   const isComparable = current && !isSavedCopy(current) && 'state' in stored
   const changes = isComparable ? listChanges(stored.state, current) : null
   return { version, bytes, changes }
-}
-
-const SAVED_COPY_START = new TextEncoder().encode('{"head":')
-
-function isSavedCopy(state: Uint8Array): boolean {
-  return SAVED_COPY_START.every((byte, i) => state[i] === byte)
 }
 
 function listChanges(versionState: Uint8Array, currentState: Uint8Array): ChangedCell[] {

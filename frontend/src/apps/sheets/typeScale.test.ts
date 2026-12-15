@@ -61,4 +61,11 @@ describe('Sheets sizes come from the frappe-ui scale', () => {
     }
     expect(offenders).toEqual({})
   })
+
+  it('keeps the letter spacing of text-2xs on the status-bar stats', () => {
+    const src = fs.readFileSync(path.join(root, 'components/SheetEditor/SheetTabsBar.vue'), 'utf8')
+    const rule = /\n\.sn-stats \{([^}]*)\}/.exec(src)?.[1]
+    expect(rule).toContain('@apply text-2xs')
+    expect(rule).not.toContain('letter-spacing')
+  })
 })

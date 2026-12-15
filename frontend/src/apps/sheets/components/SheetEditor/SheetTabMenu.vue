@@ -94,3 +94,13 @@ const options = computed(() => {
   ]
 })
 </script>
+
+<style scoped>
+.sn-ctx-menu :deep(.sn-tab-dot) {
+  @apply rounded-full;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 1px solid var(--outline-gray-2);
+}
+</style>

@@ -56,13 +56,6 @@ watch(open, (isOpen) => {
   padding-top: 4px;
   padding-bottom: 4px;
 }
-.sn-ctx-menu :deep(.sn-tab-dot) {
-  @apply rounded-full;
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  border: 1px solid var(--outline-gray-2);
-}
 </style>
 
 <style>

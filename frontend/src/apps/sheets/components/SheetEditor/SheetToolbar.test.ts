@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, isRef, nextTick, ref } from 'vue'
 
+import { requireTestElement } from '@/platform/testing/dom'
+
 import SheetToolbar from './SheetToolbar.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -333,6 +335,23 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
   })
 
+  it('closes the Borders panel with one Escape and puts focus back on its button', async () => {
+    const { root } = mountRow()
+    const trigger = button(root, 'Borders')
+    trigger.focus()
+    trigger.click()
+    await settle()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    const focused = requireTestElement(document.activeElement, HTMLElement)
+    expect(document.querySelector('.sn-borders')?.contains(focused)).toBe(true)
+
+    focused.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+
+    expect(document.querySelector('.sn-borders')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('makes the tools inert for viewers', () => {
     const { root } = mountRow({ readOnly: true })
     expect(button(root, 'Bold').closest('.sn-tools--readonly')).not.toBeNull()
@@ -452,6 +471,39 @@ describe('SheetToolbar (row 2)', () => {
       ).toEqual(['text', 'colour', 'cells', 'insert', 'data'])
       panel.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!.click()
       expect(handlers['onUpdate:showSortFilter']).toHaveBeenCalledWith(true)
+    } finally {
+      widths.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('closes More tools with one Escape and puts focus back on its button', async () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.toolGroup ? 100 : 0
+      })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('sn-toolbar-tools') ? 450 : 0
+    })
+    try {
+      const { root } = mountRow()
+      await settle()
+      const trigger = button(root, 'More tools')
+      trigger.focus()
+      trigger.click()
+      await settle()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const focused = requireTestElement(document.activeElement, HTMLElement)
+      expect(document.querySelector('.sn-more')?.contains(focused)).toBe(true)
+
+      focused.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await settle()
+
+      expect(document.querySelector('.sn-more')).toBeNull()
+      expect(document.activeElement).toBe(trigger)
     } finally {
       widths.mockRestore()
       room.mockRestore()

@@ -13,6 +13,7 @@ function mount() {
   document.body.appendChild(parent)
   const activeCell = ref('A1')
   const shared: string[] = []
+  const room = { isOpen: true }
   const grid = createGrid(canvas, {
     cells: { getStyle: () => ({}) },
     host: {
@@ -37,7 +38,9 @@ function mount() {
     showInput,
     refreshActiveFormat: () => {},
     isLoading: () => loading.value,
-    shareCursor: () => shared.push(grid.getActiveCell()),
+    shareCursor: () => {
+      if (room.isOpen) shared.push(grid.getActiveCell())
+    },
   })
   const goLive = (name = 'Saved') => {
     names.splice(0, names.length, name)
@@ -62,6 +65,7 @@ function mount() {
     activeCell,
     showInput,
     shared,
+    room,
   }
 }
 
@@ -123,6 +127,22 @@ describe('an imported sheet going live', () => {
 
     h.goLive()
 
+    expect(h.shared).toEqual(['B2'])
+  })
+
+  it('sends a kept cell on the load after the switch, once the room is open', () => {
+    h.press('ArrowRight')
+    h.press('ArrowDown')
+    h.shared.length = 0
+    h.room.isOpen = false
+    h.names.splice(0, h.names.length, 'Saved')
+
+    h.tabs.syncNames()
+    h.room.isOpen = true
+    h.tabs.syncNames()
+    h.loading.value = false
+
+    expect(h.grid.getActiveCell()).toBe('B2')
     expect(h.shared).toEqual(['B2'])
   })
 

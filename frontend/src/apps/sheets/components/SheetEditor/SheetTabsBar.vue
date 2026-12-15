@@ -330,7 +330,6 @@ function formatStat(n: number) {
   align-items: center;
   gap: 14px;
   padding: 0 14px;
-  letter-spacing: 0.02em;
   color: var(--ink-gray-6);
   flex-shrink: 0;
   white-space: nowrap;
