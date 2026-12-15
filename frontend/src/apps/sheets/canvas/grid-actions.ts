@@ -102,8 +102,8 @@ export function createGridActions(o: GridActionsOptions): GridActions {
 
     extendSel(r, c) {
       S.extendTo(r, c)
-      if (S.mode === 'col') vp.ensureVisible(0, S.head.c)
-      else if (S.mode === 'row') vp.ensureVisible(S.head.r, 0)
+      if (S.mode === 'col') vp.ensureVisible(-1, S.head.c)
+      else if (S.mode === 'row') vp.ensureVisible(S.head.r, -1)
       else vp.ensureVisible(S.head.r, S.head.c)
       o.render()
       host.onSelect?.(activeId())
