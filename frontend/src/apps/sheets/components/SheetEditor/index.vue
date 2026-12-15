@@ -2848,7 +2848,14 @@ function _afterWorkbookLoaded() {
   _applyHiddenRows()
   syncNames()
   const last = _lastTab() ?? legacyCurrent.value
-  if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
+  if (
+    !props.focused &&
+    !props.followUser &&
+    last &&
+    last !== currentSheet.value &&
+    sheetNames.value.includes(last)
+  )
+    switchSheet(last)
   _rememberTab = true
   const active = grid.getActiveCell()
   activeCell.value = active

@@ -2286,8 +2286,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
     isCurving.value = false
     latestGesturePoint.value = undefined
     clearSnapFeedback()
-    releasePointer(event.pointerId)
     if (!restore) commitScene()
+    releasePointer(event.pointerId)
     return true
   }
   if (!selectionGesture || selectionGesture.pointerId !== event.pointerId) return false
@@ -2300,8 +2300,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
   latestGesturePoint.value = undefined
   isRotating.value = false
   clearSnapFeedback()
-  releasePointer(event.pointerId)
   if (!restore) commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -2753,8 +2753,16 @@ function copyLine(line: LineShape): LineShape {
   }
 }
 
+let releasingPointer = false
 function releasePointer(pointerId: number) {
-  if (root.value?.hasPointerCapture(pointerId)) root.value.releasePointerCapture(pointerId)
+  const element = root.value
+  if (!element?.hasPointerCapture(pointerId)) return
+  releasingPointer = true
+  try {
+    element.releasePointerCapture(pointerId)
+  } finally {
+    releasingPointer = false
+  }
 }
 
 function isCorner(handle: ResizeHandle): handle is Corner {
@@ -3014,8 +3022,8 @@ function finishDraw(event: PointerEvent) {
   pendingDraw.value = undefined
   drawing.preview(null)
   drawPointerId = undefined
-  releasePointer(event.pointerId)
   commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3127,8 +3135,8 @@ function finishErase(event: PointerEvent) {
   eraserLastPoint = undefined
   erasedShapeIds.value = []
   eraseOriginal = undefined
-  releasePointer(event.pointerId)
   if (ids.length) deleteShapes(ids)
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3500,6 +3508,7 @@ function finishPointer(event: PointerEvent) {
 }
 
 function cancelPointer(event: PointerEvent) {
+  if (event.type === 'lostpointercapture' && releasingPointer) return
   handleCancelPointer(event)
   drawing.settle()
 }

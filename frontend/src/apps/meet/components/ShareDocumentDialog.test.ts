@@ -7,7 +7,17 @@ import { TransportError } from '@/platform/transport'
 import type { ContentShareController } from '../composables/useContentShare'
 import ShareDocumentDialog from './ShareDocumentDialog.vue'
 
-const feedback = vi.hoisted(() => ({ confirmed: true, asked: 0, errors: new Array<string>() }))
+const feedback: {
+  confirmed: boolean
+  asked: number
+  errors: string[]
+  pickOptions: null | { doctypes?: readonly string[] }
+} = vi.hoisted(() => ({
+  confirmed: true,
+  asked: 0,
+  errors: new Array<string>(),
+  pickOptions: null,
+}))
 
 vi.mock('frappe-ui', async () => {
   const { h } = await import('vue')
@@ -30,7 +40,14 @@ vi.mock('frappe-ui', async () => {
     },
   }
 })
-vi.mock('@/apps/drive', () => ({ useDriveDialogs: () => ({ pickFile: async () => null }) }))
+vi.mock('@/apps/drive', () => ({
+  useDriveDialogs: () => ({
+    pickFile: async (options: { doctypes?: readonly string[] }) => {
+      feedback.pickOptions = options
+      return null
+    },
+  }),
+}))
 vi.mock('@/platform/feedback', () => ({
   confirm: async () => {
     feedback.asked += 1
@@ -45,7 +62,7 @@ let app: App | null = null
 afterEach(() => {
   app?.unmount()
   app = null
-  Object.assign(feedback, { confirmed: true, asked: 0, errors: [] })
+  Object.assign(feedback, { confirmed: true, asked: 0, errors: [], pickOptions: null })
 })
 
 function opened(startNew: ContentShareController['startNew']) {
@@ -110,5 +127,21 @@ describe('sharing a document into a call', () => {
     button('Can view').click()
     await settle()
     expect(root.textContent).not.toContain('Guests in the call can view but not edit.')
+  })
+})
+
+describe('choosing a document from Drive', () => {
+  it('lists only the document types a call can share', async () => {
+    const { button } = opened(vi.fn())
+
+    button('Choose from Drive…').click()
+    await settle()
+
+    expect(feedback.pickOptions?.doctypes).toEqual([
+      'Writer Document',
+      'Sheet',
+      'Presentation',
+      'Drawing',
+    ])
   })
 })

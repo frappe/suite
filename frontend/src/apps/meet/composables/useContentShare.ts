@@ -128,6 +128,8 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
 
   function show(next: ContentShare) {
     reading += 1
+    retryRun += 1
+    clearRetry()
     share.value = next
   }
 
@@ -136,6 +138,8 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     const announced = isUnknownRecord(value.share) ? value.share : null
     if (!announced) {
       reading += 1
+      retryRun += 1
+      clearRetry()
       share.value = null
       return
     }
@@ -185,6 +189,8 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     })
     if (share.value?.name === current.name) {
       reading += 1
+      retryRun += 1
+      clearRetry()
       share.value = null
     }
   }
@@ -223,7 +229,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     const me = options.localUserId()
     if (next && next.name !== before?.name && next.sharer !== me) {
       toast.info(__('{0} is sharing {1}', [next.sharer_name, next.title]))
-    } else if (!next && before && before.sharer !== me) {
+    } else if (!next && before && before.sharer !== me && options.isJoined()) {
       toast.info(__('{0} stopped sharing', [before.sharer_name]))
     }
   })

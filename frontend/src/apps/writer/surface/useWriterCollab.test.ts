@@ -511,6 +511,25 @@ describe('writer collab rebuild', () => {
     expect(collab.banner.value).toBeNull()
   })
 
+  it('shows the opening state and waits a frame before closing the old room on reload', async () => {
+    fakeRooms.room = fakeRooms.makeRoom()
+    const collab = await openCollab()
+    const oldRoom = fakeRooms.room
+    let closed = false
+    oldRoom.close = async () => {
+      closed = true
+    }
+    fakeRooms.room = fakeRooms.makeRoom()
+
+    const reopening = collab.reopen()
+    expect([collab.mode.value, collab.room.value, closed]).toEqual(['opening', null, false])
+    await nextTick()
+    await reopening
+
+    expect(closed).toBe(true)
+    expect([collab.mode.value, collab.room.value]).toEqual(['live', fakeRooms.room])
+  })
+
   it('watches only the live room for lost text, from open until close', async () => {
     fakeRooms.room = fakeRooms.makeRoom()
     watched.clear()

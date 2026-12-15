@@ -3,6 +3,7 @@
     <div class="flex flex-col gap-4">
       <DriveBrowser
         :active="open"
+        :doctypes="doctypes"
         :empty-label="__('Nothing in this folder')"
         :list-label="(name) => __('Files in {0}', [name])"
         @update:location="picked = null"
@@ -54,7 +55,7 @@ import { translate as __ } from '@/platform/translation'
 import { nodeIcon, nodeIconTint, useNodeTypeLabel } from '../internal/icons'
 import DriveBrowser from './DriveBrowser.vue'
 
-defineProps<{ title?: string; action?: string }>()
+defineProps<{ title?: string; action?: string; doctypes?: readonly string[] }>()
 const typeLabel = useNodeTypeLabel()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ choose: [node: DriveNode] }>()

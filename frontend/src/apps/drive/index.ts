@@ -453,7 +453,11 @@ export interface DriveDialogs {
   copy(node: string): Promise<DriveNodeSummary | undefined>
   showDetails(node: string): Promise<void>
   share(node: string, known?: DriveNode): Promise<boolean>
-  pickFile(options?: { title?: string; action?: string }): Promise<DriveNodeSummary | undefined>
+  pickFile(options?: {
+    title?: string
+    action?: string
+    doctypes?: readonly string[]
+  }): Promise<DriveNodeSummary | undefined>
   pickFiles(options?: { title?: string; action?: string }): Promise<DriveNodeSummary[] | undefined>
 }
 

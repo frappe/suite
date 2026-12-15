@@ -427,9 +427,16 @@ onScopeDispose(() => guestRealtime.stop())
 const isShareDocumentOpen = ref(false)
 const isToolbarVisible = ref(true)
 const isHeaderHeld = ref(false)
+const isOnStage = computed(() => state.value === 'joined' || state.value === 'waiting')
 const headerVisible = computed(
-  () => (!autoHideToolbar.value && !contentShare.share.value) || isToolbarVisible.value,
+  () =>
+    !isOnStage.value ||
+    (!autoHideToolbar.value && !contentShare.share.value) ||
+    isToolbarVisible.value,
 )
+watch(state, (next) => {
+  if (next !== 'joined' && next !== 'waiting') isToolbarVisible.value = true
+})
 const recording = usePlatformRecording(
   client,
   snapshot,

@@ -77,9 +77,10 @@ export function useWriterCollab(
   let stopWatching = () => {}
 
   let isClosed = false
+  let opening = 0
 
-  function settleOpened(opened: Opened, stopRemovals: (() => void) | undefined) {
-    if (isClosed) {
+  function settleOpened(request: number, opened: Opened, stopRemovals: (() => void) | undefined) {
+    if (isClosed || request !== opening) {
       stopRemovals?.()
       if (opened.state === 'live') {
         void opened.room.close()
@@ -116,6 +117,7 @@ export function useWriterCollab(
   }
 
   async function open() {
+    const request = ++opening
     mode.value = 'opening'
     openReason.value = null
     openStatus.value = null
@@ -131,9 +133,10 @@ export function useWriterCollab(
           stopRemovals = watchRemovals(openingRoom, keepRemovals)
         },
       })
-      settleOpened(opened, stopRemovals)
+      settleOpened(request, opened, stopRemovals)
     } catch (error) {
       stopRemovals?.()
+      if (request !== opening || isClosed) return
       setOpenFailure(error)
     }
   }
@@ -178,6 +181,7 @@ export function useWriterCollab(
   }
 
   async function rebuildRoom(oldRoom: CollabRoom) {
+    const request = ++opening
     stopWatching()
     setAside.value = null
     const { unsentCount, stopReason } = oldRoom.status
@@ -189,25 +193,29 @@ export function useWriterCollab(
     mode.value = 'opening'
     await nextTick()
     await oldRoom.close()
-    if (!isClosed) {
+    if (!isClosed && request === opening) {
       await open()
     }
   }
 
   async function reopen() {
     if (isClosed) return
+    const request = ++opening
     stopWatching()
     const oldRoom = room.value
     room.value = null
     status.value = null
     openReason.value = null
     openStatus.value = null
+    mode.value = 'opening'
+    await nextTick()
     await oldRoom?.close()
-    if (!isClosed) await open()
+    if (!isClosed && request === opening) await open()
   }
 
   function close() {
     isClosed = true
+    opening += 1
     stopWatching()
     void room.value?.close()
   }

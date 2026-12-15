@@ -88,6 +88,7 @@ function pointerEvent(
   })
   Object.defineProperty(event, 'pointerId', { value: id })
   Object.defineProperty(event, 'pointerType', { value: pointerType })
+  Object.defineProperty(event, 'pressure', { value: 0.5 })
   return event
 }
 
@@ -96,6 +97,7 @@ interface CanvasOptions {
   activeTool?: DrawingTool | null
   liveScene?: boolean
   initial?: Scene
+  capturesPointer?: boolean
 }
 
 async function mountCanvas(options: CanvasOptions = {}) {
@@ -132,7 +134,9 @@ async function mountCanvas(options: CanvasOptions = {}) {
       }
     },
     flush: vi.fn(async () => {}),
-    commit: vi.fn(),
+    commit: vi.fn(() => {
+      live?.push()
+    }),
     settle,
     undo: () => false,
     redo: () => false,
@@ -157,11 +161,26 @@ async function mountCanvas(options: CanvasOptions = {}) {
   await nextTick()
   const canvas = host.querySelector('section')
   if (!canvas) throw new Error('The canvas is missing')
-  Object.assign(canvas, {
-    setPointerCapture: vi.fn(),
-    releasePointerCapture: vi.fn(),
-    hasPointerCapture: vi.fn(() => false),
-  })
+  const captured = new Set<number>()
+  Object.assign(
+    canvas,
+    options.capturesPointer
+      ? {
+          setPointerCapture: vi.fn((id: number) => captured.add(id)),
+          hasPointerCapture: vi.fn((id: number) => captured.has(id)),
+          releasePointerCapture: vi.fn((id: number) => {
+            if (!captured.delete(id)) return
+            const event = new MouseEvent('lostpointercapture', { bubbles: true })
+            Object.defineProperty(event, 'pointerId', { value: id })
+            canvas.dispatchEvent(event)
+          }),
+        }
+      : {
+          setPointerCapture: vi.fn(),
+          releasePointerCapture: vi.fn(),
+          hasPointerCapture: vi.fn(() => false),
+        },
+  )
   return { canvas, unfollow, doc, settle }
 }
 
@@ -247,6 +266,63 @@ describe('a remote change while a mouse gesture is in progress', () => {
     expect(settle).toHaveBeenCalled()
     await nextTick()
     expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+  })
+
+  it('keeps a pen stroke committed before releasing capture when a remote change waits', async () => {
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'draw',
+      liveScene: true,
+      capturesPointer: true,
+    })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 60, 60, 'mouse'))
+    await nextTick()
+    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 80, 80, 'mouse'))
+    await nextTick()
+    await nextTick()
+
+    const ids = readScene(doc).rectangles.map((shape) => shape.id)
+    expect(ids).toContain('remote')
+    expect(ids.some((id) => id.startsWith('draw'))).toBe(true)
+  })
+
+  it('keeps a moved shape committed before releasing capture when a remote change waits', async () => {
+    const initial = {
+      id: 'local',
+      x: 20,
+      y: 20,
+      width: 60,
+      height: 60,
+      rotation: 0,
+      cornerRadius: 0,
+    }
+    const { canvas, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'select',
+      liveScene: true,
+      capturesPointer: true,
+      initial: { rectangles: [initial], lines: [] },
+    })
+    await nextTick()
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 40, 40, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointermove', 1, 80, 80, 'mouse'))
+    await nextTick()
+    writeScene(doc, { rectangles: [initial, remoteShape()], lines: [] })
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 80, 80, 'mouse'))
+    await nextTick()
+    await nextTick()
+
+    const moved = readScene(doc).rectangles.find((shape) => shape.id === 'local')
+    expect(moved).toMatchObject({ x: 60, y: 60 })
+    expect(readScene(doc).rectangles.map((shape) => shape.id)).toContain('remote')
   })
 
   it.each(['rectangle', 'lasso'] as const)(

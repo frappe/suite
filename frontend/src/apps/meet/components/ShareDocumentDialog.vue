@@ -109,6 +109,7 @@ async function shareExisting() {
   const picked = await dialogs.pickFile({
     title: __('Share a document'),
     action: __('Share'),
+    doctypes: newTypes.map((choice) => choice.type),
   })
   if (!picked) return
   busy.value = 'existing'

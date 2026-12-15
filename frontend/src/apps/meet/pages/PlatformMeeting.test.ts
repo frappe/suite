@@ -404,6 +404,21 @@ describe('the meeting header in focus mode', () => {
     expect(header(root).classList.contains('h-11')).toBe(true)
   })
 
+  it('shows the header again when the call leaves the stage while the toolbar is hidden', async () => {
+    const root = mountPlatformMeeting()
+    await settle()
+    autoHideToolbar.value = true
+    await settle()
+    root.querySelector<HTMLButtonElement>('[data-hide-toolbar]')!.click()
+    await settle()
+    expect(header(root).classList.contains('h-0')).toBe(true)
+
+    platform.state!.value = 'closed'
+    await settle()
+
+    expect(header(root).classList.contains('h-11')).toBe(true)
+  })
+
   it('holds the toolbar while the header is hovered or focused', async () => {
     const root = mountPlatformMeeting()
     await settle()

@@ -73,13 +73,13 @@
           :retry="() => rows.refetch()"
         />
         <p
-          v-else-if="!rows.rows.length && newFolderTitle === null"
+          v-else-if="!visibleRows.length && newFolderTitle === null"
           class="flex h-full items-center justify-center px-4 text-center text-p-sm text-ink-gray-5"
         >
           {{ emptyLabel }}
         </p>
         <ul v-else :aria-label="listLabel(location?.label ?? __('this folder'))">
-          <li v-for="node in rows.rows" :key="node.name">
+          <li v-for="node in visibleRows" :key="node.name">
             <slot name="row" :node :open-folder="openFolder" />
           </li>
         </ul>
@@ -123,6 +123,7 @@ const props = withDefaults(
     startRoot?: 'personal' | 'organization' | null
     startFolder?: string | null
     type?: string
+    doctypes?: readonly string[]
     canOpen?: (folder: string) => boolean
     emptyLabel: string
     listLabel: (folder: string) => string
@@ -237,6 +238,17 @@ const rows = useInfiniteQuery(api.drive.nodes.children, () =>
         ascending: true,
       }
     : false,
+)
+const visibleRows = computed(() =>
+  props.doctypes
+    ? rows.rows.filter(
+        (node) =>
+          node.kind === 'folder' ||
+          (node.kind === 'document' &&
+            !!node.content_doctype &&
+            props.doctypes?.includes(node.content_doctype)),
+      )
+    : rows.rows,
 )
 
 const newFolderTitle = ref<string | null>(null)

@@ -345,6 +345,81 @@ describe('a call’s content share', () => {
     ])
   })
 
+  it('does not announce a share as stopped when the local person leaves the call', async () => {
+    server.share = shared()
+    opened()
+    await settled()
+
+    joined.value = false
+    await settled()
+
+    expect(vi.mocked(toast.info).mock.calls.map(([text]) => text)).toEqual([
+      'Ana is sharing Agenda',
+    ])
+  })
+
+  it('cancels an armed retry when a share ends, so it cannot come back', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 1
+    server.share = shared({ version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    const pending = timers.later[0]!
+
+    announce(null)
+    await settled()
+    const reads = server.reads
+    pending.run()
+    await settled()
+
+    expect([controller.share.value, pending.cleared, server.reads]).toEqual([null, true, reads])
+  })
+
+  it('cancels an armed retry when the local person stops sharing', async () => {
+    server.share = shared({ sharer: 'me@example.com' })
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 1
+    server.share = shared({ sharer: 'me@example.com', version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    const pending = timers.later[0]!
+
+    await controller.stop()
+    await settled()
+    const reads = server.reads
+    pending.run()
+    await settled()
+
+    expect([controller.share.value, pending.cleared, server.reads]).toEqual([null, true, reads])
+  })
+
+  it('cancels an armed retry when this person starts sharing', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 1
+    server.share = shared({ version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    const pending = timers.later[0]!
+
+    await controller.start('node-9', 'view')
+    await settled()
+    const reads = server.reads
+    const token = controller.share.value?.token
+    pending.run()
+    await settled()
+
+    expect([controller.share.value?.token, pending.cleared, server.reads]).toEqual([
+      token,
+      true,
+      reads,
+    ])
+  })
+
   it('retries a new event even after a chain has used all its retries', async () => {
     server.share = shared()
     const { controller, announce } = opened()

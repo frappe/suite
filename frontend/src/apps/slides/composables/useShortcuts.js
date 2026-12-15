@@ -483,8 +483,9 @@ export const useShortcuts = (
       combo: 'Mod+P',
       description: 'Start',
       group: 'Slideshow',
-      enabled: allowSlideshow,
-      handler: () => {
+      handler: (e) => {
+        e.preventDefault()
+        if (!toValue(allowSlideshow)) return
         if (inEditMode() || inReadonly()) startSlideShow()
       },
     },

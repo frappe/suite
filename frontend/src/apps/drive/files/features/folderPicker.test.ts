@@ -46,7 +46,7 @@ const net = vi.hoisted(() => {
     size: 0,
     mime: fromPartial<string | null>(null),
     url: null,
-    content_doctype: null,
+    content_doctype: fromPartial<string | null>(null),
     content_docname: null,
     is_template: 0,
     owner: { id: 'me@example.com', full_name: 'Me', user_image: null, email: null },
@@ -79,6 +79,24 @@ const net = vi.hoisted(() => {
     [
       'brief',
       { ...folder('brief', 'Brief.pdf', 'launch', []), kind: 'file', mime: 'application/pdf' },
+    ],
+    [
+      'notes',
+      {
+        ...folder('notes', 'Notes', 'launch', []),
+        kind: 'document',
+        mime: null,
+        content_doctype: 'Writer Document',
+      },
+    ],
+    [
+      'ledger',
+      {
+        ...folder('ledger', 'Ledger', 'launch', []),
+        kind: 'document',
+        mime: null,
+        content_doctype: 'Ledger Entry',
+      },
     ],
   ])
   const previews = new Map<string, NodeMovePreviewOutput>([
@@ -299,6 +317,61 @@ describe('File picker', () => {
     actionButton('Insert').click()
 
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ name: 'brief' }))
+  })
+})
+
+describe('File picker document types', () => {
+  let cleanup: (() => void) | undefined
+  afterEach(() => cleanup?.())
+
+  const rowButton = (title: string) =>
+    vi.waitFor(() => {
+      const found = [...document.querySelectorAll('li button')].find((candidate) =>
+        candidate.textContent?.includes(title),
+      )
+      if (!(found instanceof HTMLButtonElement)) throw new Error(`${title} is not listed`)
+      return found
+    })
+  const actionButton = (label: string) =>
+    requireTestElement(
+      [...document.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent?.trim() === label,
+      ),
+      HTMLButtonElement,
+    )
+
+  it('lists only the supported document types when types are given', async () => {
+    const onChoose = vi.fn()
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () =>
+        h(FilePicker, {
+          open: true,
+          action: 'Share',
+          doctypes: ['Writer Document', 'Sheet', 'Presentation', 'Drawing'],
+          onChoose,
+        }),
+    })
+    app.mount(root)
+    cleanup = () => {
+      app.unmount()
+      root.remove()
+    }
+
+    ;(await rowButton('Projects')).click()
+    ;(await rowButton('Launch')).click()
+    expect(await rowButton('Notes')).toBeDefined()
+    const titles = [...document.querySelectorAll('li button')].map((button) => button.textContent)
+    expect(titles).toHaveLength(2)
+    expect(titles.some((title) => title?.includes('Notes'))).toBe(true)
+    expect(titles.some((title) => title?.includes('Brief.pdf'))).toBe(false)
+    expect(titles.some((title) => title?.includes('Ledger'))).toBe(false)
+    ;(await rowButton('Notes')).click()
+    await vi.waitFor(() => expect(actionButton('Share').disabled).toBe(false))
+    actionButton('Share').click()
+
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ name: 'notes' }))
   })
 })
 

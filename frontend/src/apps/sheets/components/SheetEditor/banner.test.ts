@@ -17,6 +17,41 @@ const empty = await vi.hoisted(async () => {
   return (name: string) => defineComponent({ name, setup: () => () => null })
 })
 
+const sheetTabs = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return {
+    names: ref(['Sheet1', 'Budget']),
+    switchSheet: vi.fn(),
+    synced: 0,
+  }
+})
+
+vi.mock('./useSheetTabs.js', async () => {
+  const { ref } = await import('vue')
+  return {
+    useSheetTabs: ({ currentSheet }: { currentSheet: { value: string } }) => {
+      const sheetNames = ref([...sheetTabs.names.value])
+      return {
+        sheetNames,
+        switchSheet: (name: string) => {
+          sheetTabs.switchSheet(name)
+          currentSheet.value = name
+        },
+        addSheet: vi.fn(),
+        renameSheet: vi.fn(),
+        duplicateSheet: vi.fn(),
+        deleteSheet: vi.fn(),
+        reorderSheets: vi.fn(),
+        syncNames: () => {
+          sheetTabs.synced += 1
+        },
+        viewSnapshot: () => ({}),
+        viewRestore: vi.fn(),
+      }
+    },
+  }
+})
+
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h, ref } = await import('vue')
   const Stub = defineComponent({
@@ -188,6 +223,10 @@ afterEach(() => {
   host?.remove()
   host = null
   collab.banner.value = null
+  localStorage.clear()
+  sheetTabs.names.value = ['Sheet1', 'Budget']
+  sheetTabs.switchSheet.mockClear()
+  sheetTabs.synced = 0
   collab.open.mockClear()
   collab.open.mockImplementation(async () => {
     throw new Error('offline')
@@ -195,7 +234,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountEditor(focused: boolean) {
+async function mountEditor(focused: boolean, followUser: string | null = null, withCollab = true) {
   const reopened = vi.fn()
   const closed = vi.fn()
   host = document.createElement('div')
@@ -204,8 +243,9 @@ async function mountEditor(focused: boolean) {
     setup: () => () =>
       h(SheetEditor, {
         id: 'sheet-1',
-        collabSession: { nodeId: 'node-1' },
+        collabSession: withCollab ? { nodeId: 'node-1' } : null,
         focused,
+        followUser,
         onReopen: reopened,
         onClose: closed,
       }),
@@ -250,5 +290,34 @@ describe('the sheet error and paused banners', () => {
 
     expect(reopened).not.toHaveBeenCalled()
     expect(closed).toHaveBeenCalledOnce()
+  })
+})
+
+describe('restoring the last tab', () => {
+  it('returns to the last tab when the sheet opens on its own', async () => {
+    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+
+    await mountEditor(false, null, false)
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+
+    expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
+  })
+
+  it('keeps the followed tab instead of restoring the last tab', async () => {
+    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+
+    await mountEditor(false, 'ana@example.com', false)
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+
+    expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
+  })
+
+  it('keeps the focused tab instead of restoring the last tab in a call', async () => {
+    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+
+    await mountEditor(true, null, false)
+    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+
+    expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
   })
 })

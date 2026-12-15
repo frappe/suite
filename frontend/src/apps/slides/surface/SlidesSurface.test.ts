@@ -147,8 +147,10 @@ async function press(combo: string) {
     throw new Error(`Missing shortcut ${combo}`)
   const enabled =
     typeof shortcut.enabled === 'function' ? shortcut.enabled() : (shortcut.enabled ?? true)
-  if (enabled) shortcut.handler(new KeyboardEvent('keydown'))
+  const event = new KeyboardEvent('keydown', { cancelable: true })
+  if (enabled) shortcut.handler(event)
   await nextTick()
+  return event
 }
 
 describe('Slides slideshow route', () => {
@@ -2051,7 +2053,7 @@ describe('a deck on the content layer', () => {
       )
     })
 
-    it('in a call, leaves Mod+P to the meeting instead of starting the slideshow', async () => {
+    it('in a call, stops Mod+P from printing without starting the slideshow', async () => {
       convertedRoom('one')
       mounted = await openedSurface({ deck: { is_converted: true }, focused: true })
       await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
@@ -2061,8 +2063,9 @@ describe('a deck on the content layer', () => {
         new Event('pointerdown', { bubbles: true }),
       )
 
-      await press('Mod+P')
+      const event = await press('Mod+P')
 
+      expect(event.defaultPrevented).toBe(true)
       expect(slidesRouter.replace).not.toHaveBeenCalled()
       expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled()
     })

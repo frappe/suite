@@ -163,6 +163,27 @@ describe('Writer surface', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('opens only one fresh room when Reload is pressed twice before the old room closes', async () => {
+    const room = frozenRoom()
+    const root = await openedSurface(undefined, '/d/node-1', undefined, undefined, undefined, true)
+    await vi.waitFor(() => expect(stripTexts(root)).toEqual([FROZEN]))
+    const [page, reload] = [location, vi.fn()]
+    vi.stubGlobal('location', { ...page, reload })
+    try {
+      const button = buttonLabelled(root, 'Reload')!
+      button.click()
+      button.click()
+      await vi.waitFor(() => expect(rooms.opens).toBeGreaterThanOrEqual(2))
+      await settled()
+    } finally {
+      vi.stubGlobal('location', page)
+    }
+
+    expect(rooms.opens).toBe(2)
+    expect(room.close).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
   it("freezes the real collab editor over text it can't show", async () => {
     realEditors.isOn = true
     const room = frozenRoom()
