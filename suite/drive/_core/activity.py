@@ -534,9 +534,15 @@ def notify_user(
 
     if path is not None and (not path.startswith("/") or path.startswith("//")):
         raise DriveError(_("A notification links only to a page of this site"))
-    message = {"subject": subject, "detail": detail, "node": node, "names": list(names)}
-    for key, value in (("path", path), ("about", about), ("actor", actor), ("app", app)):
-        if value is not None:
+    message = {"subject": subject, "detail": detail, "node": node}
+    for key, value in (
+        ("names", list(names)),
+        ("path", path),
+        ("about", about),
+        ("actor", actor),
+        ("app", app),
+    ):
+        if value:
             message[key] = value
     frappe.get_doc(
         {"doctype": "Drive Notification", "to_user": user, "inbox_message": frappe.as_json(message)}
