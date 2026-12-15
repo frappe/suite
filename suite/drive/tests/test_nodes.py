@@ -609,6 +609,76 @@ class TestNodeLifecycle(IntegrationTestCase):
         rows = frappe.get_all("Drive Node", filters={"name": ["in", (source, file_node)]}, fields=["root"])
         self.assertEqual({row.root for row in rows}, {self.other_root.name})
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires a REPEATABLE READ snapshot")
+    def test_cross_root_move_transfers_bytes_written_after_its_snapshot(self):
+        """Issue #1025: a file committed into the subtree while the move waits moves its charge too."""
+        source = create_folder(self.admin, self.root.name, "Source")
+        destination = create_folder(self.admin, self.other_root.name, "Destination")
+
+        def used(root):
+            return frappe.db.get_value("Drive Root", root, "used_bytes")
+
+        source_before, destination_before = used(self.root.name), used(self.other_root.name)
+        frappe.db.commit()
+        site = frappe.local.site
+        operation = local()
+        move_read_source = Event()
+        file_committed = Event()
+        original_node = node_workflows._node
+
+        def coordinated_node(node_id, *, for_update=False):
+            row = original_node(node_id, for_update=for_update)
+            if (
+                node_id == source
+                and not for_update
+                and getattr(operation, "name", None) == "move"
+                and not move_read_source.is_set()
+            ):
+                move_read_source.set()
+                if not file_committed.wait(timeout=10):
+                    raise AssertionError("the concurrent file write did not commit")
+            return row
+
+        def move_tree():
+            frappe.init(site, force=True)
+            frappe.connect()
+            frappe.set_user("Administrator")
+            operation.name = "move"
+            try:
+                update(self.admin, source, parent_node=destination)
+                frappe.db.commit()
+            finally:
+                frappe.destroy()
+
+        def write_file():
+            frappe.init(site, force=True)
+            frappe.connect()
+            frappe.set_user("Administrator")
+            operation.name = "write"
+            try:
+                if not move_read_source.wait(timeout=10):
+                    raise AssertionError("the move did not read its source")
+                node = self._file(source, content=b"12345")
+                frappe.db.commit()
+                return node
+            finally:
+                file_committed.set()
+                frappe.destroy()
+
+        with (
+            patch.object(node_workflows, "_node", side_effect=coordinated_node),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            moved = pool.submit(move_tree)
+            written = pool.submit(write_file)
+            file_node = written.result(timeout=30)
+            moved.result(timeout=30)
+
+        frappe.db.rollback()
+        self.assertEqual(frappe.db.get_value("Drive Node", file_node, "root"), self.other_root.name)
+        self.assertEqual(used(self.root.name), source_before)
+        self.assertEqual(used(self.other_root.name), destination_before + 5)
+
     def test_a_copy_charges_the_destination_for_the_head_only_not_the_source_versions(self):
         source = create_folder(self.admin, self.root.name, "Source")
         file_node = self._file(source, content=b"12345")
@@ -1301,19 +1371,20 @@ class TestLifecyclePolicy(UnitTestCase):
                 self.assertIs(raised.exception, deadlock)
                 self.assertEqual(rollback.call_args_list[-1], call())
 
-    def test_subtree_charge_is_one_root_path_indexed_query(self):
+    def test_subtree_charge_reads_heads_and_versions_by_root_and_path(self):
         source = frappe._dict(name="folder", root="root", path="/ancestor/")
-        with patch("suite.drive._core.nodes.frappe.db.sql", return_value=[[17]]) as sql:
-            self.assertEqual(_subtree_charge(source), 17)
+        with patch("suite.drive._core.nodes.frappe.db.sql", side_effect=[[[12]], [[5]]]) as sql:
+            self.assertEqual(_subtree_charge(source, for_update=True), 17)
 
-        sql.assert_called_once()
-        query, params = sql.call_args.args
-        normalized = " ".join(query.split())
-        self.assertIn("FROM `tabDrive Node` n", normalized)
-        self.assertIn("FROM `tabDrive Node Version` v", normalized)
-        self.assertIn("WHERE s.root = %(root)s", normalized)
-        self.assertNotIn("IN %(nodes)s", normalized)
-        self.assertEqual(params, {"root": "root", "node": "folder", "prefix": "/ancestor/folder/%"})
+        self.assertEqual(sql.call_count, 2)
+        queries = [" ".join(query.split()) for query, _params in (c.args for c in sql.call_args_list)]
+        self.assertIn("FROM `tabDrive Node` n", queries[0])
+        self.assertIn("FROM `tabDrive Node Version` v", queries[1])
+        for query, (_query, params) in zip(queries, (c.args for c in sql.call_args_list), strict=True):
+            self.assertIn("WHERE n.root = %(root)s", query)
+            self.assertNotIn("IN %(nodes)s", query)
+            self.assertTrue(query.endswith("FOR UPDATE"))
+            self.assertEqual(params, {"root": "root", "node": "folder", "prefix": "/ancestor/folder/%"})
 
     def test_guest_restore_privilege_requires_the_same_deciding_link(self):
         node = frappe._dict(name="node", trashed_at=now_datetime())

@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
-from threading import Barrier
+from threading import Barrier, Event
+from unittest import skipIf
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -593,6 +594,55 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
             frappe.db.delete("Drive Grant", {"node": self.root})
             frappe.db.delete("Drive Root", self.root)
             frappe.db.delete("Drive Node", self.root)
+            frappe.db.commit()
+
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires a REPEATABLE READ snapshot")
+    def test_recompute_counts_bytes_committed_after_the_job_read_its_roots(self):
+        """Issue #1025: the daily repair must not write back an older snapshot's total."""
+        key = f"recompute-race:{uuid4().hex}"
+        frappe.db.commit()
+        site = frappe.local.site
+        job_read_roots = Event()
+        reservation_committed = Event()
+
+        def repair():
+            frappe.init(site, force=True)
+            frappe.connect()
+            try:
+                frappe.get_all("Drive Root", filters={"state": "Active"}, pluck="name")
+                job_read_roots.set()
+                if not reservation_committed.wait(timeout=10):
+                    raise AssertionError("the concurrent reservation did not commit")
+                result = recompute_usage(self.root)
+                frappe.db.commit()
+                return result
+            finally:
+                frappe.destroy()
+
+        def reserve():
+            frappe.init(site, force=True)
+            frappe.connect()
+            try:
+                if not job_read_roots.wait(timeout=10):
+                    raise AssertionError("the repair did not read its roots")
+                create_storage_reservation(self.root, key, 6)
+                frappe.db.commit()
+            finally:
+                reservation_committed.set()
+                frappe.destroy()
+
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                repaired = pool.submit(repair)
+                pool.submit(reserve).result(timeout=30)
+                result = repaired.result(timeout=30)
+            frappe.db.rollback()
+            self.assertEqual((result.reserved, result.drift), (6, 0))
+            self.assertEqual(frappe.db.get_value("Drive Root", self.root, "used_bytes"), 6)
+        finally:
+            frappe.db.rollback()
+            frappe.db.delete("Drive Storage Reservation", {"name": key})
+            self._drop_root(self.root)
             frappe.db.commit()
 
 
