@@ -3,6 +3,7 @@ import type { Response } from "@playwright/test";
 import { expect, test } from "../../fixtures/test";
 import {
 	ageCopy,
+	compactNow,
 	expectSaved,
 	logId,
 	logRowCounts,
@@ -86,6 +87,9 @@ test.describe("Writer collaboration", () => {
 		const { title } = await getNode(page.request, node);
 		const log = await logId(testApi, node);
 		expect((await logRowCounts(testApi, log)).update).toBeGreaterThan(0);
+		await compactNow(testApi, node);
+		const before = await logRowCounts(testApi, log);
+		expect(before.zipped).toBeGreaterThan(0);
 
 		await page.goto("/drive");
 		let menu = await openRowMenu(page, title);
@@ -99,19 +103,8 @@ test.describe("Writer collaboration", () => {
 			.click();
 
 		await expect.poll(() => canReadNode(page.request, node)).toBe(false);
-		await expect
-			.poll(() => logRowCounts(testApi, log))
-			.toEqual({
-				doc: 0,
-				update: 0,
-				session: 0,
-				checkpoint: 0,
-				stage: 0,
-				recovery: 0,
-				projection: 0,
-				copy: 0,
-				zipped: 0,
-			});
+		const emptied = Object.fromEntries(Object.keys(before).map((kind) => [kind, 0]));
+		await expect.poll(() => logRowCounts(testApi, log)).toEqual(emptied);
 	});
 
 	test("Drive refuses to restore a version over a collab document", async ({ owner, testApi }) => {

@@ -7,13 +7,15 @@ import pycrdt
 from frappe.utils.logging import connection_for
 
 from suite import content
-from suite.content import copies, jobs, log, logged, scheduling, tables
+from suite.content import copies, jobs, log, logged, scheduling
 from suite.content.http import routes
 from suite.drive._core.nodes import _trash, purge
 from suite.drive._core.principals import Principals
 from suite.writer import content as writer_content
 from suite.writer.content.tests.drive_callback_case import DriveCallbackCase
 from suite.writer.content.tests.support import WRITER, answer, call_route, push_body, read_open
+
+PREFIX = "__writer_content_"
 
 
 class TestWriterPurges(DriveCallbackCase):
@@ -30,13 +32,14 @@ class TestWriterPurges(DriveCallbackCase):
         return doc_id
 
     def row_counts(self, doc_id: str) -> dict:
+        keyed = frappe.db.sql_list(
+            """SELECT `TABLE_NAME` FROM `information_schema`.`COLUMNS`
+            WHERE `TABLE_SCHEMA` = DATABASE() AND `COLUMN_NAME` = 'doc_id'"""
+        )
+        kinds = [name.removeprefix(PREFIX) for name in keyed if name.startswith(PREFIX)]
         counts: dict[str, int] = {}
-        for kind in ("doc", *tables.LOG_KINDS):
-            doc_column = "id" if kind == "doc" else "doc_id"
-            [[count]] = frappe.db.sql(
-                f"SELECT COUNT(*) FROM `__writer_content_{kind}` WHERE `{doc_column}` = %s",
-                doc_id,
-            )
+        for kind, column in (("doc", "id"), *((kind, "doc_id") for kind in kinds)):
+            [[count]] = frappe.db.sql(f"SELECT COUNT(*) FROM `{PREFIX}{kind}` WHERE `{column}` = %s", doc_id)
             counts[kind] = count
 
         return counts
@@ -52,6 +55,11 @@ class TestWriterPurges(DriveCallbackCase):
             (self.doc_row(node).id, "a" * 32, "b" * 32, "00" * 32),
         )
         doc = self.doc_row(node)
+        frappe.db.sql(
+            """INSERT INTO `__writer_content_recovery` (`id`, `doc_id`, `node`, `owner`, `reason`, `lineage`,
+            `sha256`, `nbytes`, `payload`, `created`) VALUES (%s, %s, %s, %s, 'test', %s, UNHEX(%s), 1, 'x', NOW())""",
+            (uuid.uuid4().hex[:20], doc.id, node, WRITER, doc.lineage, "00" * 32),
+        )
         copy = "<p>one two three four</p>"
         installed = copies.install(
             writer_content.APP,
@@ -63,6 +71,9 @@ class TestWriterPurges(DriveCallbackCase):
             writer_content.EDITOR.readable_copy,
         )
         self.assertEqual(installed, "installed")
+
+        empty = [kind for kind, count in self.row_counts(doc.id).items() if not count]
+        self.assertEqual(empty, [], "the log holds a row in every table before the purge")
 
         doc_id = self.purge_through_drive(node)
 
