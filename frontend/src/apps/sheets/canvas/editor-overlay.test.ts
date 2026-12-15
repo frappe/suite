@@ -78,9 +78,18 @@ describe('in-cell editor lines up with the canvas', () => {
     expect(px(layout(150, 48, 100, 24, 20, 1).s.letterSpacing)).toBeCloseTo(0.4, 6)
   })
 
-  it('puts its border on the selection frame', () => {
-    const { s } = layout(150, 48, 100, 24)
-    expect([px(s.left), px(s.top), px(s.width), px(s.height)]).toEqual([149.75, 47.75, 101.5, 25.5])
-    expect(px(s.borderTopWidth)).toBe(1.5)
-  })
+  for (const zoom of [1, 1.5, 2])
+    for (const dpr of [1, 2])
+      it(`draws the active cell's 2px border, outer pixel on the gridline, at ${zoom * 100}% DPR ${dpr}`, () => {
+        vi.stubGlobal('devicePixelRatio', dpr)
+        const { s, textLeft } = layout(150, 48, 100, 24, 13, zoom)
+        expect([px(s.left), px(s.top), px(s.width), px(s.height)]).toEqual([
+          150 * zoom,
+          48 * zoom,
+          101 * zoom,
+          25 * zoom,
+        ])
+        expect(px(s.borderTopWidth)).toBe(2 * zoom)
+        expect(textLeft).toBeCloseTo(154 * zoom, 5)
+      })
 })

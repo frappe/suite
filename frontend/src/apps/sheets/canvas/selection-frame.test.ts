@@ -293,10 +293,10 @@ describe('range outline while dragging', () => {
 })
 
 describe('copy outline and formula range border', () => {
-  it('draws the marching ants centred on the gridlines, like the frame', () => {
+  it('draws the marching ants 2px inside the gridlines, like the active frame', () => {
     const { ctx, strokes } = recordingCtx()
     createSelectionPainter(ctx, createMockGeo()).drawMarchingAnts(ONE, 0)
-    expect(strokes).toEqual([{ rect: [150.5, 48.5, 100, 24], lineWidth: 1.5 }])
+    expect(strokes).toEqual([{ rect: [151, 49, 99, 23], lineWidth: 2 }])
   })
 
   it('draws the picker border centred on the gridlines, like the frame', () => {

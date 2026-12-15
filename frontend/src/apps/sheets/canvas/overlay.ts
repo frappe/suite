@@ -1,11 +1,12 @@
 import { getTextWrap, lineHeightFor, wrapLines } from '../utils/text-wrap.js'
 import { applyCellFont, cellFontPx, cellFontWeight, chipFont } from './chip-geometry.js'
 import {
+  ACTIVE_W,
   COLORS,
   DEFAULT_FONT_SIZE,
   FONT_FAMILY,
-  FRAME_W,
   GRID_LINE,
+  OUTLINE_W,
   ROW_HEADER_W,
   trackingPx,
 } from './constants.js'
@@ -44,7 +45,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
     'position:absolute',
     'display:none',
     'box-sizing:border-box',
-    `border:${FRAME_W}px solid ${COLORS.selBorder}`,
+    `border:${ACTIVE_W}px solid ${COLORS.selBorder}`,
     'background:var(--surface-base, #FFFFFF)',
     'padding:0 4px',
     `font-size:${DEFAULT_FONT_SIZE}px`,
@@ -65,8 +66,9 @@ export function createOverlay(parent: HTMLElement): Overlay {
   parent.appendChild(el)
 
   let baseH = 0
-  let borderW = FRAME_W
-  let usedBorder = FRAME_W
+  let borderW = ACTIVE_W
+  let usedBorder = ACTIVE_W
+  let span = OUTLINE_W
   let measureCtx: OffscreenCanvasRenderingContext2D | null | undefined
   let box: Box | null = null
   let openLines = 1
@@ -87,16 +89,17 @@ export function createOverlay(parent: HTMLElement): Overlay {
   }
 
   function _layout({ x, y, w, h, fmt, zoom }: Box): void {
-    borderW = FRAME_W * zoom
-    const outer = GRID_LINE * zoom - borderW / 2
+    borderW = ACTIVE_W * zoom
+    span = OUTLINE_W * zoom
+    const outer = (GRID_LINE - OUTLINE_W / 2) * zoom
     el.style.left = x * zoom + outer + 'px'
     el.style.top = y * zoom + outer + 'px'
-    el.style.width = w * zoom + borderW + 'px'
-    el.style.height = h * zoom + borderW + 'px'
+    el.style.width = w * zoom + span + 'px'
+    el.style.height = h * zoom + span + 'px'
     el.style.borderWidth = borderW + 'px'
     usedBorder = parseFloat(getComputedStyle(el).borderTopWidth) || borderW
     const inner = outer + usedBorder
-    const innerRight = -outer - borderW + usedBorder
+    const innerRight = -outer - span + usedBorder
     el.style.paddingLeft = (4 + (fmt.iconInset || 0)) * zoom - inner + 'px'
     el.style.paddingRight = (4 + (fmt.rightInset || 0)) * zoom - innerRight + 'px'
     el.style.fontWeight = String(cellFontWeight(fmt))
@@ -160,15 +163,15 @@ export function createOverlay(parent: HTMLElement): Overlay {
     }
     el.style.lineHeight = lineH + 'px'
     el.style.paddingTop = Math.max(0, padTop) + 'px'
-    baseH = h * zoom + borderW
+    baseH = h * zoom + span
     _fitWidth()
   }
 
   function _fitWidth(): void {
     if (!box) return
     const { x, w, fmt, zoom } = box
-    const left = x * zoom + GRID_LINE * zoom - borderW / 2
-    const width = w * zoom + borderW
+    const left = x * zoom + (GRID_LINE - OUTLINE_W / 2) * zoom
+    const width = w * zoom + span
     let growLeft = 0
     let growRight = 0
     const ctx = _measure()

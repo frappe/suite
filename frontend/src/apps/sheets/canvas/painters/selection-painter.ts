@@ -124,18 +124,16 @@ export function createSelectionPainter(
     const right = colX(sc1) + cw(sc1),
       bottom = rowY(sr1) + rh(sr1)
     ctx.strokeStyle = COLORS.selBorder
-    const outer = GRID_LINE - OUTLINE_W / 2
-    const inset = outer + ACTIVE_W / 2
     ctx.lineWidth = ACTIVE_W
-    ctx.strokeRect(
-      x + inset,
-      y + inset,
-      mergedW + OUTLINE_W - ACTIVE_W,
-      mergedH + OUTLINE_W - ACTIVE_W,
-    )
+    _strokeInside(x, y, mergedW, mergedH)
     ctx.lineWidth = 1
     if (handle) _drawFillHandle(right, bottom)
     ctx.restore()
+  }
+
+  function _strokeInside(x: number, y: number, w: number, h: number): void {
+    const inset = GRID_LINE - OUTLINE_W / 2 + ACTIVE_W / 2
+    ctx.strokeRect(x + inset, y + inset, w + OUTLINE_W - ACTIVE_W, h + OUTLINE_W - ACTIVE_W)
   }
 
   function _drawFillHandle(hx: number, hy: number): void {
@@ -158,11 +156,11 @@ export function createSelectionPainter(
     const w = colX(c1) + cw(c1) - x
     const h = rowY(r1) + rh(r1) - y
     ctx.save()
-    ctx.lineWidth = FRAME_W
+    ctx.lineWidth = ACTIVE_W
     ctx.strokeStyle = COLORS.selBorder
     ctx.setLineDash([4, 4])
     ctx.lineDashOffset = -phase
-    ctx.strokeRect(x + GRID_LINE, y + GRID_LINE, w, h)
+    _strokeInside(x, y, w, h)
     ctx.restore()
   }
 
@@ -172,10 +170,10 @@ export function createSelectionPainter(
     const w = colX(c1) + cw(c1) - x
     const h = rowY(r1) + rh(r1) - y
     ctx.save()
-    ctx.lineWidth = FRAME_W
+    ctx.lineWidth = ACTIVE_W
     ctx.strokeStyle = COLORS.fillPreview
     ctx.setLineDash([4, 3])
-    ctx.strokeRect(x + GRID_LINE, y + GRID_LINE, w, h)
+    _strokeInside(x, y, w, h)
     ctx.restore()
   }
 
