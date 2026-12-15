@@ -100,6 +100,35 @@ class TestConvertAll(IntegrationTestCase):
         finally:
             frappe.set_user(OWNER)
 
+    def hourly(self, *, setting: str = "new", running: bool = False) -> list[str] | None:
+        """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing."""
+        frappe.set_user("Administrator")
+        try:
+            with (
+                patch.dict(frappe.local.conf, sheets_new_sync=setting),
+                patch.object(converts, "is_job_enqueued", return_value=running),
+                patch.object(frappe, "enqueue") as enqueue,
+            ):
+                converts.retry_left()
+        finally:
+            frappe.set_user(OWNER)
+        if not enqueue.call_args_list:
+            return None
+        (call,) = enqueue.call_args_list
+        self.assertEqual(
+            (call.args[0], call.kwargs["queue"], call.kwargs["job_id"], call.kwargs["deduplicate"]),
+            (converts.CONVERT_LEFT, "long", converts.JOB_ID, True),
+        )
+        return call.kwargs["nodes"]
+
+    def run_queued(self, queued: list[str], mine: list[str]) -> dict:
+        """Run the queued convert on this test's sheets only, as the long worker would."""
+        frappe.set_user("Administrator")
+        try:
+            return converts.convert_left([node for node in queued if node in mine])
+        finally:
+            frappe.set_user(OWNER)
+
     def body_rev_of(self, doc_id: str) -> int | None:
         return frappe.db.sql(f"SELECT `body_rev` FROM `{tables.table(APP, 'doc')}` WHERE `id` = %s", doc_id)[
             0
@@ -296,3 +325,66 @@ class TestConvertAll(IntegrationTestCase):
 
         self.assertEqual(refused.exception.body, {"collab": "busy"})
         self.assertIn(b"Typed later", self.copied_cells(copied))
+
+    def test_the_retry_runs_every_hour(self):
+        self.assertIn("suite.sheets.sync.converts.retry_left", frappe.get_hooks("scheduler_events")["hourly"])
+
+    def test_sheets_a_killed_convert_left_behind_convert_on_the_next_hourly_run(self):
+        sheets = [self.old_sheet(), self.old_sheet(logged_in=False)]
+
+        queued = self.hourly()
+
+        self.assertLessEqual(set(sheets), set(queued or []))
+        self.assertEqual(self.run_queued(queued, sheets)["converted"], {sheet: [] for sheet in sheets})
+        self.assertEqual([system_of(sheet) for sheet in sheets], ["new", "new"])
+        self.assertTrue(set(sheets).isdisjoint(self.hourly() or []))
+
+    def test_with_no_sheet_left_it_reads_once_and_queues_and_logs_nothing(self):
+        logs = connection_for("Error Log")
+        before = logs.count("Error Log")
+
+        with (
+            patch.object(converts, "left_behind", return_value=[]) as left_behind,
+            patch.object(converts, "is_old") as is_old,
+        ):
+            self.assertIsNone(self.hourly())
+
+        left_behind.assert_called_once_with()
+        is_old.assert_not_called()
+        self.assertEqual(logs.count("Error Log"), before)
+
+    def test_it_queues_nothing_while_a_convert_is_queued_or_running(self):
+        self.old_sheet()
+
+        self.assertIsNone(self.hourly(running=True))
+
+    def test_a_site_that_keeps_new_sheets_off_the_new_sync_queues_nothing(self):
+        self.old_sheet()
+
+        for setting in ("off", "test"):
+            with self.subTest(setting):
+                self.assertIsNone(self.hourly(setting=setting))
+
+    def test_an_import_waiting_to_start_is_not_queued(self):
+        waiting, old = self.old_sheet(), self.old_sheet()
+
+        with patch.object(converts.imports, "is_waiting", side_effect=lambda node: node == waiting):
+            queued = self.hourly() or []
+
+        self.assertNotIn(waiting, queued)
+        self.assertIn(old, queued)
+
+    def test_a_sheet_that_fails_three_times_is_left_alone_with_one_error_log_entry(self):
+        sheet = self.old_sheet()
+
+        with patch.object(converts, "convert", side_effect=converts.ConvertFailed("its log can't be read")):
+            for _ in range(3):
+                queued = self.hourly() or []
+                self.assertIn(sheet, queued)
+                self.run_queued(queued, [sheet])
+
+        self.assertNotIn(sheet, self.hourly() or [])
+        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": sheet})), 3)
+        (left,) = self.error_logs({"method": converts.LEFT, "reference_name": sheet})
+        self.assertIn(sheet, left)
+        self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))

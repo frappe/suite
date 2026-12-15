@@ -268,6 +268,7 @@ scheduler_events = {
         "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
         "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
         "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
+        "suite.sheets.sync.converts.retry_left",
     ],
     "all": [
         "suite.content.jobs.sweep",

@@ -7,8 +7,6 @@ from suite.sheets.sync import converts
 from suite.sheets.sync.systems import new_sync_setting
 
 CONVERT_ALL = "suite.sheets.sync.converts.convert_all"
-JOB_ID = "suite-sheets-convert-all"
-QUEUE = "long"
 
 
 def execute() -> None:
@@ -21,7 +19,13 @@ def queue_convert() -> None:
     """Put the convert on the long queue. When the queue can't be reached, log it and leave the convert for later,
     since `frappe.enqueue` would run it inside migrate."""
     try:
-        get_queue(QUEUE)
-        frappe.enqueue(CONVERT_ALL, queue=QUEUE, timeout=converts.TIMEOUT, job_id=JOB_ID, deduplicate=True)
+        get_queue(converts.QUEUE)
+        frappe.enqueue(
+            CONVERT_ALL,
+            queue=converts.QUEUE,
+            timeout=converts.TIMEOUT,
+            job_id=converts.JOB_ID,
+            deduplicate=True,
+        )
     except Exception:
         frappe.log_error("Sheets: queueing the convert to the new sync failed")
