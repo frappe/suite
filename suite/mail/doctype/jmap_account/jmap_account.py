@@ -43,8 +43,8 @@ DEFAULT_MAILBOX_RENAMES = {
     "trash": ("Deleted Items", "Trash"),
 }
 
-# The folders a user sees in a shared account from the day it is shared with them.
 STANDARD_FOLDER_ROLES = frozenset({"inbox", "sent", "drafts", "archive", "junk", "trash"})
+"""The folders a user sees in a shared account from the day it is shared with them."""
 
 
 class JMAPAccount(Document):

@@ -72,7 +72,6 @@ const editMailbox = (mailbox?: MailboxData) => {
   showFolderModal.value = true
 }
 const updateFolder = useMutation(api.mail.mailboxes.subscribe)
-// A built-in folder is always listed, so hiding it would do nothing.
 function visibilityOption(mailbox: MailboxData) {
   const { name } = mailbox
   const condition = () => !mailbox.role
