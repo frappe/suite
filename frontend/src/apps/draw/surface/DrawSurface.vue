@@ -57,7 +57,8 @@ const notice = computed(() => {
 })
 
 function reload() {
-  location.reload()
+  if (props.focused) void drawing.reopen()
+  else location.reload()
 }
 
 async function leave(): Promise<boolean> {

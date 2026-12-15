@@ -73,7 +73,11 @@
         />
       </template>
     </div>
-    <div class="relative flex min-h-0 flex-1" :inert="!isPinned || !interactive || undefined">
+    <div
+      class="relative flex min-h-0 flex-1"
+      :data-content-share-document="share.name"
+      :inert="!isPinned || !interactive || undefined"
+    >
       <component
         :is="surface"
         v-if="surface && session"
@@ -194,22 +198,23 @@ function openInTab() {
 
 function togglePin() {
   if (!grid) return
-  if (isPinned.value) grid.unpinTile('content', props.share.name)
-  else grid.pinTile('content', props.share.name)
+  if (isPinned.value) {
+    grid.unpinTile('content', props.share.name)
+    controller?.focusDocument(false)
+  } else grid.pinTile('content', props.share.name)
 }
 
 watch(
-  () => props.share.token,
-  (token) => {
-    if (token) rememberDriveLink(token, props.share.node)
+  [() => props.share.node, () => props.share.role, () => props.share.token],
+  ([node, role, token], previous) => {
+    if (token) rememberDriveLink(token, node)
+    const rotated = Boolean(token && previous?.[2] && token !== previous[2])
     const refused = failure.value || session.value?.state.value === 'Refused'
-    if (token && refused) void openShared()
+    const moved = node !== previous?.[0] || role !== previous?.[1]
+    if (moved || rotated || (token && refused)) void openShared()
   },
+  { immediate: true },
 )
-
-watch([() => props.share.node, () => props.share.role], () => void openShared(), {
-  immediate: true,
-})
 
 async function openShared() {
   const node = props.share.node

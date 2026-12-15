@@ -8,6 +8,10 @@
       v-if="!hideHeader"
       class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
       :class="headerVisible ? 'h-11' : 'h-0'"
+      @mouseenter="headerHovered = true"
+      @mouseleave="headerHovered = false"
+      @focusin="headerFocused = true"
+      @focusout="onHeaderFocusOut"
     >
       <MeetingHeader :meeting-id="meetingId" :meeting-title="meetingTitle">
         <template #right>
@@ -36,6 +40,7 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+import { ref, watch } from 'vue'
 
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -44,8 +49,11 @@ import { copyMeetingLink, redirectToLogin } from '../utils/meetingLink'
 import MeetingHeader from './MeetingHeader.vue'
 
 const session = useSession()
+const headerHeld = defineModel<boolean>('headerHeld', { default: false })
+const headerHovered = ref(false)
+const headerFocused = ref(false)
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     meetingId: string
     meetingTitle: string
@@ -55,4 +63,28 @@ withDefaults(
   }>(),
   { headerVisible: true },
 )
+
+watch([headerHovered, headerFocused], ([hovered, focused]) => {
+  headerHeld.value = hovered || focused
+})
+
+watch(
+  () => props.headerVisible,
+  (visible) => {
+    if (visible) return
+    headerHovered.value = false
+    headerFocused.value = false
+  },
+)
+
+function onHeaderFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget
+  if (
+    next instanceof Node &&
+    event.currentTarget instanceof Node &&
+    event.currentTarget.contains(next)
+  )
+    return
+  headerFocused.value = false
+}
 </script>

@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from suite import drive
+from suite.content.http.tests.limits import requested
 from suite.meet import content_share
 from suite.meet.api.meeting import join_meeting_as_guest
 from suite.tests.utils import ensure_user
@@ -205,6 +206,22 @@ class TestContentShare(IntegrationTestCase):
 
         self.assertEqual(told, [])
 
+    def test_keep_alive_is_limited_per_user_and_checks_the_sharer_before_locking(self):
+        started = self._start()
+        frappe.cache.delete_keys("rl:suite.meet.content_share.keep_alive")
+        self.addCleanup(frappe.cache.delete_keys, "rl:suite.meet.content_share.keep_alive")
+        frappe.set_user(SHARER)
+
+        with requested():
+            for _ in range(content_share.KEEP_ALIVES_A_MINUTE):
+                self.assertTrue(content_share.keep_alive(self.room.name, started["name"]))
+            with self.assertRaises(frappe.RateLimitExceededError):
+                content_share.keep_alive(self.room.name, started["name"])
+
+            frappe.set_user(MEMBER)
+            with patch.object(content_share, "_locked_room", side_effect=AssertionError("locked")):
+                self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
+
     def test_a_share_kept_alive_stays_on_the_stage(self):
         started = self._start()
         self.assertTrue(content_share.keep_alive(self.room.name, started["name"]))
@@ -274,6 +291,34 @@ class TestContentShare(IntegrationTestCase):
 
         self.assertEqual(frappe.db.get_value(content_share.DOCTYPE, started["name"], "status"), "Ended")
         self.assertIsNone(self._current(MEMBER))
+
+    def test_guests_hear_about_a_share_only_while_guests_are_allowed(self):
+        self.addCleanup(frappe.db.set_single_value, "Meet Settings", "allow_guest", 1)
+        self.addCleanup(frappe.clear_cache, doctype="Meet Settings")
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        guest_room = f"guest:{guest['guest_id']}"
+        sent = []
+
+        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append(kwargs)):
+            started = self._start()
+            self.assertIn(guest_room, [message.get("room") for message in sent])
+            frappe.set_user(SHARER)
+            content_share.stop(self.room.name, started["name"])
+
+            sent.clear()
+            frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
+            started = self._start()
+            self.assertNotIn(guest_room, [message.get("room") for message in sent])
+            frappe.set_user(SHARER)
+            content_share.stop(self.room.name, started["name"])
+
+            sent.clear()
+            frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 1)
+            frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
+            frappe.clear_cache(doctype="Meet Settings")
+            self._start()
+            self.assertNotIn(guest_room, [message.get("room") for message in sent])
 
     def test_a_member_whose_id_starts_like_a_guest_is_told_as_a_member(self):
         lookalike = "guest_speaker@example.com"

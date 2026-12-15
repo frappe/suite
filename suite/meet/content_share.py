@@ -36,7 +36,9 @@ EVENT = "meeting:content_share"
 DOCTYPE = "Meet Content Share"
 CHANGES_A_MINUTE = 30
 READS_A_MINUTE = 120
+KEEP_ALIVES_A_MINUTE = 10
 change_limit = rate_limit(limit=CHANGES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+keep_alive_limit = rate_limit(limit=KEEP_ALIVES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=True, user_based=False)
 
 
@@ -179,15 +181,22 @@ def stop(meeting_id: str, share: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
+@keep_alive_limit
 def keep_alive(meeting_id: str, share: str) -> bool:
     """Answer whether the Sharer's share is still on the stage, keeping it there when it is.
 
-    The room is locked as every change to its share locks it, so a share that ends meanwhile is never
-    kept alive, nor its card told again after the clear.
+    The caller is checked as the sharer of an Active share before the room lock is taken. The room
+    is locked as every change to its share locks it, so a share that ends meanwhile is never kept
+    alive, nor its card told again after the clear.
     """
+    user = frappe.session.user
+    if not frappe.db.exists(
+        DOCTYPE, {"name": share, "meet_room": meeting_id, "status": "Active", "sharer": user}
+    ):
+        return False
     room = _locked_room(meeting_id)
     active = _active(room.name, lock=True)
-    if not active or active.name != share or active.sharer != frappe.session.user:
+    if not active or active.name != share or active.sharer != user:
         return False
     active.db_set("kept_alive_at", now_datetime(), update_modified=False)
     recorder_card.tell(room, _card(active))
@@ -390,5 +399,6 @@ def _publish(room: MeetRoom, share) -> None:
     payload = {"meeting_id": room.name, "share": _view(share, with_token=False) if share else None}
     for user in set(room.get_members()):
         frappe.publish_realtime(EVENT, payload, user=user, after_commit=True)
-    for lease in guest_access.list_admitted(room.name):
-        frappe.publish_realtime(EVENT, payload, room=f"guest:{lease.guest_id}", after_commit=True)
+    if room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest:
+        for lease in guest_access.list_admitted(room.name):
+            frappe.publish_realtime(EVENT, payload, room=f"guest:{lease.guest_id}", after_commit=True)

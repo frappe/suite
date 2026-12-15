@@ -48,6 +48,7 @@ export interface ContentShareOptions {
   setInterval?: typeof globalThis.setInterval
   clearInterval?: typeof globalThis.clearInterval
   setTimeout?: (run: () => void, ms: number) => unknown
+  clearTimeout?: (timer: unknown) => void
 }
 
 export interface ContentShareController {
@@ -81,8 +82,15 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   const canShare = computed(() => options.isJoined() && !options.guestProof())
   const later =
     options.setTimeout ?? ((run: () => void, ms: number) => globalThis.setTimeout(run, ms))
+  const cancelLater =
+    options.clearTimeout ??
+    ((timer: unknown) => {
+      if (typeof timer === 'number') globalThis.clearTimeout(timer)
+    })
   let reading = 0
   let retries = 0
+  let retryRun = 0
+  let retryTimer: unknown
   let disposed = false
   let keepAlive: ReturnType<typeof globalThis.setInterval> | undefined
 
@@ -100,21 +108,33 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     if (request === reading) share.value = current
   }
 
+  function clearRetry() {
+    if (retryTimer !== undefined) {
+      cancelLater(retryTimer)
+      retryTimer = undefined
+    }
+  }
+
   function refreshSoon() {
+    const run = ++retryRun
+    clearRetry()
     const attempt = retries
     void refresh()
       .then(() => {
+        if (run !== retryRun) return
         retries = 0
       })
       .catch(() => {
+        if (run !== retryRun) return
         const wait = RETRY_AFTER_MS[attempt]
         if (wait === undefined || disposed) {
           retries = 0
           return
         }
         retries = attempt + 1
-        later(() => {
-          if (!disposed) refreshSoon()
+        retryTimer = later(() => {
+          retryTimer = undefined
+          if (!disposed && run === retryRun) refreshSoon()
         }, wait)
       })
   }
@@ -243,6 +263,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     options.socket?.off(CONTENT_SHARE_EVENT, onEvent)
     options.socket?.off('connect', onReconnect)
     globalThis.removeEventListener?.('pagehide', onUnload)
+    clearRetry()
     if (keepAlive !== undefined) unschedule(keepAlive)
     const current = share.value
     if (current) options.grid.unpinTile('content', current.name)

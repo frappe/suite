@@ -43,6 +43,7 @@ export interface LiveDrawing extends DrawingDocument {
   readonly collaborators: Readonly<Ref<ReturnType<typeof peopleOf>>>
   readonly room: Readonly<Ref<CollabRoom | null>>
   open: () => Promise<void>
+  reopen: () => Promise<void>
   close: () => void
 }
 
@@ -266,15 +267,32 @@ export function createLiveDrawing(
     }
   }
 
-  function close() {
-    isClosed = true
-    opening += 1
+  function resetRoom() {
     stopWaiting()
     clearTimeout(pointerTimer)
+    pointerTimer = undefined
     leave()
     leave = () => {}
     const opened = room.value
     room.value = null
+    status.value = null
+    isUnreadable.value = false
+    return opened
+  }
+
+  async function reopen() {
+    if (isClosed) return
+    opening += 1
+    const opened = resetRoom()
+    mode.value = 'opening'
+    await opened?.close()
+    if (!isClosed) await open()
+  }
+
+  function close() {
+    isClosed = true
+    opening += 1
+    const opened = resetRoom()
     void opened?.close()
   }
 
@@ -364,6 +382,7 @@ export function createLiveDrawing(
     },
     ownsKeyboard: () => options.ownsKeyboard?.() ?? true,
     open,
+    reopen,
     close,
   }
 }

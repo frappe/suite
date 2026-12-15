@@ -41,8 +41,13 @@
           v-model:open="isPresentOpen"
           :options="presentOptions"
         >
-          <ToolbarButton :show-tooltip="isVisible" :title="__('Present')">
-            <MeetPresentIcon />
+          <ToolbarButton
+            :variant="isScreenSharing ? 'muted' : 'default'"
+            :show-tooltip="isVisible"
+            :title="__('Present')"
+          >
+            <MeetPresentPauseIcon v-if="isScreenSharing" />
+            <MeetPresentIcon v-else />
           </ToolbarButton>
         </Dropdown>
         <ToolbarButton
@@ -256,6 +261,7 @@ const props = defineProps<{
   recordingLoading?: boolean
   canShareDocument?: boolean
   focused?: boolean
+  headerHeld?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -453,6 +459,8 @@ const reveal = useToolbarReveal({
     isFocusWithin.value ||
     isMoreOpen.value ||
     isPresentOpen.value ||
+    showMeetingInfo.value ||
+    !!props.headerHeld ||
     !!props.isReactionPickerOpen,
 })
 const isVisible = reveal.isVisible

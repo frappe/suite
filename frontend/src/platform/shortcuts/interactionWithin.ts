@@ -1,11 +1,23 @@
-import { onScopeDispose, readonly, ref, type Ref } from 'vue'
+import { customRef, onScopeDispose, type Ref } from 'vue'
 
 export function useInteractionWithin(
   isInside: (target: Element) => boolean,
 ): Readonly<Ref<boolean>> {
-  const inside = ref(false)
+  let last: Element | null = null
+  let notify = () => {}
+  const inside = customRef<boolean>((track, trigger) => {
+    notify = trigger
+    return {
+      get() {
+        track()
+        return !!last?.isConnected
+      },
+      set() {},
+    }
+  })
   function note(event: Event) {
-    inside.value = event.target instanceof Element && isInside(event.target)
+    last = event.target instanceof Element && isInside(event.target) ? event.target : null
+    notify()
   }
 
   document.addEventListener('pointerdown', note, true)
@@ -14,5 +26,5 @@ export function useInteractionWithin(
     document.removeEventListener('pointerdown', note, true)
     document.removeEventListener('focusin', note, true)
   })
-  return readonly(inside)
+  return inside
 }

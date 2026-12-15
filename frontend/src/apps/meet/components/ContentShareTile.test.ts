@@ -126,7 +126,7 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 }
 
 describe('a shared document on the stage', () => {
-  it('keeps the open document when only the link rotates, and reopens it when the role changes', async () => {
+  it('reopens the document when the link rotates or the role changes', async () => {
     const { props } = mounted(shared())
     await settle()
     expect(drive.opened).toEqual(['node-1'])
@@ -134,14 +134,18 @@ describe('a shared document on the stage', () => {
     props.share = shared({ version: 2, token: 'token-2' })
     await settle()
     expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
-      ['node-1'],
+      ['node-1', 'node-1'],
       'token-2',
-      0,
+      1,
     ])
 
     props.share = shared({ version: 3, token: 'token-3', role: 'view' })
     await settle()
-    expect([drive.opened, drive.disposed]).toEqual([['node-1', 'node-1'], 1])
+    expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
+      ['node-1', 'node-1', 'node-1'],
+      'token-3',
+      2,
+    ])
   })
 
   it('tries again once a link arrives for a document it could not open', async () => {
@@ -176,6 +180,30 @@ describe('a shared document on the stage', () => {
     await settle()
 
     expect(drive.opened).toEqual(['node-1', 'node-1'])
+  })
+
+  it('marks only the document body, not the tile header, as the document surface', async () => {
+    const { root } = mounted(shared())
+    await settle()
+    const region = root.querySelector('[data-content-share-document]')
+    expect(region).not.toBeNull()
+    expect(region?.contains(root.querySelector('button[aria-pressed]'))).toBe(false)
+    expect(root.querySelector('[data-content-share]')?.contains(region!)).toBe(true)
+  })
+
+  it('clears the document focus when the document is unpinned', async () => {
+    const grid = gridLayout()
+    const { root } = mounted(shared(), { grid })
+    await settle()
+    root.querySelector<HTMLButtonElement>('button[aria-label="Pin document"]')!.click()
+    await settle()
+    root.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click()
+    expect(focus.controller.documentFocused.value).toBe(true)
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Unpin document"]')!.click()
+    await settle()
+
+    expect(focus.controller.documentFocused.value).toBe(false)
   })
 
   it('pins an unpinned document back onto the stage from its tile header', async () => {

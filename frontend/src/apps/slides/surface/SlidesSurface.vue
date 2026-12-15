@@ -303,11 +303,13 @@ const surfaceRoot = useTemplateRef<HTMLElement>('surfaceRoot')
 const keyboardInSurface = props.focused
   ? useInteractionWithin((target) => !!surfaceRoot.value?.contains(target))
   : null
+const ownsKeyboard = () => !keyboardInSurface || keyboardInSurface.value
 useShortcuts(
   computed(() => canvasReadonly.value || !!previewed.value),
   inSlideShowMode,
-  () => !keyboardInSurface || keyboardInSurface.value,
+  ownsKeyboard,
 )
+provide('ownsKeyboard', ownsKeyboard)
 provide('inReadonlyMode', canvasReadonly)
 provide('inSlideShowMode', inSlideShowMode)
 provide('isOnline', online)

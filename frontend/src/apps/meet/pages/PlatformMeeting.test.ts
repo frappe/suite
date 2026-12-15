@@ -15,6 +15,38 @@ const shareState: {
   leave: vi.fn(),
 }))
 
+const guest: {
+  proof: { guest_id: string; guest_session_token: string } | null
+  listeners: Map<string, (...args: unknown[]) => void>
+  socket: {
+    on: ReturnType<typeof vi.fn>
+    off: ReturnType<typeof vi.fn>
+    emit: ReturnType<typeof vi.fn>
+  }
+  emit: ReturnType<typeof vi.fn>
+} = vi.hoisted(() => {
+  const listeners = new Map<string, (...args: unknown[]) => void>()
+  const emit = vi.fn()
+  const socket = {
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener)
+    }),
+    off: vi.fn((event: string) => {
+      listeners.delete(event)
+    }),
+    emit,
+  }
+  return {
+    proof: null,
+    listeners,
+    socket,
+    emit,
+  }
+})
+const platform: { state: { value: string } | null } = vi.hoisted(() => ({
+  state: null,
+}))
+
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -41,6 +73,10 @@ vi.mock('@/api', () => ({
   useQuery: () => ({ data: { title: 'Weekly' } }),
 }))
 vi.mock('@/platform/feedback', () => ({ confirm: vi.fn(async () => true) }))
+vi.mock('vue-router', () => ({
+  onBeforeRouteLeave: vi.fn(),
+  useRouter: () => ({ push: vi.fn(async () => {}) }),
+}))
 vi.mock('@/platform/session', async () => {
   const { ref } = await import('vue')
   return {
@@ -131,7 +167,7 @@ vi.mock('../media/usePlatformConnection', async () => {
       client: shallowRef(undefined),
       sdk: shallowRef(undefined),
       snapshot: shallowRef(undefined),
-      state: ref('joined'),
+      state: (platform.state = ref('joined')),
       error: ref(''),
       closeCode: ref(''),
       route: ref({
@@ -151,7 +187,7 @@ vi.mock('../media/usePlatformConnection', async () => {
       refreshStatus: vi.fn(),
       leave: vi.fn(),
       isRecovering: ref(false),
-      guestProof: () => null,
+      guestProof: () => guest.proof,
     }),
   }
 })
@@ -209,7 +245,7 @@ vi.mock('../media/platformChat', () => ({
     setAccess: vi.fn(),
   }),
 }))
-vi.mock('../socket', () => ({ useSocket: () => null }))
+vi.mock('../socket', () => ({ useSocket: () => guest.socket }))
 vi.mock('../utils/audioNotifications', () => ({
   default: { playJoinNotification: vi.fn() },
 }))
@@ -230,21 +266,33 @@ vi.mock('../components/MeetingToolbar.vue', async () => {
   return {
     default: {
       inheritAttrs: false,
-      emits: ['visibility-change'],
-      setup(_props: unknown, { emit }: { emit: (event: string, value: boolean) => void }) {
+      props: ['headerHeld'],
+      emits: ['visibility-change', 'end-call'],
+      setup(
+        props: { headerHeld?: boolean },
+        { emit }: { emit: (event: string, value?: boolean) => void },
+      ) {
         return () =>
-          h('div', { 'data-toolbar': '' }, [
-            h(
-              'button',
-              { 'data-hide-toolbar': '', onClick: () => emit('visibility-change', false) },
-              'Hide toolbar',
-            ),
-            h(
-              'button',
-              { 'data-show-toolbar': '', onClick: () => emit('visibility-change', true) },
-              'Show toolbar',
-            ),
-          ])
+          h(
+            'div',
+            {
+              'data-toolbar': '',
+              'data-header-held': String(Boolean(props.headerHeld)),
+            },
+            [
+              h(
+                'button',
+                { 'data-hide-toolbar': '', onClick: () => emit('visibility-change', false) },
+                'Hide toolbar',
+              ),
+              h(
+                'button',
+                { 'data-show-toolbar': '', onClick: () => emit('visibility-change', true) },
+                'Show toolbar',
+              ),
+              h('button', { 'data-end-call': '', onClick: () => emit('end-call') }, 'End call'),
+            ],
+          )
       },
     },
   }
@@ -293,6 +341,12 @@ beforeEach(() => {
   autoHideToolbar.value = false
   shareState.share!.value = null
   shareState.canShare!.value = false
+  guest.proof = null
+  guest.listeners.clear()
+  guest.emit.mockClear()
+  guest.socket.on.mockClear()
+  guest.socket.off.mockClear()
+  if (platform.state) platform.state.value = 'joined'
 })
 
 afterEach(() => {
@@ -348,5 +402,63 @@ describe('the meeting header in focus mode', () => {
     root.querySelector<HTMLButtonElement>('[data-show-toolbar]')!.click()
     await settle()
     expect(header(root).classList.contains('h-11')).toBe(true)
+  })
+
+  it('holds the toolbar while the header is hovered or focused', async () => {
+    const root = mountPlatformMeeting()
+    await settle()
+    const wrapper = header(root)
+    const held = () => root.querySelector('[data-toolbar]')?.getAttribute('data-header-held')
+    expect(held()).toBe('false')
+
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'))
+    await settle()
+    expect(held()).toBe('true')
+
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'))
+    await settle()
+    expect(held()).toBe('false')
+
+    wrapper.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await settle()
+    expect(held()).toBe('true')
+
+    wrapper.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
+    )
+    await settle()
+    expect(held()).toBe('false')
+  })
+})
+
+describe('guests on the alternate media backend', () => {
+  it('subscribe to content share events, resubscribe on reconnect, and unsubscribe on leave', async () => {
+    guest.proof = { guest_id: 'guest-1', guest_session_token: 'proof-1' }
+    const root = mountPlatformMeeting()
+    await settle()
+
+    expect(guest.emit).toHaveBeenNthCalledWith(
+      1,
+      'guest_subscribe',
+      { guest_id: 'guest-1', meeting_id: 'room-1', guest_session_token: 'proof-1' },
+      expect.any(Function),
+    )
+    guest.emit.mockClear()
+    guest.listeners.get('connect')?.()
+    expect(guest.emit).toHaveBeenCalledWith(
+      'guest_subscribe',
+      { guest_id: 'guest-1', meeting_id: 'room-1', guest_session_token: 'proof-1' },
+      expect.any(Function),
+    )
+    guest.emit.mockClear()
+
+    root.querySelector<HTMLButtonElement>('[data-end-call]')!.click()
+    await vi.waitFor(() =>
+      expect(guest.emit).toHaveBeenCalledWith('guest_unsubscribe', {
+        guest_id: 'guest-1',
+        meeting_id: 'room-1',
+        guest_session_token: 'proof-1',
+      }),
+    )
   })
 })

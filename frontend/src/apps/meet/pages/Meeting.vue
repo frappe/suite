@@ -203,7 +203,6 @@
 
           <div class="pointer-events-none min-h-0">
             <MeetingToolbar
-              ref="toolbar"
               :is-chat-open="chatStore.isChatOpen"
               :is-people-open="isPeopleOpen"
               :has-unread="chatStore.hasUnreadMessages"
@@ -229,6 +228,7 @@
               :recording-loading="recording.startLoading.value || recording.stopLoading.value"
               :can-share-document="contentShare.canShare.value"
               :focused="!!contentShare.share.value"
+              :header-held="isHeaderHeld"
               @update:is-reaction-picker-open="isReactionPickerOpen = $event"
               @toggle-chat="toggleChat"
               @toggle-people="togglePeople"
@@ -324,7 +324,6 @@ import {
   provide,
   ref,
   toRef,
-  useTemplateRef,
   watch,
   watchEffect,
 } from 'vue'
@@ -954,24 +953,17 @@ const isInitializingPreview = ref(true)
 const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
 const isToolbarVisible = ref(true)
-const toolbar = useTemplateRef<{ hold: () => void; release: () => void }>('toolbar')
 const isHeaderHovered = ref(false)
 const isHeaderFocused = ref(false)
-function releaseHeader() {
-  if (isHeaderHovered.value || isHeaderFocused.value) return
-  toolbar.value?.release()
-}
+const isHeaderHeld = computed(() => isHeaderHovered.value || isHeaderFocused.value)
 function onHeaderPointerEnter() {
   isHeaderHovered.value = true
-  toolbar.value?.hold()
 }
 function onHeaderPointerLeave() {
   isHeaderHovered.value = false
-  releaseHeader()
 }
 function onHeaderFocusIn() {
   isHeaderFocused.value = true
-  toolbar.value?.hold()
 }
 function onHeaderFocusOut(event: FocusEvent) {
   const next = event.relatedTarget
@@ -982,7 +974,6 @@ function onHeaderFocusOut(event: FocusEvent) {
   )
     return
   isHeaderFocused.value = false
-  releaseHeader()
 }
 const headerVisible = computed(
   () =>

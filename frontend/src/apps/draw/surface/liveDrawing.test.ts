@@ -7,10 +7,14 @@ import type { DocumentSession } from '@/apps/drive'
 
 import { createLiveDrawing } from './liveDrawing'
 
-const shared: { cursors: unknown[]; doc: Y.Doc | null } = vi.hoisted(() => ({
-  cursors: new Array<unknown>(),
-  doc: null,
-}))
+const shared: { cursors: unknown[]; doc: Y.Doc | null; opens: number; closes: number } = vi.hoisted(
+  () => ({
+    cursors: new Array<unknown>(),
+    doc: null,
+    opens: 0,
+    closes: 0,
+  }),
+)
 
 vi.mock('@/api', () => ({ api: {}, client: {}, useUpload: () => ({}) }))
 vi.mock('@/platform/collab/peers', () => ({
@@ -21,28 +25,33 @@ vi.mock('@/platform/collab/peers', () => ({
 vi.mock('@/platform/collab', () => ({
   isRecoverable: () => true,
   watchConversion: () => ({ stop() {} }),
-  openCollabRoom: async () => ({
-    state: 'live',
-    room: {
-      doc: shared.doc,
-      status: { canWrite: true, saveState: 'clean', blockReason: null, isReopenNeeded: false },
-      presence: {
-        peers: [],
-        ownPid: 1,
-        ownArrival: 0,
-        onChange: () => () => {},
-        awareness: {
-          setLocalStateField: (_field: string, value: unknown) => shared.cursors.push(value),
-          getStates: () => new Map(),
-          on() {},
-          off() {},
+  openCollabRoom: async () => {
+    shared.opens += 1
+    return {
+      state: 'live',
+      room: {
+        doc: shared.doc,
+        status: { canWrite: true, saveState: 'clean', blockReason: null, isReopenNeeded: false },
+        presence: {
+          peers: [],
+          ownPid: 1,
+          ownArrival: 0,
+          onChange: () => () => {},
+          awareness: {
+            setLocalStateField: (_field: string, value: unknown) => shared.cursors.push(value),
+            getStates: () => new Map(),
+            on() {},
+            off() {},
+          },
         },
+        onChange: () => () => {},
+        close: async () => {
+          shared.closes += 1
+        },
+        flush: async () => {},
       },
-      onChange: () => () => {},
-      close: async () => {},
-      flush: async () => {},
-    },
-  }),
+    }
+  },
 }))
 
 function session() {
@@ -74,6 +83,27 @@ describe('a whiteboard joining a call', () => {
     await drawing.open()
 
     expect(shared.cursors.at(-1)).toMatchObject({ view: { x: 120, y: -40, scale: 2 } })
+    drawing.close()
+  })
+
+  it('reopens in place by closing the current room and opening a fresh one', async () => {
+    shared.doc = new Y.Doc()
+    shared.opens = 0
+    shared.closes = 0
+    const drawing = createLiveDrawing(session())
+    drawing.attach({
+      scene: () => ({ rectangles: [], lines: [] }),
+      show: () => {},
+      isBusy: () => false,
+    })
+    await drawing.open()
+    const first = drawing.room.value
+
+    await drawing.reopen()
+
+    expect([shared.opens, shared.closes]).toEqual([2, 1])
+    expect(drawing.room.value).not.toBe(first)
+    expect(drawing.mode.value).toBe('live')
     drawing.close()
   })
 

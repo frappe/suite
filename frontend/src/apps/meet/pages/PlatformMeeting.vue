@@ -1,5 +1,6 @@
 <template>
   <MeetingShell
+    v-model:header-held="isHeaderHeld"
     :meeting-id="meetingId"
     :meeting-title="title"
     :preview="showPreview"
@@ -99,6 +100,7 @@
             :lobby-user-count="waitingUsers.length"
             :can-share-document="contentShare.canShare.value"
             :focused="!!contentShare.share.value"
+            :header-held="isHeaderHeld"
             @share-document="isShareDocumentOpen = true"
             @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"
@@ -274,6 +276,7 @@ import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
 import { provideContentShare } from '../composables/useContentShare'
 import { useForcedDarkTheme } from '../composables/useForcedDarkTheme'
+import { createGuestRealtimeLifecycle } from '../composables/useGuestRealtime'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
@@ -384,17 +387,46 @@ const cohostIds = computed(() =>
 const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
 const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
 const canManage = computed(() => isHost.value || isCohost.value)
+const socket = useSocket()
 const contentShare = provideContentShare({
   meetingId: props.meetingId,
-  socket: useSocket(),
+  socket,
   grid,
   localUserId: getCookieSessionUser,
   canModerate: () => canManage.value,
   isJoined: () => state.value === 'joined',
   guestProof,
 })
+const guestRealtime = createGuestRealtimeLifecycle({
+  socket,
+  meetingId: props.meetingId,
+  readSession: () => {
+    const proof = guestProof()
+    if (!proof || state.value !== 'joined') return null
+    return {
+      guestId: proof.guest_id,
+      guestSessionToken: proof.guest_session_token,
+      meetingId: props.meetingId,
+      guestName: guestName.value,
+      status: 'admitted',
+    }
+  },
+  onActiveStatus: () => {},
+  onTerminalStatus: () => {},
+  onError: (error) => console.error('Guest realtime subscription failed:', error),
+})
+watch(
+  () => state.value === 'joined' && !!guestProof(),
+  (subscribed) => {
+    if (subscribed) guestRealtime.start()
+    else guestRealtime.stop()
+  },
+  { immediate: true },
+)
+onScopeDispose(() => guestRealtime.stop())
 const isShareDocumentOpen = ref(false)
 const isToolbarVisible = ref(true)
+const isHeaderHeld = ref(false)
 const headerVisible = computed(
   () => (!autoHideToolbar.value && !contentShare.share.value) || isToolbarVisible.value,
 )
@@ -760,6 +792,7 @@ async function leave() {
   departureOpen.value = false
   peopleOpen.value = false
   const leftMeetingId = props.meetingId
+  guestRealtime.stop()
   await contentShare.leave()
   try {
     await disconnect()

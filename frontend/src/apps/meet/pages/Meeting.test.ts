@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, type Ref } from 'vue'
 
@@ -112,16 +113,19 @@ vi.mock('@/api', () => ({
   client: { query: vi.fn() },
   useQuery: () => ({ data: { title: 'Weekly' }, refetch: vi.fn(async () => {}) }),
 }))
-vi.mock('@/boot/session', () => ({
-  session: { isLoggedIn: true },
-  userResource: { fetched: true, fetch: vi.fn(async () => {}) },
-}))
 vi.mock('@/platform/page-meta', () => ({ appPageMeta: vi.fn(() => ({})) }))
-vi.mock('@/platform/session', () => ({ getCookieSessionUser: () => 'me@example.com' }))
-vi.mock('@/stores/root', () => ({
-  useRootStore: () => ({ registerPaletteGroups: () => () => {} }),
-}))
-vi.mock('@/utils/confirmLeave', () => ({ confirmLeave: vi.fn(async () => true) }))
+vi.mock('@/platform/session', async () => {
+  const { ref } = await import('vue')
+  return {
+    getCookieSessionUser: () => 'me@example.com',
+    useSession: () => ({
+      status: ref('authenticated'),
+      user: ref({ id: 'me@example.com', fullName: 'Me', avatar: null, timeZone: null }),
+      capabilities: ref({ jmap: false, systemManager: false }),
+      refresh: vi.fn(async () => {}),
+    }),
+  }
+})
 vi.mock('../composables/useAloneCallReminder', async () => {
   const { ref } = await import('vue')
   return {
@@ -519,6 +523,7 @@ function mountMeeting() {
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(Meeting)
+  app.use(createPinia())
   app.mount(host)
   return host
 }
@@ -558,6 +563,11 @@ describe('the meeting header in focus mode', () => {
     const headerWrapper = header(root)
     const headerButton = root.querySelector<HTMLButtonElement>('[data-header-button]')!
     headerWrapper.dispatchEvent(new MouseEvent('mouseenter'))
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+    expect(hiddenToolbar(root)).toBe(false)
+
+    headerWrapper.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 10 }))
     await vi.advanceTimersByTimeAsync(3000)
     await settle()
     expect(hiddenToolbar(root)).toBe(false)

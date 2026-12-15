@@ -1064,6 +1064,7 @@ function cancelCrop() {
   cropGesture = undefined
   cropFrame.value = undefined
   croppingImageId.value = undefined
+  drawing.settle()
 }
 function cropMaskPath(image: ImageShape, frame: RectangleShape) {
   const bounds = cropSourceBounds(image)
@@ -3618,6 +3619,7 @@ function cancelGesture() {
   isShiftPressed.value = false
   latestGesturePoint.value = undefined
   cancellingGesture = false
+  drawing.settle()
 }
 
 function onWheel(event: WheelEvent) {
@@ -3916,7 +3918,19 @@ onMounted(async () => {
   detachDrawing = drawing.attach({
     scene: () => sceneWithTextDraft(),
     show: showScene,
-    isBusy: () => pointers.size > 0 || !!textEditor.value || !!cropGesture,
+    isBusy: () =>
+      pointers.size > 0 ||
+      !!textEditor.value ||
+      !!cropGesture ||
+      !!selectionGesture ||
+      !!lineSelectionGesture ||
+      !!rectangleGesture ||
+      !!lineGesture ||
+      !!marqueeGesture ||
+      !!textGesture ||
+      !!lassoGesture ||
+      drawPointerId !== undefined ||
+      eraserPointerId !== undefined,
   })
   await nextTick()
   if (!root.value) return

@@ -13,7 +13,9 @@ export const meetingControls = reactive({
 })
 
 export function useOwnsKeyboard() {
-  const inContentShare = useInteractionWithin((target) => !!target.closest('[data-content-share]'))
+  const inContentShare = useInteractionWithin(
+    (target) => !!target.closest('[data-content-share-document]'),
+  )
   return () => isNotTyping() && !inContentShare.value
 }
 

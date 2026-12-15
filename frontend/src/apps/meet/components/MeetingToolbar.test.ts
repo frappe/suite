@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, type App } from 'vue'
 
@@ -8,9 +9,6 @@ const device = vi.hoisted(() => ({ canScreenShare: true }))
 vi.mock('../utils/device', () => ({
   canScreenShare: () => device.canScreenShare,
   getPlatform: () => 'linux',
-}))
-vi.mock('@/stores/root', () => ({
-  useRootStore: () => ({ registerPaletteGroups: () => () => {} }),
 }))
 vi.mock('../composables/useResponsiveGrid', async () => {
   const { ref } = await import('vue')
@@ -130,6 +128,7 @@ interface ToolbarProps {
   areCaptionsAvailable: boolean
   canShareDocument: boolean
   focused: boolean
+  headerHeld: boolean
 }
 
 let app: App | null = null
@@ -146,7 +145,9 @@ afterEach(() => {
   app = null
   root?.remove()
   root = null
-  document.body.querySelectorAll('[data-content-share]').forEach((element) => element.remove())
+  document.body
+    .querySelectorAll('[data-content-share], [data-content-share-document]')
+    .forEach((element) => element.remove())
   vi.useRealTimers()
 })
 
@@ -159,6 +160,7 @@ function mountToolbar(overrides: Partial<ToolbarProps> = {}) {
     areCaptionsAvailable: false,
     canShareDocument: false,
     focused: false,
+    headerHeld: false,
     ...overrides,
   })
   const host = document.createElement('div')
@@ -173,6 +175,7 @@ function mountToolbar(overrides: Partial<ToolbarProps> = {}) {
         'onVisibility-change': (visible: boolean) => emitted.push(`visibility:${visible}`),
       }),
   })
+  app.use(createPinia())
   app.mount(host)
   return { root: host }
 }
@@ -206,6 +209,13 @@ describe('the meeting toolbar while presenting', () => {
     button(host, 'Stop sharing screen').click()
     button(host, 'Share a document').click()
     expect(emitted).toEqual(['toggle-screen-share', 'share-document'])
+  })
+
+  it('keeps the muted pause look on Present while the screen is shared', () => {
+    const { root: host } = mountToolbar({ canShareDocument: true, isScreenSharing: true })
+    const present = button(host, 'Present')
+    expect(present.querySelector('.text-ink-red-7')).not.toBeNull()
+    expect(present.querySelector('svg')?.getAttribute('viewBox')).toBe('100 40 18 18')
   })
 })
 
@@ -256,7 +266,7 @@ describe('revealing the toolbar in focus mode', () => {
     vi.useFakeTimers()
     const { root: host } = mountToolbar({ focused: true })
     const share = document.createElement('div')
-    share.dataset.contentShare = 'share-1'
+    share.dataset.contentShareDocument = 'share-1'
     const outside = document.createElement('button')
     document.body.append(share, outside)
     await vi.advanceTimersByTimeAsync(3000)

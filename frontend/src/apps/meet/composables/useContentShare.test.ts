@@ -94,10 +94,16 @@ function fakeSocket() {
 const grid = useGridLayout()
 let scope: EffectScope | null = null
 const joined = ref(true)
+interface FakeTimer {
+  run: () => void
+  ms: number
+  cleared: boolean
+}
+
 interface FakeTimers {
   scheduled: (() => void)[]
   cleared: number
-  later: { run: () => void; ms: number }[]
+  later: FakeTimer[]
 }
 
 const timers: FakeTimers = { scheduled: [], cleared: 0, later: [] }
@@ -122,7 +128,16 @@ function opened(localUserId = 'me@example.com') {
       clearInterval: () => {
         timers.cleared += 1
       },
-      setTimeout: (run: () => void, ms: number) => timers.later.push({ run, ms }),
+      setTimeout: (run: () => void, ms: number) => {
+        const timer = { run, ms, cleared: false }
+        timers.later.push(timer)
+        return timer
+      },
+      clearTimeout: (timer) => {
+        if (timer && typeof timer === 'object' && 'cleared' in timer) {
+          timer.cleared = true
+        }
+      },
     }),
   )
   if (!controller) throw new Error('The test scope stopped before the share was created')
@@ -303,6 +318,30 @@ describe('a call’s content share', () => {
     await settled()
 
     expect(controller.share.value?.token).toBe('token-2')
+  })
+
+  it('cancels a pending retry when a new change asks again, so chains do not overlap', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 1
+    server.share = shared({ version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    const first = timers.later[0]!
+    expect([first.ms, first.cleared]).toEqual([1_000, false])
+
+    server.failReads = 0
+    server.share = shared({ version: 3, token: 'token-3' })
+    const reads = server.reads
+    announce({ name: 'share-1', version: 3 })
+    await settled()
+
+    expect([first.cleared, server.reads, controller.share.value?.token]).toEqual([
+      true,
+      reads + 1,
+      'token-3',
+    ])
   })
 
   it('stops its own share when this person leaves the call, and nobody else’s', async () => {

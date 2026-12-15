@@ -15,6 +15,7 @@ interface Opened {
   isPaused: Ref<boolean>
   hasUnsent: Ref<boolean>
   open: ReturnType<typeof vi.fn>
+  reopen: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
 }
 const drawing = vi.hoisted(() => ({
@@ -76,6 +77,7 @@ vi.mock('./liveDrawing', async () => {
         collaborators: ref([]),
         room: ref(null),
         open: vi.fn(),
+        reopen: vi.fn(),
         close: vi.fn(() => committed.order.push('close')),
       }
       drawing.opened = opened
@@ -163,6 +165,21 @@ it('opens the room on mount, and on leaving writes the open text and stroke befo
   app?.unmount()
   app = null
   expect(committed.order).toEqual(['commit', 'close'])
+})
+
+it('reopens a failed drawing in place from its notice when it is in a call', async () => {
+  const opened = openDrawing({ focused: true })
+  opened.mode.value = 'failed'
+  await nextTick()
+
+  const reload = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Reload',
+  )
+  expect(reload).toBeDefined()
+  reload!.click()
+  await nextTick()
+
+  expect(opened.reopen).toHaveBeenCalledOnce()
 })
 
 it('shows only the whiteboard in a call, leaving the rail and navigation alone, and follows who it is told', async () => {
