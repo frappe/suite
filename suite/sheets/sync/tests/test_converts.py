@@ -117,7 +117,7 @@ class TestConvertAll(IntegrationTestCase):
         (call,) = enqueue.call_args_list
         self.assertEqual(
             (call.args[0], call.kwargs["queue"], call.kwargs["job_id"], call.kwargs["deduplicate"]),
-            (converts.CONVERT_LEFT, "long", converts.JOB_ID, True),
+            ("suite.sheets.sync.converts.convert_all", "long", "suite-sheets-convert-all", True),
         )
         return call.kwargs["nodes"]
 
@@ -125,7 +125,7 @@ class TestConvertAll(IntegrationTestCase):
         """Run the queued convert on this test's sheets only, as the long worker would."""
         frappe.set_user("Administrator")
         try:
-            return converts.convert_left([node for node in queued if node in mine])
+            return converts.convert_all([node for node in queued if node in mine])
         finally:
             frappe.set_user(OWNER)
 
@@ -382,9 +382,20 @@ class TestConvertAll(IntegrationTestCase):
                 queued = self.hourly() or []
                 self.assertIn(sheet, queued)
                 self.run_queued(queued, [sheet])
+            self.assertNotIn(sheet, self.hourly() or [])
+            self.convert_all([sheet])
+
+        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": sheet})), 4)
+        (given_up,) = self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})
+        self.assertIn(sheet, given_up)
+        self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))
+
+    def test_a_third_failure_in_a_run_by_hand_also_names_the_sheet(self):
+        sheet = self.old_sheet()
+
+        with patch.object(converts, "convert", side_effect=converts.ConvertFailed("its log can't be read")):
+            for _ in range(3):
+                self.convert_all([sheet])
 
         self.assertNotIn(sheet, self.hourly() or [])
-        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": sheet})), 3)
-        (left,) = self.error_logs({"method": converts.LEFT, "reference_name": sheet})
-        self.assertIn(sheet, left)
-        self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))
+        self.assertEqual(len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})), 1)
