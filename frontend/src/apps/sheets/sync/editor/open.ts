@@ -78,6 +78,12 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
     )
     return new Promise((resolve, reject) => (asked = { resolve, reject }))
   }
+  const askAgain = (): Promise<Opened> =>
+    ask().catch((error: unknown) => {
+      const isLost = error instanceof OpenRefused && (error.status === 403 || error.status === 404)
+      if (!(error instanceof OpenRefused) || isLost) throw error
+      return { kind: 'notOpened', state: 'preparing' }
+    })
   const leave = () => {
     host.close()
     link.close()
@@ -87,7 +93,7 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
   try {
     opened = await ask()
     while (opened.kind === 'notOpened' && opened.state === 'preparing' && (await keepWaiting()))
-      opened = await ask()
+      opened = await askAgain()
   } catch (error) {
     leave()
     throw error

@@ -24,6 +24,9 @@ FAILED_KEY = "sheets_import_failed:{}"
 RETRY_S = 600
 NOTES = "import_notes"
 NOTES_MAX_BYTES = 1 << 16
+PREVIEW_KEY = "sheets_import_preview:{}"
+PREVIEW_ROWS = 100
+PREVIEW_COLS = 40
 
 
 def wait(node: str, workbook: str | None = None) -> None:
@@ -33,6 +36,7 @@ def wait(node: str, workbook: str | None = None) -> None:
         starts.delete_rows(doc.id)
 
     starts.leave_old_log(node)
+    frappe.cache.delete_value(PREVIEW_KEY.format(node))
     if workbook is not None:
         frappe.db.set_value("Sheet", {"node": node}, "sheets_data", encode_sheets_data(workbook))
 
@@ -52,6 +56,51 @@ def waiting_state(node: str) -> str:
 
     places.request_calculation(START, node)
     return "preparing"
+
+
+def preview_of(node: str) -> dict | None:
+    """Answer the first rows and columns of each tab of a waiting sheet as plain values, formulas left out, or None."""
+    if not is_waiting(node):
+        return None
+
+    key = PREVIEW_KEY.format(node)
+    if (kept := frappe.cache.get_value(key)) is not None:
+        return kept
+
+    preview = first_screens(decode_sheets_data(frappe.db.get_value("Sheet", {"node": node}, "sheets_data")))
+    frappe.cache.set_value(key, preview, expires_in_sec=RETRY_S)
+    return preview
+
+
+def first_screens(workbook: str) -> dict:
+    """Cut a workbook's JSON to the first `PREVIEW_ROWS` rows and `PREVIEW_COLS` columns of each tab."""
+    try:
+        packed = json.loads(workbook).get("sheet") or {}
+        sheets = packed.get("sheets") or {}
+    except (ValueError, AttributeError):
+        return {"tabs": []}
+
+    tabs = []
+    for name, sheet in sheets.items() if isinstance(sheets, dict) else ():
+        found = sheet.get("rows") if isinstance(sheet, dict) else None
+        cut = {}
+        for row, values in found.items() if isinstance(found, dict) else ():
+            if not row.isdigit() or int(row) >= PREVIEW_ROWS or not isinstance(values, list):
+                continue
+
+            plain = [
+                value if isinstance(value, str) and not value.startswith("=") else None
+                for value in values[:PREVIEW_COLS]
+            ]
+            while plain and plain[-1] is None:
+                plain.pop()
+
+            if plain:
+                cut[row] = plain
+
+        tabs.append({"name": str(name), "rows": cut})
+
+    return {"tabs": tabs}
 
 
 def start_imported(node: str) -> None:

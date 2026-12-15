@@ -29,6 +29,7 @@ export interface CollabRoomOptions {
   getSelection: () => Selection | null
   onRemote: (change: RemoteChange) => void
   onReopen: () => void
+  onPreparing?: () => void
   readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   open?: typeof openSheetSync
@@ -45,6 +46,7 @@ export function useCollabRoom({
   getSelection,
   onRemote,
   onReopen,
+  onPreparing,
   readConversion,
   startEngine,
   open = openSheetSync,
@@ -55,6 +57,7 @@ export function useCollabRoom({
   const status = shallowRef<SyncStatus | null>(null)
   const conversion = shallowRef<SheetConversion | null>(null)
   const failedImport = shallowRef<{ source: string | null } | null>(null)
+  const preparing = shallowRef(false)
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
@@ -88,6 +91,7 @@ export function useCollabRoom({
       keepWaiting,
     })
     if (conversion.value) conversion.value = null
+    preparing.value = false
     if (opened.state !== 'live') {
       if (opened.state === 'unconverted') {
         conversion.value = { state: 'pending' }
@@ -105,6 +109,8 @@ export function useCollabRoom({
 
   async function keepWaiting(): Promise<boolean> {
     conversion.value = { state: 'pending' }
+    preparing.value = true
+    onPreparing?.()
     await new Promise<void>((resolve) => {
       stopWaiting = resolve
       retry = setTimeout(resolve, retryMs)
@@ -208,6 +214,7 @@ export function useCollabRoom({
   })
   const banner = computed(() => {
     if (failedImport.value) return notConvertedBanner(failedImport.value.source)
+    if (preparing.value) return null
     if (conversion.value?.state === 'refused')
       return notUpgradedBanner(conversion.value.outcome ?? null, conversion.value.reason ?? null)
     if (conversion.value) return upgradingBanner()
@@ -296,6 +303,7 @@ export function useCollabRoom({
     isDayFirst,
     setDayFirst,
     conversion,
+    preparing,
     showFailedImport,
     dispatch,
     server,

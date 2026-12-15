@@ -92,7 +92,7 @@
       <div class="sn-body">
         <div class="sn-main">
           <SheetToolbar
-            v-if="!phone"
+            v-if="!phone && !collab.preparing.value"
             v-model:show-sort-filter="showSortFilter"
             v-model:border-color="borderColor"
             v-model:border-style="borderStyle"
@@ -225,7 +225,16 @@
             />
           </div>
           <SheetImportBanner v-if="importNotes" :notes="importNotes" @close="_closeImportNotes" />
-          <slot name="banner" />
+          <p
+            v-if="collab.preparing.value"
+            class="flex shrink-0 items-center gap-1.5 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-1.5 text-p-sm text-ink-gray-6"
+            role="status"
+            data-preparing-notice
+          >
+            <span class="lucide-hourglass size-3.5 shrink-0" aria-hidden="true" />
+            {{ __('Preparing for editing…') }}
+          </p>
+          <slot v-else name="banner" />
 
           <div
             ref="gridWrapRef"
@@ -810,6 +819,7 @@ import {
 import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
+import { readImportPreview } from '../../sync/editor/importPreview'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -1076,6 +1086,7 @@ const collab = useCollabRoom({
   },
   onRemote: (change) => _onRemoteChange(change),
   onReopen: () => emit('reopen'),
+  onPreparing: () => void _showPreview(),
   startEngine: _startEngineOn,
   readConversion: () =>
     client.query(
@@ -2718,8 +2729,29 @@ function _closeImportNotes() {
   importNotes.value = null
 }
 
+let _previewEngine = null
+let _previewRead = null
+async function _showPreview() {
+  if (_previewRead || !_previewEngine) return
+  _previewRead = readImportPreview(props.collabSession)
+  const tabs = await _previewRead
+  const isWaiting = collab.preparing.value && !collab.isLive.value
+  if (!tabs.length || !isWaiting || _client() !== _previewEngine) {
+    _previewRead = null
+    return
+  }
+  _previewEngine = null
+  const [first, ...rest] = tabs
+  const sheet = _client().sheets[0]
+  if (sheet !== first.name) _dispatch(_command('renameSheet', { sheet, name: first.name }))
+  for (const tab of rest) _dispatch(_command('addSheet', { name: tab.name }))
+  for (const tab of tabs) _writeInputs(tab.name, tab.cells, { imported: true })
+  _rememberTab = true
+}
+
 async function _openCollab() {
   await _startEngine()
+  _previewEngine = _client()
   let state
   try {
     state = await collab.open(_client())

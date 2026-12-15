@@ -34,6 +34,7 @@ const OPERATIONS: Record<SyncRequest['address'], Operation> = {
   version: api.sync.prepareVersion,
   copyVersion: api.sync.startFromVersion,
   importNotes: api.sync.importNotes,
+  preview: api.sync.preview,
 }
 
 function readTyped(raw: unknown): number | null {

@@ -282,17 +282,24 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     await collab.close()
   })
 
-  it('shows an imported sheet as getting ready until it opens', async () => {
+  it('shows an imported sheet as being prepared, read-only and without a banner, until it opens', async () => {
+    const onPreparing = vi.fn()
     const { collab } = editor(fakeServer(), {
       retryMs: 5,
+      onPreparing,
       open: async ({ keepWaiting }: OpenSheetOptions) => {
+        expect(collab.preparing.value).toBe(false)
         expect(await keepWaiting()).toBe(true)
-        expect(collab.banner.value?.text).toContain('being upgraded')
+        expect(await keepWaiting()).toBe(true)
+        expect(collab.preparing.value).toBe(true)
+        expect(collab.banner.value).toBeNull()
         expect(collab.editingState.value).toBe('closed')
         return { state: 'failed' as const }
       },
     })
     expect(await collab.open(await newClient())).toBe('failed')
+    expect(onPreparing).toHaveBeenCalledTimes(2)
+    expect(collab.preparing.value).toBe(false)
     expect(collab.banner.value).toBeNull()
   })
 
@@ -319,7 +326,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
       }),
     })
     const opened = collab.open(await newClient())
-    await vi.waitFor(() => expect(collab.banner.value).not.toBeNull())
+    await vi.waitFor(() => expect(collab.preparing.value).toBe(true))
     await collab.close()
     expect(await opened).toBe('disabled')
   })

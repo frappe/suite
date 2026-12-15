@@ -115,6 +115,16 @@ SYNC_ROUTES = (
         kind="query",
         public_name="sync.importNotes",
     ),
+    Route(
+        "GET",
+        "{node}/sync/preview",
+        "sync_preview_get",
+        allow_guest=True,
+        errors=DRIVE_ERRORS,
+        stream=True,
+        kind="query",
+        public_name="sync.preview",
+    ),
 )
 
 
@@ -142,6 +152,17 @@ def sync_import_notes_get(node: str) -> Response:
     try:
         doc = authorized_doc(node, drive.READ)
         return json_response(200, {"notes": imports.notes_of(doc)})
+    except Refusal as refusal:
+        return json_response(refusal.status, refusal.body)
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@read_limit
+def sync_preview_get(node: str) -> Response:
+    """Answer the first rows of each tab of a sheet that is still being prepared, or null once it isn't."""
+    try:
+        check_access(node, drive.READ)
+        return json_response(200, {"preview": imports.preview_of(node)})
     except Refusal as refusal:
         return json_response(refusal.status, refusal.body)
 
