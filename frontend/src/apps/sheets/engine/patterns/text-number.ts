@@ -87,7 +87,7 @@ export const textNumberDetector: Detector = {
           }
           const step = stepsBySlot[slotIdx++] ?? 0
           const nextVal = tok.value + dir * offset * step
-          out.push(_padNum(nextVal, tok.pad))
+          out.push(_padNum(Math.abs(nextVal), tok.pad))
         }
         return out.join('')
       },
