@@ -65,6 +65,13 @@ describe('autocomplete', () => {
     expect(ac.items.some((i) => i.kind === 'sheet' && i.name === 'Summary')).toBe(true)
   })
 
+  it('rounds the sheet badge with a frappe-ui radius', () => {
+    const { popup, type } = setup()
+    type('=Sal')
+    const badge = [...popup().querySelectorAll('span')].find((s) => s.textContent === 'sheet')
+    expect(badge?.style.borderRadius).toBe('var(--radius-1, 4px)')
+  })
+
   it('ranks the common functions first for a short prefix, hiding none', () => {
     const { ac, type } = setup()
     type('=SU')
