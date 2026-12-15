@@ -31,8 +31,8 @@ def request_calculation(method: str, sheet: str) -> None:
 
     `method` is a dotted path. Ask after committing what it has to read. Asking again before it starts changes
     nothing, and asking while it runs runs it once more afterwards. It is stopped after `TIMEOUT` seconds and tried
-    again when it doesn't finish, so it must be safe to repeat. A job is queued only when no queued job or running
-    calculation of the sheet will start it.
+    again when it doesn't finish, so it must be safe to repeat. A job is queued only when the sheet isn't running
+    and no job queued for this calculation has begun, so each poll of a waiting sheet queues at most one job.
     """
     redis = get_redis_conn()
     calculation = json.dumps([method, sheet])
@@ -41,12 +41,17 @@ def request_calculation(method: str, sheet: str) -> None:
         return
 
     if redis.set(queued_key(calculation), 1, nx=True, ex=LEASE_SECONDS):
-        queue_worker()
+        queue_worker(calculation)
 
 
-def run_oldest() -> None:
-    """Run the calculation that has waited longest, as its queued job, or end at once when every place is taken."""
+def run_oldest(queued: str | None = None) -> None:
+    """Run the calculation that has waited longest, as its queued job, or end at once when every place is taken.
+
+    `queued` is the calculation whose request queued this job: once it begins, asking for that one queues again.
+    """
     redis = get_redis_conn()
+    if queued is not None:
+        redis.delete(queued_key(queued))
     token = secrets.token_hex(16)
     place = take_place(redis, token)
     if place is None:
@@ -128,7 +133,6 @@ def start_oldest(redis: Redis, token: str) -> bytes | None:
 
         redis.hset(site_key("started"), token, calculation)
         if redis.zrem(site_key("waiting"), calculation):
-            redis.delete(queued_key(calculation))
             return calculation
 
         redis.hdel(site_key("started"), token)
@@ -168,9 +172,9 @@ def forget_tries(redis: Redis, calculation: bytes) -> None:
     redis.hdel(site_key("runs"), calculation)
 
 
-def queue_worker() -> None:
-    """Queue a job that runs the oldest waiting calculation."""
-    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT)
+def queue_worker(queued: str | None = None) -> None:
+    """Queue a job that runs the oldest waiting calculation; `queued` names the request that asked for it."""
+    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT, queued=queued)
 
 
 def site_key(name: str) -> str:
