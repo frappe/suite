@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import type { Request, Response, Route } from "@playwright/test";
 
@@ -29,6 +30,8 @@ import {
 	uniqueWriterTitle,
 	writerEditor,
 } from "../../helpers/writer";
+
+const MOD_SECURITY_BODY_LIMIT = 128 * 2 ** 10;
 
 test.describe("Writer collaboration", () => {
 	let node = "";
@@ -111,11 +114,11 @@ test.describe("Writer collaboration", () => {
 			: "a paste a 128 KiB proxy refuses stays unsent, says so, and saves once the proxy lets it through";
 		test(testTitle, async ({ owner, testApi, baseURL }) => {
 			test.setTimeout(90_000);
-			const proxy = await bodyLimitProxy(baseURL!, 128 * 2 ** 10, bareRefusal);
+			const proxy = await bodyLimitProxy(baseURL!, MOD_SECURITY_BODY_LIMIT, bareRefusal);
 			try {
 				await owner.page.goto(`${proxy.origin}/d/${node}`);
 				await expect(writerEditor(owner.page)).toBeVisible();
-				const bigPaste = incompressibleText(300 * 2 ** 10);
+				const bigPaste = randomBytes(225 * 2 ** 10).toString("base64");
 
 				await pasteText(owner.page, bigPaste);
 
@@ -340,15 +343,3 @@ test.describe("Writer collaboration", () => {
 		).toBeVisible();
 	});
 });
-
-function incompressibleText(length: number): string {
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-	let seed = 1;
-	let text = "";
-	for (let i = 0; i < length; i++) {
-		seed = (seed * 48271) % 2147483647;
-		text += alphabet[seed % alphabet.length];
-	}
-
-	return text;
-}
