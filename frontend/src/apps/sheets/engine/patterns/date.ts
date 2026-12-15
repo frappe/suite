@@ -1,4 +1,4 @@
-import { isDay, type DateOrder } from '../../core/date-order.js'
+import { isDay, monthAt, MONTHS, type DateOrder } from '../../core/date-order.js'
 import type { Detector } from './types.js'
 
 interface ParsedDate {
@@ -19,21 +19,6 @@ interface MonthName {
   dot: string
   comma: string
 }
-
-const MONTHS = [
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-]
 
 interface DateParser {
   regex: RegExp
@@ -107,11 +92,6 @@ function _monthName(typed: string, dot = '', comma = ''): MonthName | null {
   return { full: t.length > 3 && t !== 'sept', sept: t === 'sept', cased, dot, comma }
 }
 
-function _monthAt(typed: string): number {
-  const t = typed.toLowerCase()
-  return MONTHS.findIndex((m) => t === m || t === m.slice(0, 3) || (t === 'sept' && m[0] === 's'))
-}
-
 function _shownMonth(m: number, name: MonthName): string {
   const full = MONTHS[m - 1] ?? ''
   const word = name.full ? full : m === 9 && name.sept ? 'sept' : full.slice(0, 3)
@@ -127,7 +107,7 @@ const NAMED: DateParser = {
     if (!m) return null
     const dayFirst = m[1] !== undefined
     const [day = '', typed = '', year = ''] = dayFirst ? [m[1], m[3], m[4]] : [m[7], m[5], m[9]]
-    const at = _monthAt(typed)
+    const at = monthAt(typed)
     const name = _monthName(typed, m[6], m[8])
     if (at < 0 || !name) return null
     return _real({

@@ -14,6 +14,7 @@ type FillOptions = { mode?: FillMode; order?: DateOrder }
 
 const SHORT_DATE = /^\d{1,2}([-/.])\d{1,2}\1(\d{2}|\d{4})$/
 const BOOLEAN = /^(true|false)$/i
+const LAKH = /^\d{1,2}(,\d{2})+,\d{3}$/
 const SHOWN_NUMBER =
   /^(\(?)([-+]?)(\s*(?:[A-Z]{0,2}[$€£¥₹])?\s*)(\d[\d,]*)(?:\.(\d+))?(\s*[$€£¥₹]?\s*(%?))(\)?)$/
 const LONE_KINDS: ReadonlySet<Series['kind']> = new Set([
@@ -37,12 +38,18 @@ function _shownNumber(v: unknown): number | null {
   return m[1] ? -n : n
 }
 
+function _grouped(digits: string, lakh: boolean): string {
+  if (!lakh) return digits.replace(/\B(?=(\d{3})+$)/g, ',')
+  const head = digits.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ',')
+  return head ? `${head},${digits.slice(-3)}` : digits
+}
+
 function _likeShown(template: unknown, value: number): number | string {
   const m = SHOWN_NUMBER.exec(String(template).trim())
   if (_isNumber(template) || !m) return value
   const [, paren, sign, before = '', int = '', places = '', after = '', percent] = m
   let digits = (Math.abs(value) * (percent ? 100 : 1)).toFixed(places.length)
-  if (int.includes(',')) digits = digits.replace(/^\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ','))
+  if (int.includes(',')) digits = digits.replace(/^\d+/, (d) => _grouped(d, LAKH.test(int)))
   const body = `${before}${digits}${after}`
   if (paren) return value < 0 ? `(${body})` : body
   return `${value < 0 ? '-' : sign === '+' ? '+' : ''}${body}`

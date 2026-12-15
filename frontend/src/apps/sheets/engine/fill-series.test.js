@@ -416,6 +416,13 @@ describe('planFill on rarer sources, as Excel fills them (L-30)', () => {
     })
   })
 
+  it('₹1,00,000 | x down gives ₹1,00,001 | x, keeping lakh grouping', () => {
+    expect(down({ r0: 0, c0: 0, r1: 1, c1: 0 }, 3, { A1: '₹1,00,000', A2: 'x' })).toEqual({
+      A3: '₹1,00,001',
+      A4: 'x',
+    })
+  })
+
   it('50% | x down gives 150% | x, a step of 1 like Excel', () => {
     expect(down({ r0: 0, c0: 0, r1: 1, c1: 0 }, 3, { A1: '50%', A2: 'x' })).toEqual({
       A3: '150%',
