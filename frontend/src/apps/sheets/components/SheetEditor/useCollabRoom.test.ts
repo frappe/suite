@@ -283,10 +283,10 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
   })
 
   it('shows an imported sheet as being prepared, read-only and without a banner, until it opens', async () => {
-    const onPreparing = vi.fn()
+    const onStillPreparing = vi.fn()
     const { collab } = editor(fakeServer(), {
       retryMs: 5,
-      onPreparing,
+      onStillPreparing,
       open: async ({ keepWaiting }: OpenSheetOptions) => {
         expect(collab.preparing.value).toBe(false)
         expect(await keepWaiting()).toBe(true)
@@ -298,7 +298,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
       },
     })
     expect(await collab.open(await newClient())).toBe('failed')
-    expect(onPreparing).toHaveBeenCalledTimes(2)
+    expect(onStillPreparing).toHaveBeenCalledTimes(2)
     expect(collab.preparing.value).toBe(false)
     expect(collab.banner.value).toBeNull()
   })

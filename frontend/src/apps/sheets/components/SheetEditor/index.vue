@@ -225,15 +225,9 @@
             />
           </div>
           <SheetImportBanner v-if="importNotes" :notes="importNotes" @close="_closeImportNotes" />
-          <p
-            v-if="collab.preparing.value"
-            class="flex shrink-0 items-center gap-1.5 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-1.5 text-p-sm text-ink-gray-6"
-            role="status"
-            data-preparing-notice
-          >
-            <span class="lucide-hourglass size-3.5 shrink-0" aria-hidden="true" />
+          <SheetNotice v-if="collab.preparing.value" icon="lucide-hourglass" data-preparing-notice>
             {{ __('Preparing for editing…') }}
-          </p>
+          </SheetNotice>
           <slot v-else name="banner" />
 
           <div
@@ -246,7 +240,7 @@
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
 
-            <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
+            <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
             </div>
 
@@ -846,6 +840,7 @@ import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
 import SheetMenuBar from './SheetMenuBar.vue'
+import SheetNotice from './SheetNotice.vue'
 import SheetTabMenu from './SheetTabMenu.vue'
 import SheetTabsBar from './SheetTabsBar.vue'
 import SheetToolbar from './SheetToolbar.vue'
@@ -1086,7 +1081,7 @@ const collab = useCollabRoom({
   },
   onRemote: (change) => _onRemoteChange(change),
   onReopen: () => emit('reopen'),
-  onPreparing: () => void _showPreview(),
+  onStillPreparing: () => void _showPreview(),
   startEngine: _startEngineOn,
   readConversion: () =>
     client.query(
@@ -2729,29 +2724,42 @@ function _closeImportNotes() {
   importNotes.value = null
 }
 
+let _preview = 'idle'
 let _previewEngine = null
-let _previewRead = null
+let _previewTab = null
+const isPreviewShown = ref(false)
 async function _showPreview() {
-  if (_previewRead || !_previewEngine) return
-  _previewRead = readImportPreview(props.collabSession)
-  const tabs = await _previewRead
+  if (_preview !== 'idle') return
+  _preview = 'reading'
+  const engine = _client()
+  const tabs = await readImportPreview(props.collabSession)
   const isWaiting = collab.preparing.value && !collab.isLive.value
-  if (!tabs.length || !isWaiting || _client() !== _previewEngine) {
-    _previewRead = null
+  if (!tabs.length || !isWaiting || !engine || _client() !== engine) {
+    _preview = 'idle'
     return
   }
-  _previewEngine = null
+  _preview = 'shown'
+  _previewEngine = engine
   const [first, ...rest] = tabs
   const sheet = _client().sheets[0]
   if (sheet !== first.name) _dispatch(_command('renameSheet', { sheet, name: first.name }))
   for (const tab of rest) _dispatch(_command('addSheet', { name: tab.name }))
   for (const tab of tabs) _writeInputs(tab.name, tab.cells, { imported: true })
-  _rememberTab = true
+  isPreviewShown.value = true
 }
+watch(currentSheet, (sheet) => {
+  if (isPreviewShown.value && _client() === _previewEngine) _previewTab = sheet
+})
+function _keepPreviewTab() {
+  const tab = _previewTab
+  if (!tab || !collab.isLive.value || !sheetNames.value.includes(tab)) return
+  _previewTab = null
+  if (tab !== currentSheet.value) switchSheet(tab)
+}
+watch(sheetNames, _keepPreviewTab)
 
 async function _openCollab() {
   await _startEngine()
-  _previewEngine = _client()
   let state
   try {
     state = await collab.open(_client())
@@ -2773,6 +2781,7 @@ async function _openCollab() {
   _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
+  _keepPreviewTab()
   void _recomputeAllPivots()
   return true
 }

@@ -29,7 +29,7 @@ export interface CollabRoomOptions {
   getSelection: () => Selection | null
   onRemote: (change: RemoteChange) => void
   onReopen: () => void
-  onPreparing?: () => void
+  onStillPreparing?: () => void
   readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   open?: typeof openSheetSync
@@ -46,7 +46,7 @@ export function useCollabRoom({
   getSelection,
   onRemote,
   onReopen,
-  onPreparing,
+  onStillPreparing,
   readConversion,
   startEngine,
   open = openSheetSync,
@@ -108,9 +108,8 @@ export function useCollabRoom({
   }
 
   async function keepWaiting(): Promise<boolean> {
-    conversion.value = { state: 'pending' }
     preparing.value = true
-    onPreparing?.()
+    onStillPreparing?.()
     await new Promise<void>((resolve) => {
       stopWaiting = resolve
       retry = setTimeout(resolve, retryMs)
@@ -209,12 +208,11 @@ export function useCollabRoom({
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
-    if (conversion.value || failedImport.value) return 'closed'
+    if (preparing.value || conversion.value || failedImport.value) return 'closed'
     return status.value?.editingState ?? 'editing'
   })
   const banner = computed(() => {
     if (failedImport.value) return notConvertedBanner(failedImport.value.source)
-    if (preparing.value) return null
     if (conversion.value?.state === 'refused')
       return notUpgradedBanner(conversion.value.outcome ?? null, conversion.value.reason ?? null)
     if (conversion.value) return upgradingBanner()

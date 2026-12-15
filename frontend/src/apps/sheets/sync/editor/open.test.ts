@@ -40,6 +40,7 @@ function waitingSheet(answers: Answer[]) {
       startEngine: vi.fn(),
       keepWaiting: async () => true,
       prepareRestore: vi.fn(),
+      retryMs: 0,
     })
   return { open, opens }
 }
@@ -66,9 +67,22 @@ describe('opening a sheet that is being prepared', () => {
     }
   })
 
-  it('still fails when the first ask fails, before it is known to be waiting', async () => {
-    const { open } = waitingSheet([refused(null)])
+  it('asks again when the first ask fails on the way, as a reload under load can', async () => {
+    const { open, opens } = waitingSheet([refused(null), refused(503), preparing, failed])
 
-    await expect(open()).rejects.toBeInstanceOf(OpenRefused)
+    expect(await open()).toEqual({ state: 'failed' })
+    expect(opens).toHaveLength(4)
+  })
+
+  it('gives up on the first ask after three failures, or at once when it is refused', async () => {
+    const down = waitingSheet([refused(null), refused(null), refused(null), preparing])
+    await expect(down.open()).rejects.toBeInstanceOf(OpenRefused)
+    expect(down.opens).toHaveLength(3)
+
+    for (const status of [400, 403, 404]) {
+      const refusedAtOnce = waitingSheet([refused(status), preparing])
+      await expect(refusedAtOnce.open()).rejects.toBeInstanceOf(OpenRefused)
+      expect(refusedAtOnce.opens).toHaveLength(1)
+    }
   })
 })

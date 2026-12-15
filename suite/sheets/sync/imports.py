@@ -27,6 +27,7 @@ NOTES_MAX_BYTES = 1 << 16
 PREVIEW_KEY = "sheets_import_preview:{}"
 PREVIEW_ROWS = 100
 PREVIEW_COLS = 40
+PREVIEW_TTL_S = 600
 
 
 def wait(node: str, workbook: str | None = None) -> None:
@@ -68,7 +69,7 @@ def preview_of(node: str) -> dict | None:
         return kept
 
     preview = first_screens(decode_sheets_data(frappe.db.get_value("Sheet", {"node": node}, "sheets_data")))
-    frappe.cache.set_value(key, preview, expires_in_sec=RETRY_S)
+    frappe.cache.set_value(key, preview, expires_in_sec=PREVIEW_TTL_S)
     return preview
 
 
