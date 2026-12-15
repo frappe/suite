@@ -88,6 +88,9 @@ class InboxMessage(TypedDict):
     subject: str
     detail: str | None
     url: str | None
+    names: list[str]
+    actor: Person | None
+    app: Literal["calendar"] | None
 
 
 class MessageNotificationShape(TypedDict):

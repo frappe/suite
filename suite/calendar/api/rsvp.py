@@ -25,6 +25,7 @@ from frappe.utils import escape_html
 from jmap import MethodError
 
 from suite.calendar import jmap_events
+from suite.calendar.notices import mark_answered
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import (
     SuiteJMAPClient,
@@ -175,6 +176,8 @@ def record_rsvp(account: str, event_id: str, response: str, recurrence_id: str |
     if result.not_updated:
         error = next(iter(result.not_updated.values()), None)
         frappe.throw(_("Could not record your response: {0}").format(format_set_error(error)))
+
+    mark_answered(frappe.session.user, account, event_id)
 
     if use_custom_reply:
         frappe.enqueue(

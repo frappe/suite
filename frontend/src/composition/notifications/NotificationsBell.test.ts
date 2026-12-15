@@ -68,6 +68,14 @@ vi.mock('frappe-ui', async () => {
     Skeleton: passthrough,
   }
 })
+vi.mock('@/apps/calendar', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    calendarArea: {
+      icon: defineComponent({ setup: () => () => h('svg', { 'data-app-icon': 'calendar' }) }),
+    },
+  }
+})
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: state.push,
@@ -126,7 +134,32 @@ vi.mock('@/api', async () => ({
         name: 'recording-ready',
         read: 0,
         creation: null,
-        message: { subject: 'Recording ready', detail: null, url: '/d/video' },
+        message: {
+          subject: 'Recording ready',
+          detail: null,
+          url: '/d/video',
+          names: [],
+          actor: null,
+          app: null,
+        },
+      },
+      {
+        name: 'calendar-invite',
+        read: 0,
+        creation: null,
+        message: {
+          subject: '{0} invited you to {1}',
+          detail: 'Tue 2 Dec, 3:00 PM',
+          url: '/calendar/account/ih/day/2026/12/2?event=bc1',
+          names: ['Priya Shah', 'Design review'],
+          actor: {
+            id: 'priya@northwind.test',
+            full_name: 'Priya Shah',
+            user_image: null,
+            email: 'priya@northwind.test',
+          },
+          app: 'calendar',
+        },
       },
     ],
     status: 'success',
@@ -260,6 +293,26 @@ describe('Notifications bell', () => {
     await vi.waitFor(() => expect(state.push).toHaveBeenCalledWith('/d/video'))
   })
 
+  it('reads a Calendar invite with its sender and event set apart, and opens the event', async () => {
+    state.markRead.mockResolvedValue({ read: 1 })
+    const row = notificationRows(mount()).find((button) =>
+      button.textContent?.includes('Design review'),
+    )
+
+    expect(row?.textContent).toContain('Priya Shah invited you to Design review')
+    expect(row?.textContent).toContain('Tue 2 Dec, 3:00 PM')
+    expect(
+      [...(row?.querySelectorAll('.font-medium') ?? [])].map((part) => part.textContent),
+    ).toEqual(['Priya Shah', 'Design review'])
+    expect(row?.querySelector('[data-avatar]')?.getAttribute('data-avatar')).toBe('Priya Shah')
+    expect(row?.querySelector('[data-app-icon="calendar"]')).not.toBeNull()
+
+    row?.click()
+    await vi.waitFor(() =>
+      expect(state.push).toHaveBeenCalledWith('/calendar/account/ih/day/2026/12/2?event=bc1'),
+    )
+    expect(state.markRead).toHaveBeenCalledWith({ notifications: ['calendar-invite'] })
+  })
   it('says why a download could not be prepared', () => {
     const row = notificationRows(mount()).find((button) =>
       button.textContent?.includes('Could not prepare Talks.zip'),

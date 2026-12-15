@@ -481,6 +481,9 @@ class IntegrationTestTranscription(IntegrationTestCase):
                         "subject": "Your Meet transcript is ready",
                         "detail": None,
                         "url": drive.node_url(artifact.name),
+                        "names": [],
+                        "actor": None,
+                        "app": None,
                     },
                 ],
             )

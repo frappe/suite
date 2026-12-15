@@ -1,5 +1,6 @@
 """What other Suite modules may ask of Calendar."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -39,6 +40,17 @@ def add_event(
         description=description,
         use_default_alerts=True,
     )
+
+
+def hear_of_push(user: str, account: str, entities: Iterable[str]) -> None:
+    """Tell Calendar the mail server pushed changes of `entities` in one of the user's accounts.
+
+    Invites and the changes that matter reach the bell's Notifications panel from here. The work
+    runs in the background after the caller commits.
+    """
+    from suite.calendar.notices import queue
+
+    queue(user, account, entities)
 
 
 def add_attendee(organizer: str, event_id: str, user: str) -> bool:

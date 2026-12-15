@@ -70,6 +70,9 @@ class TestPushEndpoint(IntegrationTestCase):
 
         self.synced = self._watch("enqueue_fetch_changes")
         self.alerted = self._watch("enqueue_send_event_alert_notification")
+        heard = mock.patch.object(push_api.calendar, "hear_of_push")
+        self.addCleanup(heard.stop)
+        self.heard = heard.start()
         self.announced = self._watch("announce_calendar_change")
 
     def _watch(self, name: str) -> mock.Mock:
@@ -109,11 +112,13 @@ class TestPushEndpoint(IntegrationTestCase):
         for username in (USER, quote(USER)):
             with self.subTest(username=username):
                 self.synced.reset_mock()
+                self.heard.reset_mock()
                 self.announced.reset_mock()
 
                 self._push(username, payload)
 
                 self.assertEqual(self._synced_accounts(), [HELD])
+                self.assertEqual([call.args[1] for call in self.heard.call_args_list], [HELD])
                 self.announced.assert_called_once_with(USER, HELD)
 
     def test_a_calendar_alert_for_an_account_the_user_does_not_hold_alerts_nothing(self):

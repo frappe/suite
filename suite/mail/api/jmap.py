@@ -5,6 +5,7 @@ import frappe
 from frappe.utils import random_string
 from jmap.models.push import CalendarAlert, PushVerification
 
+from suite import calendar
 from suite.calendar.doctype.calendar_event.calendar_event import (
     announce_calendar_change,
     enqueue_send_event_alert_notification,
@@ -136,6 +137,7 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
         if changes.keys() & CALENDAR_ENTITIES:
             logger.debug("announcing-calendar-change")
             announce_calendar_change(user, account)
+        calendar.hear_of_push(user, account, changes.keys())
 
         for entity, state in changes.items():
             if entity in CALENDAR_ENTITIES:
@@ -153,5 +155,5 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
                 logger.debug("invalidating-identity-cache", entity=entity, state=state)
                 invalidate_jmap_identities_cache(account)
 
-            else:
+            elif entity != "CalendarEventNotification":
                 logger.warning("unhandled-state-change-entity", entity=entity)

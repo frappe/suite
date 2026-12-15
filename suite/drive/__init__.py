@@ -246,10 +246,11 @@ def transfer_user_drive(
     return transfer(user, to_user, to_drive, fingerprint, _principals(), confirm_access=confirm_access)
 
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import IO, TYPE_CHECKING, NoReturn
 
+from suite.drive._core.activity import MessageActor, MessageApp
 from suite.drive._core.content import (
     ContentTypeSpec,
     DriveContent,
@@ -417,11 +418,50 @@ def resolve_share_link(token: str) -> dict:
     return resolve_link(token)
 
 
-def notify_user(user: str, subject: str, *, detail: str | None = None, node: str | None = None) -> None:
-    """Add a private inbox message in the caller's transaction. Linking a node grants no access."""
+def notify_user(
+    user: str,
+    subject: str,
+    *,
+    detail: str | None = None,
+    node: str | None = None,
+    names: Sequence[str] = (),
+    path: str | None = None,
+    about: str | None = None,
+    actor: MessageActor | None = None,
+    app: MessageApp | None = None,
+) -> None:
+    """Add a private inbox message in the caller's transaction. Linking a node grants no access.
+
+    The bell's Notifications panel lists it with Drive's own notifications. `subject` may hold
+    `{0}`, `{1}` slots that the panel fills from `names` and shows in bold. A message opens the
+    node when the reader can read it, otherwise `path`, a page of this site. `actor` puts the
+    sender's picture on the row and `app` the badge of the product it is from. `about` names what
+    the message is about, so its product can mark it read with `read_messages_about` once the
+    reader has acted on it elsewhere.
+    """
     from suite.drive._core.activity import notify_user as _notify_user
 
-    _notify_user(user, subject, detail=detail, node=node)
+    _notify_user(
+        user,
+        subject,
+        detail=detail,
+        node=node,
+        names=names,
+        path=path,
+        about=about,
+        actor=actor,
+        app=app,
+    )
+
+
+def read_messages_about(user: str, about: str) -> int:
+    """Mark read the user's unread inbox messages added with this `about`; answer how many.
+
+    Reads the user's unread messages once, in the caller's transaction.
+    """
+    from suite.drive._core.activity import read_messages_about as _read_messages_about
+
+    return _read_messages_about(user, about)
 
 
 def node_url(node: str) -> str:
@@ -783,6 +823,7 @@ __all__ = (
     "preview_user_transfer",
     "push_preview",
     "read_file",
+    "read_messages_about",
     "read_version",
     "record_visit",
     "reduce_storage_reservation",

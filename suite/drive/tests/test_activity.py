@@ -160,7 +160,15 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         (row,) = notifications(self.outsider)["rows"]
         self.addCleanup(frappe.db.delete, "Drive Notification", {"name": row.name})
         self.assertEqual(
-            row.message, {"subject": "Recording ready", "detail": "Partial recording", "url": None}
+            row.message,
+            {
+                "subject": "Recording ready",
+                "detail": "Partial recording",
+                "url": None,
+                "names": [],
+                "actor": None,
+                "app": None,
+            },
         )
         self.assertEqual(notifications(self.owner)["rows"], [])
         self.assertEqual(unread_count(self.outsider), 1)

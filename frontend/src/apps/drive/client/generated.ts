@@ -2761,6 +2761,9 @@ export type NotificationsListOutputInboxMessage = {
   subject: string
   detail: string | null
   url: string | null
+  names: Array<string>
+  actor: NotificationsListOutputPerson | null
+  app: 'calendar' | null
 }
 
 export type NotificationsListOutputMessageNotificationShape = {

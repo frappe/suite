@@ -732,6 +732,7 @@ class TestArchitecture(unittest.TestCase):
                 "preview_user_transfer",
                 "push_preview",
                 "read_file",
+                "read_messages_about",
                 "read_version",
                 "record_visit",
                 "reduce_storage_reservation",
