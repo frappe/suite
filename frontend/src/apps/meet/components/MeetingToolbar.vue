@@ -13,6 +13,8 @@
         :aria-label="__('Meeting controls')"
         @mouseenter="onMouseEnter"
         @mouseleave="onMouseLeave"
+        @focusin="onMouseEnter"
+        @focusout="onMouseLeave"
       >
         <ToolbarButton
           :variant="isMicOn ? 'default' : 'muted'"
@@ -116,6 +118,8 @@
         :aria-label="__('Meeting side panels')"
         @mouseenter="onMouseEnter"
         @mouseleave="onMouseLeave"
+        @focusin="onMouseEnter"
+        @focusout="onMouseLeave"
       >
         <MeetingInfoPopover
           v-if="!isMobile"
@@ -191,6 +195,7 @@ import { useRootStore } from '@/stores/root'
 
 import { useE2EEState } from '../composables/useE2EEState'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
+import { useToolbarReveal } from '../composables/useToolbarReveal'
 import { autoHideToolbar } from '../data/mediaPreferences'
 import MeetCameraIcon from '../icons/MeetCameraIcon.vue'
 import MeetCameraOffIcon from '../icons/MeetCameraOffIcon.vue'
@@ -245,6 +250,7 @@ const props = defineProps<{
   recordingStatus?: string
   recordingLoading?: boolean
   canShareDocument?: boolean
+  focused?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -423,7 +429,6 @@ const moreOptions = computed(() =>
       ],
 )
 
-const isVisible = ref(true)
 const isMoreOpen = ref(false)
 const isMoreTooltipMuted = ref(false)
 watch(isMoreOpen, (open) => {
@@ -433,31 +438,14 @@ const isHovering = ref(false)
 const showMeetingInfo = ref(false)
 const showSettingsDialog = ref(false)
 const showMeetingInfoWhenE2EEReady = ref(false)
-let hideTimeout = null
-
-const showControls = () => {
-  isVisible.value = true
-  resetHideTimer()
-}
-
-const resetHideTimer = (force = false) => {
-  if (hideTimeout) {
-    clearTimeout(hideTimeout)
-    hideTimeout = null
-  }
-
-  if (!autoHideToolbar.value) {
-    return
-  }
-
-  if (!force && (isHovering.value || props.isReactionPickerOpen)) {
-    return
-  }
-
-  hideTimeout = setTimeout(() => {
-    isVisible.value = false
-  }, 10000)
-}
+const reveal = useToolbarReveal({
+  autoHide: () => autoHideToolbar.value,
+  focused: () => !!props.focused,
+  held: () => isHovering.value || !!props.isReactionPickerOpen,
+})
+const isVisible = reveal.isVisible
+const showControls = reveal.show
+const resetHideTimer = reveal.scheduleHide
 
 function openSettings() {
   showSettingsDialog.value = true
@@ -480,22 +468,19 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeti
 ])
 onScopeDispose(unregisterPaletteGroups)
 
-const handleActivity = () => {
-  showControls()
+const handleActivity = (event) => {
+  const touch = event.touches?.[0]
+  reveal.onActivity(touch ?? (typeof event.clientY === 'number' ? event : undefined))
 }
 
 const onMouseEnter = () => {
   isHovering.value = true
-  if (hideTimeout) {
-    clearTimeout(hideTimeout)
-    hideTimeout = null
-  }
-  isVisible.value = true
+  reveal.onEnter()
 }
 
 const onMouseLeave = () => {
   isHovering.value = false
-  resetHideTimer()
+  reveal.onLeave()
 }
 
 const handleShortcut = (event) => {
@@ -540,22 +525,10 @@ watch([showMeetingInfoWhenE2EEReady, isE2EEContextReady], ([shouldShow, ready]) 
   }
 })
 
-watch(autoHideToolbar, (shouldAutoHide) => {
-  if (!shouldAutoHide) {
-    if (hideTimeout) {
-      clearTimeout(hideTimeout)
-      hideTimeout = null
-    }
-    isVisible.value = true
-  } else {
-    resetHideTimer()
-  }
-})
-
 onMounted(() => {
   resetHideTimer()
 
-  document.addEventListener('mousemove', handleActivity)
+  document.addEventListener('mousemove', handleActivity, true)
   document.addEventListener('mousedown', handleActivity)
   document.addEventListener('touchstart', handleActivity)
   document.addEventListener('touchmove', handleActivity)
@@ -564,11 +537,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (hideTimeout) {
-    clearTimeout(hideTimeout)
-  }
-
-  document.removeEventListener('mousemove', handleActivity)
+  document.removeEventListener('mousemove', handleActivity, true)
   document.removeEventListener('mousedown', handleActivity)
   document.removeEventListener('touchstart', handleActivity)
   document.removeEventListener('touchmove', handleActivity)

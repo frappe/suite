@@ -107,6 +107,12 @@ caret in Writer.
   canvas and their zoom). Panning or zooming the whiteboard turns Follow off.
 - Participant presence (carets, selections, cursors) uses the participant's
   Meet name and avatar colour.
+- While a Content Share is on the stage the call is in focus mode: the Meet
+  header and toolbar hide after three seconds, whatever the auto-hide setting,
+  and working in the document does not bring them back. They come back when the
+  pointer reaches the top or bottom edge of the window, when keyboard focus
+  enters them, or on a Meet shortcut, and stay while the pointer or focus is on
+  them. When the share ends they return to the person's own setting.
 
 ### Recording and captions
 

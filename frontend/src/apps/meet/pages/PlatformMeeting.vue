@@ -99,6 +99,7 @@
             :lobby-user-count="waitingUsers.length"
             @visibility-change="toolbarVisible = $event"
             :can-share-document="contentShare.canShare.value"
+            :focused="!!contentShare.share.value"
             @share-document="isShareDocumentOpen = true"
             @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"

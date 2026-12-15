@@ -223,6 +223,7 @@
               :recording-status="recording.state.value?.status"
               :recording-loading="recording.startLoading.value || recording.stopLoading.value"
               :can-share-document="contentShare.canShare.value"
+              :focused="!!contentShare.share.value"
               @update:is-reaction-picker-open="isReactionPickerOpen = $event"
               @toggle-chat="toggleChat"
               @toggle-people="togglePeople"
@@ -947,7 +948,11 @@ const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
 const isToolbarVisible = ref(true)
 const headerVisible = computed(
-  () => showPreview.value || isConnecting.value || !autoHideToolbar.value || isToolbarVisible.value,
+  () =>
+    showPreview.value ||
+    isConnecting.value ||
+    (!autoHideToolbar.value && !contentShare.share.value) ||
+    isToolbarVisible.value,
 )
 
 const handlers = useMeetingHandlers({
