@@ -24,7 +24,7 @@ from suite.calendar.doctype.calendar_event.invitations import (
     mail_attendees,
 )
 from suite.calendar.doctype.calendar_event.mailing_lists import expand_mailing_list_participants
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_account_users, get_user_for_jmap_account
 from suite.mail.jmap import (
     SetResult,
     SuiteJMAPClient,
@@ -954,6 +954,17 @@ def enqueue_send_event_alert_notification(user: str, alert: dict, ctx: dict | No
             queue="short",
             enqueue_after_commit=True,
         )
+
+
+def announce_calendar_change(user: str, account: str) -> None:
+    """Tell the open Calendars of everyone who holds the account that its events changed elsewhere.
+
+    An invite, an edit or an answer made on another device reaches the mail server, not this tab, so
+    without this the grid shows the old events until a reload.
+    """
+
+    for member in dict.fromkeys([user, *get_account_users(account)]):
+        frappe.publish_realtime("calendar_changed", user=member)
 
 
 def _previous_invite_state(account: str, id: str) -> tuple[dict[str, dict], int]:
