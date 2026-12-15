@@ -78,13 +78,16 @@ export function createHeaderPainter(
     const accent = mode === 'cell'
     const scrolled = _headerCols(Math.max(c0Scroll, fc), c1Scroll)
     for (const c of scrolled) _drawOneColHeader(c, range, full)
-    const onFull = (x: number) => full && _within(x, range.c0, range.c1, colX, cw)
-    _drawColMarkers(Math.max(c0Scroll, fc), c1Scroll, fc === 0, onFull)
+    const shift = fc > 0 ? colX(fc - 1) + cw(fc - 1) - colX(fc) : 0
+    const ux = (c: number) => colX(c) + (c >= fc ? shift : 0)
+    const onFull = (c: number) => full && c >= range.c0 && c <= range.c1
+    const nextOnFull = (c: number) => full && _firstShownIn(c, range.c0, range.c1, ux)
+    _drawColMarkers(Math.max(c0Scroll, fc), c1Scroll, fc === 0, onFull, nextOnFull)
     ctx.restore()
 
     const frozen = _headerCols(0, fc - 1)
     for (const c of frozen) _drawOneColHeader(c, range, full)
-    _drawColMarkers(0, fc - 1, fc > 0, onFull)
+    _drawColMarkers(0, fc - 1, fc > 0, onFull, nextOnFull)
 
     ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
@@ -154,23 +157,25 @@ export function createHeaderPainter(
     c0: number,
     c1: number,
     withFirst: boolean,
-    onFull: (x: number) => boolean,
+    onFull: (c: number) => boolean,
+    nextOnFull: (c: number) => boolean,
   ): void {
-    const at = (x: number) => _drawHiddenChevronsV(x, COL_HEADER_H / 2, onFull(x - 1), onFull(x))
-    if (withFirst && cw(0) === 0) at(colX(0))
+    const at = (x: number, before: boolean, after: boolean) =>
+      _drawHiddenChevronsV(x, COL_HEADER_H / 2, before, after)
+    if (withFirst && cw(0) === 0) at(colX(0), false, nextOnFull(0))
     for (const c of visibleCols({ colX, cw }, c0, c1)) {
-      if (c + 1 < totalCols() && cw(c + 1) === 0) at(colX(c) + cw(c))
+      if (c + 1 < totalCols() && cw(c + 1) === 0) at(colX(c) + cw(c), onFull(c), nextOnFull(c + 1))
     }
   }
 
-  function _within(
-    p: number,
+  function _firstShownIn(
+    from: number,
     i0: number,
     i1: number,
     start: (i: number) => number,
-    size: (i: number) => number,
   ): boolean {
-    return i0 >= 0 && i1 >= i0 && p >= start(i0) && p < start(i1) + size(i1)
+    if (i0 < 0 || i1 < from) return false
+    return (i0 <= from || start(i0) === start(from)) && start(i1 + 1) > start(from)
   }
 
   function _markerColour(onFull: boolean): string {
@@ -213,13 +218,16 @@ export function createHeaderPainter(
     const rows = visibleRows({ rowY, rh }, Math.max(r0Scroll, fr), r1Scroll)
     const accent = mode === 'cell'
     for (const r of rows) _drawOneRowHeader(r, range, full)
-    const onFull = (y: number) => full && _within(y, range.r0, range.r1, rowY, rh)
-    _drawRowMarkers(rows, fr === 0, onFull)
+    const shift = fr > 0 ? rowY(fr - 1) + rh(fr - 1) - rowY(fr) : 0
+    const uy = (r: number) => rowY(r) + (r >= fr ? shift : 0)
+    const onFull = (r: number) => full && r >= range.r0 && r <= range.r1
+    const nextOnFull = (r: number) => full && _firstShownIn(r, range.r0, range.r1, uy)
+    _drawRowMarkers(rows, fr === 0, onFull, nextOnFull)
     ctx.restore()
 
     const frozen = Array.from({ length: fr }, (_, r) => r)
     for (const r of frozen) _drawOneRowHeader(r, range, full)
-    _drawRowMarkers(frozen, fr > 0, onFull)
+    _drawRowMarkers(frozen, fr > 0, onFull, nextOnFull)
 
     ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
@@ -268,13 +276,16 @@ export function createHeaderPainter(
   function _drawRowMarkers(
     rows: number[],
     withFirst: boolean,
-    onFull: (y: number) => boolean,
+    onFull: (r: number) => boolean,
+    nextOnFull: (r: number) => boolean,
   ): void {
-    const at = (y: number) => _drawHiddenChevronsH(ROW_HEADER_W / 2, y, onFull(y - 1), onFull(y))
-    if (withFirst && hiddenByHandFrom(0)) at(rowY(0))
+    const at = (y: number, before: boolean, after: boolean) =>
+      _drawHiddenChevronsH(ROW_HEADER_W / 2, y, before, after)
+    if (withFirst && hiddenByHandFrom(0)) at(rowY(0), false, nextOnFull(0))
     for (const r of rows) {
       const h = rh(r)
-      if (h > 0 && r + 1 < totalRows() && hiddenByHandFrom(r + 1)) at(rowY(r) + h)
+      if (h > 0 && r + 1 < totalRows() && hiddenByHandFrom(r + 1))
+        at(rowY(r) + h, onFull(r), nextOnFull(r + 1))
     }
   }
 
