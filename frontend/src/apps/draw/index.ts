@@ -6,5 +6,6 @@ export const drawDocument: DocumentTypeDefinition = {
   contentDoctype: 'Drawing',
   newLabel: () => __('Drawing'),
   icon: 'draw',
+  focusable: true,
   loadSurface: async () => (await import('./surface/DrawSurface.vue')).default,
 }

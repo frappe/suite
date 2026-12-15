@@ -27,7 +27,7 @@ Role = Literal["view", "edit"]
 EndReason = Literal["stopped", "replaced", "sharer_left"]
 
 ROLES: dict[str, int] = {"view": drive.READ, "edit": drive.EDIT}
-SHAREABLE = ("Writer Document", "Sheet", "Presentation")
+SHAREABLE = ("Writer Document", "Sheet", "Presentation", "Drawing")
 LINK_LIFETIME = timedelta(hours=4)
 KEEP_ALIVE_LAPSE = timedelta(seconds=90)
 EVENT = "meeting:content_share"
@@ -103,7 +103,13 @@ def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = 
     if not root:
         frappe.throw(_("You have no Drive to keep the document in"), frappe.PermissionError)
     folder = drive.ensure_folder(root, _("Meet"))
-    node = drive.create_document(folder, room.title or room.name, content_doctype=content_doctype)
+    title = room.title or room.name
+    try:
+        node = drive.create_document(folder, title, content_doctype=content_doctype)
+    except drive.DriveConflict as taken:
+        if not taken.free_title:
+            raise
+        node = drive.create_document(folder, taken.free_title, content_doctype=content_doctype)
     return start(meeting_id, node, role, replace)
 
 

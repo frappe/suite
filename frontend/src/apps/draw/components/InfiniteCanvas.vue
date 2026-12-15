@@ -9,6 +9,7 @@ import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
 import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
+  clampScale,
   dotInterval,
   MAX_SCALE,
   MIN_SCALE,
@@ -144,7 +145,7 @@ function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
   return paletteColor(color, resolvedMode.value === 'dark', usage)
 }
 const drawing = useDrawingDocument()
-const { loading: drawingLoading, editable, canUndo, canRedo, peers } = drawing
+const { loading: drawingLoading, editable, canUndo, canRedo, peers, followedView } = drawing
 const emit = defineEmits<{
   cancelTool: []
   rectangleCreated: []
@@ -721,6 +722,7 @@ const textEditorStyle = computed(() => {
   }
 })
 function navigateFromMinimap(point: Point) {
+  drawing.unfollow()
   const current = latestViewport()
   queueViewport({
     ...current,
@@ -775,6 +777,7 @@ function announceZoom() {
 }
 
 function setZoom(scale: number, point = center()) {
+  drawing.unfollow()
   queueViewport(zoomAt(latestViewport(), point, scale), true)
 }
 
@@ -1144,7 +1147,7 @@ function onDrop(event: DragEvent) {
   void insertImages(files, localPoint(event))
 }
 function onClipboard(event: ClipboardEvent) {
-  if (!editable.value) return
+  if (!editable.value || !drawing.ownsKeyboard()) return
   if (drawingLoading.value || editableTarget(event.target)) return
   if (event.type === 'paste') {
     const imageFiles = [...(event.clipboardData?.items ?? [])]
@@ -1694,6 +1697,29 @@ watch(textEditor, (editor) => {
   if (!editor) drawing.settle()
 })
 watch(selectedShapeIds, (ids) => drawing.select(ids))
+watch(isPanning, (panning) => {
+  if (panning) drawing.unfollow()
+})
+watch(
+  [() => viewport.translationX, () => viewport.translationY, () => viewport.scale, size],
+  () => {
+    if (!size.x || !size.y) return
+    drawing.showView({ ...screenToWorld(center(), viewport), scale: viewport.scale })
+  },
+)
+watch(
+  [followedView, () => size.x, () => size.y],
+  ([view]) => {
+    if (!view || !size.x || !size.y) return
+    const scale = clampScale(view.scale)
+    queueViewport({
+      scale,
+      translationX: size.x / 2 - view.x * scale,
+      translationY: size.y / 2 - view.y * scale,
+    })
+  },
+  { immediate: true },
+)
 
 function activePeerDraft(): PeerDraft | null {
   const rectangle = pendingRectangle.value
@@ -3594,6 +3620,7 @@ function cancelGesture() {
 
 function onWheel(event: WheelEvent) {
   event.preventDefault()
+  drawing.unfollow()
   const delta = normalizedWheelDelta(event)
   const current = latestViewport()
   if (event.ctrlKey || event.metaKey) {
@@ -3627,6 +3654,7 @@ function editableTarget(target: EventTarget | null): boolean {
 function onKeyDown(event: KeyboardEvent) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof Element)) return
+  if (!drawing.ownsKeyboard()) return
 
   if (!editable.value) return
   if (checkedEventTarget?.closest('button, a') && [' ', 'Enter', 'Tab'].includes(event.key)) return

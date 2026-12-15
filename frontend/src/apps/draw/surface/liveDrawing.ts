@@ -13,7 +13,12 @@ import {
 import { peerName, peopleOf, presenceColours } from '@/platform/collab/peers'
 import { randomId } from '@/platform/random-id'
 
-import type { CanvasHost, DrawingDocument, PeerOnCanvas } from '../canvas/drawingDocument'
+import type {
+  CanvasHost,
+  CanvasView,
+  DrawingDocument,
+  PeerOnCanvas,
+} from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
@@ -64,7 +69,16 @@ function isStopped(status: RoomStatus) {
   )
 }
 
-export function createLiveDrawing(session: DocumentSession): LiveDrawing {
+export interface LiveDrawingOptions {
+  follow?: () => string | null
+  onUnfollow?: () => void
+  ownsKeyboard?: () => boolean
+}
+
+export function createLiveDrawing(
+  session: DocumentSession,
+  options: LiveDrawingOptions = {},
+): LiveDrawing {
   const mode = ref<DrawingMode>('opening')
   const room = shallowRef<CollabRoom | null>(null)
   const status = shallowRef<RoomStatus | null>(null)
@@ -92,7 +106,14 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     () => mode.value === 'live' && !!status.value && isStopped(status.value),
   )
   const hasUnsent = computed(() => !!status.value?.unsentCount)
-  const peers = computed(() => people.value.filter((peer) => peer.pointer || peer.selection.length))
+  const peers = computed(() =>
+    people.value.filter((peer) => peer.pointer || peer.selection.length || peer.draft),
+  )
+  const followedView = computed(() => {
+    const user = options.follow?.()
+    if (!user) return null
+    return people.value.find((peer) => peer.user === user && peer.view)?.view ?? null
+  })
   const loading = computed(() => mode.value === 'opening')
   let host: CanvasHost | null = null
   let shown: Scene = { rectangles: [], lines: [] }
@@ -102,6 +123,7 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
   let pointer: Point | null = null
   let selection: string[] = []
   let draft: PeerDraft | null = null
+  let view: CanvasView | null = null
   let pointerTimer: ReturnType<typeof setTimeout> | undefined
   let stopWaiting = () => {}
   let opening = 0
@@ -120,10 +142,16 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     pointerTimer = undefined
     const awareness = room.value?.presence?.awareness
     if (!awareness) return
-    let cursor: { pointer: Point | null; selection: string[]; draft?: PeerDraft } | null = null
-    if (pointer || selection.length || draft) {
+    let cursor: {
+      pointer: Point | null
+      selection: string[]
+      draft?: PeerDraft
+      view?: CanvasView
+    } | null = null
+    if (pointer || selection.length || draft || view) {
       cursor = { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
       if (draft) cursor.draft = draft
+      if (view) cursor.view = view
     }
     awareness.setLocalStateField('cursor', cursor)
   }
@@ -136,11 +164,13 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       const position = drawPosition(states.get(peer.pid)?.cursor)
       return {
         pid: peer.pid,
+        user: peer.user,
         name: peerName(peer.user, peer.pid),
         colour: colours.get(peer.pid),
         pointer: position?.pointer ?? null,
         selection: position?.selection ?? [],
         draft: position?.draft ?? null,
+        view: position?.view ?? null,
       }
     })
   }
@@ -268,6 +298,7 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     hasUnsent,
     collaborators,
     peers,
+    followedView,
     canUndo: computed(() => editable.value && steps.value.undo),
     canRedo: computed(() => editable.value && steps.value.redo),
     attach(next) {
@@ -306,6 +337,14 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       if (!draft) publish()
       else pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
     },
+    showView(next) {
+      view = next
+      pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+    },
+    unfollow() {
+      if (options.follow?.()) options.onUnfollow?.()
+    },
+    ownsKeyboard: () => options.ownsKeyboard?.() ?? true,
     open,
     close,
   }

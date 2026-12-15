@@ -671,7 +671,7 @@ const operationContentShareStart: MutationRef<
 
 export type ContentShareStartNewInput = {
   meeting_id: string
-  content_doctype: 'Writer Document' | 'Sheet' | 'Presentation'
+  content_doctype: 'Writer Document' | 'Sheet' | 'Presentation' | 'Drawing'
   role: 'view' | 'edit'
   replace?: boolean
 }

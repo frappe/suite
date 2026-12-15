@@ -8,7 +8,7 @@ import type { DrawingTool } from './canvas/tools'
 import DrawingToolbar from './components/DrawingToolbar.vue'
 import InfiniteCanvas from './components/InfiniteCanvas.vue'
 
-const { editable } = useDrawingDocument()
+const { editable, ownsKeyboard } = useDrawingDocument()
 const canvas = ref<InstanceType<typeof InfiniteCanvas> | null>(null)
 const activeTool = ref<DrawingTool | null>('select')
 let lastTool: DrawingTool = 'select'
@@ -36,7 +36,7 @@ function cancelTool() {
 }
 
 function onToolShortcut(event: KeyboardEvent) {
-  if (!editable.value) return
+  if (!editable.value || !ownsKeyboard()) return
   if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
   const target = event.target instanceof HTMLElement ? event.target : null
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
@@ -69,6 +69,7 @@ function isPageZoomShortcut(event: KeyboardEvent): boolean {
 }
 
 function preventPageZoom(event: WheelEvent | KeyboardEvent) {
+  if (!ownsKeyboard()) return
   if (event instanceof WheelEvent) {
     if (event.ctrlKey || event.metaKey) event.preventDefault()
     return

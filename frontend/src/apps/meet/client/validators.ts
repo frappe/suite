@@ -989,7 +989,7 @@ export const operationContentShareStartNew: Validators<
         properties: {
           meeting_id: { title: 'Meeting Id', type: 'string' },
           content_doctype: {
-            enum: ['Writer Document', 'Sheet', 'Presentation'],
+            enum: ['Writer Document', 'Sheet', 'Presentation', 'Drawing'],
             title: 'Content Doctype',
             type: 'string',
           },

@@ -90,10 +90,14 @@ caret in Writer.
   - Sheets: the grid, formula bar and sheet tabs.
   - Slides: the current slide filling the tile, with the slide strip and editing
     tools only when editing. The Sharer's controls include next/previous.
-  - Draw: the whiteboard canvas with the drawing toolbar.
+  - Draw: the whiteboard canvas with the drawing toolbar, other people's
+    pointers and selections in their colours.
 - Each tile has an "Open in <product>" action that opens the full document in a
   new tab, and a Follow toggle. Follow is on by default and turns off when the
-  participant navigates independently; "Follow <name>" turns it back on.
+  participant navigates independently; "Follow <name>" turns it back on. What
+  Follow tracks is the product's own position: Writer the Sharer's caret, Sheets
+  their sheet, Slides their slide, and Draw their view (the centre of their
+  canvas and their zoom). Panning or zooming the whiteboard turns Follow off.
 - Participant presence (carets, selections, cursors) uses the participant's
   Meet name and avatar colour.
 
@@ -109,7 +113,8 @@ caret in Writer.
 - Drawings move onto the content layer: a Drawing's body is a Yjs document
   logged through `suite.content`, like Writer, Sheets and Slides. Snapshot saves
   and conflict-recovery copies give way to live sync. Existing drawings convert
-  on first open.
+  in the background or on first open, and show read only until then. Pictures
+  become Drive files below the drawing. See `suite/draw/CONTEXT.md`.
 - The Draw app outside Meet gains the same live editing and presence.
 
 ## Constraints
@@ -143,12 +148,15 @@ caret in Writer.
   anywhere else Meet's apply and the product's do not. Meet claims Space only
   while push-to-talk is on. Microphone and camera remain on the toolbar.
 
-## Open questions
+## Decisions
 
-- When the Sharer leaves for good, the share ends. Should it pass to a host or
-  co-host instead?
-- Should stopping offer the Sharer "Keep access", turning the Call Grant into
-  ordinary Drive shares for signed-in participants at their call role?
+- When the Sharer leaves for good, the share ends; it does not pass to a host or
+  co-host. The Call Grant is the Sharer's, minted from their Manage on the
+  document, so nobody else can keep it standing on their behalf. A host who
+  wants to go on can share the document again with their own access.
+- Stopping does not offer "Keep access". The Call Grant ends with the share. A
+  Sharer who wants people to keep the document shares it through Drive, which
+  shows who gets what and stays under their control.
 
 ## Slices
 
@@ -173,8 +181,9 @@ caret in Writer.
 7. **Draw on the content layer.** Yjs schema, editor spec, conversion of
    existing drawings, presence; then the Draw focused surface in Meet.
 
-Slices 1–4 deliver a usable share for Writer, Sheets and Slides. Slice 7 runs in
-parallel and lands Draw when complete.
+Slices 1–4 deliver a usable share for Writer, Sheets and Slides. Slice 7 lands
+first on its own branch (Draw on the content layer); this branch builds on it
+and adds Draw's focused surface and Follow.
 
 ## Verification
 

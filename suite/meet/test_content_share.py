@@ -75,6 +75,11 @@ class TestContentShare(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", node.parent_node, "title"), "Meet")
         self.assertEqual(self._current(MEMBER)["name"], started["name"])
 
+        frappe.set_user(SHARER)
+        board = content_share.start_new(self.room.name, "Drawing", "edit", replace=True)
+        self.assertEqual(frappe.db.get_value("Drive Node", board["node"], "content_doctype"), "Drawing")
+        self.assertEqual(self._current(MEMBER)["name"], board["name"])
+
     def test_changing_the_role_hands_out_a_new_token_at_that_role(self):
         started = self._start(role="view")
 

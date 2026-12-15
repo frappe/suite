@@ -20,7 +20,7 @@
 
       <div class="flex flex-col gap-2">
         <span class="text-sm font-medium text-ink-gray-7">{{ __('Start something new') }}</span>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2">
           <Button
             v-for="choice in newTypes"
             :key="choice.type"
@@ -72,6 +72,7 @@ const newTypes: { type: NewDocumentType; label: string; icon: string }[] = [
   { type: 'Writer Document', label: __('Document'), icon: 'lucide-file-text' },
   { type: 'Sheet', label: __('Spreadsheet'), icon: 'lucide-sheet' },
   { type: 'Presentation', label: __('Presentation'), icon: 'lucide-presentation' },
+  { type: 'Drawing', label: __('Whiteboard'), icon: 'lucide-pen-tool' },
 ]
 
 async function share(run: (replace: boolean) => Promise<void>) {

@@ -119,6 +119,7 @@ const ICONS = new Map([
   ['Writer Document', 'lucide-file-text'],
   ['Sheet', 'lucide-sheet'],
   ['Presentation', 'lucide-presentation'],
+  ['Drawing', 'lucide-pen-tool'],
 ])
 const icon = computed(() => ICONS.get(props.share.content_doctype) ?? 'lucide-file')
 const following = ref(true)

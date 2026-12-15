@@ -24,19 +24,25 @@ vi.mock('./components/DrawingToolbar.vue', () => ({
   },
 }))
 let cleanup: () => void
+const ownsKeyboard = ref(true)
 
 afterEach(() => {
+  ownsKeyboard.value = true
   cleanup?.()
   vi.clearAllMocks()
 })
 
-it('routes tool shortcuts through one activation owner and ignores text inputs and modifiers', async () => {
+it('routes tool shortcuts through one activation owner and ignores text inputs, modifiers and a call that holds the keyboard', async () => {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(App)
   app.provide(
     DRAWING_DOCUMENT,
-    fromPartial<DrawingDocument>({ editable: ref(true), loading: ref(false) }),
+    fromPartial<DrawingDocument>({
+      editable: ref(true),
+      loading: ref(false),
+      ownsKeyboard: () => ownsKeyboard.value,
+    }),
   )
   app.mount(host)
   cleanup = () => {
@@ -64,6 +70,11 @@ it('routes tool shortcuts through one activation owner and ignores text inputs a
   const input = document.createElement('input')
   host.append(input)
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+  await nextTick()
+  expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('image')
+
+  ownsKeyboard.value = false
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', cancelable: true }))
   await nextTick()
   expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('image')
 })

@@ -19,6 +19,7 @@ interface Opened {
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
+  options: fromPartial<{ follow: () => string | null; onUnfollow: () => void } | null>(null),
   header: fromPartial<Record<string, unknown> | null>(null),
 }))
 
@@ -62,7 +63,8 @@ vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null
 vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
   return {
-    createLiveDrawing: () => {
+    createLiveDrawing: (_session: unknown, options: typeof drawing.options) => {
+      drawing.options = options
       const opened = {
         mode: ref('live'),
         readable: ref(true),
@@ -84,8 +86,8 @@ vi.mock('./liveDrawing', async () => {
 let app: App | null = null
 const host = document.createElement('div')
 
-function openDrawing() {
-  app = createApp(DrawSurface, { session: fromPartial<DocumentSession>({}) })
+function openDrawing(props: Record<string, unknown> = {}) {
+  app = createApp(DrawSurface, { session: fromPartial<DocumentSession>({}), ...props })
   app.mount(host)
   return drawing.opened!
 }
@@ -160,4 +162,18 @@ it('opens the room on mount, and on leaving writes the open text and stroke befo
   app?.unmount()
   app = null
   expect(committed.order).toEqual(['commit', 'close'])
+})
+
+it('shows only the whiteboard in a call, leaving the rail and navigation alone, and follows who it is told', async () => {
+  const { onBeforeRouteLeave } = await import('vue-router')
+  const unfollowed = vi.fn()
+  openDrawing({ focused: true, follow: 'ana@example.com', 'onUpdate:follow': unfollowed })
+
+  expect(drawing.header).toBeNull()
+  expect(railHidden.value).toBe(false)
+  expect(onBeforeRouteLeave).not.toHaveBeenCalled()
+  expect(drawing.options?.follow()).toBe('ana@example.com')
+
+  drawing.options?.onUnfollow()
+  expect(unfollowed).toHaveBeenCalledWith(null)
 })

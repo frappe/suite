@@ -13,13 +13,21 @@ export interface CanvasHost {
   isBusy: () => boolean
 }
 
+export interface CanvasView {
+  x: number
+  y: number
+  scale: number
+}
+
 export interface PeerOnCanvas {
   pid: number
+  user: string
   name: string
   colour: PeerColour | undefined
   pointer: Point | null
   selection: string[]
   draft: PeerDraft | null
+  view: CanvasView | null
 }
 
 export interface DrawingDocument {
@@ -28,6 +36,7 @@ export interface DrawingDocument {
   readonly canUndo: Readonly<Ref<boolean>>
   readonly canRedo: Readonly<Ref<boolean>>
   readonly peers: Readonly<Ref<readonly PeerOnCanvas[]>>
+  readonly followedView: Readonly<Ref<CanvasView | null>>
   attach: (host: CanvasHost) => () => void
   commit: () => void
   settle: () => void
@@ -39,6 +48,9 @@ export interface DrawingDocument {
   pointAt: (point: Point | null) => void
   select: (ids: readonly string[]) => void
   preview: (draft: PeerDraft | null) => void
+  showView: (view: CanvasView) => void
+  unfollow: () => void
+  ownsKeyboard: () => boolean
 }
 
 export const DRAWING_DOCUMENT: InjectionKey<DrawingDocument> = Symbol('draw-document')

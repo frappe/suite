@@ -1569,7 +1569,8 @@
             "enum": [
               "Writer Document",
               "Sheet",
-              "Presentation"
+              "Presentation",
+              "Drawing"
             ],
             "title": "Content Doctype",
             "type": "string"

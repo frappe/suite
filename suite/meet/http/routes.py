@@ -129,7 +129,7 @@ class ContentShareStart(RoomRef):
 
 
 class ContentShareNew(RoomRef):
-    content_doctype: Literal["Writer Document", "Sheet", "Presentation"]
+    content_doctype: Literal["Writer Document", "Sheet", "Presentation", "Drawing"]
     role: Literal["view", "edit"]
     replace: NotRequired[bool]
 
