@@ -19,7 +19,7 @@ export function withUploads(room: CollabRoom, uploading: Readonly<Ref<number>>) 
       const stopUploads = watch(uploading, listener, { flush: 'sync' })
       return () => {
         stopUploads()
-        return stopRoom()
+        stopRoom()
       }
     },
     async flush() {
