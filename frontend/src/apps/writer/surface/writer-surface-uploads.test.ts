@@ -15,6 +15,7 @@ import {
   mountedSurface,
   oneVersion,
   resetSurface,
+  versionRow,
   type EditorElement,
   type Versions,
 } from './writer-surface-fixtures'
@@ -148,13 +149,14 @@ function imagesIn(node: JSONContent): JSONContent[] {
 
 async function openedOnServer(versions: Versions = oneVersion) {
   const server = fakeServer()
-  const room = await join(server.endpoints())
+  const endpoints = server.endpoints()
+  const room = await join(endpoints)
   rooms.next = room
   realEditors.isOn = true
   const root = await mountedSurface(versions)
   await vi.waitFor(() => expect(root.querySelector('.ProseMirror')).not.toBeNull())
   const element = root.querySelector<EditorElement>('.ProseMirror')!
-  return { server, room, root, editor: element.editor }
+  return { server, endpoints, room, root, editor: element.editor }
 }
 
 function pictures(editor: EditorElement['editor']) {
@@ -185,8 +187,12 @@ describe('a picture that is still uploading', () => {
       taken.push(savedPictures(server))
       return {}
     })
-    const { server, room, root, editor } = await openedOnServer(
-      fromPartial<Versions>({ ...oneVersion, create }),
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<p>back then</p>')),
+    )
+    const { server, endpoints, room, root, editor } = await openedOnServer(
+      fromPartial<Versions>({ ...oneVersion, create, contentUrl: () => '/version/3' }),
     )
     const seen: string[] = []
     new MutationObserver(() => {
@@ -207,7 +213,7 @@ describe('a picture that is still uploading', () => {
 
     expect([headerState(root), leaveWarns()]).toEqual(['saving', true])
 
-    const toasts: unknown[] = []
+    const toasts: [unknown, unknown][] = []
     vi.spyOn(toast, 'success').mockImplementation((message) =>
       toasts.push([message, savedPictures(server)]),
     )
@@ -221,16 +227,41 @@ describe('a picture that is still uploading', () => {
     name.value = 'With chart'
     name.dispatchEvent(new Event('input'))
     name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect([create.mock.calls, toasts]).toEqual([[], []])
 
     finishes[0]('done')
     await vi.waitFor(() => expect(create).toHaveBeenCalledWith('named', 'With chart'))
     await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
 
     expect([taken, seen.includes('clean'), leaveWarns()]).toEqual([[[PICTURE_URL]], false, false])
-    expect(toasts).toContainEqual(['Saved document', [PICTURE_URL]])
+    expect(toasts.filter(([message]) => message === 'Saved document')).toEqual([
+      ['Saved document', [PICTURE_URL]],
+    ])
     expect(seen.at(-1)).toBe('clean with picture')
+
+    const beforeRestoring: unknown[] = []
+    const { beginRestore } = endpoints
+    endpoints.beginRestore = async (...args) => {
+      beforeRestoring.push(savedPictures(server))
+      return beginRestore(...args)
+    }
+
+    editor.commands.uploadImage(picture())
+    await vi.waitFor(() => expect(finishes).toHaveLength(2))
+    await vi.waitFor(() =>
+      expect([room.status.saveState, savedPictures(server).includes(null)]).toEqual([
+        'clean',
+        true,
+      ]),
+    )
+    versionRow(root, 'Before review').click()
+    await vi.waitFor(() => expect(buttonLabelled(root, 'Restore this version')).toBeTruthy())
+    buttonLabelled(root, 'Restore this version')!.click()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve))
+
+    finishes[1]('done')
+    await vi.waitFor(() => expect(beforeRestoring).toHaveLength(1))
+    expect(beforeRestoring).toEqual([[PICTURE_URL, PICTURE_URL]])
   })
 
   it('goes back to Saved when the upload fails or is cancelled', async () => {
