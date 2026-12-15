@@ -1,6 +1,7 @@
 import type * as yjs from 'yjs'
 
 import { randomHex } from './bytes'
+import type { Limits } from './frames'
 import type { Outbox } from './outbox'
 import { putPieces } from './pieces'
 import type { Blocked, OpenOptions, SaveState } from './types'
@@ -18,6 +19,7 @@ export interface CopierRoom {
   readonly canWrite: boolean
   readonly needsRebuild: boolean
   readonly blocked: Blocked | null
+  readonly limits: Limits | null
   readonly appliedThrough: number
   readonly saveState: SaveState
   readonly ownOutbox: Pick<Outbox, 'sid'>
@@ -96,7 +98,7 @@ export class Copier {
       rev,
       q_epoch: room.epoch,
     }
-    const refused = await putPieces(endpoints, stageId, place, html)
+    const refused = await putPieces(endpoints, stageId, place, html, !!room.limits?.accepts_gzip)
     if (!refused) {
       await endpoints.render(stageId)
       this.renderedRev = rev

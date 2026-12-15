@@ -162,6 +162,7 @@ export function fakeServer(state = 'live', lineage = 'L') {
       tail_bound: rows
         .filter((row) => row.rev > checkpoint.base)
         .reduce((sum, row) => sum + row.bytes.byteLength, 0),
+      accepts_gzip: true,
     }
   }
 
