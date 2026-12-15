@@ -342,18 +342,20 @@
               :tooltip="__('More tools')"
             />
           </template>
-          <div class="sn-more">
-            <div
-              v-for="name in GROUPS.slice(fit)"
-              :key="name"
-              class="sn-group sn-more-row"
-              :class="groupState(name).class"
-              :data-tool-group="name"
-              :aria-disabled="groupState(name).disabled"
-            >
-              <ReuseGroup :name="name" />
+          <template #default="{ close }">
+            <div class="sn-more" @keydown.esc="closeOnEscape($event, close)">
+              <div
+                v-for="name in GROUPS.slice(fit)"
+                :key="name"
+                class="sn-group sn-more-row"
+                :class="groupState(name).class"
+                :data-tool-group="name"
+                :aria-disabled="groupState(name).disabled"
+              >
+                <ReuseGroup :name="name" />
+              </div>
             </div>
-          </div>
+          </template>
         </Popover>
       </div>
     </div>
@@ -451,6 +453,10 @@ const GAP = 2
 const toolsEl = useTemplateRef<HTMLElement>('toolsRef')
 const groupEls: (HTMLElement | null)[] = []
 const fit = ref<number>(GROUPS.length)
+function closeOnEscape(event: KeyboardEvent, close: () => void) {
+  if (!(event.target instanceof HTMLInputElement)) close()
+}
+
 function keepGroup(index: number, el: unknown) {
   groupEls[index] = el instanceof HTMLElement ? el : null
 }

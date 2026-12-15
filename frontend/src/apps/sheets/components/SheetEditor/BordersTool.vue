@@ -11,66 +11,68 @@
         <span class="lucide-grid-2x2 size-4" aria-hidden="true" />
       </Button>
     </template>
-    <div class="sn-borders">
-      <div class="sn-borders-grid">
-        <Button
-          v-for="preset in presets"
-          :key="preset.key"
-          variant="ghost"
-          size="sm"
-          :icon="preset.icon"
-          :aria-label="preset.label"
-          :tooltip="preset.label"
-          @click="emit('apply', preset.key)"
-        />
-      </div>
-      <div class="sn-borders-rule" />
-      <div class="sn-borders-label">{{ __('Border colour') }}</div>
-      <div class="sn-borders-colours">
-        <button
-          v-for="c in COLOURS"
-          :key="c"
-          type="button"
-          class="sn-borders-dot"
-          :class="{ sel: c === colour }"
-          :style="{ background: c }"
-          :aria-label="__('Border colour {0}', [c])"
-          :aria-pressed="c === colour"
-          @click="emit('update:color', c)"
-        />
-        <Tooltip :text="__('Custom colour')">
-          <label
-            class="sn-borders-dot sn-borders-custom"
-            :class="{ sel: isCustom }"
-            :style="isCustom ? { background: color } : undefined"
+    <template #default="{ close }">
+      <div class="sn-borders" @keydown.esc="closeOnEscape($event, close)">
+        <div class="sn-borders-grid">
+          <Button
+            v-for="preset in presets"
+            :key="preset.key"
+            variant="ghost"
+            size="sm"
+            :icon="preset.icon"
+            :aria-label="preset.label"
+            :tooltip="preset.label"
+            @click="emit('apply', preset.key)"
+          />
+        </div>
+        <div class="sn-borders-rule" />
+        <div class="sn-borders-label">{{ __('Border colour') }}</div>
+        <div class="sn-borders-colours">
+          <button
+            v-for="c in COLOURS"
+            :key="c"
+            type="button"
+            class="sn-borders-dot"
+            :class="{ sel: c === colour }"
+            :style="{ background: c }"
+            :aria-label="__('Border colour {0}', [c])"
+            :aria-pressed="c === colour"
+            @click="emit('update:color', c)"
+          />
+          <Tooltip :text="__('Custom colour')">
+            <label
+              class="sn-borders-dot sn-borders-custom"
+              :class="{ sel: isCustom }"
+              :style="isCustom ? { background: color } : undefined"
+            >
+              <span v-if="!isCustom" class="lucide-plus size-3" aria-hidden="true" />
+              <input
+                type="color"
+                :aria-label="__('Custom border colour')"
+                :value="color"
+                @input="emit('update:color', ($event.target as HTMLInputElement).value)"
+              />
+            </label>
+          </Tooltip>
+        </div>
+        <div class="sn-borders-rule" />
+        <div class="sn-borders-label">{{ __('Line') }}</div>
+        <div class="sn-borders-lines">
+          <Button
+            v-for="style in BORDER_STYLES"
+            :key="style"
+            :variant="style === lineStyle ? 'subtle' : 'ghost'"
+            size="sm"
+            :aria-label="styleLabels[style]"
+            :aria-pressed="style === lineStyle"
+            :tooltip="styleLabels[style]"
+            @click="emit('update:lineStyle', style)"
           >
-            <span v-if="!isCustom" class="lucide-plus size-3" aria-hidden="true" />
-            <input
-              type="color"
-              :aria-label="__('Custom border colour')"
-              :value="color"
-              @input="emit('update:color', ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-        </Tooltip>
+            <span class="sn-borders-line" :class="`sn-borders-line--${style}`" />
+          </Button>
+        </div>
       </div>
-      <div class="sn-borders-rule" />
-      <div class="sn-borders-label">{{ __('Line') }}</div>
-      <div class="sn-borders-lines">
-        <Button
-          v-for="style in BORDER_STYLES"
-          :key="style"
-          :variant="style === lineStyle ? 'subtle' : 'ghost'"
-          size="sm"
-          :aria-label="styleLabels[style]"
-          :aria-pressed="style === lineStyle"
-          :tooltip="styleLabels[style]"
-          @click="emit('update:lineStyle', style)"
-        >
-          <span class="sn-borders-line" :class="`sn-borders-line--${style}`" />
-        </Button>
-      </div>
-    </div>
+    </template>
   </Popover>
 </template>
 
@@ -98,6 +100,10 @@ const presets = borderPresets()
 const styleLabels = borderStyleLabels()
 const colour = computed(() => props.color.toLowerCase())
 const isCustom = computed(() => !COLOURS.includes(colour.value))
+
+function closeOnEscape(event: KeyboardEvent, close: () => void) {
+  if (!(event.target instanceof HTMLInputElement)) close()
+}
 </script>
 
 <style scoped>
