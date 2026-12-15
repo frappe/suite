@@ -116,7 +116,6 @@
   "frontend/src/apps/slides/components/controls/ArrowheadSelect.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/controls/ButtonGroup.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/controls/ColorPicker.vue|@typescript-eslint/no-unused-vars": 4,
-  "frontend/src/apps/slides/components/controls/ColorPicker.vue|prefer-const": 2,
   "frontend/src/apps/slides/components/controls/ColorPicker.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/controls/LineStyleSelect.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/controls/NumberControl.vue|vue/block-lang": 1,
