@@ -113,6 +113,10 @@ caret in Writer.
   pointer reaches the top or bottom edge of the window, when keyboard focus
   enters them, or on a Meet shortcut, and stay while the pointer or focus is on
   them. When the share ends they return to the person's own setting.
+- "Focus on the document" in the tile's header hides the participant strip and
+  any other pinned tile, so the document fills the call area; with the header
+  and toolbar hidden, it fills the window. "Show participants" brings them back,
+  and a new or ended share always starts with them shown. Audio keeps playing.
 
 ### Recording and captions
 

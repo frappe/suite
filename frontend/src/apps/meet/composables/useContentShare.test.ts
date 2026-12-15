@@ -261,4 +261,21 @@ describe('a call’s content share', () => {
     await settled()
     expect(server.stops).toBe(1)
   })
+
+  it('focuses the document only while one is shared, and forgets it when the share changes', async () => {
+    const { controller, announce } = opened()
+    await settled()
+    controller.focusDocument(true)
+    expect(controller.documentFocused.value).toBe(false)
+
+    server.share = shared()
+    announce({ name: 'share-1', version: 1 })
+    await settled()
+    controller.focusDocument(true)
+    expect(controller.documentFocused.value).toBe(true)
+
+    announce(null)
+    await settled()
+    expect(controller.documentFocused.value).toBe(false)
+  })
 })

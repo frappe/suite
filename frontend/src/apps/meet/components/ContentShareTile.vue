@@ -40,6 +40,15 @@
         <Button
           size="sm"
           variant="ghost"
+          :icon="controller?.documentFocused.value ? 'lucide-minimize-2' : 'lucide-maximize-2'"
+          :tooltip="focusLabel"
+          :aria-label="focusLabel"
+          :aria-pressed="!!controller?.documentFocused.value"
+          @click="controller?.focusDocument(!controller.documentFocused.value)"
+        />
+        <Button
+          size="sm"
+          variant="ghost"
           icon="lucide-external-link"
           :tooltip="__('Open in a new tab')"
           :aria-label="__('Open in a new tab')"
@@ -139,6 +148,9 @@ const followed = computed(() =>
 watch(
   () => props.share.name,
   () => (following.value = true),
+)
+const focusLabel = computed(() =>
+  controller?.documentFocused.value ? __('Show participants') : __('Focus on the document'),
 )
 const roleLabel = computed(() =>
   props.share.role === 'edit' ? __('Everyone can edit') : __('Everyone can view'),

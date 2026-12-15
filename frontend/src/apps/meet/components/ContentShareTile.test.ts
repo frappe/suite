@@ -28,10 +28,19 @@ vi.mock('@/apps/drive', () => ({
   },
 }))
 vi.mock('../composables/useContentShare', () => ({
-  useContentShare: () => ({ isSharer: ref(false), canStop: ref(false) }),
+  useContentShare: () => focus.controller,
 }))
 vi.mock('../composables/useE2EEState', () => ({
   useE2EEState: () => ({ isContextReady: ref(false) }),
+}))
+
+const focus = vi.hoisted(() => ({
+  controller: {
+    isSharer: { value: false },
+    canStop: { value: false },
+    documentFocused: { value: false },
+    focusDocument: (focused: boolean) => (focus.controller.documentFocused.value = focused),
+  },
 }))
 
 let app: App | null = null
@@ -106,5 +115,16 @@ describe('a shared document on the stage', () => {
     props.share = shared({ version: 2 })
     await settle()
     expect(root.querySelector('[data-surface]')).not.toBeNull()
+  })
+
+  it('focuses on the document and back from its header', async () => {
+    const { root } = mounted(shared())
+    await settle()
+    const toggle = () => root.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+
+    toggle().click()
+    expect(focus.controller.documentFocused.value).toBe(true)
+    toggle().click()
+    expect(focus.controller.documentFocused.value).toBe(false)
   })
 })
