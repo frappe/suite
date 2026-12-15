@@ -778,6 +778,7 @@ import { translate as __ } from '@/platform/translation'
 import { chipColor } from '../../canvas/chip-geometry'
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
+import { lineModeOf } from '../../canvas/selection'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
@@ -1190,7 +1191,9 @@ async function _collabStep(which) {
   if (sel) {
     if (sel.sheet !== currentSheet.value && sheetNames.value.includes(sel.sheet))
       switchSheet(sel.sheet)
-    grid?.setSelection?.({ r0: sel.r0, c0: sel.c0, r1: sel.r1, c1: sel.c1 })
+    const range = { r0: sel.r0, c0: sel.c0, r1: sel.r1, c1: sel.c1 }
+    const mode = grid ? lineModeOf(range, grid.getTotalRows(), grid.getTotalCols()) : 'cell'
+    grid?.setSelection?.({ ...range, mode })
   }
   _afterHistoryNavigate(grid?.getActiveCell?.() || 'A1')
 }
