@@ -14,8 +14,8 @@ interface GridRow {
 }
 
 /**
- * The grid rows the sidebar lists under Upcoming events: today's, not yet over, in start order.
- * Cancelled, declined and draft events and time off stay on the grid only.
+ * @returns The grid rows the sidebar lists under Upcoming events: today's, not yet over, in
+ * start order. Cancelled, declined and draft events and time off stay on the grid only.
  */
 export function upcomingToday<Row extends GridRow>(rows: readonly Row[], now: Date): Row[] {
   const current = dayjs(now)
