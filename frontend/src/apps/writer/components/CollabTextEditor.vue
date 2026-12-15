@@ -83,7 +83,9 @@ const peers = computed(() => {
 })
 const places = shallowRef<ThreadPlaces>(new Map())
 const isFrozen = ref(false)
-defineExpose({ editor, peers, places, isFrozen })
+const uploading = computed(() => textEditor.value?.uploading ?? 0)
+
+defineExpose({ editor, peers, places, isFrozen, uploading })
 
 function handleFrozen() {
   isFrozen.value = true

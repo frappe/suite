@@ -149,7 +149,8 @@ watch(
 const textEditor = useTemplateRef('textEditor')
 const editor = computed(() => textEditor.value?.editor)
 provide('editor', editor)
-defineExpose({ editor })
+const uploading = ref(0)
+defineExpose({ editor, uploading })
 
 const anchors = ref<unknown[]>([])
 
@@ -202,8 +203,13 @@ const gridStyle = computed(() => editorColumns())
 
 const editorStyle = computed(() => editorTextStyle(props.settings))
 
-function uploadFunction(file: File, options?: Parameters<typeof uploadMedia>[2]) {
-  return uploadMedia(props.file.doc.name, file, options)
+async function uploadFunction(file: File, options?: Parameters<typeof uploadMedia>[2]) {
+  uploading.value++
+  try {
+    return await uploadMedia(props.file.doc.name, file, options)
+  } finally {
+    setTimeout(() => uploading.value--)
+  }
 }
 
 function onBackgroundClick(event: MouseEvent) {

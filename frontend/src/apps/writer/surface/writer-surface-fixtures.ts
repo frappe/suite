@@ -44,6 +44,13 @@ function surfaceSession(
     ]),
     refreshAccess: async () => {},
     versions,
+    media: (id: string) => ({
+      id,
+      src: ref(null),
+      cacheKey: ref(''),
+      status: ref('loading'),
+      refresh: async () => {},
+    }),
     credentials: {
       context: {},
       heldContext: {},

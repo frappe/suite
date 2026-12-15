@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
+import { until } from '@vueuse/core'
 import { Button, dialog, toast } from 'frappe-ui'
 import {
   computed,
@@ -33,7 +34,7 @@ import {
 } from '@/apps/drive'
 import { anchorEnds, anchorQuote } from '@/apps/writer/collab/anchors'
 import type { ThreadPlaces } from '@/apps/writer/collab/highlights'
-import { withinTenSeconds } from '@/apps/writer/collab/timeout'
+import { HOLD_UP_MS, withinTenSeconds } from '@/apps/writer/collab/timeout'
 import CollabTextEditor from '@/apps/writer/components/CollabTextEditor.vue'
 import ReadOnlyEditor from '@/apps/writer/components/ReadOnlyEditor.vue'
 import { signedDriveFileUrl } from '@/apps/writer/drive'
@@ -90,6 +91,7 @@ interface EditorSurface {
   places?: ThreadPlaces
   isFrozen?: boolean
   isUnreadable?: boolean
+  uploading?: number
 }
 
 const props = defineProps<{ session: DocumentSession }>()
@@ -256,7 +258,12 @@ const canComment = computed(
   () => props.session.state.value === 'Active' && writes.role.value >= DRIVE_ROLES.comment,
 )
 
-const saveState = computed<DocumentSaveState>(() => roomSaveState.value ?? 'clean')
+const uploading = computed(() => editorSurface.value?.uploading ?? 0)
+
+const saveState = computed<DocumentSaveState>(() => {
+  const state = roomSaveState.value ?? 'clean'
+  return state === 'clean' && uploading.value ? 'saving' : state
+})
 const savingPaused = computed(
   () => !!roomPaused.value && roomPaused.value !== 'busy' && saveState.value !== 'failed',
 )
@@ -593,18 +600,29 @@ async function downloadChanges(html: string | undefined) {
   downloadCopy(latest)
 }
 
+function uploadsDone() {
+  return until(uploading).toBe(0, { timeout: HOLD_UP_MS })
+}
+
 function flush(): Promise<void> {
-  if (room.value) {
-    return withinTenSeconds(room.value.flush())
+  const saving = room.value
+  if (saving) {
+    return withinTenSeconds(uploadsDone().then(() => saving.flush()))
   }
 
   return Promise.resolve()
 }
 
 async function saveBeforeVersion() {
-  if (room.value) {
-    await saveFirst(room.value)
+  if (!room.value) return
+
+  if ((await uploadsDone()) !== 0) {
+    throw new Error(
+      __('No version was taken: your changes are still saving. Try again in a moment.'),
+    )
   }
+
+  await saveFirst(room.value)
 }
 
 useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery })
