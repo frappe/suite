@@ -857,6 +857,7 @@ import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
+import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
@@ -2724,39 +2725,22 @@ function _closeImportNotes() {
   importNotes.value = null
 }
 
-let _preview = 'idle'
-let _previewEngine = null
-let _previewTab = null
-const isPreviewShown = ref(false)
-async function _showPreview() {
-  if (_preview !== 'idle') return
-  _preview = 'reading'
-  const engine = _client()
-  const tabs = await readImportPreview(props.collabSession)
-  const isWaiting = collab.preparing.value && !collab.isLive.value
-  if (!tabs.length || !isWaiting || !engine || _client() !== engine) {
-    _preview = 'idle'
-    return
-  }
-  _preview = 'shown'
-  _previewEngine = engine
-  const [first, ...rest] = tabs
-  const sheet = _client().sheets[0]
-  if (sheet !== first.name) _dispatch(_command('renameSheet', { sheet, name: first.name }))
-  for (const tab of rest) _dispatch(_command('addSheet', { name: tab.name }))
-  for (const tab of tabs) _writeInputs(tab.name, tab.cells, { imported: true })
-  isPreviewShown.value = true
-}
-watch(currentSheet, (sheet) => {
-  if (isPreviewShown.value && _client() === _previewEngine) _previewTab = sheet
+const {
+  show: _showPreview,
+  isShown: isPreviewShown,
+  keepTab: _keepPreviewTab,
+} = useImportPreview({
+  read: () => readImportPreview(props.collabSession),
+  engine: () => _client(),
+  isWaiting: () => collab.preparing.value,
+  rename: (sheet, name) => _dispatch(_command('renameSheet', { sheet, name })),
+  add: (name) => _dispatch(_command('addSheet', { name })),
+  write: (sheet, cells) => _writeInputs(sheet, cells, { imported: true }),
+  isLive: () => collab.isLive.value,
+  currentSheet,
+  sheetNames,
+  switchSheet,
 })
-function _keepPreviewTab() {
-  const tab = _previewTab
-  if (!tab || !collab.isLive.value || !sheetNames.value.includes(tab)) return
-  _previewTab = null
-  if (tab !== currentSheet.value) switchSheet(tab)
-}
-watch(sheetNames, _keepPreviewTab)
 
 async function _openCollab() {
   await _startEngine()
