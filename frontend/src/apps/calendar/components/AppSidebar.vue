@@ -15,7 +15,6 @@ import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import { userStore } from '@/apps/calendar/stores/user'
 import { calendarLabel, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
-import dayjs from '@/apps/calendar/utils/dayjs'
 import {
   MOBILE_VIEWS,
   routeDate,
@@ -25,7 +24,7 @@ import {
   viewLabel,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
-import { isTimeOff } from '@/apps/calendar/utils/timeOff'
+import { upcomingToday } from '@/apps/calendar/utils/upcomingToday'
 import { AccountSwitcher, AreaSidebar, AreaSidebarFooter } from '@/platform/area-sidebar'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
@@ -69,17 +68,7 @@ const ownerName = (calendar: CalendarRow) =>
 
 const now = useNow({ interval: 30_000 })
 
-const upcoming = computed(() => {
-  const current = dayjs(now.value)
-  const today = current.format('YYYY-MM-DD')
-  return (events || [])
-    .filter((event) => {
-      if (event.status === 'Cancelled' || event.isDeclined || isTimeOff(event)) return false
-      if (event.fromDate > today || event.toDate < today) return false
-      return event.isAllDay || dayjs(`${event.toDate} ${event.toTime}`).isAfter(current)
-    })
-    .sort((a, b) => `${a.fromDate} ${a.fromTime}`.localeCompare(`${b.fromDate} ${b.fromTime}`))
-})
+const upcoming = computed(() => upcomingToday(events ?? [], now.value))
 
 const isOpen = (event: any) =>
   !!selectedEvent &&

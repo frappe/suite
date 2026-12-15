@@ -9,6 +9,7 @@ interface MeetingEvent {
   start: string
   duration: string
   time_zone?: string
+  draft?: 0 | 1
   links?: { href: string }[]
   participants?: { email: string; _name: string }[]
 }
@@ -304,8 +305,16 @@ describe('Meet upcoming list', () => {
     expect(state.push).not.toHaveBeenCalled()
   })
 
-  it('excludes ended meetings and links that are not safe Meet URLs', async () => {
+  it('excludes ended and draft meetings and links that are not safe Meet URLs', async () => {
     state.events = [
+      {
+        id: 'draft',
+        title: 'Draft',
+        start: '2026-09-30T23:00:00',
+        duration: 'PT1H',
+        draft: 1,
+        links: [{ href: '/meet/abcd-efgh-ijkl' }],
+      },
       {
         id: 'ended',
         title: 'Ended',
@@ -330,7 +339,7 @@ describe('Meet upcoming list', () => {
     ]
     const root = await mount()
     await vi.waitFor(() => expect(root.textContent).toContain('No upcoming meetings'))
-    for (const title of ['Ended', 'Unsafe', 'Not a room'])
+    for (const title of ['Draft', 'Ended', 'Unsafe', 'Not a room'])
       expect(root.textContent).not.toContain(title)
   })
 

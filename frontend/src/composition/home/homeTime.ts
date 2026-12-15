@@ -20,7 +20,7 @@ export function homeEventWindow(now = new Date()): HomeEventWindowResult {
 }
 
 export function groupHomeEvents<
-  Event extends Pick<CalendarEvent, 'start'> & Partial<Pick<CalendarEvent, 'duration'>>,
+  Event extends Pick<CalendarEvent, 'start'> & Partial<Pick<CalendarEvent, 'duration' | 'draft'>>,
 >(events: readonly Event[], now = new Date()): HomeEventGroup<Event>[] {
   const today = localDayKey(now)
   const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
@@ -29,6 +29,7 @@ export function groupHomeEvents<
   const groups = new Map<string, Event[]>()
 
   for (const event of events) {
+    if (event.draft) continue
     const start = parseDate(event.start)
     if (!start) continue
     if (event.duration) {

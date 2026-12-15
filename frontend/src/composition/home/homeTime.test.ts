@@ -34,10 +34,11 @@ describe('Home upcoming dates', () => {
     ).toEqual([events[2], events[1], events[0]])
   })
 
-  it('filters ended events from the cached day while keeping ongoing meetings', () => {
+  it('filters ended and draft events from the cached day while keeping ongoing meetings', () => {
     const now = new Date(2026, 9, 6, 14, 30)
     const events = [
       { id: 'ended', start: localIso(2026, 9, 6, 12, 0), duration: 'PT1H' },
+      { id: 'draft', start: localIso(2026, 9, 6, 17, 0), duration: 'PT1H', draft: 1 as const },
       { id: 'ongoing', start: localIso(2026, 9, 6, 14, 0), duration: 'PT1H' },
       { id: 'next', start: localIso(2026, 9, 6, 16, 0), duration: 'PT1H' },
     ]
