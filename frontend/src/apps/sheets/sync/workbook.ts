@@ -114,6 +114,10 @@ export class SharedWorkbook {
     this.grid.evaluate()
   }
 
+  get isCalculated(): boolean {
+    return this.grid.engine.isCalculated
+  }
+
   engineBytes(): Uint8Array {
     return this.grid.engine.toBytes()
   }
@@ -363,6 +367,18 @@ export class SharedWorkbook {
         return {}
       case 'version':
         return {}
+    }
+  }
+
+  typeNew(tab: string, cells: readonly CellEdit[]): void {
+    this.savedHead = null
+    this.grid.takeBackFilled()
+    const { grid } = this
+    const view = grid.view(tab)
+    for (const [r, c, text, numFmt] of cells) {
+      const place = view && grid.place(view, r, c)
+      if (!place) throw new Error(`The cell ${r},${c} is outside its tab`)
+      grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
     }
   }
 

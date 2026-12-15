@@ -29,6 +29,7 @@ const LEGACY_NODE_THREADS = [
   'src/apps/sheets/sync/editor/**/*.test.{js,ts}',
   'src/apps/sheets/sync/everyKind.test.ts',
   'src/apps/sheets/sync/fastFile.test.ts',
+  'src/apps/sheets/sync/importedCopy.test.ts',
   'src/apps/sheets/sync/nextCopy.test.ts',
   'src/apps/sheets/sync/recordedRuns.test.ts',
   'src/apps/sheets/sync/workbook.test.ts',

@@ -45,9 +45,10 @@ export function packedFiles(copy: SavedCopy): string[] {
   return toFiles(copy).map((file) => gzipSync(JSON.stringify(file)).toString('base64'))
 }
 
-function packedFast(workbook: SharedWorkbook, head: SavedCopy['head']): string | null {
+export function packedFast(workbook: SharedWorkbook, head: SavedCopy['head']): string | null {
   if (head.cells < FAST_CELLS) return null
   try {
+    if (!workbook.isCalculated) workbook.evaluate()
     return gzipSync(workbook.saveFast(head, APPLY_VERSION), { level: 1 }).toString('base64')
   } catch {
     return null

@@ -18,7 +18,7 @@ from suite.sheets.doctype.sheet.storage import encode_sheets_data
 from suite.sheets.drive import SPEC, _text_input, _workbook_from_xlsx, _workbook_json, docname_for_node
 from suite.sheets.http.tests.test_sync_routes import Tab
 from suite.sheets.http.tests.test_sync_routes import typed as changed
-from suite.sheets.sync import copy_jobs, followups, imports, places, rows, starts, versions
+from suite.sheets.sync import copy_jobs, fast_copies, followups, imports, places, rows, starts, versions
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
 from suite.sheets.sync.tests.support import OpenSheet, remove_test_users, typed
@@ -382,6 +382,15 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.use(node)
 
         self.assertEqual(self.texts(), {"0.1": ["Budget"], "0.2": ["5", "=A2*2"]})
+
+    def test_a_big_import_gets_its_fast_file(self):
+        self.enterContext(patch.dict(frappe.local.conf, {"storage_v2": 1}))
+        node = drive.create_document(self.home, f"Big {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
+        fill_new_sheet(node, [[str(row * 10 + col) for col in range(10)] for row in range(2_100)], {})
+        frappe.db.commit()
+        self.run_asked()
+
+        self.assertTrue(fast_copies.exists(rows.find_doc(node).id, 0))
 
     def test_drive_hears_of_edits_and_gets_a_version_and_the_text(self):
         self.addCleanup(frappe.cache.delete_value, followups.OWED_KEY)

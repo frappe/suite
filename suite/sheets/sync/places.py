@@ -31,15 +31,27 @@ def request_calculation(method: str, sheet: str) -> None:
 
     `method` is a dotted path. Ask after committing what it has to read. Asking again before it starts changes
     nothing, and asking while it runs runs it once more afterwards. It is stopped after `TIMEOUT` seconds and tried
-    again when it doesn't finish, so it must be safe to repeat.
+    again when it doesn't finish, so it must be safe to repeat. A job is queued only when the sheet isn't running
+    and no job queued for this calculation has begun, so each poll of a waiting sheet queues at most one job.
     """
-    get_redis_conn().zadd(site_key("waiting"), {json.dumps([method, sheet]): time.time()}, nx=True)
-    queue_worker()
-
-
-def run_oldest() -> None:
-    """Run the calculation that has waited longest, as its queued job, or end at once when every place is taken."""
     redis = get_redis_conn()
+    calculation = json.dumps([method, sheet])
+    redis.zadd(site_key("waiting"), {calculation: time.time()}, nx=True)
+    if redis.exists(sheet_key(calculation)):
+        return
+
+    if redis.set(queued_key(calculation), 1, nx=True, ex=LEASE_SECONDS):
+        queue_worker(calculation)
+
+
+def run_oldest(queued: str | None = None) -> None:
+    """Run the calculation that has waited longest, as its queued job, or end at once when every place is taken.
+
+    `queued` is the calculation whose request queued this job: once it begins, asking for that one queues again.
+    """
+    redis = get_redis_conn()
+    if queued is not None:
+        redis.delete(queued_key(queued))
     token = secrets.token_hex(16)
     place = take_place(redis, token)
     if place is None:
@@ -160,9 +172,9 @@ def forget_tries(redis: Redis, calculation: bytes) -> None:
     redis.hdel(site_key("runs"), calculation)
 
 
-def queue_worker() -> None:
-    """Queue a job that runs the oldest waiting calculation."""
-    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT)
+def queue_worker(queued: str | None = None) -> None:
+    """Queue a job that runs the oldest waiting calculation; `queued` names the request that asked for it."""
+    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT, queued=queued)
 
 
 def site_key(name: str) -> str:
@@ -170,7 +182,13 @@ def site_key(name: str) -> str:
     return f"{KEY_PREFIX}{frappe.local.site}:{name}"
 
 
-def sheet_key(calculation: bytes) -> str:
+def sheet_key(calculation: bytes | str) -> str:
     """Name the key that a sheet's running calculation holds."""
     _, sheet = json.loads(calculation)
     return site_key(f"sheet:{sheet}")
+
+
+def queued_key(calculation: bytes | str) -> str:
+    """Name the key that says a job was queued for a waiting calculation that hasn't started yet."""
+    method, sheet = json.loads(calculation)
+    return site_key(f"queued:{method}:{sheet}")

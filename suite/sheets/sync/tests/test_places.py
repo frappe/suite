@@ -196,6 +196,32 @@ class TestPlaces(IntegrationTestCase):
             places.run_oldest()
         self.assertEqual(ran, ["a", "a", "a values"])
 
+    def run_queued(self) -> None:
+        """Run the job queued last, as a worker would."""
+        job = self.enqueue.call_args
+        job.args[0](queued=job.kwargs.get("queued"))
+
+    def test_a_sheet_has_at_most_one_job_waiting_for_it(self):
+        self.allow(1)
+        self.ask("a", "a", "a")
+        self.assertEqual(self.enqueue.call_count, 1)
+        self.run_queued()
+        self.ask("a")
+        self.assertEqual(self.enqueue.call_count, 2, "its job began")
+        self.run_queued()
+
+        done, worker = self.hold("b")
+        jobs = self.enqueue.call_count
+        self.ask("b", "c", "c")
+        self.assertEqual(self.enqueue.call_count, jobs + 1, "c's request queues one job")
+        self.run_queued()
+        self.ask("c", "c")
+        self.assertEqual(self.enqueue.call_count, jobs + 2, "c's job found no place")
+
+        done.set()
+        worker.join()
+        self.assertEqual(ran, ["a", "a", "b"])
+
     def test_a_killed_worker_frees_its_place_and_its_calculation_runs_again(self):
         self.allow(1)
         self.ask("a", method="die")
