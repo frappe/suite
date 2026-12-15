@@ -7,7 +7,7 @@ import pycrdt
 from frappe.utils.logging import connection_for
 
 from suite import content
-from suite.content import copies, jobs, log, logged, scheduling
+from suite.content import compaction, copies, jobs, log, logged, scheduling
 from suite.content.http import routes
 from suite.drive._core.nodes import _trash, purge
 from suite.drive._core.principals import Principals
@@ -49,6 +49,10 @@ class TestWriterPurges(DriveCallbackCase):
         self.type_into(node, ["one ", "two ", "three"])
         self.compact(node)
         self.type_into(node, [" four"])
+        snapshot = content.read(writer_content.APP, self.doc_row(node).id, integrated=True)
+        rows = snapshot.payloads()
+        fallback = compaction.Compacted(pycrdt.merge_updates(snapshot.checkpoint, *rows), integrated=False)
+        self.assertTrue(self.compaction_job(self.doc_row(node).id).keep_fallback(snapshot, fallback))
         frappe.db.sql(
             """INSERT INTO `__writer_content_stage` (`doc_id`, `stage_id`, `idx`, `purpose`, `sid`, `total_len`,
             `sha_total`, `bytes`, `created`) VALUES (%s, %s, 0, 'save', %s, 1, UNHEX(%s), 'x', NOW())""",
