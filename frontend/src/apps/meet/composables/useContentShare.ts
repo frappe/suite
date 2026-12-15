@@ -37,6 +37,8 @@ export interface GuestProof {
   guest_session_token: string
 }
 
+type Timer = ReturnType<typeof globalThis.setTimeout>
+
 export interface ContentShareOptions {
   meetingId: string
   socket: Socket | null
@@ -47,8 +49,8 @@ export interface ContentShareOptions {
   guestProof: () => GuestProof | null
   setInterval?: typeof globalThis.setInterval
   clearInterval?: typeof globalThis.clearInterval
-  setTimeout?: (run: () => void, ms: number) => unknown
-  clearTimeout?: (timer: unknown) => void
+  setTimeout?: (run: () => void, ms: number) => Timer
+  clearTimeout?: (timer: Timer) => void
 }
 
 export interface ContentShareController {
@@ -82,15 +84,10 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   const canShare = computed(() => options.isJoined() && !options.guestProof())
   const later =
     options.setTimeout ?? ((run: () => void, ms: number) => globalThis.setTimeout(run, ms))
-  const cancelLater =
-    options.clearTimeout ??
-    ((timer: unknown) => {
-      if (typeof timer === 'number') globalThis.clearTimeout(timer)
-    })
+  const cancelLater = options.clearTimeout ?? ((timer: Timer) => globalThis.clearTimeout(timer))
   let reading = 0
-  let retries = 0
   let retryRun = 0
-  let retryTimer: unknown
+  let retryTimer: Timer | undefined
   let disposed = false
   let keepAlive: ReturnType<typeof globalThis.setInterval> | undefined
 
@@ -115,28 +112,18 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     }
   }
 
-  function refreshSoon() {
+  function refreshSoon(attempt = 0) {
     const run = ++retryRun
     clearRetry()
-    const attempt = retries
-    void refresh()
-      .then(() => {
-        if (run !== retryRun) return
-        retries = 0
-      })
-      .catch(() => {
-        if (run !== retryRun) return
-        const wait = RETRY_AFTER_MS[attempt]
-        if (wait === undefined || disposed) {
-          retries = 0
-          return
-        }
-        retries = attempt + 1
-        retryTimer = later(() => {
-          retryTimer = undefined
-          if (!disposed && run === retryRun) refreshSoon()
-        }, wait)
-      })
+    void refresh().catch(() => {
+      if (run !== retryRun || disposed) return
+      const wait = RETRY_AFTER_MS[attempt]
+      if (wait === undefined) return
+      retryTimer = later(() => {
+        retryTimer = undefined
+        if (!disposed && run === retryRun) refreshSoon(attempt + 1)
+      }, wait)
+    })
   }
 
   function show(next: ContentShare) {
@@ -213,7 +200,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     if (!kept) await refresh()
   }
 
-  watch(options.isJoined, refreshSoon, { immediate: true })
+  watch(options.isJoined, () => refreshSoon(), { immediate: true })
 
   watch(isSharer, (sharing) => {
     if (keepAlive !== undefined) unschedule(keepAlive)

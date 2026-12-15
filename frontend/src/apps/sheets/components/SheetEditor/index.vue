@@ -39,6 +39,7 @@
         >{{ __('Reload') }}</Button
       >
       <Button
+        v-if="!focused"
         :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
@@ -2964,6 +2965,10 @@ function _onEngineCrash(reason) {
   loadError.value = { kind: 'crashed', message: reason }
 }
 function reloadPage() {
+  if (props.focused) {
+    emit('reopen')
+    return
+  }
   window.location.reload()
 }
 function _onBeforeUnload(e) {

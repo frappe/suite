@@ -1333,9 +1333,11 @@ function cancelLasso() {
   const pointerId = lassoGesture?.pointerId
   lassoGesture = undefined
   lassoOutline.value = []
-  if (pointerId === undefined) return
-  pointers.delete(pointerId)
-  releasePointer(pointerId)
+  if (pointerId !== undefined) {
+    pointers.delete(pointerId)
+    releasePointer(pointerId)
+  }
+  drawing.settle()
 }
 
 function polygonArea(points: Point[]): number {
@@ -1638,7 +1640,9 @@ function finishTextEditor(event?: FocusEvent) {
       rectangles.value = rectangles.value.filter((shape) => shape.id !== editor.shapeId)
       clearSelection()
       commitScene()
+      return
     }
+    drawing.settle()
     return
   }
   if (editor.kind === 'label' && editor.shapeId) {
@@ -3496,6 +3500,11 @@ function finishPointer(event: PointerEvent) {
 }
 
 function cancelPointer(event: PointerEvent) {
+  handleCancelPointer(event)
+  drawing.settle()
+}
+
+function handleCancelPointer(event: PointerEvent) {
   if (cancellingGesture) return
   if (lassoGesture?.pointerId === event.pointerId) {
     cancelLasso()

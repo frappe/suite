@@ -107,6 +107,25 @@ describe('a whiteboard joining a call', () => {
     drawing.close()
   })
 
+  it('opens only one room when Reload is pressed twice before the old room closes', async () => {
+    shared.doc = new Y.Doc()
+    shared.opens = 0
+    shared.closes = 0
+    const drawing = createLiveDrawing(session())
+    drawing.attach({
+      scene: () => ({ rectangles: [], lines: [] }),
+      show: () => {},
+      isBusy: () => false,
+    })
+    await drawing.open()
+
+    await Promise.all([drawing.reopen(), drawing.reopen()])
+
+    expect([shared.opens, shared.closes]).toEqual([2, 1])
+    expect(drawing.mode.value).toBe('live')
+    drawing.close()
+  })
+
   it('keeps the last scene and pauses editing when the merged scene cannot be drawn', async () => {
     const doc = new Y.Doc()
     shared.doc = doc

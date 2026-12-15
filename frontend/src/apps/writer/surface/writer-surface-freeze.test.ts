@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { Doc, encodeStateAsUpdate, XmlElement, XmlText } from 'yjs'
 
-import { realEditors, stored } from './writer-surface-fakes'
+import { realEditors, rooms, stored } from './writer-surface-fakes'
 import {
   buttonLabelled,
   liveRoom,
@@ -144,6 +144,23 @@ describe('Writer surface', () => {
       ]),
     )
     expect(buttonLabelled(root, 'Reload')).toBeDefined()
+  })
+
+  it('reopens the room in place from Reload in a call instead of reloading the page', async () => {
+    const room = frozenRoom()
+    const root = await openedSurface(undefined, '/d/node-1', undefined, undefined, undefined, true)
+    await vi.waitFor(() => expect(stripTexts(root)).toEqual([FROZEN]))
+    const [page, reload] = [location, vi.fn()]
+    vi.stubGlobal('location', { ...page, reload })
+    try {
+      buttonLabelled(root, 'Reload')!.click()
+      await vi.waitFor(() => expect(rooms.opens).toBe(2))
+    } finally {
+      vi.stubGlobal('location', page)
+    }
+
+    expect(room.close).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
   })
 
   it("freezes the real collab editor over text it can't show", async () => {

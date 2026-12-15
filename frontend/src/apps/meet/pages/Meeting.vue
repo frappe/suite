@@ -6,6 +6,7 @@
   >
     <div
       v-if="!hasConnectionError && !connectionState.connectionMoved"
+      ref="header"
       class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
       :class="headerVisible ? 'h-11' : 'h-0'"
       @mouseenter="onHeaderPointerEnter"
@@ -324,6 +325,7 @@ import {
   provide,
   ref,
   toRef,
+  useTemplateRef,
   watch,
   watchEffect,
 } from 'vue'
@@ -982,6 +984,13 @@ const headerVisible = computed(
     (!autoHideToolbar.value && !contentShare.share.value) ||
     isToolbarVisible.value,
 )
+const header = useTemplateRef<HTMLElement>('header')
+watch(headerVisible, (visible) => {
+  if (visible) return
+  isHeaderHovered.value = false
+  const active = document.activeElement
+  isHeaderFocused.value = active instanceof Node && !!header.value?.contains(active)
+})
 
 const handlers = useMeetingHandlers({
   connectionState,

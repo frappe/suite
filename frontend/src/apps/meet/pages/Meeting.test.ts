@@ -1,3 +1,4 @@
+import { fromAny } from '@total-typescript/shoehorn'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref, type Ref } from 'vue'
@@ -585,5 +586,72 @@ describe('the meeting header in focus mode', () => {
     await settle()
     expect(hiddenToolbar(root)).toBe(true)
     expect(header(root).classList.contains('h-0')).toBe(true)
+  })
+
+  it('shows the header and toolbar when keyboard focus enters the collapsed header', async () => {
+    vi.useFakeTimers()
+    const root = mountMeeting()
+    await settle()
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+    expect(hiddenToolbar(root)).toBe(true)
+    expect(header(root).classList.contains('h-0')).toBe(true)
+
+    const headerButton = root.querySelector<HTMLButtonElement>('[data-header-button]')!
+    headerButton.focus()
+    await settle()
+
+    expect(document.activeElement).toBe(headerButton)
+    expect(hiddenToolbar(root)).toBe(false)
+    expect(header(root).classList.contains('h-11')).toBe(true)
+  })
+
+  it('keeps the header and toolbar up when sharing starts while the header is hovered', async () => {
+    vi.useFakeTimers()
+    content.share!.value = null
+    const root = mountMeeting()
+    await settle()
+    const headerWrapper = header(root)
+    headerWrapper.dispatchEvent(new MouseEvent('mouseenter'))
+    await settle()
+
+    content.share!.value = { name: 'share-1', sharer: 'ana@example.com' }
+    await settle()
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+
+    expect(hiddenToolbar(root)).toBe(false)
+    expect(headerWrapper.classList.contains('h-11')).toBe(true)
+
+    headerWrapper.dispatchEvent(new MouseEvent('mouseleave'))
+    await settle()
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+    expect(hiddenToolbar(root)).toBe(true)
+    expect(headerWrapper.classList.contains('h-0')).toBe(true)
+  })
+
+  it('keeps the header held when it collapses with focus inside, instead of dropping focus', async () => {
+    vi.useFakeTimers()
+    const root = mountMeeting()
+    await settle()
+    const headerButton = root.querySelector<HTMLButtonElement>('[data-header-button]')!
+    headerButton.focus()
+    await settle()
+    const toolbar = root.querySelector<HTMLElement>('[role="toolbar"]')!
+    const toolbarRoot = toolbar.parentElement!.parentElement!
+    const owner = fromAny<
+      { __vueParentComponent?: { emit: (event: string, ...args: unknown[]) => void } },
+      HTMLElement
+    >(toolbarRoot).__vueParentComponent
+    if (!owner) throw new Error('The toolbar component is missing')
+    owner.emit('visibility-change', false)
+    await settle()
+
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+
+    expect(document.activeElement).toBe(headerButton)
+    expect(hiddenToolbar(root)).toBe(false)
   })
 })

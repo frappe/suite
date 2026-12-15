@@ -194,6 +194,18 @@ export function useWriterCollab(
     }
   }
 
+  async function reopen() {
+    if (isClosed) return
+    stopWatching()
+    const oldRoom = room.value
+    room.value = null
+    status.value = null
+    openReason.value = null
+    openStatus.value = null
+    await oldRoom?.close()
+    if (!isClosed) await open()
+  }
+
   function close() {
     isClosed = true
     stopWatching()
@@ -277,6 +289,7 @@ export function useWriterCollab(
     banner,
     openFailure,
     open,
+    reopen,
     close,
     loseAccess,
     regainAccess,

@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 function pointerEvent(
-  type: 'pointerdown' | 'pointermove' | 'pointerup',
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
   id: number,
   x: number,
   y: number,
@@ -108,6 +108,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
   const doc = new Y.Doc()
   const editable = ref(options.editable ?? false)
   let live: LiveScene | null = null
+  const settle = vi.fn(() => live?.settle())
   const drawing = fromPartial<DrawingDocument>({
     loading: ref(false),
     editable,
@@ -132,7 +133,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
     },
     flush: vi.fn(async () => {}),
     commit: vi.fn(),
-    settle: vi.fn(() => live?.settle()),
+    settle,
     undo: () => false,
     redo: () => false,
     storePicture: vi.fn(async () => ''),
@@ -161,7 +162,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
     releasePointerCapture: vi.fn(),
     hasPointerCapture: vi.fn(() => false),
   })
-  return { canvas, unfollow, doc }
+  return { canvas, unfollow, doc, settle }
 }
 
 describe('pinching the drawing canvas', () => {
@@ -225,6 +226,48 @@ describe('a remote change while a mouse gesture is in progress', () => {
     await nextTick()
     expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
   })
+
+  it('settles immediately when an empty new text box is closed, revealing the remote change', async () => {
+    const { canvas, doc, settle } = await mountCanvas({
+      editable: true,
+      activeTool: 'text',
+      liveScene: true,
+    })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')
+    if (!editor) throw new Error('The text editor is missing')
+    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    settle.mockClear()
+
+    editor.dispatchEvent(new FocusEvent('blur'))
+    expect(settle).toHaveBeenCalled()
+    await nextTick()
+    expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+  })
+
+  it.each(['rectangle', 'lasso'] as const)(
+    'shows the remote change when a %s drag is cancelled by pointercancel',
+    async (activeTool) => {
+      const { canvas, doc } = await mountCanvas({
+        editable: true,
+        activeTool,
+        liveScene: true,
+      })
+      canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+      await nextTick()
+      writeScene(doc, { rectangles: [remoteShape()], lines: [] })
+      await nextTick()
+      expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+
+      canvas.dispatchEvent(pointerEvent('pointercancel', 1, 20, 20, 'mouse'))
+      await nextTick()
+      expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+    },
+  )
 
   it('shows the remote change once a crop gesture is cancelled', async () => {
     const image = {

@@ -338,7 +338,7 @@ const diagnosticOptions = () => [
     label: __('Report an issue'),
     onClick: () => {
       emit('report-problem')
-      resetHideTimer(true)
+      resetHideTimer()
     },
   },
 ]
@@ -466,7 +466,6 @@ const reveal = useToolbarReveal({
 const isVisible = reveal.isVisible
 const showControls = reveal.show
 const resetHideTimer = reveal.scheduleHide
-defineExpose({ hold: reveal.onEnter, release: reveal.onLeave })
 
 function openSettings() {
   showSettingsDialog.value = true
@@ -552,7 +551,7 @@ const handleReactionSelect = (emoji) => {
 
   isPointerInside.value = false
   updateReactionPickerOpen(false)
-  resetHideTimer(true)
+  resetHideTimer()
 }
 
 const updateReactionPickerOpen = (value) => {

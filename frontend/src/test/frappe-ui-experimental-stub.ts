@@ -10,3 +10,11 @@ export const Calendar = defineComponent({
   },
 })
 export const calendarDaySpan = () => undefined
+export const Icon = defineComponent({
+  inheritAttrs: false,
+  props: { name: String },
+  setup:
+    (_props, { attrs }) =>
+    () =>
+      h('span', attrs),
+})

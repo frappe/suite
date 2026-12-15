@@ -77,6 +77,35 @@ describe('the meeting controls while a document is on the stage', () => {
     expect(reveal.isVisible.value).toBe(true)
   })
 
+  it('comes back when held turns true, as when keyboard focus enters the collapsed header', async () => {
+    const { reveal, state, elapse } = toolbar({ focused: true })
+    elapse()
+    expect(reveal.isVisible.value).toBe(false)
+
+    state.held.value = true
+    await nextTick()
+
+    expect(reveal.isVisible.value).toBe(true)
+  })
+
+  it('does not hide when focus mode begins while held, and hides once it is released', async () => {
+    const { reveal, state, pending, elapse } = toolbar()
+    state.held.value = true
+    await nextTick()
+
+    state.focused.value = true
+    await nextTick()
+
+    expect(pending).toEqual([])
+    expect(reveal.isVisible.value).toBe(true)
+
+    state.held.value = false
+    await nextTick()
+    expect(pending.at(-1)?.ms).toBe(FOCUSED_HIDE_MS)
+    elapse()
+    expect(reveal.isVisible.value).toBe(false)
+  })
+
   it('stay up again once the document leaves the stage, unless the person chose to hide them', async () => {
     const { reveal, state, elapse } = toolbar({ focused: true })
     elapse()

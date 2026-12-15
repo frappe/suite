@@ -1,0 +1,254 @@
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, ref, type App } from 'vue'
+
+const collab = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return {
+    banner: ref<{ text: string; canReload: boolean } | null>(null),
+    open: vi.fn(async () => {
+      throw new Error('offline')
+    }),
+  }
+})
+
+const empty = await vi.hoisted(async () => {
+  const { defineComponent } = await import('vue')
+  return (name: string) => defineComponent({ name, setup: () => () => null })
+})
+
+vi.mock('frappe-ui', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const Stub = defineComponent({
+    inheritAttrs: false,
+    setup:
+      (_props, { attrs, slots }) =>
+      () =>
+        h('div', attrs, slots.default?.()),
+  })
+  const Null = defineComponent({ setup: () => () => null })
+  const Button = defineComponent({
+    inheritAttrs: false,
+    props: { label: String },
+    emits: ['click'],
+    setup(props, { attrs, emit, slots }) {
+      return () =>
+        h(
+          'button',
+          { ...attrs, type: 'button', onClick: () => emit('click') },
+          slots.default?.() ?? props.label,
+        )
+    },
+  })
+  const exports = {
+    Badge: Stub,
+    Button,
+    Dialog: Null,
+    Dropdown: Stub,
+    FormControl: Stub,
+    Spinner: Stub,
+    Tooltip: Stub,
+    toast: {
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
+      success: vi.fn(),
+      dismiss: vi.fn(),
+    },
+    dialog: { confirm: vi.fn(), prompt: vi.fn() },
+    useKeyboardShortcut: () => {},
+    usePortalTarget: () => ref(null),
+  }
+  return exports
+})
+vi.mock('@/api', () => ({
+  api: new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }),
+  client: { query: vi.fn(async () => ({})), mutation: vi.fn(async () => ({})) },
+}))
+vi.mock('@/platform/shortcuts', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    ShortcutsDialog: defineComponent({ setup: () => () => null }),
+    useInteractionWithin: () => ref(true),
+    openAreaShortcuts: vi.fn(),
+    provideAreaShortcuts: vi.fn(),
+  }
+})
+vi.mock('../../canvas/index', () => ({
+  createGrid: () =>
+    new Proxy(
+      {},
+      {
+        get: (_target, prop) => {
+          if (prop === 'getSelection') return () => ({ r0: 0, c0: 0, r1: 0, c1: 0 })
+          if (prop === 'getActiveCell') return () => 'A1'
+          return () => undefined
+        },
+      },
+    ),
+}))
+vi.mock('./useWorkbook.js', () => ({
+  useWorkbook: () =>
+    new Proxy(
+      {},
+      {
+        get: () => () => Promise.resolve(),
+      },
+    ),
+}))
+vi.mock('./usePersistence.js', async () => {
+  const { ref } = await import('vue')
+  return {
+    usePersistence: () => ({
+      loadError: ref(null),
+      legacyCurrent: ref(null),
+      importedFrom: ref(null),
+      loadSheet: vi.fn(async () => null),
+      loadBody: vi.fn(async () => {}),
+      workbookJson: vi.fn(async () => '{}'),
+    }),
+  }
+})
+vi.mock('./useCollabRoom', async () => {
+  const { computed, ref } = await import('vue')
+  return {
+    useCollabRoom: () => ({
+      open: collab.open,
+      isLive: ref(false),
+      isDayFirst: ref(false),
+      setDayFirst: vi.fn(),
+      conversion: ref(null),
+      showFailedImport: vi.fn(),
+      dispatch: vi.fn(),
+      server: () => null,
+      commit: vi.fn(async () => {}),
+      showPivot: vi.fn(),
+      undo: vi.fn(async () => null),
+      redo: vi.fn(async () => null),
+      canUndo: ref(false),
+      canRedo: ref(false),
+      status: ref(null),
+      saveState: ref(null),
+      hasUnsent: () => false,
+      editingState: ref('editing'),
+      canArrange: ref(true),
+      banner: collab.banner,
+      users: computed(() => []),
+      cursors: computed(() => new Map()),
+      shareSelection: vi.fn(),
+      shareTyping: vi.fn(),
+      followSelection: () => null,
+      restore: vi.fn(),
+      typedInputs: vi.fn(),
+      docState: vi.fn(async () => null),
+      flush: vi.fn(async () => {}),
+      loseAccess: vi.fn(async () => {}),
+      regainAccess: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    }),
+  }
+})
+vi.mock('./usePhone', async () => {
+  const { ref } = await import('vue')
+  return { usePhone: () => ref(false) }
+})
+
+vi.mock('./AISettingsDialog.vue', () => ({ default: empty('AISettingsDialog') }))
+vi.mock('./AskBar.vue', () => ({ default: empty('AskBar') }))
+vi.mock('./ChartDialog.vue', () => ({ default: empty('ChartDialog') }))
+vi.mock('./ChartOverlay.vue', () => ({ default: empty('ChartOverlay') }))
+vi.mock('./ConditionalFormatDialog.vue', () => ({ default: empty('ConditionalFormatDialog') }))
+vi.mock('./FilterPanel.vue', () => ({ default: empty('FilterPanel') }))
+vi.mock('./FindReplace.vue', () => ({ default: empty('FindReplace') }))
+vi.mock('./HyperlinkDialog.vue', () => ({ default: empty('HyperlinkDialog') }))
+vi.mock('./LinkPreviewCard.vue', () => ({ default: empty('LinkPreviewCard') }))
+vi.mock('./NamedRangesDialog.vue', () => ({ default: empty('NamedRangesDialog') }))
+vi.mock('./NotesPanel.vue', () => ({ default: empty('NotesPanel') }))
+vi.mock('./PivotDialog.vue', () => ({ default: empty('PivotDialog') }))
+vi.mock('./SheetContextMenu.vue', () => ({ default: empty('SheetContextMenu') }))
+vi.mock('./SheetImportBanner.vue', () => ({ default: empty('SheetImportBanner') }))
+vi.mock('./SheetMenuBar.vue', () => ({ default: empty('SheetMenuBar') }))
+vi.mock('./SheetTabMenu.vue', () => ({ default: empty('SheetTabMenu') }))
+vi.mock('./SheetTabsBar.vue', () => ({ default: empty('SheetTabsBar') }))
+vi.mock('./SheetToolbar.vue', () => ({ default: empty('SheetToolbar') }))
+vi.mock('./SlicerPanel.vue', () => ({ default: empty('SlicerPanel') }))
+vi.mock('./SortDialog.vue', () => ({ default: empty('SortDialog') }))
+vi.mock('./SplitTextPopover.vue', () => ({ default: empty('SplitTextPopover') }))
+vi.mock('./ValidationDialog.vue', () => ({ default: empty('ValidationDialog') }))
+vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: empty('UsersBar') }))
+
+const { default: SheetEditor } = await import('./index.vue')
+
+let app: App | null = null
+let host: HTMLElement | null = null
+
+afterEach(() => {
+  app?.unmount()
+  app = null
+  host?.remove()
+  host = null
+  collab.banner.value = null
+  collab.open.mockClear()
+  collab.open.mockImplementation(async () => {
+    throw new Error('offline')
+  })
+  vi.restoreAllMocks()
+})
+
+async function mountEditor(focused: boolean) {
+  const reopened = vi.fn()
+  const closed = vi.fn()
+  host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    setup: () => () =>
+      h(SheetEditor, {
+        id: 'sheet-1',
+        collabSession: { nodeId: 'node-1' },
+        focused,
+        onReopen: reopened,
+        onClose: closed,
+      }),
+  })
+  app.use(createPinia())
+  app.mount(host)
+  await nextTick()
+  return { root: host, reopened, closed }
+}
+
+function button(root: HTMLElement, label: string) {
+  return [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (element) => element.textContent?.trim() === label,
+  )
+}
+
+describe('the sheet error and paused banners', () => {
+  it('reopens the sheet in place from Reload in a call and offers no way back home', async () => {
+    const { root, reopened } = await mountEditor(true)
+    await vi.waitFor(() => expect(root.textContent).toContain("Couldn't open this sheet"))
+    button(root, 'Reload')!.click()
+
+    expect(reopened).toHaveBeenCalledOnce()
+    expect(button(root, 'Back to home')).toBeUndefined()
+  })
+
+  it('reopens in place from the paused banner in a call', async () => {
+    collab.open.mockImplementation(() => new Promise(() => {}))
+    collab.banner.value = { text: 'Paused', canReload: true }
+    const { root, reopened } = await mountEditor(true)
+    await vi.waitFor(() => expect(root.textContent).toContain('Paused'))
+    button(root, 'Reload')!.click()
+
+    expect(reopened).toHaveBeenCalledOnce()
+  })
+
+  it('keeps Back to home outside a call', async () => {
+    const { root, reopened, closed } = await mountEditor(false)
+    await vi.waitFor(() => expect(root.textContent).toContain("Couldn't open this sheet"))
+
+    button(root, 'Back to home')!.click()
+
+    expect(reopened).not.toHaveBeenCalled()
+    expect(closed).toHaveBeenCalledOnce()
+  })
+})

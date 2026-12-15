@@ -282,11 +282,11 @@ export function createLiveDrawing(
 
   async function reopen() {
     if (isClosed) return
-    opening += 1
+    const request = ++opening
     const opened = resetRoom()
     mode.value = 'opening'
     await opened?.close()
-    if (!isClosed) await open()
+    if (!isClosed && request === opening) await open()
   }
 
   function close() {

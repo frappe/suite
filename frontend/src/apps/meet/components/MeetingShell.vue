@@ -6,6 +6,7 @@
   >
     <div
       v-if="!hideHeader"
+      ref="header"
       class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
       :class="headerVisible ? 'h-11' : 'h-0'"
       @mouseenter="headerHovered = true"
@@ -40,7 +41,7 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { ref, watch } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
 
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -52,6 +53,7 @@ const session = useSession()
 const headerHeld = defineModel<boolean>('headerHeld', { default: false })
 const headerHovered = ref(false)
 const headerFocused = ref(false)
+const header = useTemplateRef<HTMLElement>('header')
 
 const props = withDefaults(
   defineProps<{
@@ -73,7 +75,8 @@ watch(
   (visible) => {
     if (visible) return
     headerHovered.value = false
-    headerFocused.value = false
+    const active = document.activeElement
+    headerFocused.value = active instanceof Node && !!header.value?.contains(active)
   },
 )
 

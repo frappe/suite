@@ -95,6 +95,7 @@ const grid = useGridLayout()
 let scope: EffectScope | null = null
 const joined = ref(true)
 interface FakeTimer {
+  id: number
   run: () => void
   ms: number
   cleared: boolean
@@ -104,9 +105,10 @@ interface FakeTimers {
   scheduled: (() => void)[]
   cleared: number
   later: FakeTimer[]
+  next: number
 }
 
-const timers: FakeTimers = { scheduled: [], cleared: 0, later: [] }
+const timers: FakeTimers = { scheduled: [], cleared: 0, later: [], next: 0 }
 
 function opened(localUserId = 'me@example.com') {
   const { socket, announce, reconnect } = fakeSocket()
@@ -129,14 +131,13 @@ function opened(localUserId = 'me@example.com') {
         timers.cleared += 1
       },
       setTimeout: (run: () => void, ms: number) => {
-        const timer = { run, ms, cleared: false }
-        timers.later.push(timer)
-        return timer
+        timers.next += 1
+        timers.later.push({ id: timers.next, run, ms, cleared: false })
+        return timers.next
       },
       clearTimeout: (timer) => {
-        if (timer && typeof timer === 'object' && 'cleared' in timer) {
-          timer.cleared = true
-        }
+        const pending = timers.later.find((entry) => entry.id === Number(timer))
+        if (pending) pending.cleared = true
       },
     }),
   )
@@ -160,7 +161,7 @@ describe('a call’s content share', () => {
       fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
     )
     Object.assign(server, { share: null, reads: 0, kept: 0, stops: 0, failReads: 0 })
-    Object.assign(timers, { scheduled: [], cleared: 0, later: [] })
+    Object.assign(timers, { scheduled: [], cleared: 0, later: [], next: 0 })
     grid.resetGridLayout()
     joined.value = true
   })
@@ -342,6 +343,31 @@ describe('a call’s content share', () => {
       reads + 1,
       'token-3',
     ])
+  })
+
+  it('retries a new event even after a chain has used all its retries', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 100
+    server.share = shared({ version: 2, token: 'token-2' })
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    timers.later.shift()?.run()
+    await settled()
+    timers.later.shift()?.run()
+    await settled()
+    expect(timers.later.filter((timer) => !timer.cleared).map((timer) => timer.ms)).toEqual([9000])
+
+    server.failReads = 1
+    server.share = shared({ version: 3, token: 'token-3' })
+    announce({ name: 'share-1', version: 3 })
+    await settled()
+
+    expect(timers.later.filter((timer) => !timer.cleared).map((timer) => timer.ms)).toEqual([1000])
+    timers.later.find((timer) => !timer.cleared)?.run()
+    await settled()
+    expect(controller.share.value?.token).toBe('token-3')
   })
 
   it('stops its own share when this person leaves the call, and nobody else’s', async () => {

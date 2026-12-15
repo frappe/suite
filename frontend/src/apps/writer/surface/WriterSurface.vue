@@ -150,6 +150,7 @@ const {
   banner,
   openFailure,
   open: openCollab,
+  reopen: reopenCollab,
   close: closeCollab,
   loseAccess,
   regainAccess,
@@ -649,6 +650,10 @@ function setOffline() {
 }
 
 function reloadPage() {
+  if (props.focused) {
+    void reopenCollab()
+    return
+  }
   location.reload()
 }
 

@@ -39,7 +39,7 @@ READS_A_MINUTE = 120
 KEEP_ALIVES_A_MINUTE = 10
 change_limit = rate_limit(limit=CHANGES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 keep_alive_limit = rate_limit(limit=KEEP_ALIVES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
-read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=True, user_based=False)
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=True, user_based=True)
 
 
 class ContentShare(TypedDict):
@@ -399,6 +399,6 @@ def _publish(room: MeetRoom, share) -> None:
     payload = {"meeting_id": room.name, "share": _view(share, with_token=False) if share else None}
     for user in set(room.get_members()):
         frappe.publish_realtime(EVENT, payload, user=user, after_commit=True)
-    if room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest:
+    if share is None or (room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest):
         for lease in guest_access.list_admitted(room.name):
             frappe.publish_realtime(EVENT, payload, room=f"guest:{lease.guest_id}", after_commit=True)

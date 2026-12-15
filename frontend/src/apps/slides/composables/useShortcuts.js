@@ -42,7 +42,12 @@ import {
 const { toggleNavigationPanel } = useNavigationPanel()
 const { activeEditor, toggleMark } = useTextEditor()
 
-export const useShortcuts = (inReadonlyMode, inSlideShowMode, ownsKeyboard = () => true) => {
+export const useShortcuts = (
+  inReadonlyMode,
+  inSlideShowMode,
+  ownsKeyboard = () => true,
+  allowSlideshow = () => true,
+) => {
   const inEditMode = () => !inReadonlyMode.value && !inSlideShowMode.value && !inCropMode.value
   const inReadonly = () => inReadonlyMode.value && !inSlideShowMode.value
   const inSlideShow = () => inSlideShowMode.value
@@ -478,6 +483,7 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode, ownsKeyboard = () 
       combo: 'Mod+P',
       description: 'Start',
       group: 'Slideshow',
+      enabled: allowSlideshow,
       handler: () => {
         if (inEditMode() || inReadonly()) startSlideShow()
       },

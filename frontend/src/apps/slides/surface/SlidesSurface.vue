@@ -308,6 +308,7 @@ useShortcuts(
   computed(() => canvasReadonly.value || !!previewed.value),
   inSlideShowMode,
   ownsKeyboard,
+  () => !props.focused,
 )
 provide('ownsKeyboard', ownsKeyboard)
 provide('inReadonlyMode', canvasReadonly)

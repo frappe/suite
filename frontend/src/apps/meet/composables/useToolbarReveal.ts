@@ -33,9 +33,9 @@ export function useToolbarReveal(options: ToolbarRevealOptions) {
     timer = null
   }
 
-  function scheduleHide(force = false) {
+  function scheduleHide() {
     cancel()
-    if (!hides.value || (!force && options.held())) return
+    if (!hides.value || options.held()) return
     timer = schedule(
       () => {
         timer = null
@@ -69,18 +69,20 @@ export function useToolbarReveal(options: ToolbarRevealOptions) {
   }
 
   watch(hides, (hiding) => {
-    if (hiding) scheduleHide(true)
+    if (hiding) scheduleHide()
     else {
       cancel()
       isVisible.value = true
     }
   })
   watch(options.focused, (focused) => {
-    if (focused) scheduleHide(true)
+    if (focused) scheduleHide()
   })
   watch(options.held, (held) => {
-    if (held) cancel()
-    else if (isVisible.value) scheduleHide()
+    if (held) {
+      cancel()
+      isVisible.value = true
+    } else if (isVisible.value) scheduleHide()
   })
   onScopeDispose(cancel)
 

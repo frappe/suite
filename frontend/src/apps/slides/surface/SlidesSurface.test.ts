@@ -2051,6 +2051,22 @@ describe('a deck on the content layer', () => {
       )
     })
 
+    it('in a call, leaves Mod+P to the meeting instead of starting the slideshow', async () => {
+      convertedRoom('one')
+      mounted = await openedSurface({ deck: { is_converted: true }, focused: true })
+      await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
+      document.documentElement.requestFullscreen = vi.fn(async () => {})
+      vi.mocked(slidesRouter.replace).mockClear()
+      requireTestElement(mounted.root.firstElementChild, HTMLElement).dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      )
+
+      await press('Mod+P')
+
+      expect(slidesRouter.replace).not.toHaveBeenCalled()
+      expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled()
+    })
+
     it('turns Present and Export on', async () => {
       convertedRoom('one')
       mounted = await openedSurface({ deck: { is_converted: true } })

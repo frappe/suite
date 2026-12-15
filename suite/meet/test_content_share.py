@@ -222,6 +222,59 @@ class TestContentShare(IntegrationTestCase):
             with patch.object(content_share, "_locked_room", side_effect=AssertionError("locked")):
                 self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
 
+    def test_current_reads_turn_a_user_away_without_limiting_another_behind_the_same_address(self):
+        started = self._start()
+        frappe.cache.delete_keys("rl:suite.meet.content_share.current")
+        self.addCleanup(frappe.cache.delete_keys, "rl:suite.meet.content_share.current")
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        with requested():
+            frappe.local.request_ip = "198.51.100.20"
+            frappe.set_user(MEMBER)
+            for _ in range(content_share.READS_A_MINUTE):
+                self._current(MEMBER)
+            with self.assertRaises(frappe.RateLimitExceededError):
+                self._current(MEMBER)
+
+            frappe.set_user(SHARER)
+            self.assertEqual(self._current(SHARER)["name"], started["name"])
+
+    def test_current_reads_keep_a_guest_on_its_address_bucket_separate_from_signed_in_users(self):
+        started = self._start()
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        proof = {"guest_id": guest["guest_id"], "guest_session_token": guest["guest_session_token"]}
+        frappe.cache.delete_keys("rl:suite.meet.content_share.current")
+        self.addCleanup(frappe.cache.delete_keys, "rl:suite.meet.content_share.current")
+        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+        with requested():
+            frappe.local.request_ip = "198.51.100.21"
+            frappe.set_user(MEMBER)
+            for _ in range(content_share.READS_A_MINUTE):
+                self._current(MEMBER)
+
+            frappe.set_user("Guest")
+            self.assertEqual(self._current("Guest", **proof)["name"], started["name"])
+
+    def test_stopping_reaches_admitted_guests_even_after_guest_access_is_turned_off(self):
+        self.addCleanup(frappe.db.set_single_value, "Meet Settings", "allow_guest", 1)
+        self.addCleanup(frappe.clear_cache, doctype="Meet Settings")
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        guest_room = f"guest:{guest['guest_id']}"
+        started = self._start()
+        frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
+        frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
+        frappe.clear_cache(doctype="Meet Settings")
+        sent = []
+
+        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append((args, kwargs))):
+            frappe.set_user(SHARER)
+            content_share.stop(self.room.name, started["name"])
+
+        guest_messages = [args for args, kwargs in sent if kwargs.get("room") == guest_room]
+        self.assertEqual(len(guest_messages), 1)
+        self.assertIsNone(guest_messages[0][1]["share"])
+
     def test_a_share_kept_alive_stays_on_the_stage(self):
         started = self._start()
         self.assertTrue(content_share.keep_alive(self.room.name, started["name"]))
