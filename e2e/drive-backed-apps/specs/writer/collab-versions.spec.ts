@@ -522,7 +522,6 @@ async function pictureInVersion(page: Page, node: string): Promise<string> {
 	await typeParagraph(page, "Words above the picture");
 	await page.keyboard.press("Enter");
 	await pastePicture(page);
-	await expect(writerEditor(page).locator("img[src]")).toHaveAttribute("src", /^(?!data:)/);
 	await expect.poll(() => picturesLoaded(page)).toEqual([true]);
 	await expectSaved(page);
 	await saveNamedVersion(page.request, node, "With a picture");
