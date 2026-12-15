@@ -110,6 +110,7 @@ test.describe("Writer collaboration", () => {
 				recovery: 0,
 				projection: 0,
 				copy: 0,
+				zipped: 0,
 			});
 	});
 
