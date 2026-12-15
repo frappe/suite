@@ -122,6 +122,13 @@ describe('ColorPicker hex box', () => {
     window.dispatchEvent(new MouseEvent('mouseup'))
     await settle()
     expect(events).toEqual(['down', `set ${color.value}`, 'up'])
+
+    await typeOverHex('#1A73E8')
+    const [, opacitySlider] = document.querySelectorAll<HTMLElement>('[class*="h-1/5"]')
+    opacitySlider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0 }))
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    await settle()
+    expect(hexInput().value).toBe(color.value.slice(0, 7).toUpperCase())
   })
 })
 

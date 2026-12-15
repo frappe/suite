@@ -328,17 +328,15 @@ function markHexTyped() {
 
 function applyTypedHex(event) {
   if (hexTyped.value) {
+    hexTyped.value = false
     setColor(event.target.value)
-  } else {
-    revertKey.value++
   }
-
-  hexTyped.value = false
 }
 
 function dropTypedHex(event) {
-  if (event.target.tagName !== 'INPUT') {
+  if (hexTyped.value && event.target.tagName !== 'INPUT') {
     hexTyped.value = false
+    revertKey.value++
   }
 }
 
