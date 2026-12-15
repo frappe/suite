@@ -108,7 +108,7 @@ describe('ColorPicker hex box', () => {
   })
 
   it('drops a typed hex code when the next press is elsewhere in the picker', async () => {
-    const { color, events } = await openPicker('#cdc0c0ff')
+    const { events } = await openPicker('#cdc0c0ff')
     await typeOverHex('#1A73E8')
 
     const square = document.querySelector<HTMLElement>('.rounded-t-4')!
@@ -121,14 +121,14 @@ describe('ColorPicker hex box', () => {
     square.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 30, clientY: 30 }))
     window.dispatchEvent(new MouseEvent('mouseup'))
     await settle()
-    expect(events).toEqual(['down', `set ${color.value}`, 'up'])
+    expect(events).toEqual(['down', 'set #c4a2a2ff', 'up'])
 
     await typeOverHex('#1A73E8')
     const [, opacitySlider] = document.querySelectorAll<HTMLElement>('[class*="h-1/5"]')
     opacitySlider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0 }))
     window.dispatchEvent(new MouseEvent('mouseup'))
     await settle()
-    expect(hexInput().value).toBe(color.value.slice(0, 7).toUpperCase())
+    expect(hexInput().value).toBe('#C4A2A2')
   })
 })
 
