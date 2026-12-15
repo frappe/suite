@@ -259,6 +259,7 @@ const canComment = computed(
 )
 
 const uploading = computed(() => editorSurface.value?.uploading ?? 0)
+const savingRoom = computed(() => room.value && withUploads(room.value, uploading))
 
 const saveState = computed<DocumentSaveState>(() =>
   stateWithUploads(roomSaveState.value ?? 'clean', uploading.value),
@@ -491,14 +492,8 @@ async function restoreBody(shown: DocumentVersion): Promise<VersionRestore> {
   }
 
   const bytes = await fetchVersion(props.session, shown.seq)
-  const restoring = {
-    doc: liveRoom.doc,
-    lineage: liveRoom.lineage,
-    flush: () => withUploads(liveRoom, uploading).flush(),
-    restoreVersion: liveRoom.restoreVersion.bind(liveRoom),
-    isCommitted: liveRoom.isCommitted.bind(liveRoom),
-  }
-  return restoreVersion(restoring, shown.seq, bytes, comments.threads.value, () =>
+  await flush()
+  return restoreVersion(liveRoom, shown.seq, bytes, comments.threads.value, () =>
     convertedVersion(props.session, shown.seq),
   )
 }
@@ -607,16 +602,16 @@ async function downloadChanges(html: string | undefined) {
 }
 
 function flush(): Promise<void> {
-  if (room.value) {
-    return withinTenSeconds(withUploads(room.value, uploading).flush())
+  if (savingRoom.value) {
+    return withinTenSeconds(savingRoom.value.flush())
   }
 
   return Promise.resolve()
 }
 
 async function saveBeforeVersion() {
-  if (room.value) {
-    await saveFirst(withUploads(room.value, uploading))
+  if (savingRoom.value) {
+    await saveFirst(savingRoom.value)
   }
 }
 
