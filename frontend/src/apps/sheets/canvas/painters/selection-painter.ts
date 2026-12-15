@@ -33,6 +33,7 @@ export interface SelectionPainter {
     cssW: number,
     cssH: number,
     getMergeInfo: CellProvider['getMergeInfo'],
+    handle?: boolean,
   ): void
   drawMarchingAnts(rect: CellBlock, phase: number): void
   drawFillPreview(rect: CellBlock): void
@@ -106,6 +107,7 @@ export function createSelectionPainter(
     cssW: number,
     cssH: number,
     getMergeInfo: CellProvider['getMergeInfo'],
+    handle = true,
   ): void {
     const { w: mergedW, h: mergedH, spanC, spanR } = _activeSize(sel, getMergeInfo)
 
@@ -132,7 +134,7 @@ export function createSelectionPainter(
       mergedH + OUTLINE_W - ACTIVE_W,
     )
     ctx.lineWidth = 1
-    _drawFillHandle(right, bottom)
+    if (handle) _drawFillHandle(right, bottom)
     ctx.restore()
   }
 

@@ -91,6 +91,42 @@ describe('selection frame', () => {
   })
 })
 
+describe('fill handle and edit access', () => {
+  function handles(canEdit: boolean | undefined) {
+    const { ctx, fills } = recordingCtx()
+    createRenderer(fromPartial(ctx), fromPartial(createMockGeo())).render({
+      cssW: 600,
+      cssH: 300,
+      getValue: () => '',
+      cells: {},
+      sel: B2,
+      selEnd: B2,
+      selMode: 'cell',
+      editing: false,
+      canEdit,
+      freeze: { rows: 0, cols: 0 },
+      getDiffFor: null,
+      marchAnts: null,
+      marchPhase: 0,
+      pickerRect: null,
+      colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
+      zoom: 1,
+    })
+    return fills.filter((f) => f.colour === COLORS.selHandle && f.rect[2] === 7).length
+  }
+
+  it('draws the fill handle for an editor', () => {
+    expect(handles(true)).toBe(1)
+    expect(handles(undefined)).toBe(1)
+  })
+
+  it('draws no fill handle in view-only', () => {
+    expect(handles(false)).toBe(0)
+  })
+})
+
 describe('range outline', () => {
   const RANGE: CellBlock = { r0: 1, c0: 1, r1: 3, c1: 2 }
 

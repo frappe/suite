@@ -550,6 +550,19 @@ describe('drag across headers', () => {
     expect(h.sel.range()).toMatchObject({ mode: 'col', c0: 2, c1: 4 })
   })
 
+  it('shows the fill crosshair to editors only', () => {
+    const onFillHandle = () => true
+    const editor = setup({ hits: { at: () => ({ kind: 'none' }), onFillHandle } })
+    editor.move()
+    expect(editor.canvas.style.cursor).toBe('crosshair')
+    const viewer = setup({
+      canEdit: () => false,
+      hits: { at: () => ({ kind: 'none' }), onFillHandle },
+    })
+    viewer.move()
+    expect(viewer.canvas.style.cursor).toBe('default')
+  })
+
   it('shows the grab hand only over headers that are already selected', () => {
     const h = setup({}, { onColMove: vi.fn(), onRowMove: vi.fn() })
     h.overCol(2)

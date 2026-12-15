@@ -506,7 +506,7 @@ export function createMouse(o: MouseOptions): Mouse {
   function onMouseMove(e: MouseEvent): void {
     const rect = rectOf()
     const busy = drags.resizing() !== null || dragging
-    const overFill = !busy && hits.onFillHandle(e.clientX, e.clientY, rect)
+    const overFill = !busy && o.canEdit() && hits.onFillHandle(e.clientX, e.clientY, rect)
     const hover = !busy && !overFill ? geo.hitTest(e.clientX, e.clientY, rect) : null
     const overLink = hover ? o.hyperlinkAt(hover.r, hover.c) : undefined
     canvas.style.cursor = cursorFor(e, rect, overFill, overLink)
