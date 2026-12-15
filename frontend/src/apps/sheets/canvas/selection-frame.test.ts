@@ -91,6 +91,42 @@ describe('selection frame', () => {
   })
 })
 
+describe('fill handle and edit access', () => {
+  function handles(canEdit: boolean | undefined) {
+    const { ctx, fills } = recordingCtx()
+    createRenderer(fromPartial(ctx), fromPartial(createMockGeo())).render({
+      cssW: 600,
+      cssH: 300,
+      getValue: () => '',
+      cells: {},
+      sel: B2,
+      selEnd: B2,
+      selMode: 'cell',
+      editing: false,
+      canEdit,
+      freeze: { rows: 0, cols: 0 },
+      getDiffFor: null,
+      marchAnts: null,
+      marchPhase: 0,
+      pickerRect: null,
+      colDrag: null,
+      rowDrag: null,
+      fillPreview: null,
+      zoom: 1,
+    })
+    return fills.filter((f) => f.colour === COLORS.selHandle && f.rect[2] === 7).length
+  }
+
+  it('draws the fill handle for an editor', () => {
+    expect(handles(true)).toBe(1)
+    expect(handles(undefined)).toBe(1)
+  })
+
+  it('draws no fill handle in view-only', () => {
+    expect(handles(false)).toBe(0)
+  })
+})
+
 describe('range outline', () => {
   const RANGE: CellBlock = { r0: 1, c0: 1, r1: 3, c1: 2 }
 
@@ -257,10 +293,10 @@ describe('range outline while dragging', () => {
 })
 
 describe('copy outline and formula range border', () => {
-  it('draws the marching ants centred on the gridlines, like the frame', () => {
+  it('draws the marching ants 2px inside the gridlines, like the active frame', () => {
     const { ctx, strokes } = recordingCtx()
     createSelectionPainter(ctx, createMockGeo()).drawMarchingAnts(ONE, 0)
-    expect(strokes).toEqual([{ rect: [150.5, 48.5, 100, 24], lineWidth: 1.5 }])
+    expect(strokes).toEqual([{ rect: [151, 49, 99, 23], lineWidth: 2 }])
   })
 
   it('draws the picker border centred on the gridlines, like the frame', () => {

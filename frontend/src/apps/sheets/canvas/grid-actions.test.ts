@@ -50,11 +50,18 @@ describe('selection moves', () => {
     expect(onSelect).toHaveBeenCalledWith('C4')
   })
 
-  it('extending a whole-column selection scrolls along row 0', () => {
+  it('extending a whole-column selection scrolls only sideways', () => {
     const h = setup()
     h.sel.mode = 'col'
     h.act.extendSel(99, 4)
-    expect(h.vp.ensureVisible).toHaveBeenLastCalledWith(0, 4)
+    expect(h.vp.ensureVisible).toHaveBeenLastCalledWith(-1, 4)
+  })
+
+  it('extending a whole-row selection scrolls only up or down', () => {
+    const h = setup()
+    h.sel.mode = 'row'
+    h.act.extendSel(30, 9)
+    expect(h.vp.ensureVisible).toHaveBeenLastCalledWith(30, -1)
   })
 
   it('setSelRange ignores an incomplete range', () => {

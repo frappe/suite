@@ -10,6 +10,18 @@ export interface SelRange {
   mode: SelMode
 }
 
+export function lineModeOf(
+  { r0, c0, r1, c1 }: Omit<SelRange, 'mode'>,
+  totalRows: number,
+  totalCols: number,
+): SelMode {
+  const allRows = r0 === 0 && r1 >= totalRows - 1
+  const allCols = c0 === 0 && c1 >= totalCols - 1
+  if (allRows && allCols) return 'all'
+  if (allRows) return 'col'
+  return allCols ? 'row' : 'cell'
+}
+
 export interface SelectionOptions {
   clamp(r: number, c: number): Cell
   totalRows(): number

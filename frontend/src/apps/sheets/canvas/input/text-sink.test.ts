@@ -80,6 +80,19 @@ describe('text sink', () => {
     expect(el.style.opacity).toBe('0')
   })
 
+  it("draws the composition in the cell's own font, at the grid's zoom", () => {
+    const { el } = setup({
+      activeFormat: () => ({ fontSize: 18, bold: true, italic: true, fontFamily: 'Georgia' }),
+      getZoom: () => 1.5,
+    })
+    el.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }))
+    expect(el.style.fontSize).toBe('27px')
+    expect(el.style.fontWeight).toBe('600')
+    expect(el.style.fontStyle).toBe('italic')
+    expect(el.style.fontFamily).toBe('Georgia')
+    expect(el.style.paddingLeft).toBe('6px')
+  })
+
   it('starts the edit once when the final input comes before compositionend', () => {
     const { el, onText } = setup()
     el.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }))

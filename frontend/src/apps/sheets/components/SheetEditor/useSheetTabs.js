@@ -42,7 +42,7 @@ export function useSheetTabs({
 
   function switchSheet(name, { preserveEdit = false } = {}) {
     _captureCurrentView()
-    getGrid()?.clearAll()
+    getGrid()?.clearAll({ keepEdit: preserveEdit })
     currentSheet.value = name
     const isKeeping = !preserveEdit && !!isLoading?.()
     const was = _selection()

@@ -140,7 +140,7 @@ export interface Grid {
   render(): void
   setCell(id: string, value: CellValue): void
   batchSetCells(map: { [id: string]: CellValue }): void
-  clearAll(): void
+  clearAll(opts?: { keepEdit?: boolean }): void
   getCell(id: string): CellValue
   getActiveCell(): string
   isEditingFormula(): boolean

@@ -7,7 +7,7 @@ import { createGeometry } from './geometry.js'
 import { createGridActions } from './grid-actions.js'
 import { createAutocomplete } from './input/autocomplete.js'
 import { resizeSpan } from './input/drag.js'
-import { createEditor } from './input/editor.js'
+import { createEditor, type EditorFormat } from './input/editor.js'
 import { createHitTester } from './input/hit-test.js'
 import { createKeyboard, type Keyboard } from './input/keyboard.js'
 import { createMouse, type Mouse } from './input/mouse.js'
@@ -134,6 +134,19 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     onInput: (v) => host.onInput?.(act.activeId(), v),
     render: () => render(),
   })
+  function formatAt(r: number, c: number): EditorFormat {
+    const id = cellId(r, c)
+    const val = getValue(id) ?? ''
+    const style = cells.getStyle?.(id) || {}
+    const { fmt, drawnAlign, iconInset, rightInset } = cellText(
+      id,
+      String(val),
+      style,
+      cells.getCondFormat?.(id, val),
+      cells,
+    )
+    return { ...fmt, drawnAlign, iconInset, rightInset }
+  }
   const editor = createEditor({
     overlay,
     picker: pick,
@@ -141,19 +154,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     activeCell: () => S.anchor,
     selectMaster: act.selectMaster,
     cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
-    formatAt: (r, c) => {
-      const id = cellId(r, c)
-      const val = getValue(id) ?? ''
-      const style = cells.getStyle?.(id) || {}
-      const { fmt, drawnAlign, iconInset, rightInset } = cellText(
-        id,
-        String(val),
-        style,
-        cells.getCondFormat?.(id, val),
-        cells,
-      )
-      return { ...fmt, drawnAlign, iconInset, rightInset }
-    },
+    formatAt,
     getZoom: () => vm.zoom,
     canEdit,
     isCellEditable: (r, c) => !cells.isCellEditable || cells.isCellEditable(r, c),
@@ -178,6 +179,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const z = vm.zoom
       return { x: geo.colX(c) * z, y: geo.rowY(r) * z, w: geo.cw(c) * z, h: geo.rh(r) * z }
     },
+    activeFormat: () => formatAt(S.anchor.r, S.anchor.c),
+    getZoom: () => vm.zoom,
     canEdit,
     onText: (text) => editor.open(text),
   })
@@ -215,6 +218,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       selEnd: S.head,
       selMode: S.mode,
       editing: editor.isOpen(),
+      canEdit: canEdit(),
       dragging: mouse?.selecting() ?? false,
       freeze: vm.freeze,
       getDiffFor: diffCells ? diffFor : null,
@@ -509,8 +513,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       for (const [id, value] of Object.entries(map)) store(id, value)
       scheduleRender()
     },
-    clearAll() {
-      editor.releaseOverlay()
+    clearAll({ keepEdit = false } = {}) {
+      if (!keepEdit) editor.releaseOverlay()
       for (const k of Object.keys(data)) delete data[k]
       render()
     },
