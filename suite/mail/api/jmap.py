@@ -6,7 +6,10 @@ from frappe.utils import random_string
 from jmap.models.push import CalendarAlert, PushVerification
 
 from suite import calendar
-from suite.calendar.doctype.calendar_event.calendar_event import enqueue_send_event_alert_notification
+from suite.calendar.doctype.calendar_event.calendar_event import (
+    announce_calendar_change,
+    enqueue_send_event_alert_notification,
+)
 from suite.mail.doctype.mail_message.mail_message import enqueue_fetch_changes
 from suite.mail.doctype.push_subscription.push_subscription import (
     get_push_subscription_keys,
@@ -19,6 +22,9 @@ from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs
 from suite.mail.jmap import invalidate_jmap_identities_cache, invalidate_jmap_mailboxes_cache
 from suite.mail.utils.logger import PushLogger, get_push_logger
 from suite.utils.rate_limiter import dynamic_rate_limit
+
+CALENDAR_ENTITIES = {"Calendar", "CalendarEvent"}
+"""Changes an open Calendar shows: one announcement per account covers both."""
 
 
 def with_push_user_in_form_dict(fn):
@@ -128,10 +134,16 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
             logger.warning("account-not-held-by-user")
             continue
 
+        if changes.keys() & CALENDAR_ENTITIES:
+            logger.debug("announcing-calendar-change")
+            announce_calendar_change(user, account)
         calendar.hear_of_push(user, account, changes.keys())
 
         for entity, state in changes.items():
-            if entity == "Email":
+            if entity in CALENDAR_ENTITIES:
+                pass
+
+            elif entity == "Email":
                 logger.debug("queueing-email-sync", entity=entity, state=state)
                 enqueue_fetch_changes(user, account, state, ctx=ctx)
 
@@ -143,5 +155,5 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
                 logger.debug("invalidating-identity-cache", entity=entity, state=state)
                 invalidate_jmap_identities_cache(account)
 
-            elif entity not in ("CalendarEvent", "CalendarEventNotification"):
+            elif entity != "CalendarEventNotification":
                 logger.warning("unhandled-state-change-entity", entity=entity)

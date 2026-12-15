@@ -32,6 +32,7 @@ interface CalendarEvent {
   time_zone?: string | null
   duration?: string
   show_without_time?: boolean | 0 | 1
+  draft?: boolean | 0 | 1
   participants?: CalendarEventParticipant[]
   links?: CalendarEventLink[]
   description?: string | null
@@ -68,6 +69,11 @@ const isCalendarEvent = (value: unknown): value is CalendarEvent =>
     typeof value.show_without_time === 'boolean' ||
     value.show_without_time === 0 ||
     value.show_without_time === 1) &&
+  (!('draft' in value) ||
+    value.draft === undefined ||
+    typeof value.draft === 'boolean' ||
+    value.draft === 0 ||
+    value.draft === 1) &&
   (!('description' in value) || isOptionalString(value.description)) &&
   (!('participants' in value) ||
     value.participants === undefined ||
@@ -115,6 +121,7 @@ const meetings = computed(() => {
       const start = eventStart(event)
       const end = start.add(dayjs.duration(event.duration || 'PT0S'))
       return (
+        !event.draft &&
         getMeetingUrl(event) &&
         end.isAfter(currentTime) &&
         start.valueOf() >= eventWindow.value.from.getTime() &&

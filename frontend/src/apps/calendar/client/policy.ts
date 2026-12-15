@@ -1,12 +1,6 @@
+import { eventReaders } from '@/apps/calendar/client/eventReaders'
 import type { Effects, OwnerRegistration } from '@/platform/server-state'
 
-const eventReaders = [
-  'events_get',
-  'calendar.get_calendar_events',
-  'get_calendar_events_with_shared',
-  'get_calendar_event_density_with_shared',
-  'search_calendar_events_with_shared',
-]
 const bookingPageReaders = [
   'booking_pages_list',
   'booking_page_get',

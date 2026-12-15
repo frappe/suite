@@ -73,6 +73,7 @@ class TestPushEndpoint(IntegrationTestCase):
         heard = mock.patch.object(push_api.calendar, "hear_of_push")
         self.addCleanup(heard.stop)
         self.heard = heard.start()
+        self.announced = self._watch("announce_calendar_change")
 
     def _watch(self, name: str) -> mock.Mock:
         patch = mock.patch.object(push_api, name)
@@ -103,17 +104,22 @@ class TestPushEndpoint(IntegrationTestCase):
     def test_a_push_syncs_only_the_accounts_the_user_holds(self):
         payload = {
             "@type": "StateChange",
-            "changed": {HELD: {"Email": "s2"}, NOT_HELD: {"Email": "s9"}},
+            "changed": {
+                HELD: {"Email": "s2", "Calendar": "c2", "CalendarEvent": "e2"},
+                NOT_HELD: {"Email": "s9", "CalendarEvent": "e9"},
+            },
         }
         for username in (USER, quote(USER)):
             with self.subTest(username=username):
                 self.synced.reset_mock()
                 self.heard.reset_mock()
+                self.announced.reset_mock()
 
                 self._push(username, payload)
 
                 self.assertEqual(self._synced_accounts(), [HELD])
                 self.assertEqual([call.args[1] for call in self.heard.call_args_list], [HELD])
+                self.announced.assert_called_once_with(USER, HELD)
 
     def test_a_calendar_alert_for_an_account_the_user_does_not_hold_alerts_nothing(self):
         alert = {

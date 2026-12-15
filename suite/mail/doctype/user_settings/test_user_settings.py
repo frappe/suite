@@ -6,9 +6,14 @@ from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
 import frappe
+import httpx
 from frappe.tests import IntegrationTestCase
+from jmap.auth import BasicAuth
+from jmap.core.retry import RetryPolicy
+from jmap.testing.fake import FakeJMAPServer
 
 from suite.mail.doctype.user_settings.user_settings import UserSettings
+from suite.mail.jmap import SuiteJMAPClient
 from suite.mail.utils.user import DEFAULT_UNDO_SEND_PERIOD, get_undo_send_period
 
 
@@ -106,3 +111,89 @@ class IntegrationTestUserSettings(IntegrationTestCase):
             settings.sync_accounts()
 
         self.assertFalse(frappe.db.exists("User Account", {"user": user, "account": account_id}))
+
+    def test_a_shared_account_subscribes_its_standard_folders_once_when_it_is_shared(self):
+        user = make_user("shared")
+        settings = frappe.get_doc("User Settings", {"user": user})
+        account_id = frappe.generate_hash(length=8)
+        account = {account_id: {"name": "team@example.test", "isPersonal": False, "isReadOnly": False}}
+        server = SharedAccountServer(
+            {"inbox", "sent", "drafts", "archive", "junk", "trash", None}, subscribed=False
+        )
+        client = server.client()
+        module = "suite.mail.doctype.jmap_account.jmap_account"
+
+        with jmap_server_reporting(account), patch(f"{module}.get_account_client", return_value=client):
+            settings.sync_accounts()
+
+        self.assertEqual(
+            server.subscribed(),
+            {
+                "inbox": True,
+                "sent": True,
+                "drafts": True,
+                "archive": True,
+                "junk": True,
+                "trash": True,
+                None: False,
+            },
+        )
+
+        server.mailboxes["inbox"]["isSubscribed"] = False
+        with jmap_server_reporting(account), patch(f"{module}.get_account_client", return_value=client):
+            settings.sync_accounts()
+
+        self.assertFalse(server.subscribed()["inbox"], "A folder the user hid stays hidden.")
+
+
+class SharedAccountServer:
+    """A JMAP server holding one account's folders, one per role (None for a folder of the user's own)."""
+
+    ACCOUNT = "shared"
+    MAIL = "urn:ietf:params:jmap:mail"
+    CORE = "urn:ietf:params:jmap:core"
+
+    def __init__(self, roles: set[str | None], subscribed: bool) -> None:
+        self.mailboxes = {
+            role: {"id": role or "custom", "name": role or "Custom", "role": role, "isSubscribed": subscribed}
+            for role in roles
+        }
+        self.server = FakeJMAPServer(
+            capabilities={self.CORE: {}, self.MAIL: {}},
+            accounts={self.ACCOUNT: {"name": "team@example.test", "isPersonal": False}},
+            primary_accounts={self.CORE: self.ACCOUNT, self.MAIL: self.ACCOUNT},
+        )
+        self.server.handle("Mailbox/get", self._get)
+        self.server.handle("Mailbox/set", self._set)
+
+    def subscribed(self) -> dict[str | None, bool]:
+        return {role: mailbox["isSubscribed"] for role, mailbox in self.mailboxes.items()}
+
+    def client(self) -> SuiteJMAPClient:
+        auth = BasicAuth("team@example.test", "pw")
+        return SuiteJMAPClient.connect(
+            "https://jmap.example.com/.well-known/jmap",
+            auth=auth,
+            http=httpx.Client(auth=auth, **self.server.client_kwargs()),
+            experimental=True,
+            retry_policy=RetryPolicy(max_attempts=1),
+        )
+
+    def _get(self, arguments: dict, _server: FakeJMAPServer) -> dict:
+        return {
+            "accountId": self.ACCOUNT,
+            "state": "s1",
+            "list": list(self.mailboxes.values()),
+            "notFound": [],
+        }
+
+    def _set(self, arguments: dict, _server: FakeJMAPServer) -> dict:
+        by_id = {mailbox["id"]: mailbox for mailbox in self.mailboxes.values()}
+        for id, patch_ in (arguments.get("update") or {}).items():
+            by_id[id].update(patch_)
+        return {
+            "accountId": self.ACCOUNT,
+            "oldState": "s1",
+            "newState": "s2",
+            "updated": dict.fromkeys(arguments.get("update") or {}),
+        }
