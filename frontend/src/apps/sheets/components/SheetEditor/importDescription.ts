@@ -18,13 +18,14 @@ export function importDescription(notes: ImportNotes): string {
     )
   }
   const arrays = notes.arrays ?? []
-  const moreArrays = (notes.arrayCount ?? 0) - arrays.length
+  const arrayCount = notes.arrayCount ?? arrays.length
+  const moreArrays = arrayCount - arrays.length
   if (arrays.length) {
     const cells = arrays.join(', ')
     parts.push(
       moreArrays > 0
         ? __('{0} array formulas Sheets cannot work out keep their last value: {1} and {2} more.', [
-            notes.arrayCount,
+            arrayCount,
             cells,
             moreArrays,
           ])
