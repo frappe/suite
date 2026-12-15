@@ -11,11 +11,14 @@ from jmap import MethodError
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import (
     SuiteJMAPClient,
+    account_view,
     chunked_get,
     chunked_set,
     format_method_error,
     format_set_error,
     get_account_client,
+    get_jmap_client,
+    get_participant_identities,
 )
 from suite.mail.utils.dt import normalize_utc_z
 from suite.utils import parse_filters
@@ -308,3 +311,65 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
         return False
 
     return bool(get_user_for_jmap_account(doc.account, raise_exception=False))
+
+
+class NotificationReader:
+    """One user's view of the event notifications of one account they hold."""
+
+    def __init__(self, user: str, account: str) -> None:
+        self.user = user
+        self.account = account
+        self.client = account_view(get_jmap_client(user), account)
+
+    def new(self) -> list[dict]:
+        """Answer the notifications the server created since this user's last call, oldest first.
+
+        The first call only records where the account stands: what came before is not news. A
+        state the server can no longer calculate changes from starts over the same way. Two calls
+        at once may answer the same notification; the caller keeps each one once.
+        """
+
+        key = f"calendar_event_notifications_state|{self.user}|{self.account}"
+        since = frappe.cache.get_value(key)
+        created: list[str] = []
+        state = None
+        while since:
+            with self.client.batch() as b:
+                h = b.calendars.calendar_event_notification.changes(
+                    since_state=since, max_changes=self.client.capabilities.limits.max_objects_in_get
+                )
+            try:
+                result = h.result
+            except MethodError as e:
+                if e.type != "cannotCalculateChanges":
+                    raise
+                created, state = [], None
+                break
+            created.extend(result.created)
+            state = result.new_state
+            since = state if result.has_more_changes else None
+
+        frappe.cache.set_value(key, state or self._state())
+        notifications = fetch_notifications(self.client, created)
+        return sorted(notifications, key=lambda notification: notification["created"])
+
+    def earlier(self, notification: dict, limit: int = 20) -> list[dict]:
+        """Answer the notifications about the same event from before `notification`, newest first."""
+
+        sort = [{"property": "created", "isAscending": False}]
+        filter = {"calendarEventIds": [notification["calendarEventId"]]}
+        ids = _query_notifications(self.client, filter, 0, limit, sort)["ids"]
+        if notification["id"] in ids:
+            ids = ids[ids.index(notification["id"]) + 1 :]
+        found = fetch_notifications(self.client, ids)
+        return [n for n in found if n["created"] <= notification["created"] and n["id"] != notification["id"]]
+
+    def addresses(self) -> set[str]:
+        """Answer the addresses the account takes part in events as."""
+
+        return {identity["email"] for identity in get_participant_identities(self.account)}
+
+    def _state(self) -> str:
+        with self.client.batch() as b:
+            h = b.calendars.calendar_event_notification.get(ids=[], properties=["id"])
+        return h.result.state

@@ -11221,12 +11221,44 @@
                   }
                 ],
                 "title": "Url"
+              },
+              "names": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Names",
+                "type": "array"
+              },
+              "actor": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Person"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "app": {
+                "anyOf": [
+                  {
+                    "const": "calendar",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "App"
               }
             },
             "required": [
               "subject",
               "detail",
-              "url"
+              "url",
+              "names",
+              "actor",
+              "app"
             ],
             "title": "InboxMessage",
             "type": "object"

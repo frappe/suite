@@ -5,6 +5,7 @@ import frappe
 from frappe.utils import random_string
 from jmap.models.push import CalendarAlert, PushVerification
 
+from suite import calendar
 from suite.calendar.doctype.calendar_event.calendar_event import enqueue_send_event_alert_notification
 from suite.mail.doctype.mail_message.mail_message import enqueue_fetch_changes
 from suite.mail.doctype.push_subscription.push_subscription import (
@@ -127,6 +128,8 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
             logger.warning("account-not-held-by-user")
             continue
 
+        calendar.hear_of_push(user, account, changes.keys())
+
         for entity, state in changes.items():
             if entity == "Email":
                 logger.debug("queueing-email-sync", entity=entity, state=state)
@@ -140,5 +143,5 @@ def _handle_push(logger: PushLogger, ctx: dict) -> None:
                 logger.debug("invalidating-identity-cache", entity=entity, state=state)
                 invalidate_jmap_identities_cache(account)
 
-            else:
+            elif entity not in ("CalendarEvent", "CalendarEventNotification"):
                 logger.warning("unhandled-state-change-entity", entity=entity)
