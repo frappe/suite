@@ -72,6 +72,20 @@ describe('the notes of an import', () => {
     expect(imported(scrolled).workbook.save(0)).toEqual(imported(plain).workbook.save(0))
   })
 
+  it('name the array formulas that came in as their last value, by the new tab name', () => {
+    const cells = ['A1', 'B1', 'C1', 'D1', 'E1', 'F1']
+    const saved = {
+      ...file({ 'Q1:Q2': { rows: { '0': ['2', '9'] } }, Plan: { rows: { '0': ['West'] } } }),
+      arrayValues: { 'Q1:Q2': ['A1', 'B1'], Plan: cells },
+    }
+
+    expect(notesOf(saved)).toMatchObject({
+      arrays: ['Q1_Q2!A1', 'Q1_Q2!B1', 'Plan!A1', 'Plan!B1', 'Plan!C1'],
+      arrayCount: 8,
+    })
+    expect(notesOf(file({ Sheet: { rows: { '0': ['a'] } } }))).toBeNull()
+  })
+
   it('skip the calculation for a file without formulas, and keep the rest when it fails', () => {
     const evaluate = vi.spyOn(SharedWorkbook.prototype, 'evaluate')
     notesOf(file({ 'Q1:Q2': { rows: { '0': ['a'] } } }))

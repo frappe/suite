@@ -32,6 +32,7 @@ export interface ImportedWorkbook {
   tabColors?: Record<string, string> | null
   openAt?: Record<string, string> | null
   activeAt?: Record<string, string> | null
+  arrayValues?: Record<string, string[]> | null
   time_zone?: string
   imported_from?: string
 }
@@ -47,6 +48,8 @@ export interface ImportNotes {
   unknown: string[]
   unknownCount: number
   skipped: number
+  arrays?: string[]
+  arrayCount?: number
   topLeft?: Record<string, string>
   activeCell?: Record<string, string>
 }
@@ -159,6 +162,7 @@ interface ImportSource {
   renamed: [from: string, to: string][]
   skipped: number
   formulas: LegacyFormulaCell[]
+  arrays: string[]
 }
 
 interface PlannedImport {
@@ -224,6 +228,9 @@ function planned(saved: ImportedWorkbook): PlannedImport {
     renamed: Object.entries(plan.renamed),
     skipped: plan.skipped,
     formulas: plan.formulas,
+    arrays: froms.flatMap((from, i) =>
+      (saved.arrayValues?.[from] ?? []).map((cell) => `${names[i]}!${cell}`),
+    ),
   }
   return { tabs, dayFirst: order === 'dmy', cells: plan.cells, source }
 }
@@ -232,12 +239,12 @@ const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>
   Object.entries(lines ?? {}).map(([at, style]) => [Number(at), style])
 
 function notesOf(source: ImportSource, workbook: SharedWorkbook): ImportNotes | null {
-  const { file, renamed, skipped } = source
+  const { file, renamed, skipped, arrays } = source
   if (!file) return null
   const unknown = source.formulas.length ? unknownFormulas(workbook, source) : []
   const topLeft = cellsOf(source, source.openAt)
   const activeCell = cellsOf(source, source.activeAt, source.openAt)
-  if (!unknown.length && !renamed.length && !skipped && !topLeft) return null
+  if (!unknown.length && !renamed.length && !skipped && !arrays.length && !topLeft) return null
   return {
     source: file,
     renamed,
@@ -246,6 +253,7 @@ function notesOf(source: ImportSource, workbook: SharedWorkbook): ImportNotes | 
       .map(({ sheet, row, col }) => `${sheet}!${colLabel(col - 1)}${row}`),
     unknownCount: unknown.length,
     skipped,
+    ...(arrays.length > 0 && { arrays: arrays.slice(0, LISTED), arrayCount: arrays.length }),
     ...(topLeft && { topLeft }),
     ...(topLeft && activeCell && { activeCell }),
   }

@@ -1,5 +1,6 @@
 import io
 import uuid
+import zipfile
 from datetime import date
 from unittest.mock import patch
 
@@ -7,6 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 from openpyxl import Workbook
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from suite import drive
 from suite.api.test_people import token_for
@@ -335,6 +337,49 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         frappe.db.commit()
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
 
+    def test_an_imported_array_formula_keeps_its_formula_or_the_value_excel_saved(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Plan"
+        for row, (units, price) in enumerate([(1, 4), (2, 5), (3, 6)], start=1):
+            sheet.cell(row, 1, units)
+            sheet.cell(row, 2, price)
+        sheet["D1"] = ArrayFormula("D1", "=SUM(A1:A3*B1:B3)")
+        sheet["E1"] = ArrayFormula("E1:E3", "=A1:A3*2")
+        sheet["E2"], sheet["E3"] = 4, 6
+        sheet["G1"] = DataTableFormula(ref="G1:G2", r1="A1")
+        sheet["G2"] = 7
+        stream = io.BytesIO()
+        book.save(stream)
+        saved = _with_saved_values(
+            stream.getvalue(),
+            {
+                '<f t="array" ref="E1:E3">A1:A3*2</f>': "2",
+                '<f t="dataTable" ref="G1:G2" r1="A1"></f>': "9",
+            },
+        )
+
+        workbook = _workbook_from_xlsx(saved, "Array.xlsx")
+        self.assertNotIn("<openpyxl", workbook)
+        self.assertNotIn("object at 0x", workbook)
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, workbook)
+        frappe.db.commit()
+        self.run_asked()
+
+        tab = Tab(imported, OWNER, session_for(OWNER))
+        notes = tab.ask("GET", "/import-notes")[1]["notes"]
+        self.assertEqual((notes["arrays"], notes["arrayCount"]), (["Plan!E1", "Plan!G1"], 2))
+        self.use(imported)
+        self.start_session()
+        texts = self.texts()["0.1"]
+        self.assertEqual(texts[3], "=SUM(A1:A3*B1:B3)", "a formula the engine works out stays a formula")
+        self.assertEqual((texts[4], texts[6]), ("2", "9"), "the rest keep the value Excel saved")
+        [shown] = agent.values(imported)["sheets"]
+        self.assertEqual(
+            [row[3:7] for row in shown["rows"][:3]], [["32", "2", "", "9"], ["", "4", "", "7"], ["", "6"]]
+        )
+
     def test_a_sheet_being_prepared_shows_the_first_rows_of_each_tab_to_readers_only(self):
         ensure_user(STRANGER)
         book = Workbook()
@@ -481,3 +526,19 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         for name in COLUMNS:
             key = "id" if name == DOC_TABLE else "doc_id"
             self.assertFalse(frappe.db.sql(f"SELECT 1 FROM `{name}` WHERE `{key}` = %s", self.doc_id), name)
+
+
+def _with_saved_values(raw: bytes, values: dict[str, str]) -> bytes:
+    """The xlsx `raw` with a last value saved after each of these formulas in its first worksheet, as Excel saves it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as source, zipfile.ZipFile(out, "w") as target:
+        for item in source.infolist():
+            data = source.read(item)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode()
+                for formula, value in values.items():
+                    assert f"{formula}<v></v>" in text, formula
+                    text = text.replace(f"{formula}<v></v>", f"{formula}<v>{value}</v>")
+                data = text.encode()
+            target.writestr(item, data)
+    return out.getvalue()

@@ -52,6 +52,19 @@ describe('the notes of an imported sheet', () => {
     expect(read).toEqual([null, null, null, null])
   })
 
+  it('keep the array formulas that came in as values, and only when the server names them', async () => {
+    const arrays = { ...notes, arrays: ['Plan!E1'], arrayCount: 1 }
+    const read = await Promise.all(
+      [arrays, { ...notes, arrays: [7], arrayCount: 1 }].map((sent) =>
+        readImportNotes(page(json({ notes: sent })).page),
+      ),
+    )
+
+    expect(read).toEqual([arrays, notes])
+    expect(hasImportChanges({ ...notes, renamed: [], unknownCount: 0, skipped: 0 })).toBe(false)
+    expect(hasImportChanges({ ...arrays, renamed: [], unknownCount: 0, skipped: 0 })).toBe(true)
+  })
+
   it('keep where each tab was saved scrolled to, and only the cells they can read', async () => {
     const topLeft = { Q1_Q2: 'A50', Plan: 'nowhere', Other: 7 }
     const { page: sheet } = page(json({ notes: { ...notes, topLeft } }))
