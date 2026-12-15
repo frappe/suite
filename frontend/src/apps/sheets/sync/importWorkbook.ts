@@ -150,7 +150,29 @@ function objectSteps(sheet: string, tab: TabContent): Step[] {
   return steps
 }
 
-export function importWorkbook(saved: ImportedWorkbook): Imported {
+export interface PlannedImport {
+  tabs: TabContent[]
+  dayFirst: boolean
+  cells: number
+  about: ImportedWorkbook
+  found: LegacyPlan
+  names: string[]
+}
+
+export const importWorkbook = (
+  saved: ImportedWorkbook,
+  reserve: (cells: number) => void = () => {},
+): Imported => typedImport(plannedImport(saved), reserve)
+
+export function typedImport(planned: PlannedImport, reserve: (cells: number) => void): Imported {
+  const { about, found, names } = planned
+  reserve(planned.cells)
+  const workbook = workbookOf(planned.tabs, planned.dayFirst)
+  planned.tabs = []
+  return { workbook, notes: () => notesOf(about, workbook, found, names) }
+}
+
+export function plannedImport(saved: ImportedWorkbook): PlannedImport {
   const order = dateOrderIn(saved.time_zone ?? '')
   const plan = planLegacySheet(saved.sheet, order === 'dmy' ? valueFromDayFirst : undefined)
   if (!plan) throw new Error('The import has no sheets')
@@ -180,8 +202,20 @@ export function importWorkbook(saved: ImportedWorkbook): Imported {
       tab.cols = Math.max(tab.cols, col)
     }
 
-  const workbook = workbookOf(tabs, order === 'dmy')
-  return { workbook, notes: () => notesOf(saved, workbook, plan, names) }
+  const froms = Object.keys(saved.sheet.sheets)
+  return {
+    tabs,
+    dayFirst: order === 'dmy',
+    cells: plan.cells,
+    about: {
+      sheet: { sheets: Object.fromEntries(froms.map((from) => [from, { rows: {} }])) },
+      openAt: saved.openAt,
+      activeAt: saved.activeAt,
+      imported_from: saved.imported_from,
+    },
+    found: { ...plan, commands: [] },
+    names,
+  }
 }
 
 const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>
@@ -271,8 +305,8 @@ export function workbookOf(tabs: readonly TabContent[], dayFirst: boolean): Shar
   tabs.forEach((tab, i) => {
     const id = ids[i]!
     const view = tab.view ?? {}
+    if (!workbook.typeNew(id, tab.cells)) return
     const steps: Step[] = [
-      { op: 'set', sheet: id, cells: tab.cells },
       ...lineSteps(id, 'col', tab.colFormats ?? []),
       ...lineSteps(id, 'row', tab.rowFormats ?? []),
       ...formatSteps(id, tab.formats ?? {}),

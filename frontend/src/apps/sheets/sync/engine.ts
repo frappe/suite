@@ -1,4 +1,4 @@
-import { Model } from '@ironcalc/wasm'
+import { Model, type InitOutput } from '@ironcalc/wasm'
 
 import { isDateDifference, isDateFormat } from '../core/date-diff'
 import { percentFormatFor } from '../core/percent-format'
@@ -17,6 +17,19 @@ const PLAIN_NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/
 const KEPT_DIGITS = 15
 const TEXT_OR_LONG_NUMBER =
   /"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{Alphabetic}\p{N}_.])[\d.]{16,}(?:e[+-]?\d+)?/giu
+
+const RESERVED_PER_CELL = 352
+const RESERVED_MAX = 256 * 1024 * 1024
+const ALIGN = 8
+
+export function reserveMemory(
+  wasm: Pick<InitOutput, '__wbindgen_malloc' | '__wbindgen_free'>,
+  cells: number,
+): void {
+  const bytes = Math.min(Math.max(0, cells) * RESERVED_PER_CELL, RESERVED_MAX)
+  if (bytes === 0) return
+  wasm.__wbindgen_free(wasm.__wbindgen_malloc(bytes, ALIGN), bytes, ALIGN)
+}
 
 export function isPlain(text: string): boolean {
   if (text.length > 16 || !PLAIN_NUMBER.test(text)) return PLAIN_WORDS.test(text)

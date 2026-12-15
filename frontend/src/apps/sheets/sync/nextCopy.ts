@@ -6,6 +6,7 @@ import { copiedDayFirst } from '../core/date-order'
 import type { SavedCopy } from './copy'
 import { fromFiles, type CopyFile } from './copyFiles'
 import { Line } from './ids'
+import { plannedImport, typedImport } from './importWorkbook'
 import type { Change } from './steps'
 import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
@@ -169,4 +170,22 @@ export function nextCopy(
   const fast = packedFast(again, saved.head)
   again.free()
   return { files: packedFiles(next), html, fast }
+}
+
+function calculatedFast(workbook: SharedWorkbook, head: SavedCopy['head']): string | null {
+  if (head.cells < FAST_CELLS) return null
+  try {
+    if (!workbook.isCalculated) workbook.evaluate()
+  } catch {
+    return null
+  }
+  return packedFast(workbook, head)
+}
+
+export function importedCopy(file: Uint8Array, reserve: (cells: number) => void = () => {}) {
+  const planned = plannedImport(unpacked(file))
+  const { workbook, notes } = typedImport(planned, reserve)
+  const copy = workbook.save(0)
+  const answer = { files: packedFiles(copy), html: textIn(workbook, copy), notes: notes() }
+  return { ...answer, fast: calculatedFast(workbook, copy.head) }
 }

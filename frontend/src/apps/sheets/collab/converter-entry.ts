@@ -1,10 +1,10 @@
 import { setFlagsFromString } from 'node:v8'
-import { initSync } from '@ironcalc/wasm'
+import { initSync, type InitOutput } from '@ironcalc/wasm'
 
 import { agentRequest, type AgentRequest } from '../sync/agentRequest'
+import { reserveMemory } from '../sync/engine'
 import { yjsCopy } from '../sync/fromYjs'
-import { importWorkbook } from '../sync/importWorkbook'
-import { nextCopy, packedFiles, textIn, unpacked, type CopyRequest } from '../sync/nextCopy'
+import { importedCopy, nextCopy, type CopyRequest } from '../sync/nextCopy'
 import { APPLY_VERSION } from '../sync/version'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
 import { readFrames } from './child-input'
@@ -28,12 +28,9 @@ const WASM_PAGE = 65_536
 
 const stdinChunks: Buffer[] = []
 
-function importedCopy([file]: readonly Buffer[]) {
+function imported([file]: readonly Buffer[], wasm: InitOutput | undefined) {
   if (!file) throw new Error('An import needs its workbook')
-  const { workbook, notes } = importWorkbook(unpacked(file))
-  const copy = workbook.save(0)
-  const answer = { files: packedFiles(copy), html: textIn(workbook, copy) }
-  return { ...answer, notes: notes() }
+  return importedCopy(file, wasm && ((cells) => reserveMemory(wasm, cells)))
 }
 
 async function convertInput() {
@@ -47,7 +44,7 @@ async function convertInput() {
   let result: Awaited<ReturnType<typeof convertSheetsData>> | undefined
   const usesSync = input.copy || input.agent || input.workbook || input.yjs
   if (input.values || usesSync) setFlagsFromString(`--wasm-max-mem-pages=${VALUES_WASM_PAGES}`)
-  let wasm: ReturnType<typeof initSync> | undefined
+  let wasm: InitOutput | undefined
   if (input.legacy || input.values || usesSync)
     wasm = initSync({ module: Buffer.from(__IRONCALC_WASM__, 'base64') })
   if (input.legacy) {
@@ -60,14 +57,14 @@ async function convertInput() {
   const isMemoryLow = () =>
     (wasm?.memory.buffer.byteLength ?? 0) > (VALUES_WASM_PAGES * WASM_PAGE) / 2
   const copy = input.copy ? { copy: nextCopy(input.copy, parts, isMemoryLow) } : undefined
-  const imported = input.workbook && importedCopy(parts)
+  const fromImport = input.workbook && imported(parts, wasm)
   const fromYjs = input.yjs && yjsCopy(parts, isMemoryLow)
   const agent = input.agent
     ? await agentRequest(input.agent, parts)
     : input.values
       ? await valuesAnswer(parts)
       : agentAnswer(input, parts)
-  const sync = usesSync && { ...copy, ...imported, ...fromYjs, apply: APPLY_VERSION }
+  const sync = usesSync && { ...copy, ...fromImport, ...fromYjs, apply: APPLY_VERSION }
   process.stdout.write(
     JSON.stringify({ ...answer, ...agent, ...sync, version: __CONVERTER_VERSION__ }),
   )

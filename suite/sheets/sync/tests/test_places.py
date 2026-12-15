@@ -196,6 +196,22 @@ class TestPlaces(IntegrationTestCase):
             places.run_oldest()
         self.assertEqual(ran, ["a", "a", "a values"])
 
+    def test_asking_again_before_it_starts_or_while_it_runs_queues_no_more_jobs(self):
+        self.ask("a", "a", "a")
+        self.assertEqual(self.enqueue.call_count, 1)
+        places.run_oldest()
+
+        done, worker = self.hold("b")
+        self.ask("b", "b")
+        self.assertEqual(self.enqueue.call_count, 2, "its worker queues the next run when it ends")
+
+        done.set()
+        worker.join()
+        self.assertEqual(self.enqueue.call_count, 3)
+        places.run_oldest()
+        self.ask("b")
+        self.assertEqual((ran, self.enqueue.call_count), (["a", "b", "b"], 4))
+
     def test_a_killed_worker_frees_its_place_and_its_calculation_runs_again(self):
         self.allow(1)
         self.ask("a", method="die")

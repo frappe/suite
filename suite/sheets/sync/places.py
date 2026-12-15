@@ -31,10 +31,17 @@ def request_calculation(method: str, sheet: str) -> None:
 
     `method` is a dotted path. Ask after committing what it has to read. Asking again before it starts changes
     nothing, and asking while it runs runs it once more afterwards. It is stopped after `TIMEOUT` seconds and tried
-    again when it doesn't finish, so it must be safe to repeat.
+    again when it doesn't finish, so it must be safe to repeat. A job is queued only when no queued job or running
+    calculation of the sheet will start it.
     """
-    get_redis_conn().zadd(site_key("waiting"), {json.dumps([method, sheet]): time.time()}, nx=True)
-    queue_worker()
+    redis = get_redis_conn()
+    calculation = json.dumps([method, sheet])
+    redis.zadd(site_key("waiting"), {calculation: time.time()}, nx=True)
+    if redis.exists(sheet_key(calculation)):
+        return
+
+    if redis.set(queued_key(calculation), 1, nx=True, ex=LEASE_SECONDS):
+        queue_worker()
 
 
 def run_oldest() -> None:
@@ -121,6 +128,7 @@ def start_oldest(redis: Redis, token: str) -> bytes | None:
 
         redis.hset(site_key("started"), token, calculation)
         if redis.zrem(site_key("waiting"), calculation):
+            redis.delete(queued_key(calculation))
             return calculation
 
         redis.hdel(site_key("started"), token)
@@ -170,7 +178,13 @@ def site_key(name: str) -> str:
     return f"{KEY_PREFIX}{frappe.local.site}:{name}"
 
 
-def sheet_key(calculation: bytes) -> str:
+def sheet_key(calculation: bytes | str) -> str:
     """Name the key that a sheet's running calculation holds."""
     _, sheet = json.loads(calculation)
     return site_key(f"sheet:{sheet}")
+
+
+def queued_key(calculation: bytes | str) -> str:
+    """Name the key that says a job was queued for a waiting calculation that hasn't started yet."""
+    method, sheet = json.loads(calculation)
+    return site_key(f"queued:{method}:{sheet}")

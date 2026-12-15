@@ -15,8 +15,8 @@ from frappe.query_builder.functions import Length
 from suite.content import log
 from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
+from suite.sheets.sync import fast_copies, places, rows, starts
 from suite.sheets.sync import node as node_child
-from suite.sheets.sync import places, rows, starts
 from suite.sheets.sync.contents import beginning
 
 START = "suite.sheets.sync.imports.start_imported"
@@ -72,13 +72,19 @@ def start_imported(node: str) -> None:
         return
 
     contents = beginning([base64.b64decode(file) for file in answer["files"]])
-    starts.start(node, contents)
+    doc_id = starts.start(node, contents)
     kept = {}
     if notes := answer.get("notes"):
         origin = {"lineage": rows.find_doc(node).lineage, "rev": contents.rev}
         kept[NOTES] = {**notes, **origin}
     written = {"sheets_data": encode_sheets_data(json.dumps(kept)), "html": answer["html"]}
     frappe.db.set_value("Sheet", {"node": node}, written, update_modified=False)
+    if fast := answer.get("fast"):
+        frappe.db.commit()
+        try:
+            fast_copies.keep(doc_id, contents.rev, base64.b64decode(fast))
+        except Exception:
+            frappe.log_error(title="Sheets: no fast file", message=f"{node}: the import's fast file failed")
 
 
 def notes_of(doc: frappe._dict) -> dict | None:
