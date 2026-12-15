@@ -213,7 +213,7 @@ class TestPlaces(IntegrationTestCase):
         done, worker = self.hold("b")
         jobs = self.enqueue.call_count
         self.ask("b", "c", "c")
-        self.assertEqual(self.enqueue.call_count, jobs + 1, "b's worker queues the next run when it ends")
+        self.assertEqual(self.enqueue.call_count, jobs + 1, "c's request queues one job")
         self.run_queued()
         self.ask("c", "c")
         self.assertEqual(self.enqueue.call_count, jobs + 2, "c's job found no place")
