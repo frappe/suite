@@ -31,16 +31,16 @@ class TestWriterPurges(DriveCallbackCase):
         self.assertEqual(enqueue.call_args.kwargs["enqueue_after_commit"], True)
         return doc_id
 
-    def row_counts(self, doc_id: str) -> dict:
-        keyed = frappe.db.sql_list(
-            """SELECT `TABLE_NAME` FROM `information_schema`.`COLUMNS`
-            WHERE `TABLE_SCHEMA` = DATABASE() AND `COLUMN_NAME` = 'doc_id'"""
-        )
-        kinds = [name.removeprefix(PREFIX) for name in keyed if name.startswith(PREFIX)]
+    def row_counts(self, doc_id: str, node: str) -> dict:
+        keys = {"doc_id": doc_id, "node": node}
         counts: dict[str, int] = {}
-        for kind, column in (("doc", "id"), *((kind, "doc_id") for kind in kinds)):
-            [[count]] = frappe.db.sql(f"SELECT COUNT(*) FROM `{PREFIX}{kind}` WHERE `{column}` = %s", doc_id)
-            counts[kind] = count
+        for name in frappe.db.get_tables(cached=False):
+            if not name.startswith(PREFIX):
+                continue
+
+            column = "doc_id" if "doc_id" in frappe.db.get_db_table_columns(name) else "node"
+            [[count]] = frappe.db.sql(f"SELECT COUNT(*) FROM `{name}` WHERE `{column}` = %s", keys[column])
+            counts[name.removeprefix(PREFIX)] = count
 
         return counts
 
@@ -60,6 +60,11 @@ class TestWriterPurges(DriveCallbackCase):
             `sha256`, `nbytes`, `payload`, `created`) VALUES (%s, %s, %s, %s, 'test', %s, UNHEX(%s), 1, 'x', NOW())""",
             (uuid.uuid4().hex[:20], doc.id, node, WRITER, doc.lineage, "00" * 32),
         )
+        frappe.db.sql(
+            """INSERT INTO `__writer_content_conversion` (`node`, `fingerprint`, `converter_version`, `started`)
+            VALUES (%s, %s, '2', NOW())""",
+            (node, "c" * 64),
+        )
         copy = "<p>one two three four</p>"
         installed = copies.install(
             writer_content.APP,
@@ -72,7 +77,7 @@ class TestWriterPurges(DriveCallbackCase):
         )
         self.assertEqual(installed, "installed")
 
-        empty = [kind for kind, count in self.row_counts(doc.id).items() if not count]
+        empty = [kind for kind, count in self.row_counts(doc.id, node).items() if not count]
         self.assertEqual(empty, [], "the log holds a row in every table before the purge")
 
         doc_id = self.purge_through_drive(node)
@@ -83,7 +88,7 @@ class TestWriterPurges(DriveCallbackCase):
         with patch.object(log, "PURGE_BATCH", 2):
             jobs.delete_purged(writer_content.APP, doc_id)
 
-        self.assertEqual(set(self.row_counts(doc_id).values()), {0})
+        self.assertEqual(set(self.row_counts(doc_id, node).values()), {0})
 
     def test_the_sweeper_finishes_a_purge_whose_job_never_ran(self):
         node = self.new_document()
@@ -100,7 +105,7 @@ class TestWriterPurges(DriveCallbackCase):
         enqueued = [(queued.args, queued.kwargs) for queued in enqueue.call_args_list]
         self.assertIn(purge_job, enqueued)
         jobs.delete_purged(writer_content.APP, doc_id)
-        self.assertEqual(self.row_counts(doc_id)["update"], 0)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 0)
 
     def test_a_compaction_never_stores_a_checkpoint_for_a_purged_log(self):
         node = self.new_document()
@@ -111,7 +116,7 @@ class TestWriterPurges(DriveCallbackCase):
 
         jobs.compact(writer_content.APP, doc_id)
 
-        self.assertEqual(self.row_counts(doc_id)["checkpoint"], 0)
+        self.assertEqual(self.row_counts(doc_id, node)["checkpoint"], 0)
         jobs.delete_purged(writer_content.APP, doc_id)
 
     def test_a_compaction_during_a_purge_raises_no_alert(self):
@@ -148,8 +153,8 @@ class TestWriterPurges(DriveCallbackCase):
         ):
             self.assertEqual(answer(call_route(handler, node, body=body)), {"collab": "unconverted"})
 
-        self.assertEqual(self.row_counts(doc_id)["update"], 1)
-        self.assertEqual(self.row_counts(doc_id)["session"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["session"], 1)
 
     def test_a_push_that_meets_a_purge_is_refused_and_writes_nothing(self):
         node = self.new_document()
@@ -172,7 +177,7 @@ class TestWriterPurges(DriveCallbackCase):
             content.push(writer_content.APP, doc_id, row.head_rev, header, payload, WRITER)
 
         self.assertEqual((refused.exception.status, refused.exception.body), (404, {"collab": "not_found"}))
-        self.assertEqual(self.row_counts(doc_id)["update"], 1)
+        self.assertEqual(self.row_counts(doc_id, node)["update"], 1)
 
     def purging_on_find(self):
         real_find = log.find
