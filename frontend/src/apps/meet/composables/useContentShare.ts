@@ -170,6 +170,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     keepAlive = sharing
       ? schedule(() => void keepSharing().catch(() => {}), KEEP_ALIVE_MS)
       : undefined
+    if (sharing) void keepSharing().catch(() => {})
   })
 
   watch(
@@ -189,14 +190,27 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     }
   })
 
+  function onReconnect() {
+    void refresh().catch(() => {})
+  }
+
+  let isUnloading = false
+  function onUnload() {
+    isUnloading = true
+  }
+
   options.socket?.on(CONTENT_SHARE_EVENT, onEvent)
+  options.socket?.on('connect', onReconnect)
+  globalThis.addEventListener?.('pagehide', onUnload)
 
   onScopeDispose(() => {
     options.socket?.off(CONTENT_SHARE_EVENT, onEvent)
+    options.socket?.off('connect', onReconnect)
+    globalThis.removeEventListener?.('pagehide', onUnload)
     if (keepAlive !== undefined) unschedule(keepAlive)
     const current = share.value
     if (current) options.grid.unpinTile('content', current.name)
-    if (current && isSharer.value) void stop().catch(() => {})
+    if (current && isSharer.value && !isUnloading) void stop().catch(() => {})
   })
 
   return { share, isSharer, canStop, canShare, start, startNew, setRole, stop }

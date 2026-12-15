@@ -648,7 +648,7 @@ export type ContentShareStartOutput = {
   token?: string | null
 }
 
-export type ContentShareStartError = 'ContentShareActive'
+export type ContentShareStartError = 'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
 
 const operationContentShareStart: MutationRef<
   ContentShareStartInput,
@@ -665,7 +665,7 @@ const operationContentShareStart: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: ['ContentShareActive'],
+  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
   loadValidators: async () => (await import('./validators')).operationContentShareStart,
 }
 
@@ -689,7 +689,8 @@ export type ContentShareStartNewOutput = {
   token?: string | null
 }
 
-export type ContentShareStartNewError = 'ContentShareActive'
+export type ContentShareStartNewError =
+  'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
 
 const operationContentShareStartNew: MutationRef<
   ContentShareStartNewInput,
@@ -706,7 +707,7 @@ const operationContentShareStartNew: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: ['ContentShareActive'],
+  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
   loadValidators: async () => (await import('./validators')).operationContentShareStartNew,
 }
 
@@ -725,7 +726,7 @@ export type ContentShareRoleOutput = {
   token?: string | null
 }
 
-export type ContentShareRoleError = never
+export type ContentShareRoleError = 'LinkStuck' | 'PermissionError' | 'DoesNotExistError'
 
 const operationContentShareRole: MutationRef<
   ContentShareRoleInput,
@@ -742,7 +743,7 @@ const operationContentShareRole: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: [],
+  errors: ['LinkStuck', 'PermissionError', 'DoesNotExistError'],
   loadValidators: async () => (await import('./validators')).operationContentShareRole,
 }
 
@@ -750,7 +751,7 @@ export type ContentShareStopInput = { meeting_id: string; share: string }
 
 export type ContentShareStopOutput = null
 
-export type ContentShareStopError = never
+export type ContentShareStopError = 'PermissionError' | 'DoesNotExistError'
 
 const operationContentShareStop: MutationRef<
   ContentShareStopInput,
@@ -768,7 +769,7 @@ const operationContentShareStop: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: [],
+  errors: ['PermissionError', 'DoesNotExistError'],
   loadValidators: async () => (await import('./validators')).operationContentShareStop,
 }
 
@@ -818,7 +819,7 @@ export type ContentShareCurrentInput = {
 
 export type ContentShareCurrentOutput = ContentShareCurrentOutputContentShare | null
 
-export type ContentShareCurrentError = never
+export type ContentShareCurrentError = 'PermissionError'
 
 const operationContentShareCurrent: MutationRef<
   ContentShareCurrentInput,
@@ -835,7 +836,7 @@ const operationContentShareCurrent: MutationRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: [],
+  errors: ['PermissionError'],
   loadValidators: async () => (await import('./validators')).operationContentShareCurrent,
 }
 

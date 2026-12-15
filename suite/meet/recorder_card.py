@@ -30,12 +30,22 @@ KINDS = {
 
 
 def tell(room, card: dict | None) -> None:
-    """Send the SFU `card` for `room`'s call once the caller's transaction commits; None clears it."""
+    """Queue `card` for `room`'s call to the SFU once the caller's transaction commits; None clears it.
+
+    The request runs in a short job, so a slow SFU never holds up the caller. The sequence is in
+    microseconds, taken now, so of two changes the later one wins however the jobs run.
+    """
     if media_route.load(room):
         return
 
-    sequence = time.time_ns() // 1_000_000
-    frappe.db.after_commit.add(lambda: send(room.name, card, sequence))
+    frappe.enqueue(
+        "suite.meet.recorder_card.send",
+        queue="short",
+        enqueue_after_commit=True,
+        room=room.name,
+        card=card,
+        sequence=time.time_ns() // 1_000,
+    )
 
 
 def card(title: str | None, sharer_name: str, content_doctype: str) -> dict:

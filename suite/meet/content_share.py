@@ -16,6 +16,7 @@ from typing import Literal, NotRequired, TypedDict
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.password import get_decrypted_password
 
@@ -32,6 +33,10 @@ LINK_LIFETIME = timedelta(hours=4)
 KEEP_ALIVE_LAPSE = timedelta(seconds=90)
 EVENT = "meeting:content_share"
 DOCTYPE = "Meet Content Share"
+CHANGES_A_MINUTE = 30
+READS_A_MINUTE = 120
+change_limit = rate_limit(limit=CHANGES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=True, user_based=False)
 
 
 class ContentShare(TypedDict):
@@ -53,7 +58,14 @@ class ContentShareActive(frappe.ValidationError):
     http_status_code = 409
 
 
+class LinkStuck(frappe.ValidationError):
+    """The Call Grant could not be revoked, so it can't be replaced by one at another role."""
+
+    http_status_code = 409
+
+
 @frappe.whitelist(methods=["POST"])
+@change_limit
 def start(meeting_id: str, node: str, role: str, replace: bool = False) -> ContentShare:
     """Put `node` on the stage, replacing the current share only when `replace` is set."""
     room = _locked_room(meeting_id)
@@ -69,7 +81,8 @@ def start(meeting_id: str, node: str, role: str, replace: bool = False) -> Conte
         _require_controller(room, active, user)
         _end(room, active, "replaced", publish=False)
 
-    link = _mint(node, role)
+    expires_on = add_to_date(now_datetime(), seconds=LINK_LIFETIME.total_seconds())
+    link = _mint(node, role, expires_on)
     share = frappe.get_doc(
         {
             "doctype": DOCTYPE,
@@ -83,6 +96,7 @@ def start(meeting_id: str, node: str, role: str, replace: bool = False) -> Conte
             "version": 1,
             "link_grant": link["grant"] if link else None,
             "link_token": link["token"] if link else None,
+            "link_expires_on": expires_on,
             "kept_alive_at": now_datetime(),
         }
     ).insert(ignore_permissions=True)
@@ -91,14 +105,22 @@ def start(meeting_id: str, node: str, role: str, replace: bool = False) -> Conte
 
 
 @frappe.whitelist(methods=["POST"])
+@change_limit
 def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = False) -> ContentShare:
-    """Create a document of `content_doctype` in the caller's Meet folder, titled after the room, and share it."""
-    room = _locked_room(meeting_id)
+    """Create a document of `content_doctype` in the caller's Meet folder, titled after the room, and share it.
+
+    Everything is checked before anything is created, and Drive's rows are written before the room is
+    locked, in Drive's lock order; `start` checks the room again under its lock.
+    """
+    room = frappe.get_doc("Meet Room", meeting_id)
     user = _signed_in_participant(room)
+    _role(role)
     if content_doctype not in SHAREABLE:
         frappe.throw(_("This document can't be shared into a call"), frappe.ValidationError)
-    if (active := _active(room.name)) and not replace:
-        raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
+    if active := _active(room.name):
+        if not replace:
+            raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
+        _require_controller(room, active, user)
     root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
     if not root:
         frappe.throw(_("You have no Drive to keep the document in"), frappe.PermissionError)
@@ -114,6 +136,7 @@ def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = 
 
 
 @frappe.whitelist(methods=["POST"])
+@change_limit
 def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
     """Change what participants may do; the Sharer only. Participants receive a new token."""
     room = _locked_room(meeting_id)
@@ -123,8 +146,11 @@ def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
         frappe.throw(_("Only the person sharing can change this"), frappe.PermissionError)
     role = _role(role)
     if role != current.role:
-        _revoke(current)
-        link = _mint(current.node, role)
+        if not _revoke(current):
+            raise LinkStuck(
+                _("The link to this document can't be changed now. Stop sharing and share it again.")
+            )
+        link = _mint(current.node, role, current.link_expires_on)
         current.role = role
         current.link_grant = link["grant"] if link else None
         current.link_token = link["token"] if link else None
@@ -135,6 +161,7 @@ def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
 
 
 @frappe.whitelist(methods=["POST"])
+@change_limit
 def stop(meeting_id: str, share: str) -> None:
     """End the share; the Sharer, a host or a co-host."""
     room = _locked_room(meeting_id)
@@ -146,19 +173,22 @@ def stop(meeting_id: str, share: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 def keep_alive(meeting_id: str, share: str) -> bool:
-    """Answer whether the Sharer's share is still on the stage, keeping it there when it is."""
-    user = frappe.session.user
-    current = frappe.db.get_value(
-        DOCTYPE, {"name": share, "meet_room": meeting_id, "status": "Active"}, "sharer"
-    )
-    if current != user:
+    """Answer whether the Sharer's share is still on the stage, keeping it there when it is.
+
+    The room is locked as every change to its share locks it, so a share that ends meanwhile is never
+    kept alive, nor its card told again after the clear.
+    """
+    room = _locked_room(meeting_id)
+    active = _active(room.name, lock=True)
+    if not active or active.name != share or active.sharer != frappe.session.user:
         return False
-    frappe.db.set_value(DOCTYPE, share, "kept_alive_at", now_datetime(), update_modified=False)
-    recorder_card.tell(frappe.get_doc("Meet Room", meeting_id), _card(frappe.get_doc(DOCTYPE, share)))
+    active.db_set("kept_alive_at", now_datetime(), update_modified=False)
+    recorder_card.tell(room, _card(active))
     return True
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@read_limit
 def current(
     meeting_id: str, guest_id: str | None = None, guest_session_token: str | None = None
 ) -> ContentShare | None:
@@ -187,7 +217,7 @@ def guest_banned(room: MeetRoom) -> None:
 
 
 def end_lapsed() -> None:
-    """End every share its Sharer stopped keeping alive."""
+    """End every share its Sharer stopped keeping alive; one that fails is logged and the rest still end."""
     cutoff = now_datetime() - KEEP_ALIVE_LAPSE
     for name, meeting_id in frappe.get_all(
         DOCTYPE,
@@ -195,10 +225,27 @@ def end_lapsed() -> None:
         fields=["name", "meet_room"],
         as_list=True,
     ):
-        room = _locked_room(meeting_id)
-        share = frappe.get_doc(DOCTYPE, name, for_update=True)
-        if share.status == "Active" and get_datetime(share.kept_alive_at) < cutoff:
-            _end(room, share, "sharer_left")
+        savepoint = f"lapse_{name}"
+        frappe.db.savepoint(savepoint)
+        try:
+            _end_lapsed(name, meeting_id, cutoff)
+        except Exception:
+            frappe.db.rollback(save_point=savepoint)
+            frappe.log_error(title=f"Meet content share {name} did not end")
+
+
+def end_for_room(room: MeetRoom) -> None:
+    """End the room's share because its call ended."""
+    if active := _active(room.name, lock=True):
+        _end(room, active, "sharer_left")
+
+
+def _end_lapsed(name: str, meeting_id: str, cutoff) -> None:
+    room = _locked_room(meeting_id) if frappe.db.exists("Meet Room", meeting_id) else None
+    share = frappe.get_doc(DOCTYPE, name, for_update=True)
+    share.flags.ignore_links = room is None
+    if share.status == "Active" and get_datetime(share.kept_alive_at) < cutoff:
+        _end(room, share, "sharer_left", publish=room is not None)
 
 
 def _locked_room(meeting_id: str) -> MeetRoom:
@@ -244,33 +291,34 @@ def _active_named(meeting_id: str, share: str):
     return active
 
 
-def _mint(node: str, role: Role) -> drive.ShareLink | None:
+def _mint(node: str, role: Role, expires_on) -> drive.ShareLink | None:
     try:
-        return drive.create_link(
-            node, ROLES[role], expires_on=add_to_date(now_datetime(), seconds=LINK_LIFETIME.total_seconds())
-        )
+        return drive.create_link(node, ROLES[role], expires_on=expires_on)
     except drive.DriveForbidden:
         return None
 
 
-def _revoke(share) -> None:
+def _revoke(share) -> bool:
+    """Revoke the share's link as its Sharer; answer whether it is gone, logging when it is left to expire."""
     if not share.link_grant:
-        return
+        return True
     with _as_sharer(share.sharer):
         try:
             drive.revoke_link(share.link_grant)
         except drive.DriveError:
             frappe.log_error(title="Meet content share link was left to expire")
+            return False
+    return True
 
 
-def _end(room: MeetRoom, share, reason: EndReason, *, publish: bool = True) -> None:
+def _end(room: MeetRoom | None, share, reason: EndReason, *, publish: bool = True) -> None:
     _revoke(share)
     share.status = "Ended"
     share.ended_at = now_datetime()
     share.end_reason = reason
     share.link_token = None
     share.save(ignore_permissions=True)
-    if publish:
+    if publish and room is not None:
         _publish(room, None)
 
 
@@ -297,15 +345,21 @@ def _view(share, *, with_token: bool) -> ContentShare:
         "content_doctype": share.content_doctype,
         "title": share.title or "",
         "role": share.role,
-        "granted": bool(share.link_grant),
+        "granted": _granted(share),
     }
     if with_token:
         view["token"] = (
             get_decrypted_password(DOCTYPE, share.name, "link_token", raise_exception=False)
-            if share.link_grant
+            if view["granted"]
             else None
         )
     return view
+
+
+def _granted(share) -> bool:
+    """Whether the share's link still stands: minted, and before the expiry stamped at the share's start."""
+    expires_on = share.get("link_expires_on")
+    return bool(share.link_grant) and (not expires_on or get_datetime(expires_on) > now_datetime())
 
 
 def _name(user: str) -> str:

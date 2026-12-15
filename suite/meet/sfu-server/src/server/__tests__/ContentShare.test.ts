@@ -84,6 +84,19 @@ describe('the content share card the recorder shows', () => {
 	});
 });
 
+describe('a card for a room this SFU does not hold', () => {
+	it('is not kept, so a later call in the room never starts with it', () => {
+		const { registry } = recorderRoom();
+
+		expect(registry.setContentShare('site.test::other-room', SHARE, 1)).toBe(
+			false,
+		);
+		expect(
+			registry.getRecorderStageSnapshot('site.test::other-room'),
+		).not.toHaveProperty('content_share');
+	});
+});
+
 describe('the route Suite sets the card through', () => {
 	let close = () => {};
 	afterEach(() => close());

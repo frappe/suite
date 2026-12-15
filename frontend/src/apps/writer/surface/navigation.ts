@@ -21,10 +21,11 @@ export async function resolveDocumentLeave(options: LeaveGuardOptions): Promise<
 export function resolveDocumentUnload(
   options: Pick<LeaveGuardOptions, 'state' | 'retainRecovery'>,
   event: Event,
+  focused = false,
 ): void {
   if (options.state() === 'clean') return
 
-  event.preventDefault()
+  if (!focused) event.preventDefault()
   void options.retainRecovery()
 }
 

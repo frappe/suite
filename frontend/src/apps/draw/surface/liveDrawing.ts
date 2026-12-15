@@ -194,6 +194,7 @@ export function createLiveDrawing(
       status.value = { ...opened.status }
     })
     status.value = { ...opened.status }
+    if (pointer || selection.length || view) publish()
     leave = () => {
       stopPresence()
       presence?.awareness.off('change', onAwareness)

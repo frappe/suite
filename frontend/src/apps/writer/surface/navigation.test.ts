@@ -93,6 +93,17 @@ describe('closing the tab', () => {
   })
 })
 
+describe('closing the tab of a call that shows a document', () => {
+  it('keeps unsaved work as a recovery copy without asking the person to stay', () => {
+    const retainRecovery = vi.fn()
+    const event = new Event('beforeunload', { cancelable: true })
+
+    resolveDocumentUnload({ state: () => 'unsaved' as const, retainRecovery }, event, true)
+
+    expect([event.defaultPrevented, retainRecovery.mock.calls.length]).toEqual([false, 1])
+  })
+})
+
 describe('closing a focused document', () => {
   function closedWith(state: DocumentSaveState) {
     const retainRecovery = vi.fn()

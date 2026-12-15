@@ -918,7 +918,11 @@ watch(
   { flush: 'post' },
 )
 function warnBeforeUnload(event: Event) {
-  resolveDocumentUnload({ state: () => saveState.value, retainRecovery: retainOrWarn }, event)
+  resolveDocumentUnload(
+    { state: () => saveState.value, retainRecovery: retainOrWarn },
+    event,
+    props.focused,
+  )
 }
 
 watch(online, () => refreshOfflineStatus(presentationId.value))

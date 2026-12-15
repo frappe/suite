@@ -15,6 +15,7 @@
   "version",
   "link_grant",
   "link_token",
+  "link_expires_on",
   "kept_alive_at",
   "ended_at",
   "end_reason"
@@ -85,6 +86,13 @@
    "fieldname": "link_token",
    "fieldtype": "Password",
    "label": "Link Token"
+  },
+  {
+   "fieldname": "link_expires_on",
+   "fieldtype": "Datetime",
+   "label": "Link Expires On",
+   "read_only": 1,
+   "description": "When the Call Grant expires: four hours from the start of the share, kept across role changes."
   },
   {
    "fieldname": "kept_alive_at",

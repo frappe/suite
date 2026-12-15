@@ -16,6 +16,9 @@
             @click="role = choice.value"
           />
         </div>
+        <p v-if="role === 'edit'" class="text-p-sm text-ink-gray-5">
+          {{ __('Guests in the call can view but not edit.') }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-2">

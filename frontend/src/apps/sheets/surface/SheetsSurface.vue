@@ -442,6 +442,7 @@ useDocumentLeaveGuard(
         :open-comments="openComments"
         :file-actions="focused ? undefined : fileActions"
         :follow-user="follow ?? undefined"
+        :focused="focused"
         @unfollow="emit('update:follow', null)"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"

@@ -19,10 +19,13 @@ export function useFollowSheet(options: FollowSheetOptions): void {
   watch(
     () => {
       const user = options.followUser()
-      return user ? (options.users.value.find((u) => u.user === user)?.sub_sheet ?? null) : null
+      const sheet = user
+        ? (options.users.value.find((u) => u.user === user)?.sub_sheet ?? null)
+        : null
+      return sheet && options.sheetNames.value.includes(sheet) ? sheet : null
     },
     (sheet) => {
-      if (!sheet || !options.sheetNames.value.includes(sheet)) return
+      if (!sheet) return
       followed = sheet
       if (sheet !== options.currentSheet.value) options.switchSheet(sheet)
     },

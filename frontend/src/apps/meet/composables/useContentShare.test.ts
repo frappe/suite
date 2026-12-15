@@ -20,12 +20,14 @@ interface FakeServer {
   share: ContentShare | null
   reads: number
   kept: number
+  stops: number
 }
 
 const server: FakeServer = {
   share: null,
   reads: 0,
   kept: 0,
+  stops: 0,
 }
 
 function shared(changes: Partial<ContentShare> = {}): ContentShare {
@@ -63,6 +65,7 @@ function answer(reference: unknown, input: ShareRequest) {
     return server.share?.name === input.share
   }
   if (reference === api.meet.contentShares.stop) {
+    server.stops += 1
     server.share = null
     return null
   }
@@ -74,6 +77,7 @@ function fakeSocket() {
   return {
     announce: (share: Partial<ContentShare> | null) =>
       listeners.get('meeting:content_share')?.({ meeting_id: 'room-1', share }),
+    reconnect: () => listeners.get('connect')?.(undefined),
     socket: fromPartial<Socket>({
       on: (event: string, listener: (value: unknown) => void) => listeners.set(event, listener),
       off: (event: string) => listeners.delete(event),
@@ -92,7 +96,7 @@ interface FakeTimers {
 const timers: FakeTimers = { scheduled: [], cleared: 0 }
 
 function opened(localUserId = 'me@example.com') {
-  const { socket, announce } = fakeSocket()
+  const { socket, announce, reconnect } = fakeSocket()
   scope = effectScope()
   const controller = scope.run(() =>
     createContentShare({
@@ -114,7 +118,7 @@ function opened(localUserId = 'me@example.com') {
     }),
   )
   if (!controller) throw new Error('The test scope stopped before the share was created')
-  return { controller, announce }
+  return { controller, announce, reconnect }
 }
 
 async function settled() {
@@ -132,7 +136,7 @@ describe('a call’s content share', () => {
     vi.mocked(client.mutation).mockImplementation(
       fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
     )
-    Object.assign(server, { share: null, reads: 0, kept: 0 })
+    Object.assign(server, { share: null, reads: 0, kept: 0, stops: 0 })
     Object.assign(timers, { scheduled: [], cleared: 0 })
     grid.resetGridLayout()
     joined.value = true
@@ -187,10 +191,10 @@ describe('a call’s content share', () => {
 
     await controller.start('node-9', 'view')
     await settled()
-    expect(timers.scheduled).toHaveLength(1)
+    expect([timers.scheduled.length, server.kept]).toEqual([1, 1])
     timers.scheduled[0]()
     await settled()
-    expect(server.kept).toBe(1)
+    expect(server.kept).toBe(2)
 
     await controller.stop()
     await settled()
@@ -227,5 +231,34 @@ describe('a call’s content share', () => {
 
     expect(controller.share.value?.sharer).toBe('ana@example.com')
     expect(timers.scheduled).toHaveLength(0)
+  })
+
+  it('asks again after the realtime connection comes back, so a share it missed arrives', async () => {
+    const { controller, reconnect } = opened()
+    await settled()
+    server.share = shared()
+
+    reconnect()
+    await settled()
+
+    expect(controller.share.value?.name).toBe('share-1')
+  })
+
+  it('stops its own share when the call view closes, but not when the page reloads', async () => {
+    const first = opened()
+    await settled()
+    await first.controller.start('node-9', 'view')
+    await settled()
+    window.dispatchEvent(new Event('pagehide'))
+    scope?.stop()
+    await settled()
+    expect(server.stops).toBe(0)
+
+    const second = opened()
+    await settled()
+    expect(second.controller.share.value?.name).toBe('share-1')
+    scope?.stop()
+    await settled()
+    expect(server.stops).toBe(1)
   })
 })

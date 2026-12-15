@@ -635,7 +635,7 @@ function warnBeforeUnload(event: Event) {
     },
     retainRecovery,
   }
-  resolveDocumentUnload(unloadGuard, event)
+  resolveDocumentUnload(unloadGuard, event, props.focused)
 }
 
 function setOnline() {

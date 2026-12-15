@@ -377,12 +377,14 @@ export class RoomRegistry {
 		share: RecordedContentShare | null,
 		sequence: number,
 	): boolean {
+		const recorders = this.getRecorderSockets(roomId).length;
+		if (!this.hasHumanParticipants(roomId) && recorders === 0) return false;
 		const known = this.contentShares.get(roomId);
 		if (known && sequence <= known.sequence) return false;
 		this.contentShares.set(roomId, { share, sequence });
 		const unchanged =
 			JSON.stringify(known?.share ?? null) === JSON.stringify(share);
-		if (unchanged || this.getRecorderSockets(roomId).length === 0) return true;
+		if (unchanged || recorders === 0) return true;
 		const state = this.getRecorderProjectionState(roomId);
 		this.emitProjection(roomId, state, this.observeProjectionAt(state), {
 			type: 'content_share',

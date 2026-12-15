@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import frappe
 from frappe import _
 
-from suite.meet import chat_history, guest_access, media_recording, media_route
+from suite.meet import chat_history, content_share, guest_access, media_recording, media_route
 from suite.meet.api.meeting import (
     _redact_guest_proof_from_request,
     _user_payload,
@@ -472,6 +472,7 @@ def finish_call(room, call):
     call.update(state="ending", end_operation=uuid4().hex)
     media_route.save(room, call)
     chat_history.History(call["id"]).clear()
+    content_share.end_for_room(room)
     frappe.db.commit()
     media_route.end_call(call)
 

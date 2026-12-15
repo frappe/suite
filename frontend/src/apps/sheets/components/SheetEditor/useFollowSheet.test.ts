@@ -8,18 +8,19 @@ function followed(user: string | null = 'ana@example.com') {
     { user: 'ana@example.com', sub_sheet: 'Sheet1' },
   ])
   const currentSheet = ref('Sheet1')
+  const sheetNames = ref(['Sheet1', 'Budget'])
   const unfollowed: string[] = []
   effectScope().run(() =>
     useFollowSheet({
       followUser: () => user,
       users,
-      sheetNames: ref(['Sheet1', 'Budget']),
+      sheetNames,
       currentSheet,
       switchSheet: (name) => (currentSheet.value = name),
       unfollow: () => unfollowed.push(currentSheet.value),
     }),
   )
-  return { users, currentSheet, unfollowed }
+  return { users, sheetNames, currentSheet, unfollowed }
 }
 
 describe('following someone through a spreadsheet', () => {
@@ -33,6 +34,18 @@ describe('following someone through a spreadsheet', () => {
     currentSheet.value = 'Sheet1'
     await nextTick()
     expect(unfollowed).toEqual(['Sheet1'])
+  })
+
+  it('opens a sheet they made once it reaches this tab, after their move did', async () => {
+    const { users, sheetNames, currentSheet } = followed()
+
+    users.value = [{ user: 'ana@example.com', sub_sheet: 'Sheet3' }]
+    await nextTick()
+    expect(currentSheet.value).toBe('Sheet1')
+
+    sheetNames.value = [...sheetNames.value, 'Sheet3']
+    await nextTick()
+    expect(currentSheet.value).toBe('Sheet3')
   })
 
   it('moves nobody when following no one', async () => {

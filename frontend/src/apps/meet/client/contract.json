@@ -1542,7 +1542,9 @@
         "type": "object"
       },
       "errors": [
-        "ContentShareActive"
+        "ContentShareActive",
+        "PermissionError",
+        "DoesNotExistError"
       ],
       "entity": null,
       "nodeParams": [],
@@ -1665,7 +1667,9 @@
         "type": "object"
       },
       "errors": [
-        "ContentShareActive"
+        "ContentShareActive",
+        "PermissionError",
+        "DoesNotExistError"
       ],
       "entity": null,
       "nodeParams": [],
@@ -1777,7 +1781,11 @@
         "title": "ContentShare",
         "type": "object"
       },
-      "errors": [],
+      "errors": [
+        "LinkStuck",
+        "PermissionError",
+        "DoesNotExistError"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,
@@ -1814,7 +1822,10 @@
       "output": {
         "type": "null"
       },
-      "errors": [],
+      "errors": [
+        "PermissionError",
+        "DoesNotExistError"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,
@@ -1968,7 +1979,9 @@
           }
         ]
       },
-      "errors": [],
+      "errors": [
+        "PermissionError"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,

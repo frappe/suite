@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -89,6 +90,34 @@ class TestContentShare(IntegrationTestCase):
         self.assertIsNone(self._link_role(started["token"]))
         self.assertEqual(self._link_role(self._current(MEMBER)["token"]), drive.EDIT)
 
+    def test_a_role_change_keeps_the_link_when_it_cannot_be_revoked_and_keeps_the_first_expiry(self):
+        started = self._start(role="view")
+        first_expiry = frappe.db.get_value(content_share.DOCTYPE, started["name"], "link_expires_on")
+        frappe.set_user(SHARER)
+        with (
+            patch.object(drive, "revoke_link", side_effect=drive.DriveForbidden("no")),
+            self.assertRaises(content_share.LinkStuck),
+        ):
+            content_share.set_role(self.room.name, started["name"], "edit")
+        self.assertEqual(self._current(MEMBER)["token"], started["token"])
+
+        frappe.set_user(SHARER)
+        changed = content_share.set_role(self.room.name, started["name"], "edit")
+        new_expiry = frappe.db.get_value(
+            "Drive Grant", {"principal": f"$LINK:{changed['token']}"}, "expires_on"
+        )
+        self.assertEqual(new_expiry, first_expiry)
+
+    def test_a_link_past_its_expiry_is_no_longer_handed_out(self):
+        started = self._start()
+        frappe.db.set_value(
+            content_share.DOCTYPE, started["name"], "link_expires_on", now_datetime() - timedelta(minutes=1)
+        )
+
+        seen = self._current(MEMBER)
+
+        self.assertEqual((seen["name"], seen["granted"], seen["token"]), (started["name"], False, None))
+
     def test_a_second_share_is_refused_and_only_the_sharer_or_a_host_may_replace_it(self):
         first = self._start()
         other = self._document(MEMBER)
@@ -97,6 +126,10 @@ class TestContentShare(IntegrationTestCase):
             self._start(MEMBER, node=other)
         with self.assertRaises(frappe.PermissionError):
             self._start(MEMBER, node=other, replace=True)
+        meet_documents = frappe.db.count("Drive Node", {"owner": MEMBER, "kind": "document"})
+        with self.assertRaises(frappe.PermissionError):
+            content_share.start_new(self.room.name, "Sheet", "edit", replace=True)
+        self.assertEqual(frappe.db.count("Drive Node", {"owner": MEMBER, "kind": "document"}), meet_documents)
 
         self.room.add_user_to_table("members", HOST, save=True, ignore_permissions=True)
         replacement = self._start(HOST, node=self._document(HOST), replace=True)
@@ -126,6 +159,51 @@ class TestContentShare(IntegrationTestCase):
 
         self.assertIsNone(self._link_role(started["token"]))
         self.assertIsNone(self._current(MEMBER))
+
+    def test_a_lapsed_share_ends_even_when_another_fails_or_its_room_is_gone(self):
+        started = self._start()
+        frappe.db.set_value(
+            content_share.DOCTYPE, started["name"], "kept_alive_at", now_datetime() - timedelta(minutes=2)
+        )
+        orphan = frappe.copy_doc(frappe.get_doc(content_share.DOCTYPE, started["name"]))
+        orphan.link_grant = None
+        orphan.insert(ignore_permissions=True)
+        frappe.db.set_value(
+            content_share.DOCTYPE,
+            orphan.name,
+            {"meet_room": "no-such-room", "kept_alive_at": now_datetime() - timedelta(minutes=2)},
+        )
+        broken = frappe.copy_doc(orphan)
+        broken.insert(ignore_permissions=True)
+        frappe.db.set_value(
+            content_share.DOCTYPE, broken.name, "kept_alive_at", now_datetime() - timedelta(minutes=2)
+        )
+        real_end = content_share._end
+
+        def end(room, share, reason, **kwargs):
+            if share.name == broken.name:
+                raise RuntimeError("Drive is down")
+            return real_end(room, share, reason, **kwargs)
+
+        with patch.object(content_share, "_end", end):
+            content_share.end_lapsed()
+
+        statuses = [
+            frappe.db.get_value(content_share.DOCTYPE, name, "status")
+            for name in (started["name"], orphan.name, broken.name)
+        ]
+        self.assertEqual(statuses, ["Ended", "Ended", "Active"])
+
+    def test_keeping_alive_a_share_that_ended_does_nothing_and_tells_no_card(self):
+        started = self._start()
+        frappe.set_user(SHARER)
+        content_share.stop(self.room.name, started["name"])
+        told = []
+
+        with patch.object(content_share.recorder_card, "tell", lambda room, card: told.append(card)):
+            self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
+
+        self.assertEqual(told, [])
 
     def test_a_share_kept_alive_stays_on_the_stage(self):
         started = self._start()

@@ -49,9 +49,12 @@ caret in Writer.
 
 ### Access
 
-- The Call Grant gives every admitted participant, including guests, the role
-  the Sharer chose: View (Read) or Edit, never above the Sharer's own role.
-  Waiting, removed or banned participants receive none.
+- The Call Grant gives every admitted participant the role the Sharer chose:
+  View (Read) or Edit, never above the Sharer's own role. Waiting, removed or
+  banned participants receive none. Guests see the document but do not edit it,
+  whatever the role: the content layer takes edits only from signed-in people,
+  in every product, and letting guests write is a change to that layer of its
+  own, not to Meet.
 - The Call Grant is an ordinary Drive share link on the document, which Meet
   mints, rotates and revokes as the Sharer through `suite.drive`'s
   `create_link`, `rotate_link` and `revoke_link`. Drive's access rules are
@@ -69,13 +72,17 @@ caret in Writer.
   once with their unsent edits kept on their device.
 - The link expires four hours after the share starts, Meet's maximum Recording
   Session length, so it ends even if Meet cannot revoke it, for example when the
-  Sharer has since lost Manage.
+  Sharer has since lost Manage. A role change mints the new link with the same
+  expiry, and past it Meet hands out no token.
+- A role change first revokes the old link. If it can't, the role stays as it
+  was and the Sharer is asked to stop and share again, so Meet never loses
+  hold of a link it can no longer revoke.
+- Reloading the Sharer's tab keeps the share: the reload is a reconnect inside
+  the keep-alive lapse, and the reloaded tab keeps it alive at once.
 - Only a Sharer with Manage creates a Call Grant. A Sharer with Edit but not
   Manage, or any Sharer while workspace public links are off, may still share:
   participants who already have access see the document and the rest see "Ask
   <owner> for access". A Sharer below Edit cannot share the document.
-- A guest given Edit on a Slides deck views it, as Slides does not yet let guests
-  edit.
 - End-to-end encrypted rooms may share content, but the stage tile states that
   the document is not end-to-end encrypted, as the media-backend pin does today.
 
@@ -196,7 +203,7 @@ and adds Draw's focused surface and Follow.
   (single share, replace, stop on leave/end, reconnect grace), and the stage
   layout's pinning with a Content Share tile.
 - An end-to-end test with two signed-in participants and one guest: share a
-  Writer document with Edit, type from each, observe live edits, stop, and
-  confirm the guest loses access.
+  Writer document with Edit, type from both signed-in participants, observe
+  live edits on all three, stop, and confirm the guest loses access.
 - Draw conversion tested against existing drawing fixtures before any
   production drawing is converted.

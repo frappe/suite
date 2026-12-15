@@ -948,6 +948,10 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  focused: {
+    type: Boolean,
+    default: false,
+  },
 })
 const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
@@ -2965,6 +2969,7 @@ function reloadPage() {
 function _onBeforeUnload(e) {
   if (!hasUnsavedChanges() || readOnly.value) return
   void flushSave().catch(() => {})
+  if (props.focused) return
   e.preventDefault()
   e.returnValue = ''
 }

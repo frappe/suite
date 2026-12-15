@@ -82,8 +82,17 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, Dropdown } from 'frappe-ui'
-import { computed, inject, onBeforeUnmount, ref, shallowRef, watch, type Component } from 'vue'
+import { Badge, Button } from 'frappe-ui'
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  watch,
+  type Component,
+} from 'vue'
 
 import {
   driveNodeRoute,
@@ -92,6 +101,7 @@ import {
   type DocumentSession,
 } from '@/apps/drive'
 import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
+import { Dropdown } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -142,7 +152,7 @@ function present(next: DocumentSession | null, nextSurface: Component | null) {
   const previous = session.value
   session.value = next
   surface.value = nextSurface
-  if (previous !== next) previous?.dispose()
+  if (previous && previous !== next) void nextTick(() => previous.dispose())
 }
 
 function openInTab() {
@@ -150,40 +160,50 @@ function openInTab() {
 }
 
 watch(
-  () => [props.share.node, props.share.version, props.share.token] as const,
-  async ([node, , token]) => {
-    const request = ++opening
-    present(null, null)
-    failure.value = ''
-    const definition = documentTypes.find(
-      (type) => type.focusable && type.contentDoctype === props.share.content_doctype,
-    )
-    if (!definition) {
-      failure.value = __('This document can’t be shown in a call')
+  () => props.share.token,
+  (token) => {
+    if (token) rememberDriveLink(token, props.share.node)
+    if (token && failure.value) void openShared()
+  },
+)
+
+watch([() => props.share.node, () => props.share.role], () => void openShared(), {
+  immediate: true,
+})
+
+async function openShared() {
+  const node = props.share.node
+  const token = props.share.token
+  const request = ++opening
+  present(null, null)
+  failure.value = ''
+  const definition = documentTypes.find(
+    (type) => type.focusable && type.contentDoctype === props.share.content_doctype,
+  )
+  if (!definition) {
+    failure.value = __('This document can’t be shown in a call')
+    return
+  }
+  if (token) rememberDriveLink(token, node)
+  try {
+    const opened = await openDocumentSession(node)
+    const loaded = await definition.loadSurface().catch((reason: unknown) => {
+      opened.dispose()
+      throw reason
+    })
+    if (request !== opening) {
+      opened.dispose()
       return
     }
-    if (token) rememberDriveLink(token, node)
-    try {
-      const opened = await openDocumentSession(node)
-      const loaded = await definition.loadSurface().catch((reason: unknown) => {
-        opened.dispose()
-        throw reason
-      })
-      if (request !== opening) {
-        opened.dispose()
-        return
-      }
-      present(opened, loaded)
-    } catch (reason) {
-      if (request !== opening) return
-      failure.value =
-        reason instanceof TransportError && [401, 403, 404, 410].includes(reason.status)
-          ? __('Ask {0} for access to see this document', [props.share.sharer_name])
-          : __('Could not open this document')
-    }
-  },
-  { immediate: true },
-)
+    present(opened, loaded)
+  } catch (reason) {
+    if (request !== opening) return
+    failure.value =
+      reason instanceof TransportError && [401, 403, 404, 410].includes(reason.status)
+        ? __('Ask {0} for access to see this document', [props.share.sharer_name])
+        : __('Could not open this document')
+  }
+}
 
 onBeforeUnmount(() => {
   opening += 1
