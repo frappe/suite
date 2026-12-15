@@ -1,0 +1,302 @@
+import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+
+import { api, client, useUpload } from '@/api'
+import type { DocumentSession } from '@/apps/drive'
+import {
+  isRecoverable,
+  openCollabRoom,
+  watchConversion,
+  type CollabRoom,
+  type RoomPresence,
+  type RoomStatus,
+} from '@/platform/collab'
+import { peerName, peopleOf, presenceColours } from '@/platform/collab/peers'
+import { randomId } from '@/platform/random-id'
+
+import type { CanvasHost, DrawingDocument, PeerOnCanvas } from '../canvas/drawingDocument'
+import type { Point } from '../canvas/geometry'
+import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
+import { drawAdapter } from '../collab/adapter'
+import { openLiveScene, type LiveScene } from '../collab/liveScene'
+import { drawPosition, MAX_SHARED_SHAPES } from '../collab/presence'
+import { readScene, type StoredScene } from '../collab/scene'
+
+const EDIT_ROLE = 40
+const READ_ROLE = 10
+const CONVERSION_POLL_MS = 5000
+const POINTER_FRAME_MS = 50
+
+export type DrawingMode = 'opening' | 'live' | 'converting' | 'refused' | 'failed'
+
+export interface LiveDrawing extends DrawingDocument {
+  readonly mode: Readonly<Ref<DrawingMode>>
+  readonly readable: ComputedRef<boolean>
+  readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
+  readonly isPaused: ComputedRef<boolean>
+  readonly hasUnsent: ComputedRef<boolean>
+  readonly collaborators: Readonly<Ref<ReturnType<typeof peopleOf>>>
+  readonly room: Readonly<Ref<CollabRoom | null>>
+  open: () => Promise<void>
+  close: () => void
+}
+
+function shownScene(stored: StoredScene | unknown): Scene {
+  try {
+    return parseScene(stored)
+  } catch {
+    return { rectangles: [], lines: [] }
+  }
+}
+
+function oldScene(content: string): Scene {
+  try {
+    return shownScene(JSON.parse(content))
+  } catch {
+    return { rectangles: [], lines: [] }
+  }
+}
+
+function isStopped(status: RoomStatus) {
+  return (
+    status.saveState === 'failed' ||
+    (status.blockReason !== null && !isRecoverable(status.blockReason)) ||
+    status.isReopenNeeded
+  )
+}
+
+export function createLiveDrawing(session: DocumentSession): LiveDrawing {
+  const mode = ref<DrawingMode>('opening')
+  const room = shallowRef<CollabRoom | null>(null)
+  const status = shallowRef<RoomStatus | null>(null)
+  const steps = ref({ undo: false, redo: false })
+  const people = shallowRef<readonly PeerOnCanvas[]>([])
+  const collaborators = shallowRef<ReturnType<typeof peopleOf>>([])
+  const role = computed(() => session.access.value.role ?? 0)
+  const readable = computed(
+    () =>
+      session.state.value !== 'Refused' &&
+      role.value >= READ_ROLE &&
+      status.value?.blockReason !== 'lost_read',
+  )
+  const editable = computed(
+    () =>
+      mode.value === 'live' &&
+      session.state.value === 'Active' &&
+      role.value >= EDIT_ROLE &&
+      !!status.value?.canWrite &&
+      !isStopped(status.value) &&
+      status.value.blockReason === null,
+  )
+  const saveState = computed(() => status.value?.saveState ?? 'clean')
+  const isPaused = computed(
+    () => mode.value === 'live' && !!status.value && isStopped(status.value),
+  )
+  const hasUnsent = computed(() => !!status.value?.unsentCount)
+  const peers = computed(() => people.value.filter((peer) => peer.pointer || peer.selection.length))
+  const loading = computed(() => mode.value === 'opening')
+  let host: CanvasHost | null = null
+  let shown: Scene = { rectangles: [], lines: [] }
+  let live: LiveScene | null = null
+  let leave = () => {}
+  let isClosed = false
+  let pointer: Point | null = null
+  let selection: string[] = []
+  let pointerTimer: ReturnType<typeof setTimeout> | undefined
+  let stopWaiting = () => {}
+  let opening = 0
+
+  function show(scene: Scene) {
+    shown = scene
+    host?.show(scene)
+  }
+
+  function refreshSteps() {
+    steps.value = { undo: !!live?.canUndo(), redo: !!live?.canRedo() }
+  }
+
+  function publish() {
+    clearTimeout(pointerTimer)
+    pointerTimer = undefined
+    const awareness = room.value?.presence?.awareness
+    if (!awareness) return
+    const cursor =
+      pointer || selection.length
+        ? { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
+        : null
+    awareness.setLocalStateField('cursor', cursor)
+  }
+
+  function readPeople(presence: RoomPresence) {
+    const colours = presenceColours(presence)
+    const states = presence.awareness.getStates()
+    collaborators.value = peopleOf(presence.peers, colours)
+    people.value = presence.peers.map((peer) => {
+      const position = drawPosition(states.get(peer.pid)?.cursor)
+      return {
+        pid: peer.pid,
+        name: peerName(peer.user, peer.pid),
+        colour: colours.get(peer.pid),
+        pointer: position?.pointer ?? null,
+        selection: position?.selection ?? [],
+      }
+    })
+  }
+
+  function seat(opened: CollabRoom) {
+    live = openLiveScene(opened.doc, {
+      scene: () => host?.scene() ?? shown,
+      show: (scene) => show(shownScene(scene)),
+      isBusy: () => !!host?.isBusy(),
+      canWrite: () => editable.value,
+      onSteps: refreshSteps,
+    })
+    const liveScene = live
+    show(shownScene(readScene(opened.doc)))
+    const presence = opened.presence
+    const stopPresence = presence?.onChange(() => readPeople(presence)) ?? (() => {})
+    const onAwareness = () => presence && readPeople(presence)
+    presence?.awareness.on('change', onAwareness)
+    if (presence) readPeople(presence)
+    const stopStatus = opened.onChange(() => {
+      status.value = { ...opened.status }
+    })
+    status.value = { ...opened.status }
+    leave = () => {
+      stopPresence()
+      presence?.awareness.off('change', onAwareness)
+      stopStatus()
+      liveScene.stop()
+      live = null
+      people.value = []
+      collaborators.value = []
+      refreshSteps()
+    }
+  }
+
+  async function showOldScene(request: number) {
+    const body = await client.query(
+      api.draw.documents.get,
+      { node: session.nodeId },
+      { context: session.credentials.context },
+    )
+    if (request !== opening || isClosed) return
+    show(oldScene(body.content))
+    const conversion = body.conversion
+    mode.value = conversion?.state === 'refused' ? 'refused' : 'converting'
+    if (mode.value === 'converting') {
+      const keys = conversion?.rooms?.keys ?? []
+      const watching = watchConversion(keys, () => void open())
+      const poll = setInterval(() => void open(), CONVERSION_POLL_MS)
+      stopWaiting = () => {
+        watching.stop()
+        clearInterval(poll)
+        stopWaiting = () => {}
+      }
+    }
+  }
+
+  async function open() {
+    const request = ++opening
+    stopWaiting()
+    try {
+      const opened = await openCollabRoom({ session, adapter: drawAdapter })
+      if (request !== opening || isClosed) {
+        if (opened.state === 'live') void opened.room.close()
+        return
+      }
+      if (opened.state !== 'live') {
+        await showOldScene(request)
+        return
+      }
+      room.value = opened.room
+      mode.value = 'live'
+      seat(opened.room)
+    } catch {
+      if (request === opening && !isClosed) mode.value = 'failed'
+    }
+  }
+
+  function close() {
+    isClosed = true
+    opening += 1
+    stopWaiting()
+    clearTimeout(pointerTimer)
+    leave()
+    leave = () => {}
+    const opened = room.value
+    room.value = null
+    void opened?.close()
+  }
+
+  watch(role, async (now, before) => {
+    const opened = room.value
+    if (!opened || now === before) return
+    if (now < EDIT_ROLE && before >= EDIT_ROLE) {
+      await opened.loseAccess(now >= READ_ROLE ? 'lost_edit' : 'lost_read').catch(() => {})
+    } else if (now >= EDIT_ROLE && before < EDIT_ROLE) {
+      await opened.regainAccess(() => role.value >= EDIT_ROLE).catch(() => {})
+    }
+  })
+
+  async function storePicture(file: File) {
+    const upload = useUpload(api.drive.uploads.transfer, { silent: true })
+    const node = await upload.run({
+      parent_node: session.nodeId,
+      file,
+      filename: `${randomId().slice(0, 8)} ${file.name}`,
+    })
+    return node.name
+  }
+
+  function pictureUrl(source: string) {
+    if (!isPictureNode(source)) return source
+    const handle = session.media(source)
+    return handle.status.value === 'refused' ? '' : (handle.src.value ?? '')
+  }
+
+  return {
+    mode,
+    room,
+    readable,
+    editable,
+    loading,
+    saveState,
+    isPaused,
+    hasUnsent,
+    collaborators,
+    peers,
+    canUndo: computed(() => editable.value && steps.value.undo),
+    canRedo: computed(() => editable.value && steps.value.redo),
+    attach(next) {
+      host = next
+      next.show(shown)
+      return () => {
+        if (host === next) host = null
+      }
+    },
+    commit() {
+      live?.push()
+    },
+    settle() {
+      live?.settle()
+    },
+    undo: () => !!live?.undo(),
+    redo: () => !!live?.redo(),
+    async flush() {
+      live?.push()
+      await room.value?.flush()
+    },
+    storePicture,
+    pictureUrl,
+    pointAt(point) {
+      pointer = point
+      pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+    },
+    select(ids) {
+      selection = [...ids]
+      publish()
+    },
+    open,
+    close,
+  }
+}

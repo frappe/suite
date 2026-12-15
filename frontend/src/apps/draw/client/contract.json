@@ -16,6 +16,59 @@
       "query": null,
       "body": null,
       "output": {
+        "$defs": {
+          "ConversionStatus": {
+            "properties": {
+              "state": {
+                "title": "State",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "rooms": {
+                "$ref": "#/$defs/Rooms"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "title": "ConversionStatus",
+            "type": "object"
+          },
+          "Rooms": {
+            "properties": {
+              "epoch": {
+                "title": "Epoch",
+                "type": "integer"
+              },
+              "keys": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keys",
+                "type": "array"
+              },
+              "epoch_seconds": {
+                "title": "Epoch Seconds",
+                "type": "integer"
+              },
+              "server_time": {
+                "title": "Server Time",
+                "type": "number"
+              }
+            },
+            "required": [
+              "epoch",
+              "keys",
+              "epoch_seconds",
+              "server_time"
+            ],
+            "title": "Rooms",
+            "type": "object"
+          }
+        },
         "properties": {
           "name": {
             "title": "Name",
@@ -32,6 +85,9 @@
           "modified": {
             "title": "Modified",
             "type": "string"
+          },
+          "conversion": {
+            "$ref": "#/$defs/ConversionStatus"
           }
         },
         "required": [
@@ -46,77 +102,6 @@
       "errors": [
         "DrawingNotFound",
         "PermissionError"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
-    },
-    {
-      "id": "save_document",
-      "kind": "mutation",
-      "publicName": "documents.save",
-      "page": null,
-      "envelope": "data",
-      "method": "PUT",
-      "path": "documents/{node}",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "base_modified": {
-            "title": "Base Modified",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content",
-          "base_modified"
-        ],
-        "title": "SaveDrawing",
-        "type": "object"
-      },
-      "output": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "modified": {
-            "title": "Modified",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "node",
-          "content",
-          "modified"
-        ],
-        "title": "DrawingBody",
-        "type": "object"
-      },
-      "errors": [
-        "DrawingNotFound",
-        "DrawingConflict",
-        "PermissionError",
-        "BadRequest"
       ],
       "entity": null,
       "nodeParams": [

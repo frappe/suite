@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
 import App from './App.vue'
-import { DRAWING_PERSISTENCE, type DrawingPersistence } from './canvas/persistence'
+import { DRAWING_DOCUMENT, type DrawingDocument } from './canvas/drawingDocument'
 
 const picker = vi.hoisted(() => vi.fn())
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
@@ -35,16 +35,8 @@ it('routes tool shortcuts through one activation owner and ignores text inputs a
   document.body.append(host)
   const app = createApp(App)
   app.provide(
-    DRAWING_PERSISTENCE,
-    fromPartial<DrawingPersistence>({
-      drawingTitle: ref('Drawing'),
-      editable: ref(true),
-      dirty: ref(false),
-      saving: ref(false),
-      drawingLoading: ref(false),
-      loadError: ref(false),
-      session: { canShare: ref(false) },
-    }),
+    DRAWING_DOCUMENT,
+    fromPartial<DrawingDocument>({ editable: ref(true), loading: ref(false) }),
   )
   app.mount(host)
   cleanup = () => {

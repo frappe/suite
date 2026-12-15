@@ -5,6 +5,7 @@ The adoption patch binds existing drawings before registry validation. Their
 legacy title column remains frozen while the node owns the current title.
 """
 
+import dataclasses
 import io
 import json
 from contextvars import ContextVar
@@ -14,6 +15,8 @@ import frappe
 from frappe import _
 
 from suite import drive
+from suite.content import with_content
+from suite.draw.content.files import scene_node_ids
 
 DOCTYPE = "Drawing"
 VERSION_SCHEMA = "drawing/1"
@@ -88,6 +91,44 @@ def on_purge(docname: str) -> None:
         _operation.reset(token)
 
 
+def used_nodes(docname: str) -> set[str]:
+    """Name the pictures an old scene keeps as Drive files below the drawing."""
+    return scene_node_ids(_scene(docname))
+
+
+def remap_media(docname: str, mapping: dict[str, str]) -> None:
+    """Point a copied old scene's pictures at the copy's files."""
+    scene = _scene(docname)
+    if not isinstance(scene, dict) or not mapping:
+        return
+
+    changed = False
+    for shape in scene.get("rectangles") or ():
+        source = shape.get("src") if isinstance(shape, dict) else None
+        if isinstance(source, str) and source in mapping:
+            shape["src"] = mapping[source]
+            changed = True
+
+    if changed:
+        raw = json.dumps(scene, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        frappe.db.set_value(DOCTYPE, docname, "content", raw, update_modified=False)
+
+
+def never_called(*_args: object) -> None:
+    """Stand in for the export `with_content` requires and Draw doesn't have; SPEC drops it again."""
+    raise NotImplementedError("Draw has no export")
+
+
+def _scene(docname: str) -> object:
+    content = frappe.db.get_value(DOCTYPE, docname, "content")
+    if not isinstance(content, str):
+        return content
+    try:
+        return json.loads(content)
+    except ValueError:
+        return None
+
+
 def _insert(node: str, content: object) -> str:
     token = _operation.set(("create", node))
     try:
@@ -98,14 +139,18 @@ def _insert(node: str, content: object) -> str:
         _operation.reset(token)
 
 
-SPEC = drive.ContentTypeSpec(
+_ROW_SPEC = drive.ContentTypeSpec(
     doctype=DOCTYPE,
     mime="frappe/drawing",
     node_field="node",
     create_empty=create_empty,
     duplicate=duplicate,
+    export=never_called,
     version_bytes=version_bytes,
     restore_version=restore_version,
     on_purge=on_purge,
+    used_nodes=used_nodes,
+    remap_media=remap_media,
     legacy_fields=("title",),
 )
+SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None)

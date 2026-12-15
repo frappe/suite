@@ -3,12 +3,12 @@ import './styles.css'
 
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { useDrawingPersistence } from './canvas/persistence'
+import { useDrawingDocument } from './canvas/drawingDocument'
 import type { DrawingTool } from './canvas/tools'
 import DrawingToolbar from './components/DrawingToolbar.vue'
 import InfiniteCanvas from './components/InfiniteCanvas.vue'
 
-const { editable } = useDrawingPersistence()
+const { editable } = useDrawingDocument()
 const canvas = ref<InstanceType<typeof InfiniteCanvas> | null>(null)
 const activeTool = ref<DrawingTool | null>('select')
 let lastTool: DrawingTool = 'select'

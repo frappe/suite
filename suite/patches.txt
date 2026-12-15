@@ -66,6 +66,11 @@ suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
+# --- draw ---
+# Pictures leave the scene first, so the conversion holds node ids, not data URLs
+suite.draw.patches.store_pictures_in_drive
+# After Slides', for the same reason as theirs
+suite.draw.patches.turn_collaboration_on
 # --- content ---
 # After every app's turn-on, which makes its conversion table
 suite.content.patches.retry_over_quota_conversions

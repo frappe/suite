@@ -1,0 +1,47 @@
+import { inject, type InjectionKey, type Ref } from 'vue'
+
+import type { PeerColour } from '@/platform/collab/colours'
+import { translate as __ } from '@/platform/translation'
+
+import type { Point } from './geometry'
+import type { Scene } from './selection'
+
+export interface CanvasHost {
+  scene: () => Scene
+  show: (scene: Scene) => void
+  isBusy: () => boolean
+}
+
+export interface PeerOnCanvas {
+  pid: number
+  name: string
+  colour: PeerColour | undefined
+  pointer: Point | null
+  selection: string[]
+}
+
+export interface DrawingDocument {
+  readonly loading: Readonly<Ref<boolean>>
+  readonly editable: Readonly<Ref<boolean>>
+  readonly canUndo: Readonly<Ref<boolean>>
+  readonly canRedo: Readonly<Ref<boolean>>
+  readonly peers: Readonly<Ref<readonly PeerOnCanvas[]>>
+  attach: (host: CanvasHost) => () => void
+  commit: () => void
+  settle: () => void
+  undo: () => boolean
+  redo: () => boolean
+  flush: () => Promise<void>
+  storePicture: (file: File) => Promise<string>
+  pictureUrl: (source: string) => string
+  pointAt: (point: Point | null) => void
+  select: (ids: readonly string[]) => void
+}
+
+export const DRAWING_DOCUMENT: InjectionKey<DrawingDocument> = Symbol('draw-document')
+
+export function useDrawingDocument(): DrawingDocument {
+  const drawing = inject(DRAWING_DOCUMENT)
+  if (!drawing) throw new Error(__('Drawing editor requires a document session.'))
+  return drawing
+}
