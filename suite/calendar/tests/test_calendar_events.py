@@ -19,7 +19,7 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
 from suite.calendar.doctype.calendar_event.calendar_event import (
     get_calendar_events as get_events_by_ids,
 )
-from suite.mail.jmap import get_account_client, get_default_calendar_id
+from suite.mail import account_client
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
 
 RANGE = ("2026-09-01T00:00:00Z", "2026-09-30T00:00:00Z")
@@ -182,7 +182,7 @@ class TestCalendarEvents(StalwartIntegrationTestCase):
         someone else organizing."""
         title = f"Daily {unique_name('event')}"
         with self.set_user(self.member.email):
-            client = get_account_client(self.account)
+            client = account_client(self.account)
             with client.batch() as b:
                 h = b.calendars.calendar_event.set(
                     create={
@@ -190,7 +190,7 @@ class TestCalendarEvents(StalwartIntegrationTestCase):
                             "@type": "Event",
                             "uid": unique_name("uid"),
                             "calendarIds": {
-                                get_default_calendar_id(self.account, raise_exception=True): True
+                                jmap_events.get_default_calendar_id(self.account, raise_exception=True): True
                             },
                             "title": title,
                             "start": "2026-09-14T09:00:00",
