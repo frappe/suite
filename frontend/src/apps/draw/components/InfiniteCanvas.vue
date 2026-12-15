@@ -86,6 +86,7 @@ import {
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
 import type { DrawingTool } from '../canvas/tools'
+import { offerUnaddedText } from '../canvas/unaddedText'
 import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
@@ -3896,6 +3897,7 @@ watch(
 
 watch(editable, (value) => {
   if (!value) {
+    if (textEditor.value) offerUnaddedText(textEditor.value.text)
     textEditor.value = undefined
     cancelGesture()
     clearSelection()

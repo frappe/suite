@@ -202,8 +202,9 @@ and adds Draw's focused surface and Follow.
   revoke, Manage required, revoke of a gone link answers False), share lifecycle
   (single share, replace, stop on leave/end, reconnect grace), and the stage
   layout's pinning with a Content Share tile.
-- An end-to-end test with two signed-in participants and one guest: share a
-  Writer document with Edit, type from both signed-in participants, observe
-  live edits on all three, stop, and confirm the guest loses access.
+- An end-to-end test with a signed-in host and a guest
+  (`e2e/meet/specs/content-share.spec.ts`): share a new Writer document with
+  Edit, type as the host, see it live as the guest, who cannot edit, stop, and
+  confirm the guest's link no longer reads the document.
 - Draw conversion tested against existing drawing fixtures before any
   production drawing is converted.
