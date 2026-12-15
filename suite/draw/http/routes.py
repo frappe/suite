@@ -10,7 +10,7 @@ READS_A_MINUTE = 300
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 @read_limit
 def document(node: str) -> draw.DrawingBody:
     return draw.get_drawing(node)
@@ -31,5 +31,6 @@ ROUTES = (
         kind="query",
         public_name="documents.get",
         errors=(draw.DrawingNotFound, frappe.PermissionError),
+        allow_guest=True,
     ),
 )

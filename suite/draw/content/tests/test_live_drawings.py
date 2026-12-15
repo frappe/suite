@@ -189,7 +189,8 @@ class TestConvertingOldDrawings(LiveDrawingCase):
 
 class TestPicturesMoveIntoDrive(LiveDrawingCase):
     def test_an_embedded_picture_becomes_a_file_below_the_drawing(self):
-        picture = {**BOX, "id": "pic", "kind": "image", "src": f"data:image/png;base64,{PIXEL}"}
+        wrapped = f"{PIXEL[:20]}\n{PIXEL[20:]}"
+        picture = {**BOX, "id": "pic", "kind": "image", "src": f"data:image/png;base64,{wrapped}"}
         node = self.old_drawing({"rectangles": [picture, {**picture, "id": "copy"}], "lines": []})
         docname = frappe.db.get_value("Drawing", {"node": node})
 

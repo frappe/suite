@@ -17,6 +17,7 @@ defineExpose({
   flush: async () => {
     await canvas.value?.flush()
   },
+  commitNow: () => canvas.value?.commitNow(),
 })
 
 function selectTool(tool: DrawingTool) {

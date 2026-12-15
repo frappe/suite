@@ -34,6 +34,16 @@ function withKeyIds<Shape extends { id: string }>(shapes: Shape[], taken: Set<st
   })
 }
 
+function withLayers<Shape extends { id: string; order?: number }>(
+  rectangles: Shape[],
+  lines: Shape[],
+) {
+  const stacked = [...lines, ...rectangles].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  const layer = new Map(stacked.map((shape, at) => [shape, at + 1]))
+  const numbered = (shape: Shape) => ({ ...shape, order: layer.get(shape) })
+  return { rectangles: rectangles.map(numbered), lines: lines.map(numbered) }
+}
+
 export function convertLegacy(legacy: LegacyDrawing, maxState: number): ConverterAnswer {
   let scene
   try {
@@ -45,10 +55,7 @@ export function convertLegacy(legacy: LegacyDrawing, maxState: number): Converte
   const taken = new Set([...scene.rectangles, ...scene.lines].map(({ id }) => id))
   const doc = new Y.Doc()
   try {
-    writeScene(doc, {
-      rectangles: withKeyIds(scene.rectangles, taken),
-      lines: withKeyIds(scene.lines, taken),
-    })
+    writeScene(doc, withLayers(withKeyIds(scene.rectangles, taken), withKeyIds(scene.lines, taken)))
     if (drawFault(doc)) return { kind: 'failed', reason: 'check', detail: 'fault' }
     const state = Y.encodeStateAsUpdate(doc)
     if (state.length > maxState) return { kind: 'failed', reason: 'too_large' }

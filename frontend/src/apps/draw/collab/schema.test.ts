@@ -59,9 +59,23 @@ describe('converting an old drawing', () => {
       stroke: null,
     }
     expect(converted({ rectangles: [BOX], lines: [arrow] })).toEqual({
-      rectangles: [BOX],
-      lines: [arrow],
+      rectangles: [{ ...BOX, order: 2 }],
+      lines: [{ ...arrow, order: 1 }],
     })
+  })
+
+  it('keeps the old stacking of shapes that shared a layer, whatever their ids', () => {
+    const scene = converted({
+      rectangles: [
+        { ...BOX, id: 'z-under' },
+        { ...BOX, id: 'a-over' },
+      ],
+      lines: [],
+    })
+    expect('rectangles' in scene ? scene.rectangles.map(({ id }) => id) : []).toEqual([
+      'z-under',
+      'a-over',
+    ])
   })
 
   it('gives a shape whose id cannot be a key a new one, keeping the shape', () => {

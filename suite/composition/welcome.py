@@ -202,10 +202,10 @@ def _budget(root: str) -> str:
 
 
 def _board(root: str) -> str:
-    from suite.draw.content.seed import fill
+    from suite.draw import start_scene
 
     node = drive.create_document(root, _("Brainstorm board"), content_doctype="Drawing")
-    fill(node, _board_scene())
+    start_scene(node, _board_scene())
     return node
 
 

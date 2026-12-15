@@ -49,7 +49,15 @@ vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
 }))
-vi.mock('../App.vue', () => ({ default: { render: () => null } }))
+const committed = vi.hoisted(() => ({ order: new Array<string>() }))
+vi.mock('../App.vue', () => ({
+  default: {
+    setup(_props: unknown, { expose }: { expose: (value: unknown) => void }) {
+      expose({ commitNow: () => committed.order.push('commit') })
+      return () => null
+    },
+  },
+}))
 vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null } }))
 vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
@@ -65,7 +73,7 @@ vi.mock('./liveDrawing', async () => {
         collaborators: ref([]),
         room: ref(null),
         open: vi.fn(),
-        close: vi.fn(),
+        close: vi.fn(() => committed.order.push('close')),
       }
       drawing.opened = opened
       return opened
@@ -144,11 +152,12 @@ it('shows an old drawing read only while it is upgraded for live editing', async
   expect(host.textContent).toContain('being upgraded for live editing')
 })
 
-it('opens the room on mount and closes it on leaving', () => {
+it('opens the room on mount, and on leaving writes the open text and stroke before closing it', () => {
+  committed.order.length = 0
   const opened = openDrawing()
   expect(opened.open).toHaveBeenCalledOnce()
 
   app?.unmount()
   app = null
-  expect(opened.close).toHaveBeenCalledOnce()
+  expect(committed.order).toEqual(['commit', 'close'])
 })

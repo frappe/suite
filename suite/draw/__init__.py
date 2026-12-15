@@ -23,3 +23,10 @@ def get_drawing(node: str) -> DrawingBody:
     from suite.draw.documents import read
 
     return read(node)
+
+
+def start_scene(node: str, scene: dict) -> None:
+    """Make `scene` the start of the new drawing at `node`, for starter boards."""
+    from suite.draw.content.seed import fill
+
+    fill(node, scene)

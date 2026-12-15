@@ -1,9 +1,12 @@
 """Ordinary-user reads of a drawing's old scene, and the row refusing writes once the drawing is live."""
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
 from suite import content, draw, drive
 from suite.draw.content import APP
@@ -36,14 +39,24 @@ class TestDrawingDocuments(IntegrationTestCase):
         grant(self.node, READER, drive.READ, principals_for())
         self.addCleanup(frappe.set_user, "Administrator")
 
-    def test_stranger_and_guest_cannot_read(self):
-        for user, error in ((STRANGER, drive.DriveNotFound), ("Guest", frappe.PermissionError)):
+    def test_stranger_and_guest_without_a_link_cannot_read(self):
+        for user in (STRANGER, "Guest"):
             with self.subTest(user=user):
                 frappe.set_user(user)
-                with self.assertRaises(error):
+                with self.assertRaises(drive.DriveNotFound):
                     draw.get_drawing(self.node)
         frappe.set_user(READER)
         self.assertEqual(draw.get_drawing(self.node)["content"], self.body["content"])
+
+    def test_a_guest_holding_a_share_link_reads_the_old_scene(self):
+        principal = grant(self.node, "$LINK", drive.READ, principals_for())["principal"]
+        token = principal.removeprefix("$LINK:")
+        frappe.set_user("Guest")
+        frappe.local.request = Request(EnvironBuilder(headers={"X-Drive-Links": token}).get_environ())
+        self.addCleanup(setattr, frappe.local, "request", None)
+
+        with patch("suite.drive.framework.public_links_allowed", return_value=True):
+            self.assertEqual(draw.get_drawing(self.node)["content"], self.body["content"])
 
     def test_a_new_drawing_is_live_and_its_row_refuses_a_scene(self):
         self.assertIsNotNone(content.find(APP, self.node))

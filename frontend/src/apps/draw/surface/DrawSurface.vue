@@ -54,6 +54,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnUnsent)
+  editor.value?.commitNow()
   drawing.close()
 })
 </script>

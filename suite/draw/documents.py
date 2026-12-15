@@ -21,8 +21,6 @@ def read(node: str) -> DrawingBody:
 
 
 def _drawing_name(node: str) -> str:
-    if frappe.session.user == "Guest":
-        raise frappe.PermissionError(_("Sign in to open drawings."))
     name = frappe.db.get_value("Drawing", {"node": node}, "name")
     if not name:
         raise DrawingNotFound(_("The drawing could not be found."))

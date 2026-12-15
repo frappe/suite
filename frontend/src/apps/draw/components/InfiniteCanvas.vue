@@ -1117,7 +1117,12 @@ async function flush() {
   await nextTick()
   await drawing.flush()
 }
-defineExpose({ openImagePicker, flush })
+function commitNow() {
+  propertyToolbarInteracting.value = false
+  finishTextEditor()
+  cancelGesture()
+}
+defineExpose({ openImagePicker, flush, commitNow })
 function onImageInput(event: Event) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof HTMLInputElement)) return

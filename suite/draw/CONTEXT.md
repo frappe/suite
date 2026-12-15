@@ -101,9 +101,14 @@ so. A refused drawing stays read only.
 
 Pictures are Drive files below the drawing. An image shape's `src` names the
 file's node, and the editor shows it through the session's signed media URL.
-Before collaboration was turned on, migrate moved each embedded data URL into
-such a file (`patches/store_pictures_in_drive.py`). A drawing that patch could
-not move keeps its data URLs, and converts only if they fit.
+After Drive adoption binds each drawing to its node, and before any drawing
+converts, migrate moves each embedded data URL into such a file
+(`patches/store_pictures_in_drive.py`). A drawing that patch could not move,
+or one in the trash, keeps its data URLs, and converts only if they fit.
+
+Conversion keeps the old stacking: shapes with no layer or the same layer were
+drawn lines first, then in list order, and the converter numbers every shape's
+layer in that order before writing the doc.
 
 The canvas keeps its own copy of the scene. When a change ends (a drag, a
 property, a paste), the copy is compared with what the canvas last showed, and
