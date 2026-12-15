@@ -67,6 +67,7 @@ import { translate as __ } from '@/platform/translation'
 import { frozenBanner, isSafeOnDevice, notUpgradedBanner, upgradingBanner } from './collabMessages'
 import { downloadHTML } from './exports'
 import {
+  defaultConfirmation,
   resolveDocumentUnload,
   useDocumentLeaveGuard,
   type DocumentSaveState,
@@ -619,7 +620,15 @@ async function saveBeforeVersion() {
   }
 }
 
-useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery })
+function confirmLeave() {
+  if (uploading.value) {
+    return window.confirm(__('A picture is still uploading and will be lost. Leave this document?'))
+  }
+
+  return defaultConfirmation()
+}
+
+useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery, confirmLeave })
 
 function warnBeforeUnload(event: Event) {
   const unloadGuard: Pick<LeaveGuardOptions, 'state' | 'retainRecovery'> = {

@@ -33,6 +33,6 @@ export function useDocumentLeaveGuard(options: LeaveGuardOptions): void {
   onBeforeRouteUpdate((to, from) => (to.params.node === from.params.node ? true : guard()))
 }
 
-function defaultConfirmation(): boolean {
+export function defaultConfirmation(): boolean {
   return window.confirm('Your latest changes are kept as a recovery copy. Leave this document?')
 }
