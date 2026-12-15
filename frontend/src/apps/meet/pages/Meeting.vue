@@ -1,45 +1,20 @@
 <template>
-  <div
-    class="fixed inset-0 h-[100dvh] flex flex-col overflow-hidden bg-surface-base text-ink-gray-9"
-    data-meeting-component
-    data-theme="dark"
+  <MeetingShell
+    v-model:header-held="isHeaderHeld"
+    :meeting-id="meetingId"
+    :meeting-title="meetingTitle"
+    :preview="showPreview"
+    :hide-header="hasConnectionError || connectionState.connectionMoved"
+    :header-visible="headerVisible"
   >
-    <div
-      v-if="!hasConnectionError && !connectionState.connectionMoved"
-      ref="header"
-      class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
-      :class="headerVisible ? 'h-11' : 'h-0'"
-      @mouseenter="onHeaderPointerEnter"
-      @mouseleave="onHeaderPointerLeave"
-      @focusin="onHeaderFocusIn"
-      @focusout="onHeaderFocusOut"
-    >
-      <MeetingHeader :meeting-id="meetingId" :meeting-title="meetingTitle">
-        <template #right>
-          <RecordingIndicator
-            v-if="!showPreview && recording.isCapturing.value && recording.state.value"
-            :recording="recording.state.value"
-            :can-stop="isCurrentUserHost || isCurrentUserCohost"
-            @click="handleRecordingAction"
-          />
-          <Button
-            v-if="showPreview"
-            size="sm"
-            icon-left="lucide-link-2"
-            :label="__('Copy link')"
-            @click="copyMeetingLink"
-          />
-          <Button
-            v-if="showPreview && !session.isLoggedIn"
-            variant="ghost"
-            size="sm"
-            @click="redirectToLogin"
-          >
-            {{ __('Sign in') }}
-          </Button>
-        </template>
-      </MeetingHeader>
-    </div>
+    <template #header>
+      <RecordingIndicator
+        v-if="!showPreview && recording.isCapturing.value && recording.state.value"
+        :recording="recording.state.value"
+        :can-stop="isCurrentUserHost || isCurrentUserCohost"
+        @click="handleRecordingAction"
+      />
+    </template>
 
     <MeetStatusScreen
       v-if="connectionState.connectionMoved"
@@ -312,11 +287,11 @@
       :recording="recording.state.value"
       @confirm="confirmRecordingStop"
     />
-  </div>
+  </MeetingShell>
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, Dialog, toast, usePageMeta } from 'frappe-ui'
+import { Badge, Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
   onMounted,
@@ -325,7 +300,6 @@ import {
   provide,
   ref,
   toRef,
-  useTemplateRef,
   watch,
   watchEffect,
 } from 'vue'
@@ -343,10 +317,10 @@ import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
-import MeetingHeader from '../components/MeetingHeader.vue'
 import MeetingLayout from '../components/MeetingLayout.vue'
 import MeetingPictureInPicture from '../components/MeetingPictureInPicture.vue'
 import MeetingPreview from '../components/MeetingPreview.vue'
+import MeetingShell from '../components/MeetingShell.vue'
 import MeetingToolbar from '../components/MeetingToolbar.vue'
 import MeetStatusScreen from '../components/MeetStatusScreen.vue'
 import PeoplePanel from '../components/PeoplePanel.vue'
@@ -405,12 +379,6 @@ const meetingId = computed(() =>
     ? (route.params.meetingId[0] ?? '')
     : route.params.meetingId,
 )
-function redirectToLogin() {
-  const path = window.location.pathname.startsWith('/meet')
-    ? window.location.pathname
-    : `/meet${window.location.pathname}`
-  window.location.href = `/login?redirect-to=${encodeURIComponent(path)}`
-}
 async function copyMeetingLink() {
   try {
     await navigator.clipboard.writeText(window.location.href)
@@ -955,28 +923,7 @@ const isInitializingPreview = ref(true)
 const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
 const isToolbarVisible = ref(true)
-const isHeaderHovered = ref(false)
-const isHeaderFocused = ref(false)
-const isHeaderHeld = computed(() => isHeaderHovered.value || isHeaderFocused.value)
-function onHeaderPointerEnter() {
-  isHeaderHovered.value = true
-}
-function onHeaderPointerLeave() {
-  isHeaderHovered.value = false
-}
-function onHeaderFocusIn() {
-  isHeaderFocused.value = true
-}
-function onHeaderFocusOut(event: FocusEvent) {
-  const next = event.relatedTarget
-  if (
-    next instanceof Node &&
-    event.currentTarget instanceof Node &&
-    event.currentTarget.contains(next)
-  )
-    return
-  isHeaderFocused.value = false
-}
+const isHeaderHeld = ref(false)
 const headerVisible = computed(
   () =>
     showPreview.value ||
@@ -984,13 +931,6 @@ const headerVisible = computed(
     (!autoHideToolbar.value && !contentShare.share.value) ||
     isToolbarVisible.value,
 )
-const header = useTemplateRef<HTMLElement>('header')
-watch(headerVisible, (visible) => {
-  if (visible) return
-  isHeaderHovered.value = false
-  const active = document.activeElement
-  isHeaderFocused.value = active instanceof Node && !!header.value?.contains(active)
-})
 watch(isInCall, (inCall) => {
   if (!inCall) isToolbarVisible.value = true
 })

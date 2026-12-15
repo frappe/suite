@@ -302,48 +302,36 @@ describe('the sheet error and paused banners', () => {
 })
 
 describe('restoring the last tab', () => {
-  it('returns to the last tab when the sheet opens on its own', async () => {
-    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
+  const key = 'sheets:last-tab:sheet-1'
 
-    await mountEditor(false, null, false)
-    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
-
-    expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
-  })
-
-  it('keeps the followed tab instead of restoring the last tab', async () => {
-    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
-
-    await mountEditor(false, 'ana@example.com', false)
-    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
-
-    expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
-  })
+  it.each([
+    { focused: false, followUser: null, restores: true },
+    { focused: false, followUser: 'ana@example.com', restores: false },
+    { focused: true, followUser: null, restores: false },
+  ])(
+    'restores the last tab only outside a call or following',
+    async ({ focused, followUser, restores }) => {
+      localStorage.setItem(key, 'Budget')
+      await mountEditor(focused, followUser, false)
+      await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+      if (restores) expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
+      else expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     { focused: true, followUser: null },
     { focused: false, followUser: 'ana@example.com' },
   ])(
-    'keeps the personal last tab when the tab changes while focused or following',
+    'keeps the personal last tab when the tab changes in a call or following',
     async ({ focused, followUser }) => {
-      localStorage.setItem('sheets:last-tab:sheet-1', 'Sheet1')
-
+      localStorage.setItem(key, 'Sheet1')
       await mountEditor(focused, followUser, false)
       await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
       sheetTabs.setCurrentSheet('Budget')
       await nextTick()
       await nextTick()
-
-      expect(localStorage.getItem('sheets:last-tab:sheet-1')).toBe('Sheet1')
+      expect(localStorage.getItem(key)).toBe('Sheet1')
     },
   )
-
-  it('keeps the focused tab instead of restoring the last tab in a call', async () => {
-    localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')
-
-    await mountEditor(true, null, false)
-    await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
-
-    expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
-  })
 })

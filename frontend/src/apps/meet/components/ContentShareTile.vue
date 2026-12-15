@@ -218,7 +218,6 @@ watch(
 
 async function openShared() {
   const node = props.share.node
-  const token = props.share.token
   const request = ++opening
   present(null, null)
   failure.value = ''
@@ -229,7 +228,6 @@ async function openShared() {
     failure.value = __('This document can’t be shown in a call')
     return
   }
-  if (token) rememberDriveLink(token, node)
   try {
     const opened = await openDocumentSession(node)
     const loaded = await definition.loadSurface().catch((reason: unknown) => {

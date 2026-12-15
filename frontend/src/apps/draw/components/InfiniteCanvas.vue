@@ -2,6 +2,7 @@
 import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
+import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
 
@@ -86,7 +87,6 @@ import {
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
 import type { DrawingTool } from '../canvas/tools'
-import { offerUnaddedText } from '../canvas/unaddedText'
 import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
@@ -3918,7 +3918,16 @@ watch(
 
 watch(editable, (value) => {
   if (!value) {
-    if (textEditor.value) offerUnaddedText(textEditor.value.text)
+    const text = textEditor.value?.text
+    if (text?.trim()) {
+      toast.warning(__('You can no longer edit this drawing, so your text was not added.'), {
+        duration: Number.POSITIVE_INFINITY,
+        action: {
+          label: __('Copy text'),
+          onClick: () => void navigator.clipboard.writeText(text).catch(() => {}),
+        },
+      })
+    }
     textEditor.value = undefined
     cancelGesture()
     clearSelection()

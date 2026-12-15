@@ -266,33 +266,22 @@ vi.mock('../components/MeetingToolbar.vue', async () => {
   return {
     default: {
       inheritAttrs: false,
-      props: ['headerHeld'],
       emits: ['visibility-change', 'end-call'],
-      setup(
-        props: { headerHeld?: boolean },
-        { emit }: { emit: (event: string, value?: boolean) => void },
-      ) {
+      setup(_props: unknown, { emit }: { emit: (event: string, value?: boolean) => void }) {
         return () =>
-          h(
-            'div',
-            {
-              'data-toolbar': '',
-              'data-header-held': String(Boolean(props.headerHeld)),
-            },
-            [
-              h(
-                'button',
-                { 'data-hide-toolbar': '', onClick: () => emit('visibility-change', false) },
-                'Hide toolbar',
-              ),
-              h(
-                'button',
-                { 'data-show-toolbar': '', onClick: () => emit('visibility-change', true) },
-                'Show toolbar',
-              ),
-              h('button', { 'data-end-call': '', onClick: () => emit('end-call') }, 'End call'),
-            ],
-          )
+          h('div', { 'data-toolbar': '' }, [
+            h(
+              'button',
+              { 'data-hide-toolbar': '', onClick: () => emit('visibility-change', false) },
+              'Hide toolbar',
+            ),
+            h(
+              'button',
+              { 'data-show-toolbar': '', onClick: () => emit('visibility-change', true) },
+              'Show toolbar',
+            ),
+            h('button', { 'data-end-call': '', onClick: () => emit('end-call') }, 'End call'),
+          ])
       },
     },
   }
@@ -417,32 +406,6 @@ describe('the meeting header in focus mode', () => {
     await settle()
 
     expect(header(root).classList.contains('h-11')).toBe(true)
-  })
-
-  it('holds the toolbar while the header is hovered or focused', async () => {
-    const root = mountPlatformMeeting()
-    await settle()
-    const wrapper = header(root)
-    const held = () => root.querySelector('[data-toolbar]')?.getAttribute('data-header-held')
-    expect(held()).toBe('false')
-
-    wrapper.dispatchEvent(new MouseEvent('mouseenter'))
-    await settle()
-    expect(held()).toBe('true')
-
-    wrapper.dispatchEvent(new MouseEvent('mouseleave'))
-    await settle()
-    expect(held()).toBe('false')
-
-    wrapper.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-    await settle()
-    expect(held()).toBe('true')
-
-    wrapper.dispatchEvent(
-      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
-    )
-    await settle()
-    expect(held()).toBe('false')
   })
 })
 

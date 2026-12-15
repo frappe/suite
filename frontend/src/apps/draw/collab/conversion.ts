@@ -47,7 +47,7 @@ function withLayers<Shape extends { id: string; order?: number }>(
 export function convertLegacy(legacy: LegacyDrawing, maxState: number): ConverterAnswer {
   let scene
   try {
-    scene = parseScene(legacy.scene ?? { rectangles: [], lines: [] })
+    scene = parseScene(legacy.scene)
   } catch {
     return { kind: 'failed', reason: 'check', detail: 'scene' }
   }

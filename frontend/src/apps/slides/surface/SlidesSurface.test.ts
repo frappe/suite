@@ -626,6 +626,22 @@ describe('a deck on the content layer', () => {
     await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
   })
 
+  it('in a call, stops following when moved before the sharer shows a slide', async () => {
+    const room = roomOf('one', 'two')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 2'))
+
+    requireTestElement(mounted.root.querySelector('[aria-label="Next slide"]'), HTMLElement).click()
+
+    await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
+  })
+
   describe('a draft this device kept from before the live room', () => {
     const KEPT = [{ name: 'row-1', elements: [{ type: 'text', content: 'Unsent words' }] }]
 

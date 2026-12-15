@@ -225,7 +225,9 @@ export function useWriterCollab(
     isClosed = true
     opening += 1
     stopWatching()
-    void room.value?.close()
+    const oldRoom = room.value
+    room.value = null
+    void closeRoom(oldRoom).catch(() => {})
   }
 
   async function loseAccess(lostAccess: LostAccess) {

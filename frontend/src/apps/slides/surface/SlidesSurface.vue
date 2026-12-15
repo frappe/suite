@@ -247,7 +247,7 @@ const convertedRoom = useConvertedRoom({
   onCopyKept: () => void syncRoomKept(),
 })
 provide('livePresence', convertedRoom.presence)
-let followedSlide: string | null = null
+let programmatic: string | null = null
 watch(
   () =>
     [
@@ -256,18 +256,23 @@ watch(
     ] as const,
   ([target]) => {
     if (!target) return
-    followedSlide = target
     const index = slides.value.findIndex((slide) => slide.clientId === target)
-    if (index >= 0 && index !== slideIndex.value) changeEditorSlide(index, false)
+    if (index >= 0 && index !== slideIndex.value) {
+      programmatic = target
+      changeEditorSlide(index, false)
+    }
   },
   { immediate: true },
 )
 watch(
   () => currentSlide.value?.clientId ?? null,
   (shown) => {
-    if (props.follow && loaded.value && followedSlide && shown !== followedSlide) {
-      emit('update:follow', null)
+    if (programmatic === shown) {
+      programmatic = null
+      return
     }
+    programmatic = null
+    if (props.follow && loaded.value) emit('update:follow', null)
   },
 )
 const roomPeople = convertedRoom.people

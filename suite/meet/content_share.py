@@ -82,7 +82,7 @@ def _start_locked(room: MeetRoom, user: str, node: str, role: str, replace: bool
     if content_doctype not in SHAREABLE:
         frappe.throw(_("This document can't be shared into a call"), frappe.ValidationError)
 
-    if active := _active(room.name):
+    if active := _active(room.name, lock=True):
         if not replace:
             raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
         _require_controller(room, active, user)
@@ -126,7 +126,7 @@ def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = 
     root = (drive.personal_root_for(user) or drive.ensure_personal_root(user)) if user != "Guest" else None
     room = _locked_room(meeting_id)
     user = _signed_in_participant(room)
-    if active := _active(room.name):
+    if active := _active(room.name, lock=True):
         if not replace:
             raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
         _require_controller(room, active, user)
@@ -301,7 +301,9 @@ def _role(role: str) -> Role:
 
 
 def _active(meeting_id: str, *, lock: bool = False):
-    name = frappe.db.get_value(DOCTYPE, {"meet_room": meeting_id, "status": "Active"}, "name")
+    name = frappe.db.get_value(
+        DOCTYPE, {"meet_room": meeting_id, "status": "Active"}, "name", for_update=lock
+    )
     return frappe.get_doc(DOCTYPE, name, for_update=lock) if name else None
 
 

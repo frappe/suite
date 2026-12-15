@@ -482,7 +482,7 @@ describe('File picker document types', () => {
     expect(recent.some((title) => title?.includes('Ledger'))).toBe(false)
     expect(recent.some((title) => title?.includes('Brief.pdf'))).toBe(false)
     expect(recent.some((title) => title?.includes('Paged'))).toBe(false)
-
+    ;(await rowButton('Notes')).click()
     const search = requireTestElement(
       document.querySelector('input[aria-label="Search documents"]'),
       HTMLInputElement,
@@ -492,6 +492,7 @@ describe('File picker document types', () => {
     await vi.waitFor(() =>
       expect(document.querySelectorAll('ul[aria-label="Documents"] li button')).toHaveLength(1),
     )
+    expect(actionButton('Share').disabled).toBe(true)
     expect(net.searches).toContain('sketch')
     ;(await rowButton('Sketch')).click()
     await vi.waitFor(() => expect(actionButton('Share').disabled).toBe(false))

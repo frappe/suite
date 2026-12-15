@@ -91,6 +91,11 @@ describe('converting an old drawing', () => {
         detail: 'scene',
       },
     )
+    expect(convertLegacy({ scene: null }, 4 * 2 ** 20)).toEqual({
+      kind: 'failed',
+      reason: 'check',
+      detail: 'scene',
+    })
     expect(convertLegacy({ scene: { rectangles: [BOX], lines: [] } }, 10)).toEqual({
       kind: 'failed',
       reason: 'too_large',

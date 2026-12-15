@@ -33,12 +33,12 @@ export function useFollowSheet(options: FollowSheetOptions): void {
     },
     { immediate: true },
   )
-  watch(options.currentSheet, (sheet) => {
+  watch(options.currentSheet, (sheet, previous) => {
     if (programmatic === sheet) {
       programmatic = null
       return
     }
     programmatic = null
-    if (options.followUser()) options.unfollow()
+    if (options.followUser() && options.sheetNames.value.includes(previous)) options.unfollow()
   })
 }

@@ -57,6 +57,16 @@ describe('following someone through a spreadsheet', () => {
     expect([currentSheet.value, unfollowed]).toEqual(['Budget', ['Budget']])
   })
 
+  it('stays following when the current tab is renamed or removed', async () => {
+    const { sheetNames, currentSheet, unfollowed } = followed()
+
+    sheetNames.value = ['Budget']
+    currentSheet.value = 'Budget'
+    await nextTick()
+
+    expect([currentSheet.value, unfollowed]).toEqual(['Budget', []])
+  })
+
   it('moves nobody when following no one', async () => {
     const { users, currentSheet, unfollowed } = followed(null)
 

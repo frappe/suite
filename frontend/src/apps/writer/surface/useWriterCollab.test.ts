@@ -571,8 +571,12 @@ describe('writer collab rebuild', () => {
 
     await vi.waitFor(() => expect(collab.room.value).toBe(fakeRooms.room))
     expect([watched.size, watched.has(fakeRooms.room)]).toEqual([1, true])
+    const liveRoom = collab.room.value!
+    const closed: string[] = []
+    liveRoom.close = async () => void closed.push('closed')
     collab.close()
-    expect(watched.size).toBe(0)
+    expect([watched.size, collab.room.value, closed]).toEqual([0, null, []])
+    await vi.waitFor(() => expect(closed).toEqual(['closed']))
   })
 
   it.each([

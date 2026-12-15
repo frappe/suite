@@ -141,12 +141,15 @@ function writeChangedFields(
   before: Map<string, string>,
   after: Map<string, string>,
 ) {
+  let changed = false
   for (const key of new Set([...before.keys(), ...after.keys()])) {
     const value = after.get(key)
     if (value === before.get(key)) continue
+    changed = true
     if (value === undefined) item.delete(key)
     else item.set(key, JSON.parse(value))
   }
+  return changed
 }
 
 export function writeChanges(doc: Y.Doc, before: SceneRecord, after: SceneRecord): string[] {
@@ -167,11 +170,7 @@ export function writeChanges(doc: Y.Doc, before: SceneRecord, after: SceneRecord
     }
     const item = shapes.get(id)
     if (!(item instanceof Y.Map)) continue
-    const changed = [...new Set([...was.fields.keys(), ...now.fields.keys()])].some(
-      (key) => was.fields.get(key) !== now.fields.get(key),
-    )
-    if (!changed) continue
-    writeChangedFields(item, was.fields, now.fields)
+    if (!writeChangedFields(item, was.fields, now.fields)) continue
     touched.push(id)
   }
   return touched

@@ -150,6 +150,16 @@ class TestContentShare(IntegrationTestCase):
         self.assertIsNone(self._link_role(started["token"]))
         self.assertIsNone(self._current(MEMBER))
 
+    def test_active_share_lookups_lock_when_the_room_is_locked(self):
+        started = self._start()
+        with patch.object(frappe.db, "get_value", wraps=frappe.db.get_value) as get_value:
+            self.assertEqual(content_share._active(self.room.name, lock=True).name, started["name"])
+        self.assertEqual(get_value.call_args.kwargs.get("for_update"), True)
+        frappe.set_user(SHARER)
+        with patch.object(content_share, "_active", wraps=content_share._active) as active:
+            content_share.start_new(self.room.name, "Sheet", "edit", replace=True)
+        self.assertEqual([call.kwargs.get("lock") for call in active.call_args_list], [True, True])
+
     def test_a_share_its_sharer_stops_keeping_alive_ends_and_its_link_is_revoked(self):
         started = self._start()
         frappe.db.set_value(

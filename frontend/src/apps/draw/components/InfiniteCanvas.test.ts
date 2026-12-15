@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref, type App } from 'vue'
 import * as Y from 'yjs'
 
+import { toast } from '@/platform/feedback'
+
 import { DRAWING_DOCUMENT, type CanvasHost, type DrawingDocument } from '../canvas/drawingDocument'
 import { parseScene, type Scene } from '../canvas/selection'
 import type { DrawingTool } from '../canvas/tools'
@@ -38,7 +40,7 @@ vi.mock('frappe-ui', async () => {
   }
 })
 vi.mock('@/platform/feedback', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@/platform/theme', async () => {
   const { ref } = await import('vue')
@@ -181,7 +183,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
           hasPointerCapture: vi.fn(() => false),
         },
   )
-  return { canvas, unfollow, doc, settle }
+  return { canvas, unfollow, doc, settle, editable }
 }
 
 describe('pinching the drawing canvas', () => {
@@ -195,6 +197,28 @@ describe('pinching the drawing canvas', () => {
     canvas.dispatchEvent(pointerEvent('pointermove', 1, 80, 100))
 
     expect(unfollow).toHaveBeenCalledOnce()
+  })
+})
+
+describe('text typed when edit access goes', () => {
+  it('can still be copied, since it could not be added to the drawing', async () => {
+    const { canvas, editable } = await mountCanvas({ editable: true, activeTool: 'text' })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    editor.value = 'Ship it on Friday'
+    editor.dispatchEvent(new Event('input'))
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(toast.warning).mockClear()
+    editable.value = false
+    await nextTick()
+    const action = vi.mocked(toast.warning).mock.lastCall?.[1]?.action
+    if (!action || typeof action !== 'object' || !('onClick' in action))
+      throw new Error('The copy action is missing')
+    action.onClick(new MouseEvent('click'))
+    expect(writeText).toHaveBeenCalledWith('Ship it on Friday')
   })
 })
 

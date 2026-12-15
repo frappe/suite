@@ -107,6 +107,7 @@ import { translate as __ } from '@/platform/translation'
 import { nodeIcon, nodeIconTint } from '../internal/icons'
 import { locationLabel, locationTitle } from '../internal/locations'
 import { useOpenedKey } from '../internal/openedKey'
+import { fetchHiddenPages } from './hiddenPages'
 import { SKELETON_BAR } from './listSkeleton'
 
 export interface BrowserLocation {
@@ -250,33 +251,11 @@ const visibleRows = computed(() =>
       )
     : rows.rows,
 )
-watch(
-  [
-    () => props.active,
-    () => props.doctypes,
-    () => location.value?.node,
-    () => rows.status,
-    () => rows.hasNext,
-    () => rows.isFetchingNext,
-    () => rows.error,
-    () => visibleRows.value.length,
-  ],
-  () => {
-    if (
-      !props.active ||
-      !props.doctypes ||
-      !location.value ||
-      visibleRows.value.length ||
-      rows.status === 'pending' ||
-      rows.status === 'error' ||
-      !rows.hasNext ||
-      rows.isFetchingNext ||
-      rows.error
-    )
-      return
-    void rows.fetchNext()
-  },
-  { immediate: true },
+fetchHiddenPages(
+  () => props.active && !!props.doctypes && !!location.value,
+  () => visibleRows.value.length,
+  rows,
+  () => [props.active, props.doctypes, location.value?.node],
 )
 
 const newFolderTitle = ref<string | null>(null)
