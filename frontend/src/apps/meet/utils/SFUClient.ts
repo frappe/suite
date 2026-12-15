@@ -819,6 +819,7 @@ export class SFUClient {
       webrtc_offer: () => {},
       webrtc_answer: () => {},
       ice_candidate: () => {},
+      'chat:edited': () => {},
       'chat:message': () => {},
       'chat:snapshot': () => {},
       'chat:message_evicted': () => {},
@@ -1159,6 +1160,10 @@ export class SFUClient {
     }
     if (typeof response.messageId === 'string') result.messageId = response.messageId
     return result
+  }
+
+  editChatMessage(messageId: string, message: string): Promise<unknown> {
+    return this.sendRequest('chat:edit', { messageId, message })
   }
 
   setChatReaction(data: ChatReactionRequest): Promise<unknown> {

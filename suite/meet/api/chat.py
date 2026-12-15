@@ -52,6 +52,35 @@ def _restricted(admitted: Admission) -> bool:
     return bool(admitted.room.host_only_chat and not admitted.can_moderate)
 
 
+def _validate_message(admitted: Admission, message: str) -> None:
+    if not isinstance(message, str):
+        frappe.throw(_("Invalid chat message"))
+    if _utf8_size_as_encoded_by_javascript(message) > chat_history.MAX_TEXT_BYTES:
+        frappe.throw(_("This message is too long. Shorten it and try again."))
+    if not message.strip(JS_STRING_TRIM_WHITESPACE) or not admitted.name:
+        frappe.throw(_("Invalid chat message"))
+    if _restricted(admitted):
+        frappe.throw(_("Only hosts and co-hosts can send messages right now."), ChatRestricted)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@dynamic_rate_limit()
+def edit(
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    message_id: str,
+    message: str,
+    guest_id: str | None = None,
+    guest_session_token: str | None = None,
+) -> ChatResult:
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    _validate_message(admitted, message)
+    if not admitted.history.edit(admitted.participant, message_id, message):
+        frappe.throw(_("You can only edit your own available messages."), frappe.PermissionError)
+    return {"ok": True}
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def history(
     meeting_id: str,
@@ -77,14 +106,7 @@ def send(
     client_id: str | None = None,
 ) -> SentMessage:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    if not isinstance(message, str):
-        frappe.throw(_("Invalid chat message"))
-    if _utf8_size_as_encoded_by_javascript(message) > chat_history.MAX_TEXT_BYTES:
-        frappe.throw(_("This message is too long. Shorten it and try again."))
-    if not message.strip(JS_STRING_TRIM_WHITESPACE) or not admitted.name:
-        frappe.throw(_("Invalid chat message"))
-    if _restricted(admitted):
-        frappe.throw(_("Only hosts and co-hosts can send messages right now."), ChatRestricted)
+    _validate_message(admitted, message)
 
     outgoing: Message = {
         "roomId": f"{frappe.local.site}::{meeting_id}",
@@ -195,6 +217,8 @@ def pin(
             "message": message["message"],
             "timestamp": message["timestamp"],
         }
+        if message.get("edited"):
+            pinned["edited"] = True
         if "replyTo" in message:
             pinned["replyTo"] = message["replyTo"]
         admitted.history.set_pin(pinned)

@@ -1,5 +1,10 @@
 <template>
-  <MeetingShell :meeting-id="meetingId" :meeting-title="title" :preview="showPreview">
+  <MeetingShell
+    :header-visible="state !== 'joined' || !autoHideToolbar || toolbarVisible"
+    :meeting-id="meetingId"
+    :meeting-title="title"
+    :preview="showPreview"
+  >
     <template #header>
       <RecordingIndicator
         v-if="state === 'joined' && recording.state.value"
@@ -40,6 +45,7 @@
             :is-guest="local.is_guest"
             :host-only-chat="chatStore.hostOnlyChat"
             :pinned-message="chatStore.pinnedMessage"
+            :edit-message="chat.editMessage"
             :send-message="chat.onSendChat"
             :reactions-by-message="chatStore.reactionsByMessage"
             :expired-pinned-message-id="chatStore.expiredPinnedMessageId"
@@ -91,6 +97,7 @@
             :stats-visible="showStatsForNerds"
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
+            @visibility-change="toolbarVisible = $event"
             @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"
             @toggle-captions="toggleCaptions"
@@ -261,6 +268,7 @@ import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import {
+  autoHideToolbar,
   cameraEnabled,
   loadMediaPreferences,
   micEnabled,
@@ -327,6 +335,7 @@ const chatUser = computed(() => ({
   full_name: local.value.full_name,
 }))
 const activity = usePlatformActivity(platformChat.activity, { currentUser: chatUser })
+const toolbarVisible = ref(true)
 const isReactionPickerOpen = ref(false)
 const isHandRaised = computed(() =>
   activity.hands.isHandRaised(chatAccess.value?.participantId ?? ''),

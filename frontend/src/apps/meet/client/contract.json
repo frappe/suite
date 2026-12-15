@@ -2161,6 +2161,10 @@
                 "title": "Timestamp",
                 "type": "string"
               },
+              "edited": {
+                "title": "Edited",
+                "type": "boolean"
+              },
               "replyTo": {
                 "$ref": "#/$defs/Quote"
               },
@@ -2204,6 +2208,10 @@
               "timestamp": {
                 "title": "Timestamp",
                 "type": "string"
+              },
+              "edited": {
+                "title": "Edited",
+                "type": "boolean"
               },
               "replyTo": {
                 "$ref": "#/$defs/Quote"
@@ -2522,6 +2530,76 @@
           "success"
         ],
         "title": "SentMessage",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "chat_edit",
+      "kind": "mutation",
+      "publicName": "chat.edit",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.edit",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "message_id",
+          "message"
+        ],
+        "title": "ChatEdit",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
         "type": "object"
       },
       "errors": [],

@@ -2575,12 +2575,39 @@ describe('SocketHandlerManager characterization', () => {
 		expect(denied).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
 		expect(host.emitCalls.filter(({ event }) => event === 'chat:message')).toHaveLength(1);
 
+		const edit = { messageId, message: 'Corrected' };
+		const rejected = vi.fn();
+		late.fire('chat:edit', edit, rejected);
+		expect(rejected).toHaveBeenCalledWith(
+			expect.objectContaining({ success: false }),
+		);
+		host.fire('chat:edit', edit, vi.fn());
+		expect(host.emitCalls).toContainEqual(
+			expect.objectContaining({
+				event: 'chat:edited',
+				data: expect.objectContaining(edit),
+			}),
+		);
+		expect(late.emitCalls.some(({ event }) => event === 'chat:edited')).toBe(
+			false,
+		);
+		expect(
+			host.emitCalls.filter(({ event }) => event === 'chat:message'),
+		).toHaveLength(1);
+
 		host.fire('chat:pin', { messageId, action: 'pin' }, vi.fn());
+		host.fire('chat:edit', { messageId, message: 'Updated pin' }, vi.fn());
+		expect(
+			late.emitCalls.filter(({ event }) => event === 'chat:pin_updated').at(-1)
+				?.data,
+		).toMatchObject({
+			pinned: { messageId, message: 'Updated pin', edited: true },
+		});
 		const allowed = vi.fn();
 		late.fire('chat:send', { message: 'Reply to the pin', replyToId: messageId }, allowed);
 		expect(allowed).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
 		expect(host.emitCalls.filter(({ event }) => event === 'chat:message').at(-1)?.data)
-			.toMatchObject({ replyTo: { messageId, message: 'Earlier message' } });
+			.toMatchObject({ replyTo: { messageId, message: 'Updated pin' } });
 	});
 
 	it('broadcasts one reaction per participant and emoji and only removes the actor’s reaction', async () => {

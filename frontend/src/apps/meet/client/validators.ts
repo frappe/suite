@@ -19,6 +19,8 @@ import type {
   BanGuestOutput,
   CalendarMeetingInput,
   CalendarMeetingOutput,
+  ChatEditInput,
+  ChatEditOutput,
   ChatHistoryInput,
   ChatHistoryOutput,
   ChatPinInput,
@@ -1237,6 +1239,7 @@ export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutpu
               message: { title: 'Message', type: 'string' },
               fromUser: { title: 'Fromuser', type: 'string' },
               timestamp: { title: 'Timestamp', type: 'string' },
+              edited: { title: 'Edited', type: 'boolean' },
               replyTo: { $ref: '#/$defs/Quote' },
               roomId: { title: 'Roomid', type: 'string' },
               clientId: { title: 'Clientid', type: 'string' },
@@ -1252,6 +1255,7 @@ export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutpu
               message: { title: 'Message', type: 'string' },
               fromUser: { title: 'Fromuser', type: 'string' },
               timestamp: { title: 'Timestamp', type: 'string' },
+              edited: { title: 'Edited', type: 'boolean' },
               replyTo: { $ref: '#/$defs/Quote' },
             },
             required: ['messageId', 'fromName', 'message', 'fromUser', 'timestamp'],
@@ -1394,6 +1398,42 @@ export const operationChatSend: Validators<ChatSendInput, ChatSendOutput> = {
         type: 'object',
       },
       'chat_send output',
+    )
+  },
+}
+
+export const operationChatEdit: Validators<ChatEditInput, ChatEditOutput> = {
+  validateInput(value: unknown): asserts value is ChatEditInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          message_id: { title: 'Message Id', type: 'string' },
+          message: { title: 'Message', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'message_id', 'message'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'chat_edit input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ChatEditOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'chat_edit output',
     )
   },
 }

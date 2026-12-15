@@ -925,6 +925,7 @@ export type ChatHistoryOutputMessage = {
   message: string
   fromUser: string
   timestamp: string
+  edited?: boolean
   replyTo?: ChatHistoryOutputQuote
   roomId?: string
   clientId?: string
@@ -936,6 +937,7 @@ export type ChatHistoryOutputPinnedMessage = {
   message: string
   fromUser: string
   timestamp: string
+  edited?: boolean
   replyTo?: ChatHistoryOutputQuote
 }
 
@@ -1027,6 +1029,35 @@ const operationChatSend: MutationRef<ChatSendInput, ChatSendOutput, ChatSendErro
   entity: null,
   errors: [],
   loadValidators: async () => (await import('./validators')).operationChatSend,
+}
+
+export type ChatEditInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message_id: string
+  message: string
+}
+
+export type ChatEditOutput = { ok: boolean }
+
+export type ChatEditError = never
+
+const operationChatEdit: MutationRef<ChatEditInput, ChatEditOutput, ChatEditError> = {
+  id: 'chat_edit',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.edit',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.edit',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatEdit,
 }
 
 export type ChatReactInput = {
@@ -1522,6 +1553,7 @@ export const api = {
   chat: {
     history: operationChatHistory,
     send: operationChatSend,
+    edit: operationChatEdit,
     react: operationChatReact,
     pin: operationChatPin,
   },

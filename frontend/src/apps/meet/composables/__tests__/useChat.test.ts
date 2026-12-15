@@ -402,7 +402,7 @@ describe.each(['stock', 'Jetbridge'] as const)('useChat plaintext over %s', (bac
     chatStore.setReactions({ messageId: 'm1', reactions: [{ emoji: '👍', userIds: ['alice'] }] })
     emitSnapshot({
       messages: [
-        original,
+        { ...original, message: 'Updated', edited: true },
         {
           messageId: 'm2',
           message: 'Reply while you were away',
@@ -420,6 +420,7 @@ describe.each(['stock', 'Jetbridge'] as const)('useChat plaintext over %s', (bac
     await vi.waitFor(() =>
       expect(chatStore.chatMessages.map(({ messageId }) => messageId)).toEqual(['m1', 'm2']),
     )
+    expect(chatStore.chatMessages[0]).toMatchObject({ id: 1, message: 'Updated', edited: true })
     expect(chatStore.chatMessages[1]?.replyTo?.message).toBe('Original')
     expect(chatStore.reactionsByMessage).toEqual({ m2: [{ emoji: '❤️', userIds: ['bob'] }] })
     expect(chatStore.hostOnlyChat).toBe(true)

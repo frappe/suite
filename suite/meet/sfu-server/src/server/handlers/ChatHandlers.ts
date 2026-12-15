@@ -26,6 +26,7 @@ function toPinnedChatMessage(
 	return {
 		messageId: message.messageId,
 		message: content,
+		edited: message.edited,
 		fromUser: message.fromUser,
 		fromName: message.fromName,
 		timestamp: message.timestamp,
@@ -139,6 +140,50 @@ export function registerChatHandlers(deps: HandlerDeps) {
 					'chat:send handling failed: %s',
 					(e instanceof Error ? e.message : String(e)) || e,
 				);
+			}
+		});
+
+		socket.on('chat:edit', (data, callback) => {
+			try {
+				deps.authManager.ensureFullAccess(socket);
+				const { roomId, participantId } = ensureParticipantOwner(
+					socket,
+					deps.registry,
+				);
+				const text = data?.message;
+				if (typeof text !== 'string' || !text.trim() || isChatTooLong(text)) {
+					callback?.({ success: false, error: 'Invalid chat message' });
+					return;
+				}
+				if (
+					deps.registry.isHostOnlyChat(roomId) &&
+					!socket.isHost &&
+					!socket.isCohost
+				) {
+					callback?.({
+						success: false,
+						error: 'Only hosts and co-hosts can edit messages right now.',
+					});
+					return;
+				}
+				if (
+					!deps.registry.editChatMessage(
+						roomId,
+						participantId,
+						data.messageId,
+						text,
+					)
+				) {
+					callback?.({
+						success: false,
+						error: 'You can only edit your own available messages.',
+					});
+					return;
+				}
+				callback?.({ success: true });
+			} catch (error) {
+				callback?.({ success: false, error: 'Could not edit the message' });
+				loggers.socketHandler.warn('chat:edit failed', error);
 			}
 		});
 

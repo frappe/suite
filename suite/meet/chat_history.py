@@ -26,6 +26,7 @@ class Quote(TypedDict):
 class PinnedMessage(Quote):
     fromUser: str
     timestamp: str
+    edited: NotRequired[bool]
     replyTo: NotRequired[Quote]
 
 
@@ -257,6 +258,27 @@ class History:
         self.update(
             self.reaction_key(update["messageId"]), update["reactions"], "chat:reactions_updated", update
         )
+
+    def edit(self, participant: str, message_id: str, text: str) -> bool:
+        messages = self.messages()
+        for index, message in enumerate(messages):
+            if message["messageId"] != message_id or message["fromUser"] != participant:
+                continue
+            message["message"] = text
+            message["edited"] = True
+            pinned = self.pinned()
+            subscription = self.subscription()
+            with frappe.cache.pipeline() as transaction:
+                transaction.lset(self.timeline, index, json.dumps(message))
+                if pinned and pinned["messageId"] == message_id:
+                    pinned["message"] = text
+                    pinned["edited"] = True
+                    transaction.hset(self.state, "pinned", json.dumps(pinned))
+                transaction.hincrby(self.state, "revision", 1)
+                revision = transaction.execute()[-1]
+            self.publish(subscription["channel"], revision, [["chat:edited", {"messageId": message_id}]])
+            return True
+        return False
 
     def set_pin(self, pinned: PinnedMessage | None) -> None:
         self.update("pinned", pinned, "chat:pin_updated", {"pinned": pinned})

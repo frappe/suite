@@ -6,6 +6,7 @@ import type { ChatReactionsUpdated } from '../../../../../suite/meet/types/chatR
 export interface ChatMessage {
   id: string | number
   messageId?: string
+  edited?: boolean
   replyTo?: ChatQuote
   user_id: string
   user_name: string
@@ -44,11 +45,15 @@ export const useChatStore = defineStore('meet-chat', {
       this.hasUnreadMessages = false
     },
     addMessage(message: ChatMessage) {
-      if (
-        message.messageId &&
-        this.chatMessages.some((item) => item.messageId === message.messageId)
-      )
+      const existing =
+        message.messageId && this.chatMessages.find((item) => item.messageId === message.messageId)
+      if (existing) {
+        if (message.edited) {
+          existing.message = message.message
+          existing.edited = true
+        }
         return
+      }
       this.chatMessages.push(message)
     },
     setReactions({ messageId, reactions }: ChatReactionsUpdated) {

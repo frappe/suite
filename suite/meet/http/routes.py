@@ -76,6 +76,11 @@ class ChatSend(ChatConnection):
     client_id: NotRequired[str]
 
 
+class ChatEdit(ChatConnection):
+    message_id: str
+    message: str
+
+
 class ChatReaction(ChatConnection):
     message_id: str
     emoji: str
@@ -500,6 +505,7 @@ media_leave = media.leave
 media_control = media.control
 chat_history = chat.history
 chat_send = chat.send
+chat_edit = chat.edit
 chat_react = chat.react
 chat_pin = chat.pin
 activity_react = activity.react
@@ -536,6 +542,7 @@ CONTRACT_ROUTES = (
         for action, body, output in (
             ("history", ChatConnection, chat.Snapshot),
             ("send", ChatSend, chat.SentMessage),
+            ("edit", ChatEdit, chat.ChatResult),
             ("react", ChatReaction, chat.ChatResult),
             ("pin", ChatPin, chat.ChatResult),
         )
