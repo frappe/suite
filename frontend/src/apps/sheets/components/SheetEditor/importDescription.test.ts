@@ -21,3 +21,13 @@ it('say what did not come across, in the words of the old banner', () => {
     '7 formulas use functions Sheets does not have and show #NAME?: Q1_Q2!A1 and 6 more.',
   )
 })
+
+it('name the array formulas that kept their last value', () => {
+  const plain = { ...notes, renamed: [], unknown: [], unknownCount: 0, skipped: 0 }
+  expect(importDescription({ ...plain, arrays: ['Plan!E1'], arrayCount: 1 })).toBe(
+    'Array formulas Sheets cannot work out keep their last value: Plan!E1.',
+  )
+  expect(importDescription({ ...plain, arrays: ['Plan!E1'], arrayCount: 3 })).toBe(
+    '3 array formulas Sheets cannot work out keep their last value: Plan!E1 and 2 more.',
+  )
+})
