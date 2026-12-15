@@ -178,12 +178,12 @@ class TestCalendarEvents(StalwartIntegrationTestCase):
         )
 
     def test_an_invitation_answered_for_one_date_draws_that_date_once(self):
+        """The event is stored as an invitation delivered by mail lands: with a `sequence`, and
+        someone else organizing."""
         title = f"Daily {unique_name('event')}"
         with self.set_user(self.member.email):
             client = get_account_client(self.account)
             with client.batch() as b:
-                # As an invitation delivered by mail lands: with a `sequence`, and someone else
-                # organizing.
                 h = b.calendars.calendar_event.set(
                     create={
                         "invite": {
