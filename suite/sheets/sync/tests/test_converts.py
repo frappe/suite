@@ -1,13 +1,19 @@
+import contextlib
 import gzip
 import json
 import struct
+import time
 import uuid
 from unittest.mock import patch
 
 import frappe
 import pycrdt
 from frappe.tests import IntegrationTestCase
+from frappe.utils.background_jobs import create_job_id, get_queue
 from frappe.utils.logging import connection_for
+from rq.executions import Execution
+from rq.job import Job, JobStatus
+from rq.registry import StartedJobRegistry
 
 from suite import content, drive
 from suite.content import Refusal, conversions, live, log, logged, tables
@@ -60,6 +66,7 @@ class TestConvertAll(IntegrationTestCase):
         keep_new_sheets_on_todays_sync(self)
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
+        self.started = frappe.utils.now_datetime()
 
     def old_sheet(self, sheets_data: str = DEVELOP_BODY, *, logged_in: bool = True) -> str:
         """A sheet on today's sync with `sheets_data` as its body; with `logged_in`, converted to its log there."""
@@ -97,6 +104,38 @@ class TestConvertAll(IntegrationTestCase):
         frappe.set_user("Administrator")
         try:
             return converts.convert_all(nodes)
+        finally:
+            frappe.set_user(OWNER)
+
+    def hourly(self, *, setting: str = "new", running: bool | None = False) -> list[str] | None:
+        """Run the hourly retry as the scheduler does; answer the sheets it queued, None when it queued nothing.
+        `running` None reads the convert job's real state in the queue."""
+        frappe.set_user("Administrator")
+        try:
+            with (
+                patch.dict(frappe.local.conf, sheets_new_sync=setting),
+                patch.object(converts, "is_job_enqueued", return_value=running)
+                if running is not None
+                else contextlib.nullcontext(),
+                patch.object(frappe, "enqueue") as enqueue,
+            ):
+                converts.retry_left()
+        finally:
+            frappe.set_user(OWNER)
+        if not enqueue.call_args_list:
+            return None
+        (call,) = enqueue.call_args_list
+        self.assertEqual(
+            (call.args[0], call.kwargs["queue"], call.kwargs["job_id"], call.kwargs["deduplicate"]),
+            ("suite.sheets.sync.converts.convert_all", "long", "suite-sheets-convert-all", True),
+        )
+        return call.kwargs["nodes"]
+
+    def run_queued(self, queued: list[str], mine: list[str]) -> dict:
+        """Run the queued convert on this test's sheets only, as the long worker would."""
+        frappe.set_user("Administrator")
+        try:
+            return converts.convert_all([node for node in queued if node in mine])
         finally:
             frappe.set_user(OWNER)
 
@@ -296,3 +335,122 @@ class TestConvertAll(IntegrationTestCase):
 
         self.assertEqual(refused.exception.body, {"collab": "busy"})
         self.assertIn(b"Typed later", self.copied_cells(copied))
+
+    def test_the_retry_runs_every_hour(self):
+        self.assertIn("suite.sheets.sync.converts.retry_left", frappe.get_hooks("scheduler_events")["hourly"])
+
+    def test_sheets_a_killed_convert_left_behind_convert_on_the_next_hourly_run(self):
+        done, *left = [self.old_sheet(), self.old_sheet(logged_in=False), self.old_sheet()]
+        convert = converts.convert
+
+        def killed_after_the_first(node: str) -> list[str]:
+            if node != done:
+                raise SystemExit("worker restarted")
+            return convert(node)
+
+        with patch.object(converts, "convert", killed_after_the_first), self.assertRaises(SystemExit):
+            self.convert_all([done, *left])
+        frappe.db.rollback()
+        self.assertEqual([system_of(sheet) for sheet in (done, *left)], ["new", "old", "old"])
+        self.assertEqual(self.error_logs({"reference_name": ["in", [done, *left]]}), [])
+        self.assertEqual(self.error_logs({"method": converts.FINISHED, "creation": [">", self.started]}), [])
+
+        queued = self.hourly() or []
+
+        self.assertNotIn(done, queued)
+        self.assertLessEqual(set(left), set(queued))
+        self.assertEqual(self.run_queued(queued, left)["converted"], {sheet: [] for sheet in left})
+        self.assertEqual([system_of(sheet) for sheet in left], ["new", "new"])
+        self.assertTrue(set(left).isdisjoint(self.hourly() or []))
+
+    def killed_convert_job(self) -> tuple[Job, StartedJobRegistry]:
+        """The convert job as RQ holds it after its worker was killed mid-run: started, no heartbeat for 2 minutes."""
+        queue = get_queue(converts.QUEUE)
+        job = Job.create(
+            converts.CONVERT_ALL,
+            id=create_job_id(converts.JOB_ID),
+            connection=queue.connection,
+            origin=queue.name,
+        )
+        job.set_status(JobStatus.STARTED)
+        job.save()
+        registry = StartedJobRegistry(queue=queue)
+        with queue.connection.pipeline() as pipeline:
+            execution = Execution.create(job, 90, pipeline=pipeline)
+            pipeline.execute()
+        self.addCleanup(job.delete)
+        self.addCleanup(registry.remove_execution, execution)
+        queue.connection.zadd(registry.key, {execution.composite_key: time.time() - 120}, xx=True)
+        return job, registry
+
+    def test_a_killed_convert_job_holds_the_retry_only_until_the_queue_marks_it_failed(self):
+        sheet = self.old_sheet()
+        job, registry = self.killed_convert_job()
+
+        self.assertIsNone(self.hourly(running=None))
+
+        registry.cleanup()
+
+        self.assertEqual(job.get_status(), JobStatus.FAILED)
+        self.assertIn(sheet, self.hourly(running=None) or [])
+
+    def test_with_no_sheet_left_it_reads_once_and_queues_and_logs_nothing(self):
+        logs = connection_for("Error Log")
+        before = logs.count("Error Log")
+
+        with (
+            patch.object(converts, "left_behind", return_value=[]) as left_behind,
+            patch.object(converts, "is_old") as is_old,
+        ):
+            self.assertIsNone(self.hourly())
+
+        left_behind.assert_called_once_with()
+        is_old.assert_not_called()
+        self.assertEqual(logs.count("Error Log"), before)
+
+    def test_it_queues_nothing_while_a_convert_is_queued_or_running(self):
+        self.old_sheet()
+
+        self.assertIsNone(self.hourly(running=True))
+
+    def test_a_site_that_keeps_new_sheets_off_the_new_sync_queues_nothing(self):
+        self.old_sheet()
+
+        for setting in ("off", "test"):
+            with self.subTest(setting):
+                self.assertIsNone(self.hourly(setting=setting))
+
+    def test_an_import_waiting_to_start_is_not_queued(self):
+        waiting, old = self.old_sheet(), self.old_sheet()
+
+        with patch.object(converts.imports, "is_waiting", side_effect=lambda node: node == waiting):
+            queued = self.hourly() or []
+
+        self.assertNotIn(waiting, queued)
+        self.assertIn(old, queued)
+
+    def test_a_sheet_that_fails_three_times_is_left_alone_with_one_error_log_entry(self):
+        sheet = self.old_sheet()
+
+        with patch.object(converts, "convert", side_effect=converts.ConvertFailed("its log can't be read")):
+            for _ in range(3):
+                queued = self.hourly() or []
+                self.assertIn(sheet, queued)
+                self.run_queued(queued, [sheet])
+            self.assertNotIn(sheet, self.hourly() or [])
+            self.convert_all([sheet])
+
+        self.assertEqual(len(self.error_logs({"method": converts.STAYS, "reference_name": sheet})), 4)
+        (given_up,) = self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})
+        self.assertIn(sheet, given_up)
+        self.assertEqual((system_of(sheet), log.find(APP, sheet).mode), ("old", "active"))
+
+    def test_a_third_failure_in_a_run_by_hand_also_names_the_sheet(self):
+        sheet = self.old_sheet()
+
+        with patch.object(converts, "convert", side_effect=converts.ConvertFailed("its log can't be read")):
+            for _ in range(3):
+                self.convert_all([sheet])
+
+        self.assertNotIn(sheet, self.hourly() or [])
+        self.assertEqual(len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})), 1)
