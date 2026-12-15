@@ -82,7 +82,7 @@ describe('the preview of a sheet being prepared', () => {
     }
   })
 
-  it('reads the preview again on the next tick when there was none yet', async () => {
+  it('reads the preview again on the next call when there was none yet', async () => {
     const sheet = preparingSheet()
     await sheet.show([])
     expect(sheet.preview.isShown.value).toBe(false)
