@@ -1,10 +1,6 @@
+import type { SavingRoom } from '@/apps/writer/collab/saving'
 import { HOLD_UP_MS } from '@/apps/writer/collab/timeout'
-import type { CollabRoom, RoomStatus } from '@/platform/collab'
 import { translate as __ } from '@/platform/translation'
-
-type SavingRoom = Pick<CollabRoom, 'flush' | 'onChange'> & {
-  readonly status: Pick<RoomStatus, 'saveState' | 'blockReason' | 'pauseReason'>
-}
 
 function whenSaved(room: SavingRoom, waitMs: number) {
   return new Promise<boolean>((resolve) => {

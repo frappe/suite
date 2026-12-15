@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
-import { until } from '@vueuse/core'
 import { Button, dialog, toast } from 'frappe-ui'
 import {
   computed,
@@ -34,7 +33,8 @@ import {
 } from '@/apps/drive'
 import { anchorEnds, anchorQuote } from '@/apps/writer/collab/anchors'
 import type { ThreadPlaces } from '@/apps/writer/collab/highlights'
-import { HOLD_UP_MS, withinTenSeconds } from '@/apps/writer/collab/timeout'
+import { stateWithUploads, withUploads } from '@/apps/writer/collab/saving'
+import { withinTenSeconds } from '@/apps/writer/collab/timeout'
 import CollabTextEditor from '@/apps/writer/components/CollabTextEditor.vue'
 import ReadOnlyEditor from '@/apps/writer/components/ReadOnlyEditor.vue'
 import { signedDriveFileUrl } from '@/apps/writer/drive'
@@ -260,10 +260,9 @@ const canComment = computed(
 
 const uploading = computed(() => editorSurface.value?.uploading ?? 0)
 
-const saveState = computed<DocumentSaveState>(() => {
-  const state = roomSaveState.value ?? 'clean'
-  return state === 'clean' && uploading.value ? 'saving' : state
-})
+const saveState = computed<DocumentSaveState>(() =>
+  stateWithUploads(roomSaveState.value ?? 'clean', uploading.value),
+)
 const savingPaused = computed(
   () => !!roomPaused.value && roomPaused.value !== 'busy' && saveState.value !== 'failed',
 )
@@ -492,7 +491,14 @@ async function restoreBody(shown: DocumentVersion): Promise<VersionRestore> {
   }
 
   const bytes = await fetchVersion(props.session, shown.seq)
-  return restoreVersion(liveRoom, shown.seq, bytes, comments.threads.value, () =>
+  const restoring = {
+    doc: liveRoom.doc,
+    lineage: liveRoom.lineage,
+    flush: () => withUploads(liveRoom, uploading).flush(),
+    restoreVersion: liveRoom.restoreVersion.bind(liveRoom),
+    isCommitted: liveRoom.isCommitted.bind(liveRoom),
+  }
+  return restoreVersion(restoring, shown.seq, bytes, comments.threads.value, () =>
     convertedVersion(props.session, shown.seq),
   )
 }
@@ -600,29 +606,18 @@ async function downloadChanges(html: string | undefined) {
   downloadCopy(latest)
 }
 
-function uploadsDone() {
-  return until(uploading).toBe(0, { timeout: HOLD_UP_MS })
-}
-
 function flush(): Promise<void> {
-  const saving = room.value
-  if (saving) {
-    return withinTenSeconds(uploadsDone().then(() => saving.flush()))
+  if (room.value) {
+    return withinTenSeconds(withUploads(room.value, uploading).flush())
   }
 
   return Promise.resolve()
 }
 
 async function saveBeforeVersion() {
-  if (!room.value) return
-
-  if ((await uploadsDone()) !== 0) {
-    throw new Error(
-      __('No version was taken: your changes are still saving. Try again in a moment.'),
-    )
+  if (room.value) {
+    await saveFirst(withUploads(room.value, uploading))
   }
-
-  await saveFirst(room.value)
 }
 
 useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery })

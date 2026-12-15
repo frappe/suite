@@ -2,6 +2,7 @@ import { fakeServer, join } from '@suite/collab-client/test-support'
 import type { JSONContent } from '@tiptap/core'
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
 import { fromPartial } from '@total-typescript/shoehorn'
+import { toast } from 'frappe-ui'
 import type { UploadFunction } from 'frappe-ui/editor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyUpdate, Doc } from 'yjs'
@@ -206,6 +207,12 @@ describe('a picture that is still uploading', () => {
 
     expect([headerState(root), leaveWarns()]).toEqual(['saving', true])
 
+    const toasts: unknown[] = []
+    vi.spyOn(toast, 'success').mockImplementation((message) =>
+      toasts.push([message, savedPictures(server)]),
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, metaKey: true }))
+
     root.querySelector<HTMLElement>('[data-save-version]')!.click()
     await vi.waitFor(() =>
       expect(root.querySelector('input[aria-label="Version name"]')).not.toBeNull(),
@@ -215,13 +222,14 @@ describe('a picture that is still uploading', () => {
     name.dispatchEvent(new Event('input'))
     name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(create).not.toHaveBeenCalled()
+    expect([create.mock.calls, toasts]).toEqual([[], []])
 
     finishes[0]('done')
     await vi.waitFor(() => expect(create).toHaveBeenCalledWith('named', 'With chart'))
     await vi.waitFor(() => expect(headerState(root)).toBe('clean'))
 
     expect([taken, seen.includes('clean'), leaveWarns()]).toEqual([[[PICTURE_URL]], false, false])
+    expect(toasts).toContainEqual(['Saved document', [PICTURE_URL]])
     expect(seen.at(-1)).toBe('clean with picture')
   })
 
