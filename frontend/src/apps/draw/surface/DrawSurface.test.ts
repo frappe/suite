@@ -70,6 +70,7 @@ vi.mock('./liveDrawing', async () => {
         readable: ref(true),
         editable: ref(true),
         isPaused: ref(false),
+        isUnreadable: ref(false),
         hasUnsent: ref(false),
         saveState: ref('clean'),
         collaborators: ref([]),

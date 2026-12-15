@@ -1,9 +1,9 @@
 <template>
   <MeetingShell
-    :header-visible="state !== 'joined' || !autoHideToolbar || toolbarVisible"
     :meeting-id="meetingId"
     :meeting-title="title"
     :preview="showPreview"
+    :header-visible="headerVisible"
   >
     <template #header>
       <RecordingIndicator
@@ -97,7 +97,6 @@
             :stats-visible="showStatsForNerds"
             :is-people-open="peopleOpen"
             :lobby-user-count="waitingUsers.length"
-            @visibility-change="toolbarVisible = $event"
             :can-share-document="contentShare.canShare.value"
             :focused="!!contentShare.share.value"
             @share-document="isShareDocumentOpen = true"
@@ -115,6 +114,7 @@
             @toggle-chat="toggleChat"
             @device-changed="changeDevice"
             @end-call="confirmDeparture"
+            @visibility-change="isToolbarVisible = $event"
           />
           <ShareDocumentDialog
             v-if="contentShare.canShare.value"
@@ -347,7 +347,6 @@ const chatUser = computed(() => ({
   full_name: local.value.full_name,
 }))
 const activity = usePlatformActivity(platformChat.activity, { currentUser: chatUser })
-const toolbarVisible = ref(true)
 const isReactionPickerOpen = ref(false)
 const isHandRaised = computed(() =>
   activity.hands.isHandRaised(chatAccess.value?.participantId ?? ''),
@@ -395,6 +394,10 @@ const contentShare = provideContentShare({
   guestProof,
 })
 const isShareDocumentOpen = ref(false)
+const isToolbarVisible = ref(true)
+const headerVisible = computed(
+  () => (!autoHideToolbar.value && !contentShare.share.value) || isToolbarVisible.value,
+)
 const recording = usePlatformRecording(
   client,
   snapshot,
@@ -757,6 +760,7 @@ async function leave() {
   departureOpen.value = false
   peopleOpen.value = false
   const leftMeetingId = props.meetingId
+  await contentShare.leave()
   try {
     await disconnect()
   } catch {

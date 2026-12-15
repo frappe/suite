@@ -26,7 +26,17 @@ const drawing = createLiveDrawing(props.session, {
 })
 provide(DRAWING_DOCUMENT, drawing)
 const editor = ref<InstanceType<typeof DrawEditor> | null>(null)
-const { mode, readable, editable, saveState, isPaused, hasUnsent, collaborators, room } = drawing
+const {
+  mode,
+  readable,
+  editable,
+  saveState,
+  isPaused,
+  isUnreadable,
+  hasUnsent,
+  collaborators,
+  room,
+} = drawing
 
 useHideRail(() => !props.focused && readable.value && mode.value !== 'failed')
 
@@ -36,6 +46,10 @@ const notice = computed(() => {
   if (mode.value === 'refused')
     return __('This drawing could not be upgraded for live editing, so it opens read only.')
   if (mode.value === 'failed') return __('Could not open this drawing.')
+  if (isUnreadable.value)
+    return __(
+      'This drawing grew past what the canvas can show. Editing is paused so nothing is lost.',
+    )
   if (isPaused.value && hasUnsent.value)
     return __('Editing paused. Your latest changes are kept on this device.')
   if (isPaused.value) return __('Editing paused. Reload to keep drawing.')

@@ -5,7 +5,7 @@
   >
     <div
       class="flex h-10 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3"
-      :class="{ 'pointer-events-auto': pinned }"
+      :class="{ 'pointer-events-auto': isPinned }"
     >
       <span class="size-4 shrink-0 text-ink-gray-6" :class="icon" aria-hidden="true" />
       <span class="min-w-0 truncate text-base font-medium" :title="share.title">
@@ -25,7 +25,17 @@
         size="sm"
         :label="__('Not end-to-end encrypted')"
       />
-      <template v-if="pinned && interactive">
+      <template v-if="interactive">
+        <Button
+          size="sm"
+          variant="ghost"
+          :icon="isPinned ? 'lucide-pin-off' : 'lucide-pin'"
+          :tooltip="pinLabel"
+          :aria-label="pinLabel"
+          @click="togglePin"
+        />
+      </template>
+      <template v-if="isPinned && interactive">
         <Button
           v-if="!controller?.isSharer.value && !following"
           size="sm"
@@ -63,7 +73,7 @@
         />
       </template>
     </div>
-    <div class="relative flex min-h-0 flex-1" :inert="!pinned || !interactive || undefined">
+    <div class="relative flex min-h-0 flex-1" :inert="!isPinned || !interactive || undefined">
       <component
         :is="surface"
         v-if="surface && session"
@@ -116,6 +126,8 @@ import { TransportError } from '@/platform/transport'
 
 import { useContentShare, type ContentShare } from '../composables/useContentShare'
 import { useE2EEState } from '../composables/useE2EEState'
+import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 
 const props = withDefaults(
   defineProps<{
@@ -127,6 +139,9 @@ const props = withDefaults(
 )
 
 const controller = useContentShare()
+const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
+const grid = stage?.grid ?? meetingCtx?.gridLayout
 const isEncryptedCall = useE2EEState().isContextReady
 const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
 const session = shallowRef<DocumentSession | null>(null)
@@ -149,6 +164,12 @@ watch(
   () => props.share.name,
   () => (following.value = true),
 )
+const isPinned = computed(() =>
+  grid
+    ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
+    : props.pinned,
+)
+const pinLabel = computed(() => (isPinned.value ? __('Unpin document') : __('Pin document')))
 const focusLabel = computed(() =>
   controller?.documentFocused.value ? __('Show participants') : __('Focus on the document'),
 )
@@ -171,11 +192,18 @@ function openInTab() {
   window.open(driveNodeRoute(props.share.node, props.share.title).path, '_blank', 'noopener')
 }
 
+function togglePin() {
+  if (!grid) return
+  if (isPinned.value) grid.unpinTile('content', props.share.name)
+  else grid.pinTile('content', props.share.name)
+}
+
 watch(
   () => props.share.token,
   (token) => {
     if (token) rememberDriveLink(token, props.share.node)
-    if (token && failure.value) void openShared()
+    const refused = failure.value || session.value?.state.value === 'Refused'
+    if (token && refused) void openShared()
   },
 )
 

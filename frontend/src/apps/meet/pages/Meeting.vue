@@ -8,6 +8,10 @@
       v-if="!hasConnectionError && !connectionState.connectionMoved"
       class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
       :class="headerVisible ? 'h-11' : 'h-0'"
+      @mouseenter="onHeaderPointerEnter"
+      @mouseleave="onHeaderPointerLeave"
+      @focusin="onHeaderFocusIn"
+      @focusout="onHeaderFocusOut"
     >
       <MeetingHeader :meeting-id="meetingId" :meeting-title="meetingTitle">
         <template #right>
@@ -199,6 +203,7 @@
 
           <div class="pointer-events-none min-h-0">
             <MeetingToolbar
+              ref="toolbar"
               :is-chat-open="chatStore.isChatOpen"
               :is-people-open="isPeopleOpen"
               :has-unread="chatStore.hasUnreadMessages"
@@ -319,6 +324,7 @@ import {
   provide,
   ref,
   toRef,
+  useTemplateRef,
   watch,
   watchEffect,
 } from 'vue'
@@ -834,6 +840,7 @@ async function endCall() {
   canLeaveMeeting.value = true
   const leftMeetingId = meetingId.value
   const canRejoin = session.isLoggedIn
+  await contentShare.leave()
   await sfuConnection.endCall()
   toast.dismiss()
   if (!canRejoin) return
@@ -947,6 +954,36 @@ const isInitializingPreview = ref(true)
 const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
 const isToolbarVisible = ref(true)
+const toolbar = useTemplateRef<{ hold: () => void; release: () => void }>('toolbar')
+const isHeaderHovered = ref(false)
+const isHeaderFocused = ref(false)
+function releaseHeader() {
+  if (isHeaderHovered.value || isHeaderFocused.value) return
+  toolbar.value?.release()
+}
+function onHeaderPointerEnter() {
+  isHeaderHovered.value = true
+  toolbar.value?.hold()
+}
+function onHeaderPointerLeave() {
+  isHeaderHovered.value = false
+  releaseHeader()
+}
+function onHeaderFocusIn() {
+  isHeaderFocused.value = true
+  toolbar.value?.hold()
+}
+function onHeaderFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget
+  if (
+    next instanceof Node &&
+    event.currentTarget instanceof Node &&
+    event.currentTarget.contains(next)
+  )
+    return
+  isHeaderFocused.value = false
+  releaseHeader()
+}
 const headerVisible = computed(
   () =>
     showPreview.value ||

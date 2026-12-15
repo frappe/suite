@@ -7,6 +7,8 @@ import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import { TransportError } from '@/platform/transport'
 
 import type { ContentShare } from '../composables/useContentShare'
+import type { GridLayout, PinnedTile } from '../composables/useGridLayout'
+import { provideMeetingStage } from '../composables/useMeetingStage'
 import ContentShareTile from './ContentShareTile.vue'
 
 const drive = vi.hoisted(() => ({
@@ -14,19 +16,29 @@ const drive = vi.hoisted(() => ({
   disposed: 0,
   remembered: new Array<string>(),
   refuse: false,
+  states: new Array<{ value: string }>(),
 }))
 
-vi.mock('@/apps/drive', () => ({
-  driveNodeRoute: (node: string) => ({ path: `/d/${node}` }),
-  rememberDriveLink: (token: string) => drive.remembered.push(token),
-  openDocumentSession: async (node: string) => {
-    drive.opened.push(node)
-    if (drive.refuse) {
-      throw new TransportError({ type: 'DriveNotFound', message: 'no', status: 404 })
-    }
-    return fromPartial<DocumentSession>({ nodeId: node, dispose: () => (drive.disposed += 1) })
-  },
-}))
+vi.mock('@/apps/drive', async () => {
+  const { ref } = await import('vue')
+  return {
+    driveNodeRoute: (node: string) => ({ path: `/d/${node}` }),
+    rememberDriveLink: (token: string) => drive.remembered.push(token),
+    openDocumentSession: async (node: string) => {
+      drive.opened.push(node)
+      if (drive.refuse) {
+        throw new TransportError({ type: 'DriveNotFound', message: 'no', status: 404 })
+      }
+      const state = ref<string>('Active')
+      drive.states.push(state)
+      return fromPartial<DocumentSession>({
+        nodeId: node,
+        state,
+        dispose: () => (drive.disposed += 1),
+      })
+    },
+  }
+})
 vi.mock('../composables/useContentShare', () => ({
   useContentShare: () => focus.controller,
 }))
@@ -48,13 +60,25 @@ let app: App | null = null
 afterEach(() => {
   app?.unmount()
   app = null
-  Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false })
+  Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
 })
 
-function mounted(share: ContentShare) {
-  const props = reactive({ share, pinned: true })
+function mounted(
+  share: ContentShare,
+  options: { pinned?: boolean; interactive?: boolean; grid?: GridLayout } = {},
+) {
+  const props = reactive({
+    share,
+    pinned: options.pinned ?? true,
+    interactive: options.interactive ?? true,
+  })
   const root = document.createElement('div')
-  app = createApp({ render: () => h(ContentShareTile, props) })
+  app = createApp({
+    setup() {
+      if (options.grid) provideMeetingStage(fromPartial({ grid: options.grid }))
+      return () => h(ContentShareTile, props)
+    },
+  })
   app.provide(DOCUMENT_TYPES_KEY, [
     fromPartial({
       contentDoctype: 'Writer Document',
@@ -64,6 +88,21 @@ function mounted(share: ContentShare) {
   ])
   app.mount(root)
   return { props, root }
+}
+
+function gridLayout() {
+  const pinnedTiles = ref<PinnedTile[]>([])
+  return fromPartial<GridLayout>({
+    pinnedTiles,
+    pinTile: (type, id) => {
+      if (!pinnedTiles.value.some((tile) => tile.type === type && tile.id === id)) {
+        pinnedTiles.value.push({ type, id })
+      }
+    },
+    unpinTile: (type, id) => {
+      pinnedTiles.value = pinnedTiles.value.filter((tile) => tile.type !== type || tile.id !== id)
+    },
+  })
 }
 
 const settle = async () => {
@@ -126,5 +165,37 @@ describe('a shared document on the stage', () => {
     expect(focus.controller.documentFocused.value).toBe(true)
     toggle().click()
     expect(focus.controller.documentFocused.value).toBe(false)
+  })
+
+  it('opens again when a new link arrives after the old one was refused', async () => {
+    const { props } = mounted(shared())
+    await settle()
+    drive.states[0]!.value = 'Refused'
+
+    props.share = shared({ version: 2, token: 'token-2' })
+    await settle()
+
+    expect(drive.opened).toEqual(['node-1', 'node-1'])
+  })
+
+  it('pins an unpinned document back onto the stage from its tile header', async () => {
+    const grid = gridLayout()
+    const { root } = mounted(shared(), { pinned: false, grid })
+    await settle()
+    const body = root.querySelector('[inert]')
+    expect(body).not.toBeNull()
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Pin document"]')!.click()
+    await settle()
+
+    expect(grid.pinnedTiles.value).toEqual([{ type: 'content', id: 'share-1' }])
+    expect(root.querySelector('[inert]')).toBeNull()
+    expect(root.querySelector('button[aria-label="Unpin document"]')).not.toBeNull()
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Unpin document"]')!.click()
+    await settle()
+
+    expect(grid.pinnedTiles.value).toEqual([])
+    expect(root.querySelector('[inert]')).not.toBeNull()
   })
 })

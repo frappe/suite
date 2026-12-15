@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-root">
+  <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -799,7 +799,7 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog } from '@/platform/shortcuts'
+import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { chipColor } from '../../canvas/chip-geometry'
@@ -2733,13 +2733,13 @@ function _setupEventListeners() {
   gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
     passive: true,
   })
-  window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('keydown', onSheetKey)
   document.addEventListener('paste', onDocPaste)
   document.addEventListener('copy', onDocCopy)
   document.addEventListener('cut', onDocCut)
   document.addEventListener('mousedown', _onDocMouseDown)
-  window.addEventListener('focus', _refocusGridIfIdle)
-  document.addEventListener('visibilitychange', _refocusGridIfIdle)
+  window.addEventListener('focus', refocusIfIdle)
+  document.addEventListener('visibilitychange', refocusIfIdle)
   window.addEventListener('beforeunload', _onBeforeUnload)
   document.addEventListener('visibilitychange', _saveWhenHidden)
 }
@@ -2932,7 +2932,7 @@ onMounted(async () => {
     isInitialLoad.value = false
     _markLoaded()
   }
-  _refocusGridIfIdle()
+  refocusIfIdle()
 })
 let _unmounted = false
 onBeforeUnmount(() => {
@@ -2945,13 +2945,13 @@ onBeforeUnmount(() => {
   gridWrapRef.value?.removeEventListener('scroll', _pinGridWrapScroll)
   ro?.disconnect()
   grid?.destroy()
-  window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('keydown', onSheetKey)
   document.removeEventListener('paste', onDocPaste)
   document.removeEventListener('copy', onDocCopy)
   document.removeEventListener('cut', onDocCut)
   document.removeEventListener('mousedown', _onDocMouseDown)
-  window.removeEventListener('focus', _refocusGridIfIdle)
-  document.removeEventListener('visibilitychange', _refocusGridIfIdle)
+  window.removeEventListener('focus', refocusIfIdle)
+  document.removeEventListener('visibilitychange', refocusIfIdle)
   window.removeEventListener('beforeunload', _onBeforeUnload)
   document.removeEventListener('visibilitychange', _saveWhenHidden)
 })
@@ -3260,7 +3260,19 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
+const sheetRoot = ref(null)
+const interactedWithin = useInteractionWithin(
+  (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
+)
+const ownsKeyboard = () => !props.focused || interactedWithin.value
+function refocusIfIdle() {
+  if (!props.focused) _refocusGridIfIdle()
+}
+function onSheetKey(event) {
+  if (ownsKeyboard()) onGlobalKey(event)
+}
 const { onGlobalKey, onGridKey } = useShortcuts({
+  ownsKeyboard,
   formulaInputEl: () => formulaInputRef.value,
   cellEditorEl: () => grid?.editorElement ?? null,
   undo,

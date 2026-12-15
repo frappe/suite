@@ -1035,6 +1035,14 @@ class TestProducerLinks(_GrantFixture):
             require(self.folder, READ, holder)
         self.assertFalse(drive.revoke_link(link["grant"]))
 
+    def test_revoking_a_link_never_removes_a_persons_grant(self):
+        person = grant(self.folder.name, MANAGER, READ, self.admin)
+        frappe.set_user(TARGET)
+
+        self.assertFalse(drive.revoke_link(person["name"]))
+
+        self.assertTrue(frappe.db.exists("Drive Grant", person["name"]))
+
     def test_rotating_a_link_shuts_out_the_old_token_and_keeps_its_role(self):
         frappe.set_user(TARGET)
         link = drive.create_link(self.folder.name, EDIT, expires_on=self._later())

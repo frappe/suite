@@ -22,6 +22,7 @@ from frappe.utils.password import get_decrypted_password
 
 from suite import drive
 from suite.meet import guest_access, recorder_card
+from suite.meet.api.meeting import _redact_guest_proof_from_request
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 
 Role = Literal["view", "edit"]
@@ -69,7 +70,11 @@ class LinkStuck(frappe.ValidationError):
 def start(meeting_id: str, node: str, role: str, replace: bool = False) -> ContentShare:
     """Put `node` on the stage, replacing the current share only when `replace` is set."""
     room = _locked_room(meeting_id)
-    user = _signed_in_participant(room)
+    return _start_locked(room, _signed_in_participant(room), node, role, replace)
+
+
+def _start_locked(room: MeetRoom, user: str, node: str, role: str, replace: bool) -> ContentShare:
+    """Share `node` in the room the caller locked."""
     role = _role(role)
     content_doctype = drive.check(node, drive.EDIT)
     if content_doctype not in SHAREABLE:
@@ -109,19 +114,20 @@ def start(meeting_id: str, node: str, role: str, replace: bool = False) -> Conte
 def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = False) -> ContentShare:
     """Create a document of `content_doctype` in the caller's Meet folder, titled after the room, and share it.
 
-    Everything is checked before anything is created, and Drive's rows are written before the room is
-    locked, in Drive's lock order; `start` checks the room again under its lock.
+    Locks follow Drive's order: the caller's Personal root is made first, which locks the User, then the
+    room is locked and checked, then Drive's rows are written and the document shared under that lock.
     """
-    room = frappe.get_doc("Meet Room", meeting_id)
-    user = _signed_in_participant(room)
     _role(role)
     if content_doctype not in SHAREABLE:
         frappe.throw(_("This document can't be shared into a call"), frappe.ValidationError)
+    user = frappe.session.user
+    root = (drive.personal_root_for(user) or drive.ensure_personal_root(user)) if user != "Guest" else None
+    room = _locked_room(meeting_id)
+    user = _signed_in_participant(room)
     if active := _active(room.name):
         if not replace:
             raise ContentShareActive(_("{0} is already sharing").format(_name(active.sharer)))
         _require_controller(room, active, user)
-    root = drive.personal_root_for(user) or drive.ensure_personal_root(user)
     if not root:
         frappe.throw(_("You have no Drive to keep the document in"), frappe.PermissionError)
     folder = drive.ensure_folder(root, _("Meet"))
@@ -132,7 +138,7 @@ def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = 
         if not taken.free_title:
             raise
         node = drive.create_document(folder, taken.free_title, content_doctype=content_doctype)
-    return start(meeting_id, node, role, replace)
+    return _start_locked(room, user, node, role, replace)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -150,7 +156,8 @@ def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
             raise LinkStuck(
                 _("The link to this document can't be changed now. Stop sharing and share it again.")
             )
-        link = _mint(current.node, role, current.link_expires_on)
+        expires_on = current.link_expires_on
+        link = _mint(current.node, role, expires_on) if _before(expires_on) else None
         current.role = role
         current.link_grant = link["grant"] if link else None
         current.link_token = link["token"] if link else None
@@ -193,6 +200,7 @@ def current(
     meeting_id: str, guest_id: str | None = None, guest_session_token: str | None = None
 ) -> ContentShare | None:
     """Answer the share on the stage, with its token, to an admitted participant."""
+    _redact_guest_proof_from_request()
     room = frappe.get_doc("Meet Room", meeting_id)
     _participant(room, guest_id, guest_session_token)
     active = _active(room.name)
@@ -208,7 +216,8 @@ def guest_banned(room: MeetRoom) -> None:
         try:
             link = drive.rotate_link(active.link_grant)
         except drive.DriveError:
-            frappe.log_error(title="Meet content share link was not rotated")
+            frappe.log_error(title="Meet content share ended: its link could not be rotated after a ban")
+            _end(room, active, "stopped")
             return
     active.link_token = link["token"]
     active.version += 1
@@ -229,9 +238,10 @@ def end_lapsed() -> None:
         frappe.db.savepoint(savepoint)
         try:
             _end_lapsed(name, meeting_id, cutoff)
-        except Exception:
-            frappe.db.rollback(save_point=savepoint)
+        except Exception as error:
+            drive.rollback_savepoint(savepoint, error)
             frappe.log_error(title=f"Meet content share {name} did not end")
+        frappe.db.commit()
 
 
 def end_for_room(room: MeetRoom) -> None:
@@ -257,6 +267,8 @@ def _locked_room(meeting_id: str) -> MeetRoom:
 def _participant(room: MeetRoom, guest_id: str | None, guest_session_token: str | None) -> str:
     if frappe.session.user != "Guest":
         return _signed_in_participant(room)
+    if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
+        frappe.throw(_("Guests can't join this meeting"), frappe.PermissionError)
     lease = guest_access.authorize(room.name, guest_id or "", guest_session_token, statuses={"admitted"})
     return lease.guest_id
 
@@ -356,10 +368,13 @@ def _view(share, *, with_token: bool) -> ContentShare:
     return view
 
 
+def _before(expires_on) -> bool:
+    return not expires_on or get_datetime(expires_on) > now_datetime()
+
+
 def _granted(share) -> bool:
     """Whether the share's link still stands: minted, and before the expiry stamped at the share's start."""
-    expires_on = share.get("link_expires_on")
-    return bool(share.link_grant) and (not expires_on or get_datetime(expires_on) > now_datetime())
+    return bool(share.link_grant) and _before(share.get("link_expires_on"))
 
 
 def _name(user: str) -> str:
@@ -373,11 +388,7 @@ def _card(share) -> dict:
 def _publish(room: MeetRoom, share) -> None:
     recorder_card.tell(room, _card(share) if share else None)
     payload = {"meeting_id": room.name, "share": _view(share, with_token=False) if share else None}
-    for participant in {
-        *room.get_members(),
-        *(lease.guest_id for lease in guest_access.list_admitted(room.name)),
-    }:
-        if participant.startswith("guest_"):
-            frappe.publish_realtime(EVENT, payload, room=f"guest:{participant}", after_commit=True)
-        else:
-            frappe.publish_realtime(EVENT, payload, user=participant, after_commit=True)
+    for user in set(room.get_members()):
+        frappe.publish_realtime(EVENT, payload, user=user, after_commit=True)
+    for lease in guest_access.list_admitted(room.name):
+        frappe.publish_realtime(EVENT, payload, room=f"guest:{lease.guest_id}", after_commit=True)

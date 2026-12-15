@@ -38,6 +38,7 @@ export interface LiveDrawing extends DrawingDocument {
   readonly readable: ComputedRef<boolean>
   readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
   readonly isPaused: ComputedRef<boolean>
+  readonly isUnreadable: Readonly<Ref<boolean>>
   readonly hasUnsent: ComputedRef<boolean>
   readonly collaborators: Readonly<Ref<ReturnType<typeof peopleOf>>>
   readonly room: Readonly<Ref<CollabRoom | null>>
@@ -82,6 +83,7 @@ export function createLiveDrawing(
   const mode = ref<DrawingMode>('opening')
   const room = shallowRef<CollabRoom | null>(null)
   const status = shallowRef<RoomStatus | null>(null)
+  const isUnreadable = ref(false)
   const steps = ref({ undo: false, redo: false })
   const people = shallowRef<readonly PeerOnCanvas[]>([])
   const collaborators = shallowRef<ReturnType<typeof peopleOf>>([])
@@ -99,11 +101,13 @@ export function createLiveDrawing(
       role.value >= EDIT_ROLE &&
       !!status.value?.canWrite &&
       !isStopped(status.value) &&
-      status.value.blockReason === null,
+      status.value.blockReason === null &&
+      !isUnreadable.value,
   )
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
-    () => mode.value === 'live' && !!status.value && isStopped(status.value),
+    () =>
+      mode.value === 'live' && (isUnreadable.value || (!!status.value && isStopped(status.value))),
   )
   const hasUnsent = computed(() => !!status.value?.unsentCount)
   const peers = computed(() =>
@@ -131,6 +135,18 @@ export function createLiveDrawing(
   function show(scene: Scene) {
     shown = scene
     host?.show(scene)
+  }
+
+  function showLive(stored: StoredScene) {
+    let scene: Scene
+    try {
+      scene = parseScene(stored)
+    } catch {
+      isUnreadable.value = true
+      return
+    }
+    isUnreadable.value = false
+    show(scene)
   }
 
   function refreshSteps() {
@@ -178,13 +194,13 @@ export function createLiveDrawing(
   function seat(opened: CollabRoom) {
     live = openLiveScene(opened.doc, {
       scene: () => host?.scene() ?? shown,
-      show: (scene) => show(shownScene(scene)),
+      show: showLive,
       isBusy: () => !!host?.isBusy(),
       canWrite: () => editable.value,
       onSteps: refreshSteps,
     })
     const liveScene = live
-    show(shownScene(readScene(opened.doc)))
+    showLive(readScene(opened.doc))
     const presence = opened.presence
     const stopPresence = presence?.onChange(() => readPeople(presence)) ?? (() => {})
     const onAwareness = () => presence && readPeople(presence)
@@ -296,6 +312,7 @@ export function createLiveDrawing(
     loading,
     saveState,
     isPaused,
+    isUnreadable,
     hasUnsent,
     collaborators,
     peers,

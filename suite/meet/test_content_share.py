@@ -239,3 +239,49 @@ class TestContentShare(IntegrationTestCase):
         self.assertEqual(self._link_role(self._current(MEMBER)["token"]), drive.READ)
         with self.assertRaises(frappe.PermissionError):
             self._current("Guest", **proof)
+
+    def test_a_guest_gets_no_link_once_guests_are_turned_off_in_the_room(self):
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        proof = {"guest_id": guest["guest_id"], "guest_session_token": guest["guest_session_token"]}
+        self._start()
+        self.assertTrue(self._current("Guest", **proof)["token"])
+
+        frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
+
+        with self.assertRaises(frappe.PermissionError):
+            self._current("Guest", **proof)
+
+    def test_a_role_change_past_the_link_expiry_goes_on_without_a_link(self):
+        started = self._start(role="view")
+        frappe.db.set_value(
+            content_share.DOCTYPE, started["name"], "link_expires_on", now_datetime() - timedelta(minutes=1)
+        )
+        frappe.set_user(SHARER)
+
+        changed = content_share.set_role(self.room.name, started["name"], "edit")
+
+        self.assertEqual((changed["role"], changed["granted"], changed["token"]), ("edit", False, None))
+
+    def test_a_ban_ends_the_share_when_its_link_cannot_be_rotated(self):
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        started = self._start()
+        frappe.set_user(HOST)
+
+        with patch.object(drive, "rotate_link", side_effect=drive.DriveForbidden("no")):
+            self.room.ban_guest(guest["guest_id"])
+
+        self.assertEqual(frappe.db.get_value(content_share.DOCTYPE, started["name"], "status"), "Ended")
+        self.assertIsNone(self._current(MEMBER))
+
+    def test_a_member_whose_id_starts_like_a_guest_is_told_as_a_member(self):
+        lookalike = "guest_speaker@example.com"
+        ensure_user(lookalike)
+        self.room.add_user_to_table("members", lookalike, save=True, ignore_permissions=True)
+        sent = []
+
+        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append(kwargs)):
+            self._start()
+
+        self.assertIn(lookalike, [message.get("user") for message in sent])

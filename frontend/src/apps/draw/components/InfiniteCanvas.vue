@@ -3420,6 +3420,7 @@ function onPointerMove(event: PointerEvent) {
   event.preventDefault()
 
   if (pointers.size >= 2 && pinchStart) {
+    drawing.unfollow()
     const [a, b] = [...pointers.values()]
     if (!a || !b) return
     const currentCentroid = centroid(a, b)

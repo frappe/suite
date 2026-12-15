@@ -66,8 +66,11 @@ caret in Writer.
   participants, who present it as a Drive link. It is a bearer token, not bound
   to the participant.
 - Stopping or replacing the share, the call ending, or the Sharer leaving
-  revokes the link from the server. Removing or banning a participant rotates it,
-  and the others receive the new token. Drive announces each change, the
+  revokes the link from the server. Banning a guest rotates it, and the others
+  receive the new token; if Meet can't rotate it, because the Sharer has lost
+  Manage, the share ends instead, and the link is left to its expiry. A guest is
+  handed a link only while the room and the workspace allow guests. Drive
+  announces each change, the
   document's live rooms move, and anyone relying only on the link drops out at
   once with their unsent edits kept on their device.
 - The link expires four hours after the share starts, Meet's maximum Recording

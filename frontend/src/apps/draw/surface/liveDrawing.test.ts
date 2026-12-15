@@ -7,7 +7,10 @@ import type { DocumentSession } from '@/apps/drive'
 
 import { createLiveDrawing } from './liveDrawing'
 
-const shared = vi.hoisted(() => ({ cursors: new Array<unknown>() }))
+const shared: { cursors: unknown[]; doc: Y.Doc | null } = vi.hoisted(() => ({
+  cursors: new Array<unknown>(),
+  doc: null,
+}))
 
 vi.mock('@/api', () => ({ api: {}, client: {}, useUpload: () => ({}) }))
 vi.mock('@/platform/collab/peers', () => ({
@@ -21,7 +24,7 @@ vi.mock('@/platform/collab', () => ({
   openCollabRoom: async () => ({
     state: 'live',
     room: {
-      doc: new Y.Doc(),
+      doc: shared.doc,
       status: { canWrite: true, saveState: 'clean', blockReason: null, isReopenNeeded: false },
       presence: {
         peers: [],
@@ -42,8 +45,23 @@ vi.mock('@/platform/collab', () => ({
   }),
 }))
 
+function session() {
+  return fromPartial<DocumentSession>({
+    nodeId: 'node-1',
+    state: ref('Active'),
+    access: ref({ role: 40 }),
+  })
+}
+
+function box(id: string, fields: Record<string, unknown>) {
+  const shape = new Y.Map<unknown>()
+  for (const [key, value] of Object.entries(fields)) shape.set(key, value)
+  return [id, shape] as const
+}
+
 describe('a whiteboard joining a call', () => {
   it('shares the view the canvas showed before the room opened, so followers land on it', async () => {
+    shared.doc = new Y.Doc()
     const drawing = createLiveDrawing(
       fromPartial<DocumentSession>({
         nodeId: 'node-1',
@@ -56,6 +74,34 @@ describe('a whiteboard joining a call', () => {
     await drawing.open()
 
     expect(shared.cursors.at(-1)).toMatchObject({ view: { x: 120, y: -40, scale: 2 } })
+    drawing.close()
+  })
+
+  it('keeps the last scene and pauses editing when the merged scene cannot be drawn', async () => {
+    const doc = new Y.Doc()
+    shared.doc = doc
+    const geometry = { x: 0, y: 0, width: 10, height: 10, rotation: 0, cornerRadius: 0 }
+    doc.getMap('rectangles').set(...box('kept', geometry))
+    const drawing = createLiveDrawing(session())
+    const shown: unknown[] = []
+    drawing.attach({
+      scene: () => ({ rectangles: [], lines: [] }),
+      show: (scene) => shown.push(scene),
+      isBusy: () => false,
+    })
+    await drawing.open()
+    expect([drawing.editable.value, shown.length]).toEqual([true, 2])
+
+    const remote = new Y.Doc()
+    Y.applyUpdate(remote, Y.encodeStateAsUpdate(doc))
+    remote.getMap('rectangles').set(...box('broken', { ...geometry, x: 'left' }))
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(remote), 'remote')
+
+    expect([drawing.editable.value, drawing.isUnreadable.value, shown.length]).toEqual([
+      false,
+      true,
+      2,
+    ])
     drawing.close()
   })
 })

@@ -21,6 +21,7 @@ interface FakeServer {
   reads: number
   kept: number
   stops: number
+  failReads: number
 }
 
 const server: FakeServer = {
@@ -28,6 +29,7 @@ const server: FakeServer = {
   reads: 0,
   kept: 0,
   stops: 0,
+  failReads: 0,
 }
 
 function shared(changes: Partial<ContentShare> = {}): ContentShare {
@@ -54,6 +56,10 @@ interface ShareRequest {
 function answer(reference: unknown, input: ShareRequest) {
   if (reference === api.meet.contentShares.current) {
     server.reads += 1
+    if (server.failReads > 0) {
+      server.failReads -= 1
+      throw new Error('rate limited')
+    }
     return server.share
   }
   if (reference === api.meet.contentShares.start) {
@@ -91,9 +97,10 @@ const joined = ref(true)
 interface FakeTimers {
   scheduled: (() => void)[]
   cleared: number
+  later: { run: () => void; ms: number }[]
 }
 
-const timers: FakeTimers = { scheduled: [], cleared: 0 }
+const timers: FakeTimers = { scheduled: [], cleared: 0, later: [] }
 
 function opened(localUserId = 'me@example.com') {
   const { socket, announce, reconnect } = fakeSocket()
@@ -115,6 +122,7 @@ function opened(localUserId = 'me@example.com') {
       clearInterval: () => {
         timers.cleared += 1
       },
+      setTimeout: (run: () => void, ms: number) => timers.later.push({ run, ms }),
     }),
   )
   if (!controller) throw new Error('The test scope stopped before the share was created')
@@ -136,8 +144,8 @@ describe('a call’s content share', () => {
     vi.mocked(client.mutation).mockImplementation(
       fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
     )
-    Object.assign(server, { share: null, reads: 0, kept: 0, stops: 0 })
-    Object.assign(timers, { scheduled: [], cleared: 0 })
+    Object.assign(server, { share: null, reads: 0, kept: 0, stops: 0, failReads: 0 })
+    Object.assign(timers, { scheduled: [], cleared: 0, later: [] })
     grid.resetGridLayout()
     joined.value = true
   })
@@ -277,5 +285,37 @@ describe('a call’s content share', () => {
     announce(null)
     await settled()
     expect(controller.documentFocused.value).toBe(false)
+  })
+
+  it('asks again with growing waits when asking fails, so a rotated link still arrives', async () => {
+    server.share = shared()
+    const { controller, announce } = opened()
+    await settled()
+    server.failReads = 2
+    server.share = shared({ version: 2, token: 'token-2' })
+
+    announce({ name: 'share-1', version: 2 })
+    await settled()
+    timers.later.shift()?.run()
+    await settled()
+    expect(controller.share.value?.token).toBe('token-1')
+    timers.later.shift()?.run()
+    await settled()
+
+    expect(controller.share.value?.token).toBe('token-2')
+  })
+
+  it('stops its own share when this person leaves the call, and nobody else’s', async () => {
+    server.share = shared()
+    const viewer = opened()
+    await settled()
+    await viewer.controller.leave()
+    expect(server.stops).toBe(0)
+    scope?.stop()
+
+    const sharer = opened('ana@example.com')
+    await settled()
+    await sharer.controller.leave()
+    expect(server.stops).toBe(1)
   })
 })

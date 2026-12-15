@@ -13,7 +13,7 @@ could forge and which stops when the Sharer's tab does.
 
 - `POST /v1/content-shares` on the SFU takes a token of type `meet-content-share+jwt` for audience
   `meet-content-share`, signed with `sfu_secret`, at most two minutes long. Its claims name the site,
-  the room, a card or `null`, and a millisecond sequence. The SFU keeps the card with the highest
+  the room, a card or `null`, and a microsecond sequence. The SFU keeps the card with the highest
   sequence for `site::room` and drops it with the room.
 - The card holds the title (at most 200 characters), the Sharer's name (at most 140) and one of
   `document`, `spreadsheet`, `presentation` or `whiteboard`, and nothing else; the SFU and the recorder

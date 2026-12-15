@@ -78,6 +78,10 @@ export function useToolbarReveal(options: ToolbarRevealOptions) {
   watch(options.focused, (focused) => {
     if (focused) scheduleHide(true)
   })
+  watch(options.held, (held) => {
+    if (held) cancel()
+    else if (isVisible.value) scheduleHide()
+  })
   onScopeDispose(cancel)
 
   return { isVisible, show, scheduleHide, onActivity, onEnter, onLeave }

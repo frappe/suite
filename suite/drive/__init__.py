@@ -779,9 +779,17 @@ def rotate_link(grant: str) -> ShareLink:
 
 
 def revoke_link(grant: str) -> bool:
-    """Delete the share link `grant`; answer False when it is already gone. Needs MANAGE."""
+    """Delete the share link `grant`; answer False when it is already gone. Needs MANAGE.
+
+    Only a link is revoked here: a grant to a person, a group or the public is left alone, answering False.
+    """
+    import frappe
+
     from suite.drive._core.access import revoke_grant
 
+    principal = frappe.db.get_value("Drive Grant", grant, "principal")
+    if principal is not None and not str(principal).startswith("$LINK:"):
+        return False
     try:
         return revoke_grant(grant, _principals()) > 0
     except DriveNotFound:

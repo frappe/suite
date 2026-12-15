@@ -51,6 +51,7 @@ import { translate as __ } from '@/platform/translation'
  *   addSheet?: () => void, print?: (what: string) => void,
  *   insertChart?: () => void,
  *   readOnly?: () => boolean,
+ *   ownsKeyboard?: () => boolean,
  * }} actions
  */
 
@@ -111,7 +112,18 @@ function whenTyped(characters, run) {
   }
 }
 
+function scopedTo(ownsKeyboard, shortcuts) {
+  if (!ownsKeyboard) return shortcuts
+  return shortcuts.map((shortcut) => ({
+    ...shortcut,
+    enabled: () =>
+      ownsKeyboard() &&
+      (typeof shortcut.enabled === 'function' ? shortcut.enabled() : shortcut.enabled !== false),
+  }))
+}
+
 export function useShortcuts(actions) {
+  const ownsKeyboard = actions.ownsKeyboard
   const {
     formulaInputEl,
     cellEditorEl,
@@ -195,26 +207,27 @@ export function useShortcuts(actions) {
   let isPanelOpen = shortcutsOpen.value
   watch(shortcutsOpen, (open) => (isPanelOpen = open), { flush: 'sync' })
 
-  useKeyboardShortcut([
-    {
-      combo: 'Mod+Slash',
-      description: __('View shortcuts'),
-      group: 'Suite',
-      allowInInput: true,
-      ...whenTyped(['/'], openShortcuts),
-    },
-    {
-      combo: 'Shift+Slash',
-      description: __('View shortcuts'),
-      group: 'Suite',
-      enabled: () => !isPanelOpen,
-      preventDefault: false,
-      handler: (e) => {
-        if (e.defaultPrevented) return
-        e.preventDefault()
-        openShortcuts()
+  useKeyboardShortcut(
+    scopedTo(ownsKeyboard, [
+      {
+        combo: 'Mod+Slash',
+        description: __('View shortcuts'),
+        group: 'Suite',
+        allowInInput: true,
+        ...whenTyped(['/'], openShortcuts),
       },
-    },
+      {
+        combo: 'Shift+Slash',
+        description: __('View shortcuts'),
+        group: 'Suite',
+        enabled: () => !isPanelOpen,
+        preventDefault: false,
+        handler: (e) => {
+          if (e.defaultPrevented) return
+          e.preventDefault()
+          openShortcuts()
+        },
+      },
 
     {
       combo: 'Mod+F',
@@ -479,10 +492,12 @@ export function useShortcuts(actions) {
       handler: () => applyBorder?.(preset),
     })),
 
-    { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
-  ])
+      { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
+    ]),
+  )
 
-  useKeyboardShortcut([
+  useKeyboardShortcut(
+    scopedTo(ownsKeyboard, [
     { combo: 'ArrowUp', description: 'Move selection', group: 'Navigation', preventDefault: false },
     {
       combo: 'ArrowDown',
@@ -720,7 +735,8 @@ export function useShortcuts(actions) {
       enabled: notReadOnly,
       preventDefault: false,
     },
-  ])
+    ]),
+  )
 
   function onGlobalKey(e) {
     const inInput = _isInInput()

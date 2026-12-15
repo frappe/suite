@@ -293,6 +293,17 @@ describe('read-only gating', () => {
   })
 })
 
+describe('a sheet shown in a call', () => {
+  it('leaves its shortcuts to the call until someone works in the sheet', () => {
+    let owns = false
+    useShortcuts(makeActions({ ownsKeyboard: () => owns }))
+    const undo = find({ key: 'z', ctrl: true })
+    expect(undo.enabled?.()).toBe(false)
+    owns = true
+    expect(undo.enabled?.()).toBe(true)
+  })
+})
+
 describe('e.code shortcuts (onGlobalKey)', () => {
   it('Mod+Alt+Equal inserts rows/cols', () => {
     const a = makeActions()

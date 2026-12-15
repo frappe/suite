@@ -11,10 +11,10 @@
         class="col-start-2 flex items-center gap-1.5 pointer-events-auto transition-all duration-500 px-2 py-1"
         role="toolbar"
         :aria-label="__('Meeting controls')"
-        @mouseenter="onMouseEnter"
-        @mouseleave="onMouseLeave"
-        @focusin="onMouseEnter"
-        @focusout="onMouseLeave"
+        @mouseenter="onPointerEnter"
+        @mouseleave="onPointerLeave"
+        @focusin="onFocusIn"
+        @focusout="onFocusOut"
       >
         <ToolbarButton
           :variant="isMicOn ? 'default' : 'muted'"
@@ -36,7 +36,11 @@
           <MeetCameraOffIcon v-else />
         </ToolbarButton>
 
-        <Dropdown v-if="presentOptions.length > 1" :options="presentOptions">
+        <Dropdown
+          v-if="presentOptions.length > 1"
+          v-model:open="isPresentOpen"
+          :options="presentOptions"
+        >
           <ToolbarButton :show-tooltip="isVisible" :title="__('Present')">
             <MeetPresentIcon />
           </ToolbarButton>
@@ -116,10 +120,10 @@
         class="col-start-3 flex items-center justify-self-end gap-1.5 pointer-events-auto transition-all duration-500 px-2 py-1"
         role="group"
         :aria-label="__('Meeting side panels')"
-        @mouseenter="onMouseEnter"
-        @mouseleave="onMouseLeave"
-        @focusin="onMouseEnter"
-        @focusout="onMouseLeave"
+        @mouseenter="onPointerEnter"
+        @mouseleave="onPointerLeave"
+        @focusin="onFocusIn"
+        @focusout="onFocusOut"
       >
         <MeetingInfoPopover
           v-if="!isMobile"
@@ -194,6 +198,7 @@ import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
 
 import { useE2EEState } from '../composables/useE2EEState'
+import { useOwnsKeyboard } from '../composables/useKeyboardShortcuts'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useToolbarReveal } from '../composables/useToolbarReveal'
 import { autoHideToolbar } from '../data/mediaPreferences'
@@ -332,22 +337,21 @@ const diagnosticOptions = () => [
   },
 ]
 
-const presentOptions = computed(() =>
-  props.canShareDocument && !props.isScreenSharing && canScreenShare()
-    ? [
-        {
-          icon: 'lucide-monitor-up',
-          label: __('Share screen'),
-          onClick: () => emit('toggle-screen-share'),
-        },
-        {
-          icon: 'lucide-file-text',
-          label: __('Share a document'),
-          onClick: () => emit('share-document'),
-        },
-      ]
-    : [],
-)
+const presentOptions = computed(() => {
+  if (!props.canShareDocument || (!canScreenShare() && !props.isScreenSharing)) return []
+  return [
+    {
+      icon: props.isScreenSharing ? 'lucide-monitor-off' : 'lucide-monitor-up',
+      label: props.isScreenSharing ? __('Stop sharing screen') : __('Share screen'),
+      onClick: () => emit('toggle-screen-share'),
+    },
+    {
+      icon: 'lucide-file-text',
+      label: __('Share a document'),
+      onClick: () => emit('share-document'),
+    },
+  ]
+})
 
 const moreOptions = computed(() =>
   props.mediaOnly
@@ -431,21 +435,30 @@ const moreOptions = computed(() =>
 
 const isMoreOpen = ref(false)
 const isMoreTooltipMuted = ref(false)
+const isPresentOpen = ref(false)
 watch(isMoreOpen, (open) => {
   if (open) isMoreTooltipMuted.value = true
 })
-const isHovering = ref(false)
+const isPointerInside = ref(false)
+const isFocusWithin = ref(false)
 const showMeetingInfo = ref(false)
 const showSettingsDialog = ref(false)
 const showMeetingInfoWhenE2EEReady = ref(false)
+const ownsKeyboard = useOwnsKeyboard()
 const reveal = useToolbarReveal({
   autoHide: () => autoHideToolbar.value,
   focused: () => !!props.focused,
-  held: () => isHovering.value || !!props.isReactionPickerOpen,
+  held: () =>
+    isPointerInside.value ||
+    isFocusWithin.value ||
+    isMoreOpen.value ||
+    isPresentOpen.value ||
+    !!props.isReactionPickerOpen,
 })
 const isVisible = reveal.isVisible
 const showControls = reveal.show
 const resetHideTimer = reveal.scheduleHide
+defineExpose({ hold: reveal.onEnter, release: reveal.onLeave })
 
 function openSettings() {
   showSettingsDialog.value = true
@@ -473,13 +486,30 @@ const handleActivity = (event) => {
   reveal.onActivity(touch ?? (typeof event.clientY === 'number' ? event : undefined))
 }
 
-const onMouseEnter = () => {
-  isHovering.value = true
+const onPointerEnter = () => {
+  isPointerInside.value = true
   reveal.onEnter()
 }
 
-const onMouseLeave = () => {
-  isHovering.value = false
+const onPointerLeave = () => {
+  isPointerInside.value = false
+  reveal.onLeave()
+}
+
+const onFocusIn = () => {
+  isFocusWithin.value = true
+  reveal.onEnter()
+}
+
+const onFocusOut = (event: FocusEvent) => {
+  const next = event.relatedTarget
+  if (
+    next instanceof Node &&
+    event.currentTarget instanceof Node &&
+    event.currentTarget.contains(next)
+  )
+    return
+  isFocusWithin.value = false
   reveal.onLeave()
 }
 
@@ -491,7 +521,11 @@ const handleShortcut = (event) => {
     return
   }
 
-  if ((event.ctrlKey || event.metaKey) && ['d', 'e'].includes(event.key.toLowerCase())) {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    ['d', 'e'].includes(event.key.toLowerCase()) &&
+    ownsKeyboard()
+  ) {
     showControls()
   }
 }
@@ -508,7 +542,7 @@ const showMeetingInfoForReadyE2EE = () => {
 const handleReactionSelect = (emoji) => {
   emit('toggle-reactions', emoji)
 
-  isHovering.value = false
+  isPointerInside.value = false
   updateReactionPickerOpen(false)
   resetHideTimer(true)
 }

@@ -29,6 +29,7 @@ export type ShareRole = ContentShare['role']
 export type NewDocumentType = ContentShareStartNewInput['content_doctype']
 
 export const KEEP_ALIVE_MS = 30_000
+export const RETRY_AFTER_MS = [1_000, 3_000, 9_000]
 export const CONTENT_SHARE_EVENT = 'meeting:content_share'
 
 export interface GuestProof {
@@ -46,6 +47,7 @@ export interface ContentShareOptions {
   guestProof: () => GuestProof | null
   setInterval?: typeof globalThis.setInterval
   clearInterval?: typeof globalThis.clearInterval
+  setTimeout?: (run: () => void, ms: number) => unknown
 }
 
 export interface ContentShareController {
@@ -59,6 +61,7 @@ export interface ContentShareController {
   startNew(type: NewDocumentType, role: ShareRole, replace?: boolean): Promise<void>
   setRole(role: ShareRole): Promise<void>
   stop(): Promise<void>
+  leave(): Promise<void>
 }
 
 const contentShareKey: InjectionKey<ContentShareController> = Symbol('meet-content-share')
@@ -76,7 +79,11 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   const isSharer = computed(() => !!share.value && share.value.sharer === options.localUserId())
   const canStop = computed(() => isSharer.value || (!!share.value && options.canModerate()))
   const canShare = computed(() => options.isJoined() && !options.guestProof())
+  const later =
+    options.setTimeout ?? ((run: () => void, ms: number) => globalThis.setTimeout(run, ms))
   let reading = 0
+  let retries = 0
+  let disposed = false
   let keepAlive: ReturnType<typeof globalThis.setInterval> | undefined
 
   async function refresh() {
@@ -93,6 +100,25 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     if (request === reading) share.value = current
   }
 
+  function refreshSoon() {
+    const attempt = retries
+    void refresh()
+      .then(() => {
+        retries = 0
+      })
+      .catch(() => {
+        const wait = RETRY_AFTER_MS[attempt]
+        if (wait === undefined || disposed) {
+          retries = 0
+          return
+        }
+        retries = attempt + 1
+        later(() => {
+          if (!disposed) refreshSoon()
+        }, wait)
+      })
+  }
+
   function show(next: ContentShare) {
     reading += 1
     share.value = next
@@ -107,7 +133,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
       return
     }
     if (announced.name !== share.value?.name || announced.version !== share.value?.version) {
-      void refresh().catch(() => {})
+      refreshSoon()
     }
   }
 
@@ -167,7 +193,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     if (!kept) await refresh()
   }
 
-  watch(options.isJoined, () => void refresh().catch(() => {}), { immediate: true })
+  watch(options.isJoined, refreshSoon, { immediate: true })
 
   watch(isSharer, (sharing) => {
     if (keepAlive !== undefined) unschedule(keepAlive)
@@ -196,7 +222,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   })
 
   function onReconnect() {
-    void refresh().catch(() => {})
+    refreshSoon()
   }
 
   let isUnloading = false
@@ -208,7 +234,12 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   options.socket?.on('connect', onReconnect)
   globalThis.addEventListener?.('pagehide', onUnload)
 
+  async function leave() {
+    if (isSharer.value) await stop().catch(() => {})
+  }
+
   onScopeDispose(() => {
+    disposed = true
     options.socket?.off(CONTENT_SHARE_EVENT, onEvent)
     options.socket?.off('connect', onReconnect)
     globalThis.removeEventListener?.('pagehide', onUnload)
@@ -233,6 +264,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     startNew,
     setRole,
     stop,
+    leave,
   }
 }
 

@@ -12,10 +12,14 @@ export const meetingControls = reactive({
   isMicOn: false,
 })
 
+export function useOwnsKeyboard() {
+  const inContentShare = useInteractionWithin((target) => !!target.closest('[data-content-share]'))
+  return () => isNotTyping() && !inContentShare.value
+}
+
 export function useKeyboardShortcuts(isActive?: () => boolean) {
   const isActiveFn = isActive || (() => true)
-  const inContentShare = useInteractionWithin((target) => !!target.closest('[data-content-share]'))
-  const ownsKeyboard = () => isNotTyping() && !inContentShare.value
+  const ownsKeyboard = useOwnsKeyboard()
 
   let unmutedByPushToTalk = false
 
