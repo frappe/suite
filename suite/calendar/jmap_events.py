@@ -305,7 +305,9 @@ def occurrences_from(
     yearly one had appeared once. The window is not optional — expansion is refused without
     one — which is why both ends are named; the near end is the caller's per series, since
     where a series' window should begin depends on how often it runs. A series with nothing in
-    its window is absent from the answer, as is one whose query the server refused.
+    its window is absent from the answer, as is one whose query the server refused. Each
+    occurrence is listed once, though Stalwart lists an overridden one twice when the series
+    carries a `sequence`, as a delivered invitation does.
     """
 
     with client.batch() as b:
@@ -325,7 +327,7 @@ def occurrences_from(
             for uid, after in after_by_uid.items()
         }
 
-    return {uid: list(h.result.ids) for uid, h in handles.items() if not h.error}
+    return {uid: list(dict.fromkeys(h.result.ids)) for uid, h in handles.items() if not h.error}
 
 
 def _queue_query(b, **arguments):

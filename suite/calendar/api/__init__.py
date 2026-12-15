@@ -249,7 +249,13 @@ def _events_in_window(
     account: str, from_date: str, to_date: str, time_zone: str, calendar_ids: list[str] | None = None
 ) -> list[dict]:
     """Every event in the window, page by page rather than the first page alone; only those on
-    `calendar_ids` when given."""
+    `calendar_ids` when given.
+
+    Each occurrence once. Stalwart (0.16.20) lists an overridden occurrence twice, under one id,
+    when the series carries a `sequence` — and every invitation delivered by mail does, so one
+    answered on its own date came back twice. The pages are read by position as the server
+    counts it, repeats included, and the repeat is dropped once they are all in.
+    """
 
     query = {"after": normalize_utc_z(from_date), "before": normalize_utc_z(to_date)}
     if calendar_ids:
@@ -287,7 +293,7 @@ def _events_in_window(
             ),
         )
 
-    return events
+    return list({event["id"]: event for event in events}.values())
 
 
 @frappe.whitelist()
