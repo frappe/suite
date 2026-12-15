@@ -359,6 +359,26 @@ class TestWriterCollabStage(CollabCase):
 
         self.assertEqual((status, body["collab"]), (403, "forbidden"))
 
+    def test_a_later_piece_does_not_rewrite_the_created_time_of_earlier_pieces(self):
+        self.set_mode("on")
+        node = self.new_document()
+        sid, client_id = self.start_session(node)
+        change = big_change(client_id, 600_000)
+        stage_id = self.stage(node, sid, change, order=[0])
+        old = frappe.utils.now_datetime() - timedelta(minutes=16)
+        frappe.db.sql(
+            "UPDATE `__writer_content_stage` SET `created` = %s WHERE `stage_id` = %s", (old, stage_id)
+        )
+        frappe.db.commit()
+        header, _rows = self.open_document(node)
+        self.put_piece(node, stage_id, 1, piece_body(header["lineage"], sid, 1, change, pieces_of(change)[1]))
+        rows = frappe.db.sql(
+            "SELECT `created` FROM `__writer_content_stage` WHERE `stage_id` = %s ORDER BY `idx`",
+            stage_id,
+            as_dict=True,
+        )
+        self.assertLess(rows[0].created, rows[1].created - timedelta(minutes=10))
+
     def test_the_sweeper_drops_pieces_older_than_a_quarter_hour(self):
         self.set_mode("on")
         node = self.new_document()

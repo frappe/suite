@@ -1268,6 +1268,7 @@ def store_file(
     title: str,
     stream: IO[bytes],
     *,
+    folders: Sequence[str] = (),
     content_modified: datetime | int | float | str | None = None,
     reservation: str | None = None,
     read_only: bool = False,
@@ -1301,6 +1302,12 @@ def store_file(
     savepoint = f"drive_store_file_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
+        for folder_title in folders:
+            parent = ensure_folder(principals, parent, folder_title)
+        if folders:
+            parent_row = _node(parent)
+            require(parent_row, UPLOAD, principals)
+            _validate_parent(parent_row)
         _lock_create_parent(parent)
         node = create_file(
             principals,

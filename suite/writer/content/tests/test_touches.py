@@ -18,8 +18,33 @@ from suite.writer.content.tests.support import OUTSIDER, WRITER
 
 
 class TestWriterTouches(DriveCallbackCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch("suite.content.touches._after_commit", side_effect=lambda fn: fn()))
+        self.enterContext(patch("frappe.enqueue", side_effect=self._enqueue))
+
+    def _enqueue(self, method, **kwargs):
+        if method != jobs.FOLLOW:
+            return None
+
+        return frappe.get_attr(method)(app=kwargs["app"], doc_id=kwargs["doc_id"], column=kwargs["column"])
+
     def content_modified(self, node: str):
         return frappe.db.get_value("Drive Node", node, "content_modified")
+
+    def test_pushes_schedule_each_due_follower_after_commit_with_a_dedup_key(self):
+        node = self.new_document()
+        with patch.object(scheduling, "enqueue") as enqueue:
+            self.type_into(node, ["one"])
+
+        doc_id = self.doc_row(node).id
+        self.assertEqual(len(enqueue.call_args_list), 2)
+        for queued, column in zip(enqueue.call_args_list, ("touched", "versioned"), strict=True):
+            self.assertEqual(queued.args, (jobs.FOLLOW, f"suite-collab-{column}-writer-{doc_id}"))
+            self.assertEqual(
+                queued.kwargs,
+                {"app": "writer", "doc_id": doc_id, "column": column},
+            )
 
     def test_pushes_move_the_documents_last_change_at_most_every_ten_minutes(self):
         node = self.new_document()

@@ -246,7 +246,7 @@ def transfer_user_drive(
     return transfer(user, to_user, to_drive, fingerprint, _principals(), confirm_access=confirm_access)
 
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import IO, TYPE_CHECKING, NoReturn
 
@@ -677,6 +677,7 @@ def store_file(
     title: str,
     stream: IO[bytes],
     *,
+    folders: Sequence[str] = (),
     content_modified: datetime | int | float | str | None = None,
     reservation: str | None = None,
     read_only: bool = False,
@@ -686,9 +687,11 @@ def store_file(
     For a producer that holds the bytes itself, with no browser upload and no
     blob a client could name: a background job publishing an artifact. The
     bytes are stored, deduplicated, and charged to the root in one call; the
-    title is deduplicated the way §8.6 says. `reservation` names a storage
-    reservation the caller charged these bytes to in advance; it is consumed
-    in the same step, so the bytes never count twice against the root.
+    title is deduplicated the way §8.6 says. `folders` names folders to ensure
+    below `parent` after the bytes are stored and before the node is created,
+    so folder writes never stay open across the upload. `reservation` names a
+    storage reservation the caller charged these bytes to in advance; it is
+    consumed in the same step, so the bytes never count twice against the root.
     Needs UPLOAD on `parent`.
     A read-only file keeps its original bytes while remaining movable and shareable.
     """
@@ -699,6 +702,7 @@ def store_file(
         parent,
         title,
         stream,
+        folders=folders,
         content_modified=content_modified,
         reservation=reservation,
         read_only=read_only,

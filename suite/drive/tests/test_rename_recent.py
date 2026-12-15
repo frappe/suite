@@ -172,7 +172,9 @@ class ExecuteTest(ExecuteCase):
     def test_an_empty_target_is_dropped_first(self):
         self.tables(legacy=True, target=True, rows=0)
         patch.execute()
-        self.frappe.delete_doc.assert_called_once_with("DocType", TARGET, force=True, ignore_permissions=True)
+        self.frappe.delete_doc.assert_called_once_with(
+            "DocType", TARGET, force=True, ignore_permissions=True, delete_permanently=True
+        )
         self.frappe.rename_doc.assert_called_once_with("DocType", LEGACY, TARGET, force=True)
 
     def test_a_populated_target_stops_the_migration(self):

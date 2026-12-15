@@ -142,12 +142,18 @@ class ServerFacts:
 
     max_allowed_packet: int | None = None
     node_version: str | None = None
+    db_type: str = "mariadb"
 
     @classmethod
     def for_site(cls) -> ServerFacts:
-        [[packet]] = frappe.db.sql("SELECT @@global.max_allowed_packet")
+        db_type = frappe.db.db_type or "mariadb"
+        packet = None
+        if db_type == "mariadb":
+            [[packet]] = frappe.db.sql("SELECT @@global.max_allowed_packet")
         return cls(
-            max_allowed_packet=int(packet) if packet is not None else None, node_version=_node_version()
+            max_allowed_packet=int(packet) if packet is not None else None,
+            node_version=_node_version(),
+            db_type=db_type,
         )
 
 
@@ -419,7 +425,7 @@ def preflight(
     disk = disk or DiskSettings()
     checks = [
         _gate_check(env),
-        _packet_check(server.max_allowed_packet),
+        _packet_check(server.max_allowed_packet, server.db_type),
         _node_check(server.node_version),
     ]
     accepted = _accepted_entries(accepted_defects, checks)
@@ -557,8 +563,10 @@ def _gate_check(env) -> Check:
     return Check(name, True)
 
 
-def _packet_check(packet: int | None) -> Check:
+def _packet_check(packet: int | None, db_type: str = "mariadb") -> Check:
     name = f"MariaDB max_allowed_packet is at least {PACKET_MIN // MIB} MiB"
+    if db_type != "mariadb":
+        return Check(name, True, f"not applicable to {db_type}")
     if packet is not None and packet >= PACKET_MIN:
         return Check(name, True, f"{packet} bytes")
     found = "not reported by the server" if packet is None else f"{packet} bytes ({packet / MIB:.0f} MiB)"

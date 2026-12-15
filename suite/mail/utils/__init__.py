@@ -84,10 +84,12 @@ def is_jmap_server_configured(raise_exception: bool = False) -> bool:
     return False
 
 
-def log_mail_error(title: str | None = None, message: str | None = None, **kwargs) -> None:
+def log_mail_error(
+    title: str | None = None, message: str | None = None, *, defer_insert: bool = True, **kwargs
+) -> None:
     """Logs an error, prefixing the title with "[Mail]" so mail errors can be filtered out."""
 
-    log_error("Mail", title=title, message=message, **kwargs)
+    log_error("Mail", title=title, message=message, defer_insert=defer_insert, **kwargs)
 
 
 def get_mbox_files(base_dir: str) -> list[str]:

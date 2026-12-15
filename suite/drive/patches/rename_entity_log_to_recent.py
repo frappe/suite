@@ -145,7 +145,7 @@ def execute() -> None:
             frappe.db.sql(COLLAPSE_DUPLICATES)
 
         if action == CLEAR_TARGET:
-            frappe.delete_doc("DocType", TARGET, force=True, ignore_permissions=True)
+            frappe.delete_doc("DocType", TARGET, force=True, ignore_permissions=True, delete_permanently=True)
 
         frappe.rename_doc("DocType", LEGACY, TARGET, force=True)
 

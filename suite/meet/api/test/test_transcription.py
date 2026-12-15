@@ -249,6 +249,7 @@ class IntegrationTestTranscription(IntegrationTestCase):
                     ) as upload,
                 ):
                     claimed = transcription.claim("worker")
+                    frappe.db.commit()
                     result = transcription.fail(
                         job.name,
                         claimed["lease_token"],
@@ -706,3 +707,55 @@ class IntegrationTestTranscription(IntegrationTestCase):
         job.reload()
         self.assertFalse(job.artifact)
         self.assertEqual(job.failure_code, "no_usable_segments")
+
+    def _processing_job(self):
+        job = self.job("Processing")
+        source = dict(source_id="speech", speaker_id="a", speaker_name="Anita", start_ms=0, end_ms=1000)
+        job.manifest = json.dumps({"segments": [source], "gaps": []})
+        job.lease_worker = "worker"
+        job.lease_token_hash = hashlib.sha256(b"lease-token").hexdigest()
+        job.lease_expires_at = now_datetime() + timedelta(seconds=60)
+        job.save(ignore_permissions=True)
+        frappe.db.commit()
+        return job, source
+
+    def test_complete_publishes_before_locking_and_rolls_back_when_the_lease_is_lost(self):
+        job, source = self._processing_job()
+        before = {d: set(frappe.get_all(d, pluck="name")) for d in ("Drive Node", "File Blob")}
+        lost = frappe.get_doc("Meet Transcription Job", job.name)
+        lost.lease_token_hash = hashlib.sha256(b"other-token").hexdigest()
+        events, publish = [], transcription._publish
+        with (
+            patch.object(transcription, "_authenticate"),
+            patch.object(transcription, "_locked", side_effect=lambda n: events.append("locked") or lost),
+            patch.object(
+                transcription, "_publish", side_effect=lambda *a: events.append("publish") or publish(*a)
+            ),
+            self.assertRaises(frappe.PermissionError),
+        ):
+            transcription.complete(
+                job.name,
+                "lease-token",
+                "worker",
+                [{**source, "text": "Recovered speech."}],
+                processed_source_ids=["speech"],
+            )
+        self.assertEqual(events, ["publish", "locked"])
+        self.assertEqual(
+            {d: set(frappe.get_all(d, pluck="name")) for d in ("Drive Node", "File Blob")}, before
+        )
+
+    def test_maintenance_deletes_the_source_without_holding_the_job_lock(self):
+        job = self.job("Ready")
+        job.save(ignore_permissions=True)
+        frappe.db.commit()
+        events, locked = [], transcription._locked
+        with (
+            patch.object(
+                transcription, "_locked", side_effect=lambda n: events.append("locked") or locked(n)
+            ),
+            patch("suite.meet.transcription.client.recorder", side_effect=lambda *a: events.append("delete")),
+        ):
+            transcription.maintenance()
+        index = events.index("delete")
+        self.assertEqual(events[index - 1 : index + 2], ["locked", "delete", "locked"])

@@ -483,7 +483,9 @@ class TestSiteSchemaGateway(unittest.TestCase):
             db.exists.side_effect = lambda doctype, name: name == "Drive Permission"
             dropped = SiteSchemaGateway().drop_doctypes(("Drive Permission", "Drive Token"))
         self.assertEqual(dropped, 1)
-        delete_doc.assert_called_once_with("DocType", "Drive Permission", ignore_permissions=True, force=True)
+        delete_doc.assert_called_once_with(
+            "DocType", "Drive Permission", ignore_permissions=True, force=True, delete_permanently=True
+        )
         self.assertEqual(
             [call.args[0] for call in db.sql_ddl.call_args_list],
             ["DROP TABLE IF EXISTS `tabDrive Permission`", "DROP TABLE IF EXISTS `tabDrive Token`"],

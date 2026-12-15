@@ -125,7 +125,7 @@ def enqueue_render(node: str) -> None:
     try:
         frappe.enqueue(
             "suite.drive._core.previews.render",
-            queue="short",
+            queue="long",
             enqueue_after_commit=True,
             node=node,
         )
@@ -167,8 +167,11 @@ def render(node: str) -> None:
 
     with _open_source(source, snapshot.mime) as stream:
         preview_bytes = _render_webp(stream, snapshot.mime)
+    if frappe.db.get_value("Drive Node", node, "blob") != source_blob:
+        return
     preview = put_blob(io.BytesIO(preview_bytes), is_private=True, filename=f"{node}.webp")
-    _publish_rendered(node, source_blob, preview.name)
+    if not _publish_rendered(node, source_blob, preview.name):
+        frappe.db.rollback()
 
 
 def push_preview(principals: Principals, node: str, image_bytes: bytes, mime: str) -> None:

@@ -48,6 +48,7 @@ from suite.content.wire import WRITERS_HIGH, PushHeader, adaptive_pace_ms, busy_
 UPGRADING_RETRY_MS = 30_000
 SUSPECT_RETRY_MS = 5 * 60_000
 FINAL_PUSH_WAIT_S = 2
+SQLITE_PUSH_WAIT_S = 0.25
 
 
 def stored_seqs_through(
@@ -183,13 +184,14 @@ def locked_doc(app: str, doc_id: str, is_final: bool) -> frappe._dict:
         previous_timeout = frappe.db.get_execution_timeout() if sqlite else None
         try:
             if sqlite:
-                frappe.db.set_execution_timeout(FINAL_PUSH_WAIT_S if lock.startswith("WAIT") else 0)
-                frappe.db.commit()
+                frappe.db.set_execution_timeout(
+                    FINAL_PUSH_WAIT_S if lock.startswith("WAIT") else SQLITE_PUSH_WAIT_S
+                )
             locked_rows = frappe.db.sql(
                 f"""SELECT `lineage`, `head_rev`, `head_chain`, `mode`, `start_clocks`, `schema_steps`, `suspect_held`,
                 `state_bytes`, `tail_rows`, `tail_bound`, `next_compaction_at`, `last_compaction_ms`,
                 `restore_token`, `restore_deadline`, `restore_rev`
-                FROM `{doc_table}` WHERE `id` = %s FOR UPDATE {lock}""",
+                FROM `{doc_table}` WHERE `id` = %s FOR UPDATE {"" if sqlite else lock}""",
                 doc_id,
                 as_dict=True,
             )
@@ -506,4 +508,5 @@ def put_piece(app: str, doc_id: str, stage_id: str, piece: stage.Piece, user: st
     except stage.Full:
         raise Refusal(423, "stage_full", retry_ms=stage.FULL_RETRY_MS) from None
 
+    frappe.db.commit()
     return {"staged": piece.index}

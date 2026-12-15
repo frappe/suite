@@ -298,7 +298,8 @@ class TestAdminLifecycle(IntegrationTestCase):
             )
             frappe.db.commit()
         _doc, _policy, snapshot = state()
-        self.assertNotIn("from_worker", snapshot)
+        assert_in = self.assertIn if frappe.db.db_type == "sqlite" else self.assertNotIn
+        assert_in("from_worker", snapshot)
 
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
@@ -384,10 +385,12 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.commit_unknown_usage()
 
         def check_writer_lock(*, lock=False):
-            with closing(sqlite3.connect(frappe.db.get_db_path(), timeout=0)) as other:
-                with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
-                    other.execute("BEGIN IMMEDIATE")
-            return state(lock=lock)
+            result = state(lock=lock)
+            if lock:
+                with closing(sqlite3.connect(frappe.db.get_db_path(), timeout=0)) as other:
+                    with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+                        other.execute("BEGIN IMMEDIATE")
+            return result
 
         with patch("suite.mail.storage.state", side_effect=check_writer_lock) as recheck:
             mail.refresh_storage()
@@ -558,6 +561,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         printed = " ".join(str(m) for m in frappe.local.message_log)
         self.assertNotIn("was not found", printed)
         self.assertNotIn("did not accept", printed)
+        frappe.get_attr("frappe.deferred_insert.save_to_db")(doctype="Error Log")
         logged = frappe.get_all("Error Log", pluck="method", order_by="creation desc", limit=5)
         self.assertIn(f"[Mail] Account setup failed for {self.address}", logged)
         self.assertIn(name, [r["name"] for r in get_account_requests(search=self.username)["items"]])

@@ -30,6 +30,19 @@ EXPIRY = timedelta(minutes=15)
 FULL_RETRY_MS = 60_000
 PLACES = {"save": ("from", "to"), "render": ("rev", "q_epoch")}
 
+EXPIRE_SAVE_PIECES_SQL = """
+DELETE FROM `{stage_table}`
+WHERE purpose = 'save'
+  AND (doc_id, stage_id) IN (
+      SELECT doc_id, stage_id FROM (
+          SELECT doc_id, stage_id FROM `{stage_table}`
+          WHERE purpose = 'save'
+          GROUP BY doc_id, stage_id
+          HAVING MAX(created) < %(cutoff)s
+      ) AS expired
+  )
+"""
+
 
 class Malformed(Exception):
     pass
@@ -229,12 +242,13 @@ def insert_piece(app: str, doc_id: str, stage_id: str, index: int, shape: Shape,
 
 
 def store_piece(app: str, doc_id: str, stage_id: str, piece: Piece, user: str) -> None:
-    """Keep one piece; the same bytes again at its index only restart the stage's expiry."""
-    if not already_staged(app, doc_id, stage_id, piece.index, piece.shape, piece.payload):
-        check_room(app, doc_id, user, len(piece.payload))
-        insert_piece(app, doc_id, stage_id, piece.index, piece.shape, piece.payload)
+    """Keep one piece; the same bytes again at its index refresh that piece's expiry."""
+    if already_staged(app, doc_id, stage_id, piece.index, piece.shape, piece.payload):
+        refresh_expiry(app, doc_id, stage_id, piece.index)
+        return
 
-    refresh_expiry(app, doc_id, stage_id)
+    check_room(app, doc_id, user, len(piece.payload))
+    insert_piece(app, doc_id, stage_id, piece.index, piece.shape, piece.payload)
 
 
 def shape_of(header: dict, purpose: str, sha_total: bytes) -> Shape:
@@ -259,17 +273,17 @@ def stored_shape(row: frappe._dict) -> Shape:
     return Shape(**{**stored, "sha_total": bytes(row.sha_total)})
 
 
-def refresh_expiry(app: str, doc_id: str, stage_id: str) -> None:
-    """Restart the expiry of every piece of the stage, so a slow upload loses none of its early pieces."""
+def refresh_expiry(app: str, doc_id: str, stage_id: str, index: int) -> None:
+    """Restart the expiry of the piece that arrived again."""
     stage = Table(table(app, "stage"))
     (
         frappe.qb.update(stage)
         .set(stage.created, frappe.utils.now_datetime())
         .where(stage.doc_id == doc_id)
         .where(stage.stage_id == stage_id)
+        .where(stage.idx == index)
         .run()
     )
-    frappe.db.commit()
 
 
 def assemble(app: str, doc_id: str, stage_id: str, sid: str, seq_from: int, seq_to: int) -> bytes:
@@ -333,9 +347,9 @@ def drop_stage(app: str, doc_id: str, stage_id: str) -> None:
 
 
 def expire_pieces(app: str, now: datetime) -> None:
-    """Delete save pieces older than `EXPIRY`; their tab still holds the change and can stage it again."""
-    stage = Table(table(app, "stage"))
-    frappe.qb.from_(stage).delete().where(stage.purpose == "save").where(stage.created < now - EXPIRY).run()
+    """Delete save stages whose newest piece is older than `EXPIRY`."""
+    stage_table = table(app, "stage")
+    frappe.db.sql(EXPIRE_SAVE_PIECES_SQL.format(stage_table=stage_table), {"cutoff": now - EXPIRY})
     frappe.db.commit()
 
 

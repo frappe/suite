@@ -11,6 +11,7 @@ from frappe.query_builder import Criterion, Table
 from frappe.utils import now_datetime
 
 from suite import drive
+from suite.content import scheduling
 from suite.content.db import changed_rows
 from suite.content.log import Refusal
 from suite.content.tables import table
@@ -66,6 +67,7 @@ TOUCH = Follower(
     failure="Collab: Drive touch failed",
 )
 VERSION = Follower(column="versioned", hook=version_edits, failure="Collab: automatic version failed")
+FOLLOWERS = {follower.column: follower for follower in (TOUCH, VERSION)}
 
 
 def due(doc: frappe._dict, follower: Follower) -> bool:
@@ -74,6 +76,33 @@ def due(doc: frappe._dict, follower: Follower) -> bool:
     unfollowed = int(doc.head_rev) > int(doc[f"{follower.column}_rev"])
     quiet = followed_at is None or followed_at <= now_datetime() - TOUCH_EVERY
     return doc.mode != "purged" and unfollowed and quiet
+
+
+def schedule(app: str, doc_id: str, follower: Follower) -> None:
+    """Queue one follower to run after the push commits, once per document and follower."""
+
+    def enqueue() -> None:
+        try:
+            scheduling.enqueue(
+                "suite.content.jobs.follow",
+                f"suite-collab-{follower.column}-{app}-{doc_id}",
+                app=app,
+                doc_id=doc_id,
+                column=follower.column,
+            )
+        except Exception:
+            frappe.log_error(
+                title="Collab follow: request failed",
+                message=f"{app} document {doc_id} {follower.column}\n{frappe.get_traceback()}",
+                reference_doctype="Suite Collab Settings",
+                defer_insert=True,
+            )
+
+    _after_commit(enqueue)
+
+
+def _after_commit(callback: Callable[[], None]) -> None:
+    frappe.db.after_commit.add(callback)
 
 
 def follow(app: str, doc_id: str, follower: Follower) -> None:

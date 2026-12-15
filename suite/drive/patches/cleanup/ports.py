@@ -359,7 +359,9 @@ class SiteSchemaGateway:
         removed = 0
         for doctype in doctypes:
             if frappe.db.exists("DocType", doctype):
-                frappe.delete_doc("DocType", doctype, ignore_permissions=True, force=True)
+                frappe.delete_doc(
+                    "DocType", doctype, ignore_permissions=True, force=True, delete_permanently=True
+                )
                 removed += 1
             frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
         if removed:

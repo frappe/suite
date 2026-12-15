@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from suite.drive.patches.build.environment import LegacyS3Config
 from suite.drive.patches.build.legacy import (
@@ -313,6 +314,19 @@ class ServerChecks(PreflightCase):
                     ServerFacts(max_allowed_packet=self.ROOMY, node_version=version)
                 )
                 self.assertEqual(report.verdict, GO)
+
+    def test_non_mariadb_skips_the_packet_query(self):
+        for db_type in ("sqlite", "postgres"):
+            with (
+                self.subTest(db_type=db_type),
+                patch("suite.drive.patches.build.preflight._node_version", return_value="v22.13.0"),
+                patch("suite.drive.patches.build.preflight.frappe.db", new=MagicMock()) as db,
+            ):
+                db.db_type = db_type
+                facts = ServerFacts.for_site()
+            db.sql.assert_not_called()
+            self.assertEqual((facts.db_type, facts.max_allowed_packet), (db_type, None))
+            self.assertEqual(self.checked(facts)[1], [])
 
 
 class NothingIsWritten(PreflightCase):

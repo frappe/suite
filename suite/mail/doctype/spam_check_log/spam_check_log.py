@@ -11,79 +11,70 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, get_datetime, now, time_diff_in_seconds
+from frappe.utils.logging import delete_old_records_in_batches
 
 from suite.mail.utils import get_config
 from suite.mail.utils.dns import get_host_by_ip
+
+SPAMD_RESPONSE_MAX_LENGTH = 64 * 1024
 
 
 class SpamCheckLog(Document):
     @staticmethod
     def clear_old_logs(days=7) -> None:
-        log = frappe.qb.DocType("Spam Check Log")
-        frappe.db.delete(log, filters=(log.creation < get_datetime(add_to_date(now(), days=-days))))
+        cutoff = get_datetime(add_to_date(now(), days=-days))
+        delete_old_records_in_batches(frappe.db, "Spam Check Log", cutoff)
 
     def autoname(self) -> None:
         self.name = str(uuid7())
 
-    def validate(self) -> None:
-        if self.is_new():
-            self.set_source_ip_address()
-            self.set_source_host()
-            self.scan_message()
 
-    def set_source_ip_address(self) -> None:
-        """Sets the source IP address"""
+def scan_message(message: str, source_ip: str | None = None) -> dict[str, object]:
+    """Scan the message with SpamAssassin and return the log fields without saving them."""
 
-        self.source_ip_address = frappe.local.request_ip
+    source_ip = source_ip or frappe.local.request_ip
+    source_host = get_host_by_ip(source_ip)
+    config = get_config()
+    spamd_host = config.get("spamd_host")
+    spamd_port = config.get("spamd_port")
 
-    def set_source_host(self) -> None:
-        """Sets the source host"""
+    if not all([spamd_host, spamd_port]):
+        frappe.throw(_("Configure SpamAssassin (spamd) host and port to enable spam detection."))
 
-        self.source_host = get_host_by_ip(self.source_ip_address)
+    scanning_mode = config.get("spamd_scanning_mode", "Hybrid Approach")
+    hybrid_scanning_threshold = config.get("spamd_hybrid_scanning_threshold", 2.0)
+    started_at = now()
+    response: str | None = None
 
-    def scan_message(self) -> None:
-        """Scans the message for spam"""
+    if scanning_mode == "Hybrid Approach":
+        message_without_attachments = get_message_without_attachments(message)
+        initial_response = query_spamd(spamd_host, spamd_port, message_without_attachments)
+        if extract_spam_score(initial_response) < hybrid_scanning_threshold:
+            response = initial_response
+    elif scanning_mode == "Exclude Attachments":
+        message = get_message_without_attachments(message)
 
-        config = get_config()
-        spamd_host = config.get("spamd_host")
-        spamd_port = config.get("spamd_port")
-
-        if not all([spamd_host, spamd_port]):
-            frappe.throw(_("Configure SpamAssassin (spamd) host and port to enable spam detection."))
-
-        scanning_mode = config.get("spamd_scanning_mode", "Hybrid Approach")
-        hybrid_scanning_threshold = config.get("spamd_hybrid_scanning_threshold", 2.0)
-
-        response = None
-        self.started_at = now()
-
-        if scanning_mode == "Hybrid Approach":
-            message_without_attachments = get_message_without_attachments(self.message)
-            initial_response = scan_message(spamd_host, spamd_port, message_without_attachments)
-            initial_spam_score = extract_spam_score(initial_response)
-
-            if initial_spam_score < hybrid_scanning_threshold:
-                response = initial_response
-
-        elif scanning_mode == "Exclude Attachments":
-            self.message = get_message_without_attachments(self.message)
-
-        response = response or scan_message(spamd_host, spamd_port, self.message)
-        self.spamd_response = response
-        self.scanning_mode = scanning_mode
-        self.hybrid_scanning_threshold = hybrid_scanning_threshold
-        self.spam_score = extract_spam_score(response)
-        self.completed_at = now()
-        self.duration = time_diff_in_seconds(self.completed_at, self.started_at)
+    response = response or query_spamd(spamd_host, spamd_port, message)
+    completed_at = now()
+    return {
+        "source_ip_address": source_ip,
+        "source_host": source_host,
+        "spamd_response": response[:SPAMD_RESPONSE_MAX_LENGTH],
+        "spam_score": extract_spam_score(response),
+        "scanning_mode": scanning_mode,
+        "hybrid_scanning_threshold": hybrid_scanning_threshold,
+        "started_at": started_at,
+        "completed_at": completed_at,
+        "duration": time_diff_in_seconds(completed_at, started_at),
+    }
 
 
-def create_spam_check_log(message: str) -> SpamCheckLog:
-    """Creates a Spam Check Log document"""
+def create_spam_check_log(message: str, source_ip: str | None = None) -> SpamCheckLog:
+    """Scan the message and persist one Spam Check Log row."""
 
     doc = frappe.new_doc("Spam Check Log")
-    doc.message = message
+    doc.update(scan_message(message, source_ip=source_ip))
     doc.insert(ignore_permissions=True)
-
     return doc
 
 
@@ -105,7 +96,7 @@ def get_message_without_attachments(message: str) -> str:
     return message_without_attachments.as_string()
 
 
-def scan_message(host: str, port: int, message: str) -> str:
+def query_spamd(host: str, port: int, message: str) -> str:
     """Scans the message for spam"""
 
     try:

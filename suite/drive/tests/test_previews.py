@@ -297,14 +297,14 @@ class TestPreviewContract(UnitTestCase):
         signed.assert_not_called()
 
     @patch("suite.drive._core.previews.frappe.enqueue")
-    def test_enqueue_uses_the_post_commit_short_queue(self, enqueue):
+    def test_enqueue_uses_the_post_commit_long_queue(self, enqueue):
         from suite.drive._core.previews import enqueue_render
 
         enqueue_render("node")
 
         enqueue.assert_called_once_with(
             "suite.drive._core.previews.render",
-            queue="short",
+            queue="long",
             enqueue_after_commit=True,
             node="node",
         )
@@ -423,10 +423,14 @@ class TestPreviewContract(UnitTestCase):
                 db.get_value.side_effect = get_value
                 driver.return_value.read.return_value.__enter__.return_value = io.BytesIO(b"png")
                 render("node-a")
-            return webp
+            return webp, db
 
-        self.assertTrue(run("src").called)
-        self.assertFalse(run("other").called)
+        webp, db = run("src")
+        self.assertTrue(webp.called)
+        db.rollback.assert_called_once()
+        webp, db = run("other")
+        self.assertFalse(webp.called)
+        db.rollback.assert_not_called()
 
     def test_video_renders_the_middle_frame_as_a_512_webp(self):
         frame = Image.new("RGB", (1920, 1080), "orange")

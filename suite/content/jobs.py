@@ -18,6 +18,7 @@ from suite.content import (
 from suite.content.editors import editors, spec_of
 
 COMPACT = "suite.content.jobs.compact"
+FOLLOW = "suite.content.jobs.follow"
 JUDGE = "suite.content.jobs.judge"
 DELETE_PURGED = "suite.content.jobs.delete_purged"
 TRIM = "suite.content.jobs.trim"
@@ -118,6 +119,11 @@ def convert_opened(app: str, node: str) -> None:
     conversion = spec_of(app).conversion
     if conversion is not None:
         conversions.run_one(app, conversion, node, opened=True)
+
+
+def follow(app: str, doc_id: str, column: str) -> None:
+    """Run one due post-push follower, as its queued job."""
+    touches.follow(app, doc_id, touches.FOLLOWERS[column])
 
 
 def judge(app: str, doc_id: str) -> None:

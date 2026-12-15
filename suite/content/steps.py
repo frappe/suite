@@ -235,7 +235,7 @@ def push_and_follow(app: str, doc: frappe._dict, header: PushHeader, payload: by
 
     for follower in (touches.TOUCH, touches.VERSION):
         if touches.due(pushed, follower):
-            touches.follow(app, doc.id, follower)
+            touches.schedule(app, doc.id, follower)
 
     final_from = None
     if header.is_final:

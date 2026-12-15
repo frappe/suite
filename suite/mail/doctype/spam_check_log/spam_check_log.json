@@ -18,9 +18,7 @@
   "started_at",
   "completed_at",
   "column_break_svei",
-  "duration",
-  "message_section",
-  "message"
+  "duration"
  ],
  "fields": [
   {
@@ -125,27 +123,12 @@
    "label": "Duration (Seconds)",
    "no_copy": 1,
    "read_only": 1
-  },
-  {
-   "fieldname": "message",
-   "fieldtype": "Code",
-   "label": "Message",
-   "no_copy": 1,
-   "print_hide": 1,
-   "read_only": 1,
-   "report_hide": 1
-  },
-  {
-   "collapsible": 1,
-   "fieldname": "message_section",
-   "fieldtype": "Section Break",
-   "label": "Message"
   }
  ],
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-06-09 16:07:35.473702",
+ "modified": "2026-12-15 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "Spam Check Log",
