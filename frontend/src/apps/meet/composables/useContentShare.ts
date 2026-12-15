@@ -86,6 +86,7 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     options.setTimeout ?? ((run: () => void, ms: number) => globalThis.setTimeout(run, ms))
   const cancelLater = options.clearTimeout ?? ((timer: Timer) => globalThis.clearTimeout(timer))
   let reading = 0
+  let mutations = 0
   let retryRun = 0
   let retryTimer: Timer | undefined
   let disposed = false
@@ -133,6 +134,19 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     share.value = next
   }
 
+  function applyMutation(next: ContentShare, run: number, readAt: number) {
+    const current = share.value
+    if (
+      run !== mutations ||
+      readAt !== reading ||
+      (current && next.name === current.name && next.version < current.version)
+    ) {
+      refreshSoon()
+      return
+    }
+    show(next)
+  }
+
   function onEvent(value: unknown) {
     if (!isUnknownRecord(value) || value.meeting_id !== options.meetingId) return
     const announced = isUnknownRecord(value.share) ? value.share : null
@@ -149,44 +163,53 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   }
 
   async function start(node: string, role: ShareRole, replace = false) {
-    show(
-      await client.mutation(
-        api.meet.contentShares.start,
-        { meeting_id: options.meetingId, node, role, replace },
-        { silent: true },
-      ),
+    const run = ++mutations
+    const readAt = reading
+    const next = await client.mutation(
+      api.meet.contentShares.start,
+      { meeting_id: options.meetingId, node, role, replace },
+      { silent: true },
     )
+    applyMutation(next, run, readAt)
   }
 
   async function startNew(type: NewDocumentType, role: ShareRole, replace = false) {
-    show(
-      await client.mutation(
-        api.meet.contentShares.startNew,
-        { meeting_id: options.meetingId, content_doctype: type, role, replace },
-        { silent: true },
-      ),
+    const run = ++mutations
+    const readAt = reading
+    const next = await client.mutation(
+      api.meet.contentShares.startNew,
+      { meeting_id: options.meetingId, content_doctype: type, role, replace },
+      { silent: true },
     )
+    applyMutation(next, run, readAt)
   }
 
   async function setRole(role: ShareRole) {
     const current = share.value
     if (!current || current.role === role) return
-    show(
-      await client.mutation(api.meet.contentShares.setRole, {
-        meeting_id: options.meetingId,
-        share: current.name,
-        role,
-      }),
-    )
+    const run = ++mutations
+    const readAt = reading
+    const next = await client.mutation(api.meet.contentShares.setRole, {
+      meeting_id: options.meetingId,
+      share: current.name,
+      role,
+    })
+    applyMutation(next, run, readAt)
   }
 
   async function stop() {
     const current = share.value
     if (!current) return
+    const run = ++mutations
+    const readAt = reading
     await client.mutation(api.meet.contentShares.stop, {
       meeting_id: options.meetingId,
       share: current.name,
     })
+    if (run !== mutations || readAt !== reading) {
+      refreshSoon()
+      return
+    }
     if (share.value?.name === current.name) {
       reading += 1
       retryRun += 1

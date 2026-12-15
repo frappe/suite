@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 
 import type { NodeMovePreviewOutput } from '@/apps/drive/client/generated'
 import { DRIVE_ROLES } from '@/apps/drive/client/types'
@@ -61,6 +61,7 @@ const net = vi.hoisted(() => {
     ['mine', folder('mine', 'Aanya', null, [])],
     ['projects', folder('projects', 'Projects', 'mine', [top])],
     ['archive', folder('archive', 'Archive', 'mine', [top])],
+    ['paged', folder('paged', 'Paged', 'mine', [top])],
     [
       'launch',
       folder('launch', 'Launch', 'projects', [
@@ -99,6 +100,64 @@ const net = vi.hoisted(() => {
       },
     ],
   ])
+  const pagedCrumbs = [top, { name: 'paged', title: 'Paged', kind: 'folder', role: 50 }]
+  const pagedFirst = [
+    {
+      ...folder('draft-ledger', 'Draft Ledger', 'paged', pagedCrumbs),
+      kind: 'document',
+      mime: null,
+      content_doctype: 'Ledger Entry',
+    },
+    {
+      ...folder('draft-pdf', 'Draft.pdf', 'paged', pagedCrumbs),
+      kind: 'file',
+      mime: 'application/pdf',
+    },
+  ]
+  const pagedSecond = [
+    {
+      ...folder('shared-notes', 'Shared notes', 'paged', pagedCrumbs),
+      kind: 'document',
+      mime: null,
+      content_doctype: 'Writer Document',
+    },
+  ]
+  const recentRows = [
+    nodes.get('notes')!,
+    {
+      ...folder('sheet-doc', 'Budget', 'launch', []),
+      kind: 'document',
+      mime: null,
+      content_doctype: 'Sheet',
+    },
+    {
+      ...folder('drawing-doc', 'Sketch', 'mine', []),
+      kind: 'document',
+      mime: null,
+      content_doctype: 'Drawing',
+    },
+    nodes.get('ledger')!,
+    nodes.get('brief')!,
+    nodes.get('paged')!,
+  ]
+  let pageGate: Promise<void> | null = null
+  let secondPageRequests = 0
+  const paging = {
+    hold(gate: Promise<void>) {
+      pageGate = gate
+    },
+    release() {
+      pageGate = null
+    },
+    reset() {
+      pageGate = null
+      secondPageRequests = 0
+    },
+    get secondPageRequests() {
+      return secondPageRequests
+    },
+  }
+  const searches: string[] = []
   const previews = new Map<string, NodeMovePreviewOutput>([
     [
       'archive',
@@ -135,9 +194,24 @@ const net = vi.hoisted(() => {
     const preview =
       moving && into ? (previews.get(`${moving}>${into}`) ?? previews.get(into)) : undefined
     if (preview) return json(preview)
+    if (path === 'views/recents') return json({ rows: recentRows, next_cursor: null })
+    if (path === 'views/search') {
+      const term = (searchParams.get('term') ?? '').toLowerCase()
+      searches.push(term)
+      return json({
+        rows: recentRows.filter((row) => row.title.toLowerCase().includes(term)),
+        next_cursor: null,
+      })
+    }
     const [, name, children] = path.match(/^nodes\/([^/]+)(\/children)?$/) ?? []
     const node = name ? nodes.get(name) : undefined
     if (node && !children) return json(node)
+    if (name === 'paged' && children) {
+      if (!searchParams.get('cursor')) return json({ rows: pagedFirst, next_cursor: 'page-2' })
+      secondPageRequests += 1
+      if (pageGate) await pageGate
+      return json({ rows: pagedSecond, next_cursor: null })
+    }
     const type = searchParams.get('type')
     if (node)
       return json({
@@ -148,7 +222,7 @@ const net = vi.hoisted(() => {
       })
     return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
   }
-  return { nodes, previews, created }
+  return { nodes, previews, created, paging, searches }
 })
 
 const report = { name: 'report', parent_node: 'root', root: 'root' }
@@ -322,7 +396,11 @@ describe('File picker', () => {
 
 describe('File picker document types', () => {
   let cleanup: (() => void) | undefined
-  afterEach(() => cleanup?.())
+  afterEach(() => {
+    cleanup?.()
+    net.paging.reset()
+    net.searches.length = 0
+  })
 
   const rowButton = (title: string) =>
     vi.waitFor(() => {
@@ -359,6 +437,7 @@ describe('File picker document types', () => {
       root.remove()
     }
 
+    await vi.waitFor(() => actionButton('Browse').click())
     ;(await rowButton('Projects')).click()
     ;(await rowButton('Launch')).click()
     expect(await rowButton('Notes')).toBeDefined()
@@ -372,6 +451,86 @@ describe('File picker document types', () => {
     actionButton('Share').click()
 
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ name: 'notes' }))
+  })
+
+  it('offers recent documents and search of the supported types only', async () => {
+    const onChoose = vi.fn()
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () =>
+        h(FilePicker, {
+          open: true,
+          action: 'Share',
+          doctypes: ['Writer Document', 'Sheet', 'Presentation', 'Drawing'],
+          onChoose,
+        }),
+    })
+    app.mount(root)
+    cleanup = () => {
+      app.unmount()
+      root.remove()
+    }
+
+    expect(await rowButton('Notes')).toBeDefined()
+    expect(await rowButton('Budget')).toBeDefined()
+    expect(await rowButton('Sketch')).toBeDefined()
+    const recent = [...document.querySelectorAll('ul[aria-label="Documents"] li button')].map(
+      (button) => button.textContent,
+    )
+    expect(recent).toHaveLength(3)
+    expect(recent.some((title) => title?.includes('Ledger'))).toBe(false)
+    expect(recent.some((title) => title?.includes('Brief.pdf'))).toBe(false)
+    expect(recent.some((title) => title?.includes('Paged'))).toBe(false)
+
+    const search = requireTestElement(
+      document.querySelector('input[aria-label="Search documents"]'),
+      HTMLInputElement,
+    )
+    search.value = 'sketch'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('ul[aria-label="Documents"] li button')).toHaveLength(1),
+    )
+    expect(net.searches).toContain('sketch')
+    ;(await rowButton('Sketch')).click()
+    await vi.waitFor(() => expect(actionButton('Share').disabled).toBe(false))
+    actionButton('Share').click()
+
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ name: 'drawing-doc' }))
+  })
+
+  it('keeps scanning later pages for a supported document instead of showing the folder empty', async () => {
+    let releasePage = () => {}
+    net.paging.hold(
+      new Promise<void>((resolve) => {
+        releasePage = resolve
+      }),
+    )
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () =>
+        h(FilePicker, {
+          open: true,
+          action: 'Share',
+          doctypes: ['Writer Document', 'Sheet', 'Presentation', 'Drawing'],
+        }),
+    })
+    app.mount(root)
+    cleanup = () => {
+      app.unmount()
+      root.remove()
+    }
+
+    await vi.waitFor(() => actionButton('Browse').click())
+    ;(await rowButton('Paged')).click()
+    await vi.waitFor(() => expect(actionButton('Load more')).toBeDefined())
+    await nextTick()
+    expect(document.body.textContent).not.toContain('Nothing in this folder')
+    await vi.waitFor(() => expect(net.paging.secondPageRequests).toBe(1))
+    releasePage()
+    expect(await rowButton('Shared notes')).toBeDefined()
   })
 })
 

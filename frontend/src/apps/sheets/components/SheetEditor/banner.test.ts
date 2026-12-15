@@ -19,8 +19,13 @@ const empty = await vi.hoisted(async () => {
 
 const sheetTabs = await vi.hoisted(async () => {
   const { ref } = await import('vue')
+  let currentSheetSetter = (_value: string) => {}
   return {
     names: ref(['Sheet1', 'Budget']),
+    setCurrentSheet: (value: string) => currentSheetSetter(value),
+    bindCurrentSheet: (setter: (value: string) => void) => {
+      currentSheetSetter = setter
+    },
     switchSheet: vi.fn(),
     synced: 0,
   }
@@ -31,6 +36,9 @@ vi.mock('./useSheetTabs.js', async () => {
   return {
     useSheetTabs: ({ currentSheet }: { currentSheet: { value: string } }) => {
       const sheetNames = ref([...sheetTabs.names.value])
+      sheetTabs.bindCurrentSheet((value) => {
+        currentSheet.value = value
+      })
       return {
         sheetNames,
         switchSheet: (name: string) => {
@@ -311,6 +319,24 @@ describe('restoring the last tab', () => {
 
     expect(sheetTabs.switchSheet).not.toHaveBeenCalled()
   })
+
+  it.each([
+    { focused: true, followUser: null },
+    { focused: false, followUser: 'ana@example.com' },
+  ])(
+    'keeps the personal last tab when the tab changes while focused or following',
+    async ({ focused, followUser }) => {
+      localStorage.setItem('sheets:last-tab:sheet-1', 'Sheet1')
+
+      await mountEditor(focused, followUser, false)
+      await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+      sheetTabs.setCurrentSheet('Budget')
+      await nextTick()
+      await nextTick()
+
+      expect(localStorage.getItem('sheets:last-tab:sheet-1')).toBe('Sheet1')
+    },
+  )
 
   it('keeps the focused tab instead of restoring the last tab in a call', async () => {
     localStorage.setItem('sheets:last-tab:sheet-1', 'Budget')

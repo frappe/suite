@@ -7,14 +7,21 @@ import type { DocumentSession } from '@/apps/drive'
 
 import { createLiveDrawing } from './liveDrawing'
 
-const shared: { cursors: unknown[]; doc: Y.Doc | null; opens: number; closes: number } = vi.hoisted(
-  () => ({
-    cursors: new Array<unknown>(),
-    doc: null,
-    opens: 0,
-    closes: 0,
-  }),
-)
+const shared: {
+  cursors: unknown[]
+  doc: Y.Doc | null
+  opens: number
+  closes: number
+  closeGate: Promise<void> | null
+  onClose: (() => void) | null
+} = vi.hoisted(() => ({
+  cursors: new Array<unknown>(),
+  doc: null,
+  opens: 0,
+  closes: 0,
+  closeGate: null,
+  onClose: null,
+}))
 
 vi.mock('@/api', () => ({ api: {}, client: {}, useUpload: () => ({}) }))
 vi.mock('@/platform/collab/peers', () => ({
@@ -46,6 +53,8 @@ vi.mock('@/platform/collab', () => ({
         },
         onChange: () => () => {},
         close: async () => {
+          shared.onClose?.()
+          if (shared.closeGate) await shared.closeGate
           shared.closes += 1
         },
         flush: async () => {},
@@ -111,6 +120,13 @@ describe('a whiteboard joining a call', () => {
     shared.doc = new Y.Doc()
     shared.opens = 0
     shared.closes = 0
+    let releaseClose = () => {}
+    const closeStarted = new Promise<void>((resolve) => {
+      shared.onClose = resolve
+    })
+    shared.closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
     const drawing = createLiveDrawing(session())
     drawing.attach({
       scene: () => ({ rectangles: [], lines: [] }),
@@ -119,7 +135,16 @@ describe('a whiteboard joining a call', () => {
     })
     await drawing.open()
 
-    await Promise.all([drawing.reopen(), drawing.reopen()])
+    const first = drawing.reopen()
+    const second = drawing.reopen()
+    await closeStarted
+    await Promise.resolve()
+    expect(shared.opens).toBe(1)
+
+    releaseClose()
+    shared.closeGate = null
+    shared.onClose = null
+    await Promise.all([first, second])
 
     expect([shared.opens, shared.closes]).toEqual([2, 1])
     expect(drawing.mode.value).toBe('live')

@@ -73,7 +73,7 @@
           :retry="() => rows.refetch()"
         />
         <p
-          v-else-if="!visibleRows.length && newFolderTitle === null"
+          v-else-if="!visibleRows.length && !rows.hasNext && newFolderTitle === null"
           class="flex h-full items-center justify-center px-4 text-center text-p-sm text-ink-gray-5"
         >
           {{ emptyLabel }}
@@ -249,6 +249,34 @@ const visibleRows = computed(() =>
             props.doctypes?.includes(node.content_doctype)),
       )
     : rows.rows,
+)
+watch(
+  [
+    () => props.active,
+    () => props.doctypes,
+    () => location.value?.node,
+    () => rows.status,
+    () => rows.hasNext,
+    () => rows.isFetchingNext,
+    () => rows.error,
+    () => visibleRows.value.length,
+  ],
+  () => {
+    if (
+      !props.active ||
+      !props.doctypes ||
+      !location.value ||
+      visibleRows.value.length ||
+      rows.status === 'pending' ||
+      rows.status === 'error' ||
+      !rows.hasNext ||
+      rows.isFetchingNext ||
+      rows.error
+    )
+      return
+    void rows.fetchNext()
+  },
+  { immediate: true },
 )
 
 const newFolderTitle = ref<string | null>(null)

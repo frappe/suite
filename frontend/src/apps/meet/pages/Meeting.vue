@@ -991,6 +991,9 @@ watch(headerVisible, (visible) => {
   const active = document.activeElement
   isHeaderFocused.value = active instanceof Node && !!header.value?.contains(active)
 })
+watch(isInCall, (inCall) => {
+  if (!inCall) isToolbarVisible.value = true
+})
 
 const handlers = useMeetingHandlers({
   connectionState,

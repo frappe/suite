@@ -22,6 +22,10 @@ interface FakeServer {
   kept: number
   stops: number
   failReads: number
+  heldRole: ContentShare | null
+  resolveRole: (() => void) | null
+  holdNextRead: boolean
+  resolveRead: (() => void) | null
 }
 
 const server: FakeServer = {
@@ -30,6 +34,10 @@ const server: FakeServer = {
   kept: 0,
   stops: 0,
   failReads: 0,
+  heldRole: null,
+  resolveRole: null,
+  holdNextRead: false,
+  resolveRead: null,
 }
 
 function shared(changes: Partial<ContentShare> = {}): ContentShare {
@@ -51,6 +59,7 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 interface ShareRequest {
   node?: string
   share?: string
+  role?: ContentShare['role']
 }
 
 function answer(reference: unknown, input: ShareRequest) {
@@ -60,10 +69,33 @@ function answer(reference: unknown, input: ShareRequest) {
       server.failReads -= 1
       throw new Error('rate limited')
     }
+    if (server.holdNextRead) {
+      server.holdNextRead = false
+      const reply = server.share
+      return new Promise<ContentShare | null>((resolve) => {
+        server.resolveRead = () => resolve(reply)
+      })
+    }
     return server.share
   }
   if (reference === api.meet.contentShares.start) {
     server.share = shared({ sharer: 'me@example.com', node: String(input.node) })
+    return server.share
+  }
+  if (reference === api.meet.contentShares.setRole) {
+    if (server.heldRole) {
+      const reply = server.heldRole
+      return new Promise<ContentShare>((resolve) => {
+        server.resolveRole = () => resolve(reply)
+      })
+    }
+    if (server.share) {
+      server.share = {
+        ...server.share,
+        role: input.role ?? server.share.role,
+        version: server.share.version + 1,
+      }
+    }
     return server.share
   }
   if (reference === api.meet.contentShares.keepAlive) {
@@ -160,7 +192,17 @@ describe('a call’s content share', () => {
     vi.mocked(client.mutation).mockImplementation(
       fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
     )
-    Object.assign(server, { share: null, reads: 0, kept: 0, stops: 0, failReads: 0 })
+    Object.assign(server, {
+      share: null,
+      reads: 0,
+      kept: 0,
+      stops: 0,
+      failReads: 0,
+      heldRole: null,
+      resolveRole: null,
+      holdNextRead: false,
+      resolveRead: null,
+    })
     Object.assign(timers, { scheduled: [], cleared: 0, later: [], next: 0 })
     grid.resetGridLayout()
     joined.value = true
@@ -207,6 +249,31 @@ describe('a call’s content share', () => {
 
     expect(server.reads).toBe(2)
     expect(controller.share.value?.token).toBe('token-2')
+  })
+
+  it('keeps a newer rotation when a delayed role change answer arrives while it is read', async () => {
+    server.share = shared({ sharer: 'me@example.com' })
+    const { controller, announce } = opened()
+    await settled()
+    server.heldRole = shared({
+      sharer: 'me@example.com',
+      role: 'view',
+      version: 2,
+      token: 'token-2',
+    })
+    const changing = controller.setRole('view')
+    await vi.waitFor(() => expect(server.resolveRole).not.toBeNull())
+    server.share = shared({ sharer: 'me@example.com', version: 3, token: 'token-3' })
+    server.holdNextRead = true
+    announce({ name: 'share-1', version: 3 })
+    await vi.waitFor(() => expect(server.resolveRead).not.toBeNull())
+
+    server.resolveRole!()
+    await changing
+    server.resolveRead!()
+    await settled()
+
+    expect([controller.share.value?.version, controller.share.value?.token]).toEqual([3, 'token-3'])
   })
 
   it('keeps a share alive only while this person is sharing it', async () => {

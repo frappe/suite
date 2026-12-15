@@ -132,6 +132,15 @@ export function createLiveDrawing(
   let pointerTimer: ReturnType<typeof setTimeout> | undefined
   let stopWaiting = () => {}
   let opening = 0
+  let closing: Promise<void> = Promise.resolve()
+
+  function closeRoom(opened: CollabRoom | null | undefined) {
+    const closingRoom = closing.then(async () => {
+      await opened?.close()
+    })
+    closing = closingRoom.catch(() => {})
+    return closingRoom
+  }
 
   function show(scene: Scene) {
     shown = scene
@@ -283,17 +292,16 @@ export function createLiveDrawing(
   async function reopen() {
     if (isClosed) return
     const request = ++opening
-    const opened = resetRoom()
+    const closed = closeRoom(resetRoom())
     mode.value = 'opening'
-    await opened?.close()
+    await closed
     if (!isClosed && request === opening) await open()
   }
 
   function close() {
     isClosed = true
     opening += 1
-    const opened = resetRoom()
-    void opened?.close()
+    void closeRoom(resetRoom()).catch(() => {})
   }
 
   watch(role, async (now, before) => {

@@ -530,6 +530,35 @@ describe('writer collab rebuild', () => {
     expect([collab.mode.value, collab.room.value]).toEqual(['live', fakeRooms.room])
   })
 
+  it('waits for the old room to finish closing before a second reload opens another', async () => {
+    fakeRooms.room = fakeRooms.makeRoom()
+    const collab = await openCollab()
+    const oldRoom = fakeRooms.room
+    let releaseClose = () => {}
+    const closeStarted = new Promise<void>((resolve) => {
+      oldRoom.close = () => {
+        resolve()
+        return new Promise<void>((done) => {
+          releaseClose = done
+        })
+      }
+    })
+    fakeRooms.room = fakeRooms.makeRoom()
+    const opensBefore = fakeRooms.openCount
+
+    const first = collab.reopen()
+    const second = collab.reopen()
+    await closeStarted
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fakeRooms.openCount - opensBefore).toBe(0)
+
+    releaseClose()
+    await Promise.all([first, second])
+
+    expect([fakeRooms.openCount - opensBefore, collab.room.value]).toEqual([1, fakeRooms.room])
+  })
+
   it('watches only the live room for lost text, from open until close', async () => {
     fakeRooms.room = fakeRooms.makeRoom()
     watched.clear()

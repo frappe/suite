@@ -78,6 +78,16 @@ export function useWriterCollab(
 
   let isClosed = false
   let opening = 0
+  let closing: Promise<void> = Promise.resolve()
+
+  function closeRoom(oldRoom: CollabRoom | null | undefined) {
+    const closingRoom = closing.then(async () => {
+      await nextTick()
+      await oldRoom?.close()
+    })
+    closing = closingRoom.catch(() => {})
+    return closingRoom
+  }
 
   function settleOpened(request: number, opened: Opened, stopRemovals: (() => void) | undefined) {
     if (isClosed || request !== opening) {
@@ -191,8 +201,7 @@ export function useWriterCollab(
 
     room.value = null
     mode.value = 'opening'
-    await nextTick()
-    await oldRoom.close()
+    await closeRoom(oldRoom)
     if (!isClosed && request === opening) {
       await open()
     }
@@ -208,8 +217,7 @@ export function useWriterCollab(
     openReason.value = null
     openStatus.value = null
     mode.value = 'opening'
-    await nextTick()
-    await oldRoom?.close()
+    await closeRoom(oldRoom)
     if (!isClosed && request === opening) await open()
   }
 

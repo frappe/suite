@@ -15,6 +15,17 @@ const content: {
   leave: vi.fn(),
 }))
 
+interface ConnectionState {
+  connectionError: string
+  connectionMoved: boolean
+  isInPreview: boolean
+  justCreated: boolean
+  guestAuthToken: string | null
+  $reset: () => void
+}
+
+const connection: { state: ConnectionState | null } = vi.hoisted(() => ({ state: null }))
+
 vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
@@ -184,15 +195,17 @@ vi.mock('../composables/useConnectionState', async () => {
   const { reactive } = await import('vue')
   return {
     readActiveGuestSession: () => null,
-    useConnectionState: () =>
-      reactive({
+    useConnectionState: () => {
+      connection.state = reactive({
         connectionError: '',
         connectionMoved: false,
         isInPreview: false,
         justCreated: false,
         guestAuthToken: null,
         $reset() {},
-      }),
+      })
+      return connection.state
+    },
   }
 })
 vi.mock('../composables/useContentShare', () => {
@@ -510,6 +523,7 @@ let host: HTMLElement | null = null
 beforeEach(() => {
   content.share!.value = { name: 'share-1', sharer: 'ana@example.com' }
   content.canShare!.value = false
+  connection.state = null
 })
 
 afterEach(() => {
@@ -629,6 +643,25 @@ describe('the meeting header in focus mode', () => {
     await settle()
     expect(hiddenToolbar(root)).toBe(true)
     expect(headerWrapper.classList.contains('h-0')).toBe(true)
+  })
+
+  it('shows the header again after leaving on an error and rejoining from Try again', async () => {
+    vi.useFakeTimers()
+    const root = mountMeeting()
+    await settle()
+    await vi.advanceTimersByTimeAsync(3000)
+    await settle()
+    expect(header(root).classList.contains('h-0')).toBe(true)
+
+    connection.state!.connectionError = 'down'
+    await settle()
+    connection.state!.connectionError = ''
+    connection.state!.isInPreview = true
+    await settle()
+    connection.state!.isInPreview = false
+    await settle()
+
+    expect([hiddenToolbar(root), header(root).classList.contains('h-11')]).toEqual([false, true])
   })
 
   it('keeps the header held when it collapses with focus inside, instead of dropping focus', async () => {

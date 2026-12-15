@@ -3,9 +3,9 @@ import { effectScope, nextTick, ref } from 'vue'
 
 import { useFollowSheet } from './useFollowSheet'
 
-function followed(user: string | null = 'ana@example.com') {
+function followed(user: string | null = 'ana@example.com', remote: string | null = 'Sheet1') {
   const users = ref<{ user: string; sub_sheet: string | null }[]>([
-    { user: 'ana@example.com', sub_sheet: 'Sheet1' },
+    { user: 'ana@example.com', sub_sheet: remote },
   ])
   const currentSheet = ref('Sheet1')
   const sheetNames = ref(['Sheet1', 'Budget'])
@@ -46,6 +46,15 @@ describe('following someone through a spreadsheet', () => {
     sheetNames.value = [...sheetNames.value, 'Sheet3']
     await nextTick()
     expect(currentSheet.value).toBe('Sheet3')
+  })
+
+  it('stops following when this person opens another tab before the followed one moves', async () => {
+    const { currentSheet, unfollowed } = followed('ana@example.com', null)
+
+    currentSheet.value = 'Budget'
+    await nextTick()
+
+    expect([currentSheet.value, unfollowed]).toEqual(['Budget', ['Budget']])
   })
 
   it('moves nobody when following no one', async () => {

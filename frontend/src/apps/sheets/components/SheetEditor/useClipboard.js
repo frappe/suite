@@ -29,6 +29,7 @@ export function useClipboard({
   captureValidationRange: _captureValidationRange,
   diffRefs: _diffRefs,
   refitRowsFor,
+  ownsKeyboard = () => true,
 }) {
   function _canvasActive(action) {
     const selection = document.getSelection?.()
@@ -52,7 +53,7 @@ export function useClipboard({
     canvasRef.value?.focus()
   }
   function onDocCopy(e) {
-    if (!_canvasActive('copy')) return
+    if (!ownsKeyboard() || !_canvasActive('copy')) return
     e.preventDefault()
     const src = getGrid().getSelection()
     clipboard
@@ -69,7 +70,7 @@ export function useClipboard({
     getGrid().setMarchingAnts(src)
   }
   function onDocCut(e) {
-    if (!_canvasActive('cut')) return
+    if (!ownsKeyboard() || !_canvasActive('cut')) return
     if (readOnly.value) return
 
     e.preventDefault()
@@ -88,7 +89,7 @@ export function useClipboard({
     getGrid().setMarchingAnts(src)
   }
   async function onDocPaste(e) {
-    if (!_canvasActive('paste')) return
+    if (!ownsKeyboard() || !_canvasActive('paste')) return
     if (readOnly.value) return
     e.preventDefault()
     const destSel = getGrid().getSelection()

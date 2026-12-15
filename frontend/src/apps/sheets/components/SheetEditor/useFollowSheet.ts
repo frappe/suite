@@ -15,7 +15,7 @@ export interface FollowSheetOptions {
 }
 
 export function useFollowSheet(options: FollowSheetOptions): void {
-  let followed: string | null = null
+  let programmatic: string | null = null
   watch(
     () => {
       const user = options.followUser()
@@ -26,12 +26,19 @@ export function useFollowSheet(options: FollowSheetOptions): void {
     },
     (sheet) => {
       if (!sheet) return
-      followed = sheet
-      if (sheet !== options.currentSheet.value) options.switchSheet(sheet)
+      if (sheet !== options.currentSheet.value) {
+        programmatic = sheet
+        options.switchSheet(sheet)
+      }
     },
     { immediate: true },
   )
   watch(options.currentSheet, (sheet) => {
-    if (options.followUser() && followed && sheet !== followed) options.unfollow()
+    if (programmatic === sheet) {
+      programmatic = null
+      return
+    }
+    programmatic = null
+    if (options.followUser()) options.unfollow()
   })
 }
