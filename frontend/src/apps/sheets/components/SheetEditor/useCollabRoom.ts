@@ -29,6 +29,7 @@ export interface CollabRoomOptions {
   getSelection: () => Selection | null
   onRemote: (change: RemoteChange) => void
   onReopen: () => void
+  onStillPreparing?: () => void
   readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   open?: typeof openSheetSync
@@ -45,6 +46,7 @@ export function useCollabRoom({
   getSelection,
   onRemote,
   onReopen,
+  onStillPreparing,
   readConversion,
   startEngine,
   open = openSheetSync,
@@ -55,6 +57,7 @@ export function useCollabRoom({
   const status = shallowRef<SyncStatus | null>(null)
   const conversion = shallowRef<SheetConversion | null>(null)
   const failedImport = shallowRef<{ source: string | null } | null>(null)
+  const preparing = shallowRef(false)
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
@@ -88,6 +91,7 @@ export function useCollabRoom({
       keepWaiting,
     })
     if (conversion.value) conversion.value = null
+    preparing.value = false
     if (opened.state !== 'live') {
       if (opened.state === 'unconverted') {
         conversion.value = { state: 'pending' }
@@ -104,7 +108,8 @@ export function useCollabRoom({
   }
 
   async function keepWaiting(): Promise<boolean> {
-    conversion.value = { state: 'pending' }
+    preparing.value = true
+    onStillPreparing?.()
     await new Promise<void>((resolve) => {
       stopWaiting = resolve
       retry = setTimeout(resolve, retryMs)
@@ -203,7 +208,7 @@ export function useCollabRoom({
   const canArrange = computed(() => status.value?.canArrange ?? true)
   const hasUnsent = () => !!status.value?.hasUnsent
   const editingState = computed(() => {
-    if (conversion.value || failedImport.value) return 'closed'
+    if (preparing.value || conversion.value || failedImport.value) return 'closed'
     return status.value?.editingState ?? 'editing'
   })
   const banner = computed(() => {
@@ -296,6 +301,7 @@ export function useCollabRoom({
     isDayFirst,
     setDayFirst,
     conversion,
+    preparing,
     showFailedImport,
     dispatch,
     server,

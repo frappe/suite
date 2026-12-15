@@ -21,6 +21,7 @@ export interface OpenEditorOptions {
   newSheetOrder: DateOrder
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   keepWaiting: () => Promise<boolean>
+  retryMs?: number
   prepareRestore: (version: number) => Promise<PreparedRestore>
   version?: Uint8Array<ArrayBuffer>
 }
@@ -38,9 +39,18 @@ export class OpenRefused extends Error {
 
 type Opened = Extract<FromWorker, { kind: 'opened' | 'notOpened' }>
 
+const FIRST_TRIES = 3
+const RETRY_MS = 2000
+
+const isLost = (error: unknown) =>
+  error instanceof OpenRefused && (error.status === 403 || error.status === 404)
+
+const isTransient = (error: unknown) =>
+  error instanceof OpenRefused && (error.status === null || error.status >= 500)
+
 export async function openEditorSync(options: OpenEditorOptions): Promise<OpenedSync> {
   const { host, link, stores, getSelection, newSheetOrder, startEngine, keepWaiting } = options
-  const { prepareRestore, version } = options
+  const { prepareRestore, version, retryMs = RETRY_MS } = options
   const early: FromWorker[] = []
   let sync: EditorSync | null = null
   let asked = { resolve(_opened: Opened) {}, reject(_error: Error) {} }
@@ -78,6 +88,21 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
     )
     return new Promise((resolve, reject) => (asked = { resolve, reject }))
   }
+  const askFirst = async (): Promise<Opened> => {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await ask()
+      } catch (error) {
+        if (!isTransient(error) || tries === FIRST_TRIES) throw error
+        await new Promise((resolve) => setTimeout(resolve, retryMs))
+      }
+    }
+  }
+  const askAgain = (): Promise<Opened> =>
+    ask().catch((error: unknown) => {
+      if (!(error instanceof OpenRefused) || isLost(error)) throw error
+      return { kind: 'notOpened', state: 'preparing' }
+    })
   const leave = () => {
     host.close()
     link.close()
@@ -85,9 +110,9 @@ export async function openEditorSync(options: OpenEditorOptions): Promise<Opened
 
   let opened: Opened
   try {
-    opened = await ask()
+    opened = await askFirst()
     while (opened.kind === 'notOpened' && opened.state === 'preparing' && (await keepWaiting()))
-      opened = await ask()
+      opened = await askAgain()
   } catch (error) {
     leave()
     throw error

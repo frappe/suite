@@ -15,6 +15,7 @@ import {
 } from '@/apps/drive'
 import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
+import SheetNotice from '@/apps/sheets/components/SheetEditor/SheetNotice.vue'
 import { usePhone } from '@/apps/sheets/components/SheetEditor/usePhone'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
@@ -479,14 +480,9 @@ useDocumentLeaveGuard({
           />
         </template>
         <template v-else-if="phone && access.writable.value" #banner>
-          <p
-            class="flex shrink-0 items-center gap-1.5 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-1.5 text-p-sm text-ink-gray-6"
-            role="status"
-            data-phone-notice
-          >
-            <span class="lucide-monitor size-3.5 shrink-0" aria-hidden="true" />
+          <SheetNotice icon="lucide-monitor" data-phone-notice>
             {{ __('Editing is available on desktop') }}
-          </p>
+          </SheetNotice>
         </template>
 
         <template #aside>

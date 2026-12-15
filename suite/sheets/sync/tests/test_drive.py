@@ -26,6 +26,7 @@ from suite.sheets.sync.tests.test_copy_jobs import HAS_NODE
 from suite.tests.utils import ensure_user, session_for
 
 OWNER = "sheets-drive-owner@example.com"
+STRANGER = "sheets-drive-stranger@example.com"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -35,7 +36,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.addClassCleanup(remove_test_users, OWNER)
+        cls.addClassCleanup(remove_test_users, OWNER, STRANGER)
 
     def setUp(self):
         super().setUp()
@@ -333,6 +334,44 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         frappe.db.set_value("Sheet", {"node": imported}, "sheets_data", encode_sheets_data("{" * 10))
         frappe.db.commit()
         self.assertEqual(tab.ask("GET", "/import-notes"), (200, {"notes": None}), "a body that isn't notes")
+
+    def test_a_sheet_being_prepared_shows_the_first_rows_of_each_tab_to_readers_only(self):
+        ensure_user(STRANGER)
+        book = Workbook()
+        first = book.active
+        first.append(["Name", "Cost", "=B2*2"])
+        first.append(["Rent", 5, "=B2+1"])
+        first.cell(row=imports.PREVIEW_ROWS + 1, column=1, value="below the first screen")
+        first.cell(row=2, column=imports.PREVIEW_COLS + 1, value="right of the first screen")
+        book.create_sheet("Second")["B3"] = "x"
+        stream = io.BytesIO()
+        book.save(stream)
+        imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
+        imports.wait(imported, _workbook_from_xlsx(stream.getvalue()))
+        frappe.db.commit()
+        self.addCleanup(frappe.cache.delete_value, imports.PREVIEW_KEY.format(imported))
+        tab = Tab(imported, OWNER, session_for(OWNER))
+
+        status, answer = tab.ask("GET", "/preview")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            answer["preview"],
+            {
+                "tabs": [
+                    {"name": "Sheet", "rows": {"0": ["Name", "Cost"], "1": ["Rent", "5"]}},
+                    {"name": "Second", "rows": {"2": [None, "x"]}},
+                ]
+            },
+        )
+        stranger = Tab(imported, STRANGER, session_for(STRANGER))
+        status, answer = stranger.ask("GET", "/preview")
+        self.assertEqual(
+            (status, "preview" in answer), (404, False), "no cells for someone who can't read it"
+        )
+
+        self.run_asked()
+        self.assertEqual(tab.ask("GET", "/preview"), (200, {"preview": None}), "nothing once it is live")
 
     def test_an_import_that_fails_says_so_and_can_be_tried_again(self):
         node = drive.create_document(self.home, f"Failed {uuid.uuid4().hex[:8]}", content_doctype="Sheet")

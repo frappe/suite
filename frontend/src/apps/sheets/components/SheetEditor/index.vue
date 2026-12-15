@@ -92,7 +92,7 @@
       <div class="sn-body">
         <div class="sn-main">
           <SheetToolbar
-            v-if="!phone"
+            v-if="!phone && !collab.preparing.value"
             v-model:show-sort-filter="showSortFilter"
             v-model:border-color="borderColor"
             v-model:border-style="borderStyle"
@@ -225,7 +225,10 @@
             />
           </div>
           <SheetImportBanner v-if="importNotes" :notes="importNotes" @close="_closeImportNotes" />
-          <slot name="banner" />
+          <SheetNotice v-if="collab.preparing.value" icon="lucide-hourglass" data-preparing-notice>
+            {{ __('Preparing for editing…') }}
+          </SheetNotice>
+          <slot v-else name="banner" />
 
           <div
             ref="gridWrapRef"
@@ -237,7 +240,7 @@
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
 
-            <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
+            <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
             </div>
 
@@ -810,6 +813,7 @@ import {
 import { createValidationEngine, typedRule } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { closeImportNotes, hasImportChanges, readImportNotes } from '../../sync/editor/importNotes'
+import { readImportPreview } from '../../sync/editor/importPreview'
 import { isOnNewSync } from '../../sync/versionKind'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
 import { FONT_FAMILY_STACK, ownFontName } from '../../utils/font-stacks.js'
@@ -836,6 +840,7 @@ import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
 import SheetMenuBar from './SheetMenuBar.vue'
+import SheetNotice from './SheetNotice.vue'
 import SheetTabMenu from './SheetTabMenu.vue'
 import SheetTabsBar from './SheetTabsBar.vue'
 import SheetToolbar from './SheetToolbar.vue'
@@ -852,6 +857,7 @@ import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
+import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
@@ -1076,6 +1082,7 @@ const collab = useCollabRoom({
   },
   onRemote: (change) => _onRemoteChange(change),
   onReopen: () => emit('reopen'),
+  onStillPreparing: () => void _showPreview(),
   startEngine: _startEngineOn,
   readConversion: () =>
     client.query(
@@ -2718,6 +2725,23 @@ function _closeImportNotes() {
   importNotes.value = null
 }
 
+const {
+  show: _showPreview,
+  isShown: isPreviewShown,
+  keepTab: _keepPreviewTab,
+} = useImportPreview({
+  read: () => readImportPreview(props.collabSession),
+  engine: () => _client(),
+  isWaiting: () => collab.preparing.value,
+  rename: (sheet, name) => _dispatch(_command('renameSheet', { sheet, name })),
+  add: (name) => _dispatch(_command('addSheet', { name })),
+  write: (sheet, cells) => _writeInputs(sheet, cells, { imported: true }),
+  isLive: () => collab.isLive.value,
+  currentSheet,
+  sheetNames,
+  switchSheet,
+})
+
 async function _openCollab() {
   await _startEngine()
   let state
@@ -2741,6 +2765,7 @@ async function _openCollab() {
   _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
+  _keepPreviewTab()
   void _recomputeAllPivots()
   return true
 }

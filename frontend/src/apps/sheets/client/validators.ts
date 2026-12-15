@@ -43,6 +43,8 @@ import type {
   SyncGetOutput,
   SyncImportNotesGetInput,
   SyncImportNotesGetOutput,
+  SyncPreviewGetInput,
+  SyncPreviewGetOutput,
   SyncSessionPostInput,
   SyncSessionPostOutput,
   SyncVersionPostInput,
@@ -1182,6 +1184,25 @@ export const operationSyncImportNotesGet: Validators<
     )
   },
   validateOutput(value: unknown): asserts value is SyncImportNotesGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
+export const operationSyncPreviewGet: Validators<SyncPreviewGetInput, SyncPreviewGetOutput> = {
+  validateInput(value: unknown): asserts value is SyncPreviewGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_preview_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncPreviewGetOutput {
     if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }

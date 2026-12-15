@@ -844,6 +844,32 @@ const operationSyncImportNotesGet: QueryRef<
   loadValidators: async () => (await import('./validators')).operationSyncImportNotesGet,
 }
 
+export type SyncPreviewGetInput = { node: string }
+
+export type SyncPreviewGetOutput = Blob
+
+export type SyncPreviewGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncPreviewGet: QueryRef<
+  SyncPreviewGetInput,
+  SyncPreviewGetOutput,
+  SyncPreviewGetError
+> = {
+  id: 'sync_preview_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.preview',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync/preview',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncPreviewGet,
+}
+
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
 
 export type GetSheetOutput = {
@@ -1044,6 +1070,7 @@ export const api = {
     prepareVersion: operationSyncVersionPost,
     startFromVersion: operationSyncCopiedVersionPost,
     importNotes: operationSyncImportNotesGet,
+    preview: operationSyncPreviewGet,
   },
   documents: {
     get: operationGetSheet,
