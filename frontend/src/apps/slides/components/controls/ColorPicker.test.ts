@@ -106,6 +106,23 @@ describe('ColorPicker hex box', () => {
     expect(color.value).toBe('#ffffffff')
     expect(events).toEqual([])
   })
+
+  it('drops a typed hex code when the next press is elsewhere in the picker', async () => {
+    const { color, events } = await openPicker('#cdc0c0ff')
+    await typeOverHex('#1A73E8')
+
+    const square = document.querySelector<HTMLElement>('.rounded-t-4')!
+    square.closest('.rounded-6')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    hexInput().dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    expect(events).toEqual([])
+    expect(hexInput().value).toBe('#CDC0C0')
+
+    square.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 30, clientY: 30 }))
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    await settle()
+    expect(events).toEqual(['down', `set ${color.value}`, 'up'])
+  })
 })
 
 describe('ColorPicker opacity slider', () => {

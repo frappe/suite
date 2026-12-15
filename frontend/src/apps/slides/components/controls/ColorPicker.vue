@@ -9,6 +9,7 @@
     <template #default>
       <div
         class="m-2 rounded-6 border border-outline-elevation-2 bg-surface-elevation-2 p-3 shadow-xl"
+        @mousedown="dropTypedHex"
       >
         <div class="flex flex-col gap-3">
           <div
@@ -60,7 +61,8 @@
               :aria-label="__('Hex color input')"
               :value="getDisplayColor()"
               class="max-w-[94px] border-none text-sm"
-              @change="(e) => setColor(e.target.value)"
+              @input="markHexTyped"
+              @change="applyTypedHex"
               @keydown.enter.prevent.stop="(e) => e.target.blur()"
               @click="handleColorInputClick"
             />
@@ -126,6 +128,7 @@ const currentHue = ref()
 const currentOpacity = ref()
 
 const revertKey = ref(0)
+const hexTyped = ref(false)
 
 const colorHue = ref(0)
 const colorSaturation = ref()
@@ -317,6 +320,26 @@ const setColor = (newColor) => {
   emit('colorup')
 
   revertKey.value++
+}
+
+function markHexTyped() {
+  hexTyped.value = true
+}
+
+function applyTypedHex(event) {
+  if (hexTyped.value) {
+    setColor(event.target.value)
+  } else {
+    revertKey.value++
+  }
+
+  hexTyped.value = false
+}
+
+function dropTypedHex(event) {
+  if (event.target.tagName !== 'INPUT') {
+    hexTyped.value = false
+  }
 }
 
 const getDisplayColor = () => {
