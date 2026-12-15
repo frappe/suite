@@ -4,7 +4,8 @@ import { initSync, type InitOutput } from '@ironcalc/wasm'
 import { agentRequest, type AgentRequest } from '../sync/agentRequest'
 import { reserveMemory } from '../sync/engine'
 import { yjsCopy } from '../sync/fromYjs'
-import { importedCopy, nextCopy, type CopyRequest } from '../sync/nextCopy'
+import { importedCopy } from '../sync/importWorkbook'
+import { nextCopy, type CopyRequest } from '../sync/nextCopy'
 import { APPLY_VERSION } from '../sync/version'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
 import { readFrames } from './child-input'
@@ -29,8 +30,8 @@ const WASM_PAGE = 65_536
 const stdinChunks: Buffer[] = []
 
 function imported([file]: readonly Buffer[], wasm: InitOutput | undefined) {
-  if (!file) throw new Error('An import needs its workbook')
-  return importedCopy(file, wasm && ((cells) => reserveMemory(wasm, cells)))
+  if (!file || !wasm) throw new Error('An import needs its workbook and the engine')
+  return importedCopy(file, (cells) => reserveMemory(wasm, cells))
 }
 
 async function convertInput() {

@@ -81,10 +81,7 @@ def start_imported(node: str) -> None:
     frappe.db.set_value("Sheet", {"node": node}, written, update_modified=False)
     if fast := answer.get("fast"):
         frappe.db.commit()
-        try:
-            fast_copies.keep(doc_id, contents.rev, base64.b64decode(fast))
-        except Exception:
-            frappe.log_error(title="Sheets: no fast file", message=f"{node}: the import's fast file failed")
+        fast_copies.keep(doc_id, contents.rev, base64.b64decode(fast))
 
 
 def notes_of(doc: frappe._dict) -> dict | None:

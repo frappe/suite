@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 
 import { importWorkbook, type ImportedWorkbook } from './importWorkbook'
@@ -11,7 +12,9 @@ const file = (sheets: ImportedWorkbook['sheet']['sheets'], source = 'Forecast.xl
   imported_from: source,
 })
 
-const notesOf = (saved: ImportedWorkbook) => importWorkbook(saved).notes()
+const imported = (saved: ImportedWorkbook) =>
+  importWorkbook(gzipSync(JSON.stringify(saved)), () => {})
+const notesOf = (saved: ImportedWorkbook) => imported(saved).notes()
 
 describe('the notes of an import', () => {
   it('name the file, the renamed tabs, the formulas that show #NAME? and the cells left out', () => {
@@ -66,9 +69,7 @@ describe('the notes of an import', () => {
       skipped: 0,
       topLeft: { Sheet: 'A50' },
     })
-    expect(importWorkbook(scrolled).workbook.save(0)).toEqual(
-      importWorkbook(plain).workbook.save(0),
-    )
+    expect(imported(scrolled).workbook.save(0)).toEqual(imported(plain).workbook.save(0))
   })
 
   it('skip the calculation for a file without formulas, and keep the rest when it fails', () => {
@@ -88,7 +89,7 @@ describe('the notes of an import', () => {
 
 describe('the styles of an import', () => {
   it('keep the row and column styles, hidden gridlines and the tab colour', () => {
-    const { workbook } = importWorkbook({
+    const { workbook } = imported({
       ...file({ Sheet: { rows: { '0': ['a'] } }, Plain: { rows: { '0': ['b'] } } }),
       formats: {
         Sheet: {

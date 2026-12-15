@@ -370,19 +370,16 @@ export class SharedWorkbook {
     }
   }
 
-  typeNew(tab: string, cells: readonly CellEdit[]): boolean {
+  typeNew(tab: string, cells: readonly CellEdit[]): void {
     this.savedHead = null
     this.grid.takeBackFilled()
     const { grid } = this
     const view = grid.view(tab)
-    if (!view) return cells.length === 0
-    let full = true
     for (const [r, c, text, numFmt] of cells) {
-      const place = grid.place(view, r, c)
-      if (place) grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
-      else full = false
+      const place = view && grid.place(view, r, c)
+      if (!place) throw new Error(`The cell ${r},${c} is outside its tab`)
+      grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
     }
-    return full
   }
 
   private ownedSteps(step: FormatStep): FormatStep[] {

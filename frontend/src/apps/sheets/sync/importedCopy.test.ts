@@ -8,12 +8,13 @@ import { fromFiles } from './copyFiles'
 import { Engine, reserveMemory } from './engine'
 import { openFast } from './fastFile'
 import {
+  importedCopy,
   importWorkbook,
   workbookOf,
   type ImportedWorkbook,
   type TabContent,
 } from './importWorkbook'
-import { importedCopy, unpacked } from './nextCopy'
+import { unpacked } from './nextCopy'
 import type { CellEdit } from './steps'
 import { TestWorkbook } from './test-workbook'
 import { APPLY_VERSION } from './version'
@@ -86,7 +87,9 @@ describe('reserving the engine memory for an import', () => {
   it('is asked for with the number of cells before the first one is typed', () => {
     const typed = vi.spyOn(Engine.prototype, 'type')
     const asked: [cells: number, typedBefore: number][] = []
-    importWorkbook(workbookWith(50), (cells) => asked.push([cells, typed.mock.calls.length]))
+    importWorkbook(packed(workbookWith(50)), (cells) =>
+      asked.push([cells, typed.mock.calls.length]),
+    )
     typed.mockRestore()
 
     expect(asked).toEqual([[222, 0]])
@@ -112,7 +115,7 @@ describe('the copy of an import', () => {
   })
 
   it('of 20,000 cells or more comes with a fast file that opens as the same sheet', () => {
-    const answer = importedCopy(packed(workbookWith(5_500)))
+    const answer = importedCopy(packed(workbookWith(5_500)), () => {})
     const { copy, fromFast } = opened(answer)
     expect(copy.head.cells).toBeGreaterThan(20_000)
     expect(fromFast).not.toBeNull()
@@ -127,6 +130,6 @@ describe('the copy of an import', () => {
   })
 
   it('of fewer cells has no fast file', () => {
-    expect(importedCopy(packed(workbookWith(40))).fast).toBeNull()
+    expect(importedCopy(packed(workbookWith(40)), () => {}).fast).toBeNull()
   })
 })
