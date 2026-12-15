@@ -28,6 +28,7 @@ from suite.mail.store import (
     rebuild_email_address_index,
 )
 from suite.mail.store.quota import BYTES_PER_MB
+from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_emails
 from suite.store import destroy_namespace, get_search_base_path
 from suite.utils import execute_with_logging, user_context
@@ -41,6 +42,9 @@ DEFAULT_MAILBOX_RENAMES = {
     "junk": ("Junk Mail", "Spam"),
     "trash": ("Deleted Items", "Trash"),
 }
+
+# The folders a user sees in a shared account from the day it is shared with them.
+STANDARD_FOLDER_ROLES = frozenset({"inbox", "sent", "drafts", "archive", "junk", "trash"})
 
 
 class JMAPAccount(Document):
@@ -301,7 +305,7 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
         frappe.flags.skip_archive_mailbox_creation = True
 
         new_accounts = _ensure_jmap_account_docs(user, accounts)
-        _sync_user_accounts(user, set(accounts.keys()))
+        linked_accounts = _sync_user_accounts(user, set(accounts.keys()))
 
         with user_context(user):
             for account in _accounts_to_set_up(user, accounts, new_accounts):
@@ -312,6 +316,9 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
                     activate=True,
                     raise_exception=is_provisioning(user) and accounts[account]["isPersonal"],
                 )
+            for account in linked_accounts:
+                if not accounts[account]["isPersonal"]:
+                    subscribe_standard_folders(account)
     finally:
         frappe.flags.skip_automation_sieve_build = previous_sieve_flag
         frappe.flags.skip_archive_mailbox_creation = previous_archive_flag
@@ -370,8 +377,9 @@ def _ensure_jmap_account_docs(user: str, accounts: dict[str, dict]) -> list[str]
     return new_accounts
 
 
-def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
-    """Reconcile the user's User Account links with the given set of account IDs.
+def _sync_user_accounts(user: str, account_ids: set[str]) -> list[str]:
+    """Reconcile the user's User Account links with the given set of account IDs. Returns the
+    accounts this call linked.
 
     Guards against duplicate (user, account) links at two levels alongside the DB unique index:
     pre-existing duplicates are collapsed to a single row, and inserts tolerate the index
@@ -391,6 +399,7 @@ def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
     accounts_to_add = account_ids - existing_account_ids
     accounts_to_remove = existing_account_ids - account_ids
 
+    linked = []
     if accounts_to_add:
         user_settings = frappe.get_doc("User Settings", {"user": user})
         for account_id in accounts_to_add:
@@ -402,6 +411,7 @@ def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
                 doc.insert(ignore_permissions=True)
             except frappe.UniqueValidationError:
                 continue
+            linked.append(account_id)
 
     names_to_remove = duplicate_names + [user_account_map[account] for account in accounts_to_remove]
     if names_to_remove:
@@ -410,6 +420,8 @@ def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
     if accounts_to_add or accounts_to_remove:
         frappe.cache.delete_value(account_apps_cache_key(user))
         frappe.cache.delete_value(f"calendar|shared_calendars|{user}")
+
+    return linked
 
 
 def maybe_create_archive_mailbox(account: str) -> None:
@@ -431,6 +443,43 @@ def create_archive_mailbox(account: str) -> None:
         with_context=False,
         module="Mail",
     )
+
+
+def subscribe_standard_folders(account: str) -> None:
+    """Subscribe the session user to the account's standard folders.
+
+    Subscription is per user (RFC 8621 §2), and a shared account's folders start unsubscribed
+    for each user it is shared with, so other mail apps hide them. Run when the account is
+    linked to the user, and only then, so a folder they hide later stays hidden.
+    """
+
+    execute_with_logging(
+        lambda: _subscribe_standard_folders(account),
+        title=_("Folder Subscription Error"),
+        with_context=False,
+        module="Mail",
+    )
+
+
+def _subscribe_standard_folders(account: str) -> None:
+    client = get_account_client(account)
+    with client.batch() as b:
+        h = b.mail.mailbox.get(properties=["role", "isSubscribed"])
+
+    updates = {
+        mailbox["id"]: {"isSubscribed": True}
+        for mailbox in (m.to_wire() for m in h.result.items)
+        if (mailbox.get("role") or "").lower() in STANDARD_FOLDER_ROLES and not mailbox.get("isSubscribed")
+    }
+    if not updates:
+        return
+
+    with client.batch() as b:
+        h = b.mail.mailbox.set(update=updates)
+
+    invalidate_jmap_mailboxes_cache(account)
+    if failed := h.result.not_updated:
+        log_mail_error(_("Folder Subscription Error"), str(failed))
 
 
 def rename_default_mailboxes(account: str) -> int:

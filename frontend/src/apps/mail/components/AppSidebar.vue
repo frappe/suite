@@ -87,7 +87,6 @@
   </AreaSidebar>
 
   <FolderModal v-model="showFolderModal" :mailbox="selectedMailbox" />
-  <DeleteFolderModal v-model="showDeleteMailbox" :mailbox="selectedMailbox" />
 </template>
 
 <script setup lang="ts">
@@ -98,6 +97,7 @@ import ChevronDown from '~icons/lucide/chevron-down'
 import ChevronUp from '~icons/lucide/chevron-up'
 import ContactRound from '~icons/lucide/contact-round'
 import Ellipsis from '~icons/lucide/ellipsis'
+import EyeOff from '~icons/lucide/eye-off'
 import Globe from '~icons/lucide/globe'
 import House from '~icons/lucide/house'
 import Lock from '~icons/lucide/lock'
@@ -106,7 +106,6 @@ import Plus from '~icons/lucide/plus'
 import Settings from '~icons/lucide/settings'
 import ShieldCheck from '~icons/lucide/shield-check'
 import Star from '~icons/lucide/star'
-import Trash2 from '~icons/lucide/trash-2'
 import Users from '~icons/lucide/users'
 import UsersRound from '~icons/lucide/users-round'
 import { Button, Dropdown, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
@@ -114,8 +113,7 @@ import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, watch, type Component, type VNode } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
-import { api, useQuery } from '@/api'
-import DeleteFolderModal from '@/apps/mail/components/Modals/DeleteFolderModal.vue'
+import { api, useMutation, useQuery } from '@/api'
 import FolderModal from '@/apps/mail/components/Modals/FolderModal.vue'
 import QuotaBar from '@/apps/mail/components/QuotaBar.vue'
 import { useThreadDrag } from '@/apps/mail/composables/useThreadDrag'
@@ -262,7 +260,6 @@ const user = store.userResource
 
 const showFolderModal = ref(false)
 const selectedMailbox = ref()
-const showDeleteMailbox = ref(false)
 
 const subtitle = computed(() =>
   isUnified.value
@@ -345,6 +342,8 @@ const dashboardItems = [
   },
 ]
 
+const subscribe = useMutation(api.mail.mailboxes.subscribe)
+
 const unreadSuffix = (role: string | null | undefined, unread?: number | null) =>
   role !== 'sent' && role !== 'snoozed' && unread ? String(unread) : ''
 
@@ -383,13 +382,10 @@ const mailboxItems = computed(
               },
             },
             {
-              label: __('Delete'),
-              theme: 'red' as const,
-              icon: Trash2,
-              onClick: () => {
-                selectedMailbox.value = mailbox
-                showDeleteMailbox.value = true
-              },
+              label: __('Hide'),
+              icon: EyeOff,
+              condition: () => !mailbox.role,
+              onClick: () => subscribe.run({ name: mailbox.name, subscribed: 0 }),
             },
           ],
         }
