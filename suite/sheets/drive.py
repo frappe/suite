@@ -778,16 +778,19 @@ def _read_worksheet(
                     ),
                     frappe.ValidationError,
                 )
+            row_index = int(cell.row) - 1
+            column_index = int(cell.column) - 1
             value = cell.value
+            waits = False
             if cell.data_type == "f" and not isinstance(value, str):
-                value = _formula_input(value, cell.coordinate, kept, int(cell.row) - 1, int(cell.column) - 1)
+                value, waits = _formula_input(value, cell.coordinate)
+                if waits and kept is not None:
+                    kept.append((row_index, column_index))
             value = _cell_value(value)
-            if value == "":
+            if value == "" and not waits:
                 continue
             if cell.data_type == "s":
                 value = _text_input(value, order)
-            row_index = int(cell.row) - 1
-            column_index = int(cell.column) - 1
             packed = rows.setdefault(str(row_index), [])
             slots += max(0, column_index + 1 - len(packed))
             if slots > MAX_IMPORT_SLOTS:
@@ -799,7 +802,7 @@ def _read_worksheet(
                 )
             while len(packed) <= column_index:
                 packed.append(None)
-            packed[column_index] = value
+            packed[column_index] = value or None
             number_format = xlsx_style.number_format(getattr(cell, "number_format", None))
             if number_format:
                 formats[f"{xlsx_style.column_label(column_index)}{row_index + 1}"] = {
@@ -808,18 +811,14 @@ def _read_worksheet(
     return rows, formats, seen, slots
 
 
-def _formula_input(
-    formula, coordinate: str, kept: list[tuple[int, int]] | None, row: int, column: int
-) -> str:
-    """The input for an openpyxl array or data table formula, noting in `kept` the anchors that take a saved value."""
+def _formula_input(formula, coordinate: str) -> tuple[str, bool]:
+    """The input for an openpyxl array or data table formula, and whether it waits for the value Excel saved."""
     from openpyxl.worksheet.formula import ArrayFormula
 
     text = (formula.text or "") if isinstance(formula, ArrayFormula) else ""
     if text and (formula.ref or coordinate).replace("$", "") in (coordinate, f"{coordinate}:{coordinate}"):
-        return text
-    if kept is not None:
-        kept.append((row, column))
-    return text
+        return text, False
+    return text, True
 
 
 def _saved_values(
@@ -852,9 +851,7 @@ def _saved_values(
                         continue
                     if cell.data_type == "s":
                         value = _text_input(value, order)
-                    row = rows.setdefault(str(at[0]), [])
-                    row.extend([None] * (at[1] + 1 - len(row)))
-                    row[at[1]] = value
+                    rows[str(at[0])][at[1]] = value
                     changed.setdefault(name, []).append(f"{xlsx_style.column_label(at[1])}{at[0] + 1}")
     finally:
         book.close()

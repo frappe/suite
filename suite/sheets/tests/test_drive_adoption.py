@@ -542,6 +542,19 @@ class TestSheetsWorkbook(unittest.TestCase):
             sheets._workbook_from_xlsx(evil)
         self.assertIn("too sparse", str(refusal.exception))
 
+    def test_a_sparse_row_of_data_tables_cannot_allocate_the_columns_it_skips(self):
+        rows = "".join(
+            f'<row r="{r}"><c r="XFD{r}"><f t="dataTable" ref="XFD{r}" r1="A1"/><v>1</v></c></row>'
+            for r in range(1, 501)
+        )
+        evil = respliced_workbook(
+            **{"xl/worksheets/sheet1.xml": worksheet_xml(f"<sheetData>{rows}</sheetData>")}
+        )
+        self._frappe()
+        with self.assertRaises(ValueError) as refusal:
+            sheets._workbook_from_xlsx(evil)
+        self.assertIn("too sparse", str(refusal.exception))
+
     def test_a_wide_but_honest_row_is_not_refused(self):
         def build(book):
             for column in range(1, 51):
