@@ -100,13 +100,19 @@ it('recovers chat within the active call and starts empty after room cleanup', (
 		timestamp: '2026-11-24T12:00:00Z',
 	};
 	registry.recordChatMessage('r1', message);
-	registry.setChatReaction('r1', 'alice', { messageId: 'm1', emoji: '👍', active: true });
+	registry.setChatReaction('r1', 'alice', {
+		messageId: 'm1',
+		emoji: '👍',
+		active: true,
+	});
 	registry.setPinnedChatMessage('r1', message);
 	registry.setHostOnlyChat('r1', true);
 	registry.markChatParticipant('r1', 'alice');
 	expect(registry.chatSnapshot('r1', 'alice')).toMatchObject({
 		messages: [message],
-		reactions: [{ messageId: 'm1', reactions: [{ emoji: '👍', userIds: ['alice'] }] }],
+		reactions: [
+			{ messageId: 'm1', reactions: [{ emoji: '👍', userIds: ['alice'] }] },
+		],
 		pinnedId: 'm1',
 		hostOnlyChat: true,
 	});
@@ -114,9 +120,19 @@ it('recovers chat within the active call and starts empty after room cleanup', (
 	registry.cleanupMediaRoom('r1');
 	registry.markChatParticipant('r1', 'alice');
 	expect(registry.chatSnapshot('r1', 'alice')).toEqual({
-		messages: [], reactions: [], pinnedId: null, pinnedRetained: false, hostOnlyChat: false,
+		messages: [],
+		reactions: [],
+		pinnedId: null,
+		pinnedRetained: false,
+		hostOnlyChat: false,
 	});
-	expect(registry.setChatReaction('r1', 'alice', { messageId: 'm1', emoji: '👍', active: true })).toBeUndefined();
+	expect(
+		registry.setChatReaction('r1', 'alice', {
+			messageId: 'm1',
+			emoji: '👍',
+			active: true,
+		}),
+	).toBeUndefined();
 });
 
 describe('RoomRegistry', () => {
@@ -986,7 +1002,7 @@ describe('RoomRegistry', () => {
 
 			const snapshot = registry.getRecorderStageSnapshot('r1');
 			expect(snapshot).toMatchObject({
-				protocol_version: 1,
+				protocol_version: 2,
 				room_id: 'r1',
 				cursor: 8,
 				participants: [

@@ -45,8 +45,22 @@ export interface RecorderStageProducer {
 	observed_at: string;
 }
 
+export type RecorderProjectionVersion = 1 | 2;
+
+export type ContentShareKind =
+	| 'document'
+	| 'spreadsheet'
+	| 'presentation'
+	| 'whiteboard';
+
+export interface RecordedContentShare {
+	title: string;
+	sharer_name: string;
+	kind: ContentShareKind;
+}
+
 export interface RecorderStageSnapshot {
-	protocol_version: 1;
+	protocol_version: RecorderProjectionVersion;
 	room_id: string;
 	cursor: number;
 	observed_at: string;
@@ -55,6 +69,7 @@ export interface RecorderStageSnapshot {
 	raised_hands: Record<string, string>;
 	active_speaker_ids: string[];
 	shared_stage?: SharedStageState;
+	content_share?: RecordedContentShare;
 }
 
 export type RecorderStageProjectionPayload =
@@ -76,6 +91,7 @@ export type RecorderStageProjectionPayload =
 			action: MediaControlAction;
 	  }
 	| { type: 'active_speaker'; participant_ids: string[] }
+	| { type: 'content_share'; share: RecordedContentShare | null }
 	| { type: 'hand_raised'; participant_id: string; raised: boolean }
 	| { type: 'reaction'; from_user: string; reaction: string }
 	| {
@@ -87,7 +103,7 @@ export type RecorderStageProjectionPayload =
 	  };
 
 export interface RecorderStageProjectionEvent {
-	protocol_version: 1;
+	protocol_version: RecorderProjectionVersion;
 	room_id: string;
 	cursor: number;
 	observed_at: string;

@@ -29,6 +29,19 @@ const event = (
 })
 
 describe('RecorderStageProjection', () => {
+  it('keeps the content share card from the snapshot until an event clears it', () => {
+    const share = { title: 'Agenda', sharer_name: 'Ana', kind: 'document' as const }
+    const projection = new RecorderStageProjection()
+    projection.initialize({ ...snapshot(), protocol_version: 2, content_share: share })
+    expect(projection.contentShare).toEqual(share)
+
+    projection.applyEvent({
+      ...event(1, { type: 'content_share', share: null }),
+      protocol_version: 2,
+    })
+    expect(projection.contentShare).toBeNull()
+  })
+
   it('buffers before snapshot, discards old events, and replays contiguously', () => {
     const projection = new RecorderStageProjection()
     expect(projection.applyEvent(event(3))).toEqual([])

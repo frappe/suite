@@ -1,9 +1,4 @@
 import type {
-	ChatReactionRequest,
-	ChatReactionsUpdated,
-	ChatSnapshot,
-} from '../../../types/chatReactions';
-import type {
 	AppData,
 	AudioLevelObserver,
 	Consumer,
@@ -28,6 +23,7 @@ import type {
 	ChatSendRequest,
 	ConsumerClosedEvent,
 	ConsumerUpdatePreferencesRequest,
+	ContentShareKind,
 	CreateWebRtcTransportRequest,
 	E2eeEpochEnvelope,
 	ExistingRaisedHandsEvent,
@@ -55,6 +51,7 @@ import type {
 	RaiseHandRequest,
 	ReactionMessage,
 	ReactionSendRequest,
+	RecordedContentShare,
 	RecorderStageParticipant,
 	RecorderStageProducer,
 	RecorderStageProjectionEvent,
@@ -78,11 +75,17 @@ import type {
 	UserData,
 } from '../../../types';
 import type { CameraLayerDemand } from '../../../types/cameraLayers';
+import type {
+	ChatReactionRequest,
+	ChatReactionsUpdated,
+	ChatSnapshot,
+} from '../../../types/chatReactions';
 
 export type {
 	AppData,
 	ChatMessage,
 	Consumer,
+	ContentShareKind,
 	DtlsParameters,
 	E2eeEpochEnvelope,
 	HandRaisedEvent,
@@ -97,6 +100,7 @@ export type {
 	ProducerCloseSource,
 	ProducerCloseTrackSettings,
 	ReactionMessage,
+	RecordedContentShare,
 	RecorderStageParticipant,
 	RecorderStageProducer,
 	RecorderStageProjectionPayload,

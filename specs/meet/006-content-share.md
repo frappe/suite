@@ -104,7 +104,10 @@ caret in Writer.
 ### Recording and captions
 
 - In v1 a Recording Artifact shows a card "<name> is sharing <title>" where the
-  tile would be. The recorder receives no document access.
+  tile would be. The recorder receives no document access. Suite tells the SFU
+  the card, and the SFU hands it to the recorder in its projection
+  ([ADR 0018](../../suite/meet/docs/adr/0018-show-a-content-share-card-to-the-recorder.md)).
+  A call on the alternate media backend records no card.
 - Captions and reactions overlay the Content Share tile as they overlay a screen
   share.
 
@@ -176,8 +179,9 @@ caret in Writer.
 5. **Follow.** A focused surface takes `follow` (a user id) and emits
    `update:follow` with `null` when the participant moves on their own; the tile
    follows the Sharer by default and offers "Follow <name>" again.
-6. **Recording card.** Recorder projection carries the share title and Sharer
-   name; versioned per ADR 0009.
+6. **Recording card.** Suite tells the SFU the share's title, Sharer name and
+   kind; the recorder projection carries it as version 2 per ADR 0009, and the
+   recorder pins a card (ADR 0018).
 7. **Draw on the content layer.** Yjs schema, editor spec, conversion of
    existing drawings, presence; then the Draw focused surface in Meet.
 

@@ -109,7 +109,7 @@ describe('recorder stage projection protocol', () => {
   })
 
   it.each([
-    { ...stageSnapshot, protocol_version: 2 },
+    { ...stageSnapshot, protocol_version: 3 },
     { ...stageSnapshot, cursor: -1 },
     { ...stageSnapshot, cursor: 1.5 },
     { ...stageSnapshot, observed_at: '2026-08-30T12:00:00Z' },

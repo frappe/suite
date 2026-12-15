@@ -20,7 +20,7 @@ from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.password import get_decrypted_password
 
 from suite import drive
-from suite.meet import guest_access
+from suite.meet import guest_access, recorder_card
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 
 Role = Literal["view", "edit"]
@@ -154,6 +154,7 @@ def keep_alive(meeting_id: str, share: str) -> bool:
     if current != user:
         return False
     frappe.db.set_value(DOCTYPE, share, "kept_alive_at", now_datetime(), update_modified=False)
+    recorder_card.tell(frappe.get_doc("Meet Room", meeting_id), _card(frappe.get_doc(DOCTYPE, share)))
     return True
 
 
@@ -311,7 +312,12 @@ def _name(user: str) -> str:
     return frappe.get_cached_value("User", user, "full_name") or user
 
 
+def _card(share) -> dict:
+    return recorder_card.card(share.title, _name(share.sharer), share.content_doctype)
+
+
 def _publish(room: MeetRoom, share) -> None:
+    recorder_card.tell(room, _card(share) if share else None)
     payload = {"meeting_id": room.name, "share": _view(share, with_token=False) if share else None}
     for participant in {
         *room.get_members(),

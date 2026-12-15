@@ -1,6 +1,7 @@
 import { readonly, ref, type Ref } from 'vue'
 
 import type {
+  RecordedContentShare,
   RecorderStageParticipant,
   RecorderStageProducer,
   RecorderStageProjectionEvent,
@@ -51,6 +52,7 @@ export type RecorderState = {
   participantRemoved?: (participantId: string) => void
   participantUpdated?: (participantId: string, updates: RecorderParticipantUpdate) => void
   sharedStageChanged?: (state: SharedStageState, snapshot?: boolean) => void
+  contentShareChanged?: (share: RecordedContentShare | null) => void
   activeSpeakersChanged?: (participantIds: string[]) => void
   screenStarted?: (data: {
     participantId: string
@@ -496,6 +498,7 @@ export class RecorderSocketController {
     this.state.handsSynced?.(Object.fromEntries(projection.raisedHands))
     this.state.activeSpeakersChanged?.([...projection.activeSpeakerIds])
     if (projection.sharedStage) this.state.sharedStageChanged?.(projection.sharedStage, true)
+    this.state.contentShareChanged?.(projection.contentShare)
     for (const event of replayed)
       if (event.payload.type === 'reaction' || event.payload.type === 'chat_message')
         this.queueTransient(event)
@@ -545,6 +548,9 @@ export class RecorderSocketController {
         break
       case 'shared_stage':
         this.state.sharedStageChanged?.(payload.state)
+        break
+      case 'content_share':
+        this.state.contentShareChanged?.(payload.share)
         break
       case 'active_speaker':
         this.state.activeSpeakersChanged?.([...payload.participant_ids])
