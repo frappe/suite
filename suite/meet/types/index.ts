@@ -200,6 +200,7 @@ export interface ScreenShareData {
 export type ChatQuote = Pick<ChatMessage, 'messageId' | 'message' | 'fromName'>;
 
 export interface ChatMessage {
+	edited?: boolean;
 	roomId: string;
 	messageId: string;
 	message: string;
@@ -211,6 +212,7 @@ export interface ChatMessage {
 }
 
 export interface PinnedChatMessage {
+	edited?: boolean;
 	replyTo?: ChatQuote;
 	messageId: string;
 	message: string;

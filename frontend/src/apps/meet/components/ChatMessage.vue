@@ -6,9 +6,9 @@
     tabindex="-1"
   >
     <div
-      v-if="message.messageId && (canSendMessages || canPin)"
+      v-if="!editing && message.messageId && (canSendMessages || canPin)"
       :class="isOwn ? 'self-end end-1' : 'self-start start-1'"
-      class="chat-message-actions z-10 flex items-center gap-0.5 rounded-4 border border-outline-gray-2 bg-surface-elevation-2 px-0.5 shadow-sm"
+      class="chat-message-actions z-10 flex items-center gap-0.5 rounded-4 border border-outline-gray-2 bg-surface-elevation-2 p-1 shadow-sm"
       role="group"
       :aria-label="__('Message actions')"
     >
@@ -37,6 +37,15 @@
           :tooltip="__('Reply')"
           @click="emit('reply')"
         />
+        <Button
+          v-if="isOwn && !expired && editMessage"
+          variant="ghost"
+          size="md"
+          icon="lucide-pencil"
+          :label="__('Edit message')"
+          :tooltip="__('Edit message')"
+          @click="startEditing"
+        />
       </template>
       <Button
         v-if="canPin"
@@ -63,7 +72,29 @@
         </span>
       </span>
     </Button>
+    <div v-if="editing" class="w-full space-y-2">
+      <Textarea
+        ref="editor"
+        v-model="draft"
+        :rows="3"
+        :aria-label="__('Edit message')"
+        :disabled="saving"
+        class="w-full"
+        @keydown="onEditKey"
+      />
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Cancel')" :disabled="saving" @click="editing = false" />
+        <Button
+          variant="solid"
+          :label="__('Save')"
+          :loading="saving"
+          :disabled="!draft.trim() || draft.trim() === message.message"
+          @click="saveEdit"
+        />
+      </div>
+    </div>
     <div
+      v-else
       class="chat-message-bubble max-w-full whitespace-pre-wrap rounded-[18px] px-3 py-2.5 text-left text-p-sm tracking-[0.28px] text-ink-gray-8 [overflow-wrap:anywhere]"
       :class="highlighted ? 'chat-message-highlighted bg-surface-gray-4' : 'bg-surface-gray-2'"
     >
@@ -79,6 +110,9 @@
         <span v-else>{{ token.text }}</span>
       </template>
     </div>
+    <span v-if="message.edited && !editing" class="mt-1 text-xs text-ink-gray-6">{{
+      __('Edited')
+    }}</span>
     <div
       v-if="reactions.length"
       class="mt-1.5 flex flex-wrap gap-1"
@@ -116,8 +150,8 @@
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
-import { watch } from 'vue'
+import { Button, Textarea } from 'frappe-ui'
+import { nextTick, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -132,6 +166,7 @@ import { emojiLabel, loadEmojiCatalog } from '../utils/emojiSuggest'
 import ChatReactionPicker from './ChatReactionPicker.vue'
 
 const props = defineProps<{
+  editMessage?: (messageId: string, text: string) => Promise<boolean>
   message: ChatMessage
   isOwn: boolean
   userId?: string
@@ -151,6 +186,48 @@ const emit = defineEmits<{
   togglePin: []
   react: [request: ChatReactionRequest]
 }>()
+
+const editing = ref(false)
+const saving = ref(false)
+const draft = ref('')
+const editor = ref<InstanceType<typeof Textarea>>()
+
+async function startEditing() {
+  draft.value = props.message.message
+  editing.value = true
+  await nextTick()
+  editor.value?.focus()
+}
+
+function onEditKey(event: KeyboardEvent) {
+  if (event.isComposing || saving.value) return
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    editing.value = false
+  } else if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    void saveEdit()
+  }
+}
+
+async function saveEdit() {
+  const text = draft.value.trim()
+  const id = props.message.messageId
+  if (!props.editMessage || !id || saving.value || !text || text === props.message.message) return
+  saving.value = true
+  try {
+    if (await props.editMessage(id, text)) editing.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
+watch(
+  () => props.canSendMessages && !props.expired,
+  (allowed) => {
+    if (!allowed) editing.value = false
+  },
+)
 
 watch(
   () =>
@@ -232,7 +309,7 @@ function reactionNames(userIds: string[]) {
 @media (hover: hover) and (pointer: fine) {
   .chat-message-actions {
     position: absolute;
-    top: -1rem;
+    top: -2.125rem;
     margin-bottom: 0;
     opacity: 0;
     pointer-events: none;

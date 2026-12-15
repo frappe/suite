@@ -398,6 +398,36 @@ export class RoomRegistry {
 		return this.chatByRoom.get(roomId)?.messages.find((message) => message.messageId === messageId);
 	}
 
+	editChatMessage(
+		roomId: string,
+		participantId: string,
+		messageId: string,
+		text: string,
+	): boolean {
+		const chat = this.chatState(roomId);
+		const index = chat.messages.findIndex(
+			(item) => item.messageId === messageId,
+		);
+		const original = chat.messages[index];
+		if (!original || original.fromUser !== participantId) return false;
+		const message = { ...original, message: text, edited: true };
+		chat.messages[index] = message;
+		const pinned = chat.pinned?.messageId === messageId;
+		if (pinned && chat.pinned) {
+			chat.pinned = { ...chat.pinned, message: text, edited: true };
+			this.emitToFullAccessParticipants(roomId, 'chat:pin_updated', {
+				pinned: chat.pinned,
+			});
+		}
+		const recipients = new Set<string>();
+		for (const [id, owner] of this.participantConnections.get(roomId) ?? []) {
+			if (pinned || index >= this.chatHistoryOffset(chat, id))
+				recipients.add(owner.socket.id);
+		}
+		this.emitToFullAccessSockets(roomId, recipients, 'chat:edited', message);
+		return true;
+	}
+
 	markChatParticipant(roomId: string, participantId: string): void {
 		const chat = this.chatState(roomId);
 		if (!chat.firstVisibleIndex.has(participantId)) {

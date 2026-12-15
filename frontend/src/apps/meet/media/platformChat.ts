@@ -9,6 +9,7 @@ import { SFUResponseError } from '../utils/SFUClient'
 
 const event = 'meet_chat'
 const durableEvents = new Set([
+  'chat:edited',
   'chat:message',
   'chat:message_evicted',
   'chat:pin_updated',
@@ -42,6 +43,7 @@ export function createPlatformChat(
   let revision = -1
   let generation = 0
   let syncing = false
+  let latestEdit = -1
 
   function params(): HistoryInput {
     const current = getParams()
@@ -58,6 +60,7 @@ export function createPlatformChat(
       if (next <= revision) pending.delete(next)
     }
     while (pending.has(revision + 1)) {
+      if (revision < latestEdit) return
       revision += 1
       for (const [name, value] of pending.get(revision) ?? []) dispatch(name, value)
       pending.delete(revision)
@@ -67,6 +70,8 @@ export function createPlatformChat(
   async function sync() {
     if (syncing || !access) return
     syncing = true
+    const requestedEdit = latestEdit
+    let refresh = false
     const started = generation
     try {
       const snapshot: HistoryOutput = await client.mutation(api.meet.chat.history, params(), {
@@ -80,10 +85,14 @@ export function createPlatformChat(
       dispatch('existing_raised_hands', { hands: snapshot.hands })
       dispatch('existing_polls', { polls: snapshot.polls })
       flush()
+      refresh = latestEdit > requestedEdit && latestEdit > revision
     } catch {
       return
     } finally {
-      if (started === generation) syncing = false
+      if (started === generation) {
+        syncing = false
+        if (refresh) void sync()
+      }
     }
   }
 
@@ -112,6 +121,9 @@ export function createPlatformChat(
       if (typeof name !== 'string' || !durableEvents.has(name)) return
       updates.push([name, payload])
     }
+    if (updates.some(([name]) => name === 'chat:edited')) {
+      latestEdit = Math.max(latestEdit, value.revision)
+    }
     pending.set(value.revision, updates)
     if (!syncing && revision >= 0) flush()
     if (pending.size) void sync()
@@ -120,6 +132,7 @@ export function createPlatformChat(
   function reset() {
     generation += 1
     revision = -1
+    latestEdit = -1
     syncing = false
     pending.clear()
   }
@@ -188,6 +201,13 @@ export function createPlatformChat(
         }
         throw new SFUResponseError(error.message)
       }
+    },
+    async editChatMessage(messageId, message) {
+      await client.mutation(
+        api.meet.chat.edit,
+        { ...params(), message_id: messageId, message },
+        { silent: true },
+      )
     },
     async setChatReaction({ messageId, emoji, active }) {
       try {

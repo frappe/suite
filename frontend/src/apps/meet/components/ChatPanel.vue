@@ -56,7 +56,7 @@
           />
         </div>
 
-        <div ref="listEl" class="flex-1 overflow-y-auto px-3 py-7">
+        <div ref="listEl" class="flex-1 overflow-y-auto px-3 py-7" @scroll="trackBottom">
           <p
             v-if="hasUnavailableEncryptedHistory"
             role="status"
@@ -64,7 +64,7 @@
           >
             {{ __('Some earlier messages are unavailable after rejoining this encrypted call.') }}
           </p>
-          <div class="flex flex-col gap-5">
+          <div ref="timeline" class="flex flex-col gap-5">
             <template v-for="item in chatItems" :key="item.key">
               <div
                 v-if="item.type === 'poll'"
@@ -126,6 +126,7 @@
                       v-for="message in item.group.messages"
                       :key="message.id"
                       :message
+                      :edit-message
                       :is-own="item.group.isOwn"
                       :user-id
                       :can-send-messages="canSendMessages"
@@ -173,6 +174,7 @@
 </template>
 
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
 import LucideChartColumn from '~icons/lucide/chart-column'
 import { Button, Dropdown } from 'frappe-ui'
 import { computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -202,6 +204,7 @@ const props = defineProps<{
   avatarByUser?: Record<string, string | null | undefined>
   nameByUser?: Record<string, string>
   messages?: ChatMessage[]
+  editMessage?: (messageId: string, text: string) => Promise<boolean>
   sendMessage: (text: string, replyToId?: string) => Promise<boolean>
   reactionsByMessage: Record<string, ChatReactionsUpdated['reactions']>
   expiredPinnedMessageId?: string | null
@@ -296,6 +299,7 @@ function scrollToMessage(messageId?: string) {
   )
   if (!messageEl) return
 
+  following = false
   messageEl.focus({ preventScroll: true })
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   messageEl.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })
@@ -333,6 +337,18 @@ function pollCreatorName(poll: PollPayloadFE) {
   return poll.createdByName || poll.createdBy
 }
 
+const timeline = ref<HTMLElement | null>(null)
+let following = true
+function trackBottom() {
+  const el = listEl.value
+  if (el) following = el.scrollHeight - el.scrollTop - el.clientHeight <= 4
+}
+
+useResizeObserver([listEl, timeline], () => {
+  const el = listEl.value
+  if (el && following) el.scrollTop = el.scrollHeight
+})
+
 async function scrollToBottom() {
   await nextTick()
   const el = listEl.value
@@ -348,7 +364,10 @@ watch(
   { immediate: true },
 )
 
-watch(chatItems, () => {
-  if (!listEl.value?.querySelector('.chat-message:focus')) void scrollToBottom()
-})
+watch(
+  () => props.messages?.at(-1)?.id,
+  () => {
+    if (props.messages?.at(-1)?.user_id === props.userId) void scrollToBottom()
+  },
+)
 </script>

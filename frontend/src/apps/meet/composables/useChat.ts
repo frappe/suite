@@ -18,6 +18,7 @@ import type { CurrentUser } from './useCurrentUser'
 
 interface ChatAPI {
   setupChatEvents: (notify?: (notification: ChatNotification) => void) => () => void
+  editMessage: (messageId: string, text: string) => Promise<boolean>
   onSendChat: (text: string, replyToId?: string) => Promise<boolean>
   setReaction: (data: ChatReactionRequest) => Promise<void>
   toggleRestriction: (enabled: boolean) => void
@@ -37,6 +38,7 @@ interface IncomingChatMessage {
   message: string
   timestamp: string
   messageId?: string
+  edited?: boolean
   replyTo?: ChatQuote
 }
 
@@ -57,6 +59,7 @@ function normalizeChatMessage(value: unknown): IncomingChatMessage | null {
       : undefined
   return {
     replyTo,
+    edited: value.edited === true,
     fromUser: value.fromUser,
     fromName: typeof value.fromName === 'string' ? value.fromName : value.fromUser,
     message: value.message,
@@ -120,7 +123,13 @@ async function decryptChatMessage(key: CryptoKey, encryptedMessage: string): Pro
 
 export type ChatTransport = Pick<
   SFUClient,
-  'on' | 'off' | 'isConnected' | 'sendChatMessage' | 'setChatReaction' | 'sendChatPin'
+  | 'on'
+  | 'off'
+  | 'isConnected'
+  | 'sendChatMessage'
+  | 'editChatMessage'
+  | 'setChatReaction'
+  | 'sendChatPin'
 >
 
 export function useChat(
@@ -199,6 +208,7 @@ export function useChat(
   ): ChatMessage {
     return {
       id: Date.now() + Math.random(),
+      edited: data.edited,
       messageId: data.messageId,
       user_id: data.fromUser,
       user_name: data.fromName,
@@ -241,7 +251,7 @@ export function useChat(
       try {
         for (const [id, data] of messages) {
           if (snapshot !== messages) return
-          if (chatStore.chatMessages.some((item) => item.messageId === id)) {
+          if (!data.edited && chatStore.chatMessages.some((item) => item.messageId === id)) {
             messages.delete(id)
             unavailableSnapshotIds.delete(id)
             continue
@@ -356,8 +366,18 @@ export function useChat(
         pendingLiveMessages.delete(data.messageId)
       }
 
-      addLiveMessage(toChatMessage(data, plaintext, replyTo))
+      const message = toChatMessage(data, plaintext, replyTo)
+      if (data.edited) chatStore.addMessage(message)
+      else addLiveMessage(message)
     }
+
+    listen('chat:edited', (value: unknown) => {
+      const data = normalizeChatMessage(value)
+      if (!data?.messageId || !data.edited) return
+      snapshot?.delete(data.messageId)
+      pendingLiveMessages.set(data.messageId, data)
+      void receiveLiveMessage(data)
+    })
 
     listen('chat:message', (value: unknown) => {
       const data = normalizeChatMessage(value)
@@ -390,12 +410,7 @@ export function useChat(
       const replyTo = data.replyTo && (await resolveQuote(data.replyTo))
       const message = toChatMessage(data, plaintext, replyTo)
       if (update !== pinnedMessageUpdate) return
-      if (
-        message.messageId &&
-        !chatStore.chatMessages.some((existing) => existing.messageId === message.messageId)
-      ) {
-        chatStore.addMessage(message)
-      }
+      if (message.messageId) chatStore.addMessage(message)
       chatStore.setPinnedMessage(message)
       pendingPinnedMessage = null
     }
@@ -452,7 +467,7 @@ export function useChat(
     }
   }
 
-  const onSendChat = async (text: string, replyToId?: string) => {
+  const onSendChat = async (text: string, replyToId?: string, editId?: string) => {
     if (new TextEncoder().encode(text).length > MAX_CHAT_TEXT_BYTES) {
       toast.error(__('This message is too long. Shorten it and try again.'))
       return false
@@ -481,6 +496,11 @@ export function useChat(
         messageToSend = await encryptChatMessage(key, text)
       }
 
+      if (editId) {
+        await transport.editChatMessage(editId, messageToSend)
+        return true
+      }
+
       const { timestamp, messageId } = await transport.sendChatMessage(messageToSend, {
         clientId: currentUser.currentUser.value?.user_id,
         replyToId,
@@ -504,9 +524,11 @@ export function useChat(
     } catch (error) {
       console.error('Failed to send chat message:', error)
       toast.error(
-        replyToId && error instanceof SFUResponseError
-          ? error.message
-          : __('Could not send the message'),
+        editId
+          ? __('Could not edit the message')
+          : replyToId && error instanceof SFUResponseError
+            ? error.message
+            : __('Could not send the message'),
       )
       return false
     }
@@ -553,6 +575,7 @@ export function useChat(
     setupChatEvents,
     toggleRestriction,
     onSendChat,
+    editMessage: (id, text) => onSendChat(text, undefined, id),
     setReaction,
     pinMessage,
   }

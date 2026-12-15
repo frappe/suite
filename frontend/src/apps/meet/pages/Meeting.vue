@@ -163,6 +163,7 @@
                   :is-guest="isGuestSession"
                   :host-only-chat="chatStore.hostOnlyChat"
                   :pinned-message="chatStore.pinnedMessage"
+                  :edit-message="chat.editMessage"
                   :send-message="chat.onSendChat"
                   :reactions-by-message="chatStore.reactionsByMessage"
                   :expired-pinned-message-id="chatStore.expiredPinnedMessageId"

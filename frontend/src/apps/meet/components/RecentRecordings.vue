@@ -10,11 +10,13 @@ import { dayLabel, durationLabel } from '../utils/homeDates'
 const recordings = useQuery(api.meet.recordings.list)
 const newest = computed(() => recordings.data?.[0]?.artifact)
 const newestNode = useQuery(api.drive.nodes.get, () =>
-  newest.value ? { node: newest.value } : false,
+  newest.value ? { node: newest.value, expand: 'breadcrumbs' } : false,
 )
-const folderRoute = computed(() =>
-  newestNode.data?.parent_node ? `/drive/f/${newestNode.data.parent_node}` : undefined,
-)
+const folderRoute = computed(() => {
+  const node = newestNode.data
+  const folder = node?.breadcrumbs?.find((step) => step.title === 'Meet')?.name ?? node?.parent_node
+  return folder ? `/drive/f/${folder}` : undefined
+})
 
 const rows = computed(() =>
   (recordings.data ?? []).slice(0, 3).map((recording) => ({

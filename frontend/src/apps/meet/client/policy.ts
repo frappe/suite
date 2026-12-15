@@ -53,6 +53,7 @@ const effects = {
   media_control: 'none',
   chat_history: 'none',
   chat_send: 'none',
+  chat_edit: 'none',
   chat_react: 'none',
   chat_pin: 'none',
   activity_react: 'none',
