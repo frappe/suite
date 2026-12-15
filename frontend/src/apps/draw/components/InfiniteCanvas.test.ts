@@ -220,6 +220,20 @@ describe('text typed when edit access goes', () => {
     action.onClick(new MouseEvent('click'))
     expect(writeText).toHaveBeenCalledWith('Ship it on Friday')
   })
+
+  it('says nothing when only spaces were typed', async () => {
+    const { canvas, editable } = await mountCanvas({ editable: true, activeTool: 'text' })
+    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    await nextTick()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    editor.value = '   '
+    editor.dispatchEvent(new Event('input'))
+    vi.mocked(toast.warning).mockClear()
+    editable.value = false
+    await nextTick()
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
 })
 
 function remoteShape() {

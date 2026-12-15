@@ -177,7 +177,7 @@ function mountToolbar(overrides: Partial<ToolbarProps> = {}) {
   })
   app.use(createPinia())
   app.mount(host)
-  return { root: host }
+  return { root: host, props }
 }
 
 function isHidden(host: HTMLElement) {
@@ -219,7 +219,61 @@ describe('the meeting toolbar while presenting', () => {
   })
 })
 
+const MENUS: ReadonlyArray<readonly [string, Partial<ToolbarProps>]> = [
+  ['More options', {}],
+  ['Present', { canShareDocument: true, isScreenSharing: true }],
+]
+
 describe('revealing the toolbar in focus mode', () => {
+  it('stays up when the pointer leaves but keyboard focus is still inside, and hides after focus leaves', async () => {
+    vi.useFakeTimers()
+    const { root: host } = mountToolbar({ focused: true })
+    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"]')!
+    const first = toolbar.querySelector('button')!
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(true)
+
+    toolbar.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(isHidden(host)).toBe(false)
+
+    first.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    toolbar.dispatchEvent(new MouseEvent('mouseleave'))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(false)
+
+    first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(true)
+  })
+
+  it.each(MENUS)('stays up while the %s menu is open', async (label, overrides) => {
+    vi.useFakeTimers()
+    const { root: host } = mountToolbar({ focused: true, ...overrides })
+    button(host, label).click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(false)
+
+    button(host, label).click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(true)
+  })
+
+  it('stays up while the header is held', async () => {
+    vi.useFakeTimers()
+    const { root: host, props } = mountToolbar({ focused: true })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(isHidden(host)).toBe(true)
+
+    props.headerHeld = true
+    await nextTick()
+
+    expect(isHidden(host)).toBe(false)
+  })
+
   it('does not come back for Mod+D or Mod+E while the shared document owns the keyboard', async () => {
     vi.useFakeTimers()
     const { root: host } = mountToolbar({ focused: true })

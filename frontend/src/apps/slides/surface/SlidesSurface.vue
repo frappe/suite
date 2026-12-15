@@ -255,24 +255,22 @@ watch(
       slides.value,
     ] as const,
   ([target]) => {
-    if (!target) return
-    const index = slides.value.findIndex((slide) => slide.clientId === target)
-    if (index >= 0 && index !== slideIndex.value) {
-      programmatic = target
-      changeEditorSlide(index, false)
-    }
+    const index = target ? slides.value.findIndex((slide) => slide.clientId === target) : -1
+    programmatic = target
+    if (index >= 0 && index !== slideIndex.value) changeEditorSlide(index, false)
   },
   { immediate: true },
 )
 watch(
   () => currentSlide.value?.clientId ?? null,
-  (shown) => {
+  (shown, previous) => {
     if (programmatic === shown) {
       programmatic = null
       return
     }
     programmatic = null
-    if (props.follow && loaded.value) emit('update:follow', null)
+    if (props.follow && loaded.value && slides.value.some((slide) => slide.clientId === previous))
+      emit('update:follow', null)
   },
 )
 const roomPeople = convertedRoom.people

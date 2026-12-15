@@ -322,6 +322,16 @@ describe('a call’s content share', () => {
     own.announce(null)
     await settled()
     expect(toast.info).not.toHaveBeenCalled()
+
+    scope?.stop()
+    vi.mocked(toast.info).mockClear()
+    server.share = shared()
+    opened()
+    await settled()
+    vi.mocked(toast.info).mockClear()
+    joined.value = false
+    await settled()
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('does not keep alive somebody else’s share', async () => {

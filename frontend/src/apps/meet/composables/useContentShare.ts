@@ -150,11 +150,11 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   function onEvent(value: unknown) {
     if (!isUnknownRecord(value) || value.meeting_id !== options.meetingId) return
     const announced = isUnknownRecord(value.share) ? value.share : null
-    if (!announced) {
-      refreshSoon()
-      return
-    }
-    if (announced.name !== share.value?.name || announced.version !== share.value?.version) {
+    if (
+      !announced ||
+      announced.name !== share.value?.name ||
+      announced.version !== share.value?.version
+    ) {
       refreshSoon()
     }
   }

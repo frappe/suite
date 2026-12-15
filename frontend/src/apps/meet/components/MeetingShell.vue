@@ -25,7 +25,7 @@
             @click="copyMeetingLink"
           />
           <Button
-            v-if="preview && session.status.value !== 'authenticated'"
+            v-if="preview && session.status.value === 'guest'"
             variant="ghost"
             size="sm"
             @click="redirectToLogin"
@@ -70,15 +70,12 @@ watch([headerHovered, headerFocused], ([hovered, focused]) => {
   headerHeld.value = hovered || focused
 })
 
-watch(
-  () => props.headerVisible,
-  (visible) => {
-    if (visible) return
-    headerHovered.value = false
-    const active = document.activeElement
-    headerFocused.value = active instanceof Node && !!header.value?.contains(active)
-  },
-)
+watch([() => props.headerVisible, () => props.hideHeader], ([visible, hidden]) => {
+  if (visible && !hidden) return
+  headerHovered.value = false
+  const active = document.activeElement
+  headerFocused.value = !hidden && active instanceof Node && !!header.value?.contains(active)
+})
 
 function onHeaderFocusOut(event: FocusEvent) {
   const next = event.relatedTarget

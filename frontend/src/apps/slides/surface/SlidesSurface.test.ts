@@ -626,6 +626,28 @@ describe('a deck on the content layer', () => {
     await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
   })
 
+  it('in a call, keeps following when the sharer deletes the shown slide', async () => {
+    const room = roomOf('one', 'two', 'three')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 3'))
+    const ids = fromAny<StoreSlide[], unknown>(editorSlides.value).map(({ clientId }) => clientId)
+    room.join({ pid: 2, user: 'ana@example.com', arrival: 2, idleSince: null })
+    room.presence.awareness.states.set(2, { cursor: { slide: ids[1] } })
+    room.presence.awareness.emit('change', [{ added: [2], updated: [], removed: [] }, 'remote'])
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 3'))
+
+    room.doc.transact(() => deleteSlide(room.doc, ids[1]), 'remote')
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
+
+    expect(mounted.follows).toEqual([])
+  })
+
   it('in a call, stops following when moved before the sharer shows a slide', async () => {
     const room = roomOf('one', 'two')
     collabRoom.open.mockResolvedValueOnce({ state: 'live', room })

@@ -157,6 +157,13 @@ describe('the route Suite sets the card through', () => {
 		]);
 	});
 
+	it('counts a card title in code points', async () => {
+		const { url, calls } = await serve();
+		const share = { ...SHARE, title: '😀'.repeat(101) };
+		expect(await post(url, token({ share }))).toBe(200);
+		expect(calls).toEqual([['site.test::room-1', share, 5]]);
+	});
+
 	it('refuses another audience, token type or secret, and a card with more or less than it shows', async () => {
 		const { url, calls } = await serve();
 		expect(

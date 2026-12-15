@@ -371,6 +371,7 @@ import { useSocket } from '../socket'
 import { refusalOr } from '../utils/error'
 import { deviceManager } from '../utils/media/DeviceManager'
 import type { Participant } from '../utils/media/ParticipantManager'
+import { copyMeetingLink } from '../utils/meetingLink'
 
 const route = useRoute()
 const router = useRouter()
@@ -379,14 +380,6 @@ const meetingId = computed(() =>
     ? (route.params.meetingId[0] ?? '')
     : route.params.meetingId,
 )
-async function copyMeetingLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href)
-    toast.success(__('Meeting link copied'))
-  } catch {
-    toast.error(__('Could not copy meeting link'))
-  }
-}
 const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeting', [
   {
     commands: [

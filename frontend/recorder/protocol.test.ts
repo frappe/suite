@@ -146,6 +146,16 @@ describe('recorder stage projection protocol', () => {
   ])('rejects inexact snapshot responses %#', (value) => {
     expect(parseRecordingProjectionSnapshotResponse(value)).toBeNull()
   })
+
+  it('counts a card title in code points', () => {
+    const title = '😀'.repeat(101)
+    const snapshot = parseRecorderStageSnapshot({
+      ...stageSnapshot,
+      protocol_version: 2,
+      content_share: { title, sharer_name: 'Ana', kind: 'document' },
+    })
+    expect(snapshot?.content_share?.title).toBe(title)
+  })
 })
 
 it('parses canonical shared ranking snapshots and projection events without relaxing the protocol', () => {

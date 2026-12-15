@@ -164,7 +164,7 @@ const MAX_SHARE_TITLE = 200
 const MAX_SHARER_NAME = 140
 
 const boundedText = (value: unknown, max: number): value is string =>
-  nonemptyString(value) && value.trim().length > 0 && value.length <= max
+  nonemptyString(value) && value.trim().length > 0 && [...value].length <= max
 
 const isContentShareKind = (value: unknown): value is ContentShareKind =>
   typeof value === 'string' && CONTENT_SHARE_KINDS.has(value)

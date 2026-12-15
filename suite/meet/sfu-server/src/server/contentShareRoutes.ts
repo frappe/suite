@@ -23,7 +23,9 @@ export type SetContentShare = (
 
 function boundedText(value: unknown, max: number): value is string {
 	return (
-		typeof value === 'string' && value.trim().length > 0 && value.length <= max
+		typeof value === 'string' &&
+		value.trim().length > 0 &&
+		[...value].length <= max
 	);
 }
 
