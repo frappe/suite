@@ -113,6 +113,12 @@ async function opened(versions = oneVersion) {
   const server = fakeServer()
   const endpoints = server.endpoints()
   const room = await join(endpoints)
+  const { push } = endpoints
+  endpoints.push = async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return push(...args)
+  }
+
   rooms.next = room
   const root = await mountedSurface(versions)
   await vi.waitFor(() => expect(root.querySelector('.ProseMirror')).not.toBeNull())
