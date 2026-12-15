@@ -77,6 +77,18 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
                 event_id,
                 "maybe-later",
             )
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                "Only a repeating event",
+                rsvp_calendar_event,
+                self.organizer_account,
+                event_id,
+                "declined",
+                recurrence_id="2026-10-05T14:00:00",
+            )
+        self.assertEqual(
+            self._participant(event_id, self.organizer.email)["participation_status"], "TENTATIVE"
+        )
         with self.set_user(self.attendee.email):
             self.assertRaises(
                 frappe.ValidationError,

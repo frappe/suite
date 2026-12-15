@@ -3,6 +3,7 @@
 
 import frappe
 
+from suite.calendar import jmap_events
 from suite.calendar.api import (
     edit_calendar_event,
     get_calendar_event_density,
@@ -18,6 +19,7 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
 from suite.calendar.doctype.calendar_event.calendar_event import (
     get_calendar_events as get_events_by_ids,
 )
+from suite.mail import account_client
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
 
 RANGE = ("2026-09-01T00:00:00Z", "2026-09-30T00:00:00Z")
@@ -173,6 +175,70 @@ class TestCalendarEvents(StalwartIntegrationTestCase):
         self.wait_until(
             lambda: all(e["recurrence_id"] != other["recurrence_id"] for e in self._events_in_range(title)),
             message="Deleted instance still expands in the range query.",
+        )
+
+    def test_an_invitation_answered_for_one_date_draws_that_date_once(self):
+        """The event is stored as an invitation delivered by mail lands: with a `sequence`, and
+        someone else organizing."""
+        title = f"Daily {unique_name('event')}"
+        with self.set_user(self.member.email):
+            client = account_client(self.account)
+            with client.batch() as b:
+                h = b.calendars.calendar_event.set(
+                    create={
+                        "invite": {
+                            "@type": "Event",
+                            "uid": unique_name("uid"),
+                            "calendarIds": {
+                                jmap_events.get_default_calendar_id(self.account, raise_exception=True): True
+                            },
+                            "title": title,
+                            "start": "2026-09-14T09:00:00",
+                            "duration": "PT30M",
+                            "timeZone": "UTC",
+                            "sequence": 0,
+                            "recurrenceRule": {"@type": "RecurrenceRule", "frequency": "daily", "count": 3},
+                            "organizerCalendarAddress": "mailto:organizer@example.com",
+                            "participants": {
+                                "organizer": {
+                                    "@type": "Participant",
+                                    "calendarAddress": "mailto:organizer@example.com",
+                                    "roles": {"owner": True},
+                                    "participationStatus": "accepted",
+                                },
+                                "member": {
+                                    "@type": "Participant",
+                                    "calendarAddress": f"mailto:{self.member.email}",
+                                    "roles": {"attendee": True},
+                                    "participationStatus": "accepted",
+                                },
+                            },
+                        }
+                    }
+                )
+            invite_id = str(h.result.created["invite"].id)
+            jmap_events.set_instance_participation_status(
+                client, invite_id, "2026-09-15T09:00:00", "member", "declined"
+            )
+
+        def answers():
+            return [
+                (event["recurrence_id"], participant["participation_status"])
+                for event in self._events_in_range(title)
+                for participant in event["participants"]
+                if participant["email"] == self.member.email
+            ]
+
+        self.assertEqual(
+            self.wait_until(
+                lambda: (found := answers()) and ("2026-09-15T09:00:00", "DECLINED") in found and found,
+                message="The answer for one date never showed in the range query.",
+            ),
+            [
+                ("2026-09-14T09:00:00", "ACCEPTED"),
+                ("2026-09-15T09:00:00", "DECLINED"),
+                ("2026-09-16T09:00:00", "ACCEPTED"),
+            ],
         )
 
     def test_unknown_event(self):

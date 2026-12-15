@@ -124,21 +124,14 @@ const handleSetResponse = (response: string) => {
   showRsvpScopeModal.value = true
 }
 
-const isOwnEvent = computed(
-  () =>
-    !calendarEvent.organizer ||
-    (participantIdentities.data?.some(
-      (id) => id.email === calendarEvent.organizer.replace('mailto:', ''),
-    ) ??
-      false),
-)
+const answersOneDate = computed(() => Boolean(calendarEvent.recurrence_rule?.frequency))
 
 const rsvpScopeModalProps = computed(() => ({
   title: __('Respond to repeating event'),
   icon: participationStatusDisplay(pendingResponse.value).name,
   iconTheme: participationStatusDisplay(pendingResponse.value).theme,
   options: scopeOptions({
-    unavailable: isOwnEvent.value ? [] : ['instance'],
+    unavailable: answersOneDate.value ? [] : ['instance'],
   }).filter((option) => option.value !== 'following'),
   confirmLabel: __('Send response'),
   loading: rsvpEvent.isPending,

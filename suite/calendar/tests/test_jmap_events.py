@@ -155,6 +155,11 @@ class OccurrencesFrom(JMAPEventsTestCase):
             },
         )
 
+    def test_an_occurrence_the_server_lists_twice_is_listed_once(self):
+        self.found(lambda args: [f"{_uid(args)}-1", f"{_uid(args)}-2", f"{_uid(args)}-2"])
+
+        self.assertEqual(self.occurrences()["uid-daily"], ["uid-daily-1", "uid-daily-2"])
+
     def test_a_series_whose_query_the_server_refuses_is_left_out(self):
         self.client = _client(
             self.server,

@@ -124,7 +124,8 @@ def record_rsvp(account: str, event_id: str, response: str, recurrence_id: str |
     `recurrence_id` answers for one occurrence and leaves the rest as they were: the status
     lands as an override on that date, and the reply carries a RECURRENCE-ID so the organizer's
     calendar records it against the same occurrence. Without one the answer is the series',
-    which is what a one-off event always is.
+    which is what a one-off event always is. A `recurrence_id` on an event with no repeat rule
+    is refused: Stalwart takes it without an error and empties the event to the answer alone.
     """
 
     from suite.calendar.doctype.calendar_event.invitations import custom_event_invites_enabled
@@ -137,6 +138,9 @@ def record_rsvp(account: str, event_id: str, response: str, recurrence_id: str |
     copies = jmap_events.get_events(client, [event_id])
     if not copies:
         frappe.throw(_("Could not record your response. The event may no longer exist."))
+
+    if recurrence_id and not copies[0].get("recurrenceRule"):
+        frappe.throw(_("Only a repeating event can be answered for one date."))
 
     identity_emails = {identity["email"] for identity in get_participant_identities(account)}
 
