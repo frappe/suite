@@ -35,7 +35,7 @@ CONVERT_ALL = "suite.sheets.sync.converts.convert_all"
 MAX_TRIES = 3
 STAYS = "Sheets: a sheet stays on today's sync"
 FINISHED = "Sheets: convert to the new sync finished"
-GIVEN_UP = f"Sheets: the hourly convert gave up on a sheet after {MAX_TRIES} tries"
+GIVEN_UP = f"Sheets: a sheet failed to convert {MAX_TRIES} times; the hourly convert leaves it"
 
 
 class ConvertFailed(Exception):
