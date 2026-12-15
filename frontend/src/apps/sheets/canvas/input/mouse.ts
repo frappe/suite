@@ -594,7 +594,7 @@ export function createMouse(o: MouseOptions): Mouse {
   canvas.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mouseup', onMouseUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
-  document.addEventListener('mouseup', onDocMouseUp)
+  document.addEventListener('mouseup', onDocMouseUp, true)
   document.addEventListener('mousemove', dragHeader)
 
   return {
@@ -605,7 +605,7 @@ export function createMouse(o: MouseOptions): Mouse {
     preMousedownSel: () => preSel,
     destroy: () => {
       setEdge(0)
-      document.removeEventListener('mouseup', onDocMouseUp)
+      document.removeEventListener('mouseup', onDocMouseUp, true)
       document.removeEventListener('mousemove', dragHeader)
       drags.destroy()
     },
