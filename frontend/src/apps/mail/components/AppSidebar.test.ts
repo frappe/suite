@@ -70,9 +70,6 @@ vi.mock('@/platform/area-sidebar', async () => {
   })
   return { AreaSidebar: passThrough, AreaSidebarFooter: passThrough, AccountSwitcher: passThrough }
 })
-vi.mock('@/apps/mail/components/Modals/DeleteFolderModal.vue', () => ({
-  default: { render: () => null },
-}))
 vi.mock('@/apps/mail/components/Modals/FolderModal.vue', () => ({
   default: { render: () => null },
 }))

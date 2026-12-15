@@ -9,7 +9,7 @@ vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
     mailboxes: {
       data: [
-        { name: 'in', _name: 'Inbox', role: 'inbox', subscribed: true },
+        { name: 'in', _name: 'Inbox', role: 'inbox', subscribed: false },
         { name: 'rc', _name: 'Receipts', role: null, subscribed: true },
       ],
     },
@@ -86,8 +86,8 @@ afterEach(() => app.unmount())
 it('offers to delete a folder you made', () => {
   expect(menuOf('Receipts')).toContain('Delete')
 })
-it('offers no Delete for a built-in folder, which the server keeps', () => {
-  expect(menuOf('Inbox')).toEqual(['Edit', 'Hide'])
+it('offers no Delete or Hide for a built-in folder, which is always listed', () => {
+  expect(menuOf('Inbox')).toEqual(['Edit'])
 })
 it('opens a folder to edit when its line is pressed', async () => {
   requireTestElement(nameOf('Receipts')?.closest('button'), HTMLElement).click()

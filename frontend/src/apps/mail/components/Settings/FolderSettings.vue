@@ -74,15 +74,22 @@ const editMailbox = (mailbox?: MailboxData) => {
 const updateFolder = useMutation(api.mail.mailboxes.subscribe)
 function visibilityOption(mailbox: MailboxData) {
   const { name } = mailbox
+  const condition = () => !mailbox.role
   if (mailbox.subscribed) {
     return {
       label: __('Hide'),
       icon: EyeOff,
+      condition,
       onClick: () => updateFolder.run({ name, subscribed: 0 }),
     }
   }
 
-  return { label: __('Show'), icon: Eye, onClick: () => updateFolder.run({ name, subscribed: 1 }) }
+  return {
+    label: __('Show'),
+    icon: Eye,
+    condition,
+    onClick: () => updateFolder.run({ name, subscribed: 1 }),
+  }
 }
 
 function mailboxOptions(mailbox: MailboxData) {
@@ -103,6 +110,6 @@ function mailboxOptions(mailbox: MailboxData) {
 }
 
 function isHidden(mailbox: MailboxData) {
-  return !mailbox.subscribed
+  return !mailbox.role && !mailbox.subscribed
 }
 </script>
