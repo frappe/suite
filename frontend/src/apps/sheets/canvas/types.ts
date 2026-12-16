@@ -209,7 +209,7 @@ export interface Grid {
   viewSnapshot(): ViewSnapshot
   viewRestore(
     snap: Partial<ViewSnapshot> | null | undefined,
-    opts?: { sameSheet?: boolean; keepFits?: boolean },
+    opts?: { sameSheet?: boolean; keepFits?: boolean; keepFilter?: boolean },
   ): void
   setLazyValues(on: boolean): void
   isLazyValues(): boolean

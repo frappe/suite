@@ -758,7 +758,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       if (!snap) return
       if (!opts.keepFits) viewRestores++
       const before = { rows: vm.totalRows, cols: vm.totalCols }
-      vm.restore(snap, { keepFits: !!opts.keepFits })
+      vm.restore(snap, { keepFits: !!opts.keepFits, keepFilter: !!opts.keepFilter })
       const hasShrunk = vm.totalRows < before.rows || vm.totalCols < before.cols
       const isMoved = !!opts.sameSheet && hasShrunk && keepSelectionOnSheet()
       relayout(false)
