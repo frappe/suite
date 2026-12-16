@@ -82,6 +82,7 @@
               v-model="cfDialog.fmtBg"
               allow-default
               default-label="No fill"
+              :default-text="__('None')"
               :title="__('Fill colour')"
               fallback="#ffffff"
             >

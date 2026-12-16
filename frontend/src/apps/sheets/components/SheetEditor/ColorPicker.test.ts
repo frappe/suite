@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, ref } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
 
 import ColorPicker from './ColorPicker.vue'
+import { recentColours, rememberColour } from './recentColours'
 
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Popover')),
@@ -29,20 +30,150 @@ const settle = async () => {
   }
 }
 
-function mountPicker() {
+type PickerProps = { modelValue?: string; title?: string; [key: string]: unknown }
+
+function mountPicker(props: PickerProps = {}) {
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ setup: () => () => h(ColorPicker, { title: 'Min colour' }) })
+  const value = ref(props.modelValue ?? '')
+  const app = createApp({
+    setup: () => () =>
+      h(ColorPicker, {
+        title: 'Min colour',
+        ...props,
+        modelValue: value.value,
+        'onUpdate:modelValue': (v: string) => (value.value = v),
+      }),
+  })
   app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()
     root.remove()
   }
-  return root.querySelector<HTMLButtonElement>('button[aria-label="Min colour"]')!
+  const trigger = root.querySelector<HTMLButtonElement>(
+    `button[aria-label="${props.title ?? 'Min colour'}"]`,
+  )!
+  return Object.assign(trigger, { model: value })
+}
+
+async function openPicker(props: PickerProps = {}) {
+  const trigger = mountPicker(props)
+  trigger.click()
+  await settle()
+  return trigger
+}
+
+const swatch = (c: string) =>
+  document.querySelector<HTMLButtonElement>(`.sn-cp-grid .sn-cp-sw[title="${c}"]`)
+const recentRow = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('.sn-cp-recent .sn-cp-sw')].map((b) => b.title)
+
+const FILL = {
+  title: 'Fill colour',
+  allowDefault: true,
+  defaultLabel: 'No fill',
+  defaultText: 'None',
+  fallback: '#ffffff',
+}
+const TEXT = {
+  title: 'Text colour',
+  allowDefault: true,
+  defaultLabel: 'Default text color',
+  fallback: '#171717',
 }
 
 describe('ColorPicker', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    recentColours.value = []
+  })
+
+  it('has white and black at the two ends of the grey row', async () => {
+    await openPicker()
+    const titles = [...document.querySelectorAll<HTMLButtonElement>('.sn-cp-grid .sn-cp-sw')].map(
+      (b) => b.title,
+    )
+    expect(titles[0]).toBe('#ffffff')
+    expect(titles[8]).toBe('#000000')
+    expect(titles).toHaveLength(81)
+  })
+
+  it('picks white for text and for fill', async () => {
+    const text = await openPicker(TEXT)
+    swatch('#ffffff')!.click()
+    await settle()
+    expect(text.model.value).toBe('#ffffff')
+    cleanup?.()
+
+    const fill = await openPicker(FILL)
+    swatch('#ffffff')!.click()
+    await settle()
+    expect(fill.model.value).toBe('#ffffff')
+  })
+
+  it('shows a visible None label on the fill picker that clears the fill', async () => {
+    const fill = await openPicker({ ...FILL, modelValue: '#fde047' })
+    const none = document.querySelector<HTMLButtonElement>('button[aria-label="No fill"]')!
+    expect(none.textContent?.trim()).toBe('None')
+    none.click()
+    await settle()
+    expect(fill.model.value).toBe('')
+  })
+
+  it('labels the text picker reset Default', async () => {
+    await openPicker(TEXT)
+    const reset = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Default text color"]',
+    )!
+    expect(reset.textContent?.trim()).toBe('Default')
+  })
+
+  it('shows no Recent row until a colour is picked', async () => {
+    await openPicker()
+    expect(document.querySelector('.sn-cp-recent')).toBeNull()
+  })
+
+  it('puts colours picked from the grid, hex box and + first in Recent', async () => {
+    await openPicker(FILL)
+    swatch('#fde047')!.click()
+    await settle()
+    cleanup?.()
+
+    await openPicker(TEXT)
+    expect(recentRow()).toEqual(['#fde047'])
+
+    const hex = document.querySelector<HTMLInputElement>('.sn-cp-hex')!
+    hex.value = '12AB34'
+    hex.dispatchEvent(new Event('input'))
+    hex.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await settle()
+    cleanup?.()
+
+    await openPicker(TEXT)
+    const custom = document.querySelector<HTMLInputElement>('input[type="color"]')!
+    custom.value = '#00aaff'
+    custom.dispatchEvent(new Event('input'))
+    custom.dispatchEvent(new Event('change'))
+    await settle()
+    expect(recentRow()).toEqual(['#00aaff', '#12ab34', '#fde047'])
+  })
+
+  it('picks a colour from the Recent row', async () => {
+    rememberColour('#12ab34')
+    const fill = await openPicker(FILL)
+    document.querySelector<HTMLButtonElement>('.sn-cp-recent .sn-cp-sw')!.click()
+    await settle()
+    expect(fill.model.value).toBe('#12ab34')
+  })
+
+  it('does not add None to Recent', async () => {
+    await openPicker({ ...FILL, modelValue: '#fde047' })
+    document.querySelector<HTMLButtonElement>('button[aria-label="No fill"]')!.click()
+    await settle()
+    expect(recentColours.value).toEqual([])
+  })
+
   it('opens from its own swatch button', async () => {
     const trigger = mountPicker()
     trigger.click()
