@@ -103,7 +103,7 @@ export const COLORS = {
     return _token('--surface-gray-5', '#C7C7C7')
   },
   get freezeLine() {
-    return _token('--ink-gray-7', '#525252')
+    return _token('--surface-gray-5', '#C7C7C7')
   },
   get pickerFill() {
     return _token('--surface-gray-2', 'rgba(23, 23, 23, 0.05)')
