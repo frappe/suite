@@ -118,11 +118,7 @@
                           class="lucide-plus text-ink-gray-6 -mx-0.5 size-3.5 shrink-0"
                           aria-hidden="true"
                         />
-                        <span
-                          v-else
-                          class="size-2.5 shrink-0 rounded-full"
-                          :style="{ background: eventColor(item.color) }"
-                        />
+                        <CalendarColorDot v-else :color="item.color" />
                       </template>
                     </Select>
                   </dd>
@@ -208,6 +204,7 @@ import { api, useMutation, useQuery } from '@/api'
 import BookingPagePreview from '@/apps/calendar/components/BookingPages/BookingPagePreview.vue'
 import QuestionsField from '@/apps/calendar/components/BookingPages/QuestionsField.vue'
 import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
@@ -229,7 +226,6 @@ import {
   calendarLabel,
   defaultCalendar,
 } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { confirm, failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { userTimeZone } from '@/platform/time-zone'

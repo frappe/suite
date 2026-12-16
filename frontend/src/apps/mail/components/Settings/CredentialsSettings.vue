@@ -21,7 +21,7 @@
       :label="__('App password')"
       variant="outline"
       :placeholder="hasPassword ? __('Leave blank to keep unchanged') : ''"
-      :description="__('Used to connect to your mailbox.')"
+      :description="__('Used to connect to your account.')"
     />
 
     <h2 class="text-base-semibold text-ink-gray-8">{{ __('Recovery') }}</h2>

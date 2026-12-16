@@ -29,7 +29,12 @@
       :options="addressBookOptions"
     />
     <FormControl v-model="filter.name" type="text" variant="outline" :label="__('Name')" />
-    <FormControl v-model="filter.email" type="text" variant="outline" :label="__('Email')" />
+    <FormControl
+      v-model="filter.email"
+      type="text"
+      variant="outline"
+      :label="__('Email address')"
+    />
     <FormControl
       v-model="contactsExport.limit"
       :label="__('Max number of contacts')"

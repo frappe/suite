@@ -20,7 +20,7 @@ const folded = () => {
     () => ({ archive: false, trash: false, drafts: false, pinnable: true, snoozable: true }),
     fromPartial<SelectHandlers>({}),
   )
-  const filing = ['Move To', 'Folders'].map((label) => ({
+  const filing = ['Move to', 'Folders'].map((label) => ({
     label,
     icon: 'lucide-folder',
     options: [],
@@ -33,7 +33,7 @@ it('keeps what is done to the mail as buttons and files the rest in the menu, in
   const { buttons, menu } = folded()
   expect(buttons.map(name)).toEqual(['Unread', 'Archive', 'Junk', 'Trash'])
   expect(menu.map((group) => group.map(name))).toEqual([
-    ['Move To', 'Folders'],
+    ['Move to', 'Folders'],
     ['Snooze', 'Pin', 'Star'],
   ])
 })

@@ -2100,6 +2100,7 @@ _sheetTabs = useSheetTabs({
   isLoading: () => isInitialLoad.value,
   shareCursor: () => _shareCursor(grid?.getActiveCell()),
   returnTo: (name) => returnPivotTabFor(name),
+  settled: () => (_client() ? _client().idle() : Promise.resolve()),
 })
 const {
   sheetNames,
@@ -2277,10 +2278,15 @@ function _isEditingFormulaInCell() {
 function _isEditingFormula() {
   return _isEditingFormulaInBar() || _isEditingFormulaInCell()
 }
+function _switchSheetBy(step) {
+  const names = sheetNames.value
+  const next = names[names.indexOf(currentSheet.value) + step]
+  if (next) onTabClick(next)
+}
 function onTabMousedown(e, _name) {
   if (_isEditingFormula()) e.preventDefault()
 }
-function onTabClick(name) {
+function onTabClick(name, e) {
   if (_isEditingFormula()) {
     if (!editingHomeSheet.value) {
       editingHomeSheet.value = currentSheet.value
@@ -2293,9 +2299,12 @@ function onTabClick(name) {
       if (_isEditingFormulaInCell()) return
       formulaInputRef.value?.focus()
     })
+  } else if (e?.detail === 0) {
+    switchSheet(name)
   } else {
     document.activeElement?.blur?.()
     switchSheet(name)
+    canvasRef.value?.focus()
   }
 }
 
@@ -3266,6 +3275,15 @@ const { onGlobalKey, onGridKey } = useShortcuts({
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
   focusNameBox: () => nameBoxRef.value?.focus(),
+  setAlign,
+  applyBorder,
+  unhideRows: doUnhideAllRows,
+  unhideCols: doUnhideAllCols,
+  pasteFormats: () => doPasteSpecial('formats'),
+  switchSheetBy: _switchSheetBy,
+  addSheet,
+  print: (kind) => print(kind),
+  insertChart: () => openChartDialog(),
   readOnly: () => readOnly.value,
 })
 

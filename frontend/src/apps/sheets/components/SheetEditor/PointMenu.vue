@@ -18,7 +18,11 @@
 
 <script setup lang="ts">
 import { Dropdown, type DropdownOptions } from 'frappe-ui'
-import { ref, useTemplateRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+
+const EDGE_GAP = 8
+const tallest = `calc(100vh - ${2 * EDGE_GAP}px)`
+const UNPLACED = 'translate(0, -200%)'
 
 defineProps<{
   position: { left: string; top?: string; bottom?: string }
@@ -31,6 +35,43 @@ const host = useTemplateRef<HTMLElement>('host')
 const open = ref(true)
 watch(open, (isOpen) => {
   if (!isOpen) emit('close')
+})
+
+function intoView(start: number, end: number, size: number) {
+  return Math.max(0, EDGE_GAP - start) - Math.max(0, end - (size - EDGE_GAP))
+}
+
+function keepOffEdges() {
+  const wrappers = host.value?.querySelectorAll<HTMLElement>('[data-reka-popper-content-wrapper]')
+  for (const wrapper of wrappers ?? []) {
+    const content = wrapper.firstElementChild
+    if (!(content instanceof HTMLElement)) continue
+    const box = wrapper.getBoundingClientRect()
+    const dx = intoView(box.left, box.right, window.innerWidth)
+    const dy = intoView(box.top, box.bottom, window.innerHeight)
+    const placed = wrapper.style.transform !== UNPLACED
+    const shift = placed && (dx || dy) ? `${dx}px ${dy}px` : ''
+    if (content.style.translate !== shift) content.style.translate = shift
+  }
+}
+
+function ignoreOtherButtons(event: PointerEvent) {
+  if (event.button !== 0) event.preventDefault()
+}
+
+const watcher = new MutationObserver(keepOffEdges)
+onMounted(() => {
+  watcher.observe(host.value!, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['style'],
+  })
+  window.addEventListener('pointerup', ignoreOtherButtons, true)
+})
+onBeforeUnmount(() => {
+  watcher.disconnect()
+  window.removeEventListener('pointerup', ignoreOtherButtons, true)
 })
 </script>
 
@@ -48,7 +89,7 @@ watch(open, (isOpen) => {
   pointer-events: none;
 }
 .sn-ctx-menu :deep([data-slot='content']) {
-  max-height: var(--reka-dropdown-menu-content-available-height);
+  max-height: v-bind(tallest);
   overflow-y: auto;
 }
 .sn-ctx-menu :deep([data-slot='group-label']) {

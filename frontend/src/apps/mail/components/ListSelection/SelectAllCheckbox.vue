@@ -1,5 +1,7 @@
 <template>
-  <Tooltip :text="selected || some ? __('Clear All (Esc)') : __('Select All ({0}+A)', [modifier])">
+  <Tooltip
+    :text="selected || some ? __('Clear selection (Esc)') : __('Select all ({0}+A)', [modifier])"
+  >
     <div
       class="checkbox-hitbox -m-3 flex cursor-pointer items-center p-3"
       @click.stop.prevent="emit('toggle', !(selected || some))"

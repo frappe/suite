@@ -13,8 +13,3 @@ export const timeOffIcons = {
   [FRAPPE_LEAVE]: () =>
     h('span', { class: 'lucide-tree-palm leading-mark', 'aria-hidden': 'true' }),
 } satisfies Record<string, FunctionalComponent>
-
-const marked = (type: string): type is keyof typeof timeOffIcons => type in timeOffIcons
-
-export const timeOffIcon = (event: { type?: string }) =>
-  event.type && marked(event.type) ? timeOffIcons[event.type] : undefined

@@ -78,7 +78,7 @@ export const statusLabel = (status: SubmissionStatus | string) =>
     delivered: __('Delivered'),
     displayed: __('Read'),
     sent: __('Sent'),
-    cancelled: __('Cancelled'),
+    cancelled: __('Canceled'),
   })[status] || status
 
 export const suppressedExplanation = () =>
@@ -107,7 +107,7 @@ export const undoStatusLabel = (undoStatus: string) =>
   ({
     pending: __('Pending'),
     final: __('Final'),
-    canceled: __('Cancelled'),
+    canceled: __('Canceled'),
   })[undoStatus] || undoStatus
 
 export const undoStatusTheme = (undoStatus: string) => {
@@ -144,7 +144,7 @@ export const submissionActions = (
 ): SubmissionAction[] => {
   const openEmail =
     on.openEmail && !row.email_deleted && row.thread_id
-      ? [{ label: __('Open email'), icon: 'lucide-mail', onClick: on.openEmail }]
+      ? [{ label: __('Open message'), icon: 'lucide-mail', onClick: on.openEmail }]
       : []
   const sendAgain = { label: __('Send again'), icon: 'lucide-refresh-cw', onClick: on.sendAgain }
   const remove = { label: __('Remove'), icon: 'lucide-x', onClick: on.remove }

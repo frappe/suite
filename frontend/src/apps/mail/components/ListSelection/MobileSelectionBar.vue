@@ -13,7 +13,7 @@
         @click="emit('toggleAll', true)"
       >
         <span class="lucide-square-check text-ink-gray-7 size-4" aria-hidden="true" />
-        {{ __('Select All') }}
+        {{ __('Select all') }}
       </button>
       <div
         role="toolbar"

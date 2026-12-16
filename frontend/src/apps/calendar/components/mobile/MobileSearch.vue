@@ -93,9 +93,9 @@ import { watchDebounced } from '@vueuse/core'
 import { Button } from 'frappe-ui'
 import { computed, h, ref, useTemplateRef, watch } from 'vue'
 
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import CalendarSearchResult from '@/apps/calendar/components/CommandPalette/CalendarSearchResult.vue'
 import type { CalendarSearchFilter } from '@/apps/calendar/composables/useCalendarSearchFilters'
-import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { sameEvent, type EventIdentity } from '@/apps/calendar/utils/eventIdentity'
 import { SearchPersonSheet } from '@/apps/mail'
@@ -148,11 +148,7 @@ const calendarLabel = computed(() =>
       __('Calendar'))
     : __('Calendar'),
 )
-const dot = (color?: string) => () =>
-  h('span', {
-    class: 'm-1 size-2.5 shrink-0 rounded-full',
-    style: { background: color ? eventColor(color) : undefined },
-  })
+const dot = (color?: string) => () => h(CalendarColorDot, { color, class: 'm-1' })
 const calendarChoices = computed(() => [
   {
     label: __('All calendars'),

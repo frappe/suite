@@ -581,7 +581,7 @@ const localDraftActions = computed(() => [
         onClick: () => emit('reply'),
       },
       {
-        label: __('Reply All'),
+        label: __('Reply all'),
         icon: 'lucide-reply-all',
         onClick: () => emit('replyAll'),
       },
@@ -596,7 +596,7 @@ const localDraftActions = computed(() => [
     group: '',
     options: [
       {
-        label: __('Pop Out'),
+        label: __('Pop out'),
         icon: 'lucide-external-link',
         onClick: () => popOut(),
         condition: () => !isLoading.value,

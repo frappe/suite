@@ -227,7 +227,10 @@ user_invitation = {
 
 suite_email_provider = "suite.mail"
 suite_storage_measure = "suite.mail.refresh_storage"
-suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"]
+suite_cloud_credentials_validated = [
+    "suite.meet.flock.on_credentials_validated",
+    "suite.suite_core.inference.on_credentials_validated",
+]
 
 setup_wizard_url = "/suite/setup"
 
@@ -287,6 +290,7 @@ scheduler_events = {
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
             "suite.meet.media_recording.retry_queued_deliveries",
+            "suite.meet.summary.retry_queued_summaries",
         ],
     },
 }

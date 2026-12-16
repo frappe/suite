@@ -58,7 +58,7 @@ const store = userStore()
 const STATUS_TABS = [
   { label: __('Pending'), value: 'pending' },
   { label: __('Final'), value: 'final' },
-  { label: __('Cancelled'), value: 'canceled' },
+  { label: __('Canceled'), value: 'canceled' },
 ]
 
 const identityOptions = computed(() => [

@@ -15,12 +15,12 @@
   </template>
   <Tooltip
     v-if="pinnable && (isHovered || pinned) && !isMobile"
-    :text="pinned ? __('Unpin') : __('Pin to Top')"
+    :text="pinned ? __('Unpin') : __('Pin to top')"
   >
     <Button
       variant="ghost"
       class="action-btn"
-      :aria-label="pinned ? __('Unpin') : __('Pin to Top')"
+      :aria-label="pinned ? __('Unpin') : __('Pin to top')"
       @click.stop.prevent="emit('setPinned', !pinned)"
     >
       <template #icon>

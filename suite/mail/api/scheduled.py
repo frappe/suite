@@ -817,7 +817,7 @@ def _get_pending_submission(client: SuiteJMAPClient, id: str) -> dict:
 
     undo_status = submission.get("undoStatus")
     if undo_status == "canceled":
-        frappe.throw(_("This scheduled delivery has been cancelled."))
+        frappe.throw(_("This scheduled delivery has been canceled."))
     if undo_status != "pending":
         frappe.throw(_("This delivery has already finished and can no longer be changed."))
 
@@ -893,7 +893,7 @@ def _replace_submission(
         _move_email_to_drafts(client, account, args["email_id"])
         frappe.throw(
             _(
-                "The email could not be resubmitted; its delivery was cancelled and the message "
+                "The email could not be resubmitted; its delivery was canceled and the message "
                 "moved back to Drafts."
             )
         )

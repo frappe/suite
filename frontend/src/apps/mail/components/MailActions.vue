@@ -161,13 +161,13 @@ const primaryActions = (mail: Mail): MailAction[] => [
     condition: !mail.flagged && !mail.draft && !hideStar,
   },
   {
-    label: __('Edit Draft'),
+    label: __('Edit draft'),
     onClick: () => popOutDraft(draftMail!),
     icon: 'lucide-square-pen',
     condition: !!mail.draft && isMobile.value,
   },
   {
-    label: showReplyAll && !isMobile.value ? __('Reply All') : __('Reply'),
+    label: showReplyAll && !isMobile.value ? __('Reply all') : __('Reply'),
     onClick: () => (showReplyAll && !isMobile.value ? replyAll(mail) : reply(mail)),
     icon: showReplyAll && !isMobile.value ? 'lucide-reply-all' : 'lucide-reply',
     condition: !mail.draft && !(isMobile.value && thread.filter((m) => !m.draft).length === 1),
@@ -196,7 +196,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         condition: () => !mail.draft,
       },
       {
-        label: __('Reply All'),
+        label: __('Reply all'),
         onClick: () => setTimeout(() => replyAll(mail), 300),
         icon: 'lucide-reply-all',
         condition: () => showReplyAll,
@@ -252,13 +252,13 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         condition: () => !onlyMessage(),
       },
       {
-        label: __('Delete Message'),
+        label: __('Delete message'),
         onClick: () => emit('deleteMail', mail),
         icon: 'lucide-trash-2',
         condition: () => !onlyMessage() && mailbox === mailboxIds.value.trash,
       },
       {
-        label: __('Mark Unread from Here'),
+        label: __('Mark unread from here'),
         onClick: () => handleMarkUnreadFromHere(),
         icon: 'lucide-mail',
         condition: () => !onlyMessage() && !mail.draft,
@@ -270,7 +270,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         condition: () => !mail.draft && !!mail.from_email,
       },
       {
-        label: __('Block Sender'),
+        label: __('Block sender'),
         onClick: () => handleBlockAddress(true),
         icon: 'lucide-ban',
         condition: () =>
@@ -278,13 +278,13 @@ const moreActions = (mail: Mail): GroupedAction[] => [
           !isSenderBlocked(mail.from_email),
       },
       {
-        label: __('Unblock Sender'),
+        label: __('Unblock sender'),
         onClick: () => handleBlockAddress(false),
         icon: 'lucide-lock-open',
         condition: () => isSenderBlocked(mail.from_email),
       },
       {
-        label: __('Mark Domain as Trusted'),
+        label: __('Mark domain as trusted'),
         onClick: () => trustDomain(),
         icon: 'lucide-shield-check',
         condition: () => !mail.draft && !!mail.from_email && !isDomainTrusted(mail.from_email),
@@ -295,7 +295,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
     group: '',
     options: [
       {
-        label: bodyView === 'asSent' ? __('Show in Dark Theme') : __('Show as Sent'),
+        label: bodyView === 'asSent' ? __('Show in dark theme') : __('Show as Sent'),
         onClick: () => emit('toggleAsSent'),
         icon: bodyView === 'asSent' ? 'lucide-moon' : 'lucide-sun',
         condition: () => !!bodyView,
@@ -307,7 +307,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         condition: () => !onlyMessage() && !mail.draft,
       },
       {
-        label: __('Download Email'),
+        label: __('Download message'),
         onClick: () => downloadEmail(),
         icon: 'lucide-download',
         condition: () => !mail.draft,
@@ -346,7 +346,7 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
     seen: false,
   }
   const shown = raiseToast(
-    __('{0} marked as unread', [ids.length === 1 ? __('Mail') : __('Mails')]),
+    ids.length === 1 ? __('Message marked as unread') : __('Messages marked as unread'),
   )
   client.mutation(api.mail.messages.seen, input).catch(() => toast.dismiss(shown))
   router.push(

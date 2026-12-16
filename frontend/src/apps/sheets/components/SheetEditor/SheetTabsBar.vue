@@ -43,7 +43,7 @@
                 class="sn-tab-trigger"
                 :class="{ 'sn-tab-trigger--renaming': isRenaming(name) }"
                 @mousedown="emit('tab-mousedown', $event, name)"
-                @click="name !== currentSheet && emit('tab-click', name)"
+                @click="name !== currentSheet && emit('tab-click', name, $event)"
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >
@@ -132,7 +132,7 @@ const emit = defineEmits<{
   'drag-over': [e: DragEvent, name: string]
   'tab-drop': [e: DragEvent, name: string]
   'tab-mousedown': [e: MouseEvent, name: string]
-  'tab-click': [name: string]
+  'tab-click': [name: string, e: MouseEvent]
   'rename-end': []
   'tab-menu': [e: MouseEvent, name: string]
   'peer-click': [user: string]

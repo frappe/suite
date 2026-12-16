@@ -14,7 +14,7 @@
       </div>
       <div class="rounded-4 border">
         <div class="border-b px-4 py-4 sm:px-6">
-          <h2>{{ __('Message Information') }}</h2>
+          <h2>{{ __('Message information') }}</h2>
         </div>
         <div
           v-for="[key, value] of fields"

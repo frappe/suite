@@ -56,10 +56,13 @@ class _GrantFixture(IntegrationTestCase):
         ensure_user(MANAGER)
         drop_personal_root(TARGET)
         drop_personal_root(MANAGER)
+        frappe.db.commit()
 
     def setUp(self):
         super().setUp()
         frappe.set_user("Administrator")
+        drop_personal_root(TARGET)
+        frappe.db.commit()
         self._root_nodes_before = set(frappe.get_all("Drive Node", filters={"kind": "root"}, pluck="name"))
         self._root_metadata_before = set(frappe.get_all("Drive Root", pluck="name"))
         self.root = create_root(

@@ -30,7 +30,7 @@ import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
-import { TIME_OFF_HOURS, timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
+import { TIME_OFF_HOURS, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
@@ -50,6 +50,7 @@ import calendarDayjs from '@/apps/calendar/utils/dayjs'
 import { monthGridSpan } from '@/apps/calendar/utils/dayRange'
 import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import {
+  awaitsReply,
   eventPeople,
   eventPlace,
   eventRowDescription,
@@ -251,6 +252,7 @@ const transformEvent = (event) => {
     venue: eventPlace(event),
     participant: eventPeople(event),
     isDeclined: givesTimeBack(event, isOwnEmail),
+    isUnanswered: awaitsReply(event, isOwnEmail),
   }
 }
 
@@ -1115,13 +1117,6 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
 
           <template #event-description="{ calendarEvent, date }">
             {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
-          </template>
-          <template #event-suffix="{ calendarEvent }">
-            <component
-              :is="timeOffIcon(calendarEvent)"
-              v-if="timeOffIcon(calendarEvent)"
-              class="size-4 shrink-0 text-ink-gray-6"
-            />
           </template>
         </Calendar>
       </div>

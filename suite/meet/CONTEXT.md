@@ -17,6 +17,10 @@ _Avoid_: Live Captions, Recording Artifact
 A Transcript that preserves the languages spoken, their substantive meaning and participant attribution, rather than translating the conversation into another language.
 _Avoid_: Raw Model Output, Translation
 
+**Meeting Summary**:
+An editable Writer document generated downstream from a finalized Original Transcript for an opted-in Room Owner, placed beside the transcript in Drive without altering the verbatim record.
+_Avoid_: Transcript, Live Notes
+
 **Transcription Capture**:
 One continuous interval of collecting participant speech for an Original Transcript, independent of video recording.
 _Avoid_: Recording Session, Meeting Session

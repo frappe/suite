@@ -991,10 +991,10 @@ def delete_messages(account: str, ids: list[str]) -> None:
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to delete mail(s)"),
+            _("Failed to delete mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to delete mail(s)."))
+        frappe.throw(_("Failed to delete mail."))
 
 
 def empty_mailbox(account: str, mailbox_id: str) -> None:
@@ -1040,10 +1040,10 @@ def move_messages_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> N
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to move mail(s) to folder"),
+            _("Failed to move mail to folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to move mail(s) to folder."))
+        frappe.throw(_("Failed to move mail to folder."))
 
 
 def _try_update_emails(
@@ -1066,7 +1066,7 @@ def try_move_messages(account: str, ids: list[str], mailbox_id: str) -> tuple[li
 
     emails = [{"id": id, "mailbox_ids": {mailbox_id: True}} for id in ids]
     moved, complete = _try_update_emails(
-        account, emails, _("Failed to move mail(s) to folder"), replace_mailboxes=True
+        account, emails, _("Failed to move mail to folder"), replace_mailboxes=True
     )
     _remove_cached_messages(account, moved)
     return moved, complete
@@ -1093,10 +1093,10 @@ def set_messages_mailboxes(account: str, mails: list[dict]) -> None:
         _remove_cached_messages(account, [mail["id"] for mail in mails])
     except Exception:
         log_mail_error(
-            _("Failed to restore folders for mail(s)"),
+            _("Failed to restore folders for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to restore folders for mail(s)."))
+        frappe.throw(_("Failed to restore folders for mail."))
 
 
 def restore_messages(account: str, snapshot: list[dict]) -> list[str]:
@@ -1152,10 +1152,10 @@ def add_messages_to_mailbox(account: str, ids: list[str], mailbox_id: str) -> No
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to add mail(s) to folder"),
+            _("Failed to add mail to folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to add mail(s) to folder."))
+        frappe.throw(_("Failed to add mail to folder."))
 
 
 def remove_messages_from_mailbox(account: str, ids: list[str], mailbox_id: str) -> None:
@@ -1170,10 +1170,10 @@ def remove_messages_from_mailbox(account: str, ids: list[str], mailbox_id: str) 
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to remove mail(s) from folder"),
+            _("Failed to remove mail from folder"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to remove mail(s) from folder."))
+        frappe.throw(_("Failed to remove mail from folder."))
 
 
 def _patch_cached(account: str, ids: list[str], patch: Callable[[dict], None]) -> set[str]:
@@ -1213,7 +1213,7 @@ def try_set_seen(account: str, ids: list[str], seen: bool = True) -> tuple[list[
     emails = [{"id": id, "keywords": {"$seen": seen}} for id in ids]
     _note_written(account, ids)
     changed, complete = _try_update_emails(
-        account, emails, _("Failed to set seen status for mail(s)"), replace_keywords=False
+        account, emails, _("Failed to set seen status for mail"), replace_keywords=False
     )
     _cache_seen(account, changed, seen)
     _note_written(account, changed)
@@ -1235,10 +1235,10 @@ def set_seen_status(account: str, ids: list[str], seen: bool = True) -> None:
 
     except Exception:
         log_mail_error(
-            _("Failed to set seen status for mail(s)"),
+            _("Failed to set seen status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set seen status for mail(s)."))
+        frappe.throw(_("Failed to set seen status for mail."))
 
 
 def is_unscreened_message(message: dict) -> bool:
@@ -1266,10 +1266,10 @@ def set_unscreened_status(account: str, ids: list[str], unscreened: bool) -> Non
 
     except Exception:
         log_mail_error(
-            _("Failed to change the screening of mail(s)"),
+            _("Failed to change the screening of mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to change the screening of mail(s)."))
+        frappe.throw(_("Failed to change the screening of mail."))
 
 
 def set_flagged_status(account: str, ids: list[str], flagged: bool = True) -> None:
@@ -1288,10 +1288,10 @@ def set_flagged_status(account: str, ids: list[str], flagged: bool = True) -> No
 
     except Exception:
         log_mail_error(
-            _("Failed to set flagged status for mail(s)"),
+            _("Failed to set flagged status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set flagged status for mail(s)."))
+        frappe.throw(_("Failed to set flagged status for mail."))
 
 
 def set_pinned_status(
@@ -1324,8 +1324,8 @@ def set_pinned_status(
         value = True if pinned else None
         _update_emails(account, [{"id": id, "keywords": {keyword: value}} for id in ids])
     except Exception:
-        log_mail_error(_("Failed to change the pin of mail(s)"), frappe.get_traceback(with_context=True))
-        frappe.throw(_("Failed to change the pin of mail(s)."))
+        log_mail_error(_("Failed to change the pin of mail"), frappe.get_traceback(with_context=True))
+        frappe.throw(_("Failed to change the pin of mail."))
 
     _remove_cached_messages(account, ids)
     return ids
@@ -1352,10 +1352,10 @@ def set_spam_status(account: str, ids: list[str], spam: bool = True) -> None:
         _remove_cached_messages(account, ids)
     except Exception:
         log_mail_error(
-            _("Failed to set spam status for mail(s)"),
+            _("Failed to set spam status for mail"),
             frappe.get_traceback(with_context=True),
         )
-        frappe.throw(_("Failed to set spam status for mail(s)."))
+        frappe.throw(_("Failed to set spam status for mail."))
 
 
 def fetch_blob(account: str, blob_id: str, name: str | None = None) -> bytes:

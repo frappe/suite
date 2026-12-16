@@ -268,7 +268,7 @@ describe('the clock', () => {
     await show(ONLY_IN_SENT, true)
     root.querySelector<HTMLElement>('[aria-label="More"]')!.click()
     await nextTick()
-    expect(rows().map((item) => item.textContent)).toEqual(['Move To', 'Print'])
+    expect(rows().map((item) => item.textContent)).toEqual(['Move to', 'Print'])
   })
 })
 
@@ -341,7 +341,7 @@ describe('the toolbar', () => {
     await show(THEIR_LAST_WORD, false)
     expect(names()).not.toContain(null)
     expect(names()).toEqual(
-      expect.arrayContaining(['Back', 'Move To', 'Previous Conversation', 'Next Conversation']),
+      expect.arrayContaining(['Back', 'Move to', 'Previous conversation', 'Next conversation']),
     )
   })
 
@@ -398,7 +398,7 @@ describe('a thread on its way', () => {
     await show([], false)
 
     expect(outline()).not.toBeNull()
-    expect(tooltips()).toEqual(['Previous Conversation (↑/K)', 'Next Conversation (↓/J)'])
+    expect(tooltips()).toEqual(['Previous conversation (↑/K)', 'Next conversation (↓/J)'])
   })
 
   const steps = () => root.querySelector('[data-outline="thread-steps"]')
@@ -458,6 +458,6 @@ describe('a thread on its way', () => {
     await show(THEIR_LAST_WORD, false)
 
     expect(outline()).toBeNull()
-    expect(tooltips()).toContain('Mark as Unread (U)')
+    expect(tooltips()).toContain('Mark as unread (U)')
   })
 })

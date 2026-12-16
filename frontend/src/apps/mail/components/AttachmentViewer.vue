@@ -100,14 +100,14 @@
             <video
               v-else-if="isVideo"
               :src="previewUrl"
-              :title="__('Video Preview')"
+              :title="__('Video preview')"
               controls
               class="max-h-[85vh] max-w-full"
             />
             <audio
               v-else-if="isAudio"
               :src="previewUrl"
-              :title="__('Audio Preview')"
+              :title="__('Audio preview')"
               controls
               class="w-full max-w-2xl"
             />

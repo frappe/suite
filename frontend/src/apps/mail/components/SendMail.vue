@@ -50,8 +50,8 @@
           <Button
             v-if="!minimised"
             variant="ghost"
-            :aria-label="__('Minimise')"
-            :tooltip="__('Minimise')"
+            :aria-label="__('Minimize')"
+            :tooltip="__('Minimize')"
             @click.stop="minimised = true"
           >
             <template #icon><span class="lucide-minus size-4" aria-hidden="true" /></template>
