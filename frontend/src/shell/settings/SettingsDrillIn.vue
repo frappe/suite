@@ -17,7 +17,7 @@
             @click="back"
           >
             <template #icon>
-              <ChevronLeft class="text-ink-gray-6 size-5" />
+              <span class="lucide-chevron-left text-ink-gray-6 size-5" aria-hidden="true" />
             </template>
           </Button>
           <DialogTitle :class="TITLE">{{ __('Settings') }}</DialogTitle>
@@ -46,7 +46,6 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { ChevronLeft } from 'lucide-vue-next'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
 

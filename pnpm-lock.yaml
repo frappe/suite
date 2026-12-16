@@ -392,9 +392,6 @@ importers:
       lowlight:
         specifier: ^3.3.0
         version: 3.3.0
-      lucide-vue-next:
-        specifier: ^1.0.0
-        version: 1.0.0(vue@3.5.39(typescript@6.0.3))
       mammoth:
         specifier: ^1.12.0
         version: 1.13.0
@@ -564,9 +561,6 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
-      unplugin-icons:
-        specifier: ^22.5.0
-        version: 22.5.0(@vue/compiler-sfc@3.5.42)(supports-color@11.0.0)
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0)
@@ -4541,12 +4535,6 @@ packages:
 
   lucide-static@1.33.0:
     resolution: {integrity: sha512-jNGgvTNcLUfVRX4N9PH9pVVTJzoph/BmYmgU838bYBQodkUJL4nAThkuymFz1x3OUYMhJxPndC7rdg1sxOPYKg==}
-
-  lucide-vue-next@1.0.0:
-    resolution: {integrity: sha512-V6SPvx1IHTj/UY+FrIYWV5faISsPSb8BnWSFDxAtezWKvWc9ZZ40PDrdu1/Qb5vg4lHWr1hs1BAMGVGm6V1Xdg==}
-    deprecated: Package deprecated. Please use @lucide/vue instead.
-    peerDependencies:
-      vue: '>=3.0.1'
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -10344,10 +10332,6 @@ snapshots:
       yallist: 3.1.1
 
   lucide-static@1.33.0: {}
-
-  lucide-vue-next@1.0.0(vue@3.5.39(typescript@6.0.3)):
-    dependencies:
-      vue: 3.5.39(typescript@6.0.3)
 
   magic-string@0.30.21:
     dependencies:

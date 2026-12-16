@@ -33,14 +33,14 @@
           :data-testid="`approve-waiting-user-${lobbyUser.userId}`"
           @click="$emit('approve', lobbyUser.userId)"
         >
-          <lucide-check class="w-4 h-4" />
+          <span class="lucide-check w-4 h-4" aria-hidden="true" />
         </Button>
         <Button
           size="sm"
           :data-testid="`reject-waiting-user-${lobbyUser.userId}`"
           @click="$emit('reject', lobbyUser.userId)"
         >
-          <lucide-x class="w-4 h-4" />
+          <span class="lucide-x w-4 h-4" aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -48,8 +48,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideCheck from '~icons/lucide/check'
-import LucideX from '~icons/lucide/x'
 import { Badge, Button } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'

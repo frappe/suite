@@ -20,7 +20,7 @@
             'scale-110': swiping.armed,
           }"
         >
-          <component :is="swiping.shown.icon" class="size-5" />
+          <span :class="swiping.shown.icon" class="size-5" aria-hidden="true" />
           <span class="text-sm font-medium">{{ swiping.shown.label }}</span>
         </div>
       </div>
@@ -77,7 +77,17 @@
           class="bg-surface-gray-10 hitbox flex h-8 w-8 shrink-0 rounded-full"
           @click.stop.prevent="emit('setSelected', false)"
         >
-          <Check class="text-ink-base m-auto h-5 w-5 stroke-[4px]" />
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="text-ink-base m-auto h-5 w-5 stroke-[4px]"
+            aria-hidden="true"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
         </div>
         <div v-show="showAvatar" ref="avatarBox" class="relative">
           <Avatar
@@ -91,7 +101,17 @@
             v-if="isSelected"
             class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-4.5 items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
           >
-            <Check class="text-ink-base size-3 stroke-[3.5px]" />
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="text-ink-base size-3 stroke-[3.5px]"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
           </span>
         </div>
       </div>
@@ -196,7 +216,6 @@
 
 <script setup lang="ts">
 import { Avatar, Checkbox } from 'frappe-ui'
-import { Check } from 'lucide-vue-next'
 import { computed, reactive, ref, useTemplateRef } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 

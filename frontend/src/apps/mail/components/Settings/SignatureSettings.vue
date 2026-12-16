@@ -74,7 +74,6 @@
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
-import { Edit2, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery, type OutputOf } from '@/api'
@@ -180,12 +179,12 @@ function signatureOptions(signature: Signature) {
   return [
     {
       label: __('Edit'),
-      icon: Edit2,
+      icon: 'lucide-edit-2',
       onClick: () => editSignature(signature),
     },
     {
       label: __('Delete'),
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       theme: 'red' as const,
       onClick: async () => {
         await deleteSignature.run({ name: signature.name })

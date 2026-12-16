@@ -4,8 +4,14 @@
       <div>
         <Tooltip :text="tooltip" :hover-delay="700">
           <div :class="triggerClass(open)">
-            <component :is="icon" class="size-4 stroke-[1.5] text-ink-gray-7" />
-            <ChevronDown class="size-3 text-ink-gray-5" />
+            <span
+              v-if="typeof icon === 'string'"
+              class="size-4 text-ink-gray-7"
+              :class="icon"
+              aria-hidden="true"
+            />
+            <component :is="icon" v-else class="size-4 stroke-[1.5] text-ink-gray-7" />
+            <span class="lucide-chevron-down size-3 text-ink-gray-5" aria-hidden="true" />
           </div>
         </Tooltip>
       </div>
@@ -15,11 +21,10 @@
 
 <script setup>
 import { Dropdown, Tooltip } from 'frappe-ui'
-import { ChevronDown } from 'lucide-vue-next'
 
 defineProps({
   tooltip: { type: String, required: true },
-  icon: { type: Object, required: true },
+  icon: { type: [Object, String], required: true },
   options: { type: Array, required: true },
 })
 

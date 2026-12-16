@@ -1,10 +1,10 @@
 <template>
   <Button v-if="trigger" variant="ghost" :tooltip="statusText" @click="showDialog = true">
     <template #icon>
-      <component
-        :is="icon"
-        class="size-4 stroke-[1.5]"
-        :class="[iconClass, progress.running && 'animate-pulse']"
+      <span
+        class="size-4"
+        :class="[icon, iconClass, progress.running && 'animate-pulse']"
+        aria-hidden="true"
       />
     </template>
   </Button>
@@ -27,7 +27,6 @@ import {
   type DialogActionContext,
   type DialogProps,
 } from 'frappe-ui'
-import { CloudAlert, CloudCheck, CloudDownload } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import {
@@ -47,10 +46,10 @@ withDefaults(defineProps<{ trigger?: boolean }>(), { trigger: true })
 const showDialog = ref(false)
 
 const icon = computed(() => {
-  if (progress.value.running) return CloudDownload
-  if (status.value === 'available') return CloudCheck
-  if (status.value === 'outdated' || status.value === 'unusable') return CloudAlert
-  return CloudDownload
+  if (progress.value.running) return 'lucide-cloud-download'
+  if (status.value === 'available') return 'lucide-cloud-check'
+  if (status.value === 'outdated' || status.value === 'unusable') return 'lucide-cloud-alert'
+  return 'lucide-cloud-download'
 })
 
 const iconClass = computed(() =>

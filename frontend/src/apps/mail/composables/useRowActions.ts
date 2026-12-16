@@ -1,5 +1,4 @@
-import { Archive, ArchiveRestore, Mail, MailOpen, Trash2 } from 'lucide-vue-next'
-import { computed, type Component } from 'vue'
+import { computed } from 'vue'
 
 import { userStore } from '@/apps/mail/stores/user'
 import type { Thread } from '@/apps/mail/types'
@@ -10,7 +9,7 @@ export type RowActionKey = 'unread' | 'read' | 'archive' | 'unarchive' | 'trash'
 export interface RowAction {
   key: RowActionKey
   label: string
-  icon: Component
+  icon: string
 }
 
 export function useRowActions(
@@ -39,44 +38,44 @@ export function useRowActions(
       {
         key: 'unread',
         label: many ? __('Mark {0} conversations as Unread', [count]) : __('Mark as unread'),
-        icon: Mail,
+        icon: 'lucide-mail',
         offered: !drafts && !someUnread,
       },
       {
         key: 'read',
         label: many ? __('Mark {0} conversations as Read', [count]) : __('Mark as read'),
-        icon: MailOpen,
+        icon: 'lucide-mail-open',
         offered: !drafts && someUnread,
       },
       {
         key: 'archive',
         label: many ? __('Archive {0} conversations', [count]) : __('Archive'),
-        icon: Archive,
+        icon: 'lucide-archive',
         offered:
           !drafts && (unarchive ? threads.some((t) => !!t.can_archive) : !everyIn(archiveId)),
       },
       {
         key: 'unarchive',
         label: many ? __('Unarchive {0} conversations', [count]) : __('Unarchive'),
-        icon: ArchiveRestore,
+        icon: 'lucide-archive-restore',
         offered: unarchive && !drafts && threads.some((t) => !!t.can_unarchive),
       },
       {
         key: 'trash',
         label: many ? __('Move {0} conversations to Trash', [count]) : __('Move to Trash'),
-        icon: Trash2,
+        icon: 'lucide-trash-2',
         offered: !drafts && !someIn(trashId),
       },
       {
         key: 'delete',
         label: many ? __('Delete {0} conversations', [count]) : __('Delete conversation'),
-        icon: Trash2,
+        icon: 'lucide-trash-2',
         offered: !drafts && everyIn(trashId),
       },
       {
         key: 'delete',
         label: many ? __('Discard {0} drafts', [count]) : __('Discard'),
-        icon: Trash2,
+        icon: 'lucide-trash-2',
         offered: drafts,
       },
     ]

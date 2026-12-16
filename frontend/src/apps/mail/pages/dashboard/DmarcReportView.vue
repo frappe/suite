@@ -52,7 +52,7 @@
           :badge-theme="rateTheme(report.data.pass_rate)"
           :meta="metaItems"
         >
-          <template #icon><ShieldCheck class="h-5 w-5" /></template>
+          <template #icon><span class="lucide-shield-check h-5 w-5" aria-hidden="true" /></template>
         </DashboardDetailHeader>
 
         <DmarcStatTiles :totals="report.data" />
@@ -61,7 +61,7 @@
           v-if="report.data.errors"
           class="bg-surface-amber-1 flex items-start gap-3 rounded-4 border p-4"
         >
-          <Info class="text-ink-amber-6 mt-0.5 h-4 w-4 shrink-0" />
+          <span class="lucide-info text-ink-amber-6 mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div class="space-y-1">
             <h3 class="text-base font-medium">{{ __('Reporter remarks') }}</h3>
             <p class="text-ink-gray-5 whitespace-pre-line text-sm">{{ report.data.errors }}</p>
@@ -152,8 +152,6 @@
 </template>
 
 <script setup lang="ts">
-import Info from '~icons/lucide/info'
-import ShieldCheck from '~icons/lucide/shield-check'
 import { Badge, usePageMeta } from 'frappe-ui'
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'

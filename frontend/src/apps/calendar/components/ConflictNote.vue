@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { CalendarClock, CalendarOff, Gift, TreePalm } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { conflictWhen } from '@/apps/calendar/composables/useAvailability'
@@ -123,15 +122,21 @@ const text = computed(() => {
     role="status"
   >
     <p v-if="away.length && !headed" class="flex items-start gap-1.5">
-      <component
-        :is="isLeave(away[0]) ? TreePalm : isHoliday(away[0]) ? Gift : CalendarOff"
+      <span
+        :class="
+          isLeave(away[0])
+            ? 'lucide-tree-palm'
+            : isHoliday(away[0])
+              ? 'lucide-gift'
+              : 'lucide-calendar-off'
+        "
         class="mt-0.5 size-3.5 shrink-0"
-        :stroke-width="1.5"
+        aria-hidden="true"
       />
       <span class="min-w-0">{{ awaySentence(away[0]) }}</span>
     </p>
     <div v-else-if="away.length" class="flex items-start gap-1.5">
-      <TreePalm class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
+      <span class="lucide-tree-palm mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
       <div class="min-w-0">
         <p class="font-medium">{{ AWAY }}</p>
         <p v-for="(line, i) in awayList.lines" :key="i">{{ line }}</p>
@@ -147,7 +152,7 @@ const text = computed(() => {
       </div>
     </div>
     <div v-if="listed" class="flex items-start gap-1.5">
-      <CalendarClock class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
+      <span class="lucide-calendar-clock mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
       <div class="min-w-0">
         <p class="font-medium">{{ OVERLAPS }}</p>
         <p v-for="(line, i) in listed.lines" :key="i">{{ line }}</p>
@@ -163,7 +168,7 @@ const text = computed(() => {
       </div>
     </div>
     <p v-else-if="text" class="flex items-start gap-1.5">
-      <CalendarClock class="mt-0.5 size-3.5 shrink-0" :stroke-width="1.5" />
+      <span class="lucide-calendar-clock mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
       <span class="min-w-0">{{ text }}</span>
     </p>
   </div>

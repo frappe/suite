@@ -1,25 +1,6 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
 import { Avatar, Badge, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
-import {
-  Bell,
-  Briefcase,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  Link,
-  Lock,
-  Mail,
-  MapPin,
-  MoreHorizontal,
-  SquarePen,
-  Text,
-  User,
-  UserCheck,
-  Users,
-  X,
-} from 'lucide-vue-next'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -398,19 +379,19 @@ const { conflicts } = useAvailability({
 const dropdownOptions = computed(() => [
   {
     label: __('Edit'),
-    icon: SquarePen,
+    icon: 'lucide-square-pen',
     onClick: () => emit('edit'),
     condition: () => canEdit.value,
   },
   {
     label: __('Copy invite'),
-    icon: Copy,
+    icon: 'lucide-copy',
     onClick: copyInvite,
     condition: () => canEdit.value && participantsToEmail.value.length > 0,
   },
   {
     label: __('View in Desk'),
-    icon: ExternalLink,
+    icon: 'lucide-external-link',
     onClick: openInDesk,
     condition: () =>
       !!deskName.value && !isFromFrappe(calendarEvent) && session.capabilities.value.systemManager,
@@ -481,7 +462,10 @@ const openInDesk = () =>
                 :disabled="isDeleting || isActingOnLeave"
                 :aria-label="__('More')"
               >
-                <MoreHorizontal class="icon size-3.5 text-ink-gray-7" />
+                <span
+                  class="lucide-more-horizontal icon size-3.5 text-ink-gray-7"
+                  aria-hidden="true"
+                />
               </Button>
             </AdaptiveDropdown>
             <Button
@@ -490,7 +474,7 @@ const openInDesk = () =>
               :tooltip="__('Close')"
               @click="emit('close')"
             >
-              <X class="icon size-3.5 text-ink-gray-7" />
+              <span class="lucide-x icon size-3.5 text-ink-gray-7" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -528,7 +512,7 @@ const openInDesk = () =>
                   :tooltip="__('Copy Frappe Meet link')"
                   @click="copyMeetLink"
                 >
-                  <Copy class="icon text-ink-gray-5 size-4" />
+                  <span class="lucide-copy icon text-ink-gray-5 size-4" aria-hidden="true" />
                 </Button>
               </div>
               <div class="px-4.5 py-2">
@@ -547,9 +531,10 @@ const openInDesk = () =>
               :key="location.uid"
               class="flex items-start gap-2.5 px-4.5 py-2"
             >
-              <component
-                :is="locationUrl(location._name) ? Link : MapPin"
+              <span
+                :class="locationUrl(location._name) ? 'lucide-link' : 'lucide-map-pin'"
                 class="icon text-ink-gray-5 mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
               />
               <a
                 v-if="locationUrl(location._name)"
@@ -571,7 +556,11 @@ const openInDesk = () =>
                 :key="i"
                 class="flex items-center gap-2.5"
               >
-                <Bell v-if="i === 0" class="icon text-ink-gray-5 size-4 shrink-0" />
+                <span
+                  v-if="i === 0"
+                  class="lucide-bell icon text-ink-gray-5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
                 <span v-else class="size-4 shrink-0" />
                 <span class="text-ink-gray-7 min-w-0 break-words text-sm">
                   {{ formatAlert(alert) }}
@@ -583,7 +572,10 @@ const openInDesk = () =>
               v-if="canEdit && calendarEvent.free_busy_status && !timeOff"
               class="flex items-center gap-2.5 px-4.5 py-2"
             >
-              <Briefcase class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span
+                class="lucide-briefcase icon text-ink-gray-5 size-4 shrink-0"
+                aria-hidden="true"
+              />
               <span class="text-ink-gray-7 text-sm">{{ __(calendarEvent.free_busy_status) }}</span>
             </div>
 
@@ -591,12 +583,12 @@ const openInDesk = () =>
               v-if="calendarEvent.privacy && !timeOff"
               class="flex items-center gap-2.5 px-4.5 py-2"
             >
-              <Lock class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span class="lucide-lock icon text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
               <span class="text-ink-gray-7 text-sm">{{ __(calendarEvent.privacy) }}</span>
             </div>
 
             <div v-if="organizerEmail" class="flex items-center gap-2.5 px-4.5 py-2">
-              <User class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span class="lucide-user icon text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">{{ organizerEmail }}</span>
             </div>
 
@@ -617,7 +609,10 @@ const openInDesk = () =>
               class="flex items-center gap-2.5 px-4.5 py-2"
             >
               <Tooltip :text="__('Leave approver')">
-                <UserCheck class="icon text-ink-gray-5 size-4 shrink-0" />
+                <span
+                  class="lucide-user-check icon text-ink-gray-5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
               </Tooltip>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">
                 {{ calendarEvent.approver }}
@@ -637,7 +632,7 @@ const openInDesk = () =>
               class="active:bg-surface-gray-1 flex items-center gap-2.5 px-4.5 py-2 text-left"
               @click="openParticipants"
             >
-              <Users class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span class="lucide-users icon text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
               <div class="text-ink-gray-7 min-w-0 flex-1 truncate text-sm">
                 {{ participantSummary
                 }}<span v-if="responseSummary" class="text-ink-gray-6">
@@ -654,11 +649,17 @@ const openInDesk = () =>
                   class="-ml-2 ring-1 ring-outline-gray-2 first:ml-0"
                 />
               </div>
-              <ChevronRight class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span
+                class="lucide-chevron-right icon text-ink-gray-5 size-4 shrink-0"
+                aria-hidden="true"
+              />
             </button>
             <template v-else>
               <div class="flex items-center gap-2.5 px-4.5 py-2">
-                <Users class="icon text-ink-gray-5 size-4 shrink-0" />
+                <span
+                  class="lucide-users icon text-ink-gray-5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
                 <div class="text-ink-gray-7 min-w-0 flex-1 truncate text-sm">
                   {{ participantSummary
                   }}<span v-if="responseSummary" class="text-ink-gray-6">
@@ -672,7 +673,7 @@ const openInDesk = () =>
                   :tooltip="__('Email participants')"
                   @click="emit('emailParticipants', participantsToEmail)"
                 >
-                  <Mail class="icon text-ink-gray-5 size-4" />
+                  <span class="lucide-mail icon text-ink-gray-5 size-4" aria-hidden="true" />
                 </Button>
               </div>
               <div class="space-y-2 pb-2 pl-11 pr-4.5 pt-1">
@@ -687,7 +688,7 @@ const openInDesk = () =>
                   class="text-ink-gray-6 hover:text-ink-gray-8 flex items-center gap-2.5 pb-0.5 pt-1 text-sm"
                   @click="showAllParticipants = true"
                 >
-                  <MoreHorizontal class="icon size-3.5 shrink-0" />
+                  <span class="lucide-more-horizontal icon size-3.5 shrink-0" aria-hidden="true" />
                   {{ __('See all participants') }}
                 </button>
               </div>
@@ -707,7 +708,10 @@ const openInDesk = () =>
               class="flex items-start gap-2.5 px-4.5"
               :class="isFromFrappe(calendarEvent) ? 'pb-2' : 'py-4'"
             >
-              <Text class="icon text-ink-gray-5 mt-0.5 size-4 shrink-0" />
+              <span
+                class="lucide-text icon text-ink-gray-5 mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
               <div class="text-ink-gray-7 min-w-0 flex-1 text-sm leading-normal">
                 <div
                   v-if="isHtmlDescription"
@@ -775,7 +779,7 @@ const openInDesk = () =>
       >
         <div class="flex h-12 shrink-0 items-center gap-2 px-3">
           <Button variant="ghost" :tooltip="__('Back')" @click="backToEvent">
-            <ChevronLeft class="icon size-3.5 text-ink-gray-7" />
+            <span class="lucide-chevron-left icon size-3.5 text-ink-gray-7" aria-hidden="true" />
           </Button>
           <h3 class="text-ink-gray-8 min-w-0 truncate text-md font-semibold">
             {{ __('Participants') }}
@@ -800,7 +804,7 @@ const openInDesk = () =>
               @click="emit('emailParticipants', participantsToEmail)"
             >
               <template #prefix>
-                <Mail class="size-4" />
+                <span class="lucide-mail size-4" aria-hidden="true" />
               </template>
               {{ __('Email participants') }}
             </Button>

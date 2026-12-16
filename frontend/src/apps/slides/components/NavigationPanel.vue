@@ -36,21 +36,19 @@
         :class="insertButtonClasses"
         @click="openLayoutDialog(slidesLength - 1)"
       >
-        <LucidePlus class="size-4 stroke-[1.5]" />
+        <span class="lucide-plus size-4" aria-hidden="true" />
         <span class="font-text text-base">{{ __('Add slide') }}</span>
       </div>
     </div>
   </div>
 
   <div v-if="!isNavigationPanelOpen" :class="toggleButtonClasses" @click="toggleNavigationPanel">
-    <LucideChevronRight class="size-4 stroke-[1.5]" />
+    <span class="lucide-chevron-right size-4" aria-hidden="true" />
   </div>
 </template>
 
 <script setup>
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import LucideChevronRight from '~icons/lucide/chevron-right'
-import LucidePlus from '~icons/lucide/plus'
 import { ContextMenu } from 'frappe-ui'
 import { computed, inject, nextTick, onActivated, ref, useAttrs, useTemplateRef, watch } from 'vue'
 

@@ -1,12 +1,3 @@
-import {
-  CalendarPlus,
-  CalendarRange,
-  HardDriveDownload,
-  HardDriveUpload,
-  UserPlus,
-  Users,
-} from 'lucide-vue-next'
-
 export const EXCHANGE_KINDS = {
   mail: {
     doctype: 'Mail Exchange',
@@ -16,7 +7,7 @@ export const EXCHANGE_KINDS = {
     listLabel: () => __('Mail exchanges'),
     emptyLabel: () => __('No mail exchanges found.'),
     title: (operation: string) => __('Mail {0}', [__(operation)]),
-    icons: { Import: HardDriveDownload, Export: HardDriveUpload },
+    icons: { Import: 'lucide-hard-drive-download', Export: 'lucide-hard-drive-upload' },
   },
   contacts: {
     doctype: 'Contacts Exchange',
@@ -26,7 +17,7 @@ export const EXCHANGE_KINDS = {
     listLabel: () => __('Contacts exchanges'),
     emptyLabel: () => __('No contacts exchanges found.'),
     title: (operation: string) => __('Contacts {0}', [__(operation)]),
-    icons: { Import: UserPlus, Export: Users },
+    icons: { Import: 'lucide-user-plus', Export: 'lucide-users' },
   },
   calendar: {
     doctype: 'Calendar Exchange',
@@ -36,7 +27,7 @@ export const EXCHANGE_KINDS = {
     listLabel: () => __('Calendar exchanges'),
     emptyLabel: () => __('No calendar exchanges found.'),
     title: (operation: string) => __('Calendar {0}', [__(operation)]),
-    icons: { Import: CalendarPlus, Export: CalendarRange },
+    icons: { Import: 'lucide-calendar-plus', Export: 'lucide-calendar-range' },
   },
 } as const
 

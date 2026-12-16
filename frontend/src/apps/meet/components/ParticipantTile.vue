@@ -54,7 +54,7 @@
 
     <NamePill :name="resolvedDisplayName" :size="labelSize" :position="labelPosition">
       <span v-if="isVideoPaused" role="img" :aria-label="__('Video paused')" class="shrink-0">
-        <lucide-pause class="block size-3" aria-hidden="true" />
+        <span class="lucide-pause block size-3" aria-hidden="true" />
       </span>
       <template v-if="showAudioState">
         <AudioIndicator
@@ -65,9 +65,10 @@
           :sensitivity="3.0"
           active-color-class="bg-white"
         />
-        <lucide-mic-off
+        <span
           v-else-if="!isAudioEnabled"
-          class="w-3 h-3 shrink-0 -scale-x-100 text-white"
+          class="lucide-mic-off w-3 h-3 shrink-0 -scale-x-100 text-white"
+          aria-hidden="true"
         />
       </template>
     </NamePill>
@@ -87,7 +88,7 @@
       class="absolute top-2 left-2 px-2 py-1 rounded-full !bg-[#e54e17] text-white pointer-events-none flex items-center justify-center"
       :aria-label="__('{0} has raised their hand', [resolvedDisplayName])"
     >
-      <lucide-hand class="w-4 h-4" :class="{ wave: isAnimating }" />
+      <span class="lucide-hand w-4 h-4" :class="{ wave: isAnimating }" aria-hidden="true" />
     </div>
 
     <NetworkIndicator
@@ -120,8 +121,8 @@
         @click="togglePin"
       >
         <template #icon>
-          <lucide-pin-off v-if="isPinned" class="w-3.5 h-3.5" />
-          <lucide-pin v-else class="w-3.5 h-3.5" />
+          <span-off v-if="isPinned" class="lucide-pin w-3.5 h-3.5" aria-hidden="true" />
+          <span v-else class="lucide-pin w-3.5 h-3.5" aria-hidden="true" />
         </template>
       </Button>
       <Button
@@ -142,7 +143,7 @@
         @click="handleMute"
       >
         <template #icon>
-          <lucide-mic-off class="w-3.5 h-3.5 -scale-x-100" />
+          <span class="lucide-mic-off w-3.5 h-3.5 -scale-x-100" aria-hidden="true" />
         </template>
       </Button>
       <Button
@@ -154,7 +155,7 @@
         @click="confirmRemove"
       >
         <template #icon>
-          <lucide-user-x class="w-3.5 h-3.5" />
+          <span class="lucide-user-x w-3.5 h-3.5" aria-hidden="true" />
         </template>
       </Button>
       <Dropdown
@@ -186,12 +187,6 @@
 
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import LucideHand from '~icons/lucide/hand'
-import LucideMicOff from '~icons/lucide/mic-off'
-import LucidePause from '~icons/lucide/pause'
-import LucidePin from '~icons/lucide/pin'
-import LucidePinOff from '~icons/lucide/pin-off'
-import LucideUserX from '~icons/lucide/user-x'
 import { Button, Dropdown, toast, type DropdownActionOption } from 'frappe-ui'
 import { computed, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 

@@ -11,7 +11,11 @@
     >
       <div class="flex shrink-0 items-center gap-1.5">
         <template v-for="(chip, index) in chips" :key="index">
-          <ArrowRight v-if="index" class="text-ink-gray-4 size-3 shrink-0 stroke-1.5" />
+          <span
+            v-if="index"
+            class="lucide-arrow-right text-ink-gray-4 size-3 shrink-0 stroke-1.5"
+            aria-hidden="true"
+          />
           <DateChip :month="chip.month" :day="chip.day" />
         </template>
       </div>
@@ -55,7 +59,6 @@
 
 <script setup lang="ts">
 import { Button, TabButtons } from 'frappe-ui'
-import { ArrowRight } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 

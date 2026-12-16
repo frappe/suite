@@ -58,7 +58,7 @@
       :style="{ borderRadius: `${element.borderRadius || 0}px` }"
     >
       <div v-if="persistControls && !isPlaying" :class="toggleButtonClasses">
-        <Play size="16" class="stroke-[1.5] ps-[0.5px] text-white" />
+        <span class="lucide-play size-4 ps-[0.5px] text-white" aria-hidden="true" />
       </div>
       <div
         ref="progressBar"
@@ -75,7 +75,6 @@
 </template>
 
 <script setup>
-import { Pause, Play } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 
 import { useMediaUrl } from '@/apps/slides/composables/useMediaUrl'

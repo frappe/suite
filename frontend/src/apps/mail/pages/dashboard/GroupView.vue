@@ -46,7 +46,7 @@
         :title="member.data.email || member.data.name || groupId"
         :meta="[member.data.description, memberCountLabel]"
       >
-        <template #icon><Users class="h-5 w-5" /></template>
+        <template #icon><span class="lucide-users h-5 w-5" aria-hidden="true" /></template>
         <template #actions>
           <Button :label="__('Edit')" @click="showEdit = true" />
           <Dropdown
@@ -203,7 +203,6 @@
   />
 </template>
 <script setup lang="ts">
-import Users from '~icons/lucide/users'
 import {
   Button,
   dialog,

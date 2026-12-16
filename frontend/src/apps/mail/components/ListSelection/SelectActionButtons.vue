@@ -7,7 +7,7 @@
           <Dropdown v-for="menu in filing" :key="menu.label" :options="menu.options">
             <Button variant="ghost" :tooltip="menu.label" :aria-label="menu.label">
               <template #icon>
-                <component :is="menu.icon" class="icon" />
+                <span :class="menu.icon" class="icon" aria-hidden="true" />
               </template>
             </Button>
           </Dropdown>
@@ -19,7 +19,7 @@
         >
           <Button variant="ghost" :tooltip="__('Actions')" :aria-label="__('Actions')">
             <template #icon>
-              <Ellipsis class="icon" />
+              <span class="lucide-ellipsis icon" aria-hidden="true" />
             </template>
           </Button>
         </Dropdown>
@@ -36,7 +36,7 @@
               @click="action.menu ? undefined : action.onClick()"
             >
               <template #icon>
-                <component :is="action.icon" class="icon" />
+                <span :class="action.icon" class="icon" aria-hidden="true" />
               </template>
             </Button>
           </component>
@@ -48,7 +48,6 @@
 
 <script setup lang="ts">
 import { Button, Divider, Dropdown } from 'frappe-ui'
-import { Ellipsis } from 'lucide-vue-next'
 import { computed, ref, type FunctionalComponent } from 'vue'
 
 import { foldedToolbar, type FilingMenu, type SelectAction } from '@/apps/mail/utils/selectActions'

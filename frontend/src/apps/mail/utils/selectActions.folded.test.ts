@@ -1,5 +1,4 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { Folder } from 'lucide-vue-next'
 import { expect, it } from 'vitest'
 
 import type { Thread } from '@/apps/mail/types'
@@ -21,7 +20,11 @@ const folded = () => {
     () => ({ archive: false, trash: false, drafts: false, pinnable: true, snoozable: true }),
     fromPartial<SelectHandlers>({}),
   )
-  const filing = ['Move to', 'Folders'].map((label) => ({ label, icon: Folder, options: [] }))
+  const filing = ['Move to', 'Folders'].map((label) => ({
+    label,
+    icon: 'lucide-folder',
+    options: [],
+  }))
   return foldedToolbar(actions, filing)
 }
 const name = (entry: { label: string; shortLabel?: string }) => entry.shortLabel ?? entry.label

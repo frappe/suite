@@ -9,7 +9,7 @@
         :aria-label="refusal"
       >
         <template #icon>
-          <SmilePlus class="text-ink-gray-5 icon" />
+          <span class="lucide-smile-plus text-ink-gray-5 icon" aria-hidden="true" />
         </template>
       </Button>
     </span>
@@ -23,7 +23,7 @@
         @click="press"
       >
         <template #icon>
-          <SmilePlus class="text-ink-gray-5 icon" />
+          <span class="lucide-smile-plus text-ink-gray-5 icon" aria-hidden="true" />
         </template>
       </Button>
     </template>
@@ -32,7 +32,6 @@
 
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
-import { SmilePlus } from 'lucide-vue-next'
 import { ref, watch } from 'vue'
 
 import EmojiPicker from '@/platform/emoji-picker/EmojiPicker.vue'

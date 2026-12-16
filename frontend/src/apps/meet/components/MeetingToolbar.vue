@@ -170,9 +170,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideBug from '~icons/lucide/bug'
-import LucideCaptions from '~icons/lucide/captions'
-import LucideCaptionsOff from '~icons/lucide/captions-off'
 import { Button, Dialog, Dropdown } from 'frappe-ui'
 import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch, type Component } from 'vue'
 
@@ -262,7 +259,7 @@ const captionOptions = () =>
   props.areCaptionsAvailable
     ? [
         {
-          icon: props.isCaptionsEnabled ? LucideCaptionsOff : LucideCaptions,
+          icon: props.isCaptionsEnabled ? 'lucide-captions-off' : 'lucide-captions',
           label: props.isCaptionsEnabled ? __('Disable captions') : __('Enable captions'),
           onClick: () => {
             emit('toggle-captions')
@@ -305,7 +302,7 @@ const diagnosticOptions = () => [
     },
   },
   {
-    icon: LucideBug,
+    icon: 'lucide-bug',
     label: __('Report an issue'),
     onClick: () => {
       emit('report-problem')

@@ -10,7 +10,7 @@
         class="active:bg-surface-gray-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 pl-4 pr-2"
         @click="emit('run', recent)"
       >
-        <History class="text-ink-gray-5 size-5 shrink-0" />
+        <span class="lucide-history text-ink-gray-5 size-5 shrink-0" aria-hidden="true" />
         <span class="text-ink-gray-8 truncate text-lg">{{ recent.label }}</span>
       </button>
       <button
@@ -19,7 +19,7 @@
         class="text-ink-gray-5 active:bg-surface-gray-2 flex size-10 shrink-0 items-center justify-center rounded-full"
         @click="emit('forget', recent)"
       >
-        <X class="size-4" />
+        <span class="lucide-x size-4" aria-hidden="true" />
       </button>
     </div>
   </div>
@@ -28,7 +28,6 @@
 
 <script setup lang="ts" generic="T extends RecentSearch">
 import { Button } from 'frappe-ui'
-import { History, X } from 'lucide-vue-next'
 
 import type { RecentSearch } from '@/platform/phone-search'
 import { translate as __ } from '@/platform/translation'

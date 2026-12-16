@@ -30,7 +30,11 @@
             />
             <span class="flex-1 truncate text-left">{{ sheetLabel(item.label) }}</span>
             <component :is="item.slots.suffix" v-if="item.slots?.suffix" />
-            <ChevronRight v-if="item.drillsIn" class="text-ink-gray-5 h-4 w-4 shrink-0" />
+            <span
+              v-if="item.drillsIn"
+              class="lucide-chevron-right text-ink-gray-5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
             <Switch
               v-if="item.switch"
               :model-value="!!item.switchValue"
@@ -38,7 +42,11 @@
               tabindex="-1"
               aria-hidden="true"
             />
-            <Check v-if="item.selected" class="text-ink-gray-6 h-4 w-4 shrink-0" />
+            <span
+              v-if="item.selected"
+              class="lucide-check text-ink-gray-6 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
           </button>
         </template>
       </div>
@@ -49,7 +57,6 @@
 <script setup lang="ts">
 import { BottomSheet, Switch } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
-import { Check, ChevronRight } from 'lucide-vue-next'
 import { computed, h, isVNode, type Component, type VNode } from 'vue'
 
 import { useScreenSize } from '@/composables/useScreenSize'

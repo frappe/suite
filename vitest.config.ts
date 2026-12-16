@@ -1,6 +1,5 @@
 import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
-import { lucideIconsPlugin } from 'frappe-ui/vite/lucideIconsPlugin'
 import { defineConfig } from 'vitest/config'
 
 const frontend = path.resolve(__dirname, 'frontend')
@@ -75,7 +74,7 @@ const LEGACY_NATIVE_THREADS = [
 
 export default defineConfig({
   root: frontend,
-  plugins: [vue(), lucideIconsPlugin()],
+  plugins: [vue()],
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(frontend, 'src') },

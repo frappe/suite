@@ -24,7 +24,7 @@ const screen = vi.hoisted(() => ({
 
 type Row = {
   label: string
-  icon?: Component
+  icon?: string | Component
   onClick?: () => void
 }
 type Entry = Row | { group: string; options: Row[] }
@@ -51,7 +51,14 @@ vi.mock('@/platform/feedback', async (original) => {
                 row.onClick?.()
               },
             },
-            [row.icon ? render(row.icon) : null, row.label],
+            [
+              row.icon
+                ? typeof row.icon === 'string'
+                  ? render('span', { class: row.icon })
+                  : render(row.icon)
+                : null,
+              row.label,
+            ],
           )
         return () =>
           render('div', [
@@ -196,9 +203,9 @@ const show = async (
   await nextTick()
 }
 
-const clock = () => root.querySelector<SVGElement>('svg.lucide-clock')
-const bell = () => root.querySelector<SVGElement>('svg.lucide-bell-plus')
-const unsnooze = () => root.querySelector<SVGElement>('svg.lucide-alarm-clock-off')
+const clock = () => root.querySelector<HTMLElement>('.lucide-clock')
+const bell = () => root.querySelector<HTMLElement>('.lucide-bell-plus')
+const unsnooze = () => root.querySelector<HTMLElement>('.lucide-alarm-clock-off')
 const openMenu = async (icon = clock()) => {
   icon!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   await nextTick()
@@ -309,7 +316,7 @@ describe('viewing Sent', () => {
     root.querySelector<HTMLElement>('[aria-label="More"]')!.click()
     await nextTick()
     const item = row('Remind me if no reply')
-    expect(item?.querySelector('svg.lucide-bell-plus')).not.toBeNull()
+    expect(item?.querySelector('.lucide-bell-plus')).not.toBeNull()
 
     item!.click()
     await nextTick()
@@ -347,7 +354,7 @@ describe('the toolbar', () => {
 })
 
 describe('Print', () => {
-  const printButton = () => root.querySelector('svg.lucide-printer')?.closest('button')
+  const printButton = () => root.querySelector('.lucide-printer')?.closest('button')
 
   it('stands in the toolbar on a desktop, naming its shortcut', async () => {
     await show(THEIR_LAST_WORD, false)

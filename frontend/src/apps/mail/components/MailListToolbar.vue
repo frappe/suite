@@ -4,9 +4,9 @@
       <button
         class="text-ink-gray-8 hover:bg-surface-gray-2 data-[state=open]:bg-surface-gray-2 -ml-2 flex min-w-0 items-center gap-1 rounded-4 px-2 py-1"
       >
-        <ListFilter class="text-ink-gray-6 icon shrink-0" />
+        <span class="lucide-list-filter text-ink-gray-6 icon shrink-0" aria-hidden="true" />
         <span class="truncate">{{ title }}</span>
-        <ChevronDown class="text-ink-gray-5 icon shrink-0" />
+        <span class="lucide-chevron-down text-ink-gray-5 icon shrink-0" aria-hidden="true" />
       </button>
     </Dropdown>
   </DefineSelector>
@@ -40,7 +40,7 @@
           @click="emit('refresh')"
         >
           <template #icon>
-            <RefreshCw class="icon" />
+            <span class="lucide-refresh-cw icon" aria-hidden="true" />
           </template>
         </Button>
       </template>
@@ -53,7 +53,6 @@
 <script setup lang="ts">
 import { createReusableTemplate, useResizeObserver } from '@vueuse/core'
 import { Button, Divider, Dropdown, Tooltip } from 'frappe-ui'
-import { ChevronDown, ListFilter, RefreshCw } from 'lucide-vue-next'
 import { Comment, computed, Fragment, ref, watch, type VNode } from 'vue'
 
 import { useScreenSize } from '@/apps/mail/utils/composables'

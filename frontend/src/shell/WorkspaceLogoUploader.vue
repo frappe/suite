@@ -41,7 +41,7 @@
             v-else
             class="flex size-full items-center justify-center group-hover:bg-surface-gray-2"
           >
-            <LucideImagePlus class="size-5 text-ink-gray-5" />
+            <span class="lucide-image-plus size-5 text-ink-gray-5" aria-hidden="true" />
           </span>
         </button>
         <span
@@ -59,14 +59,12 @@
       :aria-label="__('Remove logo')"
       @click="logo = ''"
     >
-      <LucideX class="size-3" />
+      <span class="lucide-x size-3" aria-hidden="true" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import LucideImagePlus from '~icons/lucide/image-plus'
-import LucideX from '~icons/lucide/x'
 import { FileUploader } from 'frappe-ui'
 import { computed, onBeforeUnmount, ref } from 'vue'
 

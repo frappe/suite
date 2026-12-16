@@ -154,7 +154,6 @@ import {
   TabTrigger,
 } from 'frappe-ui'
 import { IconPicker } from 'frappe-ui/experimental'
-import { Settings, Zap } from 'lucide-vue-next'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, type InputOf } from '@/api'
@@ -186,12 +185,12 @@ const TABS = [
   {
     value: 'general',
     label: __('General'),
-    iconLeft: Settings,
+    iconLeft: 'lucide-settings',
   },
   {
     value: 'automation',
     label: __('Automation'),
-    iconLeft: Zap,
+    iconLeft: 'lucide-zap',
   },
 ]
 const PHONE_TABS = TABS.map(({ value, label }) => ({ value, label }))

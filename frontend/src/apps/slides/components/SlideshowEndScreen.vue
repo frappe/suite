@@ -7,7 +7,7 @@
       class="bg-transparent text-white opacity-70 transition-opacity duration-300 hover:opacity-100"
     >
       <template #prefix>
-        <LucideChevronLeft class="size-4 stroke-[1.5]" />
+        <span class="lucide-chevron-left size-4" aria-hidden="true" />
       </template>
     </Button>
     <Button
@@ -17,15 +17,13 @@
       @click.stop="$emit('restartSlideShow')"
     >
       <template #prefix>
-        <LucideRotateCcw class="size-4 stroke-[1.5]" />
+        <span class="lucide-rotate-ccw size-4" aria-hidden="true" />
       </template>
     </Button>
   </div>
 </template>
 
 <script setup>
-import LucideChevronLeft from '~icons/lucide/chevron-left'
-import LucideRotateCcw from '~icons/lucide/rotate-ccw'
 import { Button } from 'frappe-ui'
 
 const emit = defineEmits(['restartSlideShow'])

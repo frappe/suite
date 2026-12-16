@@ -11,8 +11,15 @@
           @mouseenter="emit('hover', option.value)"
           @mouseleave="emit('hover', null)"
         >
+          <span
+            v-if="typeof option.icon === 'string'"
+            class="size-4"
+            :class="[option.icon, { 'text-ink-gray-4': option.disabled }]"
+            aria-hidden="true"
+          />
           <component
             :is="option.icon"
+            v-else
             class="size-4"
             :class="{ 'text-ink-gray-4': option.disabled }"
           />

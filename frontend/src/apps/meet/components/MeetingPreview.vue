@@ -91,7 +91,7 @@
               class="w-full"
             >
               <template #prefix>
-                <lucide-video class="h-5 w-5" />
+                <span class="lucide-video h-5 w-5" aria-hidden="true" />
               </template>
               {{ isCurrentUserPresent ? __('Switch here') : __('Join meeting') }}
             </Button>
@@ -103,7 +103,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideVideo from '~icons/lucide/video'
 import { Button, FormControl, toast } from 'frappe-ui'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 

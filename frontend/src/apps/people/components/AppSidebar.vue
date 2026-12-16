@@ -7,7 +7,7 @@
       @select="switchAccount"
     />
     <SidebarSection class="!mt-4">
-      <SidebarItem :label="__('Back to Mail')" :icon="ArrowLeft" route="/mail" />
+      <SidebarItem :label="__('Back to Mail')" icon="lucide-arrow-left" route="/mail" />
       <SidebarItem
         v-for="item in items"
         :key="item.route.name"
@@ -21,9 +21,6 @@
 </template>
 
 <script setup lang="ts">
-import ArrowLeft from '~icons/lucide/arrow-left'
-import BookUser from '~icons/lucide/book-user'
-import ContactRound from '~icons/lucide/contact-round'
 import { SidebarItem, SidebarSection } from 'frappe-ui'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -48,13 +45,13 @@ const switchAccount = (accountId: string) =>
 const items = computed(() => [
   {
     label: __('Contacts'),
-    icon: ContactRound,
+    icon: 'lucide-contact-round',
     route: { name: 'people-contacts', params: { accountId: store.accountId } },
     activeFor: ['people-contacts', 'people-contact'],
   },
   {
     label: __('Address Books'),
-    icon: BookUser,
+    icon: 'lucide-book-user',
     route: { name: 'people-address-books', params: { accountId: store.accountId } },
     activeFor: ['people-address-books', 'people-address-book'],
   },

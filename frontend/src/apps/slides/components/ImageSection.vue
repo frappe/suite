@@ -17,8 +17,6 @@
 </template>
 
 <script setup>
-import LucideCrop from '~icons/lucide/crop'
-import LucideRotateCcw from '~icons/lucide/rotate-ccw'
 import { Button } from 'frappe-ui'
 import { computed, useTemplateRef } from 'vue'
 
@@ -31,11 +29,11 @@ import { allowedImageFileTypes } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia, mediaFileName } from '@/apps/slides/utils/mediaUploads'
 
 const cropOptions = computed(() => [
-  { value: 'crop', label: 'Crop image', icon: LucideCrop },
+  { value: 'crop', label: 'Crop image', icon: 'lucide-crop' },
   {
     value: 'reset',
     label: 'Reset crop',
-    icon: LucideRotateCcw,
+    icon: 'lucide-rotate-ccw',
     disabled: !activeElement.value?.crop,
   },
 ])

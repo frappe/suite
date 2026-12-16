@@ -46,7 +46,7 @@
         <Button :label="__('Go to Mail')" @click="$router.push({ name: 'mail-root-shortcut' })" />
       </LoadError>
       <div v-else role="status" :aria-label="__('Loading')">
-        <LoaderCircle class="size-5 animate-spin text-ink-gray-5" />
+        <span class="lucide-loader-circle size-5 animate-spin text-ink-gray-5" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -54,7 +54,6 @@
 
 <script lang="ts" setup>
 import { Button, Tooltip } from 'frappe-ui'
-import { LoaderCircle } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 

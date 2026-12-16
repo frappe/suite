@@ -48,14 +48,13 @@
       @click="applyTransitionToAllSlides"
     >
       <template #prefix>
-        <lucide-check-check class="size-3.5 stroke-[1.5]" />
+        <span class="lucide-check-check size-3.5" aria-hidden="true" />
       </template>
     </Button>
   </Section>
 </template>
 
 <script setup>
-import LucideCheckCheck from '~icons/lucide/check-check'
 import { Button, Checkbox, Select, toast } from 'frappe-ui'
 import { computed } from 'vue'
 

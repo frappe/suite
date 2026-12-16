@@ -20,7 +20,7 @@
             class="!rounded-l-none border-l border-white/20 dark:border-black/20"
           >
             <template #icon>
-              <ChevronDown class="h-4 w-4" />
+              <span class="lucide-chevron-down h-4 w-4" aria-hidden="true" />
             </template>
           </Button>
         </Dropdown>
@@ -43,7 +43,7 @@
             :aria-label="__('Insert emoji')"
           >
             <template #icon>
-              <Laugh class="text-ink-gray-8 h-4 w-4" />
+              <span class="lucide-laugh text-ink-gray-8 h-4 w-4" aria-hidden="true" />
             </template>
           </Button>
         </EmojiPicker>
@@ -58,7 +58,7 @@
             :aria-label="__('Attach')"
           >
             <template #icon>
-              <Paperclip class="text-ink-gray-8 h-4 w-4" />
+              <span class="lucide-paperclip text-ink-gray-8 h-4 w-4" aria-hidden="true" />
             </template>
           </Button>
         </ComposeAttachMenu>
@@ -89,7 +89,6 @@
 <script setup lang="ts">
 import { Button, Dropdown } from 'frappe-ui'
 import { EditorFixedMenu } from 'frappe-ui/editor'
-import { CalendarClock, ChevronDown, Laugh, Paperclip } from 'lucide-vue-next'
 import { computed, watch } from 'vue'
 
 import ComposeAttachMenu from '@/apps/mail/components/ComposeAttachMenu.vue'
@@ -125,7 +124,7 @@ const modifier = computed(() => (isMac ? '⌘' : 'Ctrl'))
 const sendOptions = [
   {
     label: __('Schedule send'),
-    icon: CalendarClock,
+    icon: 'lucide-calendar-clock',
     onClick: () => emit('scheduleSend'),
   },
 ]

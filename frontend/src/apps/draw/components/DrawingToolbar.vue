@@ -1,18 +1,5 @@
 <script setup lang="ts">
 import { Button, Dropdown, Tooltip, TooltipProvider } from 'frappe-ui'
-import {
-  ArrowRight,
-  Circle,
-  Diamond,
-  Eraser,
-  ImagePlus,
-  LassoSelect,
-  Minus,
-  MousePointer2,
-  Pencil,
-  Square,
-  Type,
-} from 'lucide-vue-next'
 import { computed, defineComponent, h } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
@@ -22,19 +9,19 @@ import type { DrawingTool } from '../canvas/tools'
 
 const tools: ReadonlyArray<{
   label: string
-  icon?: typeof Square
+  icon?: string
   value: DrawingTool
   shortcut?: string
 }> = [
-  { label: __('Select'), icon: MousePointer2, value: 'select', shortcut: 'Escape' },
-  { label: __('Rectangle'), icon: Square, value: 'rectangle', shortcut: 'R' },
-  { label: __('Diamond'), icon: Diamond, value: 'diamond', shortcut: 'D' },
-  { label: __('Ellipse'), icon: Circle, value: 'ellipse', shortcut: 'O' },
-  { label: __('Line'), icon: Minus, value: 'line', shortcut: 'L' },
-  { label: __('Arrows'), icon: ArrowRight, value: 'arrow', shortcut: 'A' },
-  { label: __('Draw'), icon: Pencil, value: 'draw', shortcut: 'P' },
-  { label: __('Eraser'), icon: Eraser, value: 'eraser', shortcut: 'E' },
-  { label: __('Text'), icon: Type, value: 'text', shortcut: 'T' },
+  { label: __('Select'), icon: 'lucide-mouse-pointer-2', value: 'select', shortcut: 'Escape' },
+  { label: __('Rectangle'), icon: 'lucide-square', value: 'rectangle', shortcut: 'R' },
+  { label: __('Diamond'), icon: 'lucide-diamond', value: 'diamond', shortcut: 'D' },
+  { label: __('Ellipse'), icon: 'lucide-circle', value: 'ellipse', shortcut: 'O' },
+  { label: __('Line'), icon: 'lucide-minus', value: 'line', shortcut: 'L' },
+  { label: __('Arrows'), icon: 'lucide-arrow-right', value: 'arrow', shortcut: 'A' },
+  { label: __('Draw'), icon: 'lucide-pencil', value: 'draw', shortcut: 'P' },
+  { label: __('Eraser'), icon: 'lucide-eraser', value: 'eraser', shortcut: 'E' },
+  { label: __('Text'), icon: 'lucide-type', value: 'text', shortcut: 'T' },
 ]
 
 const props = defineProps<{ activeTool: DrawingTool | null }>()
@@ -51,9 +38,9 @@ const LaserPointerIcon = defineComponent(
 const overflowTools = computed(() =>
   (
     [
-      { value: 'image', label: __('Insert Image'), icon: ImagePlus },
+      { value: 'image', label: __('Insert Image'), icon: 'lucide-image-plus' },
       { value: 'laser', label: __('Laser Pointer'), icon: LaserPointerIcon },
-      { value: 'lasso', label: __('Lasso Select'), icon: LassoSelect },
+      { value: 'lasso', label: __('Lasso Select'), icon: 'lucide-lasso-select' },
     ] as const
   ).map(({ value, ...tool }) => ({
     ...tool,

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { BottomSheet, Button, Dialog, FormControl, TabButtons } from 'frappe-ui'
-import { Repeat } from 'lucide-vue-next'
 import { computed, inject, reactive, watch } from 'vue'
 
 import WeekdayPills from '@/apps/calendar/components/WeekdayPills.vue'
@@ -225,7 +224,7 @@ const apply = () => {
         <div
           class="flex items-start gap-2.5 border-t border-outline-gray-1 pt-3 text-p-sm text-ink-gray-8"
         >
-          <Repeat :size="14" class="mt-1 shrink-0 text-ink-gray-5" />
+          <span class="lucide-repeat mt-1 size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <span class="min-w-0 flex-1">{{ getRepeatMessage(recurrenceRule) }}</span>
         </div>
         <Button

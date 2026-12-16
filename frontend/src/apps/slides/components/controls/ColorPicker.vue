@@ -73,7 +73,7 @@
                 :title="__('Copy color')"
                 @click="handleClipboardCopy"
               >
-                <LucideClipboard class="size-3.5 text-ink-gray-7" />
+                <span class="lucide-clipboard size-3.5 text-ink-gray-7" aria-hidden="true" />
               </Button>
             </div>
 
@@ -96,7 +96,6 @@
 
 <script setup>
 import { useElementBounding, useEyeDropper } from '@vueuse/core'
-import LucideClipboard from '~icons/lucide/clipboard'
 import { Button, TextInput as Input, Popover } from 'frappe-ui'
 import tinycolor from 'tinycolor2'
 import { computed, ref, unref, useTemplateRef, watch } from 'vue'
