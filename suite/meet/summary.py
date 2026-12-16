@@ -27,8 +27,6 @@ from suite.suite_core import inference
 from suite.suite_core.utils import is_suite_cloud_configured
 
 RECEIPT_SERVICE = "Meet summary"
-SUMMARY_PREF_KEY = "meet_summary_enabled"
-TRANSCRIPTION_PREF_KEY = "meet_transcription_enabled"
 MIN_WORDS = 50
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (60, 300)
@@ -127,41 +125,6 @@ def _config(
 
 def site_enabled(*, allow_fetch: bool = True) -> bool:
     return _config(allow_fetch=allow_fetch) is not None
-
-
-def _bool_default(key: str, user: str) -> bool:
-    if not user or user == "Guest":
-        return False
-    defaults = frappe.defaults.get_defaults_for(user) or {}
-    val = defaults.get(key)
-    if isinstance(val, list):
-        val = val[-1] if val else ""
-    return str(val or "").strip().lower() in ("1", "true", "yes")
-
-
-def user_enabled(user: str) -> bool:
-    return _bool_default(SUMMARY_PREF_KEY, user)
-
-
-def get_capture_preferences(user: str) -> dict[str, bool]:
-    return {
-        "transcription_enabled": _bool_default(TRANSCRIPTION_PREF_KEY, user),
-        "summary_enabled": _bool_default(SUMMARY_PREF_KEY, user),
-        "summary_available": site_enabled(),
-    }
-
-
-def set_capture_preferences(
-    user: str,
-    *,
-    transcription_enabled: bool | None = None,
-    summary_enabled: bool | None = None,
-) -> dict[str, bool]:
-    if transcription_enabled is not None:
-        frappe.defaults.set_user_default(TRANSCRIPTION_PREF_KEY, "1" if transcription_enabled else "0", user)
-    if summary_enabled is not None:
-        frappe.defaults.set_user_default(SUMMARY_PREF_KEY, "1" if summary_enabled else "0", user)
-    return get_capture_preferences(user)
 
 
 def receipt_name(capture: str) -> str:
@@ -541,11 +504,11 @@ def _enqueue(capture: str) -> None:
 
 
 def request(capture: str, transcript_node: str, owner: str, title: str, *, partial: bool = False) -> bool:
-    """Queue a downstream summary if owner opted in and inference is locally or Suite Cloud configured.
+    """Queue a downstream summary when inference is locally or Suite Cloud configured.
 
     Never performs remote HTTP inside the caller's transcript-publication transaction.
     """
-    if not (capture and transcript_node and owner and user_enabled(owner)):
+    if not (capture and transcript_node and owner and owner != "Guest"):
         return False
     if not (site_enabled(allow_fetch=False) or is_suite_cloud_configured()):
         return False
@@ -741,10 +704,6 @@ def generate_summary(capture: str) -> None:
         int(data["attempts"]),
     )
 
-    if not user_enabled(owner):
-        _mark_if_leased(name, lease, "Cancelled", output={"reason": "owner_opted_out"})
-        return
-
     try:
         cfg = _config(raise_on_unavailable=True)
     except _TransientLLMError:
@@ -753,7 +712,7 @@ def generate_summary(capture: str) -> None:
         )
         return
     if not cfg:
-        _fail_leased(name, lease, owner, title, "not_configured", capture)
+        _mark_if_leased(name, lease, "Cancelled", output={"reason": "not_configured"})
         return
 
     try:

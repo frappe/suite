@@ -153,42 +153,42 @@ class TestSummaryPipeline(unittest.TestCase):
             chat_mock.call_args_list[2].kwargs["json_schema"]["name"], "meeting_summary_overview"
         )
 
-    def test_user_enabled_ignores_global_defaults_and_request_avoids_remote_fetch(self):
+    def test_request_avoids_remote_fetch_and_fences_terminal_receipt(self):
         fake_db = mock.Mock()
         fake_db.get_value.return_value = "Completed"
-        with mock.patch.object(summary.frappe.defaults, "get_defaults_for", return_value={}):
-            self.assertFalse(summary.user_enabled("u@e.com"))
-        with mock.patch.object(
-            summary.frappe.defaults, "get_defaults_for", return_value={summary.SUMMARY_PREF_KEY: "1"}
+        with (
+            mock.patch.object(summary, "site_enabled", return_value=False),
+            mock.patch.object(summary, "is_suite_cloud_configured", return_value=False),
         ):
-            self.assertTrue(summary.user_enabled("u@e.com"))
-            with (
-                mock.patch.object(summary, "site_enabled", return_value=True) as site_en,
-                mock.patch.object(summary.frappe, "db", fake_db),
-                mock.patch.object(summary, "_enqueue") as enqueue,
-            ):
-                self.assertFalse(summary.request("c1", "n1", "u@e.com", "T"))
-                site_en.assert_called_once_with(allow_fetch=False)
-                enqueue.assert_not_called()
+            self.assertFalse(summary.request("c1", "n1", "u@e.com", "T"))
+        with (
+            mock.patch.object(summary, "site_enabled", return_value=True) as site_en,
+            mock.patch.object(summary.frappe, "db", fake_db),
+            mock.patch.object(summary, "_enqueue") as enqueue,
+        ):
+            self.assertFalse(summary.request("c1", "n1", "u@e.com", "T"))
+            site_en.assert_called_once_with(allow_fetch=False)
+            enqueue.assert_not_called()
 
-    def test_generate_cancels_short_or_opted_out_and_defers_config_outage(self):
+    def test_generate_cancels_unconfigured_or_short_and_defers_config_outage(self):
         claimed = (
             {"capture": "c1", "transcript_node": "n1", "owner": "u@e.com", "title": "T", "attempts": 1},
             "l1",
         )
         with (
             mock.patch.object(summary, "_claim_receipt", return_value=claimed),
-            mock.patch.object(summary, "user_enabled", return_value=False),
+            mock.patch.object(summary, "_config", return_value=None),
             mock.patch.object(summary, "_mark_if_leased") as mark,
+            mock.patch.object(summary.drive, "notify_user") as notify,
         ):
             summary.generate_summary("c1")
             mark.assert_called_once_with(
-                "meet-summary-c1", "l1", "Cancelled", output={"reason": "owner_opted_out"}
+                "meet-summary-c1", "l1", "Cancelled", output={"reason": "not_configured"}
             )
+            notify.assert_not_called()
 
         with (
             mock.patch.object(summary, "_claim_receipt", return_value=claimed),
-            mock.patch.object(summary, "user_enabled", return_value=True),
             mock.patch.object(summary, "_config", side_effect=summary._TransientLLMError("cloud down")),
             mock.patch.object(summary, "_defer_or_fail_leased") as defer,
         ):
@@ -199,7 +199,6 @@ class TestSummaryPipeline(unittest.TestCase):
         with (
             mock.patch.object(summary, "_claim_receipt", return_value=claimed),
             mock.patch.object(summary, "_config", return_value=CFG),
-            mock.patch.object(summary, "user_enabled", return_value=True),
             mock.patch.object(
                 summary,
                 "_read_active_transcript",
@@ -240,7 +239,6 @@ class TestSummaryPipeline(unittest.TestCase):
             mock.patch.object(summary, "_", side_effect=lambda s: s),
             mock.patch.object(summary, "_claim_receipt", return_value=claimed),
             mock.patch.object(summary, "_config", return_value=CFG),
-            mock.patch.object(summary, "user_enabled", return_value=True),
             mock.patch.object(summary.frappe, "db", fake_db),
             mock.patch.object(summary.frappe, "set_user") as set_user,
             mock.patch.object(summary.frappe, "session", mock.Mock(user="Guest")),

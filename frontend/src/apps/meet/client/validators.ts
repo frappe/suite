@@ -19,8 +19,6 @@ import type {
   BanGuestOutput,
   CalendarMeetingInput,
   CalendarMeetingOutput,
-  CapturePreferencesInput,
-  CapturePreferencesOutput,
   ChatEditInput,
   ChatEditOutput,
   ChatHistoryInput,
@@ -97,8 +95,6 @@ import type {
   RoomTokenOutput,
   ScheduledMeetingsPostInput,
   ScheduledMeetingsPostOutput,
-  SetCapturePreferencesInput,
-  SetCapturePreferencesOutput,
   SetDefaultInviteRoomInput,
   SetDefaultInviteRoomOutput,
   UpdateSettingsInput,
@@ -908,79 +904,6 @@ export const operationRecordingList: Validators<RecordingListInput, RecordingLis
         type: 'array',
       },
       'recording_list output',
-    )
-  },
-}
-
-export const operationCapturePreferences: Validators<
-  CapturePreferencesInput,
-  CapturePreferencesOutput
-> = {
-  validateInput(value: unknown): asserts value is CapturePreferencesInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: { meeting_id: { title: 'Meeting Id', type: 'string' } },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'capture_preferences input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is CapturePreferencesOutput {
-    assertSchema(
-      value,
-      {
-        properties: {
-          transcription_enabled: { title: 'Transcription Enabled', type: 'boolean' },
-          summary_enabled: { title: 'Summary Enabled', type: 'boolean' },
-          summary_available: { title: 'Summary Available', type: 'boolean' },
-        },
-        required: ['transcription_enabled', 'summary_enabled', 'summary_available'],
-        title: 'CapturePreferences',
-        type: 'object',
-      },
-      'capture_preferences output',
-    )
-  },
-}
-
-export const operationSetCapturePreferences: Validators<
-  SetCapturePreferencesInput,
-  SetCapturePreferencesOutput
-> = {
-  validateInput(value: unknown): asserts value is SetCapturePreferencesInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          transcription_enabled: { title: 'Transcription Enabled', type: 'boolean' },
-          summary_enabled: { title: 'Summary Enabled', type: 'boolean' },
-        },
-        required: [],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'set_capture_preferences input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is SetCapturePreferencesOutput {
-    assertSchema(
-      value,
-      {
-        properties: {
-          transcription_enabled: { title: 'Transcription Enabled', type: 'boolean' },
-          summary_enabled: { title: 'Summary Enabled', type: 'boolean' },
-          summary_available: { title: 'Summary Available', type: 'boolean' },
-        },
-        required: ['transcription_enabled', 'summary_enabled', 'summary_available'],
-        title: 'CapturePreferences',
-        type: 'object',
-      },
-      'set_capture_preferences output',
     )
   },
 }

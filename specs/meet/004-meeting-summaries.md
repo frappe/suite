@@ -6,13 +6,10 @@ Scope: Downstream generation and delivery of an editable Meeting Summary from a 
 
 Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural decisions are recorded in [Grove-backed meeting summaries](../../suite/meet/docs/adr/0017-grove-meeting-summaries.md). Transcript capture, batch recognition, and artifact delivery remain governed by [001](001-recording-and-transcription-capture.md), [002](002-batch-transcription.md), and [003](003-capture-artifact-delivery.md).
 
-## Triggering and preferences
+## Triggering
 
-- Summarization is a downstream step triggered only after an Original Transcript is published in the Room Owner's Drive. It never delays, blocks, or alters video or transcript delivery.
-- Summarization requires both:
-  1. Site-level inference configuration in `Suite Settings` (auto-pulled from Suite Cloud when connected, or entered by an admin when self-hosted; model owned by Suite).
-  2. An explicit opt-in preference owned by the Room Owner ("Summarize my transcripts", disabled by default), remembered alongside their capture preferences.
-- Do not add a third capture toggle to the in-call preflight dialog. When summarization is active for the caller, the existing transcription toggle displays a subtle hint that an AI summary will be included.
+- Summarization is a downstream step triggered automatically after an Original Transcript is published in the Room Owner's Drive whenever inference is configured for the site in `Suite Settings` (auto-pulled from Suite Cloud when connected, or entered by an admin when self-hosted; model owned by Suite). It never delays, blocks, or alters video or transcript delivery.
+- No extra capture toggle or per-user Meet setting is added: choosing transcription automatically includes a summary when inference is available. Sites without inference configuration send zero transcript text off-box.
 - Both stock Meet transcription (`suite/meet/api/transcription.py`) and Flock transcription delivery (`suite/meet/media_recording.py`) invoke the same downstream summary seam.
 
 ## Artifact format and placement
