@@ -55,6 +55,7 @@
                       class="sn-tab-peer-dot sn-peer"
                       :style="colourStyle(p.colour)"
                       :title="p.full_name"
+                      @click.stop="emit('peer-click', p.user)"
                     />
                     <span
                       v-if="peersBySubSheet.get(name)!.length > 3"
@@ -134,6 +135,7 @@ const emit = defineEmits<{
   'tab-click': [name: string]
   'rename-end': []
   'tab-menu': [e: MouseEvent, name: string]
+  'peer-click': [user: string]
 }>()
 
 const orderVersion = ref(0)
@@ -294,6 +296,7 @@ function formatStat(n: number) {
   height: 7px;
   background: var(--rc-tint);
   box-shadow: inset 0 0 0 1px var(--rc-ink);
+  cursor: pointer;
 }
 .sn-tab-peer-more {
   @apply text-2xs;

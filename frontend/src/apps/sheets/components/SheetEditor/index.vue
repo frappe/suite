@@ -62,7 +62,7 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
-        <UsersBar v-if="peopleHere.length" :users="peopleHere" />
+        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="goToPerson" />
         <input
           ref="csvInputRef"
           name="csv-import"
@@ -426,6 +426,7 @@
             @tab-click="onTabClick"
             @rename-end="_refocusGridAfterDialog"
             @tab-menu="_onTabMenu"
+            @peer-click="goToPerson"
           />
         </div>
         <slot name="aside" />
@@ -858,6 +859,7 @@ import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
+import { jumpToPerson } from './peerJump'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -2308,6 +2310,18 @@ function onTabClick(name) {
     document.activeElement?.blur?.()
     switchSheet(name)
   }
+}
+
+function goToPerson(id) {
+  jumpToPerson(
+    presentUsers.value.find((u) => u.user === id),
+    {
+      currentSheet: () => currentSheet.value,
+      sheetNames: () => sheetNames.value,
+      openSheet: onTabClick,
+      getGrid: () => grid,
+    },
+  )
 }
 
 const tabDragName = ref(null)
