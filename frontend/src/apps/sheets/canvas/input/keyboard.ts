@@ -192,7 +192,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if ((e.code === 'Space' || e.key === ' ') && selectLines(e, mod)) return
 
-    if (e.key === 'PageDown' || e.key === 'PageUp') {
+    if (!mod && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault()
+      tabAnchorCol = null
+      const col = e.key === 'Home' ? 0 : o.lastUsedCell().c
+      if (e.shiftKey) o.extendSel(er, col)
+      else o.moveSel(r, col)
+      return
+    }
+
+    if (!mod && (e.key === 'PageDown' || e.key === 'PageUp')) {
       e.preventDefault()
       tabAnchorCol = null
       const dir = e.key === 'PageDown' ? 1 : -1

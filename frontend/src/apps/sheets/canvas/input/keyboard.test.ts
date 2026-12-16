@@ -102,6 +102,34 @@ describe('moving', () => {
     expect(h.sel.anchor.r).toBe(20)
   })
 
+  it('Home goes to the start of the row, End to the last used column', () => {
+    const h = setup()
+    h.sel.moveTo(3, 5)
+    h.press('End')
+    expect(h.sel.anchor).toEqual({ r: 3, c: 2 })
+    h.press('Home')
+    expect(h.sel.anchor).toEqual({ r: 3, c: 0 })
+  })
+
+  it('Shift+Home and Shift+End extend along the row', () => {
+    const h = setup()
+    h.sel.moveTo(3, 5)
+    h.press('Home', { shiftKey: true })
+    expect(h.sel.anchor).toEqual({ r: 3, c: 5 })
+    expect(h.sel.head).toEqual({ r: 3, c: 0 })
+  })
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('%s+PageDown leaves the selection for the next-sheet shortcut', (_, init) => {
+    const h = setup()
+    const e = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true, ...init })
+    h.opts.canvas.dispatchEvent(e)
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+    expect(e.defaultPrevented).toBe(false)
+  })
+
   it('Tab, Tab, Enter returns to the column the run started in', () => {
     const h = setup()
     h.sel.moveTo(0, 2)
