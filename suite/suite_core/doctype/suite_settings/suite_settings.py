@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from suite.mail import mailroom, suite_cloud
+from suite.suite_core import inference
 from suite.suite_core.utils import is_suite_cloud_configured, uses_suite_cloud_fake
 
 
@@ -18,11 +19,25 @@ class SuiteSettings(Document):
         allow_public_links: DF.Check
         allow_signup: DF.Check
         contact_email: DF.Data | None
+        inference_api_key: DF.Password | None
+        inference_base_url: DF.Data | None
+        inference_connection_source: DF.Data | None
+        inference_model: DF.Data | None
         is_onboarded: DF.Check
         signup_domains: DF.SmallText | None
         workspace_logo: DF.AttachImage | None
         workspace_name: DF.Data | None
     # end: auto-generated types
+
+    def onload(self) -> None:
+        if not is_suite_cloud_configured() and self.get("inference_connection_source"):
+            self.inference_connection_source = ""
+
+    def before_validate(self) -> None:
+        inference.keep_connection(self)
+
+    def validate(self) -> None:
+        inference.validate_settings(self)
 
     def on_update(self) -> None:
         """Suite Cloud shows the workspace name as the site's title and mails the contact address.
