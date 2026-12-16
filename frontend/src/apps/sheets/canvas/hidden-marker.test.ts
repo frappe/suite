@@ -53,7 +53,7 @@ describe('hidden columns and rows in the cell area', () => {
     expect(all.some(([, y0, , y1]) => y0 === BOUNDARY_Y && y1 === BOUNDARY_Y)).toBe(true)
   })
 
-  it('keeps the freeze line dark and thick', () => {
+  it('keeps the freeze line 2 px wide in the freeze colour', () => {
     const { ctx, strokes } = recordStrokes()
     const gp = createGridPainter(fromPartial(ctx), createMockGeo(HIDDEN))
     gp.drawFreezeSeparators(100, 24, 700, 400)
@@ -275,5 +275,23 @@ describe('the header edge in dark mode', () => {
     for (const [name, value] of Object.entries({ ...cssVariables.light, ...cssVariables.dark }))
       style.setProperty(name, String(value))
     expect(COLORS.gridLine).not.toBe(COLORS.activeHeader)
+  })
+})
+
+describe('the freeze line colour', () => {
+  const style = document.documentElement.style
+  afterEach(() => {
+    style.cssText = ''
+  })
+
+  it.each(['light', 'dark'] as const)('is the light grey surface token in %s mode', (theme) => {
+    const vars =
+      theme === 'light' ? cssVariables.light : { ...cssVariables.light, ...cssVariables.dark }
+    for (const [name, value] of Object.entries(vars)) style.setProperty(name, String(value))
+    expect(COLORS.freezeLine).toBe(style.getPropertyValue('--surface-gray-5').trim())
+    expect(COLORS.freezeLine).not.toBe(COLORS.gridLine)
+    expect(contrast(COLORS.freezeLine, COLORS.white)).toBeGreaterThan(
+      contrast(COLORS.gridLine, COLORS.white),
+    )
   })
 })
