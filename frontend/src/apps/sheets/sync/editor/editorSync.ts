@@ -132,6 +132,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   }>()
   private isShowingPivot = false
   private hasMissedValues = false
+  private missedCells: Shown['changedCells'] = []
   private isOffered = false
   isDayFirst = false
 
@@ -487,8 +488,11 @@ export class EditorSync implements SheetSync, ServerEdits {
     void this.options.client.refresh()
     const isBehind = shown.seen < this.sent
     if (isBehind) this.options.post({ kind: 'show', tabs: shown.tabs.map(({ id }) => id) })
+    const changedCells = this.missedCells &&
+      shown.changedCells && [...this.missedCells, ...shown.changedCells]
     if (isBehind && !shown.isLayout) {
       this.hasMissedValues ||= shown.hasNewValues
+      this.missedCells = changedCells
       return
     }
     const names = this.lists.live().map(({ name }) => name)
@@ -498,8 +502,10 @@ export class EditorSync implements SheetSync, ServerEdits {
       cells: shown.hasNewValues || this.hasMissedValues,
       sheets: names.join('\n') !== now.join('\n'),
       stores: [...STORE_NAMES],
+      ...(changedCells && { changedCells: this.placesOf(changedCells) }),
     }
     this.hasMissedValues = false
+    this.missedCells = []
     this.events?.remote(change)
     if (shown.isArranged) for (const tell of this.arranging.splice(0)) tell(true)
     const live = this.lists.live().map(({ id }) => id)
@@ -507,6 +513,14 @@ export class EditorSync implements SheetSync, ServerEdits {
       const isChanged = live.length !== before.size || live.some((id) => !before.has(id))
       if (isChanged && [...back].every((id) => live.includes(id))) done()
     }
+  }
+
+  private placesOf(changedCells: NonNullable<Shown['changedCells']>): SheetCell[] {
+    return changedCells.flatMap(([id, rowId, colId]) => {
+      const tab = this.lists.tab(id)
+      const [row, col] = [tab?.rows.pos(rowId) ?? -1, tab?.cols.pos(colId) ?? -1]
+      return tab && row >= 0 && col >= 0 ? [{ sheet: tab.name, row, col }] : []
+    })
   }
 
   private apply({ lists, tabs, names, dateOrder, seen, isLayout }: Shown): void {

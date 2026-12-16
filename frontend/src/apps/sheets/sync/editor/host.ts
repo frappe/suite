@@ -14,7 +14,7 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import type { DateOrder, HeldObject, Step, Style } from '../steps'
+import { editsOf, type DateOrder, type HeldObject, type Step, type Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
 import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
@@ -27,6 +27,28 @@ type Post = (message: FromWorker, transfer?: Transferable[]) => void
 type TabStep = Edit & { op: 'tab' }
 
 const CHANGES_LOOKS: ReadonlySet<string> = new Set(['format', 'sort', 'restore', 'load'])
+
+function changedCells(steps: readonly Step[]): Shown['changedCells'] {
+  const cells: NonNullable<Shown['changedCells']> = []
+  for (const step of steps) {
+    switch (step.op) {
+      case 'set':
+      case 'paste':
+        for (const [row, col] of editsOf(step)) cells.push([step.sheet, row, col])
+        if (step.cut)
+          for (const [row, col] of step.cut.cells) cells.push([step.cut.sheet, row, col])
+        break
+      case 'put':
+        if (step.type === 'defaultSize') return null
+        break
+      case 'tab':
+        break
+      default:
+        return null
+    }
+  }
+  return cells
+}
 
 function tabStep(edit: TabStep, lists: Lists): Step {
   if (edit.do === 'rename') return { ...edit, was: lists.tab(edit.sheet)?.name ?? '' }
@@ -171,7 +193,10 @@ export class SyncHost {
       case 'again':
         return this.done(message.n, session[message.which]())
       case 'show':
-        return this.show(this.shown(session, message.tabs, { looks: message.tabs }))
+        return this.show({
+          ...this.shown(session, message.tabs, { looks: message.tabs }),
+          changedCells: [],
+        })
       case 'pivot':
         this.pivots.set(message.id, message.table)
         session.workbook.showPivot(message.id, message.table)
@@ -415,6 +440,7 @@ export class SyncHost {
       isLayout: isWhole,
       isArranged: update.isLayout && update.from === 'self',
       hasNewValues: isWhole || update.steps.some(({ op }) => op === 'set' || op === 'paste'),
+      changedCells: isWhole ? null : changedCells(update.steps),
     })
   }
 
@@ -452,6 +478,7 @@ export class SyncHost {
       isLayout: false,
       isArranged: false,
       hasNewValues: false,
+      changedCells: null,
       lists: this.lists(session).toJSON(),
       tabs,
       names: workbook.names().map(({ name, formula }) => ({ name, formula })),

@@ -54,7 +54,7 @@ export function useWorkbook({
       client,
       cache,
       requestRender: () => {
-        getGrid()?.render?.()
+        getGrid()?.scheduleRender?.()
         onCellsShown?.()
       },
       isDayFirst,
@@ -455,7 +455,7 @@ export function useWorkbook({
         usedKeys = keys
         usedMax = ids.length ? { maxRow, maxCol } : null
         if (usedMax) onUsedExtent(usedMax)
-        getGrid()?.render?.()
+        getGrid()?.scheduleRender?.()
       })
       .catch((e) => {
         if (engine && currentSheet.value === sn)
