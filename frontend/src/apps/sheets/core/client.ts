@@ -105,6 +105,7 @@ export interface WorkbookClient {
     sheet: string
     query: string
     dayFirst?: boolean
+    all?: boolean
   }): Promise<{ cells: FoundCell[] }>
   formulaCells(args: { sheet: string }): Promise<{ cells: FoundCell[] }>
   usedCells(args: { sheet: string }): Promise<{ cells: number[] }>

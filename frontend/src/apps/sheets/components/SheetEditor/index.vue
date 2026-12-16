@@ -3624,8 +3624,8 @@ function _onCfChanged() {
   isDirty.value = true
 }
 
-async function _findCells(query, sheet) {
-  const cells = await _findInputs(sheet, query)
+async function _findCells(query, sheet, options) {
+  const cells = await _findInputs(sheet, query, options)
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
 async function _replaceCells(before, after, sn) {

@@ -251,9 +251,9 @@ export function useWorkbook({
     return engine ? engine.client.readCells({ ...args, dayFirst: isDayFirst() }) : { cells: [] }
   }
 
-  async function findCells(sheet, query) {
+  async function findCells(sheet, query, { all = false } = {}) {
     if (!engine) return []
-    const { cells } = await engine.client.findCells({ sheet, query, dayFirst: isDayFirst() })
+    const { cells } = await engine.client.findCells({ sheet, query, all, dayFirst: isDayFirst() })
     return cells
   }
 

@@ -247,7 +247,8 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
 
   function onFindCells(p: unknown) {
     const shown = field(p, 'dayFirst') === true ? toDayFirst : undefined
-    const cells = workbook().findInputs(str(p, 'sheet'), str(p, 'query'), MAX_FIND_RESULTS, shown)
+    const limit = field(p, 'all') === true ? Infinity : MAX_FIND_RESULTS
+    const cells = workbook().findInputs(str(p, 'sheet'), str(p, 'query'), limit, shown)
     return { cells }
   }
 

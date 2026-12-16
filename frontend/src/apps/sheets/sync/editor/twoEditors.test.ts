@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { MAX_FIND_RESULTS } from '../../core/limits'
+import { cellId } from '../../utils/cells'
 import { TestWorkbook } from '../test-workbook'
 import { command, openEditor, settle, Sheet, shownIn, type, type Editor } from './test-editors'
 import { isRecord } from './values'
@@ -67,6 +69,37 @@ describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
       expect(stores.comments.getThread('B2', 'Main')).toBeNull()
       expect(stores.charts.list()).toEqual([])
     }
+  })
+
+  it('a change to more than 10,000 cells reaches the other editor whole, and undo and redo take all of it', async () => {
+    const { ann, ben } = await two()
+    const total = MAX_FIND_RESULTS + 1
+    const ids = Array.from({ length: total }, (_, i) => cellId(i % 1000, Math.floor(i / 1000)))
+    const found = (query: string) =>
+      Promise.all(
+        [ann, ben].map(
+          async ({ client }) =>
+            (await client.findCells({ sheet: 'Main', query, all: true })).cells.length,
+        ),
+      )
+    const counts = async () => [await found('north'), await found('nord')]
+    const reaches = (north: number, nord: number) =>
+      vi.waitFor(
+        async () =>
+          expect(await counts()).toEqual([
+            [north, north],
+            [nord, nord],
+          ]),
+        { timeout: 10_000 },
+      )
+    await type(ann, Object.fromEntries(ids.map((id) => [id, 'North'])))
+    await reaches(total, 0)
+    await type(ann, Object.fromEntries(ids.map((id) => [id, 'Nord'])))
+    await reaches(0, total)
+    await ann.sync.undo()
+    await reaches(total, 0)
+    await ann.sync.redo()
+    await reaches(0, total)
   })
 
   it('a new tab and what is typed in it arrive together', async () => {
