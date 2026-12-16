@@ -50,6 +50,7 @@ class TestWriterSwitch(IntegrationTestCase):
 
     def test_a_fresh_install_turns_writer_on(self):
         remove_writers_row()
+        frappe.db.delete("Writer Document", {"node": ["is", "not set"]})
 
         with (
             patch("suite.mail.install.after_install"),
