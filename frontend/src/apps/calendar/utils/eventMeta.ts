@@ -32,7 +32,6 @@ export const givesTimeBack = (event: MetaEvent, isOwnEmail: (email: string) => b
   event.status === 'Cancelled' ||
   people(event).some((p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email ?? ''))
 
-/** The viewer was invited and has not answered yet. An organiser is never asked. */
 export const awaitsReply = (event: MetaEvent, isOwnEmail: (email: string) => boolean) =>
   event.status !== 'Cancelled' &&
   !isOwnEmail(event.organizer ?? '') &&
