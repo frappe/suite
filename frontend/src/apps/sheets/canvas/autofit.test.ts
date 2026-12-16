@@ -63,6 +63,15 @@ describe('fitting a column', () => {
     expect(firstCol(setup({ A1: 'x'.repeat(200) }))).toBe(600)
   })
 
+  it('fits a cell with several lines to its longest line', () => {
+    const longest = 'Performance Management'
+    const lines = ['Leave Management', longest, 'Payroll', 'Taxation', 'Expense Mgmt.']
+    const oneLine = firstCol(setup({ A1: longest }))
+    expect(oneLine).toBe(longest.length * 10 + 12)
+    expect(firstCol(setup({ A1: lines.join('\n') }))).toBe(oneLine)
+    expect(firstCol(setup({ A1: lines.join('\r\n') }))).toBe(oneLine)
+  })
+
   it('ignores wrapped cells, which grow their row instead', () => {
     const fit = setup({ A1: 'x'.repeat(30), A2: 'x' }, { A1: { textWrap: 'wrap' } })
     expect(firstCol(fit)).toBe(40)
