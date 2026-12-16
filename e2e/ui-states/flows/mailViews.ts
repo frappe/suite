@@ -237,7 +237,7 @@ export const mailViews = defineFlow<Event, BaseScene>({
 				route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: [] }) }),
 			);
 			await scene.goto("/mail");
-			await expect(scene.page.getByRole("heading", { name: "Your mailbox is not ready" })).toBeVisible();
+			await expect(scene.page.getByRole("heading", { name: "Your account is not ready" })).toBeVisible();
 		},
 		async NO_MAIL_ACCOUNT(scene) {
 			const page = await scene.pageAs(ADMINISTRATOR);
