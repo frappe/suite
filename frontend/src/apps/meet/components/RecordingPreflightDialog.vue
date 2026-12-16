@@ -15,14 +15,20 @@ const props = defineProps<{
   confirm: (options: CaptureOptions) => Promise<unknown>
   e2ee?: boolean
   videoOnly?: boolean
+  defaultTranscription?: boolean
+  summaryActive?: boolean
 }>()
 const open = defineModel<boolean>('open', { default: false })
-const options = ref(defaultCaptureOptions())
+const initialOptions = (): CaptureOptions => ({
+  ...defaultCaptureOptions(),
+  transcription_enabled: !props.videoOnly && Boolean(props.defaultTranscription),
+})
+const options = ref(initialOptions())
 const starting = ref(false)
 const startError = ref('')
 watch(open, (value) => {
   if (value) {
-    options.value = defaultCaptureOptions()
+    options.value = initialOptions()
     startError.value = ''
   }
 })
@@ -84,12 +90,16 @@ const actions = computed(() => [
         :label="__('Record video')"
         :disabled="starting || e2ee"
       />
-      <Switch
-        v-if="!videoOnly"
-        v-model="options.transcription_enabled"
-        :label="__('Transcribe speech')"
-        :disabled="starting || e2ee"
-      />
+      <div v-if="!videoOnly" class="space-y-1">
+        <Switch
+          v-model="options.transcription_enabled"
+          :label="__('Transcribe speech')"
+          :disabled="starting || e2ee"
+        />
+        <p v-if="summaryActive && options.transcription_enabled" class="text-p-sm text-ink-gray-6">
+          {{ __('Includes an AI summary.') }}
+        </p>
+      </div>
       <p class="text-p-base text-ink-gray-7">
         {{
           __(

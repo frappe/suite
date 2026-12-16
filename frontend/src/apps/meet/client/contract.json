@@ -1433,6 +1433,103 @@
       "bytes": false
     },
     {
+      "id": "capture_preferences",
+      "kind": "query",
+      "publicName": "capture.preferences",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "capture/preferences",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "properties": {
+          "transcription_enabled": {
+            "title": "Transcription Enabled",
+            "type": "boolean"
+          },
+          "summary_enabled": {
+            "title": "Summary Enabled",
+            "type": "boolean"
+          },
+          "summary_available": {
+            "title": "Summary Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "transcription_enabled",
+          "summary_enabled",
+          "summary_available"
+        ],
+        "title": "CapturePreferences",
+        "type": "object"
+      },
+      "errors": [
+        "AuthenticationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "set_capture_preferences",
+      "kind": "mutation",
+      "publicName": "capture.setPreferences",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "capture/preferences",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "transcription_enabled": {
+            "title": "Transcription Enabled",
+            "type": "boolean"
+          },
+          "summary_enabled": {
+            "title": "Summary Enabled",
+            "type": "boolean"
+          }
+        },
+        "title": "SetCapturePreferences",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "transcription_enabled": {
+            "title": "Transcription Enabled",
+            "type": "boolean"
+          },
+          "summary_enabled": {
+            "title": "Summary Enabled",
+            "type": "boolean"
+          },
+          "summary_available": {
+            "title": "Summary Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "transcription_enabled",
+          "summary_enabled",
+          "summary_available"
+        ],
+        "title": "CapturePreferences",
+        "type": "object"
+      },
+      "errors": [
+        "AuthenticationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "default_invite_room",
       "kind": "query",
       "publicName": "rooms.defaultInvite",

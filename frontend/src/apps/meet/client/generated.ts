@@ -628,6 +628,67 @@ const operationRecordingList: QueryRef<
   loadValidators: async () => (await import('./validators')).operationRecordingList,
 }
 
+export type CapturePreferencesInput = Record<string, never>
+
+export type CapturePreferencesOutput = {
+  transcription_enabled: boolean
+  summary_enabled: boolean
+  summary_available: boolean
+}
+
+export type CapturePreferencesError = 'AuthenticationError'
+
+const operationCapturePreferences: QueryRef<
+  CapturePreferencesInput,
+  CapturePreferencesOutput,
+  CapturePreferencesError
+> = {
+  id: 'capture_preferences',
+  owner: 'meet',
+  kind: 'query',
+  publicName: 'capture.preferences',
+  method: 'GET',
+  path: 'capture/preferences',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['AuthenticationError'],
+  loadValidators: async () => (await import('./validators')).operationCapturePreferences,
+}
+
+export type SetCapturePreferencesInput = {
+  transcription_enabled?: boolean
+  summary_enabled?: boolean
+}
+
+export type SetCapturePreferencesOutput = {
+  transcription_enabled: boolean
+  summary_enabled: boolean
+  summary_available: boolean
+}
+
+export type SetCapturePreferencesError = 'AuthenticationError'
+
+const operationSetCapturePreferences: MutationRef<
+  SetCapturePreferencesInput,
+  SetCapturePreferencesOutput,
+  SetCapturePreferencesError
+> = {
+  id: 'set_capture_preferences',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'capture.setPreferences',
+  method: 'POST',
+  path: 'capture/preferences',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['AuthenticationError'],
+  loadValidators: async () => (await import('./validators')).operationSetCapturePreferences,
+}
+
 export type DefaultInviteRoomOutputInviteRoom = {
   room: string
   title: string | null
@@ -1541,6 +1602,10 @@ export const api = {
     start: operationRecordingStart,
     stop: operationRecordingStop,
     list: operationRecordingList,
+  },
+  capture: {
+    preferences: operationCapturePreferences,
+    setPreferences: operationSetCapturePreferences,
   },
   media: {
     route: operationMediaRoute,

@@ -205,7 +205,11 @@
     <RecordingPreflightDialog
       v-model:open="recordingDialogOpen"
       :video-only="!route.transcription"
-      :confirm="recording.start"
+      :confirm="startRecording"
+      :default-transcription="capturePrefs.data?.transcription_enabled ?? false"
+      :summary-active="
+        Boolean(capturePrefs.data?.summary_available && capturePrefs.data?.summary_enabled)
+      "
     />
     <RecordingStopDialog
       v-model="recordingStopOpen"
@@ -239,7 +243,7 @@ import {
 } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
-import { api, useQuery } from '@/api'
+import { api, useMutation, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -378,8 +382,25 @@ const recording = usePlatformRecording(
   () => canManage.value && route.value.recording,
   () => route.value.transcription,
 )
+const capturePrefs = useQuery(api.meet.capture.preferences, () =>
+  session.status.value === 'authenticated' ? { meeting_id: props.meetingId } : false,
+)
+const saveCapturePrefs = useMutation(api.meet.capture.setPreferences, { silent: true })
 const recordingDialogOpen = ref(false)
 const recordingStopOpen = ref(false)
+async function startRecording(options: Parameters<typeof recording.start>[0]) {
+  const result = await recording.start(options)
+  if (
+    session.status.value === 'authenticated' &&
+    route.value.transcription &&
+    !(result && typeof result === 'object' && 'status' in result && result.status === 'Rejected')
+  ) {
+    void saveCapturePrefs
+      .run({ transcription_enabled: options.transcription_enabled })
+      .catch(() => {})
+  }
+  return result
+}
 function manageRecording() {
   if (recording.isLive.value) recordingStopOpen.value = true
   else recordingDialogOpen.value = true

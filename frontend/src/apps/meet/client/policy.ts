@@ -80,6 +80,7 @@ const effects = {
   },
   room_link: { invalidates: roomLists },
   set_default_invite_room: { invalidates: ['default_invite_room'] },
+  set_capture_preferences: { invalidates: ['capture_preferences'] },
 } as const
 
 export const registration: OwnerRegistration = {

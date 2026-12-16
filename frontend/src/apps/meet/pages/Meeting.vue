@@ -289,8 +289,12 @@
 
     <RecordingPreflightDialog
       v-model:open="recordingDialogOpen"
-      :confirm="recording.start"
+      :confirm="startRecording"
       :e2ee="e2eeState.isContextReady.value"
+      :default-transcription="capturePrefs.data?.transcription_enabled ?? false"
+      :summary-active="
+        Boolean(capturePrefs.data?.summary_available && capturePrefs.data?.summary_enabled)
+      "
     />
     <RecordingStopDialog
       v-model="recordingStopDialogOpen"
@@ -316,7 +320,7 @@ import {
 } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
-import { api, client, useQuery } from '@/api'
+import { api, client, useMutation, useQuery } from '@/api'
 import { session, userResource } from '@/boot/session'
 import { appPageMeta } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
@@ -434,8 +438,25 @@ const notifiedLobbyUsers = ref(new Set<string>())
 const isCurrentUserHost = ref(false)
 const isCurrentUserCohost = ref(false)
 const recording = useRecording(meetingId.value, { signedIn: () => session.isLoggedIn })
+const capturePrefs = useQuery(api.meet.capture.preferences, () =>
+  session.isLoggedIn ? { meeting_id: meetingId.value } : false,
+)
+const saveCapturePrefs = useMutation(api.meet.capture.setPreferences, { silent: true })
 const recordingDialogOpen = ref(false)
 const recordingStopDialogOpen = ref(false)
+async function startRecording(options: Parameters<typeof recording.start>[0]) {
+  const result = await recording.start(options)
+  if (
+    options &&
+    session.isLoggedIn &&
+    !(result && typeof result === 'object' && 'status' in result && result.status === 'Rejected')
+  ) {
+    void saveCapturePrefs
+      .run({ transcription_enabled: options.transcription_enabled })
+      .catch(() => {})
+  }
+  return result
+}
 function handleRecordingAction() {
   try {
     if (recording.isStarting.value || recording.state.value?.status === 'Stopping') return

@@ -39,5 +39,11 @@ export const meetSettings = {
       icon: 'lucide-layout-dashboard',
       body: () => import('@/apps/meet/components/settings/LayoutSettingsTab.vue'),
     },
+    {
+      id: 'meet.capture',
+      label: () => __('Capture'),
+      icon: 'lucide-file-text',
+      body: () => import('@/apps/meet/components/settings/CaptureSettingsTab.vue'),
+    },
   ],
 } as const

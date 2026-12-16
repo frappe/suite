@@ -145,4 +145,21 @@ describe('capture output selection', () => {
     await settle()
     view.unmount()
   })
+
+  it('pre-selects remembered transcription and shows AI summary hint when active', async () => {
+    const confirm = vi.fn(async () => undefined)
+    const root = document.createElement('div')
+    const app = createApp(RecordingPreflightDialog, {
+      open: true,
+      confirm,
+      defaultTranscription: true,
+      summaryActive: true,
+    })
+    app.mount(root)
+    const switches = root.querySelectorAll('input')
+    expect(switches[0].checked).toBe(true)
+    expect(switches[1].checked).toBe(true)
+    expect(root.textContent).toContain('Includes an AI summary.')
+    app.unmount()
+  })
 })

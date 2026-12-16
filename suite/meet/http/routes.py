@@ -712,10 +712,72 @@ class SetDefaultInviteRoom(TypedDict):
     room: str | None
 
 
+class CapturePreferences(TypedDict):
+    transcription_enabled: bool
+    summary_enabled: bool
+    summary_available: bool
+
+
+class SetCapturePreferences(TypedDict, total=False):
+    transcription_enabled: bool
+    summary_enabled: bool
+
+
+@frappe.whitelist(methods=["GET"])
+def capture_preferences(meeting_id: str | None = None) -> CapturePreferences:
+    from suite.meet import summary
+
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw(_("Authentication required"), frappe.AuthenticationError)
+    prefs = summary.get_capture_preferences(user)
+    if meeting_id:
+        room_owner = frappe.db.get_value("Meet Room", meeting_id, "owner")
+        if room_owner:
+            prefs["summary_enabled"] = summary.user_enabled(room_owner)
+    return prefs
+
+
+@frappe.whitelist(methods=["POST"])
+def set_capture_preferences(
+    transcription_enabled: bool | None = None,
+    summary_enabled: bool | None = None,
+) -> CapturePreferences:
+    from suite.meet import summary
+
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw(_("Authentication required"), frappe.AuthenticationError)
+    return summary.set_capture_preferences(
+        user,
+        transcription_enabled=transcription_enabled,
+        summary_enabled=summary_enabled,
+    )
+
+
 default_invite_room = schedule.default_invite_room
 set_default_invite_room = schedule.set_default_invite_room
 
 ROUTES += (
+    Route(
+        "GET",
+        "capture/preferences",
+        "capture_preferences",
+        output=CapturePreferences,
+        errors=(frappe.AuthenticationError,),
+        kind="query",
+        public_name="capture.preferences",
+    ),
+    Route(
+        "POST",
+        "capture/preferences",
+        "set_capture_preferences",
+        body=SetCapturePreferences,
+        output=CapturePreferences,
+        errors=(frappe.AuthenticationError,),
+        kind="mutation",
+        public_name="capture.setPreferences",
+    ),
     Route(
         "GET",
         "rooms/default-invite",
