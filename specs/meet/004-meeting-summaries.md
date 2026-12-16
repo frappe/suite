@@ -10,7 +10,7 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 
 - Summarization is a downstream step triggered only after an Original Transcript is published in the Room Owner's Drive. It never delays, blocks, or alters video or transcript delivery.
 - Summarization requires both:
-  1. Site-level configuration (`suite_inference` in site configuration via `suite/suite_core/inference.py`, provisioned via `frappe/grove` or an operator-managed OpenAI-compatible endpoint, with optional per-task model override `models.meet_summary`).
+  1. Site-level inference configuration in `Suite Settings` (auto-pulled from Suite Cloud when connected, or entered by an admin when self-hosted; model owned by Suite).
   2. An explicit opt-in preference owned by the Room Owner ("Summarize my transcripts", disabled by default), remembered alongside their capture preferences.
 - Do not add a third capture toggle to the in-call preflight dialog. When summarization is active for the caller, the existing transcription toggle displays a subtle hint that an AI summary will be included.
 - Both stock Meet transcription (`suite/meet/api/transcription.py`) and Flock transcription delivery (`suite/meet/media_recording.py`) invoke the same downstream summary seam.
