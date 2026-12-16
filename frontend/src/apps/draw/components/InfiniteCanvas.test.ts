@@ -146,6 +146,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
     pictureUrl: () => '',
     pointAt: vi.fn(),
     select: vi.fn(),
+    preview: vi.fn(),
     showView: vi.fn(),
     unfollow,
     ownsKeyboard: () => true,
