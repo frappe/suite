@@ -171,6 +171,38 @@ describe('sorting a range without a filter', () => {
       }
       expect((await guess(inputs)).header).toBe(false)
     })
+
+    const longBlock = { r0: 0, c0: 0, r1: 9_999, c1: 2 }
+    const longCells = (extra = {}) => {
+      const inputs = { A1: 'Item', B1: 'Note', C1: 'Cost', ...extra }
+      for (let r = 2; r <= 10_000; r++) inputs[`A${r}`] = `item ${r}`
+      const cells = makeCells(inputs)
+      const read = cells.read
+      cells.cellsRead = 0
+      cells.read = async (sn, rect) => {
+        cells.cellsRead += (rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1)
+        return read(sn, rect)
+      }
+      return cells
+    }
+
+    it('reads only the top and bottom of a long block when a number is near the top', async () => {
+      const cells = longCells({ C2: '10' })
+
+      expect(await createSortFilter(cells).guessSortRows(longBlock, 'Sheet1')).toEqual({
+        header: true,
+        totals: false,
+      })
+      expect(cells.cellsRead).toBeLessThanOrEqual(1_000)
+    })
+
+    it('finds a header over a number far down the block, and none over no numbers', async () => {
+      const far = createSortFilter(longCells({ B9000: '5' }))
+      const none = createSortFilter(longCells())
+
+      expect((await far.guessSortRows(longBlock, 'Sheet1')).header).toBe(true)
+      expect((await none.guessSortRows(longBlock, 'Sheet1')).header).toBe(false)
+    })
   })
 
   describe('a last row of totals', () => {
