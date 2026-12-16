@@ -1,7 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Format } from '../../engine/formats'
+import { createFormatsEngine, type Format, type FormatsEngine } from '../../engine/formats'
 import { cellId } from '../../utils/cells.js'
 import { useFill } from './useFill.js'
 
@@ -35,8 +35,11 @@ function setup(
     currentSheet: { value: 'Sheet1' },
     formats: {
       get: (id: string) => formatStore[id],
-      set: (id: string, f: Format) => (formatStore[id] = { ...f }),
-      clear: (id: string) => delete formatStore[id],
+      set: (id: string, f: Format) => (formatStore[id] = { ...formatStore[id], ...f }),
+      replace: (id: string, f: Format) => {
+        if (Object.keys(f).length) formatStore[id] = { ...f }
+        else delete formatStore[id]
+      },
     },
     merge: { snapshot: () => ({}), getMasterInfo: () => null, merge: vi.fn() },
     validation: { get: () => null, set: vi.fn() },
@@ -177,6 +180,136 @@ describe('a filled formula', () => {
     t.fill.fillDown()
     await vi.waitFor(() => expect(t.cells.B2).toBe('=A2*2'))
     expect(t.formatStore.B2).toEqual({ numberFormat: 'number:1' })
+  })
+})
+
+function setupLooks(inputs: Record<string, string>, prepare: (formats: FormatsEngine) => void) {
+  const cells = { ...inputs }
+  const formats = createFormatsEngine()
+  prepare(formats)
+  const readRect = (rect: Rect) => {
+    const out: Record<string, string> = {}
+    for (let r = rect.r0; r <= rect.r1; r++) {
+      for (let c = rect.c0; c <= rect.c1; c++) out[cellId(r, c)] = cells[cellId(r, c)] ?? ''
+    }
+    return out
+  }
+  const history = { pushOp: vi.fn() }
+  const fill = useFill({
+    getGrid: () => ({ getSelection: () => ({ r0: 0, c0: 0, r1: 0, c1: 0 }) }),
+    currentSheet: { value: 'Sheet1' },
+    formats,
+    merge: { snapshot: () => ({}), getMasterInfo: () => null, merge: vi.fn() },
+    validation: { get: () => null, set: vi.fn() },
+    condFormat: { extendRulesToRange: vi.fn(), getRules: () => [] },
+    history,
+    isDirty: { value: false },
+    syncFlags: vi.fn(),
+    markEdited: vi.fn(),
+    readInputs: async (rect: Rect) => readRect(rect),
+    writeInputs: (_sn: string, writes: Record<string, string>) => Object.assign(cells, writes),
+    captureFormatsRange: (rect: Rect) => {
+      const out: Record<string, Format | null> = {}
+      for (const id of Object.keys(readRect(rect))) {
+        const own = formats.getCellFormat(id, 'Sheet1')
+        out[id] = Object.keys(own).length ? own : null
+      }
+      return out
+    },
+    captureValidationRange: () => ({}),
+    diffRefs: (a: Record<string, string>, b: Record<string, string>) =>
+      [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => a[id] !== b[id]),
+    rectBlocked: () => false,
+    refitRowsFor: () => null,
+    readEngineFormats: async () => ({}),
+  })
+  const look = (id: string) => formats.get(id, 'Sheet1')
+  return { fill, cells, formats, history, look }
+}
+
+describe('fill handle copies the exact look of its source', () => {
+  const tbd = { color: '#ff0000', backgroundColor: '#e5e5e5' }
+  const fancy = {
+    bold: true,
+    italic: true,
+    underline: true,
+    strikethrough: true,
+    align: 'center',
+    wrap: true,
+    borderTop: { style: 'thin', color: '#000000' },
+  }
+
+  it('drops the bold of the cells it fills over', async () => {
+    const t = setupLooks({ A1: 'TBD', A2: 'A', A3: 'B' }, (f) => {
+      f.set('A1', tbd, 'Sheet1')
+      f.set('A2', { bold: true, color: '#000000' }, 'Sheet1')
+      f.set('A3', { bold: true, color: '#000000' }, 'Sheet1')
+    })
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 2, c1: 0 })
+    expect([t.cells.A2, t.cells.A3]).toEqual(['TBD', 'TBD'])
+    expect(t.formats.getCellFormat('A2', 'Sheet1')).toEqual(tbd)
+    expect(t.formats.getCellFormat('A3', 'Sheet1')).toEqual(tbd)
+  })
+
+  it('leaves no italic, underline, border, alignment or wrap behind', async () => {
+    const t = setupLooks({ A1: 'x', B1: 'y' }, (f) => {
+      f.set('A1', tbd, 'Sheet1')
+      f.set('B1', fancy, 'Sheet1')
+    })
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 0, c1: 1 })
+    expect(t.formats.getCellFormat('B1', 'Sheet1')).toEqual(tbd)
+  })
+
+  it('leaves the cells plain under a plain source, and still fills the values', async () => {
+    const t = setupLooks({ A1: '1', A2: 'old' }, (f) => f.set('A2', fancy, 'Sheet1'))
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 2, c1: 0 })
+    expect([t.cells.A2, t.cells.A3]).toEqual(['1', '1'])
+    expect(t.formats.getCellFormat('A2', 'Sheet1')).toEqual({})
+  })
+
+  it('records each old look in the step, so undo brings it back', async () => {
+    const t = setupLooks({ A1: 'TBD', A2: 'A' }, (f) => {
+      f.set('A1', tbd, 'Sheet1')
+      f.set('A2', { bold: true }, 'Sheet1')
+    })
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 1, c1: 0 })
+    const op = t.history.pushOp.mock.calls[0]?.[0]
+    expect(op.beforeFormats.A2).toEqual({ bold: true })
+    expect(op.afterFormats.A2).toEqual(tbd)
+  })
+
+  it('repeats a two-row pattern upward, row by row', async () => {
+    const t = setupLooks({ A5: 'a', A6: 'b' }, (f) => {
+      f.set('A5', { bold: true }, 'Sheet1')
+      f.set('A6', { italic: true }, 'Sheet1')
+      for (const id of ['A1', 'A2', 'A3', 'A4']) f.set(id, { underline: true }, 'Sheet1')
+    })
+    await t.fill.fillFromHandle({ r0: 4, c0: 0, r1: 5, c1: 0 }, { r0: 0, c0: 0, r1: 5, c1: 0 })
+    expect(t.formats.getCellFormat('A1', 'Sheet1')).toEqual({ bold: true })
+    expect(t.formats.getCellFormat('A2', 'Sheet1')).toEqual({ italic: true })
+    expect(t.formats.getCellFormat('A3', 'Sheet1')).toEqual({ bold: true })
+    expect(t.formats.getCellFormat('A4', 'Sheet1')).toEqual({ italic: true })
+  })
+
+  it('with Ctrl held, still copies the exact look', async () => {
+    const t = setupLooks({ A1: '5', A2: '9' }, (f) => {
+      f.set('A1', tbd, 'Sheet1')
+      f.set('A2', { bold: true }, 'Sheet1')
+    })
+    await t.fill.fillFromHandle(
+      { r0: 0, c0: 0, r1: 0, c1: 0 },
+      { r0: 0, c0: 0, r1: 1, c1: 0 },
+      true,
+    )
+    expect(t.cells.A2).toBe('6')
+    expect(t.formats.getCellFormat('A2', 'Sheet1')).toEqual(tbd)
+  })
+
+  it('shows no bold from a bold row under a plain source', async () => {
+    const t = setupLooks({ A1: 'x' }, (f) => f.setRow(1, { bold: true }, 'Sheet1'))
+    await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 1, c1: 0 })
+    expect(t.look('A2').bold).toBeFalsy()
+    expect(t.look('B2').bold).toBe(true)
   })
 })
 
