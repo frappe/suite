@@ -47,17 +47,9 @@ export interface LiveDrawing extends DrawingDocument {
   close: () => void
 }
 
-function shownScene(stored: StoredScene | unknown): Scene {
-  try {
-    return parseScene(stored)
-  } catch {
-    return { rectangles: [], lines: [] }
-  }
-}
-
 function oldScene(content: string): Scene {
   try {
-    return shownScene(JSON.parse(content))
+    return parseScene(JSON.parse(content))
   } catch {
     return { rectangles: [], lines: [] }
   }
