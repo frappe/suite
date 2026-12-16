@@ -18,7 +18,7 @@ import type { Point } from '../canvas/geometry'
 import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
-import { drawPosition, MAX_SHARED_SHAPES } from '../collab/presence'
+import { compactDraft, drawPosition, MAX_SHARED_SHAPES, type PeerDraft } from '../collab/presence'
 import { readScene, type StoredScene } from '../collab/scene'
 
 const EDIT_ROLE = 40
@@ -101,6 +101,7 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
   let isClosed = false
   let pointer: Point | null = null
   let selection: string[] = []
+  let draft: PeerDraft | null = null
   let pointerTimer: ReturnType<typeof setTimeout> | undefined
   let stopWaiting = () => {}
   let opening = 0
@@ -119,10 +120,11 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     pointerTimer = undefined
     const awareness = room.value?.presence?.awareness
     if (!awareness) return
-    const cursor =
-      pointer || selection.length
-        ? { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
-        : null
+    let cursor: { pointer: Point | null; selection: string[]; draft?: PeerDraft } | null = null
+    if (pointer || selection.length || draft) {
+      cursor = { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
+      if (draft) cursor.draft = draft
+    }
     awareness.setLocalStateField('cursor', cursor)
   }
 
@@ -138,6 +140,7 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
         colour: colours.get(peer.pid),
         pointer: position?.pointer ?? null,
         selection: position?.selection ?? [],
+        draft: position?.draft ?? null,
       }
     })
   }
@@ -295,6 +298,13 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     select(ids) {
       selection = [...ids]
       publish()
+    },
+    preview(next) {
+      const compacted = next ? compactDraft(next) : null
+      if (!compacted && !draft) return
+      draft = compacted
+      if (!draft) publish()
+      else pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
     },
     open,
     close,

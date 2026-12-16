@@ -85,6 +85,7 @@ import {
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
 import type { DrawingTool } from '../canvas/tools'
+import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import LaserTrail from './LaserTrail.vue'
@@ -1694,6 +1695,31 @@ watch(textEditor, (editor) => {
 })
 watch(selectedShapeIds, (ids) => drawing.select(ids))
 
+function activePeerDraft(): PeerDraft | null {
+  const rectangle = pendingRectangle.value
+  if (rectangle) {
+    return {
+      kind: isDiamond(rectangle) ? 'diamond' : isEllipse(rectangle) ? 'ellipse' : 'rectangle',
+      x: rectangle.x,
+      y: rectangle.y,
+      width: rectangle.width,
+      height: rectangle.height,
+      cornerRadius: rectangle.cornerRadius,
+    }
+  }
+  const line = pendingLine.value
+  if (line) return { kind: line.kind, start: line.start, end: line.end }
+  const stroke = pendingDraw.value
+  if (stroke?.points.length) {
+    return { kind: 'freedraw', points: stroke.points, strokeWidth: stroke.strokeWidth }
+  }
+  return null
+}
+
+watch([pendingRectangle, pendingLine, () => pendingDraw.value?.points.length ?? 0], () =>
+  drawing.preview(activePeerDraft()),
+)
+
 function beginPropertyToolbarInteraction() {
   propertyToolbarInteracting.value = true
 }
@@ -1827,6 +1853,7 @@ function finishRectangle(event: PointerEvent) {
     else emit('rectangleCreated')
   }
   pendingRectangle.value = undefined
+  drawing.preview(null)
   rectangleGesture = undefined
   latestGesturePoint.value = undefined
   releasePointer(event.pointerId)
@@ -1881,6 +1908,7 @@ function finishLine(event: PointerEvent) {
     emit('lineCreated')
   }
   pendingLine.value = undefined
+  drawing.preview(null)
   lineGesture = undefined
   latestGesturePoint.value = undefined
   clearSnapFeedback()
@@ -2952,6 +2980,7 @@ function finishDraw(event: PointerEvent) {
   }
   rectangles.value.push(shape)
   pendingDraw.value = undefined
+  drawing.preview(null)
   drawPointerId = undefined
   releasePointer(event.pointerId)
   commitScene()
@@ -3534,8 +3563,10 @@ function cancelGesture() {
   if (textGesture) releasePointer(textGesture.pointerId)
   pointers.clear()
   pendingRectangle.value = undefined
+  drawing.preview(null)
   rectangleGesture = undefined
   pendingLine.value = undefined
+  drawing.preview(null)
   lineGesture = undefined
   pendingText.value = undefined
   textGesture = undefined
@@ -3876,6 +3907,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('cut', onClipboard)
   document.removeEventListener('paste', onClipboard)
   window.removeEventListener('pointerup', settleAfterPointer)
+  drawing.preview(null)
   detachDrawing()
   resizeObserver?.disconnect()
   window.removeEventListener('blur', cancelGesture)
