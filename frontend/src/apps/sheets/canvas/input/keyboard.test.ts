@@ -119,15 +119,33 @@ describe('moving', () => {
     expect(h.sel.head).toEqual({ r: 3, c: 0 })
   })
 
-  it.each([
-    ['Ctrl', { ctrlKey: true }],
-    ['Cmd', { metaKey: true }],
-  ])('%s+PageDown leaves the selection for the next-sheet shortcut', (_, init) => {
+  it('Ctrl+PageDown leaves the selection for the next-sheet shortcut', () => {
     const h = setup()
-    const e = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true, ...init })
+    const e = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true, ctrlKey: true })
     h.opts.canvas.dispatchEvent(e)
     expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
     expect(e.defaultPrevented).toBe(false)
+  })
+
+  it('Cmd+PageDown still moves a screenful on a Mac', () => {
+    const h = setup()
+    h.press('PageDown', { metaKey: true })
+    expect(h.sel.anchor.r).toBe(20)
+  })
+
+  it.each([
+    ['Alt+Shift+1 on Windows', '!', 'Digit1'],
+    ['Option+Shift+7 on a Mac', '‡', 'Digit7'],
+  ])('%s sets a border and does not start typing', (_, key, code) => {
+    const h = setup()
+    h.press(key, { code, altKey: true, shiftKey: true })
+    expect(h.editor.open).not.toHaveBeenCalled()
+  })
+
+  it('Option+8 on a Mac still types its character', () => {
+    const h = setup()
+    h.press('•', { code: 'Digit8', altKey: true })
+    expect(h.editor.open).toHaveBeenCalledWith('•')
   })
 
   it('Tab, Tab, Enter returns to the column the run started in', () => {

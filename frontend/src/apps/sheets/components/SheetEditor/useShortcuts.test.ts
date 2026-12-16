@@ -467,8 +467,6 @@ describe('standard Google Sheets shortcuts', () => {
     ['Alt+F1', 'F1', 'insertChart', []],
     ['Ctrl+Shift+PageDown', 'PageDown', 'switchSheetBy', [1]],
     ['Ctrl+Shift+PageUp', 'PageUp', 'switchSheetBy', [-1]],
-    ['Ctrl+PageDown', 'PageDown', 'switchSheetBy', [1]],
-    ['Ctrl+PageUp', 'PageUp', 'switchSheetBy', [-1]],
   ])('%s runs %s, and only where the sheet can be edited', (combo, typed, action, args) => {
     let readOnly = false
     const a = makeActions({ readOnly: () => readOnly })
@@ -673,7 +671,7 @@ describe('Excel shortcuts on the grid only (onGridKey)', () => {
 describe('the shortcuts panel lists', () => {
   const listed = () => registered.filter((c) => c.enabled === undefined || c.enabled())
 
-  it('Mod+K next to Mod+L for links while it is open, and never takes Mod+K otherwise', () => {
+  it('Mod+K for links on the grid while it is open, and never takes Mod+K otherwise', () => {
     const a = makeActions()
     useShortcuts(a)
     const modK = registered.find((c) => c.combo === 'Mod+K')
@@ -682,7 +680,7 @@ describe('the shortcuts panel lists', () => {
     expect(modK.enabled()).toBe(false)
     a.shortcutsOpen.value = true
     expect(modK.enabled()).toBe(true)
-    expect(modK.description).toBe(registered.find((c) => c.combo === 'Mod+L').description)
+    expect(modK.description).toBe('Insert hyperlink (on the grid)')
   })
 
   it.each([

@@ -1,7 +1,7 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { watch } from 'vue'
 
-import { provideAreaShortcuts } from '@/platform/shortcuts'
+import { isMacPlatform as onMac, provideAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 /**
@@ -77,12 +77,6 @@ const GRID_SHIFT_KEYS = {
   Minus: (a) => a.applyBorder?.('none'),
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
-}
-
-function onMac() {
-  if (typeof navigator === 'undefined') return false
-  const platform = navigator.userAgentData?.platform || navigator.platform || ''
-  return /Mac|iPhone|iPad|iPod/i.test(platform)
 }
 
 function isLetter(e, letter) {
@@ -262,19 +256,7 @@ export function useShortcuts(actions) {
       handler: () => switchSheetBy?.(1),
     },
     {
-      combo: 'Ctrl+PageDown',
-      description: __('Next sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(1),
-    },
-    {
       combo: 'Ctrl+Shift+PageUp',
-      description: __('Previous sheet'),
-      group: 'Navigation',
-      handler: () => switchSheetBy?.(-1),
-    },
-    {
-      combo: 'Ctrl+PageUp',
       description: __('Previous sheet'),
       group: 'Navigation',
       handler: () => switchSheetBy?.(-1),
@@ -354,7 +336,7 @@ export function useShortcuts(actions) {
     },
     {
       combo: 'Mod+K',
-      description: 'Insert hyperlink',
+      description: __('Insert hyperlink (on the grid)'),
       group: 'Editing',
       enabled: () => isPanelOpen && notReadOnly(),
       preventDefault: false,
