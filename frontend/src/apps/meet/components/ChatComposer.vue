@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import LucideSend from '~icons/lucide/send'
 import { Button } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 

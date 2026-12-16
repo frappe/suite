@@ -26,6 +26,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideHome from '~icons/lucide/home'
+import LucideXCircle from '~icons/lucide/x-circle'
 import { Button } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'

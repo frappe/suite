@@ -55,6 +55,7 @@
 </template>
 
 <script setup>
+import LucideCheckCheck from '~icons/lucide/check-check'
 import { Button, Checkbox, Select, toast } from 'frappe-ui'
 import { computed } from 'vue'
 

@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import LucideCircleCheckBig from '~icons/lucide/circle-check-big'
 import { computed, inject, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

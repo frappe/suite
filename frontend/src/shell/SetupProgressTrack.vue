@@ -13,6 +13,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideCheck from '~icons/lucide/check'
+
 const props = defineProps<{ totalSteps: number; currentStep: number; isComplete?: boolean }>()
 
 function segmentClass(index: number) {

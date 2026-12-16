@@ -16,6 +16,7 @@
   </Tooltip>
 </template>
 <script setup>
+import LucideLockOpen from '~icons/lucide/lock-open'
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 

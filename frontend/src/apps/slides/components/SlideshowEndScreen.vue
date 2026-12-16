@@ -24,6 +24,8 @@
 </template>
 
 <script setup>
+import LucideChevronLeft from '~icons/lucide/chevron-left'
+import LucideRotateCcw from '~icons/lucide/rotate-ccw'
 import { Button } from 'frappe-ui'
 
 const emit = defineEmits(['restartSlideShow'])

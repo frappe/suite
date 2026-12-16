@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import LucideReplace from '~icons/lucide/replace'
 import { FileUploader } from 'frappe-ui'
 import { computed, inject, ref } from 'vue'
 

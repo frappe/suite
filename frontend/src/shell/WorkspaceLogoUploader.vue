@@ -65,6 +65,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideImagePlus from '~icons/lucide/image-plus'
+import LucideX from '~icons/lucide/x'
 import { FileUploader } from 'frappe-ui'
 import { computed, onBeforeUnmount, ref } from 'vue'
 

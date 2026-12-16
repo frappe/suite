@@ -65,6 +65,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideAlertTriangle from '~icons/lucide/alert-triangle'
+import LucideX from '~icons/lucide/x'
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 

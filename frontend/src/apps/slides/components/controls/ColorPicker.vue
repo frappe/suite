@@ -98,6 +98,7 @@
 
 <script setup>
 import { useElementBounding, useEyeDropper } from '@vueuse/core'
+import LucideClipboard from '~icons/lucide/clipboard'
 import { Button, TextInput as Input, Popover } from 'frappe-ui'
 import tinycolor from 'tinycolor2'
 import { computed, ref, unref, useTemplateRef, watch } from 'vue'

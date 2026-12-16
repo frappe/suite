@@ -20,6 +20,7 @@
 </template>
 
 <script setup>
+import LucideChevronDown from '~icons/lucide/chevron-down'
 import { inject, ref } from 'vue'
 
 const sectionInert = inject('sectionInert', false)

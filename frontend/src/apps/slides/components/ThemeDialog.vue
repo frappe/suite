@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import LucideCheck from '~icons/lucide/check'
 import { Dialog } from 'frappe-ui'
 import { computed, provide } from 'vue'
 
