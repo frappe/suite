@@ -691,8 +691,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     async fitWrappedRows(changedCells) {
       const { rows, ids } = changedCells ? rowsOfChangedCells(changedCells) : rowsWithWrappedText()
-      if (!rows.size) return false
       if (!changedCells) wholeFits++
+      if (!rows.size) return false
       const before = { restores: viewRestores, wholeFits }
       const shownAt = await readShown(ids).catch(() => null)
       const isStale = viewRestores !== before.restores || wholeFits !== before.wholeFits
