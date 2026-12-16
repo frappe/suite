@@ -10,6 +10,8 @@ export default {
     '!./frontend/src/**/*.test.{js,ts,jsx,tsx}',
     '!./frontend/src/**/*.spec.{js,ts,jsx,tsx}',
     '!./frontend/src/**/__fixtures__/**',
+    '!./frontend/src/**/validators.ts',
+    '!./frontend/src/**/generated.ts',
     ...frappeUIContent,
   ],
   variants: {

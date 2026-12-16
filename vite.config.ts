@@ -150,6 +150,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     manifest: process.env.SUITE_BUILD_MANIFEST || false,
     sourcemap: true,
+    reportCompressedSize: false,
     target: 'esnext',
     commonjsOptions: {
       include: [/tailwind.config.js/, /node_modules/],
