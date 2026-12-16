@@ -919,7 +919,13 @@ export const operationCapturePreferences: Validators<
   validateInput(value: unknown): asserts value is CapturePreferencesInput {
     assertSchema(
       value,
-      { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+      {
+        type: 'object',
+        properties: { meeting_id: { title: 'Meeting Id', type: 'string' } },
+        required: [],
+        additionalProperties: false,
+        $defs: {},
+      },
       'capture_preferences input',
     )
   },

@@ -439,7 +439,9 @@ const isCurrentUserHost = ref(false)
 const isCurrentUserCohost = ref(false)
 const recording = useRecording(meetingId.value, { signedIn: () => session.isLoggedIn })
 const capturePrefs = useQuery(api.meet.capture.preferences, () =>
-  session.isLoggedIn ? { meeting_id: meetingId.value } : false,
+  session.isLoggedIn && (isCurrentUserHost.value || isCurrentUserCohost.value)
+    ? { meeting_id: meetingId.value }
+    : false,
 )
 const saveCapturePrefs = useMutation(api.meet.capture.setPreferences, { silent: true })
 const recordingDialogOpen = ref(false)

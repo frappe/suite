@@ -628,7 +628,7 @@ const operationRecordingList: QueryRef<
   loadValidators: async () => (await import('./validators')).operationRecordingList,
 }
 
-export type CapturePreferencesInput = Record<string, never>
+export type CapturePreferencesInput = { meeting_id?: string }
 
 export type CapturePreferencesOutput = {
   transcription_enabled: boolean
@@ -636,7 +636,7 @@ export type CapturePreferencesOutput = {
   summary_available: boolean
 }
 
-export type CapturePreferencesError = 'AuthenticationError'
+export type CapturePreferencesError = 'AuthenticationError' | 'PermissionError'
 
 const operationCapturePreferences: QueryRef<
   CapturePreferencesInput,
@@ -653,7 +653,7 @@ const operationCapturePreferences: QueryRef<
   pathParams: [],
   nodeParams: [],
   entity: null,
-  errors: ['AuthenticationError'],
+  errors: ['AuthenticationError', 'PermissionError'],
   loadValidators: async () => (await import('./validators')).operationCapturePreferences,
 }
 

@@ -383,7 +383,9 @@ const recording = usePlatformRecording(
   () => route.value.transcription,
 )
 const capturePrefs = useQuery(api.meet.capture.preferences, () =>
-  session.status.value === 'authenticated' ? { meeting_id: props.meetingId } : false,
+  session.status.value === 'authenticated' && canManage.value
+    ? { meeting_id: props.meetingId }
+    : false,
 )
 const saveCapturePrefs = useMutation(api.meet.capture.setPreferences, { silent: true })
 const recordingDialogOpen = ref(false)

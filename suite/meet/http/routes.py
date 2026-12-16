@@ -718,6 +718,10 @@ class CapturePreferences(TypedDict):
     summary_available: bool
 
 
+class CapturePreferencesQuery(TypedDict, total=False):
+    meeting_id: str
+
+
 class SetCapturePreferences(TypedDict, total=False):
     transcription_enabled: bool
     summary_enabled: bool
@@ -733,8 +737,22 @@ def capture_preferences(meeting_id: str | None = None) -> CapturePreferences:
     prefs = summary.get_capture_preferences(user)
     if meeting_id:
         room_owner = frappe.db.get_value("Meet Room", meeting_id, "owner")
-        if room_owner:
-            prefs["summary_enabled"] = summary.user_enabled(room_owner)
+        is_cohost = bool(
+            room_owner
+            and room_owner != user
+            and frappe.db.exists(
+                "Meet Room User",
+                {
+                    "parenttype": "Meet Room",
+                    "parentfield": "co_hosts",
+                    "parent": meeting_id,
+                    "user": user,
+                },
+            )
+        )
+        if not room_owner or (room_owner != user and not is_cohost):
+            frappe.throw(_("You are not allowed to manage capture for this room."), frappe.PermissionError)
+        prefs["summary_enabled"] = summary.user_enabled(room_owner)
     return prefs
 
 
@@ -763,8 +781,9 @@ ROUTES += (
         "GET",
         "capture/preferences",
         "capture_preferences",
+        query=CapturePreferencesQuery,
         output=CapturePreferences,
-        errors=(frappe.AuthenticationError,),
+        errors=(frappe.AuthenticationError, frappe.PermissionError),
         kind="query",
         public_name="capture.preferences",
     ),

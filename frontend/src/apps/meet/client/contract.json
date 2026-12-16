@@ -1441,7 +1441,16 @@
       "method": "GET",
       "path": "capture/preferences",
       "pathParams": [],
-      "query": null,
+      "query": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          }
+        },
+        "title": "CapturePreferencesQuery",
+        "type": "object"
+      },
       "body": null,
       "output": {
         "properties": {
@@ -1467,7 +1476,8 @@
         "type": "object"
       },
       "errors": [
-        "AuthenticationError"
+        "AuthenticationError",
+        "PermissionError"
       ],
       "entity": null,
       "nodeParams": [],

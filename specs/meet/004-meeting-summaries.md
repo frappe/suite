@@ -42,11 +42,11 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 
 ## Reliability, deletion, and observability
 
-- Record one durable `Integration Request` receipt keyed by capture (`meet-summary:<capture>`) with states `Queued`, `Completed`, `Skipped`, and `Failed`.
-- Execute LLM calls on the `long` background worker queue outside any database or Drive write transaction. Retry transient network/rate-limit/5xx errors up to three times with bounded backoff, plus a periodic sweep for stale `Queued` receipts.
-- Before publishing, re-verify inside one short `begin_drive_write()` transaction that the receipt is still `Queued` and the source Original Transcript still exists and is not trashed.
-- A terminal receipt (`Completed`, `Skipped`, or `Failed`) permanently fences re-creation. Trashing or permanently deleting the Meeting Summary does not delete the Original Transcript or Recording Artifact, and re-delivery never recreates a purged summary.
-- Send one Suite Notification to the Room Owner on `Completed` (linking the `Summary` document) and one concise failure notice on terminal `Failed` (clarifying that the transcript is unaffected). Send no notification on `Skipped`.
+- Record one durable `Integration Request` receipt keyed by capture (`meet-summary-<capture>`) with states `Queued`, `Completed`, `Cancelled` (for skipped runs such as opt-out, insufficient speech, or unavailable transcript), and `Failed`.
+- Execute LLM calls on the `long` background worker queue outside any database or Drive write transaction. Retry transient network/rate-limit/5xx errors up to three attempts total with bounded backoff, plus a periodic sweep for stale `Queued` receipts.
+- Before publishing, re-verify inside one short `begin_drive_write()` transaction that the receipt is still `Queued` under the active worker lease and the source Original Transcript still exists and is not trashed.
+- A terminal receipt (`Completed`, `Cancelled`, or `Failed`) permanently fences re-creation. Trashing or permanently deleting the Meeting Summary does not delete the Original Transcript or Recording Artifact, and re-delivery never recreates a purged summary.
+- Send one Suite Notification to the Room Owner on `Completed` (linking the `Summary` document) and one concise failure notice on terminal `Failed` (clarifying that the transcript is unaffected). Send no notification on `Cancelled`.
 - Log only aggregate operational metadata (counts, durations, token usage, failure codes). Never log transcript text, prompts, or summary content.
 
 ## Evaluation

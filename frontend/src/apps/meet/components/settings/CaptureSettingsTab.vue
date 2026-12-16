@@ -24,8 +24,8 @@
         "
       >
         <Switch
-          :model-value="prefs.data?.summary_enabled ?? false"
-          :disabled="loading || !summaryAvailable"
+          :model-value="summaryEnabled"
+          :disabled="loading || (!summaryAvailable && !summaryEnabled)"
           @update:model-value="update({ summary_enabled: Boolean($event) })"
         />
       </SettingsRow>
@@ -46,6 +46,7 @@ const prefs = useQuery(api.meet.capture.preferences)
 const savePrefs = useMutation(api.meet.capture.setPreferences)
 const loading = computed(() => prefs.status === 'pending' || savePrefs.isPending)
 const summaryAvailable = computed(() => Boolean(prefs.data?.summary_available))
+const summaryEnabled = computed(() => Boolean(prefs.data?.summary_enabled))
 
 async function update(patch: { transcription_enabled?: boolean; summary_enabled?: boolean }) {
   try {
