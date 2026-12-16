@@ -130,6 +130,7 @@ describe('clearFormatting', () => {
 })
 
 describe('menuMarks', () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
   function marks(opts: {
     ids: string[]
     rect: { r0: number; c0: number; r1: number; c1: number }
@@ -155,30 +156,34 @@ describe('menuMarks', () => {
   }
   const A1_A2 = { r0: 0, c0: 0, r1: 1, c1: 0 }
 
-  it('follows the selection on every refresh', () => {
+  it('follows the selection on every refresh', async () => {
     const t = marks({ ids: ['A1', 'A2'], rect: A1_A2, drawn: { A1: 'right', A2: 'right' } })
     t.formats.applyToRange(['A1', 'A2'], { valign: 'top', textWrap: 'clip' }, 'Sheet1')
     t.toolbar.refreshActiveFormat()
+    await frame()
     expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'right', valign: 'top', wrap: 'clip' })
     t.toolbar.setValign('bottom')
+    await frame()
     expect(t.toolbar.menuMarks.value.valign).toBe('bottom')
   })
 
-  it('marks nothing a cell of the selection differs on', () => {
+  it('marks nothing a cell of the selection differs on', async () => {
     const t = marks({ ids: ['A1', 'A2'], rect: A1_A2 })
     t.formats.set('A2', { textWrap: 'wrap' }, 'Sheet1')
     t.toolbar.refreshActiveFormat()
+    await frame()
     expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'left', wrap: null })
   })
 
-  it('skips the cells hidden under a merge', () => {
+  it('skips the cells hidden under a merge', async () => {
     const t = marks({ ids: ['A1', 'A2'], rect: A1_A2, mergedAway: ['A2'], drawn: { A1: 'center' } })
     t.formats.set('A1', { textWrap: 'wrap' }, 'Sheet1')
     t.toolbar.refreshActiveFormat()
+    await frame()
     expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'center', wrap: 'wrap' })
   })
 
-  it('marks nothing on a selection too big to read, without listing its cells', () => {
+  it('marks nothing on a selection too big to read, without listing its cells', async () => {
     const selectionIds = vi.fn(() => ['A1'])
     const t = useToolbar({
       currentSheet: { value: 'Sheet1' },
@@ -194,7 +199,32 @@ describe('menuMarks', () => {
       syncFlags: vi.fn(),
     })
     t.refreshActiveFormat()
+    await frame()
     expect(t.menuMarks.value.wrap).toBeNull()
     expect(selectionIds).not.toHaveBeenCalled()
+  })
+
+  it('marks the side a value is drawn on once the value arrives', async () => {
+    const drawn = { A1: 'left' }
+    const t = marks({ ids: ['A1'], rect: { r0: 0, c0: 0, r1: 0, c1: 0 }, drawn })
+    t.toolbar.refreshActiveFormat()
+    await frame()
+    expect(t.toolbar.menuMarks.value.align).toBe('left')
+    drawn.A1 = 'right'
+    t.toolbar.scheduleMenuMarks()
+    await frame()
+    expect(t.toolbar.menuMarks.value.align).toBe('right')
+  })
+
+  it('reads the selection once per frame, and keeps the marks when nothing changed', async () => {
+    const t = marks({ ids: ['A1', 'A2'], rect: A1_A2 })
+    t.toolbar.refreshActiveFormat()
+    await frame()
+    const before = t.toolbar.menuMarks.value
+    const read = vi.spyOn(t.formats, 'get')
+    for (let i = 0; i < 5; i++) t.toolbar.refreshActiveFormat()
+    await frame()
+    expect(read.mock.calls.filter(([id]) => id === 'A2')).toHaveLength(1)
+    expect(t.toolbar.menuMarks.value).toBe(before)
   })
 })

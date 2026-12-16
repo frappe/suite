@@ -17,6 +17,7 @@ const client = vi.hoisted(() => ({
   sent: fromPartial<unknown[]>([]),
   sheetsCb: fromPartial<null | (() => void)>(null),
   cells: fromPartial<null | number[]>(null),
+  requestRender: fromPartial<null | (() => void)>(null),
 }))
 vi.mock('../../core/client', () => ({
   createWorkbookClient: async () => ({
@@ -36,7 +37,12 @@ vi.mock('../../core/client', () => ({
     terminate: () => {},
   }),
 }))
-vi.mock('../../core/cell-provider', () => ({ createCellProvider: () => ({ dispose() {} }) }))
+vi.mock('../../core/cell-provider', () => ({
+  createCellProvider: (opts: { requestRender: () => void }) => {
+    client.requestRender = opts.requestRender
+    return { dispose() {} }
+  },
+}))
 
 const setSheets = (sheets: string[]) => {
   client.sheets = sheets
@@ -151,5 +157,29 @@ describe('the used-cell list', () => {
       cellKey(1, 0),
       cellKey(1, 2),
     ])
+  })
+})
+
+describe('cells arriving from IronCalc', () => {
+  it('redraws the grid and reports them, so the toolbar menus can mark them', async () => {
+    client.sheets = ['Sheet1']
+    const render = vi.fn()
+    const onCellsShown = vi.fn()
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => ({ render }),
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+      onCellsShown,
+    })
+    await wb.startEngine()
+    render.mockClear()
+    client.requestRender?.()
+    expect(render).toHaveBeenCalledOnce()
+    expect(onCellsShown).toHaveBeenCalledOnce()
   })
 })

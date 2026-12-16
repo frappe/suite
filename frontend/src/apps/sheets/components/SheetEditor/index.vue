@@ -1007,6 +1007,7 @@ const {
     void _fitWrappedRows()
   },
   onCrash: (reason) => _onEngineCrash(reason),
+  onCellsShown: () => scheduleMenuMarks(),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
   setNumberFormat: (id, sn, numberFormat) => formats.set(id, { numberFormat }, sn),
   isDayFirst: () => isDayFirst.value,
@@ -1708,6 +1709,7 @@ const {
   activeFormat,
   menuMarks,
   markedIds,
+  scheduleMenuMarks,
   refreshActiveFormat,
   toggleFmt,
   setAlign,
@@ -4293,6 +4295,8 @@ function _onEngineVersion() {
   setTimeout(_refreshUsedCells)
   computeSelectionStats()
   _refreshFormulaBar()
+  scheduleMenuMarks()
+  _markNumberFormat()
   const sn = currentSheet.value
   if (!sortFilter.hasFilter(sn)) return
   sortFilter

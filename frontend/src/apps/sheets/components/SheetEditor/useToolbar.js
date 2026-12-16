@@ -29,17 +29,32 @@ export function useToolbar({
   }
 
   function refreshActiveFormat() {
+    activeFormat.value = formats.get(getGrid()?.getActiveCell() ?? 'A1', currentSheet.value)
+    scheduleMenuMarks()
+  }
+
+  let marksFrame = 0
+  function scheduleMenuMarks() {
+    if (marksFrame) return
+    marksFrame = requestAnimationFrame(() => {
+      marksFrame = 0
+      refreshMenuMarks()
+    })
+  }
+
+  function refreshMenuMarks() {
     const sn = currentSheet.value
     const grid = getGrid()
-    activeFormat.value = formats.get(grid?.getActiveCell() ?? 'A1', sn)
     const ids = markedIds()
-    menuMarks.value = ids
+    const next = ids
       ? marksOf(
           ids,
           (id) => formats.get(id, sn),
           (id) => grid?.getDrawnAlign?.(id) ?? 'left',
         )
       : NO_MARKS
+    const now = menuMarks.value
+    if (Object.keys(next).some((key) => next[key] !== now[key])) menuMarks.value = next
   }
 
   function _captureCells(ids, sn) {
@@ -165,6 +180,7 @@ export function useToolbar({
     activeFormat,
     menuMarks,
     markedIds,
+    scheduleMenuMarks,
     refreshActiveFormat,
     toggleFmt,
     setAlign,
