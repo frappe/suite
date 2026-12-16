@@ -50,7 +50,8 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
   function measureWidth(text: CellValue, fmt: CellFormat): number {
     ctx.save()
     applyCellFont(ctx, fmt)
-    const w = ctx.measureText(String(text)).width
+    let w = 0
+    for (const line of String(text).split(/\r?\n/)) w = Math.max(w, ctx.measureText(line).width)
     ctx.restore()
     return w
   }
