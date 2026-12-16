@@ -37,7 +37,7 @@ type RowCell = { id: string; row: number; col: number; value: CellValue }
 const CELL_PAD = 12
 const HEADER_PAD = 16
 const MIN_COL_W = 40
-const MAX_COL_W = 600
+const MAX_COL_W = 5000
 const ROW_PAD = 6
 const MAX_ROW_H = 400
 

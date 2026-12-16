@@ -58,9 +58,13 @@ describe('fitting a column', () => {
     expect(firstCol(fit)).toBe(10 * 10 + 12)
   })
 
-  it('never goes below the minimum or above the maximum', () => {
+  it('fits a line wider than 600 px to its full width', () => {
+    expect(firstCol(setup({ A1: 'x'.repeat(100) }))).toBe(100 * 10 + 12)
+  })
+
+  it('never goes below the minimum or above the safety limit', () => {
     expect(firstCol(setup({ A1: 'x' }))).toBe(40)
-    expect(firstCol(setup({ A1: 'x'.repeat(200) }))).toBe(600)
+    expect(firstCol(setup({ A1: 'x'.repeat(1000) }))).toBe(5000)
   })
 
   it('fits a cell with several lines to its longest line', () => {
