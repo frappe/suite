@@ -474,6 +474,7 @@
         @pivot="openPivotDialog()"
         @chart="openChartDialog()"
         @slicer="insertSlicer()"
+        @link="fromContextMenu(openHyperlinkDialog)"
       />
 
       <PivotDialog

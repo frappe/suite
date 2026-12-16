@@ -172,6 +172,22 @@ describe('registered shortcuts', () => {
     fire({ key: 'ArrowDown', alt: true })
     expect(a.openQuickFilterForActive).toHaveBeenCalled()
   })
+  it('Mod+K opens the link dialog on the selected cell', () => {
+    const a = makeActions()
+    useShortcuts(a)
+    fire({ key: 'k', ctrl: true })
+    expect(a.openHyperlinkDialog).toHaveBeenCalledTimes(1)
+  })
+  it('leaves Mod+K to text fields and dialogs, and off on a read-only sheet', () => {
+    useShortcuts(makeActions())
+    const modK = find({ key: 'k', ctrl: true })
+    expect(modK.allowInInput).toBeFalsy()
+    expect(modK.allowInDialog).toBeFalsy()
+    expect(modK.enabled()).toBe(true)
+    registered.length = 0
+    useShortcuts(makeActions({ readOnly: () => true }))
+    expect(find({ key: 'k', ctrl: true }).enabled()).toBe(false)
+  })
   it('Mod+D / Mod+R / Mod+E register fill + smart-fill', () => {
     const a = makeActions()
     useShortcuts(a)

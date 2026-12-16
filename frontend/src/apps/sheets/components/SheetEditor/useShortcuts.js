@@ -239,6 +239,13 @@ export function useShortcuts(actions) {
       handler: openHyperlinkDialog,
     },
     {
+      combo: 'Mod+K',
+      description: 'Insert hyperlink',
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: openHyperlinkDialog,
+    },
+    {
       combo: 'Shift+F2',
       description: 'Add / edit note',
       group: 'Editing',
