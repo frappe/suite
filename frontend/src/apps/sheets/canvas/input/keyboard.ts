@@ -46,6 +46,20 @@ export interface Keyboard {
   destroy(): void
 }
 
+const BORDER_DIGITS = new Set([
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'Digit4',
+  'Digit5',
+  'Digit6',
+  'Digit7',
+])
+
+function isBorderKey(e: KeyboardEvent): boolean {
+  return e.altKey && e.shiftKey && BORDER_DIGITS.has(e.code)
+}
+
 const ARROWS = new Map<string, readonly [number, number]>(
   Object.entries({
     ArrowUp: [-1, 0],
@@ -192,7 +206,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
 
     if ((e.code === 'Space' || e.key === ' ') && selectLines(e, mod)) return
 
-    if (e.key === 'PageDown' || e.key === 'PageUp') {
+    if (!mod && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault()
+      tabAnchorCol = null
+      const col = e.key === 'Home' ? 0 : o.lastUsedCell().c
+      if (e.shiftKey) o.extendSel(er, col)
+      else o.moveSel(r, col)
+      return
+    }
+
+    if (!e.ctrlKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
       e.preventDefault()
       tabAnchorCol = null
       const dir = e.key === 'PageDown' ? 1 : -1
@@ -202,7 +225,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key.length === 1 && !mod) {
+    if (e.key.length === 1 && !mod && !isBorderKey(e)) {
       e.preventDefault()
       o.editor.open(e.key)
       return
