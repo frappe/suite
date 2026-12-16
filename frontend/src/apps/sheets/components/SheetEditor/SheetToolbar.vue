@@ -206,6 +206,7 @@
           :model-value="activeFormat.backgroundColor || ''"
           allow-default
           :default-label="__('No fill')"
+          :default-text="__('None')"
           :title="__('Fill colour')"
           fallback="#ffffff"
           @update:model-value="emit('set-color', 'backgroundColor', $event)"
