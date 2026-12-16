@@ -7,6 +7,7 @@ import { parseCellId } from '../../utils/cells.js'
 import { showFailure } from './feedback'
 
 const FILTER_PANEL_W = 286
+const BLOCK_STRIP_ROWS = 4096
 function clampFilterLeft(left, wrapWidth) {
   const GAP = 6
   const maxLeft = wrapWidth - FILTER_PANEL_W - GAP
@@ -114,28 +115,38 @@ export function useSortFilter({
 
   async function detectContiguousBlock(r, c) {
     const sn = currentSheet.value
-    for (let rows = 1000, cols = 26; ; rows *= 8, cols *= 8) {
-      const win = {
-        r0: Math.max(0, r - rows),
-        c0: Math.max(0, c - cols),
-        r1: r + rows,
-        c1: c + cols,
+    const strips = new Map()
+    for (;;) {
+      const missing = new Map()
+      const hasVal = (rr, cc) => {
+        const at = Math.floor(rr / BLOCK_STRIP_ROWS)
+        const strip = strips.get(`${cc}:${at}`)
+        if (strip) return strip[rr - at * BLOCK_STRIP_ROWS] === 1
+        if (!missing.has(at)) missing.set(at, new Set())
+        missing.get(at).add(cc)
+        return false
       }
-      const { inputs } = await readRect(sn, win)
-      const hasVal = (rr, cc) =>
-        rr >= win.r0 &&
-        cc >= win.c0 &&
-        rr <= win.r1 &&
-        cc <= win.c1 &&
-        (inputs[rr - win.r0]?.[cc - win.c0] ?? '') !== ''
       const block = _blockAround(r, c, hasVal)
-      if (!block) return null
-      const atEdge =
-        (block.r0 === win.r0 && win.r0 > 0) ||
-        block.r1 === win.r1 ||
-        (block.c0 === win.c0 && win.c0 > 0) ||
-        block.c1 === win.c1
-      if (!atEdge || rows >= 1_000_000) return block
+      if (!missing.size) return block
+      for (const [at, cols] of missing) await _readStrips(sn, at, [...cols], strips)
+    }
+  }
+
+  async function _readStrips(sn, at, cols, strips) {
+    cols.sort((a, b) => a - b)
+    for (let i = 0; i < cols.length;) {
+      let j = i
+      while (j + 1 < cols.length && cols[j + 1] === cols[j] + 1) j++
+      const r0 = at * BLOCK_STRIP_ROWS
+      const rect = { r0, c0: cols[i], r1: r0 + BLOCK_STRIP_ROWS - 1, c1: cols[j] }
+      const { inputs } = await readRect(sn, rect)
+      for (let cc = rect.c0; cc <= rect.c1; cc++) {
+        const strip = new Uint8Array(BLOCK_STRIP_ROWS)
+        for (let k = 0; k < BLOCK_STRIP_ROWS; k++)
+          if ((inputs[k]?.[cc - rect.c0] ?? '') !== '') strip[k] = 1
+        strips.set(`${cc}:${at}`, strip)
+      }
+      i = j + 1
     }
   }
 
