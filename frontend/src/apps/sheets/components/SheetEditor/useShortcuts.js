@@ -239,13 +239,6 @@ export function useShortcuts(actions) {
       handler: openHyperlinkDialog,
     },
     {
-      combo: 'Mod+K',
-      description: 'Insert hyperlink',
-      group: 'Editing',
-      enabled: notReadOnly,
-      handler: openHyperlinkDialog,
-    },
-    {
       combo: 'Shift+F2',
       description: 'Add / edit note',
       group: 'Editing',
@@ -538,5 +531,13 @@ export function useShortcuts(actions) {
     }
   }
 
-  return { onGlobalKey }
+  function onGridKey(e) {
+    if (readOnly()) return
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+    e.preventDefault()
+    e.stopPropagation()
+    openHyperlinkDialog()
+  }
+
+  return { onGlobalKey, onGridKey }
 }

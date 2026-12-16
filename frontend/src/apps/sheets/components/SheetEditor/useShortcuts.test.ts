@@ -11,6 +11,8 @@ vi.mock('frappe-ui', () => ({
     registered.push(...(Array.isArray(configs) ? configs : [configs])),
 }))
 
+const realDocument = globalThis.document
+
 function stubActiveElement(tagName = 'DIV') {
   Object.defineProperty(global, 'document', {
     value: { activeElement: { tagName, value: '' } },
@@ -171,22 +173,6 @@ describe('registered shortcuts', () => {
     expect(a.openCommentPanel).toHaveBeenCalled()
     fire({ key: 'ArrowDown', alt: true })
     expect(a.openQuickFilterForActive).toHaveBeenCalled()
-  })
-  it('Mod+K opens the link dialog on the selected cell', () => {
-    const a = makeActions()
-    useShortcuts(a)
-    fire({ key: 'k', ctrl: true })
-    expect(a.openHyperlinkDialog).toHaveBeenCalledTimes(1)
-  })
-  it('leaves Mod+K to text fields and dialogs, and off on a read-only sheet', () => {
-    useShortcuts(makeActions())
-    const modK = find({ key: 'k', ctrl: true })
-    expect(modK.allowInInput).toBeFalsy()
-    expect(modK.allowInDialog).toBeFalsy()
-    expect(modK.enabled()).toBe(true)
-    registered.length = 0
-    useShortcuts(makeActions({ readOnly: () => true }))
-    expect(find({ key: 'k', ctrl: true }).enabled()).toBe(false)
   })
   it('Mod+D / Mod+R / Mod+E register fill + smart-fill', () => {
     const a = makeActions()
@@ -381,5 +367,75 @@ describe('escape cascade (onGlobalKey)', () => {
     onGlobalKey(key({ key: 'Escape' }))
     expect(a.clipboard.clear).toHaveBeenCalled()
     expect(a.setMarchingAnts).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('Mod+K on the grid', () => {
+  beforeEach(() => {
+    Object.defineProperty(global, 'document', {
+      value: realDocument,
+      writable: true,
+      configurable: true,
+    })
+  })
+
+  function gridWith(a) {
+    const { onGridKey } = useShortcuts(a)
+    const canvas = document.createElement('canvas')
+    document.body.append(canvas)
+    canvas.addEventListener('keydown', onGridKey)
+    const suiteSearch = vi.fn()
+    document.addEventListener('keydown', suiteSearch)
+    const press = (init) => {
+      const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      canvas.dispatchEvent(e)
+      return e
+    }
+    const done = () => {
+      document.removeEventListener('keydown', suiteSearch)
+      canvas.remove()
+    }
+    return { press, suiteSearch, done }
+  }
+
+  it.each([
+    ['Ctrl+K', { key: 'k', code: 'KeyK', ctrlKey: true }],
+    ['Cmd+K', { key: 'k', code: 'KeyK', metaKey: true }],
+  ])('%s opens the link dialog, and Suite search never sees it', (_, init) => {
+    const a = makeActions()
+    const g = gridWith(a)
+    const e = g.press(init)
+    expect(a.openHyperlinkDialog).toHaveBeenCalledTimes(1)
+    expect(e.defaultPrevented).toBe(true)
+    expect(g.suiteSearch).not.toHaveBeenCalled()
+    g.done()
+  })
+
+  it.each([
+    ['a plain k', { key: 'k', code: 'KeyK' }],
+    ['Ctrl+Shift+K', { key: 'K', code: 'KeyK', ctrlKey: true, shiftKey: true }],
+    ['Ctrl+Alt+K', { key: 'k', code: 'KeyK', ctrlKey: true, altKey: true }],
+    ['Ctrl+L', { key: 'l', code: 'KeyL', ctrlKey: true }],
+  ])('leaves %s alone', (_, init) => {
+    const a = makeActions()
+    const g = gridWith(a)
+    g.press(init)
+    expect(a.openHyperlinkDialog).not.toHaveBeenCalled()
+    expect(g.suiteSearch).toHaveBeenCalledTimes(1)
+    g.done()
+  })
+
+  it('on a read-only sheet leaves Ctrl+K to Suite search', () => {
+    const a = makeActions({ readOnly: () => true })
+    const g = gridWith(a)
+    g.press({ key: 'k', code: 'KeyK', ctrlKey: true })
+    expect(a.openHyperlinkDialog).not.toHaveBeenCalled()
+    expect(g.suiteSearch).toHaveBeenCalledTimes(1)
+    g.done()
+  })
+
+  it('adds no Mod+K to the shared shortcut list, so Suite search keeps it everywhere else', () => {
+    useShortcuts(makeActions())
+    expect(registered.some((c) => c.combo === 'Mod+K')).toBe(false)
   })
 })
