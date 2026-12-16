@@ -181,11 +181,13 @@ export function useFill({
         if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue
         const srcR = src.r0 + ((((r - src.r0) % srcRows) + srcRows) % srcRows)
         const srcC = src.c0 + ((((c - src.c0) % srcCols) + srcCols) % srcCols)
-        let fmt = formats.get(cellId(srcR, srcC), sn)
+        const fmt = { ...formats.get(cellId(srcR, srcC), sn) }
         const engineFmt = numFmtFromEngine(engineFmts[cellId(srcR, srcC)])
-        if (engineFmt && !fmt?.numberFormat) fmt = { ...fmt, numberFormat: engineFmt }
-        if (fmt && Object.keys(fmt).length) formats.set(cellId(r, c), fmt, sn)
-        else formats.clear(cellId(r, c), sn)
+        if (engineFmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
+        const shown = { ...formats.getCol?.(c, sn), ...formats.getRow?.(r, sn) }
+        for (const [key, value] of Object.entries(shown))
+          if (value != null && fmt[key] === undefined) fmt[key] = null
+        formats.replace(cellId(r, c), fmt, sn)
       }
     }
   }
