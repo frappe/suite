@@ -1,7 +1,7 @@
 export const getAttachmentOptions = () => [
   { label: __('All'), value: ' ' },
-  { label: __('With Attachments'), value: 'true' },
-  { label: __('Without Attachments'), value: 'false' },
+  { label: __('With attachments'), value: 'true' },
+  { label: __('Without attachments'), value: 'false' },
 ]
 
 export const getReadStatusOptions = () => [

@@ -230,14 +230,14 @@ def file_messages(account: str, ids: list[str], action: Action, target: str | No
     try:
         result = chunked_set(client, lambda b, chunk: b.mail.email.set(update=chunk), updates)
     except Exception:
-        log_mail_error(_("Failed to file mail(s)"), frappe.get_traceback(with_context=True))
-        frappe.throw(_("Failed to file mail(s)."))
+        log_mail_error(_("Failed to file mail"), frappe.get_traceback(with_context=True))
+        frappe.throw(_("Failed to file mail."))
     finally:
         _remove_cached_messages(account, list(updates))
 
     updated = [id for id in updates if id in result.updated]
     if result.not_updated:
-        log_mail_error(_("Failed to file mail(s)"), str(result.not_updated))
+        log_mail_error(_("Failed to file mail"), str(result.not_updated))
         frappe.throw(_("Some mail could not be filed. Please try again."))
 
     return {

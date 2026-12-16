@@ -81,7 +81,7 @@ async function shellOverlayStacking(page: Page) {
 	return stacking;
 }
 
-const shortcutsDialog = (page: Page) => page.getByRole("dialog", { name: "Keyboard Shortcuts" });
+const shortcutsDialog = (page: Page) => page.getByRole("dialog", { name: "Keyboard shortcuts" });
 
 async function openDriveArea(page: Page) {
 	await expect(page).toHaveURL(/\/drive$/);

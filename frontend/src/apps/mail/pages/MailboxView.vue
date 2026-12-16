@@ -297,8 +297,8 @@
                   {{
                     mailbox !== 'search'
                       ? filter
-                        ? __('No mails found for the selected filter.')
-                        : __('No mails in {0}.', [
+                        ? __('No mail matches the selected filter.')
+                        : __('No mail in {0}.', [
                             inboxCategory ? tabName(inboxCategory) : mailboxName,
                           ])
                       : __('Search your mail')
@@ -378,7 +378,7 @@
       />
       <div v-else class="text-ink-gray-5 flex flex-1 flex-col items-center justify-center">
         <NoMails class="text-ink-gray-2 mb-2 h-16 w-16" />
-        <p>{{ __('No mails in {0}.', [mailboxName]) }}</p>
+        <p>{{ __('No mail in {0}.', [mailboxName]) }}</p>
       </div>
     </div>
   </div>
@@ -632,7 +632,7 @@ const pull = reactive(
 
 const folderSelectionOptions = computed(() => [
   ...(showMoveTo.value
-    ? [{ label: __('Move To'), icon: FolderInput, options: moveToOptions.value ?? [] }]
+    ? [{ label: __('Move to'), icon: FolderInput, options: moveToOptions.value ?? [] }]
     : []),
   ...(folderOptions.value.length
     ? [{ label: __('Folders'), icon: Folders, options: folderOptions.value }]
@@ -1371,7 +1371,7 @@ const emptyMailboxOptions = computed(() => ({
   actions: [
     { label: __('Cancel'), variant: 'subtle' as const },
     {
-      label: __('Delete Forever'),
+      label: __('Delete forever'),
       variant: 'solid' as const,
       theme: 'red' as const,
       onClick: () => {

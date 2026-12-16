@@ -496,7 +496,7 @@ export const compose = defineFlow<Event, BaseScene>({
 			await expect(composer(scene.page).getByText("Drop files to upload")).toBeVisible();
 		},
 		async MINIMISE(scene) {
-			await composer(scene.page).getByRole("button", { name: "Minimise" }).click();
+			await composer(scene.page).getByRole("button", { name: "Minimize" }).click();
 			await expect(composer(scene.page).getByRole("button", { name: "Restore" })).toBeVisible();
 		},
 		async EXPAND(scene) {
@@ -659,7 +659,7 @@ export const compose = defineFlow<Event, BaseScene>({
 			seeded.set(scene, { subject, submission: mail.submission_id });
 			await scene.goto(`/mail/account/${mayaAccount.get(scene)}/outbox/${mail.submission_id}`);
 			await expect(scene.page.getByRole("heading", { name: subject })).toBeVisible();
-			await expect(scene.page.getByText("Cancelled", { exact: true }).first()).toBeVisible();
+			await expect(scene.page.getByText("Canceled", { exact: true }).first()).toBeVisible();
 		},
 		async PHONE_COMPOSE(scene) {
 			await scene.page.setViewportSize(PHONE);

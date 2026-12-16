@@ -107,7 +107,7 @@ class DestinationMailboxes(_Import):
         ) as refused:
             self.validate(server, _email("mb-inbox"), _email(*MAILBOXES))
 
-        self.assertIn("1 email(s)", str(refused.exception))
+        self.assertIn("1 message(s)", str(refused.exception))
         self.assertIn("(2)", str(refused.exception))
         self.assertEqual(_methods(server), ["Mailbox/get"])
 
@@ -152,7 +152,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(frappe.ValidationError) as refused:
             self.move(server, {"e1": {"mb-inbox": True}, "e2": {"mb-work": True}})
 
-        self.assertIn("Failed to move 1 email(s)", str(refused.exception))
+        self.assertIn("Failed to move 1 message(s)", str(refused.exception))
         self.assertIn("Mailbox is read-only.", str(refused.exception))
 
     def test_a_refusal_without_a_description_is_named_by_its_type(self):
@@ -177,7 +177,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(frappe.ValidationError) as refused:
             self.move(server, {id: {"mb-inbox": True} for id in ("e1", "e2", "e3")})
 
-        stays = "2 of 3 email(s) were already moved into the destination folder(s) and remain there"
+        stays = "2 of 3 message(s) were already moved into the destination folder(s) and remain there"
         self.assertIn(stays, str(refused.exception))
         self.assertIn(stays, self.doc.output)
 
@@ -193,7 +193,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(MethodError):
             self.move(server, {id: {"mb-inbox": True} for id in ("e1", "e2", "e3")})
 
-        self.assertIn("2 of 3 email(s) were already moved", self.doc.output)
+        self.assertIn("2 of 3 message(s) were already moved", self.doc.output)
 
     def test_a_move_that_fails_at_once_reports_nothing_moved(self):
         server = _server()
@@ -219,7 +219,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(KeyError):
             self.move(server, {id: {"mb-inbox": True} for id in ("e1", "e2", "e3")})
 
-        self.assertIn("At least 2 of 3 email(s) were moved", self.doc.output)
+        self.assertIn("At least 2 of 3 message(s) were moved", self.doc.output)
         self.assertNotIn("mail server", self.doc.output)
 
     def test_a_lost_answer_part_way_leaves_the_rest_in_doubt(self):
@@ -229,7 +229,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(MailServerUnavailableError):
             self.move(server, {id: {"mb-inbox": True} for id in ("e1", "e2", "e3")})
 
-        self.assertIn("2 of 3 email(s) are known to have been moved", self.doc.output)
+        self.assertIn("2 of 3 message(s) are known to have been moved", self.doc.output)
         self.assertIn("some of the rest may have been moved as well", self.doc.output)
         self.assertNotIn("the rest were not imported", self.doc.output)
 
@@ -240,7 +240,7 @@ class MoveToTargetMailboxes(_Import):
         with self.assertRaises(MailServerUnavailableError):
             self.move(server, {"e1": {"mb-inbox": True}})
 
-        self.assertIn("0 of 1 email(s) are known to have been moved", self.doc.output)
+        self.assertIn("0 of 1 message(s) are known to have been moved", self.doc.output)
         self.assertIn("some of the rest may have been moved as well", self.doc.output)
 
     def test_a_set_the_server_only_partly_made_leaves_the_rest_in_doubt(self):

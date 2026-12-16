@@ -13,7 +13,7 @@
         @click="emit('toggleAll', true)"
       >
         <SquareCheck class="text-ink-gray-7 size-4" />
-        {{ __('Select All') }}
+        {{ __('Select all') }}
       </button>
       <div
         role="toolbar"

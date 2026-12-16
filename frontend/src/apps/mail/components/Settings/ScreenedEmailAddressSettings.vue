@@ -220,7 +220,7 @@ type SortField = 'modified' | 'creation' | 'email'
 const SORT_LABELS: Record<SortField, string> = {
   modified: __('Last modified'),
   creation: __('Created'),
-  email: __('Email'),
+  email: __('Email address'),
 }
 const sortField = ref<SortField>('modified')
 const sortDir = ref<'asc' | 'desc'>('desc')
@@ -354,7 +354,7 @@ const removeModalOptions = computed(() => ({
 
 const COLUMNS = [
   {
-    label: __('Email or domain'),
+    label: __('Email address or domain'),
     key: 'email',
     width: 'minmax(0, 3fr)',
   },

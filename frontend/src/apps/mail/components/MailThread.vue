@@ -758,7 +758,7 @@
       <div class="flex flex-col items-center space-y-3">
         <NoMails class="text-ink-gray-2 h-16 w-16" />
         <p class="text-ink-gray-4">
-          {{ __('Select an email to view the conversation.') }}
+          {{ __('Select a conversation to read it.') }}
         </p>
       </div>
     </div>
@@ -1769,8 +1769,8 @@ const replyForwardActions = computed(() =>
       icon: Reply,
     },
     {
-      label: __('Reply All'),
-      tooltip: __('Reply All (Shift+R)'),
+      label: __('Reply all'),
+      tooltip: __('Reply all (Shift+R)'),
       onClick: () => replyAll(thread.value.at(-1)),
       icon: ReplyAll,
       condition: showReplyAll(thread.value.at(-1)),

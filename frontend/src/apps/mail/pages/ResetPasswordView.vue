@@ -1,7 +1,7 @@
 <template>
   <form class="flex flex-col space-y-4" @submit.prevent="reset()">
     <FormControl
-      :label="__('Email')"
+      :label="__('Email address')"
       :value="user.data ?? ''"
       autocomplete="email"
       readonly
@@ -9,7 +9,7 @@
     />
     <FormControl
       v-model="password"
-      :label="__('New Password')"
+      :label="__('New password')"
       type="password"
       placeholder="••••••••"
       name="password"

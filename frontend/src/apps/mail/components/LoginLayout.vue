@@ -44,7 +44,7 @@ const title = computed(() => {
       return __('Sign in to your account')
     case 'mail-forgot-password':
     case 'mail-reset-password':
-      return __('Reset Password')
+      return __('Reset password')
     default:
       return __('Create a new account')
   }

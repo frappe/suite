@@ -96,7 +96,10 @@ afterEach(() => {
 })
 
 function sender() {
-  return requireTestElement(root.querySelector('[aria-label="Email or domain"]'), HTMLInputElement)
+  return requireTestElement(
+    root.querySelector('[aria-label="Email address or domain"]'),
+    HTMLInputElement,
+  )
 }
 
 async function type(value: string) {

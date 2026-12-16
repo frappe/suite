@@ -6,7 +6,7 @@
         v-model="allAccounts"
         :label="__('Search across all accounts')"
         :description="
-          __('Look through every account you own — slower, but finds a mail wherever it landed.')
+          __('Look through every account you own — slower, but finds mail wherever it landed.')
         "
         class="!p-0"
       />
@@ -14,7 +14,7 @@
         v-if="!allAccounts"
         v-model="filter.inMailbox"
         type="select"
-        :label="__('Look In')"
+        :label="__('Look in')"
         :options="mailboxOptions"
       />
       <FormControl v-model="filter.subject" :label="__('Subject')" />
@@ -23,8 +23,8 @@
       <ContactCombobox v-model="filter.cc" :label="__('Cc')" />
       <ContactCombobox v-model="filter.bcc" :label="__('Bcc')" />
       <div class="flex space-x-4">
-        <FormControl v-model="filter.after" type="date" :label="__('From Date')" class="w-full" />
-        <FormControl v-model="filter.before" type="date" :label="__('To Date')" class="w-full" />
+        <FormControl v-model="filter.after" type="date" :label="__('From date')" class="w-full" />
+        <FormControl v-model="filter.before" type="date" :label="__('To date')" class="w-full" />
       </div>
       <div class="flex space-x-4">
         <FormControl
@@ -37,7 +37,7 @@
         <FormControl
           v-model="filter.isRead"
           type="select"
-          :label="__('Read Status')"
+          :label="__('Read status')"
           :options="readStatusOptions"
           class="w-full min-w-0"
         />

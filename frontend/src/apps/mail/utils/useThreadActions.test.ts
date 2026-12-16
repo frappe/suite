@@ -324,7 +324,7 @@ describe('the confirmation for deleting conversations forever', () => {
 
     expect(options.title).toBe('Delete 3 conversations forever?')
     expect(options.message).toContain('can’t be undone')
-    expect(options.actions.map((action) => action.label)).toEqual(['Cancel', 'Delete Forever'])
+    expect(options.actions.map((action) => action.label)).toEqual(['Cancel', 'Delete forever'])
     const remove = options.actions[1]
     expect(remove).toMatchObject({ theme: 'red' })
 

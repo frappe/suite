@@ -86,7 +86,7 @@ const recipientCount = (s: SubmissionDetails) => {
 
 const cancelledEntry = (s: SubmissionDetails): ActivityEntry => ({
   key: 'cancelled',
-  title: __('Delivery cancelled'),
+  title: __('Delivery canceled'),
   detail: s.email_deleted ? __('The message itself was deleted afterwards') : undefined,
   theme: 'gray',
 })

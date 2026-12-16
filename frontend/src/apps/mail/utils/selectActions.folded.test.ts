@@ -21,7 +21,7 @@ const folded = () => {
     () => ({ archive: false, trash: false, drafts: false, pinnable: true, snoozable: true }),
     fromPartial<SelectHandlers>({}),
   )
-  const filing = ['Move To', 'Folders'].map((label) => ({ label, icon: Folder, options: [] }))
+  const filing = ['Move to', 'Folders'].map((label) => ({ label, icon: Folder, options: [] }))
   return foldedToolbar(actions, filing)
 }
 const name = (entry: { label: string; shortLabel?: string }) => entry.shortLabel ?? entry.label
@@ -30,7 +30,7 @@ it('keeps what is done to the mail as buttons and files the rest in the menu, in
   const { buttons, menu } = folded()
   expect(buttons.map(name)).toEqual(['Unread', 'Archive', 'Junk', 'Trash'])
   expect(menu.map((group) => group.map(name))).toEqual([
-    ['Move To', 'Folders'],
+    ['Move to', 'Folders'],
     ['Snooze', 'Pin', 'Star'],
   ])
 })

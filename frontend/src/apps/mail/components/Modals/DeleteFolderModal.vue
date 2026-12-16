@@ -4,7 +4,7 @@
     v-bind="{
       title: __('Delete {0}', [mailbox?._name]),
       message: __(
-        `Are you sure you want to delete '{0}'? Mails in this folder will be permanently removed.`,
+        `Are you sure you want to delete '{0}'? Mail in this folder will be deleted for good.`,
         [mailbox?._name],
       ),
       icon: 'lucide-alert-triangle',

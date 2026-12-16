@@ -38,13 +38,13 @@ export function useRowActions(
     const actions: (RowAction & { offered: boolean })[] = [
       {
         key: 'unread',
-        label: many ? __('Mark {0} conversations as Unread', [count]) : __('Mark as Unread'),
+        label: many ? __('Mark {0} conversations as Unread', [count]) : __('Mark as unread'),
         icon: Mail,
         offered: !drafts && !someUnread,
       },
       {
         key: 'read',
-        label: many ? __('Mark {0} conversations as Read', [count]) : __('Mark as Read'),
+        label: many ? __('Mark {0} conversations as Read', [count]) : __('Mark as read'),
         icon: MailOpen,
         offered: !drafts && someUnread,
       },
@@ -69,7 +69,7 @@ export function useRowActions(
       },
       {
         key: 'delete',
-        label: many ? __('Delete {0} conversations', [count]) : __('Delete Conversation'),
+        label: many ? __('Delete {0} conversations', [count]) : __('Delete conversation'),
         icon: Trash2,
         offered: !drafts && everyIn(trashId),
       },

@@ -74,7 +74,7 @@ export const deleteForeverOptions = (count: number, onConfirm: () => void) => ({
   actions: [
     { label: __('Cancel'), variant: 'subtle' as const },
     {
-      label: __('Delete Forever'),
+      label: __('Delete forever'),
       variant: 'solid' as const,
       theme: 'red' as const,
       onClick: onConfirm,
