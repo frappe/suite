@@ -268,9 +268,9 @@ places.run_oldest()
 
     def test_a_calculation_running_past_its_lease_keeps_its_place_and_runs_once(self):
         self.allow(1)
-        with patch.object(places, "LEASE_SECONDS", 1), patch.object(places, "RENEW_SECONDS", 0.2):
+        with patch.object(places, "LEASE_SECONDS", 2), patch.object(places, "RENEW_SECONDS", 0.2):
             done, worker = self.hold("a")
-            time.sleep(1.5)
+            time.sleep(2.5)
             self.ask("a", "b")
             places.queue_waiting()
             places.run_oldest()
