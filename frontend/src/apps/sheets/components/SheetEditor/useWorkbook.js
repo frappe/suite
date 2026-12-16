@@ -54,7 +54,7 @@ export function useWorkbook({
       client,
       cache,
       requestRender: () => {
-        getGrid()?.render?.()
+        getGrid()?.scheduleRender?.()
         onCellsShown?.()
       },
       isDayFirst,

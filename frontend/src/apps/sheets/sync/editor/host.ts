@@ -28,13 +28,24 @@ type TabStep = Edit & { op: 'tab' }
 
 const CHANGES_LOOKS: ReadonlySet<string> = new Set(['format', 'sort', 'restore', 'load'])
 
-function changedCells(steps: readonly Step[]): Shown['changed'] {
-  const cells: NonNullable<Shown['changed']> = []
+function changedCells(steps: readonly Step[]): Shown['changedCells'] {
+  const cells: NonNullable<Shown['changedCells']> = []
   for (const step of steps) {
-    if (step.op === 'set' || step.op === 'paste') {
-      for (const [row, col] of editsOf(step)) cells.push([step.sheet, row, col])
-      for (const [row, col] of step.cut?.cells ?? []) cells.push([step.cut?.sheet ?? '', row, col])
-    } else if (step.op === 'put' ? step.type === 'defaultSize' : step.op !== 'tab') return null
+    switch (step.op) {
+      case 'set':
+      case 'paste':
+        for (const [row, col] of editsOf(step)) cells.push([step.sheet, row, col])
+        if (step.cut)
+          for (const [row, col] of step.cut.cells) cells.push([step.cut.sheet, row, col])
+        break
+      case 'put':
+        if (step.type === 'defaultSize') return null
+        break
+      case 'tab':
+        break
+      default:
+        return null
+    }
   }
   return cells
 }
@@ -184,7 +195,7 @@ export class SyncHost {
       case 'show':
         return this.show({
           ...this.shown(session, message.tabs, { looks: message.tabs }),
-          changed: [],
+          changedCells: [],
         })
       case 'pivot':
         this.pivots.set(message.id, message.table)
@@ -429,7 +440,7 @@ export class SyncHost {
       isLayout: isWhole,
       isArranged: update.isLayout && update.from === 'self',
       hasNewValues: isWhole || update.steps.some(({ op }) => op === 'set' || op === 'paste'),
-      changed: isWhole ? null : changedCells(update.steps),
+      changedCells: isWhole ? null : changedCells(update.steps),
     })
   }
 
@@ -467,7 +478,7 @@ export class SyncHost {
       isLayout: false,
       isArranged: false,
       hasNewValues: false,
-      changed: null,
+      changedCells: null,
       lists: this.lists(session).toJSON(),
       tabs,
       names: workbook.names().map(({ name, formula }) => ({ name, formula })),

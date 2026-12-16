@@ -1,4 +1,5 @@
 import { createViewModel } from '../core/view-model.js'
+import type { CellPos } from '../engine/types.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { isWrapText } from '../utils/text-wrap.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
@@ -459,6 +460,28 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   }
 
   let viewRestores = 0
+  let wholeFits = 0
+  const isUnsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
+  const isWrapped = (id: string) => isWrapText(cells.getStyle?.(id) || {})
+  function rowsOfChangedCells(changedCells: readonly CellPos[]) {
+    const rows = new Set<number>()
+    for (const { row, col } of changedCells)
+      if (row in vm.fitRowH || (isUnsized(row) && isWrapped(cellId(row, col)))) rows.add(row)
+    const ids = [...rows].flatMap((r) =>
+      Array.from({ length: vm.totalCols }, (_, c) => cellId(r, c)),
+    )
+    return { rows, ids }
+  }
+  function rowsWithWrappedText() {
+    const rows = new Set<number>()
+    for (const id of cellIds()) {
+      const r = parseCellId(id)?.row ?? -1
+      if (isUnsized(r) && isWrapped(id)) rows.add(r)
+    }
+    for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
+    const ids = rows.size ? cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)) : []
+    return { rows, ids }
+  }
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
@@ -603,7 +626,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     setHiddenCols(cols) {
       vm.setHiddenCols(cols)
-      relayout()
+      relayout(false)
     },
     setFilterHiddenRows(rows) {
       vm.setFilterHiddenRows(rows)
@@ -666,38 +689,25 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
         was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
       refitWhere(inRows, undefined, now)
     },
-    async fitWrappedRows(changed) {
-      const unsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
-      const isWrapped = (id: string) => isWrapText(cells.getStyle?.(id) || {})
-      const rows = new Set<number>()
-      if (changed) {
-        for (const { row, col } of changed)
-          if (row in vm.fitRowH || (unsized(row) && isWrapped(cellId(row, col)))) rows.add(row)
-      } else {
-        for (const id of cellIds()) {
-          const r = parseCellId(id)?.row ?? -1
-          if (unsized(r) && isWrapped(id)) rows.add(r)
-        }
-        for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
-      }
+    async fitWrappedRows(changedCells) {
+      const { rows, ids } = changedCells ? rowsOfChangedCells(changedCells) : rowsWithWrappedText()
       if (!rows.size) return false
-      const restoresBefore = viewRestores
-      const ids = changed
-        ? [...rows].flatMap((r) => Array.from({ length: vm.totalCols }, (_, c) => cellId(r, c)))
-        : cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1))
+      if (!changedCells) wholeFits++
+      const before = { restores: viewRestores, wholeFits }
       const shownAt = await readShown(ids).catch(() => null)
-      if (!shownAt || viewRestores !== restoresBefore) return false
-      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt, changed && ids)
-      let isRefit = false
+      const isStale = viewRestores !== before.restores || wholeFits !== before.wholeFits
+      if (!shownAt || isStale) return false
+      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt, ids)
+      let changed = false
       for (const r of rows) {
         const m = measured.get(r)
-        const h = unsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+        const h = isUnsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
         if ((vm.fitRowH[r] ?? null) === h) continue
         vm.setRowFit(r, h)
-        isRefit = true
+        changed = true
       }
-      if (isRefit) relayout(false)
-      return isRefit
+      if (changed) relayout(false)
+      return changed
     },
     holdRefits() {
       historyHolds++

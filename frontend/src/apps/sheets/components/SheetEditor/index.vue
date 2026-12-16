@@ -1178,7 +1178,7 @@ function _onRemoteChange(change) {
     notesPanel.rev++
     grid?.scheduleRender?.()
   }
-  if (change.refit) _fitChangedCells(change.refit)
+  if (change.changedCells) _fitChangedCells(change.changedCells)
   else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
 }

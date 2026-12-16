@@ -617,6 +617,23 @@ describe('fitting wrapped rows after a change from someone else', () => {
     expect([0, 2, 4].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, FOUR_LINES, FOUR_LINES])
   })
 
+  it('drops a refit of changed rows when a whole refit starts while it reads', async () => {
+    const { g, cells, values } = grid(new Set(['A1', 'B3', 'C5']))
+    let release = () => {}
+    cells.readDisplays.mockImplementationOnce(
+      (ids) =>
+        new Promise((resolve) => {
+          release = () => resolve(new Map(ids.map((id) => [id, LONG])))
+        }),
+    )
+    const partial = g.fitWrappedRows([{ row: 2, col: 1 }])
+    values.set('B3', 'short')
+    await g.fitWrappedRows()
+    release()
+    expect(await partial).toBe(false)
+    expect(g.getRowHeight(2)).toBe(26)
+  })
+
   it('shrinks a grown row when its changed text gets short', async () => {
     const { g, values } = grid(new Set(['A1', 'B3', 'C5']))
     await g.fitWrappedRows()

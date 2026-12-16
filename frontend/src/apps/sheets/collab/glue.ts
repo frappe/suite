@@ -40,7 +40,7 @@ export interface RemoteChange {
   cells: boolean
   sheets: boolean
   stores: StoreName[]
-  refit?: SheetCell[]
+  changedCells?: SheetCell[]
 }
 
 export interface CachedStart {
