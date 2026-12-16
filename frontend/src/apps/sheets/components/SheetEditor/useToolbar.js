@@ -2,6 +2,7 @@ import { ref } from 'vue'
 
 import { formatPainterOps } from '../../engine/format-painter.js'
 import { formatScope } from '../../engine/format-scope.js'
+import { MARK_CELL_LIMIT, menuMarks as marksOf, NO_MARKS } from './menuMarks'
 
 export function useToolbar({
   currentSheet,
@@ -9,6 +10,7 @@ export function useToolbar({
   getGrid,
   history,
   selectionIds,
+  isMergedAway,
   getScope,
   syncFlags,
   markDirty,
@@ -16,11 +18,28 @@ export function useToolbar({
   clearEngineFormats,
 }) {
   const activeFormat = ref({})
+  const menuMarks = ref(NO_MARKS)
 
   let lastAction = null
 
+  function markedIds() {
+    const sel = getGrid()?.getSelection?.()
+    if (sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) > MARK_CELL_LIMIT) return null
+    return selectionIds().filter((id) => !isMergedAway?.(id))
+  }
+
   function refreshActiveFormat() {
-    activeFormat.value = formats.get(getGrid()?.getActiveCell() ?? 'A1', currentSheet.value)
+    const sn = currentSheet.value
+    const grid = getGrid()
+    activeFormat.value = formats.get(grid?.getActiveCell() ?? 'A1', sn)
+    const ids = markedIds()
+    menuMarks.value = ids
+      ? marksOf(
+          ids,
+          (id) => formats.get(id, sn),
+          (id) => grid?.getDrawnAlign?.(id) ?? 'left',
+        )
+      : NO_MARKS
   }
 
   function _captureCells(ids, sn) {
@@ -144,6 +163,8 @@ export function useToolbar({
   return {
     formatOp: _formatOp,
     activeFormat,
+    menuMarks,
+    markedIds,
     refreshActiveFormat,
     toggleFmt,
     setAlign,

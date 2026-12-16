@@ -253,6 +253,17 @@ describe('SheetToolbar (row 2)', () => {
     expect(document.querySelector('.sn-font-sizes')).toBeNull()
   })
 
+  it('marks no listed size when the selected cells have different sizes', async () => {
+    const { root } = mountRow({ activeFormat: { fontSize: 14 }, fontSizeMixed: true })
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    field.focus()
+    field.click()
+    await settle()
+    const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
+    expect(sizes).toHaveLength(9)
+    expect(sizes.filter((o) => o.getAttribute('aria-current') === 'true')).toEqual([])
+  })
+
   it('applies a typed size once, clamped, and drops it when a listed size is picked', async () => {
     const { root, handlers } = mountRow({ activeFormat: { fontSize: 13 } })
     const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!

@@ -143,6 +143,7 @@ export interface Grid {
   clearAll(opts?: { keepEdit?: boolean }): void
   getCell(id: string): CellValue
   getActiveCell(): string
+  getDrawnAlign(id: string): string
   isEditingFormula(): boolean
   isEditing(): boolean
   readonly editorElement: HTMLTextAreaElement

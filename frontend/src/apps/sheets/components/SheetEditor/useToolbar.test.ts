@@ -128,3 +128,73 @@ describe('clearFormatting', () => {
     expect(t.clearEngineFormats).not.toHaveBeenCalled()
   })
 })
+
+describe('menuMarks', () => {
+  function marks(opts: {
+    ids: string[]
+    rect: { r0: number; c0: number; r1: number; c1: number }
+    drawn?: Record<string, string>
+    mergedAway?: string[]
+  }) {
+    const formats = createFormatsEngine()
+    const toolbar = useToolbar({
+      currentSheet: { value: 'Sheet1' },
+      formats,
+      getGrid: () => ({
+        getSelection: () => opts.rect,
+        getActiveCell: () => opts.ids[0],
+        getDrawnAlign: (id: string) => opts.drawn?.[id] ?? 'left',
+        render: vi.fn(),
+      }),
+      history: { pushOp: vi.fn() },
+      selectionIds: () => opts.ids,
+      isMergedAway: (id: string) => !!opts.mergedAway?.includes(id),
+      syncFlags: vi.fn(),
+    })
+    return { toolbar, formats }
+  }
+  const A1_A2 = { r0: 0, c0: 0, r1: 1, c1: 0 }
+
+  it('follows the selection on every refresh', () => {
+    const t = marks({ ids: ['A1', 'A2'], rect: A1_A2, drawn: { A1: 'right', A2: 'right' } })
+    t.formats.applyToRange(['A1', 'A2'], { valign: 'top', textWrap: 'clip' }, 'Sheet1')
+    t.toolbar.refreshActiveFormat()
+    expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'right', valign: 'top', wrap: 'clip' })
+    t.toolbar.setValign('bottom')
+    expect(t.toolbar.menuMarks.value.valign).toBe('bottom')
+  })
+
+  it('marks nothing a cell of the selection differs on', () => {
+    const t = marks({ ids: ['A1', 'A2'], rect: A1_A2 })
+    t.formats.set('A2', { textWrap: 'wrap' }, 'Sheet1')
+    t.toolbar.refreshActiveFormat()
+    expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'left', wrap: null })
+  })
+
+  it('skips the cells hidden under a merge', () => {
+    const t = marks({ ids: ['A1', 'A2'], rect: A1_A2, mergedAway: ['A2'], drawn: { A1: 'center' } })
+    t.formats.set('A1', { textWrap: 'wrap' }, 'Sheet1')
+    t.toolbar.refreshActiveFormat()
+    expect(t.toolbar.menuMarks.value).toMatchObject({ align: 'center', wrap: 'wrap' })
+  })
+
+  it('marks nothing on a selection too big to read, without listing its cells', () => {
+    const selectionIds = vi.fn(() => ['A1'])
+    const t = useToolbar({
+      currentSheet: { value: 'Sheet1' },
+      formats: createFormatsEngine(),
+      getGrid: () => ({
+        getSelection: () => ({ r0: 0, c0: 0, r1: 99999, c1: 25 }),
+        getActiveCell: () => 'A1',
+        getDrawnAlign: () => 'left',
+        render: vi.fn(),
+      }),
+      history: { pushOp: vi.fn() },
+      selectionIds,
+      syncFlags: vi.fn(),
+    })
+    t.refreshActiveFormat()
+    expect(t.menuMarks.value.wrap).toBeNull()
+    expect(selectionIds).not.toHaveBeenCalled()
+  })
+})

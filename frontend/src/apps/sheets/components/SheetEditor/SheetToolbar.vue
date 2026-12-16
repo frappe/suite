@@ -126,6 +126,7 @@
       <FontSizeTool
         v-else-if="name === 'size'"
         :size="fontSize"
+        :marked="!fontSizeMixed"
         @adjust="emit('adjust-font-size', $event)"
         @set="emit('set-font-size', $event)"
       />
@@ -411,6 +412,7 @@ const props = defineProps<{
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
   fontFamilyNames: string[]
+  fontSizeMixed?: boolean
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{

@@ -113,6 +113,7 @@
             :font-family-dropdown-options="fontFamilyDropdownOptions"
             :font-family-label="activeFontFamilyLabel"
             :font-family-names="FONT_FAMILY_NAMES"
+            :font-size-mixed="menuMarks.fontSize === null"
             :open-comments="openComments"
             @number-format="toggleNumberFmt"
             @adjust-decimals="adjustDecimals"
@@ -857,6 +858,7 @@ import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formula
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
+import { numberFormatMark } from './menuMarks'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
 import { jumpToPerson } from './peerJump'
@@ -871,7 +873,15 @@ import SheetToolbar from './SheetToolbar.vue'
 import SlicerPanel from './SlicerPanel.vue'
 import SortDialog from './SortDialog.vue'
 import SplitTextPopover from './SplitTextPopover.vue'
-import { buildAlignOptions, buildBorderOptions } from './toolbar.config.js'
+import {
+  buildAlignOptions,
+  buildBorderOptions,
+  buildCurrencyOptions,
+  buildFontFamilyOptions,
+  buildNumberFormatOptions,
+  buildTextWrapOptions,
+  TEXT_WRAP_ICON,
+} from './toolbar.config.js'
 import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
@@ -1696,6 +1706,8 @@ async function adjustDecimals(delta) {
 const {
   formatOp,
   activeFormat,
+  menuMarks,
+  markedIds,
   refreshActiveFormat,
   toggleFmt,
   setAlign,
@@ -1713,6 +1725,7 @@ const {
   getGrid: () => grid,
   history,
   selectionIds,
+  isMergedAway: (id) => merge.isSlave(id, currentSheet.value),
   getScope: _selectionScope,
   syncFlags,
   markDirty: () => {
@@ -1734,10 +1747,14 @@ function _selectionScope() {
 function toggleSortFilter() {
   showSortFilter.value = !showSortFilter.value
 }
-const alignDropdownOptions = buildAlignOptions({
-  setAlign,
-  setValign,
-})
+const alignDropdownOptions = computed(() =>
+  buildAlignOptions({
+    setAlign,
+    setValign,
+    align: menuMarks.value.align,
+    valign: menuMarks.value.valign,
+  }),
+)
 const borderDropdownOptions = computed(() =>
   buildBorderOptions({
     applyBorder,
@@ -1761,16 +1778,14 @@ const activeFontFamilyLabel = computed(
     FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label ||
     'Inter',
 )
-const fontFamilyDropdownOptions = computed(() => {
-  const options = FONT_FAMILY_OPTIONS.map((o) => ({
-    label: o.label,
-    selected: o.label === activeFontFamilyLabel.value,
-    onClick: () => setFontFamily(o.value),
-  }))
-  const own = activeOwnFont.value
-  if (!own || options.some((o) => o.label === own)) return options
-  return [{ label: own, selected: true, onClick: () => {} }, ...options]
-})
+const fontFamilyDropdownOptions = computed(() =>
+  buildFontFamilyOptions(FONT_FAMILY_OPTIONS, {
+    label: activeFontFamilyLabel.value,
+    own: activeOwnFont.value,
+    marked: menuMarks.value.fontFamily !== null,
+    setFontFamily,
+  }),
+)
 
 const _FORMAT_LABELS = (() => {
   const m = new Map()
@@ -1813,24 +1828,16 @@ const numberFormatLabel = computed(() => {
   if (type === 'datetime') return 'Date + Time'
   return type[0].toUpperCase() + type.slice(1)
 })
-const numberFormatDropdownOptions = computed(() => [
-  ...NUMBER_FORMAT_GROUPS.map((g) => ({
-    group: g.group,
-    options: g.options.map((it) => ({
-      label: it.label,
-      onClick: () => onNumberFormatChange(activeNumberFormat.value === it.value ? '' : it.value),
-    })),
-  })),
-  {
-    group: 'Custom',
-    options: [
-      {
-        label: 'Custom format…',
-        onClick: () => openCustomFormatDialog(),
-      },
-    ],
-  },
-])
+const selectionNumberFormat = ref(null)
+const _toggleNumberFormat = (value) =>
+  onNumberFormatChange(activeNumberFormat.value === value ? '' : value)
+const numberFormatDropdownOptions = computed(() =>
+  buildNumberFormatOptions(NUMBER_FORMAT_GROUPS, {
+    current: selectionNumberFormat.value,
+    choose: _toggleNumberFormat,
+    openCustom: openCustomFormatDialog,
+  }),
+)
 
 const activeCurrencySymbol = computed(() => {
   const { type, variant } = parseNumberFmt(activeNumberFormat.value)
@@ -1839,12 +1846,9 @@ const activeCurrencySymbol = computed(() => {
   return hit ? hit.symbol : '$'
 })
 const currencyDropdownOptions = computed(() =>
-  CURRENCY_QUICK_PICKS.map((c) => {
-    const fmt = `currency:${c.code}:${c.code === 'JPY' ? 0 : 2}`
-    return {
-      label: c.label,
-      onClick: () => onNumberFormatChange(activeNumberFormat.value === fmt ? '' : fmt),
-    }
+  buildCurrencyOptions(CURRENCY_QUICK_PICKS, {
+    current: selectionNumberFormat.value,
+    choose: _toggleNumberFormat,
   }),
 )
 function repeatLast() {
@@ -1891,31 +1895,12 @@ function toggleWrap() {
   setTextWrap(activeTextWrap.value === 'wrap' ? 'overflow' : 'wrap')
 }
 const activeTextWrap = computed(() => getTextWrap(activeFormat.value))
-const TEXT_WRAP_ICON = {
-  overflow: 'lucide-corner-down-right',
-  clip: 'lucide-minimize',
-  wrap: 'lucide-corner-down-left',
-}
 const textWrapIcon = computed(
   () => TEXT_WRAP_ICON[activeTextWrap.value] || 'lucide-corner-down-left',
 )
-const textWrapDropdownOptions = computed(() => [
-  {
-    label: 'Overflow',
-    icon: TEXT_WRAP_ICON.overflow,
-    onClick: () => setTextWrap('overflow'),
-  },
-  {
-    label: 'Clip',
-    icon: TEXT_WRAP_ICON.clip,
-    onClick: () => setTextWrap('clip'),
-  },
-  {
-    label: 'Wrap',
-    icon: TEXT_WRAP_ICON.wrap,
-    onClick: () => setTextWrap('wrap'),
-  },
-])
+const textWrapDropdownOptions = computed(() =>
+  buildTextWrapOptions({ setTextWrap, wrap: menuMarks.value.wrap }),
+)
 
 function _atActiveCell(action, skipMode = null) {
   return () => {
@@ -2007,7 +1992,7 @@ const menuBar = computed(() =>
     adjustDecimals,
     toggleFormat: toggleFmt,
     fontFamilyOptions: fontFamilyDropdownOptions.value,
-    alignOptions: alignDropdownOptions,
+    alignOptions: alignDropdownOptions.value,
     wrapOptions: textWrapDropdownOptions.value,
     toggleMerge,
     borderOptions: borderDropdownOptions.value,
@@ -3343,7 +3328,25 @@ function _afterHistoryNavigate(id) {
 }
 
 let _numFmtSeq = 0
+let _numMarkSeq = 0
+async function _markNumberFormat() {
+  const seq = ++_numMarkSeq
+  const sn = currentSheet.value
+  const ids = markedIds()
+  const sel = grid?.getSelection()
+  const own = (id) => formats.get(id, sn).numberFormat || ''
+  if (!ids?.length || !sel) {
+    selectionNumberFormat.value = null
+    return
+  }
+  const engine = ids.some((id) => !own(id))
+    ? await _readEngineFormats(sel, sn).catch(() => null)
+    : {}
+  if (seq !== _numMarkSeq) return
+  selectionNumberFormat.value = engine ? numberFormatMark(ids, own, engine) : null
+}
 function _syncNumberFormat(id) {
+  _markNumberFormat()
   const sn = currentSheet.value
   const ours = formats.get(id, sn).numberFormat || ''
   activeNumberFormat.value = ours

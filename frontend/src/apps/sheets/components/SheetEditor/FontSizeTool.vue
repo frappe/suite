@@ -37,9 +37,9 @@
           as="button"
           type="button"
           class="text-center tabular-nums"
-          :selected="n === size"
+          :selected="marked && n === size"
           :active="n === hoveredSize"
-          :aria-current="n === size || undefined"
+          :aria-current="(marked && n === size) || undefined"
           @mouseenter="hoveredSize = n"
           @mouseleave="hoveredSize = null"
           @mousedown.prevent
@@ -67,9 +67,13 @@ import { ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-const props = defineProps<{
-  size: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    size: number
+    marked?: boolean
+  }>(),
+  { marked: true },
+)
 const emit = defineEmits<{
   adjust: [delta: number]
   set: [px: number]
