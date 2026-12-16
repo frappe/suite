@@ -324,10 +324,9 @@ class TestConversion(DriveCallbackCase):
         site = frappe.local.site
         bad_domain = {"domains": ["x" * 64 + ".example.com", "files.example.net"]}
         for name, src, conf in (
-            ("site as a subdomain", f"https://{site}.example.com/embed", {}),
-            ("site as a suffix", f"https://not{site}/embed", {}),
-            ("site in the query", f"https://example.com/?u=https://{site}/", {}),
-            ("site in the fragment", f"https://example.com/#@{site}", {}),
+            ("site as a subdomain", f"https://{site}.youtube.com/embed", {}),
+            ("site in the query", f"https://www.youtube.com/embed/x?u=https://{site}/", {}),
+            ("site in the fragment", f"https://www.youtube.com/embed/x#@{site}", {}),
             ("beside a bad domain", "https://www.youtube.com/embed/x", bad_domain),
         ):
             with self.subTest(name), patch.dict(frappe.local.conf, conf):

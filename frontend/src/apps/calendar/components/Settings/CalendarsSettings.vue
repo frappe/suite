@@ -21,10 +21,9 @@
             @open="edit(calendar)"
           >
             <span class="flex min-w-0 flex-1 items-center gap-2 py-2 max-sm:gap-3 max-sm:py-3">
-              <span
-                class="size-2.5 shrink-0 rounded-full"
-                :class="!calendar.visible && 'opacity-30'"
-                :style="{ background: eventColor(calendarColor(calendars.data, calendar.name)) }"
+              <CalendarColorDot
+                :color="calendarColor(calendars.data, calendar.name)"
+                :hidden="!calendar.visible"
               />
               <span
                 class="truncate text-base"
@@ -49,13 +48,13 @@
 import { Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import { userStore } from '@/apps/calendar/stores/user'
 import { calendarColor, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { useScreenSize } from '@/composables/useScreenSize'
 import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import SettingsPage from '@/platform/settings/SettingsPage.vue'

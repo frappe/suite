@@ -25,6 +25,7 @@ import { useRouter } from 'vue-router'
 
 import { api, useMutation } from '@/api'
 import EventBookingLink from '@/apps/calendar/components/BookingPages/EventBookingLink.vue'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
@@ -40,7 +41,6 @@ import {
 } from '@/apps/calendar/utils'
 import { eventSpan } from '@/apps/calendar/utils/availability'
 import { canEditEvent, isFromFrappe } from '@/apps/calendar/utils/calendars'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { fromEventZone, inUserTimeZone } from '@/apps/calendar/utils/datetime'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
@@ -144,8 +144,6 @@ const repeatMessage = computed(() =>
 const eventCalendar = computed(
   () => calendarEvent.calendars?.find((c: any) => c.color) ?? calendarEvent.calendars?.[0],
 )
-
-const dotColor = computed(() => eventColor(calendarEvent.color || eventCalendar.value?.color))
 
 const timeOff = computed(() => isTimeOff(calendarEvent))
 
@@ -607,7 +605,7 @@ const openInDesk = () =>
               class="flex items-center gap-2.5 px-4.5 py-2"
             >
               <span class="grid size-4 shrink-0 place-items-center">
-                <span class="size-2.5 rounded-full" :style="{ backgroundColor: dotColor }" />
+                <CalendarColorDot :color="calendarEvent.color || eventCalendar?.color" />
               </span>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">
                 {{ eventCalendar.calendar_name }}
@@ -730,7 +728,7 @@ const openInDesk = () =>
             ]"
           >
             <span class="grid size-4 shrink-0 place-items-center">
-              <span class="size-2.5 rounded-full" :style="{ backgroundColor: dotColor }" />
+              <CalendarColorDot :color="calendarEvent.color || eventCalendar?.color" />
             </span>
             <span class="text-ink-gray-7 min-w-0 truncate text-sm">
               {{ eventCalendar.calendar_name }}
