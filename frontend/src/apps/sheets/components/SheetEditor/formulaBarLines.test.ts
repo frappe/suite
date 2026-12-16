@@ -48,7 +48,12 @@ async function mountBar(value: string) {
   const render = new Function('Vue', code)(Vue)
   const formulaValue = ref(value)
   const formulaBarFocused = ref(false)
-  const formulaBarExpanded = useFormulaBarExpanded()
+  const formulaInputRef = ref<HTMLTextAreaElement | null>(null)
+  const formulaBarExpanded = useFormulaBarExpanded({
+    formulaInputRef,
+    formulaValue,
+    formulaBarFocused,
+  })
   const Comp = defineComponent({
     components: {
       Tooltip: defineComponent({
@@ -65,7 +70,7 @@ async function mountBar(value: string) {
       nameBoxTyped: ref(null),
       onNameBoxEnter: () => {},
       onNameBoxDone: () => {},
-      formulaInputRef: ref(null),
+      formulaInputRef,
       formulaValue,
       formulaBarFocused,
       formulaBarExpanded,
@@ -92,7 +97,7 @@ async function mountBar(value: string) {
   unmount = () => app.unmount()
   await nextTick()
   const bar = host.querySelector<HTMLInputElement | HTMLTextAreaElement>('[name="formula-bar"]')!
-  return { bar, host }
+  return { bar, host, formulaValue, formulaBarFocused }
 }
 
 describe('the formula bar and line breaks', () => {
@@ -171,6 +176,25 @@ describe('expanding the formula bar', () => {
     unmount = null
     const { bar } = await mountBar('one\ntwo')
     expect(bar.getAttribute('rows')).toBe(String(FORMULA_BAR_MAX_ROWS))
+  })
+
+  it('starts a newly selected cell at its first line', async () => {
+    const { bar, formulaValue, formulaBarFocused } = await mountBar('a\n'.repeat(20))
+    let top = 0
+    Object.defineProperty(bar, 'scrollTop', {
+      get: () => top,
+      set: (v: number) => (top = v),
+      configurable: true,
+    })
+    bar.scrollTop = 120
+    formulaValue.value = 'b\n'.repeat(20)
+    await nextTick()
+    expect(bar.scrollTop).toBe(0)
+    formulaBarFocused.value = true
+    bar.scrollTop = 120
+    formulaValue.value = 'c\n'.repeat(20)
+    await nextTick()
+    expect(bar.scrollTop).toBe(120)
   })
 
   it('keeps the grid focused when the chevron is pressed', async () => {

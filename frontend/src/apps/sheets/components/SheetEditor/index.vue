@@ -1251,7 +1251,11 @@ const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
 const formulaBarFocused = ref(false)
-const formulaBarExpanded = useFormulaBarExpanded()
+const formulaBarExpanded = useFormulaBarExpanded({
+  formulaInputRef,
+  formulaValue,
+  formulaBarFocused,
+})
 const formulaRows = computed(() =>
   formulaBarRows(formulaValue.value, formulaBarFocused.value, formulaBarExpanded.value),
 )

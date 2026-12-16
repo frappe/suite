@@ -10,7 +10,7 @@ export function formulaBarRows(value, focused, expanded = false) {
   return Math.min(FORMULA_BAR_MAX_ROWS, String(value ?? '').split('\n').length)
 }
 
-export function useFormulaBarExpanded() {
+export function useFormulaBarExpanded({ formulaInputRef, formulaValue, formulaBarFocused }) {
   let saved = false
   try {
     saved = localStorage.getItem(EXPANDED_KEY) === '1'
@@ -21,6 +21,13 @@ export function useFormulaBarExpanded() {
       localStorage.setItem(EXPANDED_KEY, on ? '1' : '0')
     } catch {}
   })
+  watch(
+    formulaValue,
+    () => {
+      if (!formulaBarFocused.value && formulaInputRef.value) formulaInputRef.value.scrollTop = 0
+    },
+    { flush: 'post' },
+  )
   return expanded
 }
 
