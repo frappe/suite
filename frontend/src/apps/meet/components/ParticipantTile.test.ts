@@ -23,6 +23,18 @@ vi.mock('frappe-ui', async (importOriginal) => {
   }
 })
 
+function tileElement(root: ParentNode, selector: string) {
+  const found = root.querySelector(selector)
+  if (!(found instanceof HTMLElement)) throw new Error(`Missing ${selector}`)
+  return found
+}
+
+function videoElement(root: ParentNode) {
+  const found = root.querySelector('video')
+  if (!(found instanceof HTMLVideoElement)) throw new Error('Missing video')
+  return found
+}
+
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
@@ -30,14 +42,14 @@ afterEach(() => {
   defaultVideoFit.value = undefined
 })
 
-function mountTile(options: { screenShare?: boolean } = {}) {
+function mountTile(options: { screenShare?: boolean; interactive?: boolean } = {}) {
   const videoEnabled = ref(true)
   const root = document.createElement('div')
   const app = createApp({
     setup: () => () =>
       h(ParticipantTile, {
         participant: { user_id: 'alice', user_name: 'Alice' },
-        interactive: true,
+        interactive: options.interactive !== false,
         pinType: options.screenShare ? 'screenshare' : 'participant',
         isVideoEnabled: videoEnabled.value,
         showNetworkState: false,
@@ -78,5 +90,66 @@ describe('Participant tile', () => {
     await nextTick()
     expect(root.querySelector('button')).not.toBeNull()
     expect(root.querySelector('[role="menu"]')).toBeNull()
+  })
+
+  it('zooms from the pointer only until the frame is reset', async () => {
+    const root = mountTile().root
+    const tile = tileElement(root, '.participant-tile')
+    const video = videoElement(root)
+    const wheelIn = () =>
+      tile.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }))
+
+    wheelIn()
+    await nextTick()
+    expect(video.dataset.zoom).toBe('1')
+
+    video.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(video.dataset.zoom).toBe('2')
+
+    wheelIn()
+    await nextTick()
+    expect(Number(video.dataset.zoom)).toBeCloseTo(2.24)
+
+    video.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(video.dataset.zoom).toBe('1')
+
+    wheelIn()
+    await nextTick()
+    expect(video.dataset.zoom).toBe('1')
+  })
+
+  it('pinches the zoomed frame by the change in finger distance', async () => {
+    const root = mountTile().root
+    const video = videoElement(root)
+    const pointer = (type: string, pointerId: number, clientX: number) =>
+      video.dispatchEvent(
+        new PointerEvent(type, { pointerId, clientX, clientY: 80, button: 0, bubbles: true }),
+      )
+
+    video.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    pointer('pointerdown', 1, 100)
+    pointer('pointerdown', 2, 180)
+    pointer('pointermove', 2, 260)
+    await nextTick()
+    expect(Number(video.dataset.zoom)).toBeCloseTo(4)
+
+    video.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    pointer('pointerdown', 1, 100)
+    pointer('pointerdown', 2, 180)
+    pointer('pointermove', 2, 300)
+    await nextTick()
+    expect(video.dataset.zoom).toBe('1')
+  })
+
+  it('leaves a non-interactive tile at its original scale', async () => {
+    const root = mountTile({ interactive: false }).root
+    const tile = tileElement(root, '.participant-tile')
+    tile.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(root.querySelector('video')?.getAttribute('data-zoom')).toBe('1')
   })
 })
