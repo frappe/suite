@@ -213,7 +213,10 @@ def current(
     room = frappe.get_doc("Meet Room", meeting_id)
     _participant(room, guest_id, guest_session_token)
     active = _active(room.name)
-    return _view(active, with_token=True) if active else None
+    if not active:
+        frappe.local.response["data"] = None
+        return None
+    return _view(active, with_token=True)
 
 
 def guest_banned(room: MeetRoom) -> None:
