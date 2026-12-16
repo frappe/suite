@@ -231,6 +231,61 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	expect(seen.errors).toEqual([]);
 });
 
+test("keyboard copy, cut and paste work straight after a click on a sheet tab or a toolbar button", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const seen = watchPage(page);
+	await openSheet(page);
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+	const goTo = async (cell: string) => {
+		await nameBox.fill(cell);
+		await nameBox.press("Enter");
+	};
+
+	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+	await page.keyboard.type("north");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("south");
+	await page.keyboard.press("Enter");
+	await page.getByRole("button", { name: "Add sheet" }).click();
+	await expect(tab("Sheet2")).toBeVisible();
+	const open = async (name: string) => {
+		await tab(name).click();
+		await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+	};
+
+	await open("Sheet1");
+	await expect(nameBox).toHaveValue("A1");
+	await page.keyboard.press("Control+c");
+	await open("Sheet2");
+	await expect(nameBox).toHaveValue("A1");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("north");
+
+	await open("Sheet1");
+	await goTo("A2");
+	await page.keyboard.press("Control+x");
+	await open("Sheet2");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("south");
+	await open("Sheet1");
+	await goTo("A2");
+	await expect(formulaBar).toHaveValue("");
+
+	await goTo("A1");
+	await page.getByRole("button", { name: "Bold" }).click();
+	await expect(page.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+	await page.keyboard.press("Control+c");
+	await goTo("B1");
+	await page.keyboard.press("Control+v");
+	await expect(formulaBar).toHaveValue("north");
+	expect(seen.errors).toEqual([]);
+});
+
 test("a click on another cell while the cell menu is open selects that cell", async ({ page }) => {
 	await openSheet(page);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });

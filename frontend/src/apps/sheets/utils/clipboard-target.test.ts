@@ -32,6 +32,62 @@ describe('isCanvasClipboardTarget', () => {
     expect(isCanvasClipboardTarget({ ...base, activeEl: outside, editing: false })).toBe(false)
   })
 
+  describe('focus on the editor around the grid, after a click on a tab or a toolbar button', () => {
+    const bodyEl = { tagName: 'BODY' }
+    const tabButton = { tagName: 'BUTTON', closest: () => null }
+    const renameInput = { tagName: 'INPUT', closest: () => null }
+    const noteBox = { tagName: 'DIV', isContentEditable: true, closest: () => null }
+    const dialogButton = { tagName: 'BUTTON', closest: (q: string) => (q ? {} : null) }
+    const shellButton = { tagName: 'BUTTON', closest: () => null }
+    const editorRoot = {
+      contains: (el: unknown) =>
+        [canvasEl, inner, tabButton, renameInput, noteBox, dialogButton].includes(el),
+    }
+    const around = { ...base, editorRoot, bodyEl, editing: false, pageTextSelected: false }
+
+    it('is true when nothing holds focus, as after a click on another sheet tab', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: bodyEl })).toBe(true)
+      expect(isCanvasClipboardTarget({ ...around, activeEl: null })).toBe(true)
+    })
+
+    it('is true when a button of the editor holds focus: the current tab, Bold, Undo', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: tabButton })).toBe(true)
+    })
+
+    it('is false when a text field of the editor holds focus, so its own copy and paste work', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: renameInput })).toBe(false)
+      expect(isCanvasClipboardTarget({ ...around, activeEl: noteBox })).toBe(false)
+    })
+
+    it('is false for a button inside a dialog or menu, so a paste never lands behind it', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: dialogButton })).toBe(false)
+    })
+
+    it('is false for a button outside the editor', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: shellButton })).toBe(false)
+    })
+
+    it('is false when the person selected text on the page, so that text is what they copy', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: bodyEl, pageTextSelected: true })).toBe(
+        false,
+      )
+      expect(
+        isCanvasClipboardTarget({ ...around, activeEl: tabButton, pageTextSelected: true }),
+      ).toBe(false)
+    })
+
+    it('still gives the formula bar and an edited cell their own paste', () => {
+      expect(isCanvasClipboardTarget({ ...around, activeEl: formulaEl })).toBe(false)
+      expect(isCanvasClipboardTarget({ ...around, activeEl: bodyEl, editing: true })).toBe(false)
+    })
+
+    it('is false while the editor is not mounted', () => {
+      expect(
+        isCanvasClipboardTarget({ ...around, activeEl: bodyEl, gridWrap: null, editorRoot: null }),
+      ).toBe(false)
+    })
+  })
+
   it('does not throw when the grid wrapper is not mounted yet', () => {
     expect(
       isCanvasClipboardTarget({

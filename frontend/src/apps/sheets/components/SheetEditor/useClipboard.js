@@ -31,11 +31,15 @@ export function useClipboard({
   refitRowsFor,
 }) {
   function _canvasActive() {
+    const selection = document.getSelection?.()
     return isCanvasClipboardTarget({
       activeEl: document.activeElement,
       canvasEl: canvasRef.value,
       formulaEl: formulaInputRef.value,
       gridWrap: gridWrapRef.value,
+      editorRoot: gridWrapRef.value?.closest?.('.sn-root') ?? null,
+      bodyEl: document.body,
+      pageTextSelected: !!selection && !selection.isCollapsed && selection.toString() !== '',
       editing: getGrid()?.isEditing?.() ?? false,
     })
   }
