@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 describe('jumping to a person in the sheet', () => {
-  it('opens their tab and scrolls their off-screen cell into view, leaving my selection alone', async () => {
+  it('opens their tab, then scrolls their off-screen cell into view without selecting it', async () => {
     const { grid, onSelect } = mountGrid()
     const { sheet, openSheet } = sheetsWith('Sheet1')
     expect(isOnScreen(grid.getCellRect(500, 20))).toBe(false)

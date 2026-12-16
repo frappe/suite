@@ -8,7 +8,12 @@
         :image="user.avatar"
         :label="user.name"
       />
-      <span v-else class="peer-colour peer-chip peer-initials" :style="peerColourStyle(user)">
+      <span
+        v-else
+        class="peer-colour peer-chip peer-initials"
+        :class="{ 'peer-ring': onPick }"
+        :style="peerColourStyle(user)"
+      >
         {{ initialsOf(user.name) }}
       </span>
     </Tooltip>
@@ -216,6 +221,10 @@ function peerColourStyle(user: Person) {
   height: 20px;
   justify-content: center;
   width: 20px;
+}
+
+.peer-ring {
+  box-shadow: inset 0 0 0 1.5px var(--peer-solid);
 }
 
 .peer-chip-md {
