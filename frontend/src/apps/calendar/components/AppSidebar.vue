@@ -6,6 +6,7 @@ import { computed, inject, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
@@ -42,8 +43,6 @@ const emit = defineEmits<{
   selectDate: [date: Date]
   selectEvent: [event: any, e: MouseEvent]
 }>()
-
-const dotStyle = (color: string) => ({ background: eventColor(color) })
 
 const frappeSite = useFrappeSite()
 const calendarGroups = computed(() => {
@@ -202,11 +201,7 @@ const selectView = (view: MobileView) => {
             @click="calendarActions.toggleVisible(calendar)"
           >
             <span class="grid size-[18px] shrink-0 place-items-center">
-              <span
-                class="size-2.5 rounded-full transition-opacity"
-                :class="!calendar.visible && 'opacity-30'"
-                :style="dotStyle(calendarColor(calendar.name))"
-              />
+              <CalendarColorDot :color="calendarColor(calendar.name)" :hidden="!calendar.visible" />
             </span>
             <span class="flex-1 truncate text-left" :class="!calendar.visible && 'text-ink-gray-4'">
               {{ calendarLabel(calendar).label }}
@@ -252,10 +247,9 @@ const selectView = (view: MobileView) => {
           >
             <template #prefix>
               <span class="grid size-4 place-items-center">
-                <span
-                  class="size-2.5 rounded-full transition-opacity"
-                  :class="!calendar.visible && 'opacity-30'"
-                  :style="dotStyle(calendarColor(calendar.name))"
+                <CalendarColorDot
+                  :color="calendarColor(calendar.name)"
+                  :hidden="!calendar.visible"
                 />
               </span>
             </template>
