@@ -66,13 +66,6 @@
             <template #event-description="{ calendarEvent, date }">
               {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
             </template>
-            <template #event-suffix="{ calendarEvent }">
-              <component
-                :is="timeOffIcon(calendarEvent)"
-                v-if="timeOffIcon(calendarEvent)"
-                class="size-4 shrink-0 text-ink-gray-6"
-              />
-            </template>
           </Calendar>
         </div>
       </div>
@@ -109,7 +102,7 @@ import {
 
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeedback'
-import { timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
+import { timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
