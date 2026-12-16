@@ -1,5 +1,4 @@
 import { toast } from 'frappe-ui'
-import { Check, Minus, X } from 'lucide-vue-next'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -72,20 +71,20 @@ export const getMeetUrl = (url?: string) => {
 export const participationStatusDisplay = (status?: string) => {
   if (status === 'ACCEPTED')
     return {
-      icon: Check,
+      icon: 'lucide-check',
       name: 'lucide-check',
       theme: 'green' as const,
       class: 'bg-surface-green-1 text-ink-green-6',
     }
   if (status === 'TENTATIVE')
     return {
-      icon: Minus,
+      icon: 'lucide-minus',
       name: 'lucide-minus',
       theme: undefined,
       class: 'bg-surface-gray-1 text-ink-gray-6',
     }
   return {
-    icon: X,
+    icon: 'lucide-x',
     name: 'lucide-x',
     theme: 'red' as const,
     class: 'bg-surface-red-1 text-ink-red-6',

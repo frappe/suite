@@ -266,7 +266,10 @@
             </div>
             <div ref="loadMoreSentinel" class="h-px" />
             <div v-if="loadingMore" class="flex justify-center py-4 sm:py-3">
-              <LoaderCircle class="text-ink-gray-5 size-5 animate-spin sm:size-4" />
+              <span
+                class="lucide-loader-circle text-ink-gray-5 size-5 animate-spin sm:size-4"
+                aria-hidden="true"
+              />
             </div>
           </div>
           <div v-else class="flex h-full flex-col">
@@ -402,7 +405,6 @@
 </template>
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
-import { FolderInput, Folders, LoaderCircle } from 'lucide-vue-next'
 import {
   computed,
   h,
@@ -632,10 +634,10 @@ const pull = reactive(
 
 const folderSelectionOptions = computed(() => [
   ...(showMoveTo.value
-    ? [{ label: __('Move To'), icon: FolderInput, options: moveToOptions.value ?? [] }]
+    ? [{ label: __('Move To'), icon: 'lucide-folder-input', options: moveToOptions.value ?? [] }]
     : []),
   ...(folderOptions.value.length
-    ? [{ label: __('Folders'), icon: Folders, options: folderOptions.value }]
+    ? [{ label: __('Folders'), icon: 'lucide-folders', options: folderOptions.value }]
     : []),
 ])
 

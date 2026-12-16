@@ -23,7 +23,7 @@
             class="text-ink-gray-6 active:bg-surface-gray-3 flex size-12 items-center justify-center rounded-full transition active:scale-95"
             @click="showEvery"
           >
-            <Plus class="size-6" />
+            <span class="lucide-plus size-6" aria-hidden="true" />
           </button>
         </div>
       </template>
@@ -53,7 +53,6 @@
 <script setup lang="ts">
 import type { Picker } from 'emoji-mart'
 import { BottomSheet } from 'frappe-ui'
-import { Plus } from 'lucide-vue-next'
 import { computed, ref, shallowRef } from 'vue'
 
 import { emojiKey, type ReactionGroup } from '@/apps/mail/utils/reactions'

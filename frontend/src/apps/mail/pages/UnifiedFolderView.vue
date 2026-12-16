@@ -218,7 +218,10 @@
             </div>
             <div ref="loadMoreSentinel" class="h-px" />
             <div v-if="loadingMore" class="flex justify-center py-4 sm:py-3">
-              <LoaderCircle class="text-ink-gray-5 size-5 animate-spin sm:size-4" />
+              <span
+                class="lucide-loader-circle text-ink-gray-5 size-5 animate-spin sm:size-4"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </template>
@@ -297,7 +300,7 @@
         @click="refreshThreads()"
       >
         <template #prefix>
-          <RefreshCw class="icon" />
+          <span class="lucide-refresh-cw icon" aria-hidden="true" />
         </template>
       </Button>
     </div>
@@ -321,7 +324,6 @@
 
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
-import { LoaderCircle, RefreshCw } from 'lucide-vue-next'
 import {
   computed,
   h,

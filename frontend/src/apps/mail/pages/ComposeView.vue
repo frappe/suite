@@ -15,7 +15,7 @@
         @click="closeCompose"
       >
         <template #icon>
-          <X class="text-ink-gray-5 size-5" />
+          <span class="lucide-x text-ink-gray-5 size-5" aria-hidden="true" />
         </template>
       </Button>
       <h2 class="text-ink-gray-8 min-w-0 flex-1 truncate text-base font-medium">{{ title }}</h2>
@@ -107,9 +107,10 @@
                     @click="showCcBcc = !showCcBcc"
                   >
                     <template #icon>
-                      <component
-                        :is="showCcBcc ? ChevronUp : ChevronDown"
+                      <span
+                        :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
                         class="text-ink-gray-5 h-4 w-4"
+                        aria-hidden="true"
                       />
                     </template>
                   </Button>
@@ -201,8 +202,9 @@
                   <span class="mr-1 shrink-0 font-extralight">
                     ({{ formatBytes(file.file_size || file.size) }})
                   </span>
-                  <X
-                    class="ml-auto size-3.5 shrink-0"
+                  <span
+                    class="lucide-x ml-auto size-3.5 shrink-0"
+                    role="button"
                     :aria-label="__('Remove')"
                     @click.stop.prevent="removeAttachment(index)"
                   />
@@ -289,7 +291,6 @@ import {
   Separator,
   type MenuItem,
 } from 'frappe-ui/editor'
-import { CalendarClock, ChevronDown, ChevronUp, Trash2, X } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
@@ -571,8 +572,13 @@ const onFilesSelected = async (files: File[]) => {
 }
 
 const ACTIONS = [
-  { label: __('Schedule send'), onClick: () => openScheduleModal(), icon: CalendarClock },
-  { label: __('Discard'), onClick: () => discardMail(), icon: Trash2, theme: 'red' as const },
+  { label: __('Schedule send'), onClick: () => openScheduleModal(), icon: 'lucide-calendar-clock' },
+  {
+    label: __('Discard'),
+    onClick: () => discardMail(),
+    icon: 'lucide-trash-2',
+    theme: 'red' as const,
+  },
 ]
 
 const now = useMinuteClock()

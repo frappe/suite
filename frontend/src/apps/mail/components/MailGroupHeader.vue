@@ -28,18 +28,19 @@
     >
       {{ __('Remove all') }}
     </button>
-    <component
-      :is="collapsed ? ChevronRight : ChevronDown"
+    <span
       v-if="collapsible"
       class="icon"
-      :class="{ 'ml-auto': dateKey !== RETURNED_GROUP }"
+      :class="[
+        collapsed ? 'lucide-chevron-right' : 'lucide-chevron-down',
+        { 'ml-auto': dateKey !== RETURNED_GROUP },
+      ]"
+      aria-hidden="true"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ChevronRight } from 'lucide-vue-next'
-
 import { CURSOR_BAR_CLASS, GROUP_HEADER_BOX_CLASS } from '@/apps/mail/constants'
 import { dateGroupLabel, RETURNED_GROUP } from '@/apps/mail/utils/dateGroups'
 

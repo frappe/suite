@@ -77,7 +77,7 @@
                     @click="copyToClipBoard(threadSubject)"
                   >
                     <template #icon>
-                      <Copy class="icon" />
+                      <span class="lucide-copy icon" aria-hidden="true" />
                     </template>
                   </Button>
                 </span>
@@ -327,12 +327,13 @@
                               {{ recipientsSummary(mail) }}
                             </span>
                             <template v-if="!mail.draft">
-                              <ChevronDown
+                              <span
                                 v-if="isMobile"
-                                class="text-ink-gray-6 mt-px h-3.5 w-3.5 shrink-0 rounded-1 transition-transform duration-200"
+                                class="lucide-chevron-down text-ink-gray-6 mt-px h-3.5 w-3.5 shrink-0 rounded-1 transition-transform duration-200"
                                 :class="{
                                   'rotate-180': showMailDetails === mail.name,
                                 }"
+                                aria-hidden="true"
                                 @click.stop="
                                   showMailDetails =
                                     showMailDetails === mail.name ? undefined : mail.name
@@ -469,9 +470,10 @@
                                 @click.stop="onSetFlagged(mailCopyIds(mail), !mail.flagged)"
                               >
                                 <template #icon>
-                                  <Star
+                                  <span
                                     :style="mail.flagged ? FLAGGED_STAR_STYLE : undefined"
-                                    class="icon"
+                                    class="lucide-star icon"
+                                    aria-hidden="true"
                                   />
                                 </template>
                               </Button>
@@ -504,7 +506,10 @@
                         role="region"
                         :aria-label="__('Blocked sender')"
                       >
-                        <Ban class="text-ink-gray-5 size-4 shrink-0" />
+                        <span
+                          class="lucide-ban text-ink-gray-5 size-4 shrink-0"
+                          aria-hidden="true"
+                        />
                         <div class="text-p-sm text-ink-gray-8 min-w-0 flex-1">
                           <span class="!font-medium">{{ mail.from_name || mail.from_email }}</span>
                           {{ __('is on your') }}
@@ -564,7 +569,10 @@
                         class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
                         role="status"
                       >
-                        <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+                        <span
+                          class="lucide-loader-circle size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
                         {{ __('Loading message') }}
                       </div>
                       <template v-else-if="!dsnReplacesBody(mail)">
@@ -613,11 +621,12 @@
                             :aria-label="__('Download all')"
                             @click.stop.prevent="downloadAttachmentsAsZip(mail)"
                           >
-                            <LoaderCircle
+                            <span
                               v-if="downloadingZipMail === mail.name"
-                              class="h-3.5 w-3.5 animate-spin"
+                              class="lucide-loader-circle h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
                             />
-                            <Download v-else class="h-3.5 w-3.5" />
+                            <span v-else class="lucide-download h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                         <div :class="isMobile ? 'space-y-2' : 'flex flex-wrap gap-2'">
@@ -686,11 +695,13 @@
                     @click="replyToNewest"
                   >
                     <template #prefix>
-                      <Reply class="size-5 shrink-0" />
+                      <span class="lucide-reply size-5 shrink-0" aria-hidden="true" />
                     </template>
                   </Button>
                   <Button
-                    v-for="action in replyForwardActions.filter((action) => action.icon !== Reply)"
+                    v-for="action in replyForwardActions.filter(
+                      (action) => action.icon !== 'lucide-reply',
+                    )"
                     :key="action.label"
                     variant="ghost"
                     size="lg"
@@ -699,7 +710,7 @@
                     @click="action.onClick"
                   >
                     <template #icon>
-                      <component :is="action.icon" class="size-5" />
+                      <span :class="action.icon" class="size-5" aria-hidden="true" />
                     </template>
                   </Button>
                 </LockedActions>
@@ -768,17 +779,6 @@
 <script setup lang="ts">
 import { onLongPress } from '@vueuse/core'
 import { Avatar, Badge, Button, LoadingIndicator, Popover, toast } from 'frappe-ui'
-import {
-  Ban,
-  ChevronDown,
-  Copy,
-  Download,
-  Forward,
-  LoaderCircle,
-  Reply,
-  ReplyAll,
-  Star,
-} from 'lucide-vue-next'
 import {
   computed,
   inject,
@@ -1766,20 +1766,20 @@ const replyForwardActions = computed(() =>
       label: __('Reply'),
       tooltip: __('Reply (R)'),
       onClick: () => reply(thread.value.at(-1)),
-      icon: Reply,
+      icon: 'lucide-reply',
     },
     {
       label: __('Reply All'),
       tooltip: __('Reply All (Shift+R)'),
       onClick: () => replyAll(thread.value.at(-1)),
-      icon: ReplyAll,
+      icon: 'lucide-reply-all',
       condition: showReplyAll(thread.value.at(-1)),
     },
     {
       label: __('Forward'),
       tooltip: __('Forward (F)'),
       onClick: () => forward(thread.value.at(-1)),
-      icon: Forward,
+      icon: 'lucide-forward',
     },
   ].filter((action) => action.condition !== false),
 )

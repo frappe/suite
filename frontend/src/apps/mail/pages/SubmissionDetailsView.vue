@@ -43,7 +43,9 @@
               :label="action.label"
               @click="action.onClick"
             >
-              <template #prefix><component :is="action.icon" class="h-4 w-4" /></template>
+              <template #prefix>
+                <span :class="action.icon" class="h-4 w-4" aria-hidden="true" />
+              </template>
             </Button>
           </div>
         </div>
@@ -55,7 +57,7 @@
               @click="openReport"
             >
               {{ __('Open delivery report') }}
-              <ArrowUpRight class="h-3.5 w-3.5" />
+              <span class="lucide-arrow-up-right h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </template>
           <SubmissionActivity :entries="activity" />
@@ -78,7 +80,7 @@
               @click="openEmail"
             >
               {{ __('Open email') }}
-              <ArrowUpRight class="h-3.5 w-3.5" />
+              <span class="lucide-arrow-up-right h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </template>
           <div>
@@ -166,7 +168,6 @@
 
 <script setup lang="ts">
 import { Breadcrumbs, Button, Skeleton, usePageMeta } from 'frappe-ui'
-import { ArrowUpRight } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 

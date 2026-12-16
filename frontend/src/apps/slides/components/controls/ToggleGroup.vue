@@ -12,7 +12,12 @@
           @click="toggle(option.value)"
         >
           <template #icon>
-            <component :is="option.icon" :class="getIconClass(option.value)" />
+            <span
+              v-if="typeof option.icon === 'string'"
+              :class="[option.icon, getIconClass(option.value)]"
+              aria-hidden="true"
+            />
+            <component :is="option.icon" v-else :class="getIconClass(option.value)" />
           </template>
         </Button>
       </Tooltip>

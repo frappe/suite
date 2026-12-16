@@ -1,20 +1,5 @@
 <script setup lang="ts">
-import { Button, Icon, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
-import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
-  Bold,
-  ChevronDown,
-  ChevronUp,
-  Italic,
-  Minus,
-  Plus,
-  Redo2,
-  Underline,
-  Undo2,
-} from 'lucide-vue-next'
+import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { useTheme } from '@/platform/theme'
@@ -145,11 +130,11 @@ function normalizeFontSize(fontSize: number) {
   return Number.isFinite(fontSize) ? Math.min(MAX_FONT_SIZE, Math.max(1, Math.round(fontSize))) : 16
 }
 const textAlignOptions = [
-  { value: 'left', label: __('Align left'), icon: AlignLeft },
-  { value: 'center', label: __('Align center'), icon: AlignCenter },
-  { value: 'right', label: __('Align right'), icon: AlignRight },
-  { value: 'justify', label: __('Justify'), icon: AlignJustify },
-] satisfies { value: TextAlign; label: string; icon: typeof AlignLeft }[]
+  { value: 'left', label: __('Align left'), icon: 'lucide-align-left' },
+  { value: 'center', label: __('Align center'), icon: 'lucide-align-center' },
+  { value: 'right', label: __('Align right'), icon: 'lucide-align-right' },
+  { value: 'justify', label: __('Justify'), icon: 'lucide-align-justify' },
+] satisfies { value: TextAlign; label: string; icon: string }[]
 
 const props = defineProps<{ activeTool: DrawingTool | null }>()
 const { resolvedMode } = useTheme()
@@ -4578,7 +4563,7 @@ onBeforeUnmount(() => {
               @dblclick.stop.prevent="beginPropertyFontSizeEdit"
               >{{ propertyFontSize }}</span
             >
-            <Icon :name="ChevronDown" class="property-size-chevron" :stroke-width="1.5" />
+            <span class="lucide-chevron-down property-size-chevron" aria-hidden="true" />
           </span>
         </template>
       </Select>
@@ -4599,7 +4584,7 @@ onBeforeUnmount(() => {
           @click="
             updatePropertyTextStyle({ fontWeight: propertyTextStyle.fontWeight >= 600 ? 400 : 600 })
           "
-          ><Icon :name="Bold" class="property-tool-icon" :stroke-width="1.5" /></Button
+          ><span class="lucide-bold property-tool-icon" aria-hidden="true" /></Button
       ></Tooltip>
       <Tooltip text="Italic"
         ><Button
@@ -4620,7 +4605,7 @@ onBeforeUnmount(() => {
               fontStyle: propertyTextStyle.fontStyle === 'italic' ? 'normal' : 'italic',
             })
           "
-          ><Icon :name="Italic" class="property-tool-icon" :stroke-width="1.5" /></Button
+          ><span class="lucide-italic property-tool-icon" aria-hidden="true" /></Button
       ></Tooltip>
       <Tooltip text="Underline"
         ><Button
@@ -4642,7 +4627,7 @@ onBeforeUnmount(() => {
                 propertyTextStyle.textDecoration === 'underline' ? 'none' : 'underline',
             })
           "
-          ><Icon :name="Underline" class="property-tool-icon" :stroke-width="1.5" /></Button
+          ><span class="lucide-underline property-tool-icon" aria-hidden="true" /></Button
       ></Tooltip>
       <Tooltip :text="propertyTextAlignOption.label"
         ><Button
@@ -4654,10 +4639,10 @@ onBeforeUnmount(() => {
           :aria-label="propertyTextAlignOption.label"
           :disabled="!textPropertyControlsEnabled"
           @click="cyclePropertyTextAlign"
-          ><Icon
-            :name="propertyTextAlignOption.icon"
+          ><span
+            :class="propertyTextAlignOption.icon"
             class="property-tool-icon"
-            :stroke-width="1.5" /></Button
+            aria-hidden="true" /></Button
       ></Tooltip>
       <Tooltip text="Bring forward"
         ><Button
@@ -4668,7 +4653,7 @@ onBeforeUnmount(() => {
           :label="__('Bring forward')"
           :disabled="!selectedShapes.length || !layerActions.forward"
           @click="reorderSelectedShapes('forward')"
-          ><Icon :name="ChevronUp" class="property-tool-icon" :stroke-width="1.5" /></Button
+          ><span class="lucide-chevron-up property-tool-icon" aria-hidden="true" /></Button
       ></Tooltip>
       <Tooltip text="Send backward"
         ><Button
@@ -4679,7 +4664,7 @@ onBeforeUnmount(() => {
           :label="__('Send backward')"
           :disabled="!selectedShapes.length || !layerActions.backward"
           @click="reorderSelectedShapes('backward')"
-          ><Icon :name="ChevronDown" class="property-tool-icon" :stroke-width="1.5" /></Button
+          ><span class="lucide-chevron-down property-tool-icon" aria-hidden="true" /></Button
       ></Tooltip>
     </div>
     <div
@@ -4698,7 +4683,7 @@ onBeforeUnmount(() => {
           :disabled="!editable || !canUndo"
           @click="undoScene"
         >
-          <Undo2 class="history-control-icon" aria-hidden="true" />
+          <span class="lucide-undo-2 history-control-icon" aria-hidden="true" />
         </Button>
       </Tooltip>
       <Tooltip text="Redo" side="top">
@@ -4710,7 +4695,7 @@ onBeforeUnmount(() => {
           :disabled="!editable || !canRedo"
           @click="redoScene"
         >
-          <Redo2 class="history-control-icon" aria-hidden="true" />
+          <span class="lucide-redo-2 history-control-icon" aria-hidden="true" />
         </Button>
       </Tooltip>
     </div>
@@ -4739,7 +4724,7 @@ onBeforeUnmount(() => {
               :disabled="viewport.scale <= MIN_SCALE"
               @click="stepZoom(-1)"
             >
-              <Minus class="viewport-control-icon" aria-hidden="true" />
+              <span class="lucide-minus viewport-control-icon" aria-hidden="true" />
             </Button>
           </Tooltip>
           <Tooltip text="Reset zoom to 100%">
@@ -4763,7 +4748,7 @@ onBeforeUnmount(() => {
               :disabled="viewport.scale >= MAX_SCALE"
               @click="stepZoom(1)"
             >
-              <Plus class="viewport-control-icon" aria-hidden="true" />
+              <span class="lucide-plus viewport-control-icon" aria-hidden="true" />
             </Button>
           </Tooltip>
         </TooltipProvider>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useNow, useStorage } from '@vueuse/core'
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { Ellipsis } from 'lucide-vue-next'
 import { computed, inject, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -164,11 +163,7 @@ const selectView = (view: MobileView) => {
                 : 'bg-surface-gray-2 active:bg-surface-gray-3'
             "
           >
-            <component
-              :is="viewIcon(view)"
-              class="size-6 shrink-0"
-              :class="isCurrentView(view) ? '[stroke-width:1.75]' : '[stroke-width:1.5]'"
-            />
+            <span :class="viewIcon(view)" class="size-6 shrink-0" aria-hidden="true" />
           </span>
           <span
             class="text-sm leading-none"
@@ -277,8 +272,9 @@ const selectView = (view: MobileView) => {
                   @click.stop
                 >
                   <template #icon>
-                    <Ellipsis
-                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                    <span
+                      class="lucide-ellipsis size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                      aria-hidden="true"
                     />
                   </template>
                 </Button>

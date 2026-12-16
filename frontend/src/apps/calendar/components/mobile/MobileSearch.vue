@@ -11,7 +11,9 @@
       <div class="flex w-max items-center gap-1.5">
         <AdaptiveDropdown :options="calendarChoices" :title="__('Calendar')">
           <Button v-bind="searchChip(!!filter.calendar)" class="max-w-56" :label="calendarLabel">
-            <template #suffix><ChevronDown class="size-4 shrink-0" /></template>
+            <template #suffix
+              ><span class="lucide-chevron-down size-4 shrink-0" aria-hidden="true"
+            /></template>
           </Button>
         </AdaptiveDropdown>
         <Button
@@ -22,11 +24,15 @@
           :label="person.label"
           @click="pickPerson(person.key)"
         >
-          <template #suffix><ChevronDown class="size-4 shrink-0" /></template>
+          <template #suffix
+            ><span class="lucide-chevron-down size-4 shrink-0" aria-hidden="true"
+          /></template>
         </Button>
         <AdaptiveDropdown :options="dateChoices" :title="__('Date')">
           <Button v-bind="searchChip(!!filter.after)" :label="dateLabel">
-            <template #suffix><ChevronDown class="size-4" /></template>
+            <template #suffix
+              ><span class="lucide-chevron-down size-4" aria-hidden="true"
+            /></template>
           </Button>
         </AdaptiveDropdown>
       </div>
@@ -85,7 +91,6 @@
 <script setup lang="ts">
 import { watchDebounced } from '@vueuse/core'
 import { Button } from 'frappe-ui'
-import { ChevronDown } from 'lucide-vue-next'
 import { computed, h, ref, useTemplateRef, watch } from 'vue'
 
 import CalendarSearchResult from '@/apps/calendar/components/CommandPalette/CalendarSearchResult.vue'

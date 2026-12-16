@@ -8,7 +8,7 @@
         class="hover:bg-surface-gray-1 group flex flex-col gap-1 rounded-4 border p-4 transition-colors"
       >
         <span class="text-ink-gray-5 flex items-center gap-1.5 text-sm">
-          <component :is="stat.icon" class="h-4 w-4 shrink-0" />
+          <span :class="stat.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
           {{ stat.label }}
         </span>
         <span class="text-ink-gray-9 text-xl font-semibold leading-7">{{ stat.value }}</span>
@@ -44,7 +44,7 @@
                     : 'bg-surface-gray-2 text-ink-gray-6'
                 "
               >
-                <component :is="item.icon" class="h-4 w-4" />
+                <span :class="item.icon" class="h-4 w-4" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium">{{ item.title }}</p>
@@ -60,7 +60,10 @@
             v-else
             class="text-ink-gray-5 flex h-56 items-center justify-center gap-3 px-5 text-sm"
           >
-            <CheckCircle class="text-ink-green-5 h-4 w-4 shrink-0" />
+            <span
+              class="lucide-check-circle-2 text-ink-green-5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
             {{
               __('Every domain is active and no invite is waiting. Nothing needs your attention.')
             }}
@@ -112,7 +115,7 @@
               <div
                 class="bg-surface-gray-2 text-ink-gray-6 flex h-8 w-8 shrink-0 items-center justify-center rounded-4"
               >
-                <component :is="action.icon" class="h-4 w-4" />
+                <span :class="action.icon" class="h-4 w-4" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium">{{ action.label }}</p>
@@ -161,15 +164,6 @@
 </template>
 
 <script setup lang="ts">
-import CheckCircle from '~icons/lucide/check-circle-2'
-import Clock from '~icons/lucide/clock'
-import Globe from '~icons/lucide/globe'
-import HardDrive from '~icons/lucide/hard-drive'
-import Megaphone from '~icons/lucide/megaphone'
-import UserPlus from '~icons/lucide/user-plus'
-import UserX from '~icons/lucide/user-x'
-import Users from '~icons/lucide/users'
-import UsersRound from '~icons/lucide/users-round'
 import { Avatar, Badge, usePageMeta } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed } from 'vue'
@@ -275,7 +269,7 @@ const stats = computed(() => {
   return [
     {
       label: __('Accounts'),
-      icon: Users,
+      icon: 'lucide-users',
       value: count(members?.total),
       sub: [
         limitSub(limits?.max_accounts),
@@ -288,7 +282,7 @@ const stats = computed(() => {
     },
     {
       label: __('Invites'),
-      icon: UserPlus,
+      icon: 'lucide-user-plus',
       value: count(data.value?.invites?.pending ?? data.value?.pending_invites),
       sub: data.value?.invites?.expired
         ? __('{0} expired', [String(data.value.invites.expired)])
@@ -298,7 +292,7 @@ const stats = computed(() => {
     },
     {
       label: __('Domains'),
-      icon: Globe,
+      icon: 'lucide-globe',
       value: count(data.value?.domains),
       sub: domainsPending.value
         ? plural(domainsPending.value, __('1 needs action'), '{0} need action')
@@ -311,7 +305,7 @@ const stats = computed(() => {
     },
     {
       label: __('Groups'),
-      icon: UsersRound,
+      icon: 'lucide-users-round',
       value: count(data.value?.groups),
       sub: limitSub(limits?.max_groups),
       warn: false,
@@ -319,7 +313,7 @@ const stats = computed(() => {
     },
     {
       label: __('Mailing Lists'),
-      icon: Megaphone,
+      icon: 'lucide-megaphone',
       value: count(data.value?.mailing_lists),
       sub: limitSub(limits?.max_mailing_lists),
       warn: false,
@@ -327,7 +321,7 @@ const stats = computed(() => {
     },
     {
       label: __('Storage'),
-      icon: HardDrive,
+      icon: 'lucide-hard-drive',
       value: storage?.used_bytes == null ? '—' : formatBytes(storage.used_bytes),
       sub: storage?.max_gb ? __('of {0} used', [gb(storage.max_gb)]) : __('used, no cap'),
       warn: (storagePercent.value ?? 0) >= 80,
@@ -357,7 +351,7 @@ const attention = computed(() => {
     const off = domain.status === 'Disabled'
     items.push({
       key: `domain:${domain.name}`,
-      icon: Globe,
+      icon: 'lucide-globe',
       tone: off ? 'gray' : 'amber',
       title: domain.name,
       description: off
@@ -370,7 +364,7 @@ const attention = computed(() => {
   for (const account of data.value?.disabled_accounts || []) {
     items.push({
       key: `account:${account.name}`,
-      icon: UserX,
+      icon: 'lucide-user-x',
       tone: 'gray',
       title: account.email,
       description: __('{0} is disabled and cannot sign in; the mail is kept.', [
@@ -384,7 +378,7 @@ const attention = computed(() => {
   if (invites?.expired) {
     items.push({
       key: 'invites:expired',
-      icon: Clock,
+      icon: 'lucide-clock',
       tone: 'gray',
       title: plural(invites.expired, __('1 expired invite'), '{0} expired invites'),
       description: __('The links no longer work; resend or remove them.'),
@@ -395,7 +389,7 @@ const attention = computed(() => {
   if (invites?.expiring_soon) {
     items.push({
       key: 'invites:soon',
-      icon: Clock,
+      icon: 'lucide-clock',
       tone: 'amber',
       title: plural(
         invites.expiring_soon,
@@ -410,7 +404,7 @@ const attention = computed(() => {
   if ((storagePercent.value ?? 0) >= 80) {
     items.push({
       key: 'storage',
-      icon: HardDrive,
+      icon: 'lucide-hard-drive',
       tone: 'amber',
       title: __('Storage is {0}% used', [String(storagePercent.value)]),
       description: __('The site is close to the disk its plan includes.'),
@@ -425,25 +419,25 @@ const QUICK_ACTIONS = [
   {
     label: __('Add an account'),
     description: __('Give someone a mailbox on your domains.'),
-    icon: UserPlus,
+    icon: 'lucide-user-plus',
     to: { name: 'mail-accounts', query: ADD_QUERY },
   },
   {
     label: __('Add a domain'),
     description: __('Connect a domain and set up its DNS.'),
-    icon: Globe,
+    icon: 'lucide-globe',
     to: { name: 'mail-domains', query: ADD_QUERY },
   },
   {
     label: __('Add a group'),
     description: __('A shared address for a team.'),
-    icon: UsersRound,
+    icon: 'lucide-users-round',
     to: { name: 'mail-groups', query: ADD_QUERY },
   },
   {
     label: __('Add a mailing list'),
     description: __('Broadcast mail to many recipients.'),
-    icon: Megaphone,
+    icon: 'lucide-megaphone',
     to: { name: 'mail-mailing-lists', query: ADD_QUERY },
   },
 ]

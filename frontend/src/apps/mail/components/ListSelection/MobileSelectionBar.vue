@@ -12,7 +12,7 @@
         class="bg-surface-elevation-2 active:bg-surface-gray-2 text-ink-gray-8 pointer-events-auto flex h-10 items-center gap-2 rounded-full border pl-3 pr-4 text-base !font-medium shadow-xl transition active:scale-95"
         @click="emit('toggleAll', true)"
       >
-        <SquareCheck class="text-ink-gray-7 size-4" />
+        <span class="lucide-square-check text-ink-gray-7 size-4" aria-hidden="true" />
         {{ __('Select All') }}
       </button>
       <div
@@ -26,7 +26,7 @@
           class="bg-surface-gray-3 active:bg-surface-gray-4 flex h-11 shrink-0 items-center gap-1 rounded-full px-3 transition active:scale-95"
           @click="emit('toggleAll', false)"
         >
-          <X class="text-ink-gray-7 size-5" />
+          <span class="lucide-x text-ink-gray-7 size-5" aria-hidden="true" />
           <span
             class="text-ink-gray-8 min-w-7 text-center text-base !font-medium tabular-nums"
             aria-live="polite"
@@ -59,7 +59,7 @@
               class="absolute -left-1.5 top-1/2 h-6 -translate-y-1/2 border-l"
               aria-hidden="true"
             />
-            <component :is="button.icon" class="size-5 shrink-0" />
+            <span :class="button.icon" class="size-5 shrink-0" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -76,7 +76,6 @@
 
 <script setup lang="ts">
 import { usePortalTarget } from 'frappe-ui'
-import { Ellipsis, SquareCheck, X } from 'lucide-vue-next'
 import { computed, ref, watch, type Component } from 'vue'
 
 import { PHONE_BAR_BUTTONS, phoneBar, type SelectAction } from '@/apps/mail/utils/selectActions'
@@ -163,7 +162,14 @@ const buttons = computed(() => [
     onClick: action.onClick,
   })),
   ...(moreOptions.value.length
-    ? [{ key: 'more', label: __('More'), icon: Ellipsis, onClick: () => (showMore.value = true) }]
+    ? [
+        {
+          key: 'more',
+          label: __('More'),
+          icon: 'lucide-ellipsis',
+          onClick: () => (showMore.value = true),
+        },
+      ]
     : []),
 ])
 </script>

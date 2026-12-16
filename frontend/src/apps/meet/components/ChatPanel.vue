@@ -175,9 +175,8 @@
 
 <script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core'
-import LucideChartColumn from '~icons/lucide/chart-column'
 import { Button, Dropdown } from 'frappe-ui'
-import { computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { prepareEmojiPicker } from '@/platform/emoji-picker/prepareEmojiPicker'
 import { translate as __ } from '@/platform/translation'
@@ -231,7 +230,7 @@ const visiblePolls = computed(() => {
 const pollMenuOptions = [
   {
     label: __('Create poll'),
-    icon: markRaw(LucideChartColumn),
+    icon: 'lucide-chart-column',
     onClick: () => {
       showPollModal.value = true
     },

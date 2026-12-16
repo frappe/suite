@@ -20,7 +20,7 @@
           @error="faviconFailed = true"
         />
         <Spinner v-else-if="preview.loading" class="h-3.5 w-3.5" />
-        <LucideGlobe v-else class="h-4 w-4" />
+        <span v-else class="lucide-globe h-4 w-4" aria-hidden="true" />
       </span>
 
       <div class="min-w-0 flex-1">
@@ -84,7 +84,6 @@
 </template>
 
 <script setup>
-import LucideGlobe from '~icons/lucide/globe'
 import { Button, Spinner } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 

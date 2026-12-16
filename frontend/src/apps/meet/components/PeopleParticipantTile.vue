@@ -36,7 +36,7 @@
           "
         >
           <div class="rounded-full !bg-[#e54e17] px-1.5 py-1">
-            <lucide-hand class="w-3.5 h-3.5 text-white" />
+            <span class="lucide-hand w-3.5 h-3.5 text-white" aria-hidden="true" />
           </div>
         </div>
       </Tooltip>
@@ -63,7 +63,7 @@
               :aria-label="__('Actions for {0}', [participant.user_name || participant.user_id])"
               :data-testid="`people-participant-actions-${participant.user_id}`"
             >
-              <lucide-more-horizontal class="w-4 h-4" />
+              <span class="lucide-more-horizontal w-4 h-4" aria-hidden="true" />
             </button>
           </template>
         </Dropdown>
@@ -74,8 +74,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideHand from '~icons/lucide/hand'
-import LucideMoreHorizontal from '~icons/lucide/more-horizontal'
 import { Badge, Dropdown, Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 

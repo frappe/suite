@@ -8,7 +8,7 @@
           :aria-expanded="expanded.has(index)"
           @click="toggle(index)"
         >
-          <Ellipsis class="size-3.5" aria-hidden="true" />
+          <span class="lucide-ellipsis size-3.5" aria-hidden="true" />
           {{ expanded.has(index) ? __('Hide quoted text') : __('Show quoted text') }}
         </button>
         <div v-if="expanded.has(index)">
@@ -41,7 +41,6 @@
 </template>
 
 <script setup lang="ts">
-import { Ellipsis } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
 import { mailReader, useMailDates } from '@/apps/mail/composables/useMailDates'

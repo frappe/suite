@@ -1,5 +1,5 @@
 import { dialog } from 'frappe-ui'
-import { computed, defineAsyncComponent, h, onUnmounted, shallowRef, watch, type Ref } from 'vue'
+import { computed, h, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, client, useMutation } from '@/api'
@@ -521,10 +521,9 @@ export function useSFUConnection(deps: {
         },
       })
       if (wasAutomaticallyMuted) {
-        const MicOffIcon = defineAsyncComponent(() => import('~icons/lucide/mic-off'))
         toast(__('Your mic was muted because the meeting is large'), {
           duration: 5000,
-          icon: h(MicOffIcon, { class: '-scale-x-100' }),
+          icon: h('span', { class: 'lucide-mic-off -scale-x-100', 'aria-hidden': 'true' }),
         })
       }
 

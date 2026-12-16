@@ -26,9 +26,9 @@
             />
             <MeetCameraOffIcon v-else-if="!videoAvailable" class="size-10 text-ink-gray-5" />
             <NamePill :name="participantName || __('Meeting')" role="status">
-              <MicOff
+              <span
                 v-if="!micOn"
-                class="size-3 shrink-0 -scale-x-100"
+                class="lucide-mic-off size-3 shrink-0 -scale-x-100"
                 :aria-label="__('Muted')"
               />
               <AudioIndicator
@@ -55,9 +55,9 @@
             />
             <MeetAvatar v-else :image="secondAvatar" :label="secondAvatarLabel" size="2xl" />
             <NamePill :name="secondName" role="status">
-              <MicOff
+              <span
                 v-if="remoteMuted"
-                class="size-3 shrink-0 -scale-x-100"
+                class="lucide-mic-off size-3 shrink-0 -scale-x-100"
                 :aria-label="__('Muted')"
               />
               <AudioIndicator
@@ -141,7 +141,6 @@
 </template>
 
 <script setup lang="ts">
-import { MicOff } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

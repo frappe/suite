@@ -61,13 +61,16 @@
                       @click.stop.prevent="openEmail(row)"
                     >
                       <template #icon>
-                        <Mail class="text-ink-gray-5 h-4 w-4" />
+                        <span class="lucide-mail text-ink-gray-5 h-4 w-4" aria-hidden="true" />
                       </template>
                     </Button>
                     <AdaptiveDropdown :options="rowOptions(row)" align="end">
                       <Button variant="ghost" :aria-label="__('More')" @click.stop.prevent>
                         <template #icon>
-                          <Ellipsis class="text-ink-gray-5 h-4 w-4" />
+                          <span
+                            class="lucide-ellipsis text-ink-gray-5 h-4 w-4"
+                            aria-hidden="true"
+                          />
                         </template>
                       </Button>
                     </AdaptiveDropdown>
@@ -111,7 +114,6 @@
 import { refDebounced, useDebounceFn } from '@vueuse/core'
 import { Badge, Breadcrumbs, Button, LoadingIndicator, Tooltip, usePageMeta } from 'frappe-ui'
 import { ListHeader, ListRow, ListRowItem, ListRows, ListView } from 'frappe-ui/experimental'
-import { Ellipsis, Mail } from 'lucide-vue-next'
 import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 

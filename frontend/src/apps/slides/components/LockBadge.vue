@@ -8,15 +8,15 @@
       @click="toggleLock()"
     >
       <div :style="styles.stem"></div>
-      <LucideLockOpen
-        class="stroke-[1.5]"
+      <span
+        class="lucide-lock-open"
         :style="[styles.icon, { transform: `rotate(${-rotation}deg)` }]"
+        aria-hidden="true"
       />
     </div>
   </Tooltip>
 </template>
 <script setup>
-import LucideLockOpen from '~icons/lucide/lock-open'
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 

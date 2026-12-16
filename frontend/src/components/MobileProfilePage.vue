@@ -14,12 +14,12 @@
           <div class="text-ink-gray-9 truncate text-md !font-semibold">{{ fullName }}</div>
           <div class="text-ink-gray-5 mt-0.5 truncate text-sm">{{ loginId }}</div>
         </div>
-        <ChevronRight class="text-ink-gray-4 size-4 shrink-0" />
+        <span class="lucide-chevron-right text-ink-gray-4 size-4 shrink-0" aria-hidden="true" />
       </button>
 
       <MobileSettingsCard v-if="accounts.length > 1">
         <MobileSettingsRow
-          :icon="ArrowLeftRight"
+          icon="lucide-arrow-left-right"
           :label="__('Switch account')"
           @click="pickingAccount = true"
         >
@@ -45,9 +45,10 @@
               <Avatar :label="account._name ?? ''" size="md" />
             </template>
             <template #trailing>
-              <Check
+              <span
                 v-if="!allAccounts?.active && account.id === accountId"
-                class="text-ink-gray-6 size-4 shrink-0"
+                class="lucide-check text-ink-gray-6 size-4 shrink-0"
+                aria-hidden="true"
               />
               <span v-else-if="unread?.[account.id]" class="text-ink-gray-5 shrink-0 tabular-nums">
                 {{ accountUnreadLabel(unread[account.id]!) }}
@@ -68,7 +69,11 @@
               </span>
             </template>
             <template #trailing>
-              <Check v-if="allAccounts.active" class="text-ink-gray-6 size-4 shrink-0" />
+              <span
+                v-if="allAccounts.active"
+                class="lucide-check text-ink-gray-6 size-4 shrink-0"
+                aria-hidden="true"
+              />
               <span v-else-if="allAccounts.unread" class="text-ink-gray-5 shrink-0 tabular-nums">
                 {{ accountUnreadLabel(allAccounts.unread) }}
                 <span class="sr-only">{{ __('unread') }}</span>
@@ -87,7 +92,7 @@
 
       <MobileSettingsCard v-if="push.available.value && !notificationsPage">
         <MobileSettingsRow
-          :icon="Bell"
+          icon="lucide-bell"
           :label="__('Notifications')"
           :chevron="false"
           @click="push.toggle"
@@ -107,7 +112,7 @@
 
       <MobileSettingsCard>
         <MobileSettingsRow
-          :icon="LogOut"
+          icon="lucide-log-out"
           :label="__('Log out')"
           theme="red"
           :chevron="false"
@@ -130,7 +135,6 @@
 
 <script setup lang="ts">
 import { Avatar, BottomSheet, Switch } from 'frappe-ui'
-import { ArrowLeftRight, Bell, Check, ChevronRight, LogOut } from 'lucide-vue-next'
 import { computed, inject, onMounted, ref } from 'vue'
 
 import MobileSettingsCard from '@/apps/mail/components/mobile/MobileSettingsCard.vue'

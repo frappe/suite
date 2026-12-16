@@ -2,9 +2,10 @@
   <div class="flex flex-col gap-4 py-4" :class="{ 'cursor-not-allowed': sectionInert }">
     <div class="flex cursor-pointer items-center justify-between" @click="toggleContent">
       <span :class="labelClasses">{{ label }}</span>
-      <lucide-chevron-down
-        class="size-4 stroke-[1.5] text-ink-gray-7 transition-transform duration-200"
+      <span
+        class="lucide-chevron-down size-4 text-ink-gray-7 transition-transform duration-200"
         :class="{ '-rotate-90': !showContent }"
+        aria-hidden="true"
       />
     </div>
 
@@ -20,7 +21,6 @@
 </template>
 
 <script setup>
-import LucideChevronDown from '~icons/lucide/chevron-down'
 import { inject, ref } from 'vue'
 
 const sectionInert = inject('sectionInert', false)

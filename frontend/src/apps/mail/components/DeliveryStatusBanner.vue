@@ -1,10 +1,10 @@
 <template>
   <div v-if="report" class="text-ink-gray-6 mb-3 rounded-4 border p-2.5 px-4">
     <div class="flex items-start gap-3">
-      <component
-        :is="statusIcon"
-        class="mt-0.5 h-4.5 w-4.5 shrink-0 stroke-1.5"
-        :class="statusIconClass"
+      <span
+        class="mt-0.5 h-4.5 w-4.5 shrink-0"
+        :class="[statusIcon, statusIconClass]"
+        aria-hidden="true"
       />
       <div class="min-w-0 flex-1">
         <span class="text-ink-gray-8 block font-medium">{{ title }}</span>
@@ -42,7 +42,6 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { CircleAlert, CircleCheck, Clock } from 'lucide-vue-next'
 import { computed, inject, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -104,9 +103,9 @@ const title = computed(() => {
 })
 
 const statusIcon = computed(() => {
-  if (action.value === 'failed') return CircleAlert
-  if (action.value === 'delayed') return Clock
-  return CircleCheck
+  if (action.value === 'failed') return 'lucide-circle-alert'
+  if (action.value === 'delayed') return 'lucide-clock'
+  return 'lucide-circle-check'
 })
 
 const statusIconClass = computed(() => {

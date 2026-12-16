@@ -7,7 +7,13 @@
       class="bg-surface-gray-2 flex size-9 shrink-0 items-center justify-center rounded-4"
       aria-hidden="true"
     >
-      <component :is="getFileIcon(type)" class="size-5" />
+      <span
+        v-if="typeof fileIcon === 'string'"
+        :class="fileIcon"
+        class="size-5"
+        aria-hidden="true"
+      />
+      <component :is="fileIcon" v-else class="size-5" />
     </span>
     <span class="min-w-0 flex-1">
       <Tooltip :text="fileName" :disabled="isMobile">
@@ -28,7 +34,7 @@
       @click.stop.prevent="downloadAttachment"
     >
       <template #icon>
-        <Download class="text-ink-gray-5 icon" />
+        <span class="lucide-download text-ink-gray-5 icon" aria-hidden="true" />
       </template>
     </Button>
   </div>
@@ -38,10 +44,21 @@
     :class="compact ? 'h-7 gap-1.5 px-2.5' : 'space-x-1.5 px-2 py-1'"
   >
     <div class="text-ink-gray-4">
-      <Loader v-if="isDownloading || progress !== undefined" class="size-4 shrink-0 animate-spin" />
+      <span
+        v-if="isDownloading || progress !== undefined"
+        class="lucide-loader size-4 shrink-0 animate-spin"
+        aria-hidden="true"
+      />
       <template v-else>
+        <span
+          v-if="typeof fileIcon === 'string'"
+          :class="[fileIcon, { 'sm:group-hover/capsule:hidden': blobID }]"
+          class="size-4 shrink-0"
+          aria-hidden="true"
+        />
         <component
-          :is="getFileIcon(type)"
+          :is="fileIcon"
+          v-else
           class="size-4 shrink-0"
           :class="{ 'sm:group-hover/capsule:hidden': blobID }"
         />
@@ -51,7 +68,7 @@
           :aria-label="__('Download {0}', [fileName])"
           @click.stop.prevent="downloadAttachment"
         >
-          <Download class="hover:text-ink-gray-8 size-4 shrink-0" />
+          <span class="lucide-download hover:text-ink-gray-8 size-4 shrink-0" aria-hidden="true" />
         </button>
       </template>
     </div>
@@ -78,7 +95,6 @@
 
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
-import { Download, Loader } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { getAttachmentUrl } from '@/apps/mail/resources'
@@ -112,6 +128,8 @@ const {
 const emit = defineEmits<{ remove: [] }>()
 
 const { isMobile } = useScreenSize()
+
+const fileIcon = computed(() => getFileIcon(type))
 
 const textSize = computed(() => (compact ? 'text-p-sm' : 'text-sm'))
 

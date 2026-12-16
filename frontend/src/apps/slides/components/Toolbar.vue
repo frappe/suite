@@ -7,17 +7,17 @@
         class="cursor-pointer rounded-4 p-2 hover:bg-surface-gray-3"
         @click="addTextElement(null)"
       >
-        <Type class="size-4 stroke-[1.5] text-ink-gray-7" />
+        <span class="lucide-type size-4 text-ink-gray-7" aria-hidden="true" />
       </div>
     </Tooltip>
 
     <Tooltip text="Media" :hover-delay="700">
       <div class="cursor-pointer rounded-4 p-2 hover:bg-surface-gray-3" @click="openFilePicker">
-        <ImagePlus class="size-4 stroke-[1.5] text-ink-gray-7" />
+        <span class="lucide-image-plus size-4 text-ink-gray-7" aria-hidden="true" />
       </div>
     </Tooltip>
 
-    <ToolDropdown :tooltip="__('Shapes')" :icon="Shapes" :options="shapeTools" />
+    <ToolDropdown :tooltip="__('Shapes')" icon="lucide-shapes" :options="shapeTools" />
 
     <ToolDropdown :tooltip="__('Lines')" :icon="Polyline" :options="lineTools" />
 
@@ -35,7 +35,6 @@
 
 <script setup>
 import { Tooltip } from 'frappe-ui'
-import { ImagePlus, Shapes, Type } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
 
 import TableDropdown from '@/apps/slides/components/TableDropdown.vue'

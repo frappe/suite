@@ -41,9 +41,10 @@
             "
           >
             {{ option.text }}
-            <lucide-circle-check-big
+            <span
               v-if="hasVoted && localVotedOption === option.id"
-              class="w-3 h-3 shrink-0"
+              class="lucide-circle-check-big w-3 h-3 shrink-0"
+              aria-hidden="true"
             />
           </span>
           <template v-if="hasVoted">
@@ -68,7 +69,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideCircleCheckBig from '~icons/lucide/circle-check-big'
 import { computed, inject, ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

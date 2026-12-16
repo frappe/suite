@@ -5,7 +5,6 @@
   <input ref="fileInput" type="file" class="hidden" multiple @change="onFilesSelected" />
 </template>
 <script setup lang="ts">
-import { HardDrive, MonitorUp } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
 
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -21,12 +20,12 @@ const fileInput = useTemplateRef('fileInput')
 const options = [
   {
     label: __('Upload from computer'),
-    icon: MonitorUp,
+    icon: 'lucide-monitor-up',
     onClick: () => fileInput.value?.click(),
   },
   {
     label: __('Attach from Drive'),
-    icon: HardDrive,
+    icon: 'lucide-hard-drive',
     onClick: () => emit('attachFromDrive'),
   },
 ]

@@ -1,8 +1,8 @@
 import fs from 'fs'
 import path from 'path'
 import vue from '@vitejs/plugin-vue'
-import frappeui, { lucideIconsPlugin } from 'frappe-ui/vite'
-import { defineConfig, type Plugin } from 'vite'
+import frappeui from 'frappe-ui/vite'
+import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const frappeUIPath = path.resolve(__dirname, 'frappe-ui/src/index.ts')
@@ -52,20 +52,6 @@ const serveNoiseSuppressionAssets = () => {
   }
 }
 
-const filteredLucideIconsPlugin = (): Plugin => {
-  const base = lucideIconsPlugin()
-  const plugin: Plugin = { ...base }
-  const resolveId = typeof base.resolveId === 'function' ? base.resolveId : base.resolveId?.handler
-  const load = typeof base.load === 'function' ? base.load : base.load?.handler
-  if (resolveId) {
-    plugin.resolveId = { filter: { id: /^~icons\/lucide\// }, handler: resolveId }
-  }
-  if (load) {
-    plugin.load = { filter: { id: /^virtual:frappe-ui-lucide\// }, handler: load }
-  }
-  return plugin
-}
-
 const benchRoot = path.resolve(__dirname, '../..')
 const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json')
 const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
@@ -98,7 +84,6 @@ export default defineConfig(({ mode }) => ({
         sourcemap: true,
       },
     }),
-    filteredLucideIconsPlugin(),
     vue(),
     {
       name: 'suite-build-stamp',

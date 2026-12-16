@@ -149,7 +149,6 @@
 
 <script setup lang="ts">
 import { Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { Edit2, Pin, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, type OutputOf } from '@/api'
@@ -328,18 +327,18 @@ function addressOptions(identity: InviteAddress) {
   return [
     {
       label: __('Edit'),
-      icon: Edit2,
+      icon: 'lucide-edit-2',
       onClick: () => editAddress(identity),
     },
     {
       label: __('Set as default'),
-      icon: Pin,
+      icon: 'lucide-pin',
       condition: () => !identity.default,
       onClick: () => setAsDefault(identity),
     },
     {
       label: __('Delete'),
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       theme: 'red' as const,
       condition: () => !identity.default,
       onClick: () => askToDelete(identity),

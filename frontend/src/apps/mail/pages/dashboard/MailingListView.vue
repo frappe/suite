@@ -31,7 +31,7 @@
         :title="list.data.email || list.data.name || listId"
         :meta="[list.data.description, recipientCountLabel]"
       >
-        <template #icon><Megaphone class="h-5 w-5" /></template>
+        <template #icon><span class="lucide-megaphone h-5 w-5" aria-hidden="true" /></template>
         <template #actions>
           <Button :label="__('Edit')" @click="showEdit = true" />
           <Dropdown
@@ -173,7 +173,6 @@
 </template>
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
-import Megaphone from '~icons/lucide/megaphone'
 import {
   Button,
   dialog,

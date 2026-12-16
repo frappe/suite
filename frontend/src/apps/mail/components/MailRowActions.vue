@@ -8,7 +8,7 @@
         @click.stop.prevent="action.onClick"
       >
         <template #icon>
-          <component :is="action.icon" class="icon text-ink-gray-5" />
+          <span :class="action.icon" class="icon text-ink-gray-5" aria-hidden="true" />
         </template>
       </Button>
     </Tooltip>
@@ -24,8 +24,13 @@
       @click.stop.prevent="emit('setPinned', !pinned)"
     >
       <template #icon>
-        <Pin v-if="pinned" class="icon pinned" :style="PINNED_PIN_STYLE" />
-        <Pin v-else class="icon text-ink-gray-5" />
+        <span
+          v-if="pinned"
+          class="lucide-pin icon pinned"
+          :style="PINNED_PIN_STYLE"
+          aria-hidden="true"
+        />
+        <span v-else class="lucide-pin icon text-ink-gray-5" aria-hidden="true" />
       </template>
     </Button>
   </Tooltip>
@@ -38,7 +43,7 @@
     @click.stop.prevent="emit('setPinned', false)"
   >
     <template #icon>
-      <Pin class="h-5 w-5" :style="PINNED_PIN_STYLE" />
+      <span class="lucide-pin h-5 w-5" :style="PINNED_PIN_STYLE" aria-hidden="true" />
     </template>
   </Button>
   <Tooltip v-if="starrable && !isMobile" :text="flagged ? __('Unstar') : __('Star')">
@@ -49,10 +54,11 @@
       @click.stop.prevent="emit('setFlagged', !flagged)"
     >
       <template #icon>
-        <Star
-          class="icon text-ink-gray-5"
+        <span
+          class="lucide-star icon text-ink-gray-5"
           :class="{ flagged }"
           :style="flagged ? FLAGGED_STAR_STYLE : ''"
+          aria-hidden="true"
         />
       </template>
     </Button>
@@ -66,10 +72,11 @@
     @click.stop.prevent="emit('setFlagged', !flagged)"
   >
     <template #icon>
-      <Star
-        class="text-ink-gray-5 h-5 w-5"
+      <span
+        class="lucide-star text-ink-gray-5 h-5 w-5"
         :class="{ flagged }"
         :style="flagged ? FLAGGED_STAR_STYLE : ''"
+        aria-hidden="true"
       />
     </template>
   </Button>
@@ -77,7 +84,6 @@
 
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
-import { Pin, Star } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRowActions'
