@@ -6,7 +6,6 @@ export const GRID_LINE = 0.5
 export const FRAME_W = 1.5
 export const OUTLINE_W = 1
 export const ACTIVE_W = 2
-export const HEADER_ACCENT_W = OUTLINE_W
 export const SCROLLBAR_THICK = 12
 export const SEL_ALPHA = 0.06
 export const MOVE_ALPHA = 0.1
