@@ -129,8 +129,8 @@
               <p>
                 {{
                   filter
-                    ? __('No mails found for the selected filter.')
-                    : __('No mails in {0}.', [inboxCategory ? tabName(inboxCategory) : folderLabel])
+                    ? __('No mail matches the selected filter.')
+                    : __('No mail in {0}.', [inboxCategory ? tabName(inboxCategory) : folderLabel])
                 }}
               </p>
             </div>
@@ -288,7 +288,7 @@
 
     <div v-else class="text-ink-gray-5 flex w-full flex-col items-center justify-center">
       <NoMails class="text-ink-gray-2 mb-2 h-16 w-16" />
-      <p>{{ __('No mails in {0}.', [folderLabel]) }}</p>
+      <p>{{ __('No mail in {0}.', [folderLabel]) }}</p>
       <Button
         class="mt-3"
         variant="ghost"

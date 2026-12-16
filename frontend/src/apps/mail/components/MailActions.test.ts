@@ -112,12 +112,12 @@ describe("a message's More menu in the dark theme", () => {
   it('offers nothing about colours for a message that is shown as authored', () => {
     const { item } = menuFor(undefined)
     expect(item('Show as Sent')).toBeUndefined()
-    expect(item('Show in Dark Theme')).toBeUndefined()
+    expect(item('Show in dark theme')).toBeUndefined()
   })
 
   it('offers to show a recoloured message as sent', () => {
     const { item, onToggleAsSent } = menuFor('adapted')
-    expect(item('Show in Dark Theme')).toBeUndefined()
+    expect(item('Show in dark theme')).toBeUndefined()
     item('Show as Sent')!.click()
     expect(onToggleAsSent).toHaveBeenCalledOnce()
   })
@@ -125,7 +125,7 @@ describe("a message's More menu in the dark theme", () => {
   it('offers to go back to the dark theme once the message is shown as sent', () => {
     const { item, onToggleAsSent } = menuFor('asSent')
     expect(item('Show as Sent')).toBeUndefined()
-    item('Show in Dark Theme')!.click()
+    item('Show in dark theme')!.click()
     expect(onToggleAsSent).toHaveBeenCalledOnce()
   })
 })
@@ -133,7 +133,7 @@ describe("a message's More menu in the dark theme", () => {
 describe("a message's menu", () => {
   it('offers no event: an event is made from a date in the message instead', () => {
     const { item } = menuFor(undefined)
-    expect(item('Download Email')).toBeDefined()
+    expect(item('Download message')).toBeDefined()
     expect(handed.filter((label) => /event/i.test(label))).toEqual([])
   })
 })
@@ -141,12 +141,12 @@ describe("a message's menu", () => {
 describe("a message's menu beside the conversation toolbar", () => {
   const earlier = fromPartial<Mail>({ ...mail, name: 'm0', id: 'm0' })
   const replyDraft = fromPartial<Mail>({ ...mail, name: 'd1', id: 'd1', draft: 1 })
-  const toolbarRepeats = ['Mark as Junk', 'Move to Trash', 'Mark Unread from Here', 'Print']
+  const toolbarRepeats = ['Mark as Junk', 'Move to Trash', 'Mark unread from here', 'Print']
 
   it('leaves the toolbar its actions when the message is the only one, a draft beside it or not', () => {
     const { item } = menuFor(undefined, [mail, replyDraft])
     for (const label of toolbarRepeats) expect(item(label)).toBeUndefined()
-    expect(item('Block Sender')).toBeDefined()
+    expect(item('Block sender')).toBeDefined()
   })
 
   it('keeps them for this one message in a longer conversation', () => {

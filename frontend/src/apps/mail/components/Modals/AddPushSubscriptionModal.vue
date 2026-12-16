@@ -2,7 +2,7 @@
   <Dialog
     v-model:open="show"
     v-bind="{
-      title: __('New Push Subscription'),
+      title: __('New push subscription'),
       actions: [
         {
           label: __('Create'),
@@ -32,7 +32,7 @@
           v-model="deviceClientId"
           type="text"
           variant="outline"
-          :label="__('Device Client ID')"
+          :label="__('Device client ID')"
           :placeholder="__('Auto-generated if left blank')"
           :description="__('Uniquely identifies the client and device.')"
         />

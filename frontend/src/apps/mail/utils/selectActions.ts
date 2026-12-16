@@ -83,7 +83,7 @@ export const selectActions = (
   return [
     {
       group: 'act',
-      label: __('Mark as Read (Shift+U)'),
+      label: __('Mark as read (Shift+U)'),
       shortLabel: __('Read'),
       onClick: run.read,
       icon: MailOpen,
@@ -91,7 +91,7 @@ export const selectActions = (
     },
     {
       group: 'act',
-      label: __('Mark as Unread (U)'),
+      label: __('Mark as unread (U)'),
       shortLabel: __('Unread'),
       onClick: run.unread,
       icon: MailIcon,
@@ -152,7 +152,7 @@ export const selectActions = (
     },
     {
       group: 'act',
-      label: __('Delete Conversations (Shift+Delete)'),
+      label: __('Delete conversations (Shift+Delete)'),
       shortLabel: __('Delete'),
       onClick: run.delete,
       icon: Trash2,
@@ -180,7 +180,7 @@ export const selectActions = (
     },
     {
       group: 'later',
-      label: __('Pin to Top'),
+      label: __('Pin to top'),
       shortLabel: __('Pin'),
       onClick: run.pin,
       icon: Pin,

@@ -77,7 +77,7 @@
               class="text-ink-gray-6 hover:text-ink-gray-8 flex items-center gap-1 text-sm"
               @click="openEmail"
             >
-              {{ __('Open email') }}
+              {{ __('Open message') }}
               <ArrowUpRight class="h-3.5 w-3.5" />
             </button>
           </template>
@@ -393,8 +393,8 @@ async function cancelScheduleSubmit() {
     showCancel.value = false
     raiseToast(
       result.id
-        ? __('Delivery cancelled. The message is back in your drafts.')
-        : __('Delivery cancelled'),
+        ? __('Delivery canceled. The message is back in your drafts.')
+        : __('Delivery canceled'),
       'success',
     )
     backToList()
@@ -403,8 +403,8 @@ async function cancelScheduleSubmit() {
   }
 }
 const sendNowOptions = computed(() => ({
-  title: __('Send Now'),
-  message: __('Deliver this email immediately instead of at the scheduled time?'),
+  title: __('Send now'),
+  message: __('Deliver this message immediately instead of at the scheduled time?'),
   actions: [
     {
       label: __('Send'),
@@ -415,11 +415,11 @@ const sendNowOptions = computed(() => ({
   ],
 }))
 const retryOptions = computed(() => ({
-  title: __('Send Again'),
+  title: __('Send again'),
   message:
     data.value?.status === 'failed'
-      ? __('The delivery failed. Try to send this email again now?')
-      : __('Send this email again now?'),
+      ? __('The delivery failed. Try to send this message again now?')
+      : __('Send this message again now?'),
   actions: [
     {
       label: __('Send'),
@@ -430,7 +430,7 @@ const retryOptions = computed(() => ({
   ],
 }))
 const cancelOptions = computed(() => ({
-  title: __('Cancel Delivery'),
+  title: __('Cancel delivery'),
   message: data.value?.email_deleted
     ? __('Cancel the scheduled delivery?')
     : __('Cancel the scheduled delivery and move the message back to Drafts?'),

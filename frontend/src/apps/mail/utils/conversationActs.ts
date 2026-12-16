@@ -299,7 +299,7 @@ const actingLabel = (action: string) => {
     case 'not_junk':
       return __('Moving to Inbox')
     case 'junk':
-      return __('Moving to Spam')
+      return __('Moving to Junk')
     case 'trash':
       return __('Moving to Trash')
     case 'read':

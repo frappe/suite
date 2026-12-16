@@ -194,7 +194,7 @@ describe('activityEntries', () => {
     const { activityEntries } = await load()
     const entries = activityEntries(details({ status: 'cancelled' }))
     expect(entries).toEqual([
-      { key: 'cancelled', title: 'Delivery cancelled', detail: undefined, theme: 'gray' },
+      { key: 'cancelled', title: 'Delivery canceled', detail: undefined, theme: 'gray' },
     ])
     expect(activityEntries(details({ status: 'cancelled', email_deleted: true }))[0].detail).toBe(
       'The message itself was deleted afterwards',

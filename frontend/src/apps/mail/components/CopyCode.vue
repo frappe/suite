@@ -6,8 +6,8 @@
       size="sm"
       variant="ghost"
       class="shrink-0"
-      :tooltip="__('Copy Code')"
-      :aria-label="__('Copy Code')"
+      :tooltip="__('Copy code')"
+      :aria-label="__('Copy code')"
       @click="copyToClipBoard"
     />
   </div>

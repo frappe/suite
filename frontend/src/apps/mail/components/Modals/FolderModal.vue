@@ -73,16 +73,16 @@
               </Alert>
               <FormControl
                 v-model="automationRules.emails_from"
-                :label="__('Emails From')"
+                :label="__('Mail from')"
                 :placeholder="__('john@example.com, jane@example.com, *@example.io')"
                 variant="outline"
                 :description="
-                  __('Emails from these addresses will be automatically moved to this folder.')
+                  __('Mail from these addresses will be automatically moved to this folder.')
                 "
               />
               <FormControl
                 v-model="automationRules.subject_contains"
-                :label="__('Subject Contains')"
+                :label="__('Subject contains')"
                 :placeholder="__('Important, Urgent, Follow Up')"
                 variant="outline"
                 :description="
@@ -94,7 +94,7 @@
               <FormControl
                 v-if="automationRules.emails_from && automationRules.subject_contains"
                 v-model="automationRules.match_if"
-                :label="__('Match If')"
+                :label="__('Match if')"
                 type="select"
                 variant="outline"
                 :options="[
@@ -105,9 +105,9 @@
               <template v-if="automationRules.emails_from || automationRules.subject_contains">
                 <hr />
                 <SettingsRow
-                  :title="__('Mark as Read')"
+                  :title="__('Mark as read')"
                   :description="
-                    __('Automatically mark emails as read when they are moved to this folder.')
+                    __('Automatically mark mail as read when it is moved to this folder.')
                   "
                   class="!py-0"
                 >
@@ -117,8 +117,8 @@
                   />
                 </SettingsRow>
                 <SettingsRow
-                  :title="__('Add Star')"
-                  :description="__('Automatically star emails when they are moved to this folder.')"
+                  :title="__('Add star')"
+                  :description="__('Automatically star mail when it is moved to this folder.')"
                   class="!py-0"
                 >
                   <Switch v-model="automationRules.add_star" :disabled="isNotificationsDisabled" />

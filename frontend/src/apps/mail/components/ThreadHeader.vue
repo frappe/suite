@@ -73,12 +73,12 @@
           </div>
           <Divider v-if="visibleActions.length && !inDrafts && !isMobile" v-bind="GROUP_LINE" />
           <div v-if="!inDrafts && !isMobile" class="flex items-center space-x-2">
-            <AdaptiveDropdown :options="moveToOptions" :title="__('Move To')">
+            <AdaptiveDropdown :options="moveToOptions" :title="__('Move to')">
               <Button
                 variant="ghost"
                 class="max-sm:!h-8 max-sm:!w-8 touch-target"
-                :tooltip="__('Move To')"
-                :aria-label="__('Move To')"
+                :tooltip="__('Move to')"
+                :aria-label="__('Move to')"
               >
                 <template #icon>
                   <FolderInput class="icon max-sm:!size-4.5" />
@@ -111,8 +111,8 @@
             <Button
               v-if="pinnable"
               variant="ghost"
-              :tooltip="pinned ? __('Unpin') : __('Pin to Top')"
-              :aria-label="pinned ? __('Unpin') : __('Pin to Top')"
+              :tooltip="pinned ? __('Unpin') : __('Pin to top')"
+              :aria-label="pinned ? __('Unpin') : __('Pin to top')"
               @click="emit('setPinned', !pinned, pinFolder)"
             >
               <template #icon>
@@ -127,7 +127,7 @@
               v-if="!inDrafts"
               v-model:open="moveToOpen"
               :options="moveToOptions"
-              :title="__('Move To')"
+              :title="__('Move to')"
             />
             <AdaptiveDropdown
               v-if="!inDrafts && folderOptions.length"
@@ -153,8 +153,8 @@
       <div v-if="threads.includes(threadID) && !isMobile" class="!ml-auto flex space-x-2">
         <Button
           variant="ghost"
-          :tooltip="__('Previous Conversation (↑/K)')"
-          :aria-label="__('Previous Conversation')"
+          :tooltip="__('Previous conversation (↑/K)')"
+          :aria-label="__('Previous conversation')"
           aria-keyshortcuts="ArrowUp K"
           :disabled="threadID === threads[0]"
           @click="emit('prevThread')"
@@ -166,8 +166,8 @@
 
         <Button
           variant="ghost"
-          :tooltip="__('Next Conversation (↓/J)')"
-          :aria-label="__('Next Conversation')"
+          :tooltip="__('Next conversation (↓/J)')"
+          :aria-label="__('Next conversation')"
           aria-keyshortcuts="ArrowDown J"
           :disabled="threadID === threads.at(-1) && !canGoNext"
           @click="emit('nextThread')"
@@ -351,7 +351,7 @@ const moreSheetOptions = computed(() => {
     ? []
     : [
         {
-          label: __('Move To'),
+          label: __('Move to'),
           icon: FolderInput,
           onClick: () => (moveToOpen.value = true),
           drillsIn: true,
@@ -388,7 +388,7 @@ const laterOptions = computed(() => [
   ...(pinnable.value
     ? [
         {
-          label: pinned.value ? __('Unpin') : __('Pin to Top'),
+          label: pinned.value ? __('Unpin') : __('Pin to top'),
           icon: pinned.value ? PinOff : Pin,
           onClick: () => emit('setPinned', !pinned.value, pinFolder.value),
         },
@@ -399,7 +399,7 @@ const laterOptions = computed(() => [
 
 const moreActions = computed((): Action[] => [
   {
-    label: __('Mark as Unread (U)'),
+    label: __('Mark as unread (U)'),
     onClick: () => emit('setSeen', false),
     icon: MailIcon,
     condition: () => !inDrafts.value,
@@ -459,7 +459,7 @@ const moreActions = computed((): Action[] => [
     condition: () => inDrafts.value,
   },
   {
-    label: __('Delete Conversation (Shift+Delete)'),
+    label: __('Delete conversation (Shift+Delete)'),
     onClick: () => emit('deleteThread'),
     icon: Trash2,
     condition: () => threadMailboxes.value.includes(mailboxIds.value.trash),

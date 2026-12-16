@@ -153,7 +153,7 @@ describe('Exchange page', () => {
 
     await vi.waitFor(() => expect(element.querySelector('h1')).not.toBeNull())
     const crumb = Array.from(element.querySelectorAll('a')).find(
-      (link) => link.textContent?.trim() === 'Mail Exchanges',
+      (link) => link.textContent?.trim() === 'Mail exchanges',
     )
     expect(crumb).toBeDefined()
     crumb!.click()

@@ -588,7 +588,7 @@ const localDraftActions = computed(() => [
         onClick: () => emit('reply'),
       },
       {
-        label: __('Reply All'),
+        label: __('Reply all'),
         icon: ReplyAll,
         onClick: () => emit('replyAll'),
       },
@@ -603,7 +603,7 @@ const localDraftActions = computed(() => [
     group: '',
     options: [
       {
-        label: __('Pop Out'),
+        label: __('Pop out'),
         icon: ExternalLink,
         onClick: () => popOut(),
         condition: () => !isLoading.value,
