@@ -10,6 +10,7 @@ export interface ClipboardTargetState {
   editorRoot?: Container | null
   bodyEl?: unknown
   pageTextSelected?: boolean
+  action?: 'copy' | 'cut' | 'paste'
   editing: boolean
 }
 
@@ -36,11 +37,13 @@ export function isCanvasClipboardTarget({
   editorRoot,
   bodyEl,
   pageTextSelected,
+  action,
   editing,
 }: ClipboardTargetState): boolean {
   if (editing || activeEl === formulaEl) return false
   if (activeEl === canvasEl || !!gridWrap?.contains(activeEl)) return true
-  if (!gridWrap || !editorRoot || pageTextSelected) return false
+  if (!gridWrap || !editorRoot) return false
+  if (pageTextSelected && action !== 'paste') return false
   if (activeEl == null || activeEl === bodyEl) return true
   return editorRoot.contains(activeEl) && isQuietControl(activeEl)
 }

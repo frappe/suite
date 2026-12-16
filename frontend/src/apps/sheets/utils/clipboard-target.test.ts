@@ -67,13 +67,19 @@ describe('isCanvasClipboardTarget', () => {
       expect(isCanvasClipboardTarget({ ...around, activeEl: shellButton })).toBe(false)
     })
 
-    it('is false when the person selected text on the page, so that text is what they copy', () => {
-      expect(isCanvasClipboardTarget({ ...around, activeEl: bodyEl, pageTextSelected: true })).toBe(
+    it('is false for copy and cut when the person selected text on the page, so that text is what they copy', () => {
+      const selected = { ...around, pageTextSelected: true }
+      expect(isCanvasClipboardTarget({ ...selected, activeEl: bodyEl, action: 'copy' })).toBe(false)
+      expect(isCanvasClipboardTarget({ ...selected, activeEl: tabButton, action: 'cut' })).toBe(
         false,
       )
-      expect(
-        isCanvasClipboardTarget({ ...around, activeEl: tabButton, pageTextSelected: true }),
-      ).toBe(false)
+    })
+
+    it('still pastes into the grid when text on the page is selected, as the page cannot take a paste', () => {
+      const selected = { ...around, pageTextSelected: true, action: 'paste' as const }
+      expect(isCanvasClipboardTarget({ ...selected, activeEl: bodyEl })).toBe(true)
+      expect(isCanvasClipboardTarget({ ...selected, activeEl: tabButton })).toBe(true)
+      expect(isCanvasClipboardTarget({ ...selected, activeEl: renameInput })).toBe(false)
     })
 
     it('still gives the formula bar and an edited cell their own paste', () => {
