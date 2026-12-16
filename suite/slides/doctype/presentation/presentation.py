@@ -54,19 +54,15 @@ class Presentation(drive.DriveContent, Document):
     composite.
     """
 
-    def insert(self, *args, **kwargs):
-        self.refuse_another_decks_rows()
-        return super().insert(*args, **kwargs)
+    def set_unknown_children_as_new(self):
+        """Remember slide names before Frappe clears the ones from another deck.
 
-    def save(self, *args, **kwargs):
-        """Refuse another deck's row before Frappe gives it a new name.
-
-        `Document._save` treats a child whose name is not already in this
-        document as a new row and clears that name before `validate`. The
-        check in `validate` then cannot see which deck the row came from.
+        `Document._save` does that after the permission check and after it locks
+        this presentation, and before `validate`. The refusal stays in
+        `validate`, after the converted-deck check, and reads the names kept here.
         """
-        self.refuse_another_decks_rows()
-        return super().save(*args, **kwargs)
+        self._slide_names_before_rename = [row.name for row in self.slides if row.name]
+        super().set_unknown_children_as_new()
 
     def validate(self):
         if not self.is_new() and self.body_changed():
@@ -90,7 +86,11 @@ class Presentation(drive.DriveContent, Document):
 
     def refuse_another_decks_rows(self) -> None:
         """Refuse a row that belongs to another deck: a parent save writes it here without `Slide.save`'s fence."""
-        names = [row.name for row in self.slides if row.name]
+        names = getattr(self, "_slide_names_before_rename", None)
+        if names is None:
+            names = [row.name for row in self.slides if row.name]
+        if not names:
+            return
         rows = frappe.db.get_values(
             "Slide",
             {"name": ("in", names)},
