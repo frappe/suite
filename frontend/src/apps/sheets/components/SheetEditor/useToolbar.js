@@ -64,6 +64,7 @@ export function useToolbar({
     }
     history.pushOp(op)
     getGrid()?.render()
+    getGrid()?.refreshEditor?.()
     refreshActiveFormat()
     syncFlags()
     markDirty?.()

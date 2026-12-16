@@ -20,6 +20,7 @@ import { translate as __ } from '@/platform/translation'
  *
  * @param {{
  *   formulaInputEl: () => HTMLElement | null,
+ *   cellEditorEl?: () => HTMLElement | null,
  *   undo: () => void, redo: () => void, onSave: () => void,
  *   toggleFmt: (fmt: string) => void, repeatLast: () => void,
  *   toggleShowFormulas: () => void,
@@ -80,6 +81,7 @@ function whenTyped(characters, run) {
 export function useShortcuts(actions) {
   const {
     formulaInputEl,
+    cellEditorEl,
     undo,
     redo,
     onSave,
@@ -122,6 +124,20 @@ export function useShortcuts(actions) {
   function _isInInput() {
     const ae = document.activeElement
     return ae?.tagName === 'INPUT' && ae !== formulaInputEl?.()
+  }
+
+  function cellStyle(style) {
+    return {
+      allowInInput: true,
+      preventDefault: false,
+      handler: (e) => {
+        const t = e.target
+        const isField = t?.isContentEditable || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA'
+        if (isField && t !== cellEditorEl?.()) return
+        e.preventDefault()
+        toggleFmt(style)
+      },
+    }
   }
 
   function openFind() {
@@ -293,21 +309,21 @@ export function useShortcuts(actions) {
       description: 'Bold',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('bold'),
+      ...cellStyle('bold'),
     },
     {
       combo: 'Mod+I',
       description: 'Italic',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('italic'),
+      ...cellStyle('italic'),
     },
     {
       combo: 'Mod+U',
       description: 'Underline',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('underline'),
+      ...cellStyle('underline'),
     },
     {
       combo: 'Mod+Shift+X',

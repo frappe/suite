@@ -91,7 +91,7 @@ function find(combo) {
   return registered.find((c) => c.combo === parts.join('+') && typeof c.handler === 'function')
 }
 function fire(combo) {
-  find(combo)?.handler?.()
+  find(combo)?.handler?.(new KeyboardEvent('keydown', { key: combo.key }))
 }
 
 beforeEach(() => {

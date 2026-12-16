@@ -138,6 +138,7 @@
           size="sm"
           icon="lucide-bold"
           :tooltip="__('Bold (Ctrl+B)')"
+          @mousedown.prevent
           @click="emit('toggle-format', 'bold')"
         />
         <Button
@@ -147,6 +148,7 @@
           size="sm"
           icon="lucide-italic"
           :tooltip="__('Italic (Ctrl+I)')"
+          @mousedown.prevent
           @click="emit('toggle-format', 'italic')"
         />
         <Button
@@ -156,6 +158,7 @@
           size="sm"
           icon="lucide-underline"
           :tooltip="__('Underline (Ctrl+U)')"
+          @mousedown.prevent
           @click="emit('toggle-format', 'underline')"
         />
         <Button
