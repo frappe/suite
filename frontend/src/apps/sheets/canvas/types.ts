@@ -153,6 +153,7 @@ export interface Grid {
   setSelection(range?: Partial<SelRange>): void
   getPreMousedownSel(): SelRange | null
   moveTo(r: number, c: number): void
+  reveal(r: number, c: number): void
   openAt(topLeft: Cell, active?: Cell | null): void
 
   getColWidth(c: number): number

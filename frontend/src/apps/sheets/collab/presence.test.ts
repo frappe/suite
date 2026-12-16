@@ -64,7 +64,12 @@ describe('presence', () => {
       label: 'Ann',
     })
     expect(users).toEqual([
-      expect.objectContaining({ user: 'ann@x', full_name: 'Ann Lee', sub_sheet: 'Sheet1' }),
+      expect.objectContaining({
+        user: 'ann@x',
+        full_name: 'Ann Lee',
+        sub_sheet: 'Sheet1',
+        cell: { row: 2, col: 1 },
+      }),
     ])
     expect(cursors.get('7')!.colour).toBe(users[0]!.colour)
   })
@@ -118,6 +123,7 @@ describe('presence', () => {
     const { users, cursors } = readPresence(p, doc, 'me@x', names)
     expect(users.map((u) => u.user)).toEqual(['viewer@x'])
     expect(users[0]!.sub_sheet).toBeNull()
+    expect(users[0]!.cell).toBeNull()
     expect(cursors.size).toBe(0)
   })
 
