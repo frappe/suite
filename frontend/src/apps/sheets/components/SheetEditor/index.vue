@@ -474,6 +474,7 @@
         @pivot="openPivotDialog()"
         @chart="openChartDialog()"
         @slicer="insertSlicer()"
+        @link="fromContextMenu(openHyperlinkDialog)"
       />
 
       <PivotDialog
@@ -2664,6 +2665,7 @@ function _pinGridWrapScroll() {
 }
 function _setupEventListeners() {
   canvasRef.value.addEventListener('contextmenu', _onCanvasContextMenu)
+  canvasRef.value.addEventListener('keydown', onGridKey)
   ro = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect
     grid.resize(width, height)
@@ -3198,7 +3200,7 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
-const { onGlobalKey } = useShortcuts({
+const { onGlobalKey, onGridKey } = useShortcuts({
   formulaInputEl: () => formulaInputRef.value,
   undo,
   redo,

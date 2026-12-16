@@ -531,5 +531,13 @@ export function useShortcuts(actions) {
     }
   }
 
-  return { onGlobalKey }
+  function onGridKey(e) {
+    if (readOnly()) return
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+    e.preventDefault()
+    e.stopPropagation()
+    openHyperlinkDialog()
+  }
+
+  return { onGlobalKey, onGridKey }
 }

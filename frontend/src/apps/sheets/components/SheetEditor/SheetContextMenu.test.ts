@@ -48,6 +48,7 @@ async function mountMenu(
     onAutoFitRow: vi.fn(),
     onAutoFitCol: vi.fn(),
     onDeleteRow: vi.fn(),
+    onLink: vi.fn(),
     onClose: vi.fn(),
   }
   const app = createApp({
@@ -143,8 +144,21 @@ describe('SheetContextMenu', () => {
       ['Sort A → Z', 'Sort Z → A', 'Sort range…'],
       ['Data validation…', 'Conditional format…', 'Protect range'],
       ['Split text to columns'],
-      ['Insert pivot table…', 'Insert chart…', 'Insert slicer'],
+      ['Insert pivot table…', 'Insert chart…', 'Insert slicer', 'Link…'],
     ])
+  })
+
+  it('opens the link dialog from Link… with the link icon', async () => {
+    const m = await mountMenu('cell', 1, 1)
+    const link = items().find((el) => label(el) === 'Link…')!
+    expect(link.querySelector('.lucide-link, [class*="lucide-link"]')).not.toBeNull()
+    await m.click('Link…')
+    expect(m.onLink).toHaveBeenCalledTimes(1)
+    expect(m.onClose).toHaveBeenCalled()
+  })
+
+  it.each<Mode>(['colHeader', 'rowHeader'])('leaves Link… off the %s menu', async (mode) => {
+    expect((await mountMenu(mode, 1, 1)).labels).not.toContain('Link…')
   })
 
   it('draws only the delete items in red', async () => {

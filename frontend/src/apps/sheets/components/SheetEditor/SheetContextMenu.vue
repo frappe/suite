@@ -73,6 +73,7 @@ const emit = defineEmits<{
   pivot: []
   chart: []
   slicer: []
+  link: []
   close: []
 }>()
 
@@ -311,6 +312,7 @@ const options = computed(() => {
         { label: __('Insert pivot table…'), icon: 'lucide-layout', onClick: () => emit('pivot') },
         { label: __('Insert chart…'), icon: 'lucide-chart-bar', onClick: () => emit('chart') },
         { label: __('Insert slicer'), icon: 'lucide-filter', onClick: () => emit('slicer') },
+        { label: __('Link…'), icon: 'lucide-link', onClick: () => emit('link') },
       ],
     ]
   }
