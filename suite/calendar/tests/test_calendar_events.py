@@ -14,6 +14,7 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
     add_calendar_event,
     delete_calendar_event_instance,
     delete_calendar_events,
+    update_calendar_event,
     update_calendar_event_instance,
 )
 from suite.calendar.doctype.calendar_event.calendar_event import (
@@ -245,3 +246,41 @@ class TestCalendarEvents(StalwartIntegrationTestCase):
         with self.set_user(self.member.email):
             self.assertEqual(get_events_by_ids(self.account, ["nope"]), [])
             self.assertRaises(frappe.DoesNotExistError, edit_calendar_event, self.account, "nope", title="x")
+
+    def test_a_save_without_the_uid_keeps_the_stored_one(self):
+        with self.set_user(self.member.email):
+            event_id = add_calendar_event(
+                self.account, title="Kept uid", start="2026-09-22T09:00:00", duration="PT30M", time_zone="UTC"
+            )
+            client = account_client(self.account)
+            uid = jmap_events.get_events(client, [event_id])[0]["uid"]
+
+            update_calendar_event(
+                self.account,
+                event_id,
+                title="Kept uid, renamed",
+                start="2026-09-22T09:00:00",
+                duration="PT30M",
+                time_zone="UTC",
+            )
+
+            self.assertEqual(jmap_events.get_events(client, [event_id])[0].get("uid"), uid)
+
+    def test_an_event_with_no_uid_is_left_out_of_the_range(self):
+        """Another client can store an event without a uid; the rest of the range still loads."""
+        kept = f"Kept {unique_name('event')}"
+        bare = f"Bare {unique_name('event')}"
+        with self.set_user(self.member.email):
+            for title in (kept, bare):
+                add_calendar_event(
+                    self.account, title=title, start="2026-09-21T09:00:00", duration="PT30M", time_zone="UTC"
+                )
+        bare_id = self._wait_for_event(bare)[0]["id"]
+        self._wait_for_event(kept)
+
+        with self.set_user(self.member.email):
+            with account_client(self.account).batch() as b:
+                b.calendars.calendar_event.set(update={bare_id: {"uid": None}})
+
+        self.assertEqual(self._events_in_range(bare), [])
+        self.assertEqual(len(self._events_in_range(kept)), 1)

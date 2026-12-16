@@ -90,7 +90,10 @@ def update_events(
     events: list[dict],
     send_scheduling_messages: bool = False,
 ) -> SetResult:
-    """Updates calendar events from snake_case event rows (same shape the old service took)."""
+    """Updates calendar events from snake_case event rows (same shape the old service took).
+
+    A row without a uid keeps the stored one: Stalwart takes a `null` uid as an order to drop it,
+    and an event with no uid can no longer be read back."""
 
     payload = {}
     for event in events:
@@ -106,7 +109,6 @@ def update_events(
             "privacy": event.get("privacy"),
             "freeBusyStatus": event.get("free_busy_status"),
             "alerts": alerts_map(event.get("alerts")),
-            "uid": event["uid"],
             "organizerCalendarAddress": _mailto(organizer) if organizer else None,
             "status": event.get("status"),
             "isDraft": bool(event.get("is_draft") or False),
@@ -124,6 +126,8 @@ def update_events(
             "updated": utcnow(),
         }
 
+        if uid := event.get("uid"):
+            payload[event["id"]]["uid"] = uid
         if (sequence := event.get("sequence")) is not None:
             payload[event["id"]]["sequence"] = int(sequence)
         if (keywords := event.get("keywords")) is not None:
