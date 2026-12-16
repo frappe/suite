@@ -157,4 +157,13 @@ describe('serialize / restore', () => {
     expect([...vm.filterHiddenRows]).toEqual([6, 7, 8])
     expect(vm.serialize().hiddenRows).toEqual([9])
   })
+
+  it('a same-sheet restore keeps a row hidden by hand that the filter also hides', () => {
+    const vm = createViewModel()
+    vm.setHiddenRows([4, 6, 7, 8])
+    vm.setFilterHiddenRows([6, 7, 8])
+    vm.restore({ hiddenRows: [4, 7] }, { keepFilter: true })
+    expect([...vm.hiddenRows].sort((a, b) => a - b)).toEqual([4, 6, 7, 8])
+    expect(vm.serialize().hiddenRows).toEqual([4, 7])
+  })
 })

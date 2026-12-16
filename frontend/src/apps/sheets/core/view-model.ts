@@ -290,8 +290,10 @@ export function createViewModel(): ViewModel {
       freeze.rows = snap.freezeRows || 0
       freeze.cols = snap.freezeCols || 0
       replace(hiddenRows, snap.hiddenRows || [])
-      if (keepFilter) for (const r of filterHiddenRows) hiddenRows.add(r)
-      else filterHiddenRows.clear()
+      if (keepFilter) {
+        for (const r of hiddenRows) filterHiddenRows.delete(r)
+        for (const r of filterHiddenRows) hiddenRows.add(r)
+      } else filterHiddenRows.clear()
       replace(hiddenCols, snap.hiddenCols || [])
       totalRows = clampTotal(
         typeof snap.totalRows === 'number' ? snap.totalRows : DEFAULT_TOTAL_ROWS,
