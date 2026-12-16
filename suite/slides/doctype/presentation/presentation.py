@@ -54,6 +54,20 @@ class Presentation(drive.DriveContent, Document):
     composite.
     """
 
+    def insert(self, *args, **kwargs):
+        self.refuse_another_decks_rows()
+        return super().insert(*args, **kwargs)
+
+    def save(self, *args, **kwargs):
+        """Refuse another deck's row before Frappe gives it a new name.
+
+        `Document._save` treats a child whose name is not already in this
+        document as a new row and clears that name before `validate`. The
+        check in `validate` then cannot see which deck the row came from.
+        """
+        self.refuse_another_decks_rows()
+        return super().save(*args, **kwargs)
+
     def validate(self):
         if not self.is_new() and self.body_changed():
             slides_drive.refuse_row_write(self.node)

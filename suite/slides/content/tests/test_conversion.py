@@ -372,7 +372,7 @@ class TestOldPathsOnAConvertedDeck(ConversionCase):
         deck.append("slides", row.as_dict())
 
         with self.assertRaises(drive.DriveConflict):
-            deck.save()
+            frappe.client.save(deck.as_dict())
 
         frappe.db.rollback()
         self.assertEqual(self.rows(node), before)
@@ -386,7 +386,7 @@ class TestOldPathsOnAConvertedDeck(ConversionCase):
         deck.append("slides", row.as_dict())
 
         with self.assertRaises(drive.DriveConflict):
-            deck.save()
+            frappe.client.save(deck.as_dict())
 
         frappe.db.rollback()
         self.assertEqual(self.rows(node), before)
