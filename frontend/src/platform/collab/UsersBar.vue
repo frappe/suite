@@ -23,29 +23,22 @@
       <div class="peer-chip bg-surface-gray-2 text-ink-gray-5">+{{ hiddenCount }}</div>
     </Tooltip>
   </DefineMore>
-  <DefineItem v-slot="{ item }">
+  <DefineItem v-slot="{ person }">
     <div
       class="flex items-center gap-2 py-1.5 px-2 rounded-4 cursor-pointer hover:bg-surface-gray-1 focus:outline-none"
     >
-      <Avatar
-        v-if="item.person.avatar"
-        :size="'md'"
-        :image="item.person.avatar"
-        :label="item.person.name"
-      />
+      <Avatar v-if="person.avatar" :size="'md'" :image="person.avatar" :label="person.name" />
       <span
         v-else
         class="peer-colour peer-chip peer-chip-md peer-initials"
-        :style="peerColourStyle(item.person)"
+        :style="peerColourStyle(person)"
         aria-hidden="true"
       >
-        {{ initialsOf(item.person.name) }}
+        {{ initialsOf(person.name) }}
       </span>
       <div class="text-sm text-ink-gray-8 mr-4 flex flex-col gap-0.5">
-        <span>{{ item.person.name }}</span>
-        <span v-if="emailOf(item.person)" class="text-xs text-ink-gray-5">{{
-          emailOf(item.person)
-        }}</span>
+        <span>{{ person.name }}</span>
+        <span v-if="emailOf(person)" class="text-xs text-ink-gray-5">{{ emailOf(person) }}</span>
       </div>
     </div>
   </DefineItem>
@@ -73,7 +66,7 @@
         </button>
       </template>
       <template #item="{ item }">
-        <ReuseItem :item="item" />
+        <ReuseItem :person="item.person" />
       </template>
     </Dropdown>
   </div>
@@ -96,7 +89,7 @@
       </button>
     </template>
     <template #item="{ item }">
-      <ReuseItem :item="item" />
+      <ReuseItem :person="item.person" />
     </template>
   </Dropdown>
 </template>
@@ -125,9 +118,7 @@ const props = defineProps<{ users: Person[]; onPick?: (id: string) => void }>()
 
 const [DefineFace, ReuseFace] = createReusableTemplate<{ user: Person }>()
 const [DefineMore, ReuseMore] = createReusableTemplate()
-const [DefineItem, ReuseItem] = createReusableTemplate<{
-  item: { label: string; value: string; person: Person }
-}>()
+const [DefineItem, ReuseItem] = createReusableTemplate<{ person: Person }>()
 
 const MINUTE_MS = 60_000
 const TICK_MS = 30_000
