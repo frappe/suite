@@ -266,7 +266,7 @@ function commitHex(close) {
           .join('')
       : h
   const v = '#' + full.toLowerCase()
-  choose(v, close, !eqHex(v, props.modelValue))
+  choose(v, close, Boolean(close) || !eqHex(v, props.modelValue))
 }
 
 function contrast(hex) {
@@ -321,7 +321,7 @@ function contrast(hex) {
   @apply rounded-full;
   width: 20px;
   height: 20px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--outline-gray-3);
   cursor: pointer;
   padding: 0;
   display: flex;
