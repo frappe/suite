@@ -4,7 +4,7 @@ import { initSync } from '@ironcalc/wasm'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { CommandTypes } from './commands.js'
-import { MAX_VIEWPORT_CELLS } from './limits.js'
+import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
 import { createWorkerHost } from './worker.js'
 
 const require = createRequire(import.meta.url)
@@ -216,6 +216,19 @@ describe('worker host — findCells', () => {
       { row: 4, col: 1, input: '=UPPER("apple")' },
       { row: 900000, col: 5, input: 'crab apple' },
     ])
+  })
+
+  it('stops at the display limit for Find, and finds every match when asked for all', () => {
+    ok('init', { snapshotBytes: null })
+    const total = MAX_FIND_RESULTS + 1
+    const commands = Array.from({ length: total }, (_, i) => setInput('Sheet1', i + 1, 1, 'North'))
+    ok('apply', { commands: [cmd(CommandTypes.batch, { commands })] })
+    expect(ok('findCells', { sheet: 'Sheet1', query: 'north' }).cells).toHaveLength(
+      MAX_FIND_RESULTS,
+    )
+    const all = ok('findCells', { sheet: 'Sheet1', query: 'north', all: true }).cells
+    expect(all).toHaveLength(total)
+    expect(all.at(-1)).toEqual({ row: total, col: 1, input: 'North' })
   })
 
   it('finds nothing for an empty query', () => {

@@ -162,11 +162,12 @@ async function replaceCurrent() {
 }
 
 async function replaceAll() {
-  if (!findQuery.value) return
-  if (!(await _buildMatches())) return
+  const q = findQuery.value
+  if (!q) return
   const sheet = props.sheet
-  const mine = _search
-  const found = matches.value
+  const mine = ++_search
+  const found = await props.find(q, sheet, { all: true })
+  if (mine !== _search) return
   const inputs = await props.read(
     found.map((m) => m.id),
     sheet,

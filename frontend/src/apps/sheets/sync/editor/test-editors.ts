@@ -45,20 +45,21 @@ export class Sheet {
 
   async request({ address, after, body }: SyncRequest): Promise<SyncAnswer> {
     if (!this.isOnline) throw new TypeError('Failed to fetch')
+    const text = body && (await unpacked(body))
     return {
       status: 200,
-      bytes: new TextEncoder().encode(JSON.stringify(this.answer(address, after, body))),
+      bytes: new TextEncoder().encode(JSON.stringify(this.answer(address, after, text))),
     }
   }
 
-  private answer(address: SyncRequest['address'], after = 0, body?: Uint8Array) {
+  private answer(address: SyncRequest['address'], after = 0, body = '') {
     const { server } = this
     const { lineage, epoch, apply, head } = server
     const live = { state: 'live', lineage, epoch, apply, head, rooms: null }
     if (address === 'copy') return { files: 1, ...emptyCopy }
     if (address === 'open') return { ...live, copy: 0, can_write: true, changes: server.changes(0) }
     if (address === 'pull') return { ...live, changes: server.changes(after) }
-    const sent: unknown = JSON.parse(new TextDecoder().decode(body))
+    const sent: unknown = JSON.parse(body)
     if (address === 'session')
       return { browser: server.session(isRecord(sent) ? String(sent.sid) : '') }
     const answer = server.push(asPush(sent))
@@ -102,6 +103,13 @@ export class Sheet {
       },
     }
   }
+}
+
+async function unpacked(body: Uint8Array): Promise<string> {
+  const isGzip = body[0] === 0x1f && body[1] === 0x8b
+  if (!isGzip) return new TextDecoder().decode(body)
+  const stream = new Blob([new Uint8Array(body)]).stream()
+  return new Response(stream.pipeThrough(new DecompressionStream('gzip'))).text()
 }
 
 function asPush(value: unknown): Push {

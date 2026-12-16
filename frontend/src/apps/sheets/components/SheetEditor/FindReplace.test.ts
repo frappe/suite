@@ -3,6 +3,7 @@ import { createApp, h, nextTick, ref } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
 
+import { MAX_FIND_RESULTS } from '../../core/limits'
 import FindReplace from './FindReplace.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -32,12 +33,12 @@ function mountPanel(extra: Record<string, unknown> = {}) {
     setup: () => () =>
       h(FindReplace, {
         sheet: active.value,
-        find: async (query: string, sheet = active.value) => {
+        find: async (query: string, sheet = active.value, { all = false } = {}) => {
           const found = Object.entries(cells[sheet]!)
             .filter(([, input]) => input.toLowerCase().includes(query.toLowerCase()))
             .map(([id, input]) => ({ id, input }))
           await delaySearch
-          return found
+          return all ? found : found.slice(0, MAX_FIND_RESULTS)
         },
         read: async (ids: string[], sheet: string) => {
           await delayRead
@@ -164,6 +165,25 @@ describe('Find and replace across tabs', () => {
     panel.click('Replace')
     expect(panel.edits).toEqual([])
     expect(panel.cells.Sheet2).toEqual({ A1: 'second tab must survive', B2: 'unrelated text' })
+  })
+})
+
+describe('Replace all on a big sheet', () => {
+  it('replaces every match past the Find limit and shows the real count', async () => {
+    const panel = mountPanel()
+    const total = MAX_FIND_RESULTS + 1
+    Object.assign(
+      panel.cells.Sheet1,
+      Object.fromEntries(Array.from({ length: total }, (_, i) => [`A${i + 2}`, 'North'])),
+    )
+    await panel.type('Find', 'North')
+    await panel.type('Replace with', 'Nord')
+    await vi.waitFor(() => expect(panel.root.textContent).toContain(`1 of ${MAX_FIND_RESULTS}`))
+    panel.click('Replace all')
+    await vi.waitFor(() => expect(panel.edits).toHaveLength(1))
+    expect(Object.keys(panel.edits[0]!.after)).toHaveLength(total)
+    expect(Object.values(panel.cells.Sheet1).filter((text) => text === 'North')).toEqual([])
+    await vi.waitFor(() => expect(panel.root.textContent).toContain(`Replaced ${total} cell(s)`))
   })
 })
 
