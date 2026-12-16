@@ -72,6 +72,8 @@
 </template>
 
 <script setup>
+import LucideLock from '~icons/lucide/lock'
+import LucideLockOpen from '~icons/lucide/lock-open'
 import { computed, provide } from 'vue'
 
 import {

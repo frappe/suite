@@ -128,6 +128,7 @@
 
 <script setup lang="ts">
 import LucideCamera from '~icons/lucide/camera'
+import LucideMic from '~icons/lucide/mic'
 import LucideSpeaker from '~icons/lucide/speaker'
 import { Button, FormControl, LoadingText, Tooltip } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'

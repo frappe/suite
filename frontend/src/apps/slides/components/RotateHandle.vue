@@ -9,6 +9,7 @@
   </div>
 </template>
 <script setup>
+import LucideRotateCw from '~icons/lucide/rotate-cw'
 import { computed, inject } from 'vue'
 
 import { slideBounds } from '@/apps/slides/stores/slide'

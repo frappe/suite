@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import vue from '@vitejs/plugin-vue'
-import frappeui from 'frappe-ui/vite'
+import frappeui, { lucideIconsPlugin } from 'frappe-ui/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -52,19 +52,19 @@ const serveNoiseSuppressionAssets = () => {
   }
 }
 
-const dropFrappeUICodeLanguagesEsbuildPlugin = (): Plugin => ({
-  name: 'drop-frappeui-code-languages-esbuild-plugin',
-  apply: 'serve',
-  enforce: 'post',
-  config(config) {
-    const esbuildOptions = config.optimizeDeps?.esbuildOptions
-    if (esbuildOptions?.plugins) {
-      esbuildOptions.plugins = esbuildOptions.plugins.filter(
-        (plugin: { name: string }) => plugin.name !== 'frappeui-code-languages',
-      )
-    }
-  },
-})
+const filteredLucideIconsPlugin = (): Plugin => {
+  const base = lucideIconsPlugin()
+  const plugin: Plugin = { ...base }
+  const resolveId = typeof base.resolveId === 'function' ? base.resolveId : base.resolveId?.handler
+  const load = typeof base.load === 'function' ? base.load : base.load?.handler
+  if (resolveId) {
+    plugin.resolveId = { filter: { id: /^~icons\/lucide\// }, handler: resolveId }
+  }
+  if (load) {
+    plugin.load = { filter: { id: /^virtual:frappe-ui-lucide\// }, handler: load }
+  }
+  return plugin
+}
 
 const benchRoot = path.resolve(__dirname, '../..')
 const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json')
@@ -87,7 +87,8 @@ export default defineConfig(({ mode }) => ({
     serveNoiseSuppressionAssets(),
     frappeui({
       frappeProxy: { source: '^/(desk|app|login|api|assets|files|private|f/|(drive/)?l/)' },
-      lucideIcons: true,
+      codeLanguages: false,
+      lucideIcons: false,
       jinjaBootData: true,
       buildConfig: {
         outDir: path.resolve(__dirname, 'suite/public/frontend'),
@@ -97,7 +98,7 @@ export default defineConfig(({ mode }) => ({
         sourcemap: true,
       },
     }),
-    dropFrappeUICodeLanguagesEsbuildPlugin(),
+    filteredLucideIconsPlugin(),
     vue(),
     {
       name: 'suite-build-stamp',

@@ -49,6 +49,8 @@
 
 <script setup>
 import { useVirtualizer } from '@tanstack/vue-virtual'
+import LucideChevronRight from '~icons/lucide/chevron-right'
+import LucidePlus from '~icons/lucide/plus'
 import { ContextMenu } from 'frappe-ui'
 import { computed, inject, nextTick, onActivated, ref, useAttrs, useTemplateRef, watch } from 'vue'
 

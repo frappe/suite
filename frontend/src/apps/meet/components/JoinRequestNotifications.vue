@@ -70,6 +70,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideCheck from '~icons/lucide/check'
+import LucideX from '~icons/lucide/x'
 import { Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 

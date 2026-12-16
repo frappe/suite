@@ -181,6 +181,12 @@
 
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
+import LucideHand from '~icons/lucide/hand'
+import LucideMicOff from '~icons/lucide/mic-off'
+import LucidePause from '~icons/lucide/pause'
+import LucidePin from '~icons/lucide/pin'
+import LucidePinOff from '~icons/lucide/pin-off'
+import LucideUserX from '~icons/lucide/user-x'
 import { Button, Dropdown, toast, type DropdownActionOption } from 'frappe-ui'
 import { computed, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 

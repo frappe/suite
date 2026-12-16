@@ -87,6 +87,7 @@
 </template>
 
 <script setup lang="ts">
+import LucideSearch from '~icons/lucide/search'
 import { Button, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 

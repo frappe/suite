@@ -54,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import LucideAlertCircle from '~icons/lucide/alert-circle'
 import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

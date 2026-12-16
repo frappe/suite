@@ -189,6 +189,12 @@
 </template>
 
 <script setup lang="ts">
+import LucideAlertTriangle from '~icons/lucide/alert-triangle'
+import LucideCheck from '~icons/lucide/check'
+import LucideCircleUserRound from '~icons/lucide/circle-user-round'
+import LucideLoader from '~icons/lucide/loader'
+import LucidePlus from '~icons/lucide/plus'
+import LucideX from '~icons/lucide/x'
 import { Button, toast, Tooltip } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 

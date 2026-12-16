@@ -74,6 +74,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideHand from '~icons/lucide/hand'
+import LucideMoreHorizontal from '~icons/lucide/more-horizontal'
 import { Badge, Dropdown, Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 

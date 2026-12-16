@@ -31,6 +31,7 @@
 </template>
 
 <script setup>
+import LucideMoveHorizontal from '~icons/lucide/move-horizontal'
 import { computed, ref } from 'vue'
 
 import { useDragScrub } from '@/apps/slides/composables/useDragScrub'

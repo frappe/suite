@@ -48,6 +48,8 @@
 </template>
 
 <script setup lang="ts">
+import LucideCheck from '~icons/lucide/check'
+import LucideX from '~icons/lucide/x'
 import { Badge, Button } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
