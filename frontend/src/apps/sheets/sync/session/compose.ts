@@ -289,7 +289,9 @@ function isEmpty(
   within?: Parameters<SharedWorkbook['filled']>[1],
 ): boolean {
   const cleared = new Set<string>()
+  const removed = new Set<string>()
   for (const step of form) {
+    if (step.op === 'put' && step.sheet === sheet && step.value === null) removed.add(step.id)
     if (!isWrite(step) || step.sheet !== sheet) continue
     for (const { r, c, text, before } of step.cells)
       if (text === '' && workbook.cellText(sheet, r, c) === fromIds(before, sheet, workbook.lists))
@@ -297,7 +299,9 @@ function isEmpty(
   }
   for (const [r, c] of workbook.filled(sheet, within)) if (!cleared.has(`${r}|${c}`)) return false
   if (within) return true
-  return !workbook.objects(sheet).some(([, , { range }]) => range && workbook.range(sheet, range))
+  return !workbook
+    .objects(sheet)
+    .some(([id, , { range }]) => !removed.has(id) && range && workbook.range(sheet, range))
 }
 
 export function compareValues(
