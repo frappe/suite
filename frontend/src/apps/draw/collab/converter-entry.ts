@@ -1,16 +1,10 @@
-import { readFrames } from './child-input'
+import { runChild } from './child-input'
 import { convertLegacy, type LegacyDrawing } from './conversion'
-
-for (const name of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']) {
-  Reflect.deleteProperty(globalThis, name)
-}
 
 interface ConverterInput {
   legacy?: LegacyDrawing
   maxState?: number
 }
-
-const stdinChunks: Buffer[] = []
 
 function readInput(frame: Buffer | undefined): ConverterInput {
   const input: unknown = JSON.parse(frame?.toString() ?? '{}')
@@ -23,9 +17,7 @@ function readInput(frame: Buffer | undefined): ConverterInput {
   return read
 }
 
-function convertInput() {
-  const [headerFrame] = readFrames(Buffer.concat(stdinChunks))
-  stdinChunks.length = 0
+runChild(([headerFrame]) => {
   const input = readInput(headerFrame)
   const result =
     input.legacy && input.maxState !== undefined
@@ -35,8 +27,5 @@ function convertInput() {
     result?.kind === 'converted'
       ? { ...result, state: Buffer.from(result.state).toString('base64') }
       : result
-  process.stdout.write(JSON.stringify({ ...answer, version: __CONVERTER_VERSION__ }))
-}
-
-process.stdin.on('data', (chunk: Buffer) => stdinChunks.push(chunk))
-process.stdin.on('end', convertInput)
+  return { ...answer, version: __CONVERTER_VERSION__ }
+})

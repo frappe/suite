@@ -1,18 +1,12 @@
 import { covers, judge } from '@suite/collab-client'
 
-import { readFrames } from './child-input'
+import { runChild } from './child-input'
 import { drawFault } from './fault'
-
-for (const name of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']) {
-  Reflect.deleteProperty(globalThis, name)
-}
 
 function gc() {
   if (typeof globalThis.gc !== 'function') throw new Error('The checker requires Node --expose-gc')
   globalThis.gc()
 }
-
-const stdinChunks: Buffer[] = []
 
 function verdictOn(mode: 'judge' | 'covers', checkpoint: Uint8Array | null, rows: Uint8Array[]) {
   if (mode === 'covers') {
@@ -22,9 +16,7 @@ function verdictOn(mode: 'judge' | 'covers', checkpoint: Uint8Array | null, rows
   return judge(checkpoint, rows, drawFault, gc)
 }
 
-function judgeInput() {
-  const [headerFrame, checkpointFrame, ...rows] = readFrames(Buffer.concat(stdinChunks))
-  stdinChunks.length = 0
+runChild(([headerFrame, checkpointFrame, ...rows]) => {
   const header: unknown = JSON.parse(headerFrame?.toString() ?? 'null')
   if (
     !header ||
@@ -34,9 +26,5 @@ function judgeInput() {
   )
     throw new Error('Invalid checker mode')
   const checkpoint = checkpointFrame?.length ? checkpointFrame : null
-  const answer = verdictOn(header.mode, checkpoint, rows)
-  process.stdout.write(JSON.stringify({ ...answer, yjs: __CHECKER_YJS__ }))
-}
-
-process.stdin.on('data', (chunk: Buffer) => stdinChunks.push(chunk))
-process.stdin.on('end', judgeInput)
+  return { ...verdictOn(header.mode, checkpoint, rows), yjs: __CHECKER_YJS__ }
+})

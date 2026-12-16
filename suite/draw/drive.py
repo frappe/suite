@@ -16,6 +16,7 @@ from frappe import _
 
 from suite import drive
 from suite.content import with_content
+from suite.draw.content.conversion import parsed_scene
 from suite.draw.content.files import scene_node_ids
 
 DOCTYPE = "Drawing"
@@ -120,13 +121,7 @@ def never_called(*_args: object) -> None:
 
 
 def _scene(docname: str) -> object:
-    content = frappe.db.get_value(DOCTYPE, docname, "content")
-    if not isinstance(content, str):
-        return content
-    try:
-        return json.loads(content)
-    except ValueError:
-        return None
+    return parsed_scene(frappe.db.get_value(DOCTYPE, docname, "content"))
 
 
 def _insert(node: str, content: object) -> str:

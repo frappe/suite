@@ -32,10 +32,6 @@ export interface LiveScene {
   stop: () => void
 }
 
-function changesScene(transaction: Y.Transaction) {
-  return transaction.changed.size > 0
-}
-
 export function openLiveScene(doc: Y.Doc, host: LiveSceneHost): LiveScene {
   const roots = [doc.getMap(ROOT.rectangles), doc.getMap(ROOT.lines)]
   const steps = new Y.UndoManager(roots, {
@@ -53,7 +49,7 @@ export function openLiveScene(doc: Y.Doc, host: LiveSceneHost): LiveScene {
   }
 
   function onTransaction(transaction: Y.Transaction) {
-    if (transaction.origin === LOCAL_ORIGIN || !changesScene(transaction)) return
+    if (transaction.origin === LOCAL_ORIGIN || transaction.changed.size === 0) return
     if (host.isBusy() && transaction.origin !== steps) isStale = true
     else show()
   }

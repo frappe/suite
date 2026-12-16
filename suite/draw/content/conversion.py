@@ -85,14 +85,9 @@ def parsed_scene(value: object) -> object:
 
 def check(node: str, old: OldDrawing, converted: convert.Converted) -> CheckedDrawing:
     """Refuse a state the layer can't take whole, before anything writes."""
-    check_state(converted.state)
-    return CheckedDrawing()
-
-
-def check_state(state: bytes) -> None:
-    """Refuse a converted state the layer can't take whole."""
     from suite.draw import content as draw_content
 
+    state = converted.state
     if len(state) > capacity.STATE_MAX:
         raise ConversionRefused("too_large")
 
@@ -105,6 +100,8 @@ def check_state(state: bytes) -> None:
     schema = draw_content.SCHEMA
     if not schema.allows(updates.parse(state), schema.version):
         raise ConversionRefused("check", "schema")
+
+    return CheckedDrawing()
 
 
 def fix_up(node: str, old: OldDrawing, checked: CheckedDrawing) -> None:
