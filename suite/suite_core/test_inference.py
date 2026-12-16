@@ -57,7 +57,6 @@ class TestSuiteInference(unittest.TestCase):
                     "data": {
                         "base_url": "https://inference.staging.frappe.cloud/openai/v1",
                         "api_key": key,
-                        "model": "openai/gpt-6-luna",
                     }
                 },
             )
@@ -67,7 +66,11 @@ class TestSuiteInference(unittest.TestCase):
             json=lambda: {"choices": [{"message": {"content": json.dumps({"ok": True})}}]},
         )
         with (
-            mock.patch.object(inference.frappe, "conf", {}),
+            mock.patch.object(
+                inference.frappe,
+                "conf",
+                {"suite_inference": {"models": {"meet_summary": "openai/gpt-6-sol"}}},
+            ),
             mock.patch.object(inference.frappe, "cache", fake_cache),
             mock.patch.object(inference, "is_suite_cloud_configured", return_value=True),
             mock.patch.object(
@@ -83,7 +86,9 @@ class TestSuiteInference(unittest.TestCase):
             ) as post,
         ):
             cfg = inference.get_config(task="meet_summary")
-            self.assertEqual((cfg.source, cfg.api_key), ("suite_cloud", "old-key"))
+            self.assertEqual(
+                (cfg.source, cfg.api_key, cfg.model), ("suite_cloud", "old-key", "openai/gpt-6-sol")
+            )
             out = inference.chat_json(
                 cfg, system="s", user_content="u", json_schema={"name": "x"}, task="meet_summary"
             )

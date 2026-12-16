@@ -24,6 +24,7 @@ RETRY_KEY = "suite:inference_fetch_retry"
 CACHE_TTL_SECONDS = 3600
 RETRY_COOLDOWN_SECONDS = 60
 SUITE_CLOUD_METHOD = "/api/v2/method/suite_cloud.api.tenant.get_inference_settings"
+DEFAULT_MODEL = "openai/gpt-6-luna"
 DEFAULT_MAX_CONTEXT_TOKENS = 32_000
 DEFAULT_TIMEOUT_SECONDS = 120
 
@@ -46,16 +47,34 @@ class PermanentInferenceError(Exception):
     """Non-retryable inference or configuration failure."""
 
 
+def _resolve_model(
+    raw: dict[str, Any], *, task: str | None = None, default_model: str = DEFAULT_MODEL
+) -> str:
+    local = frappe.conf.get(CONFIG_KEY)
+    sources = (local, raw) if isinstance(local, dict) else (raw,)
+    if task:
+        for src in sources:
+            models = src.get("models")
+            if isinstance(models, dict) and (m := (models.get(task) or "").strip()):
+                return m
+    for src in sources:
+        if m := (src.get("model") or "").strip():
+            return m
+    return default_model
+
+
 def _parse_config(
-    raw: Any, *, task: str | None = None, source: str = "site_config"
+    raw: Any,
+    *,
+    task: str | None = None,
+    source: str = "site_config",
+    default_model: str = DEFAULT_MODEL,
 ) -> InferenceConfig | None:
     if not isinstance(raw, dict):
         return None
     base_url = (raw.get("base_url") or "").strip()
     api_key = (raw.get("api_key") or "").strip()
-    models = raw.get("models")
-    task_model = (models.get(task) or "").strip() if task and isinstance(models, dict) else ""
-    model = task_model or (raw.get("model") or "").strip()
+    model = _resolve_model(raw, task=task, default_model=default_model)
     if not (base_url and api_key and model):
         return None
     parsed = urlparse(base_url)
@@ -138,14 +157,21 @@ def on_credentials_validated() -> str:
     return _("Suite inference is not configured for this tenant.")
 
 
-def get_config(*, task: str | None = None, fallback_key: str | None = None) -> InferenceConfig | None:
-    """Return validated inference config from site_config or Suite Cloud."""
+def get_config(
+    *,
+    task: str | None = None,
+    fallback_key: str | None = None,
+    default_model: str = DEFAULT_MODEL,
+) -> InferenceConfig | None:
+    """Return validated inference config from site_config or Suite Cloud (model owned by Suite)."""
     for key in (CONFIG_KEY, fallback_key):
         if key:
-            cfg = _parse_config(frappe.conf.get(key), task=task, source="site_config")
+            cfg = _parse_config(
+                frappe.conf.get(key), task=task, source="site_config", default_model=default_model
+            )
             if cfg is not None:
                 return cfg
-    return _parse_config(_suite_cloud_raw(), task=task, source="suite_cloud")
+    return _parse_config(_suite_cloud_raw(), task=task, source="suite_cloud", default_model=default_model)
 
 
 def is_configured(*, task: str | None = None, fallback_key: str | None = None) -> bool:
