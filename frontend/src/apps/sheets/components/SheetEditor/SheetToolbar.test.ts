@@ -295,6 +295,18 @@ describe('SheetToolbar (row 2)', () => {
     expect(field.value).toBe('24')
   })
 
+  it.each(['Bold', 'Italic', 'Underline'])(
+    'keeps focus where it was when %s is pressed, so an open cell edit stays open',
+    (label) => {
+      const { root, handlers } = mountRow()
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      button(root, label).dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(true)
+      button(root, label).click()
+      expect(handlers.onToggleFormat).toHaveBeenCalledWith(label.toLowerCase())
+    },
+  )
+
   it('shows Underline as pressed on underlined cells', () => {
     const { root } = mountRow({ activeFormat: { underline: true } })
     expect(button(root, 'Underline').getAttribute('aria-pressed')).toBe('true')

@@ -145,6 +145,8 @@ export interface Grid {
   getActiveCell(): string
   isEditingFormula(): boolean
   isEditing(): boolean
+  readonly editorElement: HTMLTextAreaElement
+  refreshEditor(): void
   retype(text: string): void
   enterText(text: string): void
   getSelection(): SelRange

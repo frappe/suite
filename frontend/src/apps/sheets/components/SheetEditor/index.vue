@@ -3202,6 +3202,7 @@ function _deleteRowsColsFromSelection() {
 }
 const { onGlobalKey, onGridKey } = useShortcuts({
   formulaInputEl: () => formulaInputRef.value,
+  cellEditorEl: () => grid?.editorElement ?? null,
   undo,
   redo,
   onSave,
