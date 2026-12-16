@@ -19,13 +19,18 @@
         videoFit === 'fit' ? 'object-contain' : 'object-cover',
         videoBackgroundClass,
         { invisible: isVideoPaused },
+        zoomClass,
       ]"
-      :style="{
-        transform: isLocal ? 'scaleX(-1) translateZ(0)' : 'translateZ(0)',
-      }"
+      :style="{ transform: zoomTransform }"
+      :data-zoom="zoomLevel"
       autoplay
       muted
       playsinline
+      @pointerdown="onZoomPointerDown"
+      @pointermove="onZoomPointerMove"
+      @pointerup="onZoomPointerEnd"
+      @pointercancel="onZoomPointerEnd"
+      @dblclick.stop="onZoomDoubleClick"
     />
 
     <LocalScreenShareCover
@@ -195,6 +200,7 @@ import { translate as __ } from '@/platform/translation'
 import { useAudioStream } from '../composables/useAudioLevels'
 import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
+import { useTileZoom } from '../composables/useTileZoom'
 import { defaultVideoFit, type VideoFit } from '../data/mediaPreferences'
 import { confirmRemoveParticipant } from '../utils/confirmRemoveParticipant'
 import type { Participant } from '../utils/media/ParticipantManager'
@@ -271,6 +277,28 @@ const videoFit = computed(
 const isFullscreen = ref(false)
 const isTileMenuOpen = ref(false)
 
+const canZoomVideo = computed(
+  () =>
+    props.interactive &&
+    props.isVideoEnabled &&
+    !props.isVideoPaused &&
+    !props.participant.isLocalScreenShare,
+)
+
+const {
+  level: zoomLevel,
+  transform: zoomTransform,
+  videoClass: zoomClass,
+  actions: zoomActions,
+  onPointerDown: onZoomPointerDown,
+  onPointerMove: onZoomPointerMove,
+  onPointerEnd: onZoomPointerEnd,
+  onDoubleClick: onZoomDoubleClick,
+} = useTileZoom(tile, {
+  enabled: () => canZoomVideo.value,
+  mirror: () => props.isLocal,
+})
+
 useEventListener(document, 'fullscreenchange', () => {
   isFullscreen.value = !!tile.value && document.fullscreenElement === tile.value
 })
@@ -315,6 +343,7 @@ const tileActions = computed(() => {
       onClick: () => (videoFitOverride.value = videoFit.value === 'fit' ? 'fill' : 'fit'),
     })
   }
+  actions.push(...zoomActions.value)
   if (
     props.pinType === 'participant' &&
     !props.isLocal &&
