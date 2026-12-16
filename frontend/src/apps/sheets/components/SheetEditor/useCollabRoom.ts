@@ -33,11 +33,13 @@ export interface CollabRoomOptions {
   readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   open?: typeof openSheetSync
-  retryMs?: number
+  maxRetryMs?: number
   commitSoonMs?: number
 }
 
-const CONVERSION_RETRY_MS = 5000
+const FIRST_RETRY_MS = 500
+const RETRY_GROWTH = 1.5
+const MAX_RETRY_MS = 5000
 const COMMIT_SOON_MS = 2000
 
 export function useCollabRoom({
@@ -50,7 +52,7 @@ export function useCollabRoom({
   readConversion,
   startEngine,
   open = openSheetSync,
-  retryMs = CONVERSION_RETRY_MS,
+  maxRetryMs = MAX_RETRY_MS,
   commitSoonMs = COMMIT_SOON_MS,
 }: CollabRoomOptions) {
   const sync = shallowRef<SheetSync | null>(null)
@@ -68,6 +70,7 @@ export function useCollabRoom({
   let closed = false
   let stopWaiting = () => {}
   let retry: ReturnType<typeof setTimeout> | undefined
+  let waits = 0
   let commitSoon: ReturnType<typeof setTimeout> | null = null
   let commitThisTask: Promise<void> | null = null
   let localDepth = 0
@@ -81,6 +84,7 @@ export function useCollabRoom({
 
   async function openNow(client: WorkbookClient): Promise<OpenedSync['state']> {
     const newSheetOrder = dateOrderIn(userTimeZone(suiteSession))
+    waits = 0
     const opened = await open({
       session,
       client,
@@ -112,17 +116,22 @@ export function useCollabRoom({
     onStillPreparing?.()
     await new Promise<void>((resolve) => {
       stopWaiting = resolve
-      retry = setTimeout(resolve, retryMs)
+      retry = setTimeout(resolve, retryAfter(waits++))
     })
     return !closed
   }
 
-  async function waitForConversion() {
+  function retryAfter(attempt: number): number {
+    return Math.min(maxRetryMs, Math.round(FIRST_RETRY_MS * RETRY_GROWTH ** attempt))
+  }
+
+  async function waitForConversion(attempt = 0) {
     const answer = await readConversion().catch(() => null)
     if (closed) return
     if (answer?.state === 'converted') return onReopen()
     if (answer) conversion.value = answer
-    if (answer?.state !== 'refused') retry = setTimeout(() => void waitForConversion(), retryMs)
+    if (answer?.state !== 'refused')
+      retry = setTimeout(() => void waitForConversion(attempt + 1), retryAfter(attempt))
   }
 
   function attach(s: SheetSync) {
