@@ -125,7 +125,7 @@ describe('SheetTabsBar', () => {
     await settle()
     expect(events.tabClick).not.toHaveBeenCalled()
     tab(root, 'Sheet2').click()
-    expect(events.tabClick).toHaveBeenCalledWith('Sheet2')
+    expect(events.tabClick).toHaveBeenCalledWith('Sheet2', expect.any(MouseEvent))
   })
 
   it('jumps to a peer when their dot on a tab is clicked, without switching to the tab first', async () => {

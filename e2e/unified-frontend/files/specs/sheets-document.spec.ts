@@ -286,6 +286,68 @@ test("keyboard copy, cut and paste work straight after a click on a sheet tab or
 	expect(seen.errors).toEqual([]);
 });
 
+test("after a click on a sheet tab the keys move, type, clear and select all in the grid", async ({ page }) => {
+	const seen = watchPage(page);
+	await openSheet(page);
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+	const open = async (name: string) => {
+		await tab(name).click();
+		await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+	};
+
+	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+	await page.keyboard.type("north");
+	await page.keyboard.press("Enter");
+	await page.getByRole("button", { name: "Add sheet" }).click();
+	await expect(tab("Sheet2")).toHaveAttribute("aria-selected", "true");
+
+	await open("Sheet1");
+	await expect(formulaBar).toHaveValue("north");
+	await page.keyboard.press("Delete");
+	await expect(formulaBar).toHaveValue("");
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("ArrowDown");
+	await expect(nameBox).toHaveValue("A3");
+	await page.keyboard.type("zz");
+	await page.keyboard.press("Enter");
+	await expect(nameBox).toHaveValue("A4");
+	await nameBox.fill("A3");
+	await nameBox.press("Enter");
+	await expect(formulaBar).toHaveValue("zz");
+
+	await open("Sheet2");
+	await page.keyboard.press("ControlOrMeta+a");
+	await expect(nameBox).toHaveValue(/^A1:/);
+	expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+	expect(seen.errors).toEqual([]);
+});
+
+test("Add sheet right after typing opens the new sheet", async ({ page }) => {
+	const seen = watchPage(page);
+	await openSheet(page);
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
+	for (const added of ["Sheet2", "Sheet3", "Sheet4"]) {
+		await tab("Sheet1").click();
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`before ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { name: "Add sheet" }).click();
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`in ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("ArrowUp");
+		await expect(formulaBar).toHaveValue(`in ${added}`);
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+	}
+	expect(seen.errors).toEqual([]);
+});
+
 test("a click on another cell while the cell menu is open selects that cell", async ({ page }) => {
 	await openSheet(page);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });

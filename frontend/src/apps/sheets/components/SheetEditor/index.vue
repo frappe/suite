@@ -2100,6 +2100,7 @@ _sheetTabs = useSheetTabs({
   isLoading: () => isInitialLoad.value,
   shareCursor: () => _shareCursor(grid?.getActiveCell()),
   returnTo: (name) => returnPivotTabFor(name),
+  settled: () => (_client() ? _client().idle() : Promise.resolve()),
 })
 const {
   sheetNames,
@@ -2285,7 +2286,7 @@ function _switchSheetBy(step) {
 function onTabMousedown(e, _name) {
   if (_isEditingFormula()) e.preventDefault()
 }
-function onTabClick(name) {
+function onTabClick(name, e) {
   if (_isEditingFormula()) {
     if (!editingHomeSheet.value) {
       editingHomeSheet.value = currentSheet.value
@@ -2298,9 +2299,12 @@ function onTabClick(name) {
       if (_isEditingFormulaInCell()) return
       formulaInputRef.value?.focus()
     })
+  } else if (e?.detail === 0) {
+    switchSheet(name)
   } else {
     document.activeElement?.blur?.()
     switchSheet(name)
+    canvasRef.value?.focus()
   }
 }
 
