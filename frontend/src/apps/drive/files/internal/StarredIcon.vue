@@ -6,7 +6,7 @@
     stroke-width="1.5"
     stroke-linecap="round"
     stroke-linejoin="round"
-    class="text-ink-amber-6"
+    class="fill-current text-ink-amber-6"
     aria-hidden="true"
   >
     <path
