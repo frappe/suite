@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import subprocess
@@ -248,12 +249,45 @@ places.run_oldest()
             places.run_oldest()
         self.assertEqual(ran, ["b", "a"])
 
+    def test_a_killed_worker_frees_its_place_and_its_sheet_within_a_minute(self):
+        self.ask("a", method="die")
+        script = f"""
+import frappe
+from suite.sheets.sync import places
+frappe.init({frappe.local.site!r}, sites_path={os.path.abspath(frappe.local.sites_path)!r})
+frappe.connect()
+places.run_oldest()
+"""
+        killed = subprocess.run([sys.executable, "-c", script], cwd=frappe.local.sites_path, check=False)
+        self.assertEqual(killed.returncode, -signal.SIGKILL)
+
+        redis = get_redis_conn()
+        sheet = places.sheet_key(json.dumps([f"{HERE}.die", "a"]))
+        [place] = [key for key in redis.scan_iter(f"{places.KEY_PREFIX}place:*") if redis.ttl(key) > 0]
+        self.assertTrue(all(0 < redis.ttl(key) <= 60 for key in (place, sheet)), "both free within a minute")
+
+    def test_a_calculation_running_past_its_lease_keeps_its_place_and_runs_once(self):
+        self.allow(1)
+        with patch.object(places, "LEASE_SECONDS", 1), patch.object(places, "RENEW_SECONDS", 0.2):
+            done, worker = self.hold("a")
+            time.sleep(1.5)
+            self.ask("a", "b")
+            places.queue_waiting()
+            places.run_oldest()
+            self.assertEqual(ran, ["a"])
+
+            done.set()
+            worker.join()
+
+        self.assertEqual(
+            get_redis_conn().hlen(places.site_key("runs")), 0, "no run of it was counted as lost"
+        )
+
     def test_a_calculation_past_its_time_limit_is_stopped_and_frees_its_place(self):
         self.allow(1)
         while_running["a"] = lambda: time.sleep(10)
         self.ask("a", "b")
         queued = self.enqueue.call_args
-        self.assertLess(queued.kwargs["timeout"], places.LEASE_SECONDS)
         with self.assertRaises(JobTimeoutException), UnixSignalDeathPenalty(1, JobTimeoutException):
             queued.args[0]()
 

@@ -2,7 +2,8 @@
 
 A calculation waits in a list in Redis until a worker takes a place for it, so no worker waits. Its place and its
 sheet are keys that expire, under a token, so a dead worker's place frees itself and a late worker can't free the
-next one's. `queue_waiting` puts a calculation that started but didn't finish back in the list.
+next one's. A running calculation renews them, so they expire soon after its worker dies but never while it runs.
+`queue_waiting` puts a calculation that started but didn't finish back in the list.
 """
 
 import json
@@ -10,20 +11,28 @@ import secrets
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from threading import Event, Thread
 
 import frappe
 from frappe.utils import cint
 from frappe.utils.background_jobs import get_redis_conn
 from redis import Redis
+from redis.exceptions import RedisError
 
 from suite.content.admission import RELEASE_SCRIPT
 
 PLACES = 2
 TIMEOUT = 300
-LEASE_SECONDS = TIMEOUT + 90
+LEASE_SECONDS = 60
+RENEW_SECONDS = 20
+QUEUED_SECONDS = TIMEOUT + 90
+GAVE_UP_SECONDS = 24 * 60 * 60
 MAX_WAITS = 15
 MAX_RUNS = 3
 KEY_PREFIX = "suite:sheets:calculation:"
+RENEW_SCRIPT = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) end return 0"
+)
 
 
 def request_calculation(method: str, sheet: str) -> None:
@@ -40,7 +49,7 @@ def request_calculation(method: str, sheet: str) -> None:
     if redis.exists(sheet_key(calculation)):
         return
 
-    if redis.set(queued_key(calculation), 1, nx=True, ex=LEASE_SECONDS):
+    if redis.set(queued_key(calculation), 1, nx=True, ex=QUEUED_SECONDS):
         queue_worker(calculation)
 
 
@@ -61,7 +70,8 @@ def run_oldest(queued: str | None = None) -> None:
     try:
         calculation = start_oldest(redis, token)
         if calculation is not None:
-            run(redis, token, calculation)
+            with renewed(redis, token, place, sheet_key(calculation)):
+                run(redis, token, calculation)
     finally:
         redis.eval(RELEASE_SCRIPT, 1, place, token)
         if calculation is not None and redis.zcard(site_key("waiting")):
@@ -95,6 +105,17 @@ def queue_waiting() -> None:
         queue_worker()
 
 
+def knows(method: str, sheet: str) -> bool:
+    """Whether `method(sheet)` waits, runs, is listed as started, or was given up in the last `GAVE_UP_SECONDS`."""
+    redis = get_redis_conn()
+    calculation = json.dumps([method, sheet])
+    return (
+        redis.zscore(site_key("waiting"), calculation) is not None
+        or bool(redis.exists(sheet_key(calculation), gave_up_key(calculation)))
+        or calculation.encode() in redis.hvals(site_key("started"))
+    )
+
+
 def places() -> int:
     """Read how many calculations may run at once: the site's `sheets_calculation_places`, or `PLACES`."""
     return max(1, cint(frappe.conf.get("sheets_calculation_places", PLACES)))
@@ -117,12 +138,39 @@ def place_now() -> Iterator[bool]:
     token = secrets.token_hex(16)
     place = take_place(redis, token)
     try:
-        yield place is not None
+        if place is None:
+            yield False
+        else:
+            with renewed(redis, token, place):
+                yield True
     finally:
         if place is not None:
             redis.eval(RELEASE_SCRIPT, 1, place, token)
             if redis.zcard(site_key("waiting")):
                 queue_worker()
+
+
+@contextmanager
+def renewed(redis: Redis, token: str, *keys: str) -> Iterator[None]:
+    """Keep `keys` from expiring while the block runs, where `token` still holds them, every `RENEW_SECONDS`."""
+    stop = Event()
+    every, lease = RENEW_SECONDS, LEASE_SECONDS
+
+    def renew() -> None:
+        while not stop.wait(every):
+            for key in keys:
+                try:
+                    redis.eval(RENEW_SCRIPT, 1, key, token, lease)
+                except RedisError:
+                    pass
+
+    renewer = Thread(target=renew, daemon=True)
+    renewer.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        renewer.join()
 
 
 def start_oldest(redis: Redis, token: str) -> bytes | None:
@@ -163,6 +211,7 @@ def give_up(redis: Redis, calculation: bytes, reason: str) -> None:
     method, sheet = json.loads(calculation)
     frappe.log_error(title="Sheets calculation: gave up", message=f"{method} for sheet {sheet}: {reason}")
     frappe.db.commit()
+    redis.set(gave_up_key(calculation), 1, ex=GAVE_UP_SECONDS)
     forget_tries(redis, calculation)
 
 
@@ -192,3 +241,9 @@ def queued_key(calculation: bytes | str) -> str:
     """Name the key that says a job was queued for a waiting calculation that hasn't started yet."""
     method, sheet = json.loads(calculation)
     return site_key(f"queued:{method}:{sheet}")
+
+
+def gave_up_key(calculation: bytes | str) -> str:
+    """Name the key that says a calculation was given up lately."""
+    method, sheet = json.loads(calculation)
+    return site_key(f"gave_up:{method}:{sheet}")

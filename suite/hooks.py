@@ -277,6 +277,7 @@ scheduler_events = {
         "suite.content.jobs.sweep",
         "suite.content.jobs.queue_conversion",
         "suite.sheets.sync.places.queue_waiting",
+        "suite.sheets.sync.imports.queue_interrupted",
     ],
     "cron": {
         "* * * * *": [

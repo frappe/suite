@@ -10,14 +10,18 @@ import json
 from functools import partial
 
 import frappe
+from frappe.query_builder import Table
 from frappe.query_builder.functions import Length
+from frappe.utils import cint
 
 from suite.content import log
+from suite.content.tables import table
 from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import decode_sheets_data, encode_sheets_data
 from suite.sheets.sync import fast_copies, places, rows, starts
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync.contents import beginning
+from suite.sheets.sync.tables import DOC_TABLE
 
 START = "suite.sheets.sync.imports.start_imported"
 FAILED_KEY = "sheets_import_failed:{}"
@@ -28,6 +32,9 @@ PREVIEW_KEY = "sheets_import_preview:{}"
 PREVIEW_ROWS = 100
 PREVIEW_COLS = 40
 PREVIEW_TTL_S = 600
+REQUEUES_KEY = "sheets_import_requeues:{}"
+MAX_REQUEUES = places.MAX_RUNS
+REQUEUES_TTL_S = 24 * 60 * 60
 
 
 def wait(node: str, workbook: str | None = None) -> None:
@@ -57,6 +64,48 @@ def waiting_state(node: str) -> str:
 
     places.request_calculation(START, node)
     return "preparing"
+
+
+def queue_interrupted() -> None:
+    """Every few minutes: ask again for each waiting sheet that the calculation places have no trace of.
+
+    A restart that empties Redis forgets every waiting import, and a converter failure ends its calculation. A sheet
+    that shows `failed` waits until that ends, and one asked for `MAX_REQUEUES` times this way waits for someone to
+    open it.
+    """
+    for node in waiting_nodes():
+        if frappe.cache.get_value(FAILED_KEY.format(node)) or places.knows(START, node):
+            continue
+
+        key = REQUEUES_KEY.format(node)
+        asked = cint(frappe.cache.get_value(key))
+        if asked >= MAX_REQUEUES:
+            continue
+
+        frappe.cache.set_value(key, asked + 1, expires_in_sec=REQUEUES_TTL_S)
+        places.request_calculation(START, node)
+
+
+def waiting_nodes() -> list[str]:
+    """Answer the sheets that wait for their cells, as `is_waiting` says, which still have their row."""
+    moved, synced, sheet = Table(table(APP, "doc")), Table(DOC_TABLE), frappe.qb.DocType("Sheet")
+    query = (
+        frappe.qb.from_(moved)
+        .join(sheet)
+        .on(sheet.node == moved.node)
+        .left_join(synced)
+        .on((synced.node == moved.node) & (synced.state == "live"))
+        .select(moved.node)
+        .where(moved.mode == "moved")
+        .where(synced.id.isnull())
+    )
+    try:
+        return query.run(pluck=True)
+    except Exception as error:
+        if frappe.db.is_table_missing(error):
+            return []
+
+        raise
 
 
 def preview_of(node: str) -> dict | None:
