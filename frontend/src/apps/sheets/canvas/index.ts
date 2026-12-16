@@ -505,6 +505,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       render()
     },
     render,
+    scheduleRender,
     setCell(id, value) {
       store(id, value)
       scheduleRender()
@@ -598,7 +599,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     setHiddenRows(rows) {
       vm.setHiddenRows(rows)
-      relayout()
+      relayout(false)
     },
     setHiddenCols(cols) {
       vm.setHiddenCols(cols)
@@ -606,7 +607,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     setFilterHiddenRows(rows) {
       vm.setFilterHiddenRows(rows)
-      render()
+      scheduleRender()
     },
     getHiddenRows: () => new Set(vm.hiddenRows),
     getHiddenCols: () => new Set(vm.hiddenCols),
@@ -665,31 +666,38 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
         was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
       refitWhere(inRows, undefined, now)
     },
-    async fitWrappedRows() {
+    async fitWrappedRows(changed) {
       const unsized = (r: number) => !(r in vm.rowH) && !vm.manualRows.has(r)
+      const isWrapped = (id: string) => isWrapText(cells.getStyle?.(id) || {})
       const rows = new Set<number>()
-      for (const id of cellIds()) {
-        const r = parseCellId(id)?.row ?? -1
-        if (unsized(r) && isWrapText(cells.getStyle?.(id) || {})) rows.add(r)
+      if (changed) {
+        for (const { row, col } of changed)
+          if (row in vm.fitRowH || (unsized(row) && isWrapped(cellId(row, col)))) rows.add(row)
+      } else {
+        for (const id of cellIds()) {
+          const r = parseCellId(id)?.row ?? -1
+          if (unsized(r) && isWrapped(id)) rows.add(r)
+        }
+        for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
       }
-      for (const k of Object.keys(vm.fitRowH)) rows.add(Number(k))
       if (!rows.size) return false
       const restoresBefore = viewRestores
-      const shownAt = await readShown(
-        cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)),
-      ).catch(() => null)
+      const ids = changed
+        ? [...rows].flatMap((r) => Array.from({ length: vm.totalCols }, (_, c) => cellId(r, c)))
+        : cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1))
+      const shownAt = await readShown(ids).catch(() => null)
       if (!shownAt || viewRestores !== restoresBefore) return false
-      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt)
-      let changed = false
+      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt, changed && ids)
+      let isRefit = false
       for (const r of rows) {
         const m = measured.get(r)
         const h = unsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
         if ((vm.fitRowH[r] ?? null) === h) continue
         vm.setRowFit(r, h)
-        changed = true
+        isRefit = true
       }
-      if (changed) relayout()
-      return changed
+      if (isRefit) relayout(false)
+      return isRefit
     },
     holdRefits() {
       historyHolds++
@@ -738,12 +746,12 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     viewSnapshot: () => vm.serialize(),
     viewRestore(snap, opts = {}) {
       if (!snap) return
-      viewRestores++
+      if (!opts.keepFits) viewRestores++
       const before = { rows: vm.totalRows, cols: vm.totalCols }
-      vm.restore(snap)
+      vm.restore(snap, { keepFits: !!opts.keepFits })
       const hasShrunk = vm.totalRows < before.rows || vm.totalCols < before.cols
       const isMoved = !!opts.sameSheet && hasShrunk && keepSelectionOnSheet()
-      relayout()
+      relayout(false)
       if (isMoved) host.onSelect?.(act.activeId())
     },
     setLazyValues(on) {

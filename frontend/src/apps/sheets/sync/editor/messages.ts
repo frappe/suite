@@ -46,6 +46,7 @@ export interface Shown {
   isLayout: boolean
   isArranged: boolean
   hasNewValues: boolean
+  changed: [tab: string, row: string, col: string][] | null
   lists: TabLines[]
   tabs: TabShown[]
   names: { name: string; formula: string }[]

@@ -75,7 +75,7 @@ export interface ViewModel {
   setZoom(z: number): void
 
   serialize(): ViewSnapshot
-  restore(snap: Partial<ViewSnapshot> | null | undefined): void
+  restore(snap: Partial<ViewSnapshot> | null | undefined, opts?: { keepFits?: boolean }): void
 }
 
 type Sizes = { [i: number]: number }
@@ -273,11 +273,11 @@ export function createViewModel(): ViewModel {
       return snap
     },
 
-    restore(snap) {
+    restore(snap, { keepFits = false } = {}) {
       if (!snap) return
       clearSizes(colW)
       clearSizes(rowH)
-      clearSizes(fitRowH)
+      if (!keepFits) clearSizes(fitRowH)
       Object.assign(colW, snap.colW || {})
       Object.assign(rowH, snap.rowH || {})
       replace(

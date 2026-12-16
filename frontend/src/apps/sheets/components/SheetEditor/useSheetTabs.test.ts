@@ -136,7 +136,7 @@ describe('sheet tabs', () => {
     expect(activeCell.value).toBe('A1')
   })
 
-  it('marks a view restore of the open sheet as the same sheet, and a tab switch as not', () => {
+  it('marks a view restore of the open sheet as the same sheet keeping its fitted rows, and a tab switch as neither', () => {
     const grid = {
       viewSnapshot: vi.fn(() => ({})),
       viewRestore: vi.fn(),
@@ -145,7 +145,10 @@ describe('sheet tabs', () => {
     }
     const { tabs } = setup(['Sheet1', 'Sheet2'], grid)
     tabs.viewRestore({ Sheet1: { totalRows: 39 } })
-    expect(grid.viewRestore).toHaveBeenLastCalledWith({ totalRows: 39 }, { sameSheet: true })
+    expect(grid.viewRestore).toHaveBeenLastCalledWith(
+      { totalRows: 39 },
+      { sameSheet: true, keepFits: true },
+    )
     tabs.switchSheet('Sheet2', { preserveEdit: true })
     expect(grid.viewRestore).toHaveBeenLastCalledWith({}, undefined)
   })

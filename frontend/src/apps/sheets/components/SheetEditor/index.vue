@@ -1031,7 +1031,7 @@ const tabColors = createSheetValues(reactive({}))
 const condFormat = createCondFormatEngine({
   readStats: (sn, { r0, c0, r1, c1 }) =>
     _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
-  onStats: () => grid?.render(),
+  onStats: () => grid?.scheduleRender(),
 })
 const clipboard = createClipboard({
   cells: {
@@ -1140,10 +1140,7 @@ function _glueStores() {
     sortFilter,
     view: {
       snapshot: () => _sheetTabs.viewSnapshot(),
-      restore: (snap) => {
-        _sheetTabs.viewRestore(_withLocalZoom(snap))
-        _fitWrappedRowsSoon()
-      },
+      restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
     },
     hiddenGridlines,
     tabColors,
@@ -1179,9 +1176,16 @@ function _onRemoteChange(change) {
     _applyHiddenRows()
     refreshActiveFormat()
     notesPanel.rev++
-    grid?.render?.()
+    grid?.scheduleRender?.()
   }
+  if (change.refit) _fitChangedCells(change.refit)
+  else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
+}
+function _fitChangedCells(cells) {
+  const sheet = currentSheet.value
+  const here = cells.filter((cell) => cell.sheet === sheet)
+  if (here.length) void document.fonts?.ready.then(() => grid?.fitWrappedRows?.(here))
 }
 let _pivotRebuild = null
 let _pivotRebuildAgain = false

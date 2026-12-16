@@ -1,5 +1,6 @@
 import type { Cell, IndexMap, SelMode, ViewSnapshot } from '../core/view-model.js'
 import type { SparkSpec } from '../engine/sparkline.js'
+import type { CellPos } from '../engine/types.js'
 import type { ValidationRule } from '../engine/validation.js'
 import type { SelRange } from './selection.js'
 
@@ -138,6 +139,7 @@ export interface RowHeightChange {
 export interface Grid {
   resize(w: number, h: number): void
   render(): void
+  scheduleRender(): void
   setCell(id: string, value: CellValue): void
   batchSetCells(map: { [id: string]: CellValue }): void
   clearAll(opts?: { keepEdit?: boolean }): void
@@ -192,7 +194,7 @@ export interface Grid {
   autoFitCol(c: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   refitRows(r0: number, r1: number): Promise<void>
-  fitWrappedRows(): Promise<boolean>
+  fitWrappedRows(changed?: readonly CellPos[]): Promise<boolean>
   holdRefits(): (step: 'undo' | 'redo' | null) => void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
@@ -205,7 +207,10 @@ export interface Grid {
   getZoom(): number
 
   viewSnapshot(): ViewSnapshot
-  viewRestore(snap: Partial<ViewSnapshot> | null | undefined, opts?: { sameSheet?: boolean }): void
+  viewRestore(
+    snap: Partial<ViewSnapshot> | null | undefined,
+    opts?: { sameSheet?: boolean; keepFits?: boolean },
+  ): void
   setLazyValues(on: boolean): void
   isLazyValues(): boolean
   destroy(): void

@@ -132,6 +132,7 @@ export class EditorSync implements SheetSync, ServerEdits {
   }>()
   private isShowingPivot = false
   private hasMissedValues = false
+  private missedCells: Shown['changed'] = []
   private isOffered = false
   isDayFirst = false
 
@@ -487,8 +488,10 @@ export class EditorSync implements SheetSync, ServerEdits {
     void this.options.client.refresh()
     const isBehind = shown.seen < this.sent
     if (isBehind) this.options.post({ kind: 'show', tabs: shown.tabs.map(({ id }) => id) })
+    const changed = this.missedCells && shown.changed && [...this.missedCells, ...shown.changed]
     if (isBehind && !shown.isLayout) {
       this.hasMissedValues ||= shown.hasNewValues
+      this.missedCells = changed
       return
     }
     const names = this.lists.live().map(({ name }) => name)
@@ -498,8 +501,10 @@ export class EditorSync implements SheetSync, ServerEdits {
       cells: shown.hasNewValues || this.hasMissedValues,
       sheets: names.join('\n') !== now.join('\n'),
       stores: [...STORE_NAMES],
+      ...(changed && { refit: this.placesOf(changed) }),
     }
     this.hasMissedValues = false
+    this.missedCells = []
     this.events?.remote(change)
     if (shown.isArranged) for (const tell of this.arranging.splice(0)) tell(true)
     const live = this.lists.live().map(({ id }) => id)
@@ -507,6 +512,14 @@ export class EditorSync implements SheetSync, ServerEdits {
       const isChanged = live.length !== before.size || live.some((id) => !before.has(id))
       if (isChanged && [...back].every((id) => live.includes(id))) done()
     }
+  }
+
+  private placesOf(changed: NonNullable<Shown['changed']>): SheetCell[] {
+    return changed.flatMap(([id, rowId, colId]) => {
+      const tab = this.lists.tab(id)
+      const [row, col] = [tab?.rows.pos(rowId) ?? -1, tab?.cols.pos(colId) ?? -1]
+      return tab && row >= 0 && col >= 0 ? [{ sheet: tab.name, row, col }] : []
+    })
   }
 
   private apply({ lists, tabs, names, dateOrder, seen, isLayout }: Shown): void {

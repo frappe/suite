@@ -2,6 +2,7 @@ import * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
 import { validateCommand, type CellRange, type NonBatchCommand } from '../core/commands'
+import type { SheetCell } from '../engine/types'
 import {
   buildWorkbookFromDoc,
   glueBatch,
@@ -39,6 +40,7 @@ export interface RemoteChange {
   cells: boolean
   sheets: boolean
   stores: StoreName[]
+  refit?: SheetCell[]
 }
 
 export interface CachedStart {

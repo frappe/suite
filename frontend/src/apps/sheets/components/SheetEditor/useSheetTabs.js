@@ -160,7 +160,7 @@ export function useSheetTabs({
     for (const k of Object.keys(_viewBySheet)) delete _viewBySheet[k]
     const active = currentSheet.value
     if (!snap) {
-      _applyViewFor(active, { sameSheet: true })
+      _applyViewFor(active, { sameSheet: true, keepFits: true })
       return
     }
     const isLegacy = 'colW' in snap || 'rowH' in snap || 'freezeRows' in snap
@@ -169,7 +169,7 @@ export function useSheetTabs({
     } else {
       Object.assign(_viewBySheet, JSON.parse(JSON.stringify(snap)))
     }
-    _applyViewFor(active, { sameSheet: true })
+    _applyViewFor(active, { sameSheet: true, keepFits: true })
   }
 
   return {

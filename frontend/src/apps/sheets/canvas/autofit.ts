@@ -28,6 +28,7 @@ export interface Autofit {
     match: (row: number) => boolean,
     writes?: PendingWrites,
     valueAt?: AutofitOptions['valueAt'],
+    ids?: Iterable<string>,
   ): Map<number, { height: number; tall: boolean }>
   wrappedRows(cols: ReadonlySet<number>): number[]
 }
@@ -69,8 +70,9 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
   function* cellsWhere(
     match: (row: number, col: number) => boolean,
     valueAt = o.valueAt,
+    ids = o.cellIds(),
   ): Generator<RowCell> {
-    for (const id of o.cellIds()) {
+    for (const id of ids) {
       const p = parseCellId(id)
       if (!p || !match(p.row, p.col)) continue
       const value = valueAt(id)
@@ -117,6 +119,7 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
     match: (row: number) => boolean,
     writes: PendingWrites = {},
     valueAt = o.valueAt,
+    ids?: Iterable<string>,
   ) {
     const byRow = new Map<number, RowCell[]>()
     const add = (cell: RowCell) => {
@@ -126,7 +129,7 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
     }
     const written = new Map<string, CellValue>()
     for (const [id, value] of Object.entries(writes)) if (!isFormula(value)) written.set(id, value)
-    for (const cell of cellsWhere((row) => match(row), valueAt)) {
+    for (const cell of cellsWhere((row) => match(row), valueAt, ids)) {
       if (!written.has(cell.id)) add(cell)
     }
     for (const [id, value] of written) {

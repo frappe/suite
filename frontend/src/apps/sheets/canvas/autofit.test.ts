@@ -563,3 +563,65 @@ describe('fitting wrapped rows when a sheet opens', () => {
     expect(g.getRowHeight(0)).toBe(26)
   })
 })
+
+describe('fitting wrapped rows after a change from someone else', () => {
+  const FOUR_LINES = 4 * 16 + 6
+  const LONG = 'a\nb\nc\nd'
+
+  function grid(wrapped: ReadonlySet<string>) {
+    const parent = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
+    parent.appendChild(canvas)
+    document.body.appendChild(parent)
+    const values = new Map([
+      ['A1', LONG],
+      ['B3', LONG],
+      ['C5', LONG],
+      ['D7', 'short'],
+    ])
+    const cells = {
+      getStyle: vi.fn((id: string) => (wrapped.has(id) ? { textWrap: 'wrap' as const } : {})),
+      getDisplay: (id: string) => values.get(id) ?? '',
+      getCellIds: vi.fn(() => [...values.keys()]),
+      readDisplays: vi.fn(async (ids: string[]) => new Map(ids.map((id) => [id, values.get(id)]))),
+    }
+    const g = createGrid(canvas, { cells, host: { canEdit: () => true }, lazyValues: true })
+    g.resize(800, 600)
+    return { g, cells, values }
+  }
+
+  it('grows only the rows of the changed cells, without reading every cell', async () => {
+    const { g, cells } = grid(new Set(['A1', 'B3', 'C5']))
+    cells.getCellIds.mockClear()
+    expect(await g.fitWrappedRows([{ row: 2, col: 1 }])).toBe(true)
+    expect([0, 2, 4].map((r) => g.getRowHeight(r))).toEqual([26, FOUR_LINES, 26])
+    expect(cells.getCellIds).not.toHaveBeenCalled()
+  })
+
+  it('does no per-cell work on a sheet without wrapped text', async () => {
+    const { g, cells } = grid(new Set())
+    cells.getCellIds.mockClear()
+    cells.getStyle.mockClear()
+    expect(await g.fitWrappedRows([{ row: 6, col: 3 }])).toBe(false)
+    expect(cells.getCellIds).not.toHaveBeenCalled()
+    expect(cells.readDisplays).not.toHaveBeenCalled()
+    expect(cells.getStyle).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the other grown rows when the same sheet view comes in again', async () => {
+    const { g } = grid(new Set(['A1', 'B3', 'C5']))
+    await g.fitWrappedRows()
+    g.viewRestore({ ...g.viewSnapshot(), colW: { 6: 120 } }, { sameSheet: true, keepFits: true })
+    await g.fitWrappedRows([{ row: 2, col: 1 }])
+    expect([0, 2, 4].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, FOUR_LINES, FOUR_LINES])
+  })
+
+  it('shrinks a grown row when its changed text gets short', async () => {
+    const { g, values } = grid(new Set(['A1', 'B3', 'C5']))
+    await g.fitWrappedRows()
+    values.set('B3', 'short')
+    expect(await g.fitWrappedRows([{ row: 2, col: 1 }])).toBe(true)
+    expect([0, 2, 4].map((r) => g.getRowHeight(r))).toEqual([FOUR_LINES, 26, FOUR_LINES])
+  })
+})

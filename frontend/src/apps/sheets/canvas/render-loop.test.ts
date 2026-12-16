@@ -78,4 +78,17 @@ describe('render loop', () => {
     frames.flush()
     expect(paint).toHaveBeenCalledTimes(1)
   })
+
+  it('a paint now takes the place of a frame already asked for', () => {
+    const paint = vi.fn()
+    const frames = manualFrames()
+    const loop = createRenderLoop(paint, frames)
+    loop.scheduleRender()
+    loop.render()
+    frames.flush()
+    expect(paint).toHaveBeenCalledTimes(1)
+    loop.scheduleRender()
+    frames.flush()
+    expect(paint).toHaveBeenCalledTimes(2)
+  })
 })
