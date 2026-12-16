@@ -158,6 +158,7 @@ vi.mock('./useCollabRoom', async () => {
     useCollabRoom: () => ({
       open: collab.open,
       isLive: ref(false),
+      preparing: ref(false),
       isDayFirst: ref(false),
       setDayFirst: vi.fn(),
       conversion: ref(null),

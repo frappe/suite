@@ -7,7 +7,7 @@ import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import { TransportError } from '@/platform/transport'
 
 import type { ContentShare } from '../composables/useContentShare'
-import type { GridLayout, PinnedTile } from '../composables/useGridLayout'
+import { useGridLayout, type GridLayout } from '../composables/useGridLayout'
 import { provideMeetingStage } from '../composables/useMeetingStage'
 import ContentShareTile from './ContentShareTile.vue'
 
@@ -60,6 +60,7 @@ let app: App | null = null
 afterEach(() => {
   app?.unmount()
   app = null
+  focus.controller.documentFocused.value = false
   Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
 })
 
@@ -90,21 +91,6 @@ function mounted(
   return { props, root }
 }
 
-function gridLayout() {
-  const pinnedTiles = ref<PinnedTile[]>([])
-  return fromPartial<GridLayout>({
-    pinnedTiles,
-    pinTile: (type, id) => {
-      if (!pinnedTiles.value.some((tile) => tile.type === type && tile.id === id)) {
-        pinnedTiles.value.push({ type, id })
-      }
-    },
-    unpinTile: (type, id) => {
-      pinnedTiles.value = pinnedTiles.value.filter((tile) => tile.type !== type || tile.id !== id)
-    },
-  })
-}
-
 const settle = async () => {
   for (let tick = 0; tick < 5; tick++) await nextTick()
 }
@@ -126,7 +112,7 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 }
 
 describe('a shared document on the stage', () => {
-  it('reopens the document when the link rotates or the role changes', async () => {
+  it('reopens the document when the link rotates or the role changes without rotation', async () => {
     const { props } = mounted(shared())
     await settle()
     expect(drive.opened).toEqual(['node-1'])
@@ -139,11 +125,11 @@ describe('a shared document on the stage', () => {
       1,
     ])
 
-    props.share = shared({ version: 3, token: 'token-3', role: 'view' })
+    props.share = shared({ version: 3, token: 'token-2', role: 'view' })
     await settle()
     expect([drive.opened, drive.remembered.at(-1), drive.disposed]).toEqual([
       ['node-1', 'node-1', 'node-1'],
-      'token-3',
+      'token-2',
       2,
     ])
   })
@@ -160,26 +146,16 @@ describe('a shared document on the stage', () => {
     expect(root.querySelector('[data-surface]')).not.toBeNull()
   })
 
-  it('focuses on the document and back from its header', async () => {
-    const { root } = mounted(shared())
+  it('opens again when the first link arrives after an open session becomes refused', async () => {
+    const { props } = mounted(shared({ granted: false, token: null }))
     await settle()
-    const toggle = () => root.querySelector<HTMLButtonElement>('button[aria-pressed]')!
-
-    toggle().click()
-    expect(focus.controller.documentFocused.value).toBe(true)
-    toggle().click()
-    expect(focus.controller.documentFocused.value).toBe(false)
-  })
-
-  it('opens again when a new link arrives after the old one was refused', async () => {
-    const { props } = mounted(shared())
-    await settle()
+    expect(drive.opened).toEqual(['node-1'])
     drive.states[0]!.value = 'Refused'
 
-    props.share = shared({ version: 2, token: 'token-2' })
+    props.share = shared({ version: 2, granted: true, token: 'token-1' })
     await settle()
 
-    expect(drive.opened).toEqual(['node-1', 'node-1'])
+    expect([drive.opened, drive.remembered]).toEqual([['node-1', 'node-1'], ['token-1']])
   })
 
   it('marks only the document body, not the tile header, as the document surface', async () => {
@@ -191,39 +167,31 @@ describe('a shared document on the stage', () => {
     expect(root.querySelector('[data-content-share]')?.contains(region!)).toBe(true)
   })
 
-  it('clears the document focus when the document is unpinned', async () => {
-    const grid = gridLayout()
-    const { root } = mounted(shared(), { grid })
-    await settle()
-    root.querySelector<HTMLButtonElement>('button[aria-label="Pin document"]')!.click()
-    await settle()
-    root.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click()
-    expect(focus.controller.documentFocused.value).toBe(true)
-
-    root.querySelector<HTMLButtonElement>('button[aria-label="Unpin document"]')!.click()
-    await settle()
-
-    expect(focus.controller.documentFocused.value).toBe(false)
-  })
-
-  it('pins an unpinned document back onto the stage from its tile header', async () => {
-    const grid = gridLayout()
+  it('pins and unpins the document from its header, toggling and clearing focus', async () => {
+    const grid = useGridLayout()
+    grid.resetGridLayout()
     const { root } = mounted(shared(), { pinned: false, grid })
     await settle()
-    const body = root.querySelector('[inert]')
-    expect(body).not.toBeNull()
+    expect(root.querySelector('[inert]')).not.toBeNull()
 
     root.querySelector<HTMLButtonElement>('button[aria-label="Pin document"]')!.click()
     await settle()
-
     expect(grid.pinnedTiles.value).toEqual([{ type: 'content', id: 'share-1' }])
     expect(root.querySelector('[inert]')).toBeNull()
     expect(root.querySelector('button[aria-label="Unpin document"]')).not.toBeNull()
 
+    const toggle = () => root.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+    toggle().click()
+    expect(focus.controller.documentFocused.value).toBe(true)
+    toggle().click()
+    expect(focus.controller.documentFocused.value).toBe(false)
+    toggle().click()
+    expect(focus.controller.documentFocused.value).toBe(true)
+
     root.querySelector<HTMLButtonElement>('button[aria-label="Unpin document"]')!.click()
     await settle()
-
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()
+    expect(focus.controller.documentFocused.value).toBe(false)
   })
 })

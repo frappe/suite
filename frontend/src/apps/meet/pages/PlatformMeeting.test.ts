@@ -1,75 +1,79 @@
 import { fromPartial } from '@total-typescript/shoehorn'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, nextTick, ref, type Ref } from 'vue'
+import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
 
 import { autoHideToolbar } from '../data/mediaPreferences'
 import PlatformMeeting from './PlatformMeeting.vue'
 
-const shareState: {
+interface ShareState {
   share: Ref<{ name: string } | null> | null
   canShare: Ref<boolean> | null
   leave: ReturnType<typeof vi.fn>
-} = vi.hoisted(() => ({
+}
+
+const shareState: ShareState = vi.hoisted(() => ({
   share: null,
   canShare: null,
   leave: vi.fn(),
 }))
 
-const guest: {
+interface GuestState {
   proof: { guest_id: string; guest_session_token: string } | null
   listeners: Map<string, (...args: unknown[]) => void>
+  emit: ReturnType<typeof vi.fn>
   socket: {
     on: ReturnType<typeof vi.fn>
     off: ReturnType<typeof vi.fn>
     emit: ReturnType<typeof vi.fn>
   }
-  emit: ReturnType<typeof vi.fn>
-} = vi.hoisted(() => {
+}
+
+const guest: GuestState = vi.hoisted(() => {
   const listeners = new Map<string, (...args: unknown[]) => void>()
   const emit = vi.fn()
-  const socket = {
-    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      listeners.set(event, listener)
-    }),
-    off: vi.fn((event: string) => {
-      listeners.delete(event)
-    }),
-    emit,
-  }
   return {
     proof: null,
     listeners,
-    socket,
     emit,
-  }
-})
-const platform: { state: { value: string } | null } = vi.hoisted(() => ({
-  state: null,
-}))
-
-vi.mock('frappe-ui', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    Button: defineComponent({
-      inheritAttrs: false,
-      props: { label: String },
-      emits: ['click'],
-      setup(props, { attrs, emit }) {
-        return () => h('button', { ...attrs, onClick: () => emit('click') }, props.label)
-      },
-    }),
-    Dialog: defineComponent({ props: ['open'], setup: () => () => null }),
-    toast: {
-      error: vi.fn(),
-      success: vi.fn(),
-      info: vi.fn(),
-      dismiss: vi.fn(),
-      loading: vi.fn(),
+    socket: {
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener)
+      }),
+      off: vi.fn((event: string) => {
+        listeners.delete(event)
+      }),
+      emit,
     },
   }
 })
+const platform: { state: Ref<string> | null } = vi.hoisted(() => ({ state: null }))
+const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
+
+vi.mock('frappe-ui', async () => {
+  const { h } = await import('vue')
+  return {
+    Avatar: empty,
+    Breadcrumbs: empty,
+    Button: {
+      inheritAttrs: false,
+      props: ['label'],
+      emits: ['click'],
+      setup:
+        (
+          props: { label?: string },
+          { attrs, emit }: { attrs: object; emit: (e: 'click') => void },
+        ) =>
+        () =>
+          h('button', { ...attrs, onClick: () => emit('click') }, props.label),
+    },
+    Dialog: empty,
+    toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn(), loading: vi.fn() },
+  }
+})
 vi.mock('@/api', () => ({
-  api: { meet: { rooms: { preview: {} } } },
+  api: { meet: { rooms: { preview: {} }, chat: { history: {} } } },
+  client: { mutation: vi.fn() },
   useQuery: () => ({ data: { title: 'Weekly' } }),
 }))
 vi.mock('@/platform/feedback', () => ({ confirm: vi.fn(async () => true) }))
@@ -84,6 +88,7 @@ vi.mock('@/platform/session', async () => {
     useSession: () => ({
       status: ref('authenticated'),
       user: ref({ fullName: 'Me' }),
+      onLogout: () => {},
     }),
   }
 })
@@ -100,175 +105,47 @@ vi.mock('../composables/useContentShare', () => {
     }),
   }
 })
-vi.mock('../composables/useChat', () => ({
-  useChat: () => ({
-    onSendChat: vi.fn(),
-    pinMessage: vi.fn(),
-    setupChatEvents: () => () => {},
-    setReaction: vi.fn(),
-  }),
-}))
-vi.mock('../composables/useChatStore', async () => {
-  const { reactive } = await import('vue')
-  return {
-    useChatStore: () =>
-      reactive({
-        isChatOpen: false,
-        chatMessages: [],
-        hasUnreadMessages: false,
-        pinnedMessage: null,
-        hostOnlyChat: false,
-        reactionsByMessage: {},
-        expiredPinnedMessageId: null,
-        toggleChat() {
-          this.isChatOpen = !this.isChatOpen
-        },
-        $reset() {
-          this.isChatOpen = false
-        },
-      }),
-  }
-})
-vi.mock('../composables/useForcedDarkTheme', () => ({ useForcedDarkTheme: () => {} }))
-vi.mock('../composables/useMeetingNotifications', () => ({
-  useMeetingNotifications: () => ({
-    showMeetingNotification: vi.fn(),
-    clearMeetingNotifications: vi.fn(),
-  }),
-}))
-vi.mock('../composables/useResponsiveGrid', async () => {
-  const { ref } = await import('vue')
-  return { useResponsiveGrid: () => ({ isMobile: ref(false) }) }
-})
-vi.mock('../media/usePlatformActivity', () => ({
-  usePlatformActivity: () => ({
-    hands: { isHandRaised: () => false },
-    setup: () => () => {},
-    toggleHand: vi.fn(),
-    sendReaction: vi.fn(),
-    lowerHand: vi.fn(),
-  }),
-}))
-vi.mock('../media/usePlatformCaptions', async () => {
-  const { ref } = await import('vue')
-  return {
-    usePlatformCaptions: () => ({
-      areCaptionsAvailable: ref(false),
-      isCaptionsEnabled: ref(false),
-      captionLines: ref([]),
-      toggleCaptions: vi.fn(),
+vi.mock('../media/usePlatformConnection', () => ({
+  usePlatformConnection: () => ({
+    client: shallowRef(undefined),
+    sdk: shallowRef(undefined),
+    snapshot: shallowRef(undefined),
+    state: (platform.state = ref('joined')),
+    error: ref(''),
+    closeCode: ref(''),
+    route: ref({
+      call: 'call-1',
+      transport: 'direct-or-relay',
+      end_to_end_encrypted: false,
+      captions: false,
+      recording: false,
+      transcription: false,
     }),
-  }
-})
-vi.mock('../media/usePlatformConnection', async () => {
-  const { ref, shallowRef } = await import('vue')
-  return {
-    usePlatformConnection: () => ({
-      client: shallowRef(undefined),
-      sdk: shallowRef(undefined),
-      snapshot: shallowRef(undefined),
-      state: (platform.state = ref('joined')),
-      error: ref(''),
-      closeCode: ref(''),
-      route: ref({
-        call: 'call-1',
-        transport: 'direct-or-relay',
-        end_to_end_encrypted: false,
-        captions: false,
-        recording: false,
-        transcription: false,
-      }),
-      callState: shallowRef(undefined),
-      chatAccess: shallowRef(undefined),
-      chatParams: () => ({}),
-      guestName: ref(''),
-      enter: vi.fn(),
-      control: vi.fn(),
-      refreshStatus: vi.fn(),
-      leave: vi.fn(),
-      isRecovering: ref(false),
-      guestProof: () => guest.proof,
-    }),
-  }
-})
-vi.mock('../media/usePlatformDiagnostics', async () => {
-  const { ref } = await import('vue')
-  return {
-    usePlatformDiagnostics: () => ({
-      statsSource: ref('native'),
-      buildProblemReport: vi.fn(async () => 'report'),
-    }),
-  }
-})
-vi.mock('../media/usePlatformMediaEffects', () => ({
-  usePlatformMediaEffects: () => {},
-}))
-vi.mock('../media/usePlatformRecording', async () => {
-  const { ref } = await import('vue')
-  return {
-    usePlatformRecording: () => ({
-      canManage: ref(false),
-      state: ref(null),
-      stopping: ref(false),
-      isLive: ref(false),
-      start: vi.fn(),
-      stop: vi.fn(),
-    }),
-  }
-})
-vi.mock('../media/usePlatformStage', async () => {
-  const { ref, shallowRef } = await import('vue')
-  return {
-    usePlatformStage: () => ({
-      grid: {
-        pinnedTiles: ref([]),
-        displayScreenShares: shallowRef([]),
-        pinTile: vi.fn(),
-        unpinTile: vi.fn(),
-        resetGridLayout: vi.fn(),
-      },
-      participants: ref({}),
-      peers: ref([]),
-      localTracks: ref({}),
-      remoteAudioIds: ref([]),
-      remoteAudioBlocked: ref(false),
-      resumeRemoteAudio: vi.fn(),
-      setRemoteAudio: vi.fn(),
-      startSpeakerDetection: vi.fn(),
-    }),
-  }
-})
-vi.mock('../media/platformChat', () => ({
-  createPlatformChat: () => ({
-    activity: {},
-    transport: {},
-    setAccess: vi.fn(),
+    callState: shallowRef(undefined),
+    chatAccess: shallowRef(undefined),
+    chatParams: () => undefined,
+    guestName: ref(''),
+    enter: vi.fn(),
+    control: vi.fn(),
+    refreshStatus: vi.fn(),
+    leave: vi.fn(),
+    isRecovering: ref(false),
+    guestProof: () => guest.proof,
   }),
 }))
 vi.mock('../socket', () => ({ useSocket: () => guest.socket }))
-vi.mock('../utils/audioNotifications', () => ({
-  default: { playJoinNotification: vi.fn() },
-}))
-vi.mock('../components/MeetingHeader.vue', async () => {
-  const { h } = await import('vue')
-  return {
-    default: {
-      props: ['meetingId', 'meetingTitle'],
-      setup:
-        (_props: unknown, { slots }: { slots: { right?: () => unknown } }) =>
-        () =>
-          h('header', { 'data-meeting-header': '' }, slots.right?.()),
-    },
-  }
-})
+vi.mock('../components/MeetingLayout.vue', () => ({ default: empty }))
+vi.mock('../components/MeetingPictureInPicture.vue', () => ({ default: empty }))
+vi.mock('../components/MeetingPreview.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingToolbar.vue', async () => {
   const { h } = await import('vue')
   return {
     default: {
       inheritAttrs: false,
       emits: ['visibility-change', 'end-call'],
-      setup(_props: unknown, { emit }: { emit: (event: string, value?: boolean) => void }) {
-        return () =>
+      setup:
+        (_props: unknown, { emit }: { emit: (event: string, value?: boolean) => void }) =>
+        () =>
           h('div', { 'data-toolbar': '' }, [
             h(
               'button',
@@ -281,47 +158,10 @@ vi.mock('../components/MeetingToolbar.vue', async () => {
               'Show toolbar',
             ),
             h('button', { 'data-end-call': '', onClick: () => emit('end-call') }, 'End call'),
-          ])
-      },
+          ]),
     },
   }
 })
-
-const empty = vi.hoisted(() => (name: string) => ({
-  name,
-  inheritAttrs: false,
-  setup: () => () => null,
-}))
-
-vi.mock('../components/CaptionOverlay.vue', () => ({ default: empty('CaptionOverlay') }))
-vi.mock('../components/ChatPanel.vue', () => ({ default: empty('ChatPanel') }))
-vi.mock('../components/JoinRequestNotifications.vue', () => ({
-  default: empty('JoinRequestNotifications'),
-}))
-vi.mock('../components/LobbyOverlay.vue', () => ({ default: empty('LobbyOverlay') }))
-vi.mock('../components/MeetAvatar.vue', () => ({ default: empty('MeetAvatar') }))
-vi.mock('../components/MeetingLayout.vue', () => ({ default: empty('MeetingLayout') }))
-vi.mock('../components/MeetingPictureInPicture.vue', () => ({
-  default: empty('MeetingPictureInPicture'),
-}))
-vi.mock('../components/MeetingPreview.vue', () => ({ default: empty('MeetingPreview') }))
-vi.mock('../components/MeetStatusScreen.vue', () => ({ default: empty('MeetStatusScreen') }))
-vi.mock('../components/PeoplePanel.vue', () => ({ default: empty('PeoplePanel') }))
-vi.mock('../components/RecordingIndicator.vue', () => ({
-  default: empty('RecordingIndicator'),
-}))
-vi.mock('../components/RecordingPreflightDialog.vue', () => ({
-  default: empty('RecordingPreflightDialog'),
-}))
-vi.mock('../components/RecordingStopDialog.vue', () => ({
-  default: empty('RecordingStopDialog'),
-}))
-vi.mock('../components/ShareDocumentDialog.vue', () => ({
-  default: empty('ShareDocumentDialog'),
-}))
-vi.mock('../components/StatsForNerdsOverlay.vue', () => ({
-  default: empty('StatsForNerdsOverlay'),
-}))
 
 let app: ReturnType<typeof createApp> | null = null
 let host: HTMLElement | null = null
@@ -360,12 +200,13 @@ function mountPlatformMeeting() {
       transcription: false,
     }),
   })
+  app.use(createPinia())
   app.mount(host)
   return host
 }
 
-function header(host: HTMLElement) {
-  const wrapper = host.querySelector('[data-meeting-component] > div')
+function header(root: HTMLElement) {
+  const wrapper = root.querySelector('[data-meeting-component] > div')
   if (!(wrapper instanceof HTMLElement)) throw new Error('The meeting header is missing')
   return wrapper
 }

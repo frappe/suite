@@ -1,12 +1,12 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import type { Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, type EffectScope } from 'vue'
+import { effectScope, ref, type EffectScope } from 'vue'
 
 import { api, client } from '@/api'
 import { toast } from '@/platform/feedback'
 
-import { createContentShare, KEEP_ALIVE_MS, type ContentShare } from './useContentShare'
+import { createContentShare, type ContentShare } from './useContentShare'
 import { useGridLayout } from './useGridLayout'
 
 vi.mock('@/platform/feedback', () => ({ toast: { info: vi.fn() } }))
@@ -28,7 +28,7 @@ interface FakeServer {
   resolveRead: (() => void) | null
 }
 
-const server: FakeServer = {
+const freshServer = (): FakeServer => ({
   share: null,
   reads: 0,
   kept: 0,
@@ -38,7 +38,9 @@ const server: FakeServer = {
   resolveRole: null,
   holdNextRead: false,
   resolveRead: null,
-}
+})
+
+const server = freshServer()
 
 function shared(changes: Partial<ContentShare> = {}): ContentShare {
   return {
@@ -79,7 +81,11 @@ function answer(reference: unknown, input: ShareRequest) {
     return server.share
   }
   if (reference === api.meet.contentShares.start) {
-    server.share = shared({ sharer: 'me@example.com', node: String(input.node) })
+    server.share = shared({
+      sharer: 'me@example.com',
+      node: String(input.node),
+      token: 'local-token',
+    })
     return server.share
   }
   if (reference === api.meet.contentShares.setRole) {
@@ -126,21 +132,45 @@ function fakeSocket() {
 const grid = useGridLayout()
 let scope: EffectScope | null = null
 const joined = ref(true)
+
 interface FakeTimer {
   id: number
   run: () => void
   ms: number
   cleared: boolean
+  fired: boolean
 }
 
 interface FakeTimers {
-  scheduled: (() => void)[]
-  cleared: number
+  intervals: FakeTimer[]
   later: FakeTimer[]
   next: number
 }
 
-const timers: FakeTimers = { scheduled: [], cleared: 0, later: [], next: 0 }
+const timers: FakeTimers = {
+  intervals: [],
+  later: [],
+  next: 0,
+}
+
+function pendingTimers(list: readonly FakeTimer[]): FakeTimer[] {
+  return list.filter((entry) => !entry.cleared && !entry.fired)
+}
+
+function activeMs(list: readonly FakeTimer[]): number[] {
+  const delays: number[] = []
+  for (const entry of list) {
+    if (!entry.cleared && !entry.fired) delays.push(entry.ms)
+  }
+  return delays
+}
+
+function fireNext(list: readonly FakeTimer[]) {
+  const next = pendingTimers(list)[0]
+  if (!next) throw new Error('Expected a pending timer')
+  next.fired = true
+  next.run()
+}
 
 function opened(localUserId = 'me@example.com') {
   const { socket, announce, reconnect } = fakeSocket()
@@ -155,21 +185,22 @@ function opened(localUserId = 'me@example.com') {
       isJoined: () => joined.value,
       guestProof: () => null,
       setInterval: fromPartial<typeof globalThis.setInterval>((run: () => void, ms: number) => {
-        expect(ms).toBe(KEEP_ALIVE_MS)
-        timers.scheduled.push(run)
-        return timers.scheduled.length
+        const id = ++timers.next
+        timers.intervals.push({ id, run, ms, cleared: false, fired: false })
+        return id
       }),
-      clearInterval: () => {
-        timers.cleared += 1
+      clearInterval: (timer) => {
+        const entry = timers.intervals.find((item) => item.id === Number(timer))
+        if (entry) entry.cleared = true
       },
       setTimeout: (run: () => void, ms: number) => {
-        timers.next += 1
-        timers.later.push({ id: timers.next, run, ms, cleared: false })
-        return timers.next
+        const id = ++timers.next
+        timers.later.push({ id, run, ms, cleared: false, fired: false })
+        return id
       },
       clearTimeout: (timer) => {
-        const pending = timers.later.find((entry) => entry.id === Number(timer))
-        if (pending) pending.cleared = true
+        const entry = timers.later.find((item) => item.id === Number(timer))
+        if (entry) entry.cleared = true
       },
     }),
   )
@@ -177,20 +208,8 @@ function opened(localUserId = 'me@example.com') {
   return { controller, announce, reconnect }
 }
 
-interface RetryContext {
-  controller: ReturnType<typeof opened>['controller']
-  announce: ReturnType<typeof opened>['announce']
-  pending: FakeTimer
-}
-
-async function settled() {
-  await vi.waitFor(() =>
-    expect(vi.mocked(client.mutation).mock.results.every((r) => r.type !== 'incomplete')).toBe(
-      true,
-    ),
-  )
-  await nextTick()
-  await Promise.resolve()
+function settled() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
 describe('a call’s content share', () => {
@@ -198,18 +217,8 @@ describe('a call’s content share', () => {
     vi.mocked(client.mutation).mockImplementation(
       fromPartial(async (reference: unknown, input: ShareRequest) => answer(reference, input)),
     )
-    Object.assign(server, {
-      share: null,
-      reads: 0,
-      kept: 0,
-      stops: 0,
-      failReads: 0,
-      heldRole: null,
-      resolveRole: null,
-      holdNextRead: false,
-      resolveRead: null,
-    })
-    Object.assign(timers, { scheduled: [], cleared: 0, later: [], next: 0 })
+    Object.assign(server, freshServer())
+    Object.assign(timers, { intervals: [], later: [], next: 0 })
     grid.resetGridLayout()
     joined.value = true
   })
@@ -220,25 +229,28 @@ describe('a call’s content share', () => {
     vi.clearAllMocks()
   })
 
-  it('shows and pins the share once joined, and clears it when the share ends', async () => {
+  it('shows and pins the share once joined, clears it when it ends, and recovers on reconnect', async () => {
     server.share = shared()
     joined.value = false
-    const { controller, announce } = opened()
+    const { controller, announce, reconnect } = opened()
     await settled()
     expect([controller.share.value, server.reads]).toEqual([null, 0])
 
     joined.value = true
     await settled()
-
     expect(controller.share.value?.token).toBe('token-1')
     expect(grid.pinnedTiles.value).toEqual([{ type: 'content', id: 'share-1' }])
 
     server.share = null
     announce(null)
     await settled()
-
     expect(controller.share.value).toBeNull()
     expect(grid.pinnedTiles.value).toEqual([])
+
+    server.share = shared({ name: 'share-2' })
+    reconnect()
+    await settled()
+    expect(controller.share.value?.name).toBe('share-2')
   })
 
   it('asks again only when an announced share moves on, so a rotated token arrives', async () => {
@@ -254,8 +266,7 @@ describe('a call’s content share', () => {
     announce({ name: 'share-1', version: 2 })
     await settled()
 
-    expect(server.reads).toBe(2)
-    expect(controller.share.value?.token).toBe('token-2')
+    expect([server.reads, controller.share.value?.token]).toEqual([2, 'token-2'])
   })
 
   it('keeps a newer rotation when a delayed role change answer arrives while it is read', async () => {
@@ -283,30 +294,31 @@ describe('a call’s content share', () => {
     expect([controller.share.value?.version, controller.share.value?.token]).toEqual([3, 'token-3'])
   })
 
-  it('keeps a share alive only while this person is sharing it', async () => {
-    const { controller } = opened()
+  it('keeps only the local sharer’s share alive every 30s and cancels the interval on stop', async () => {
+    server.share = shared()
+    const { controller } = opened('me@example.com')
     await settled()
+    expect([controller.share.value?.sharer, timers.intervals]).toEqual(['ana@example.com', []])
 
     await controller.start('node-9', 'view')
     await settled()
-    expect([timers.scheduled.length, server.kept]).toEqual([1, 1])
-    timers.scheduled[0]()
+    expect([activeMs(timers.intervals), server.kept]).toEqual([[30_000], 1])
+    pendingTimers(timers.intervals)[0]!.run()
     await settled()
     expect(server.kept).toBe(2)
 
     await controller.stop()
     await settled()
-    expect([controller.share.value, timers.cleared]).toEqual([null, 1])
+    expect([controller.share.value, activeMs(timers.intervals)]).toEqual([null, []])
   })
 
-  it('tells the others when someone starts or stops sharing, but not the sharer', async () => {
+  it('tells the others when someone starts or stops sharing, but not the sharer or on leave', async () => {
     server.share = shared()
     const { announce } = opened()
     await settled()
     server.share = null
     announce(null)
     await settled()
-
     expect(vi.mocked(toast.info).mock.calls.map(([text]) => text)).toEqual([
       'Ana is sharing Agenda',
       'Ana stopped sharing',
@@ -334,42 +346,36 @@ describe('a call’s content share', () => {
     expect(toast.info).not.toHaveBeenCalled()
   })
 
-  it('does not keep alive somebody else’s share', async () => {
+  it('stops only its own share on leave or close, preserves it on reload, and clears timers on dispose', async () => {
     server.share = shared()
-    const { controller } = opened('me@example.com')
+    const viewer = opened()
     await settled()
+    await viewer.controller.leave()
+    expect(server.stops).toBe(0)
+    scope?.stop()
 
-    expect(controller.share.value?.sharer).toBe('ana@example.com')
-    expect(timers.scheduled).toHaveLength(0)
-  })
-
-  it('asks again after the realtime connection comes back, so a share it missed arrives', async () => {
-    const { controller, reconnect } = opened()
-    await settled()
-    server.share = shared()
-
-    reconnect()
-    await settled()
-
-    expect(controller.share.value?.name).toBe('share-1')
-  })
-
-  it('stops its own share when the call view closes, but not when the page reloads', async () => {
     const first = opened()
     await settled()
     await first.controller.start('node-9', 'view')
     await settled()
+    expect(activeMs(timers.intervals)).toEqual([30_000])
     window.dispatchEvent(new Event('pagehide'))
     scope?.stop()
     await settled()
-    expect(server.stops).toBe(0)
+    expect([server.stops, activeMs(timers.intervals)]).toEqual([0, []])
 
     const second = opened()
     await settled()
     expect(second.controller.share.value?.name).toBe('share-1')
     scope?.stop()
     await settled()
-    expect(server.stops).toBe(1)
+    expect([server.stops, activeMs(timers.intervals)]).toEqual([1, []])
+
+    server.share = shared({ sharer: 'ana@example.com' })
+    const sharer = opened('ana@example.com')
+    await settled()
+    await sharer.controller.leave()
+    expect(server.stops).toBe(2)
   })
 
   it('focuses the document only while one is shared, and forgets it when the share changes', async () => {
@@ -390,127 +396,112 @@ describe('a call’s content share', () => {
     expect(controller.documentFocused.value).toBe(false)
   })
 
-  it('asks again with growing waits when asking fails, so a rotated link still arrives', async () => {
+  it('retries failed reads at 1s, 3s, and 9s, stops when exhausted, and resets on a new event', async () => {
     server.share = shared()
     const { controller, announce } = opened()
     await settled()
-    server.failReads = 2
+    server.failReads = 4
     server.share = shared({ version: 2, token: 'token-2' })
 
     announce({ name: 'share-1', version: 2 })
     await settled()
-    timers.later.shift()?.run()
-    await settled()
-    expect(controller.share.value?.token).toBe('token-1')
-    timers.later.shift()?.run()
-    await settled()
+    expect(activeMs(timers.later)).toEqual([1_000])
 
-    expect(controller.share.value?.token).toBe('token-2')
+    fireNext(timers.later)
+    await settled()
+    expect([controller.share.value?.token, activeMs(timers.later)]).toEqual(['token-1', [3_000]])
+
+    fireNext(timers.later)
+    await settled()
+    expect(activeMs(timers.later)).toEqual([9_000])
+
+    fireNext(timers.later)
+    await settled()
+    expect(activeMs(timers.later)).toEqual([])
+
+    server.failReads = 1
+    server.share = shared({ version: 3, token: 'token-3' })
+    announce({ name: 'share-1', version: 3 })
+    await settled()
+    expect(activeMs(timers.later)).toEqual([1_000])
+
+    fireNext(timers.later)
+    await settled()
+    expect(controller.share.value?.token).toBe('token-3')
   })
 
-  const RETRY_CASES: ReadonlyArray<{
-    name: string
-    failReads: number
-    first?: ContentShare
-    run: (context: RetryContext) => Promise<void>
-  }> = [
-    {
-      name: 'cancels a pending retry when a new change asks again, so chains do not overlap',
-      failReads: 1,
-      run: async ({ controller, announce, pending }: RetryContext) => {
+  type CancelCase = readonly [
+    name: string,
+    act: (ctx: ReturnType<typeof opened>) => Promise<void> | void,
+    expectedReadsDelta: number,
+    expectedToken: string | null,
+    first?: ContentShare,
+  ]
+
+  const CANCEL_CASES: readonly CancelCase[] = [
+    [
+      'a newer announcement arrives',
+      ({ announce }) => {
         server.failReads = 0
         server.share = shared({ version: 3, token: 'token-3' })
-        const reads = server.reads
         announce({ name: 'share-1', version: 3 })
-        await settled()
-        pending.run()
-        await settled()
-        expect([pending.cleared, server.reads, controller.share.value?.token]).toEqual([
-          true,
-          reads + 1,
-          'token-3',
-        ])
       },
-    },
-    {
-      name: 'cancels an armed retry when a share ends, so it cannot come back',
-      failReads: 1,
-      run: async ({ controller, announce, pending }: RetryContext) => {
+      1,
+      'token-3',
+    ],
+    [
+      'the share ends',
+      ({ announce }) => {
         server.share = null
         announce(null)
-        await settled()
-        const reads = server.reads
-        pending.run()
-        await settled()
-        expect([controller.share.value, pending.cleared, server.reads]).toEqual([null, true, reads])
       },
-    },
-    {
-      name: 'cancels an armed retry when the local person stops sharing',
-      failReads: 1,
-      first: shared({ sharer: 'me@example.com' }),
-      run: async ({ controller, pending }: RetryContext) => {
-        await controller.stop()
-        await settled()
-        const reads = server.reads
-        pending.run()
-        await settled()
-        expect([controller.share.value, pending.cleared, server.reads]).toEqual([null, true, reads])
-      },
-    },
-    {
-      name: 'cancels an armed retry when this person starts sharing',
-      failReads: 1,
-      run: async ({ controller, pending }: RetryContext) => {
-        await controller.start('node-9', 'view')
-        await settled()
-        const reads = server.reads
-        const token = controller.share.value?.token
-        pending.run()
-        await settled()
-        expect([controller.share.value?.token, pending.cleared, server.reads]).toEqual([
-          token,
-          true,
-          reads,
-        ])
-      },
-    },
-    {
-      name: 'retries a new event even after a chain has used all its retries',
-      failReads: 100,
-      run: async ({ controller, announce }: RetryContext) => {
-        timers.later.shift()?.run()
-        await settled()
-        timers.later.shift()?.run()
-        await settled()
-        expect(timers.later.filter((timer) => !timer.cleared).map((timer) => timer.ms)).toEqual([
-          9000,
-        ])
-        server.failReads = 1
-        server.share = shared({ version: 3, token: 'token-3' })
-        announce({ name: 'share-1', version: 3 })
-        await settled()
-        expect(timers.later.filter((timer) => !timer.cleared).map((timer) => timer.ms)).toEqual([
-          1000,
-        ])
-        timers.later.find((timer) => !timer.cleared)?.run()
-        await settled()
-        expect(controller.share.value?.token).toBe('token-3')
-      },
-    },
+      1,
+      null,
+    ],
+    [
+      'the local sharer stops sharing',
+      ({ controller }) => controller.stop(),
+      0,
+      null,
+      shared({ sharer: 'me@example.com' }),
+    ],
+    [
+      'the local user starts sharing',
+      ({ controller }) => controller.start('node-9', 'view'),
+      0,
+      'local-token',
+    ],
+    ['the scope disposes', () => scope?.stop(), 0, 'token-1'],
   ]
-  it.each(RETRY_CASES)('$name', async ({ failReads, first, run }) => {
-    server.share = first ?? shared()
-    const { controller, announce } = opened()
-    await settled()
-    server.failReads = failReads
-    server.share = shared({ version: 2, token: 'token-2' })
-    announce({ name: 'share-1', version: 2 })
-    await settled()
-    const pending = timers.later.at(-1)!
-    expect(pending.ms).toBe(1_000)
-    await run({ controller, announce, pending })
-  })
+
+  it.each(CANCEL_CASES)(
+    'cancels an armed retry timer when %s',
+    async (_name, act, expectedReadsDelta, expectedToken, first) => {
+      server.share = first ?? shared()
+      const ctx = opened()
+      await settled()
+      server.failReads = 1
+      server.share = shared({ version: 2, token: 'token-2' })
+      ctx.announce({ name: 'share-1', version: 2 })
+      await settled()
+      const pending = pendingTimers(timers.later)[0]!
+      expect(pending.ms).toBe(1_000)
+
+      const readsBefore = server.reads
+      await act(ctx)
+      await settled()
+      const readsAfterAction = server.reads
+      pending.run()
+      await settled()
+
+      expect([pending.cleared, readsAfterAction - readsBefore, server.reads]).toEqual([
+        true,
+        expectedReadsDelta,
+        readsAfterAction,
+      ])
+      expect(ctx.controller.share.value?.token ?? null).toBe(expectedToken)
+    },
+  )
 
   it('keeps a newer share and its retry when a delayed stop event arrives', async () => {
     server.share = shared({ name: 'share-2', version: 2 })
@@ -520,31 +511,14 @@ describe('a call’s content share', () => {
     server.share = shared({ name: 'share-2', version: 3, token: 'token-3' })
     announce({ name: 'share-2', version: 3 })
     await settled()
-    expect(timers.later.at(-1)?.ms).toBe(1_000)
+    expect(activeMs(timers.later)).toEqual([1_000])
 
     announce(null)
     await settled()
-    expect([
-      controller.share.value?.name,
-      timers.later.filter((timer) => !timer.cleared).map((timer) => timer.ms),
-    ]).toEqual(['share-2', [1_000]])
+    expect([controller.share.value?.name, activeMs(timers.later)]).toEqual(['share-2', [1_000]])
 
-    timers.later.find((timer) => !timer.cleared)?.run()
+    fireNext(timers.later)
     await settled()
     expect(controller.share.value?.token).toBe('token-3')
-  })
-
-  it('stops its own share when this person leaves the call, and nobody else’s', async () => {
-    server.share = shared()
-    const viewer = opened()
-    await settled()
-    await viewer.controller.leave()
-    expect(server.stops).toBe(0)
-    scope?.stop()
-
-    const sharer = opened('ana@example.com')
-    await settled()
-    await sharer.controller.leave()
-    expect(server.stops).toBe(1)
   })
 })

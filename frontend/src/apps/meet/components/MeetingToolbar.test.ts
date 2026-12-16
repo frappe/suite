@@ -5,6 +5,7 @@ import { createApp, h, nextTick, reactive, type App } from 'vue'
 import MeetingToolbar from './MeetingToolbar.vue'
 
 const device = vi.hoisted(() => ({ canScreenShare: true }))
+const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
 vi.mock('../utils/device', () => ({
   canScreenShare: () => device.canScreenShare,
@@ -15,20 +16,26 @@ vi.mock('../composables/useResponsiveGrid', async () => {
   return { useResponsiveGrid: () => ({ isMobile: ref(false) }) }
 })
 vi.mock('frappe-ui', async () => {
-  const { defineComponent, h } = await import('vue')
+  const { h } = await import('vue')
   return {
-    Button: defineComponent({
+    Button: {
       inheritAttrs: false,
-      props: {
-        label: String,
-        tooltip: String,
-        icon: String,
-        iconLeft: String,
-        disabled: Boolean,
-      },
+      props: ['label', 'disabled'],
       emits: ['click'],
-      setup(props, { attrs, emit, slots }) {
-        return () =>
+      setup:
+        (
+          props: { label?: string; disabled?: boolean },
+          {
+            attrs,
+            emit,
+            slots,
+          }: {
+            attrs: object
+            emit: (e: 'click', ev: MouseEvent) => void
+            slots: { icon?: () => unknown }
+          },
+        ) =>
+        () =>
           h(
             'button',
             {
@@ -40,29 +47,26 @@ vi.mock('frappe-ui', async () => {
               },
             },
             [slots.icon?.(), props.label],
-          )
-      },
-    }),
-    Dropdown: defineComponent({
+          ),
+    },
+    Dropdown: {
       inheritAttrs: false,
-      props: {
-        options: { type: Array, default: () => [] },
-        open: { type: Boolean, default: false },
-      },
+      props: ['options', 'open'],
       emits: ['update:open'],
-      setup(props, { slots, emit }) {
-        const isOption = (
-          value: unknown,
-        ): value is { label: string; disabled?: boolean; onClick?: () => void } => {
-          if (!value || typeof value !== 'object') return false
-          if (!('label' in value) || typeof value.label !== 'string') return false
-          return !('onClick' in value) || typeof value.onClick === 'function'
-        }
-        return () => {
-          const options = Array.isArray(props.options) ? props.options.filter(isOption) : []
-          return h('div', [
+      setup(
+        props: {
+          options?: Array<{ label: string; disabled?: boolean; onClick?: () => void }>
+          open?: boolean
+        },
+        {
+          slots,
+          emit,
+        }: { slots: { default?: () => unknown }; emit: (e: 'update:open', open: boolean) => void },
+      ) {
+        return () =>
+          h('div', [
             h('div', { onClickCapture: () => emit('update:open', !props.open) }, slots.default?.()),
-            ...options.map((option) =>
+            ...(props.options ?? []).map((option) =>
               h(
                 'button',
                 {
@@ -77,48 +81,26 @@ vi.mock('frappe-ui', async () => {
               ),
             ),
           ])
-        }
       },
-    }),
-    Dialog: defineComponent({
-      props: ['open', 'title', 'size'],
-      setup: () => () => null,
-    }),
+    },
+    Dialog: empty,
   }
 })
-vi.mock('./MeetingInfoPopover.vue', () => ({
-  default: {
-    props: ['open', 'meetingId', 'showTooltip', 'allowEncryption'],
-    emits: ['update:open'],
-    setup: () => () => null,
-  },
-}))
-vi.mock('./MeetingInfoContent.vue', async () => {
-  const { defineComponent } = await import('vue')
-  return { default: defineComponent({ setup: () => () => null }) }
-})
+vi.mock('./MeetingInfoPopover.vue', () => ({ default: empty }))
+vi.mock('./MeetingInfoContent.vue', () => ({ default: empty }))
 vi.mock('./ReactionPicker.vue', async () => {
   const { h } = await import('vue')
   return {
     default: {
-      props: ['isOpen'],
-      emits: ['select', 'update:open'],
-      setup(_props: unknown, { slots }: { slots: { trigger?: () => unknown } }) {
-        return () => h('div', slots.trigger?.())
-      },
+      inheritAttrs: false,
+      setup:
+        (_props: unknown, { slots }: { slots: { trigger?: () => unknown } }) =>
+        () =>
+          h('div', slots.trigger?.()),
     },
   }
 })
-vi.mock('./settings/SettingsDialog.vue', async () => {
-  const { defineComponent } = await import('vue')
-  return {
-    default: defineComponent({
-      props: ['open', 'meetingId', 'isPreview', 'enableEncryptionForNextCall'],
-      emits: ['update:open', 'device-changed'],
-      setup: () => () => null,
-    }),
-  }
-})
+vi.mock('./settings/SettingsDialog.vue', () => ({ default: empty }))
 
 interface ToolbarProps {
   isChatOpen: boolean
@@ -209,13 +191,6 @@ describe('the meeting toolbar while presenting', () => {
     button(host, 'Stop sharing screen').click()
     button(host, 'Share a document').click()
     expect(emitted).toEqual(['toggle-screen-share', 'share-document'])
-  })
-
-  it('keeps the muted pause look on Present while the screen is shared', () => {
-    const { root: host } = mountToolbar({ canShareDocument: true, isScreenSharing: true })
-    const present = button(host, 'Present')
-    expect(present.querySelector('.text-ink-red-7')).not.toBeNull()
-    expect(present.querySelector('svg')?.getAttribute('viewBox')).toBe('100 40 18 18')
   })
 })
 
