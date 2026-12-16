@@ -340,6 +340,9 @@ class TestWebDAVPut(IntegrationTestCase):
     def setUp(self):
         super().setUp()
         frappe.set_user("Administrator")
+        frappe.db.set_value("Drive Root", self.root, "quota_bytes", 0, update_modified=False)
+        frappe.db.set_single_value("Drive Disk Settings", "default_personal_quota", 0)
+        frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
         self.base_name = f"Put-{frappe.generate_hash(length=6)}"
         self.base = folder_node(OWNER, self.root, self.base_name)
         frappe.db.commit()
