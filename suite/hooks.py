@@ -227,7 +227,10 @@ user_invitation = {
 
 suite_email_provider = "suite.mail"
 suite_storage_measure = "suite.mail.refresh_storage"
-suite_cloud_credentials_validated = ["suite.meet.flock.on_credentials_validated"]
+suite_cloud_credentials_validated = [
+    "suite.meet.flock.on_credentials_validated",
+    "suite.suite_core.inference.on_credentials_validated",
+]
 
 setup_wizard_url = "/suite/setup"
 
