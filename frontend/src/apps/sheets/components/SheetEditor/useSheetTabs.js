@@ -13,6 +13,7 @@ export function useSheetTabs({
   onSwitch,
   isLoading,
   shareCursor,
+  returnTo,
 }) {
   const sheetNames = ref(names())
 
@@ -133,8 +134,10 @@ export function useSheetTabs({
 
   function syncNames() {
     sheetNames.value = names()
-    if (!sheetNames.value.includes(currentSheet.value)) switchSheet(sheetNames.value[0])
-    else if (isLoading?.() && _isMoved()) shareCursor?.()
+    if (!sheetNames.value.includes(currentSheet.value)) {
+      const back = returnTo?.(currentSheet.value)
+      switchSheet(back && sheetNames.value.includes(back) ? back : sheetNames.value[0])
+    } else if (isLoading?.() && _isMoved()) shareCursor?.()
   }
 
   function viewSnapshot() {

@@ -2081,6 +2081,7 @@ _sheetTabs = useSheetTabs({
   },
   isLoading: () => isInitialLoad.value,
   shareCursor: () => _shareCursor(grid?.getActiveCell()),
+  returnTo: (name) => returnPivotTabFor(name),
 })
 const {
   sheetNames,
@@ -2138,6 +2139,7 @@ const {
   drillDownAt,
   getPivotAt,
   createPastedPivot,
+  returnTabFor: returnPivotTabFor,
 } = usePivotIntegration({
   pivot,
   showPivot: collab.showPivot,

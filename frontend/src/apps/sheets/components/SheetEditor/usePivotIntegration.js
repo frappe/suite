@@ -346,6 +346,12 @@ export function usePivotIntegration({
     repopulateGrid()
   }
 
+  const _madeFrom = new Map()
+
+  function returnTabFor(outputSheet) {
+    return _madeFrom.get(outputSheet) ?? null
+  }
+
   async function onPivotConfirm(config) {
     const existing = sheetNames()
     let id, outputSheet
@@ -359,6 +365,7 @@ export function usePivotIntegration({
       outputSheet = baseName
       let n = 2
       while (existing.includes(outputSheet)) outputSheet = `${baseName} ${n++}`
+      _madeFrom.set(outputSheet, currentSheet.value)
       cells.addSheet(outputSheet)
       await cells.idle()
       syncNames()
@@ -415,5 +422,6 @@ export function usePivotIntegration({
     drillDownAt,
     getPivotAt,
     createPastedPivot,
+    returnTabFor,
   }
 }
