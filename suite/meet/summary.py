@@ -18,24 +18,22 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlparse
 from xml.sax.saxutils import escape
 
 import frappe
-import requests
 from frappe import _
 
 from suite import drive, writer
+from suite.suite_core import inference
 
 RECEIPT_SERVICE = "Meet summary"
 SUMMARY_PREF_KEY = "meet_summary_enabled"
 TRANSCRIPTION_PREF_KEY = "meet_transcription_enabled"
+INFERENCE_TASK = "meet_summary"
 
 MIN_WORDS = 50
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (60, 300, 1800)
-DEFAULT_MAX_CONTEXT_TOKENS = 32_000
-DEFAULT_TIMEOUT_SECONDS = 120
 MAX_TRANSCRIPT_BYTES = 8 * 1024 * 1024
 
 MAX_OVERVIEW_CHARS = 1200
@@ -106,39 +104,16 @@ class ValidatedSummary:
     open_questions: tuple[OpenQuestion, ...]
 
 
-class _TransientLLMError(Exception):
-    """Retryable inference failure (timeout, 429, 5xx, transport)."""
+_TransientLLMError = inference.TransientInferenceError
+_PermanentLLMError = inference.PermanentInferenceError
 
 
-class _PermanentLLMError(Exception):
-    """Non-retryable inference or configuration failure."""
-
-
-def _config() -> dict[str, Any] | None:
-    raw = frappe.conf.get("meet_summary")
-    if not isinstance(raw, dict):
-        return None
-    base_url = (raw.get("base_url") or "").strip()
-    api_key = (raw.get("api_key") or "").strip()
-    model = (raw.get("model") or "").strip()
-    if not (base_url and api_key and model):
-        return None
-    parsed = urlparse(base_url)
-    if parsed.scheme not in ("https", "http") or not parsed.netloc:
-        return None
-    if parsed.scheme == "http" and parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-        return None
-    return {
-        "base_url": base_url.rstrip("/"),
-        "api_key": api_key,
-        "model": model,
-        "max_context_tokens": int(raw.get("max_context_tokens") or DEFAULT_MAX_CONTEXT_TOKENS),
-        "timeout_seconds": int(raw.get("timeout_seconds") or DEFAULT_TIMEOUT_SECONDS),
-    }
+def _config() -> inference.InferenceConfig | None:
+    return inference.get_config(task=INFERENCE_TASK, fallback_key="meet_summary")
 
 
 def site_enabled() -> bool:
-    """Whether this site has a valid `meet_summary` OpenAI-compatible config."""
+    """Whether this site has a valid shared `suite_inference` (or legacy `meet_summary`) config."""
     return _config() is not None
 
 
@@ -341,51 +316,19 @@ def _consolidation_schema() -> dict[str, Any]:
 
 
 def _call_llm(
-    cfg: dict[str, Any],
+    cfg: inference.InferenceConfig,
     *,
     system: str,
     user_content: str,
     json_schema: dict[str, Any],
 ) -> dict[str, Any]:
-    url = f"{cfg['base_url']}/chat/completions"
-    payload = {
-        "model": cfg["model"],
-        "temperature": 0.1,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user_content},
-        ],
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": json_schema,
-        },
-    }
-    try:
-        response = requests.post(
-            url,
-            json=payload,
-            headers={"Authorization": f"Bearer {cfg['api_key']}"},
-            timeout=(5, cfg["timeout_seconds"]),
-            allow_redirects=False,
-        )
-    except requests.RequestException as exc:
-        raise _TransientLLMError("Summary inference request failed") from exc
-
-    if response.status_code in (408, 429) or response.status_code >= 500:
-        raise _TransientLLMError(f"Summary inference temporary HTTP {response.status_code}")
-    if response.status_code != 200:
-        raise _PermanentLLMError(f"Summary inference refused with HTTP {response.status_code}")
-
-    try:
-        body = response.json()
-        content = body["choices"][0]["message"]["content"]
-        parsed = json.loads(content) if isinstance(content, str) else content
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise _PermanentLLMError("Summary inference returned malformed JSON") from exc
-
-    if not isinstance(parsed, dict):
-        raise _PermanentLLMError("Summary inference returned non-object JSON")
-    return parsed
+    return inference.chat_json(
+        cfg,
+        system=system,
+        user_content=user_content,
+        json_schema=json_schema,
+        temperature=0.1,
+    )
 
 
 def _extraction_system_prompt(language: str) -> str:
@@ -413,13 +356,13 @@ def _format_chunk(segments: list[Segment]) -> str:
 
 
 def _summarize_chunks(
-    cfg: dict[str, Any],
+    cfg: inference.InferenceConfig,
     parsed: ParsedTranscript,
     *,
     title: str,
     language: str,
 ) -> dict[str, Any]:
-    chunk_budget = min(max(4000, cfg["max_context_tokens"] // 2), 24_000)
+    chunk_budget = min(max(4000, cfg.max_context_tokens // 2), 24_000)
     chunks = chunk_segments(parsed.segments, chunk_budget)
     system = _extraction_system_prompt(language)
 
