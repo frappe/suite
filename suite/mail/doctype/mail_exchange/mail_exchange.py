@@ -844,7 +844,9 @@ class MailExchange(OwnerFromUser, Document):
             clear_sync_state(self.account, type="email")
 
             logger.info("import-completed", emails=len(imported))
-            self._log_output(_("Import completed successfully. {0} message(s) imported.").format(len(imported)))
+            self._log_output(
+                _("Import completed successfully. {0} message(s) imported.").format(len(imported))
+            )
             kwargs.update({"status": "Completed"})
         except Exception:
             logger.exception("import-failed")
