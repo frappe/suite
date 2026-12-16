@@ -138,7 +138,7 @@
             </template>
           </SheetToolbar>
 
-          <div class="sn-formula-row">
+          <div class="sn-formula-row" :class="{ 'sn-formula-row--expanded': formulaBarExpanded }">
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
               <input
                 ref="nameBoxRef"
@@ -161,7 +161,7 @@
               <span class="sn-fx-label" aria-hidden="true">{{ __('fx') }}</span>
               <div
                 class="sn-formula-field"
-                :class="{ 'sn-formula-field--open': formulaRows > 1 }"
+                :class="{ 'sn-formula-field--open': formulaRows > 1 && !formulaBarExpanded }"
                 @focusin="formulaBarFocused = true"
                 @focusout="formulaBarFocused = false"
               >
@@ -183,6 +183,27 @@
                   @blur="onFormulaBlur"
                 />
               </div>
+              <Tooltip
+                :text="formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')"
+              >
+                <button
+                  type="button"
+                  name="formula-bar-toggle"
+                  class="sn-formula-toggle"
+                  :aria-label="
+                    formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
+                  "
+                  :aria-expanded="formulaBarExpanded"
+                  @mousedown.prevent
+                  @click="formulaBarExpanded = !formulaBarExpanded"
+                >
+                  <span
+                    :class="formulaBarExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                    class="size-4"
+                    aria-hidden="true"
+                  />
+                </button>
+              </Tooltip>
               <div v-if="acVisible" class="sn-ac-list" :class="{ 'sn-ac-list--up': acUp }">
                 <div
                   v-for="(item, i) in acItems"
@@ -831,7 +852,7 @@ import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
-import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
+import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
@@ -1230,7 +1251,14 @@ const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
 const formulaBarFocused = ref(false)
-const formulaRows = computed(() => formulaBarRows(formulaValue.value, formulaBarFocused.value))
+const formulaBarExpanded = useFormulaBarExpanded({
+  formulaInputRef,
+  formulaValue,
+  formulaBarFocused,
+})
+const formulaRows = computed(() =>
+  formulaBarRows(formulaValue.value, formulaBarFocused.value, formulaBarExpanded.value),
+)
 const canUndo = ref(false)
 const canRedo = ref(false)
 const currentTitle = ref('Untitled Sheet')
