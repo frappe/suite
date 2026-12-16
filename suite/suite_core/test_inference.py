@@ -17,15 +17,13 @@ class TestSuiteInference(unittest.TestCase):
                 "api_key": "k",
                 "model": "openai/gpt-6-luna",
                 "models": {"meet_summary": "openai/gpt-6-sol"},
-                "max_context_tokens": 64000,
             }
         }
         with mock.patch.object(inference.frappe, "conf", conf):
             self.assertEqual(inference.get_config().model, "openai/gpt-6-luna")
-            meet = inference.get_config(task="meet_summary")
-            self.assertEqual((meet.model, meet.max_context_tokens), ("openai/gpt-6-sol", 64000))
+            self.assertEqual(inference.get_config(task="meet_summary").model, "openai/gpt-6-sol")
 
-    def test_rejects_non_loopback_http_and_supports_legacy_fallback(self):
+    def test_rejects_non_loopback_http(self):
         with mock.patch.object(
             inference.frappe,
             "conf",
@@ -35,11 +33,9 @@ class TestSuiteInference(unittest.TestCase):
         with mock.patch.object(
             inference.frappe,
             "conf",
-            {"meet_summary": {"base_url": "http://127.0.0.1:8080/v1", "api_key": "k", "model": "m"}},
+            {"suite_inference": {"base_url": "http://127.0.0.1:8080/v1", "api_key": "k", "model": "m"}},
         ):
-            self.assertEqual(
-                inference.get_config(task="meet_summary", fallback_key="meet_summary").model, "m"
-            )
+            self.assertEqual(inference.get_config(task="meet_summary").model, "m")
 
     def test_pulls_from_suite_cloud_and_rotates_on_401(self):
         cache_store: dict[str, object] = {}

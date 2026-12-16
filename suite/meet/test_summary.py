@@ -12,7 +12,7 @@ from suite.meet import summary
 from suite.suite_core.inference import InferenceConfig
 
 ALLOWED_TAGS = frozenset({"doc", "p", "h1", "h2", "ul", "ol", "li", "strong", "em", "a"})
-CFG = InferenceConfig("https://grove.local", "k", "m", 32000, 30)
+CFG = InferenceConfig("https://grove.local", "k", "m", 30)
 
 SAMPLE = (
     "Transcript\n\n"

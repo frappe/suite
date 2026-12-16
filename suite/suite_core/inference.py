@@ -25,7 +25,6 @@ CACHE_TTL_SECONDS = 3600
 RETRY_COOLDOWN_SECONDS = 60
 SUITE_CLOUD_METHOD = "/api/v2/method/suite_cloud.api.tenant.get_inference_settings"
 DEFAULT_MODEL = "openai/gpt-6-luna"
-DEFAULT_MAX_CONTEXT_TOKENS = 32_000
 DEFAULT_TIMEOUT_SECONDS = 120
 
 
@@ -34,7 +33,6 @@ class InferenceConfig:
     base_url: str
     api_key: str
     model: str
-    max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
     source: str = "site_config"
 
@@ -86,7 +84,6 @@ def _parse_config(
         base_url=base_url.rstrip("/"),
         api_key=api_key,
         model=model,
-        max_context_tokens=int(raw.get("max_context_tokens") or DEFAULT_MAX_CONTEXT_TOKENS),
         timeout_seconds=int(raw.get("timeout_seconds") or DEFAULT_TIMEOUT_SECONDS),
         source=source,
     )
@@ -160,22 +157,19 @@ def on_credentials_validated() -> str:
 def get_config(
     *,
     task: str | None = None,
-    fallback_key: str | None = None,
     default_model: str = DEFAULT_MODEL,
 ) -> InferenceConfig | None:
     """Return validated inference config from site_config or Suite Cloud (model owned by Suite)."""
-    for key in (CONFIG_KEY, fallback_key):
-        if key:
-            cfg = _parse_config(
-                frappe.conf.get(key), task=task, source="site_config", default_model=default_model
-            )
-            if cfg is not None:
-                return cfg
+    cfg = _parse_config(
+        frappe.conf.get(CONFIG_KEY), task=task, source="site_config", default_model=default_model
+    )
+    if cfg is not None:
+        return cfg
     return _parse_config(_suite_cloud_raw(), task=task, source="suite_cloud", default_model=default_model)
 
 
-def is_configured(*, task: str | None = None, fallback_key: str | None = None) -> bool:
-    return get_config(task=task, fallback_key=fallback_key) is not None
+def is_configured(*, task: str | None = None) -> bool:
+    return get_config(task=task) is not None
 
 
 def _post_completion(cfg: InferenceConfig, payload: dict[str, Any]) -> requests.Response:
