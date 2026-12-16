@@ -104,11 +104,12 @@ export function createSortFilter(cells: SortPort, isDayFirst = () => false) {
   }
 
   async function guessSortRows(rect: Rect, sheetName: string) {
-    const [first] = (await cells.read(sheetName, { ...rect, r1: rect.r0 })).inputs
-    const last =
-      rect.r1 - rect.r0 >= 2
-        ? (await cells.read(sheetName, { ...rect, r0: rect.r1 })).inputs[0]
-        : undefined
+    const [top, bottom] = await Promise.all([
+      cells.read(sheetName, { ...rect, r1: rect.r0 }),
+      rect.r1 - rect.r0 >= 2 ? cells.read(sheetName, { ...rect, r0: rect.r1 }) : null,
+    ])
+    const first = top.inputs[0]
+    const last = bottom?.inputs[0]
     return {
       header: await _headerOverRows(first, rect, sheetName),
       totals: _isTotalsLast(last, rect),
