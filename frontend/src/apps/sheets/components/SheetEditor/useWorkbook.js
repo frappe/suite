@@ -31,6 +31,7 @@ export function useWorkbook({
   onVersion,
   onUsedExtent,
   onCrash,
+  onCellsShown,
   numberFormatOf,
   setNumberFormat,
   isDayFirst = () => false,
@@ -52,7 +53,10 @@ export function useWorkbook({
     const provider = createCellProvider({
       client,
       cache,
-      requestRender: () => getGrid()?.render?.(),
+      requestRender: () => {
+        getGrid()?.render?.()
+        onCellsShown?.()
+      },
       isDayFirst,
     })
     const offSheets = client.onSheets(() => {

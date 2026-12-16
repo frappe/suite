@@ -520,6 +520,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     getCell: (id) => getValue(id) ?? '',
     getActiveCell: act.activeId,
+    getDrawnAlign(id) {
+      const p = parseCellId(id)
+      return (p && formatAt(p.row, p.col).drawnAlign) || 'left'
+    },
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
     editorElement: overlay.el,

@@ -2,25 +2,81 @@ import { translate as __ } from '@/platform/translation'
 
 import { BORDER_STYLES } from '../../engine/borders.js'
 
-export function buildAlignOptions({ setAlign, setValign }) {
+export function buildAlignOptions({ setAlign, setValign, align = null, valign = null }) {
+  const item = (label, icon, value, current, set) => ({
+    label,
+    icon,
+    selected: value === current,
+    onClick: () => set(value),
+  })
   return [
     {
       group: 'Horizontal',
       options: [
-        { label: 'Left', icon: 'lucide-align-left', onClick: () => setAlign('left') },
-        { label: 'Center', icon: 'lucide-align-center', onClick: () => setAlign('center') },
-        { label: 'Right', icon: 'lucide-align-right', onClick: () => setAlign('right') },
+        item('Left', 'lucide-align-left', 'left', align, setAlign),
+        item('Center', 'lucide-align-center', 'center', align, setAlign),
+        item('Right', 'lucide-align-right', 'right', align, setAlign),
       ],
     },
     {
       group: 'Vertical',
       options: [
-        { label: 'Top', icon: 'lucide-arrow-up', onClick: () => setValign('top') },
-        { label: 'Middle', icon: 'lucide-minus', onClick: () => setValign('middle') },
-        { label: 'Bottom', icon: 'lucide-arrow-down', onClick: () => setValign('bottom') },
+        item('Top', 'lucide-arrow-up', 'top', valign, setValign),
+        item('Middle', 'lucide-minus', 'middle', valign, setValign),
+        item('Bottom', 'lucide-arrow-down', 'bottom', valign, setValign),
       ],
     },
   ]
+}
+
+export const TEXT_WRAP_ICON = {
+  overflow: 'lucide-corner-down-right',
+  clip: 'lucide-minimize',
+  wrap: 'lucide-corner-down-left',
+}
+
+export function buildTextWrapOptions({ setTextWrap, wrap = null }) {
+  const labels = { overflow: 'Overflow', clip: 'Clip', wrap: 'Wrap' }
+  return Object.entries(labels).map(([mode, label]) => ({
+    label,
+    icon: TEXT_WRAP_ICON[mode],
+    selected: mode === wrap,
+    onClick: () => setTextWrap(mode),
+  }))
+}
+
+export function buildNumberFormatOptions(groups, { current = null, choose, openCustom }) {
+  return [
+    ...groups.map((g) => ({
+      group: g.group,
+      options: g.options.map((it) => ({
+        label: it.label,
+        selected: it.value === current,
+        onClick: () => choose(it.value),
+      })),
+    })),
+    {
+      group: 'Custom',
+      options: [{ label: 'Custom format…', onClick: () => openCustom() }],
+    },
+  ]
+}
+
+export function buildCurrencyOptions(picks, { current = null, choose }) {
+  return picks.map((c) => {
+    const fmt = `currency:${c.code}:${c.code === 'JPY' ? 0 : 2}`
+    return { label: c.label, selected: fmt === current, onClick: () => choose(fmt) }
+  })
+}
+
+export function buildFontFamilyOptions(options, { label, own, marked, setFontFamily }) {
+  const items = options.map((o) => ({
+    label: o.label,
+    selected: marked && o.label === label,
+    onClick: () => setFontFamily(o.value),
+  }))
+  if (!own || items.some((o) => o.label === own)) return items
+  return [{ label: own, selected: marked, onClick: () => {} }, ...items]
 }
 
 /** @returns {{ key: import('../../engine/borders').BorderPreset, label: string, icon: string }[]} */

@@ -126,6 +126,7 @@
       <FontSizeTool
         v-else-if="name === 'size'"
         :size="fontSize"
+        :marked="!fontSizeMixed"
         @adjust="emit('adjust-font-size', $event)"
         @set="emit('set-font-size', $event)"
       />
@@ -367,7 +368,7 @@
 </template>
 
 <script setup lang="ts">
-import { createReusableTemplate } from '@vueuse/core'
+import { createReusableTemplate, useEventListener } from '@vueuse/core'
 import { Button, Dropdown, Popover, Tooltip, type DropdownOptions } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
@@ -411,6 +412,7 @@ const props = defineProps<{
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
   fontFamilyNames: string[]
+  fontSizeMixed?: boolean
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{
@@ -452,6 +454,18 @@ function groupState(name: ToolGroup) {
   return { class: { 'sn-tools--readonly': inert }, disabled: inert || undefined }
 }
 
+const TOOLTIP_TRIGGER_AWAY = '[data-grace-area-trigger]:not(:hover)'
+let lastInput: 'pointer' | 'keyboard' = 'pointer'
+useEventListener(document, 'pointerdown', () => (lastInput = 'pointer'), { capture: true })
+useEventListener(document, 'keydown', () => (lastInput = 'keyboard'), { capture: true })
+useEventListener(document, 'focus', keepTooltipShut, { capture: true })
+function keepTooltipShut(event: FocusEvent) {
+  const el = event.target
+  if (lastInput !== 'pointer' || !(el instanceof Element)) return
+  if (el.matches(TOOLTIP_TRIGGER_AWAY) && el.closest('.sn-toolbar, .sn-more')) {
+    event.stopPropagation()
+  }
+}
 const MORE_WIDTH = 28
 const GAP = 2
 const toolsEl = useTemplateRef<HTMLElement>('toolsRef')
