@@ -59,6 +59,45 @@ export interface RecordedContentShare {
 	kind: ContentShareKind;
 }
 
+const CONTENT_SHARE_KINDS: ReadonlySet<string> = new Set<ContentShareKind>([
+	'document',
+	'spreadsheet',
+	'presentation',
+	'whiteboard',
+]);
+const MAX_SHARE_TITLE = 200;
+const MAX_SHARER_NAME = 140;
+
+function boundedText(value: unknown, max: number): value is string {
+	return (
+		typeof value === 'string' &&
+		value.trim().length > 0 &&
+		[...value].length <= max
+	);
+}
+
+function isContentShareKind(value: unknown): value is ContentShareKind {
+	return typeof value === 'string' && CONTENT_SHARE_KINDS.has(value);
+}
+
+export function parseRecordedContentShare(
+	value: unknown,
+): RecordedContentShare | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	if (Object.keys(value).sort().join(',') !== 'kind,sharer_name,title')
+		return null;
+	const title = 'title' in value ? value.title : undefined;
+	const sharerName = 'sharer_name' in value ? value.sharer_name : undefined;
+	const kind = 'kind' in value ? value.kind : undefined;
+	if (
+		!boundedText(title, MAX_SHARE_TITLE) ||
+		!boundedText(sharerName, MAX_SHARER_NAME) ||
+		!isContentShareKind(kind)
+	)
+		return null;
+	return { title, sharer_name: sharerName, kind };
+}
+
 export interface RecorderStageSnapshot {
 	protocol_version: RecorderProjectionVersion;
 	room_id: string;

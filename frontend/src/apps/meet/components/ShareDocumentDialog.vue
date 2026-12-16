@@ -11,7 +11,9 @@
             :label="choice.label"
             :loading="busy === choice.type"
             :disabled="!!busy"
-            @click="shareNew(choice.type)"
+            @click="
+              share(choice.type, (replace) => controller.startNew(choice.type, role, replace))
+            "
           >
             <template #prefix><AppIcon :name="choice.icon" theme="dark" class="size-8" /></template>
           </Button>
@@ -104,26 +106,22 @@ const newTypes: { type: NewDocumentType; label: string; icon: AppIconName }[] = 
   { type: 'Drawing', label: __('Whiteboard'), icon: 'draw' },
 ]
 
-async function share(run: (replace: boolean) => Promise<void>) {
+async function share(kind: NewDocumentType | 'existing', run: (replace: boolean) => Promise<void>) {
+  busy.value = kind
   try {
-    await run(false)
-  } catch (error) {
-    if (!(error instanceof TransportError) || error.type !== 'ContentShareActive') throw error
-    const replacing = await confirm({
-      title: __('Replace what’s being shared?'),
-      message: error.message,
-      confirmLabel: __('Replace'),
-    })
-    if (!replacing) return
-    await run(true)
-  }
-  open.value = false
-}
-
-async function shareNew(type: NewDocumentType) {
-  busy.value = type
-  try {
-    await share((replace) => props.controller.startNew(type, role.value, replace))
+    try {
+      await run(false)
+    } catch (error) {
+      if (!(error instanceof TransportError) || error.type !== 'ContentShareActive') throw error
+      const replacing = await confirm({
+        title: __('Replace what’s being shared?'),
+        message: error.message,
+        confirmLabel: __('Replace'),
+      })
+      if (!replacing) return
+      await run(true)
+    }
+    open.value = false
   } catch (error) {
     toast.error(refusalText(error, __('Could not share the document')))
   } finally {
@@ -138,13 +136,6 @@ async function shareExisting() {
     doctypes: newTypes.map((choice) => choice.type),
   })
   if (!picked) return
-  busy.value = 'existing'
-  try {
-    await share((replace) => props.controller.start(picked.name, role.value, replace))
-  } catch (error) {
-    toast.error(refusalText(error, __('Could not share the document')))
-  } finally {
-    busy.value = null
-  }
+  await share('existing', (replace) => props.controller.start(picked.name, role.value, replace))
 }
 </script>

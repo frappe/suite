@@ -1,15 +1,14 @@
-import type {
-  ContentShareKind,
-  RecordedContentShare,
-  RecorderProjectionVersion,
-  RecorderStageParticipant,
-  RecorderStageProducer,
-  RecorderStageProjectionEvent,
-  RecorderStageProjectionPayload,
-  RecorderStageSnapshot,
-  RecordingProjectionSnapshotResponse,
-  RecordingProofChallenge,
-  RecordingProofResponse,
+import {
+  parseRecordedContentShare,
+  type RecorderProjectionVersion,
+  type RecorderStageParticipant,
+  type RecorderStageProducer,
+  type RecorderStageProjectionEvent,
+  type RecorderStageProjectionPayload,
+  type RecorderStageSnapshot,
+  type RecordingProjectionSnapshotResponse,
+  type RecordingProofChallenge,
+  type RecordingProofResponse,
 } from '../../suite/meet/types'
 import { parseSharedStage } from '../src/apps/meet/utils/sharedStage'
 
@@ -154,32 +153,7 @@ const parseStageProducer = (value: unknown): RecorderStageProducer | null => {
   }
 }
 
-const CONTENT_SHARE_KINDS: ReadonlySet<string> = new Set<ContentShareKind>([
-  'document',
-  'spreadsheet',
-  'presentation',
-  'whiteboard',
-])
-const MAX_SHARE_TITLE = 200
-const MAX_SHARER_NAME = 140
-
-const boundedText = (value: unknown, max: number): value is string =>
-  nonemptyString(value) && value.trim().length > 0 && [...value].length <= max
-
-const isContentShareKind = (value: unknown): value is ContentShareKind =>
-  typeof value === 'string' && CONTENT_SHARE_KINDS.has(value)
-
-export const parseRecordedContentShare = (value: unknown): RecordedContentShare | null => {
-  if (!record(value) || !exactKeys(value, ['title', 'sharer_name', 'kind'])) return null
-  const { title, sharer_name: sharerName, kind } = value
-  if (
-    !boundedText(title, MAX_SHARE_TITLE) ||
-    !boundedText(sharerName, MAX_SHARER_NAME) ||
-    !isContentShareKind(kind)
-  )
-    return null
-  return { title, sharer_name: sharerName, kind }
-}
+export { parseRecordedContentShare }
 
 const projectionVersion = (value: unknown): RecorderProjectionVersion | null =>
   value === 1 || value === 2 ? value : null
@@ -309,10 +283,15 @@ export const parseRecorderStageSnapshot = (value: unknown): RecorderStageSnapsho
         'active_speaker_ids',
       ],
       ['shared_stage', 'content_share'],
-    ) ||
-    projectionVersion(value.protocol_version) === null ||
-    (value.content_share !== undefined &&
-      (value.protocol_version !== 2 || !parseRecordedContentShare(value.content_share))) ||
+    )
+  )
+    return null
+  const version = projectionVersion(value.protocol_version)
+  const contentShare =
+    value.content_share === undefined ? undefined : parseRecordedContentShare(value.content_share)
+  if (
+    version === null ||
+    (value.content_share !== undefined && (version !== 2 || !contentShare)) ||
     !nonemptyString(value.room_id) ||
     typeof value.cursor !== 'number' ||
     !Number.isSafeInteger(value.cursor) ||
@@ -360,7 +339,7 @@ export const parseRecorderStageSnapshot = (value: unknown): RecorderStageSnapsho
   )
     return null
   const snapshot: RecorderStageSnapshot = {
-    protocol_version: value.protocol_version === 2 ? 2 : 1,
+    protocol_version: version,
     room_id: value.room_id,
     cursor: Number(value.cursor),
     observed_at: observedAt,
@@ -376,8 +355,6 @@ export const parseRecorderStageSnapshot = (value: unknown): RecorderStageSnapsho
   }
   if (value.shared_stage !== undefined)
     snapshot.shared_stage = parseSharedStage(value.shared_stage)!
-  const contentShare =
-    value.content_share === undefined ? null : parseRecordedContentShare(value.content_share)
   if (contentShare) snapshot.content_share = contentShare
   return snapshot
 }
@@ -401,8 +378,12 @@ export const parseRecorderStageProjectionEvent = (
 ): RecorderStageProjectionEvent | null => {
   if (
     !record(value) ||
-    !exactKeys(value, ['protocol_version', 'room_id', 'cursor', 'observed_at', 'payload']) ||
-    projectionVersion(value.protocol_version) === null ||
+    !exactKeys(value, ['protocol_version', 'room_id', 'cursor', 'observed_at', 'payload'])
+  )
+    return null
+  const version = projectionVersion(value.protocol_version)
+  if (
+    version === null ||
     !nonemptyString(value.room_id) ||
     typeof value.cursor !== 'number' ||
     !Number.isSafeInteger(value.cursor) ||
@@ -410,7 +391,6 @@ export const parseRecorderStageProjectionEvent = (
     !canonicalTimestamp(value.observed_at)
   )
     return null
-  const version = projectionVersion(value.protocol_version) ?? 1
   const payload = parseProjectionPayload(value.payload, version)
   return payload
     ? {

@@ -25,16 +25,15 @@
         size="sm"
         :label="__('Not end-to-end encrypted')"
       />
-      <template v-if="interactive">
-        <Button
-          size="sm"
-          variant="ghost"
-          :icon="isPinned ? 'lucide-pin-off' : 'lucide-pin'"
-          :tooltip="pinLabel"
-          :aria-label="pinLabel"
-          @click="togglePin"
-        />
-      </template>
+      <Button
+        v-if="interactive"
+        size="sm"
+        variant="ghost"
+        :icon="isPinned ? 'lucide-pin-off' : 'lucide-pin'"
+        :tooltip="pinLabel"
+        :aria-label="pinLabel"
+        @click="togglePin"
+      />
       <template v-if="isPinned && interactive">
         <Button
           v-if="!controller?.isSharer.value && !following"
