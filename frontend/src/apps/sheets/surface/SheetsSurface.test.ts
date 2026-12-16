@@ -233,22 +233,28 @@ it('hides the rail while the spreadsheet is open', async () => {
   expect(railHidden.value).toBe(false)
 })
 
-it('keeps the rail on the load-error page', async () => {
+it('keeps the rail and the phone nav on the load-error page', async () => {
   await mountSurface()
 
   editor.hasLoadError = true
   await nextTick()
 
-  expect(railHidden.value).toBe(false)
+  expect({ rail: railHidden.value, phoneNav: shellPhoneNavHidden.value }).toEqual({
+    rail: false,
+    phoneNav: false,
+  })
 })
 
-it('keeps the rail on the no-permission page', async () => {
+it('keeps the rail and the phone nav on the no-permission page', async () => {
   await mountSurface()
 
   role.value = 0
   await settle()
 
-  expect(railHidden.value).toBe(false)
+  expect({ rail: railHidden.value, phoneNav: shellPhoneNavHidden.value }).toEqual({
+    rail: false,
+    phoneNav: false,
+  })
 })
 
 it('offers a signed-out reader of a public spreadsheet no comments or versions', async () => {

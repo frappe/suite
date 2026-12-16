@@ -56,6 +56,11 @@ it.each([
   ['a phone held upright', { width: 390, height: 844, pointer: 'coarse', hover: 'none' }, true],
   ['a phone turned sideways', { width: 844, height: 390, pointer: 'coarse', hover: 'none' }, true],
   [
+    'a phone that reports hover',
+    { width: 412, height: 915, pointer: 'coarse', hover: 'hover' },
+    true,
+  ],
+  [
     'a small phone turned sideways',
     { width: 667, height: 375, pointer: 'coarse', hover: 'none' },
     true,
@@ -73,11 +78,6 @@ it.each([
   [
     'a desktop with DevTools docked',
     { width: 681, height: 760, pointer: 'fine', hover: 'hover' },
-    false,
-  ],
-  [
-    'a touch laptop window 600 px wide',
-    { width: 600, height: 800, pointer: 'fine', hover: 'hover' },
     false,
   ],
   ['a laptop', { width: 1280, height: 800, pointer: 'fine', hover: 'hover' }, false],

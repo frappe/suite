@@ -475,6 +475,26 @@ test("a phone opens a sheet the person may edit as view only, and a laptop edits
 	await phone.close();
 });
 
+test("a narrow desktop window keeps editing, with the compact toolbar and no phone bar", async ({ page }) => {
+	await openSheet(page);
+	const formula = page.locator(".sn-formula-input");
+	const nameBox = page.getByRole("textbox", { name: "Name box" });
+	for (const width of [700, 500]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(page.locator(".sn-toolbar").getByRole("button", { name: "More tools" })).toBeVisible();
+		await expect(page.getByText("View only", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Editing is available on desktop")).toHaveCount(0);
+		await expect(page.locator('[data-slot="mobile-nav"]')).toHaveCount(0);
+		await nameBox.fill("B2");
+		await nameBox.press("Enter");
+		await page.keyboard.type(String(width));
+		await page.keyboard.press("Enter");
+		await nameBox.fill("B2");
+		await nameBox.press("Enter");
+		await expect(formula).toHaveValue(String(width));
+	}
+});
+
 test("a phone turned sideways also opens the sheet view only", async ({ browser, baseURL }) => {
 	const phone = await browser.newContext({ baseURL, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 	const page = await phone.newPage();

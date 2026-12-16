@@ -115,11 +115,11 @@ const editorKey = computed(() =>
 )
 const phone = usePhone()
 const mayEditHere = computed(() => access.writable.value && !phone.value)
-useHideShellPhoneNav(() => !phone.value)
 const editorWritable = computed(
   () => mayEditHere.value && !restoring.value && preview.value === null,
 )
 useHideRail(() => access.readable.value && !editor.value?.hasLoadError)
+useHideShellPhoneNav(() => access.readable.value && !editor.value?.hasLoadError && !phone.value)
 const cursor = computed<CellAnchor | null>(() =>
   editor.value
     ? {
