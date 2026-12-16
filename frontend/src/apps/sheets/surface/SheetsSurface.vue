@@ -17,6 +17,7 @@ import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
 import SheetNotice from '@/apps/sheets/components/SheetEditor/SheetNotice.vue'
 import { usePhone } from '@/apps/sheets/components/SheetEditor/usePhone'
+import { useHideShellPhoneNav } from '@/platform/phone-chrome'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
 import { openAreaShortcuts } from '@/platform/shortcuts'
@@ -114,6 +115,7 @@ const editorKey = computed(() =>
 )
 const phone = usePhone()
 const mayEditHere = computed(() => access.writable.value && !phone.value)
+useHideShellPhoneNav(() => !phone.value)
 const editorWritable = computed(
   () => mayEditHere.value && !restoring.value && preview.value === null,
 )

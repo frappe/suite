@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import type { DocumentSession } from '@/apps/drive'
+import { shellPhoneNavHidden } from '@/platform/phone-chrome'
 import { railHidden } from '@/platform/rail'
 import { shellShortcutsOpen } from '@/platform/shortcuts'
 
@@ -386,6 +387,21 @@ describe('SheetsSurface on a phone', () => {
     await mountSurface()
 
     expect({ writable: writable(), notice: notice() }).toEqual({ writable: 'true', notice: null })
+  })
+
+  it("hides the shell's phone nav off a phone and keeps it on a phone", async () => {
+    screenIs(false)
+    await mountSurface()
+    const offPhone = shellPhoneNavHidden.value
+    unmount?.()
+
+    screenIs(true)
+    await mountSurface()
+
+    expect({ offPhone, onPhone: shellPhoneNavHidden.value }).toEqual({
+      offPhone: true,
+      onPhone: false,
+    })
   })
 
   it("adds the editor's Download, Print and Find, then Version history, to the ⋯ menu", async () => {

@@ -15,4 +15,19 @@ export function useShellPhoneChrome(when: MaybeRefOrGetter<boolean> = true): voi
   onScopeDispose(() => request(false))
 }
 
+const navHides = ref(0)
+
+export const shellPhoneNavHidden = computed(() => navHides.value > 0)
+
+export function useHideShellPhoneNav(when: MaybeRefOrGetter<boolean> = true): void {
+  let hiding = false
+  const request = (on: boolean) => {
+    if (on === hiding) return
+    hiding = on
+    navHides.value += on ? 1 : -1
+  }
+  watch(() => toValue(when), request, { immediate: true })
+  onScopeDispose(() => request(false))
+}
+
 export { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from './bars'
