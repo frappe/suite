@@ -2100,6 +2100,7 @@ _sheetTabs = useSheetTabs({
   isLoading: () => isInitialLoad.value,
   shareCursor: () => _shareCursor(grid?.getActiveCell()),
   returnTo: (name) => returnPivotTabFor(name),
+  settled: () => (_client() ? _client().idle() : Promise.resolve()),
 })
 const {
   sheetNames,

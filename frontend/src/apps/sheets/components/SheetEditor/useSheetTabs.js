@@ -14,8 +14,10 @@ export function useSheetTabs({
   isLoading,
   shareCursor,
   returnTo,
+  settled,
 }) {
   const sheetNames = ref(names())
+  const _added = new Set()
 
   const _viewBySheet = {}
 
@@ -71,6 +73,13 @@ export function useSheetTabs({
     run('addSheet', { name })
     sheetNames.value = [...sheetNames.value, name]
     switchSheet(name)
+    if (settled) {
+      _added.add(name)
+      void settled().then(() => {
+        _added.delete(name)
+        syncNames()
+      })
+    }
     return name
   }
 
@@ -133,7 +142,9 @@ export function useSheetTabs({
   }
 
   function syncNames() {
-    sheetNames.value = names()
+    const next = names()
+    if (_added.has(currentSheet.value) && !next.includes(currentSheet.value)) return
+    sheetNames.value = next
     if (!sheetNames.value.includes(currentSheet.value)) {
       const back = returnTo?.(currentSheet.value)
       switchSheet(back && sheetNames.value.includes(back) ? back : sheetNames.value[0])

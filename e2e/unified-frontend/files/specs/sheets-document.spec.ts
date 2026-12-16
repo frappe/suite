@@ -324,6 +324,30 @@ test("after a click on a sheet tab the keys move, type, clear and select all in 
 	expect(seen.errors).toEqual([]);
 });
 
+test("Add sheet right after typing opens the new sheet", async ({ page }) => {
+	const seen = watchPage(page);
+	await openSheet(page);
+	const formulaBar = page.getByRole("textbox", { name: "Cell value or formula" });
+	const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
+	for (const added of ["Sheet2", "Sheet3", "Sheet4"]) {
+		await tab("Sheet1").click();
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`before ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { name: "Add sheet" }).click();
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+		await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
+		await page.keyboard.type(`in ${added}`);
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("ArrowUp");
+		await expect(formulaBar).toHaveValue(`in ${added}`);
+		await expect(tab(added)).toHaveAttribute("aria-selected", "true");
+	}
+	expect(seen.errors).toEqual([]);
+});
+
 test("a click on another cell while the cell menu is open selects that cell", async ({ page }) => {
 	await openSheet(page);
 	const nameBox = page.getByRole("textbox", { name: "Name box" });
