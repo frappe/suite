@@ -33,13 +33,13 @@ export interface CollabRoomOptions {
   readConversion: () => Promise<SheetConversion>
   startEngine: (port: WorkerPort) => Promise<WorkbookClient>
   open?: typeof openSheetSync
-  retryMs?: number
+  maxRetryMs?: number
   commitSoonMs?: number
 }
 
 const FIRST_RETRY_MS = 500
 const RETRY_GROWTH = 1.5
-const CONVERSION_RETRY_MS = 5000
+const MAX_RETRY_MS = 5000
 const COMMIT_SOON_MS = 2000
 
 export function useCollabRoom({
@@ -52,7 +52,7 @@ export function useCollabRoom({
   readConversion,
   startEngine,
   open = openSheetSync,
-  retryMs = CONVERSION_RETRY_MS,
+  maxRetryMs = MAX_RETRY_MS,
   commitSoonMs = COMMIT_SOON_MS,
 }: CollabRoomOptions) {
   const sync = shallowRef<SheetSync | null>(null)
@@ -122,7 +122,7 @@ export function useCollabRoom({
   }
 
   function retryAfter(attempt: number): number {
-    return Math.min(retryMs, Math.round(FIRST_RETRY_MS * RETRY_GROWTH ** attempt))
+    return Math.min(maxRetryMs, Math.round(FIRST_RETRY_MS * RETRY_GROWTH ** attempt))
   }
 
   async function waitForConversion(attempt = 0) {

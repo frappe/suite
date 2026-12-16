@@ -270,7 +270,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     const { collab, onReopen } = editor(fakeServer(), {
       open: async () => ({ state: 'unconverted' as const }),
       readConversion,
-      retryMs: 5,
+      maxRetryMs: 5,
     })
     expect(await collab.open(await newClient())).toBe('unconverted')
     expect(collab.editingState.value).toBe('closed')
@@ -285,7 +285,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
   it('shows an imported sheet as being prepared, read-only and without a banner, until it opens', async () => {
     const onStillPreparing = vi.fn()
     const { collab } = editor(fakeServer(), {
-      retryMs: 5,
+      maxRetryMs: 5,
       onStillPreparing,
       open: async ({ keepWaiting }: OpenSheetOptions) => {
         expect(collab.preparing.value).toBe(false)
@@ -365,16 +365,21 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
   })
 
   it('stops waiting for an imported sheet when the editor closes', async () => {
-    const { collab } = editor(fakeServer(), {
-      retryMs: 60_000,
-      open: async ({ keepWaiting }: OpenSheetOptions) => ({
-        state: (await keepWaiting()) ? ('failed' as const) : ('disabled' as const),
-      }),
-    })
-    const opened = collab.open(await newClient())
-    await vi.waitFor(() => expect(collab.preparing.value).toBe(true))
-    await collab.close()
-    expect(await opened).toBe('disabled')
+    const client = await newClient()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { collab } = editor(fakeServer(), {
+        open: async ({ keepWaiting }: OpenSheetOptions) => ({
+          state: (await keepWaiting()) ? ('failed' as const) : ('disabled' as const),
+        }),
+      })
+      const opened = collab.open(client)
+      await vi.waitFor(() => expect(collab.preparing.value).toBe(true))
+      await collab.close()
+      expect(await opened).toBe('disabled')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows a refused conversion with its reason, and stops asking', async () => {
@@ -386,7 +391,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     const { collab, onReopen } = editor(fakeServer(), {
       open: async () => ({ state: 'unconverted' as const }),
       readConversion,
-      retryMs: 5,
+      maxRetryMs: 5,
     })
     expect(await collab.open(await newClient())).toBe('unconverted')
 
@@ -407,7 +412,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
         state: 'refused',
         outcome: 'too_large',
       }),
-      retryMs: 5,
+      maxRetryMs: 5,
     })
     await collab.open(await newClient())
 
