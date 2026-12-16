@@ -473,16 +473,11 @@ def render_summary_html(
     parsed: ParsedTranscript,
     *,
     title: str,
-    transcript_url: str,
     partial: bool = False,
 ) -> str:
-    if not transcript_url.startswith("/") or transcript_url.startswith("//"):
-        raise ValueError("Transcript link must be a relative Suite path")
     seg_map = {s.id: s for s in parsed.segments}
     blocks = [
         f"<h1>{_esc(_clean(title, 160) or 'Meeting Summary')}</h1>",
-        f'<p><em>AI summary of </em><a href="{_esc(transcript_url)}">Original Transcript</a>'
-        "<em> — verify before relying on it.</em></p>",
     ]
     if parsed.partial or partial:
         blocks.append(
@@ -785,7 +780,6 @@ def generate_summary(capture: str) -> None:
             validated,
             parsed,
             title=title,
-            transcript_url=drive.node_url(t_node),
             partial=bool(data.get("partial")) or truncated,
         )
         ET.fromstring(f"<doc>{html}</doc>")

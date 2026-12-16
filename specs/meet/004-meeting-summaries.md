@@ -19,7 +19,7 @@ Use the terms in [Meet context](../../suite/meet/CONTEXT.md). Architectural deci
 
 - Publish the Meeting Summary as an editable Writer document titled `Summary` in the Original Transcript's **current** parent folder in the Room Owner's personal Drive. Never recompute the folder path by room title if the owner has already renamed or moved it.
 - The Original Transcript remains read-only and unmodified.
-- Include a short provenance header linking back to `Original Transcript.txt` ("AI summary of Original Transcript — verify before relying on it") and an explicit partial-transcript notice when the source transcript is marked partial.
+- Include an explicit partial-transcript notice when the source transcript is marked partial.
 - Structure the summary concisely without empty placeholder sections:
   - **Overview** (2–4 sentences describing what was discussed and the main outcome).
   - **Key Decisions** (included only when explicit decisions were made).

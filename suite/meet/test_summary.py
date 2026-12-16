@@ -84,9 +84,7 @@ class TestSummaryPipeline(unittest.TestCase):
             summary._has_grounded_content(summary.ValidatedSummary("Overview only", (), (), (), ()))
         )
 
-        html = summary.render_summary_html(
-            validated, parsed, title='Q4\x00 <Plan> & "Sync"', transcript_url="/d/node-1", partial=True
-        )
+        html = summary.render_summary_html(validated, parsed, title='Q4\x00 <Plan> & "Sync"', partial=True)
         self.assertNotIn("<script>", html)
         self.assertNotIn('href="javascript:', html)
         self.assertNotIn("Open Questions", html)
@@ -94,16 +92,9 @@ class TestSummaryPipeline(unittest.TestCase):
 
         root = ET.fromstring(f"<doc>{html}</doc>")
         self.assertTrue({e.tag for e in root.iter()}.issubset(ALLOWED_TAGS))
-        self.assertEqual([e.attrib.get("href") for e in root.iter("a")], ["/d/node-1"])
-        for mark in ("em", "strong"):
-            for elem in root.iter(mark):
-                self.assertEqual(list(elem.iter("a")), [])
+        self.assertEqual(list(root.iter("a")), [])
         task_items = [e for e in root.iter("li") if e.attrib.get("data-type") == "taskItem"]
         self.assertEqual((len(task_items), [c.tag for c in task_items[0]]), (2, ["p"]))
-
-        for bad_url in ("javascript:alert(1)", "//evil.example/d/1"):
-            with self.assertRaises(ValueError):
-                summary.render_summary_html(validated, parsed, title="T", transcript_url=bad_url)
 
     def test_multi_chunk_merge_per_chunk_grounding_and_overview_only_synthesis(self):
         seg1 = summary.Segment("S1", "00:00:05", "00:00:15", "Rohan", "word " * 400)
@@ -261,7 +252,6 @@ class TestSummaryPipeline(unittest.TestCase):
             mock.patch.object(
                 summary.drive, "read_file", return_value=(io.BytesIO(SAMPLE.encode()), "text/plain")
             ),
-            mock.patch.object(summary.drive, "node_url", return_value="/d/n1"),
             mock.patch.object(summary.drive, "begin_drive_write"),
             mock.patch.object(
                 summary,
