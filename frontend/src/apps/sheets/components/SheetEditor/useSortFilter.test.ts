@@ -211,7 +211,7 @@ describe('finding the table around one cell', () => {
     expect(await detect(5_000, 4)).toEqual({ r0: 0, c0: 0, r1: 9_999, c1: 9 })
     const cellsRead = reads.reduce((n, r) => n + (r.r1 - r.r0 + 1) * (r.c1 - r.c0 + 1), 0)
     expect(Math.max(...reads.map((r) => r.c1))).toBeLessThanOrEqual(10)
-    expect(cellsRead).toBeLessThanOrEqual(200_000)
+    expect(cellsRead).toBeLessThanOrEqual(60_000)
   })
 })
 

@@ -7,7 +7,10 @@ import { parseCellId } from '../../utils/cells.js'
 import { showFailure } from './feedback'
 
 const FILTER_PANEL_W = 286
-const BLOCK_STRIP_ROWS = 4096
+const BLOCK_STRIP_ROWS = 16384
+const BLOCK_FIRST_ROWS = 64
+const EMPTY = 1
+const FILLED = 2
 function clampFilterLeft(left, wrapWidth) {
   const GAP = 6
   const maxLeft = wrapWidth - FILTER_PANEL_W - GAP
@@ -115,39 +118,61 @@ export function useSortFilter({
 
   async function detectContiguousBlock(r, c) {
     const sn = currentSheet.value
-    const strips = new Map()
+    const columns = new Map()
     for (;;) {
       const missing = new Map()
+      let anchorMissing = false
       const hasVal = (rr, cc) => {
-        const at = Math.floor(rr / BLOCK_STRIP_ROWS)
-        const strip = strips.get(`${cc}:${at}`)
-        if (strip) return strip[rr - at * BLOCK_STRIP_ROWS] === 1
-        if (!missing.has(at)) missing.set(at, new Set())
-        missing.get(at).add(cc)
+        const col = columns.get(cc)
+        const seen = col?.cells.get(Math.floor(rr / BLOCK_STRIP_ROWS))?.[rr % BLOCK_STRIP_ROWS]
+        if (seen) return seen === FILLED
+        const onAnchor = rr === r || rr === r + 1 || cc === c || cc === c + 1
+        if (onAnchor && !anchorMissing) missing.clear()
+        anchorMissing ||= onAnchor
+        if (anchorMissing && !onAnchor) return false
+        const rows = Math.min(BLOCK_STRIP_ROWS, BLOCK_FIRST_ROWS * 16 ** (col?.reads ?? 0))
+        const r0 = rr - (rr % rows)
+        missing.set(`${cc}:${r0}:${rows}`, { cc, r0, rows })
         return false
       }
       const block = _blockAround(r, c, hasVal)
       if (!missing.size) return block
-      for (const [at, cols] of missing) await _readStrips(sn, at, [...cols], strips)
+      await _readColumns(sn, [...missing.values()], columns)
     }
   }
 
-  async function _readStrips(sn, at, cols, strips) {
-    cols.sort((a, b) => a - b)
-    for (let i = 0; i < cols.length;) {
+  async function _readColumns(sn, wanted, columns) {
+    wanted.sort((a, b) => a.r0 - b.r0 || a.rows - b.rows || a.cc - b.cc)
+    const rects = []
+    for (let i = 0; i < wanted.length;) {
+      const { cc, r0, rows } = wanted[i]
       let j = i
-      while (j + 1 < cols.length && cols[j + 1] === cols[j] + 1) j++
-      const r0 = at * BLOCK_STRIP_ROWS
-      const rect = { r0, c0: cols[i], r1: r0 + BLOCK_STRIP_ROWS - 1, c1: cols[j] }
-      const { inputs } = await readRect(sn, rect)
-      for (let cc = rect.c0; cc <= rect.c1; cc++) {
-        const strip = new Uint8Array(BLOCK_STRIP_ROWS)
-        for (let k = 0; k < BLOCK_STRIP_ROWS; k++)
-          if ((inputs[k]?.[cc - rect.c0] ?? '') !== '') strip[k] = 1
-        strips.set(`${cc}:${at}`, strip)
-      }
+      while (
+        wanted[j + 1]?.r0 === r0 &&
+        wanted[j + 1].rows === rows &&
+        wanted[j + 1].cc === wanted[j].cc + 1
+      )
+        j++
+      rects.push({ r0, c0: cc, r1: r0 + rows - 1, c1: wanted[j].cc })
       i = j + 1
     }
+    const reads = await Promise.all(rects.map((rect) => readRect(sn, rect)))
+    rects.forEach((rect, i) => {
+      const { inputs } = reads[i]
+      const { r0 } = rect
+      const rows = rect.r1 - r0 + 1
+      for (let col = rect.c0; col <= rect.c1; col++) {
+        if (!columns.has(col)) columns.set(col, { reads: 0, cells: new Map() })
+        const known = columns.get(col)
+        known.reads++
+        for (let k = 0; k < rows; k++) {
+          const at = Math.floor((r0 + k) / BLOCK_STRIP_ROWS)
+          if (!known.cells.has(at)) known.cells.set(at, new Uint8Array(BLOCK_STRIP_ROWS))
+          const filled = (inputs[k]?.[col - rect.c0] ?? '') !== ''
+          known.cells.get(at)[(r0 + k) % BLOCK_STRIP_ROWS] = filled ? FILLED : EMPTY
+        }
+      }
+    })
   }
 
   function _blockAround(r, c, hasVal) {
