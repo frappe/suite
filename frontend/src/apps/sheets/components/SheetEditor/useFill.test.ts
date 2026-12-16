@@ -272,10 +272,11 @@ describe('fill handle copies the exact look of its source', () => {
       f.set('A1', tbd, 'Sheet1')
       f.set('A2', { bold: true }, 'Sheet1')
     })
+    const takeWrites = t.formats.trackWrites()
     await t.fill.fillFromHandle({ r0: 0, c0: 0, r1: 0, c1: 0 }, { r0: 0, c0: 0, r1: 1, c1: 0 })
-    const op = t.history.pushOp.mock.calls[0]?.[0]
-    expect(op.beforeFormats.A2).toEqual({ bold: true })
-    expect(op.afterFormats.A2).toEqual(tbd)
+    const a2 = takeWrites().find((w) => w.layer === 'cells' && w.key === 'A2')
+    expect(a2?.was).toEqual({ bold: true })
+    expect(a2?.now).toEqual(tbd)
   })
 
   it('repeats a two-row pattern upward, row by row', async () => {
