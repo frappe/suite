@@ -62,7 +62,12 @@ describe('refitting the rows of an edit', () => {
 describe('refitting the rows of changed cells', () => {
   it('reads the used cells of each changed row and the changed cells, not every column', async () => {
     const { g, cells } = grid({ A1: 'y', B3: LONG, D3: 'x' }, new Set(['B3']))
-    expect(await g.fitWrappedRows([{ row: 2, col: 1 }, { row: 2, col: 5 }])).toBe(true)
+    expect(
+      await g.fitWrappedRows([
+        { row: 2, col: 1 },
+        { row: 2, col: 5 },
+      ]),
+    ).toBe(true)
     expect(g.getRowHeight(2)).toBe(FOUR_LINES)
     expect([...(cells.readDisplays.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['B3', 'D3', 'F3'])
   })
