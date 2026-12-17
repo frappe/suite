@@ -194,9 +194,6 @@
                 :tooltip="
                   formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
                 "
-                :aria-label="
-                  formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
-                "
                 :aria-expanded="formulaBarExpanded"
                 @mousedown.prevent
                 @click="formulaBarExpanded = !formulaBarExpanded"
@@ -662,7 +659,6 @@
         :thread="commentPanel.thread"
         :resolved="commentPanel.resolved"
         :user-id="userId"
-        :time="commentTime"
         @reply="addCommentReply"
         @resolve="toggleResolveComment"
         @delete-reply="deleteCommentReply"
@@ -779,6 +775,7 @@ import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import { numberFormatMark } from './menuMarks'
 import NamedRangesDialog from './NamedRangesDialog.vue'
+import { createNoteDrafts } from './noteDrafts'
 import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
 import { jumpToPerson } from './peerJump'
@@ -1261,6 +1258,7 @@ const commentPanel = reactive({
   open: false,
   seq: 0,
   id: '',
+  sheet: '',
   cell: { left: 0, top: 0, width: 0, height: 0 },
   thread: [],
   resolved: false,
@@ -3395,15 +3393,25 @@ function openCommentPanel() {
     cv && cell
       ? { left: cv.left + cell.x, top: cv.top + cell.y, width: cell.width, height: cell.height }
       : { left: (cv?.left ?? 100) + 60, top: (cv?.top ?? 100) + 40, width: 0, height: 0 }
+  if (commentPanel.open) _keepNoteDraft()
   commentPanel.id = id
-  commentPanel.draft = ''
+  commentPanel.sheet = currentSheet.value
+  commentPanel.draft = noteDrafts.take(commentPanel.sheet, id)
   _loadCommentThread()
   commentPanel.seq++
   commentPanel.open = true
 }
+const noteDrafts = createNoteDrafts()
+function _keepNoteDraft() {
+  noteDrafts.keep(commentPanel.sheet, commentPanel.id, commentPanel.draft)
+}
 watch(
   () => commentPanel.open,
-  (open) => open || _refocusGridAfterDialog(),
+  (open) => {
+    if (open) return
+    _keepNoteDraft()
+    _refocusGridAfterDialog()
+  },
 )
 
 function _loadCommentThread() {
@@ -3441,26 +3449,18 @@ function toggleResolveComment() {
 function deleteCommentReply(i) {
   comments.removeReply(commentPanel.id, i, currentSheet.value)
   _afterCommentChange()
-  if (!commentPanel.thread.length) commentPanel.open = false
+  if (commentPanel.thread.length) return
+  commentPanel.draft = ''
+  commentPanel.open = false
 }
 function deleteComment() {
   comments.clear(commentPanel.id, currentSheet.value)
+  commentPanel.draft = ''
   commentPanel.open = false
   notesPanel.rev++
   grid?.render()
   history.push()
   isDirty.value = true
-}
-
-function commentTime(ts) {
-  if (!ts) return ''
-  const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
-  if (s < 60) return 'just now'
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m}m ago`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h}h ago`
-  return new Date(ts).toLocaleDateString()
 }
 
 const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } = useNotesPanel({

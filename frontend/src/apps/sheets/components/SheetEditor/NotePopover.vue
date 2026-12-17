@@ -108,7 +108,6 @@ const props = defineProps<{
   resolved: boolean
   draft: string
   userId: string | null | undefined
-  time: (ts: number | undefined) => string
 }>()
 const emit = defineEmits<{
   'update:draft': [value: string]
@@ -125,6 +124,17 @@ const anchorStyle = computed(() => ({
   width: `${props.cell.width}px`,
   height: `${props.cell.height}px`,
 }))
+
+function time(ts: number | undefined) {
+  if (!ts) return ''
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
+  if (s < 60) return __('just now')
+  const m = Math.round(s / 60)
+  if (m < 60) return __('{0}m ago', [m])
+  const h = Math.round(m / 60)
+  if (h < 24) return __('{0}h ago', [h])
+  return new Date(ts).toLocaleDateString()
+}
 
 const box = useTemplateRef<{ focus: () => void }>('box')
 watch(box, (el) => el?.focus())

@@ -71,7 +71,7 @@ describe('automatic border colour', () => {
     expect(strokes.map((s) => s.colour)).toEqual(['#fafafa'])
   })
 
-  it('keeps a border saved as black black in dark mode', () => {
+  it('keeps a border saved as black drawn black in dark mode', () => {
     document.documentElement.style.setProperty('--ink-gray-9', '#fafafa')
     const { strokes } = borderStrokes({ A1: { borderTop: { style: 'thin', color: '#000000' } } })
     expect(strokes.map((s) => s.colour)).toEqual(['#000000'])

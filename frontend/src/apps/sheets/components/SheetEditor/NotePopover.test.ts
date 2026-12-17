@@ -60,7 +60,6 @@ async function openNote(thread = THREAD, resolved = false) {
         resolved,
         draft: draft.value,
         userId: 'me@x',
-        time: () => 'now',
         'onUpdate:draft': (v: string) => (draft.value = v),
         ...on,
       }),
