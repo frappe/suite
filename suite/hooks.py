@@ -116,6 +116,7 @@ suite_content_editors = [
     "suite.writer.content.EDITOR",
     "suite.sheets.content.EDITOR",
     "suite.slides.content.EDITOR",
+    "suite.draw.content.EDITOR",
 ]
 
 permission_query_conditions = {

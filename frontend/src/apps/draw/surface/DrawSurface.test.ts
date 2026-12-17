@@ -9,18 +9,16 @@ import DrawSurface from './DrawSurface.vue'
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 interface Opened {
+  mode: Ref<string>
   readable: Ref<boolean>
-  loadError: Ref<boolean>
   editable: Ref<boolean>
-  conflict: Ref<boolean>
-  dirty: Ref<boolean>
-  unfinished: Ref<boolean>
-  saveRecoveryCopy: ReturnType<typeof vi.fn>
+  isPaused: Ref<boolean>
+  hasUnsent: Ref<boolean>
+  open: ReturnType<typeof vi.fn>
+  close: ReturnType<typeof vi.fn>
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
-  route: vi.fn(),
-  navigationFailure: Symbol('navigation failure'),
   header: fromPartial<Record<string, unknown> | null>(null),
 }))
 
@@ -35,8 +33,6 @@ vi.mock('frappe-ui', async () => {
   }
 })
 vi.mock('@/apps/drive', () => ({
-  useDriveDocumentCreation: () => ({}),
-  driveNodeRoute: (node: string) => ({ path: '/d/' + node }),
   DriveDocumentHeader: {
     inheritAttrs: false,
     render(this: { $attrs: Record<string, unknown> }) {
@@ -50,35 +46,37 @@ vi.mock('@/apps/drive', () => ({
 }))
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
 vi.mock('vue-router', () => ({
-  isNavigationFailure: (value: unknown) => value === drawing.navigationFailure,
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
-  useRouter: () => ({ push: drawing.route }),
 }))
-vi.mock('../App.vue', () => ({ default: { render: () => null } }))
-vi.mock('../canvas/persistence', async () => {
+const committed = vi.hoisted(() => ({ order: new Array<string>() }))
+vi.mock('../App.vue', () => ({
+  default: {
+    setup(_props: unknown, { expose }: { expose: (value: unknown) => void }) {
+      expose({ commitNow: () => committed.order.push('commit') })
+      return () => null
+    },
+  },
+}))
+vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null } }))
+vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
   return {
-    DRAWING_PERSISTENCE: Symbol('persistence'),
-    DrawingPersistence: class {
-      dirty = ref(false)
-      saving = ref(false)
-      error = ref('')
-      conflict = ref(false)
-      unfinished = ref(false)
-      loadError = ref(false)
-      editable = ref(true)
-      recoveryAvailable = ref(true)
-      recoveryAllowed = ref(true)
-      drawingLoading = ref(false)
-      readable = ref(true)
-      saveDrawing = vi.fn()
-      retainRecovery = vi.fn()
-      saveRecoveryCopy = vi.fn()
-      dispose = vi.fn()
-      constructor() {
-        drawing.opened = this
+    createLiveDrawing: () => {
+      const opened = {
+        mode: ref('live'),
+        readable: ref(true),
+        editable: ref(true),
+        isPaused: ref(false),
+        hasUnsent: ref(false),
+        saveState: ref('clean'),
+        collaborators: ref([]),
+        room: ref(null),
+        open: vi.fn(),
+        close: vi.fn(() => committed.order.push('close')),
       }
+      drawing.opened = opened
+      return opened
     },
   }
 })
@@ -95,29 +93,6 @@ function openDrawing() {
 afterEach(() => {
   app?.unmount()
   app = null
-  drawing.route.mockReset()
-})
-
-it('reopens a saved recovery copy after navigation fails without saving again', async () => {
-  const opened = openDrawing()
-  opened.dirty.value = true
-  opened.unfinished.value = true
-  opened.saveRecoveryCopy.mockResolvedValue('recovery-node')
-  drawing.route.mockResolvedValueOnce(drawing.navigationFailure)
-
-  await nextTick()
-  const buttons = () => [...host.querySelectorAll('button')]
-  buttons()
-    .find((button) => button.textContent === 'Save recovered copy')!
-    .click()
-  await vi.waitFor(() => expect(host.textContent).toContain('Open it to continue'))
-  buttons()
-    .find((button) => button.textContent === 'Open recovered drawing')!
-    .click()
-
-  await vi.waitFor(() => expect(drawing.route).toHaveBeenCalledTimes(2))
-  expect(drawing.route).toHaveBeenNthCalledWith(2, { path: '/d/recovery-node' })
-  expect(opened.saveRecoveryCopy).toHaveBeenCalledOnce()
 })
 
 it('hides the rail while the drawing is open, and gives it back on leaving', () => {
@@ -129,14 +104,15 @@ it('hides the rail while the drawing is open, and gives it back on leaving', () 
   expect(railHidden.value).toBe(false)
 })
 
-it('brings the rail back when the drawing fails to load', async () => {
+it('brings the rail back when the drawing fails to open', async () => {
   const opened = openDrawing()
   expect(railHidden.value).toBe(true)
 
-  opened.loadError.value = true
+  opened.mode.value = 'failed'
   await nextTick()
 
   expect(railHidden.value).toBe(false)
+  expect(host.textContent).toContain('Could not open this drawing.')
 })
 
 it('brings the rail back and hides the header when read access goes', async () => {
@@ -151,7 +127,7 @@ it('brings the rail back and hides the header when read access goes', async () =
   expect(drawing.header).toBeNull()
 })
 
-it('says view only for a reader, and editing paused once the saved drawing changed', async () => {
+it('says view only for a reader, and editing paused once the room stops', async () => {
   const opened = openDrawing()
 
   expect(drawing.header).toMatchObject({ 'title-label': 'Drawing title', 'view-only': false })
@@ -159,7 +135,29 @@ it('says view only for a reader, and editing paused once the saved drawing chang
   await nextTick()
   expect(drawing.header).toMatchObject({ 'view-only': true, 'state-badge': '' })
 
-  opened.conflict.value = true
+  opened.isPaused.value = true
+  opened.hasUnsent.value = true
   await nextTick()
-  expect(drawing.header).toMatchObject({ 'state-badge': 'Editing paused' })
+  expect(drawing.header).toMatchObject({ 'view-only': false, 'state-badge': 'Editing paused' })
+  expect(host.textContent).toContain('Your latest changes are kept on this device.')
+})
+
+it('shows an old drawing read only while it is upgraded for live editing', async () => {
+  const opened = openDrawing()
+  opened.mode.value = 'converting'
+  opened.editable.value = false
+  await nextTick()
+
+  expect(drawing.header).toMatchObject({ 'view-only': false })
+  expect(host.textContent).toContain('being upgraded for live editing')
+})
+
+it('opens the room on mount, and on leaving writes the open text and stroke before closing it', () => {
+  committed.order.length = 0
+  const opened = openDrawing()
+  expect(opened.open).toHaveBeenCalledOnce()
+
+  app?.unmount()
+  app = null
+  expect(committed.order).toEqual(['commit', 'close'])
 })

@@ -66,6 +66,10 @@ suite.sheets.patches.convert_sheets_to_new_sync
 # --- slides ---
 # After Sheets', for the same reason
 suite.slides.patches.turn_collaboration_on
+# --- draw ---
+# After Slides', for the same reason as theirs. The first turn-on pauses the
+# background conversion, so nothing converts before the pictures move below.
+suite.draw.patches.turn_collaboration_on
 # --- content ---
 # After every app's turn-on, which makes its conversion table
 suite.content.patches.retry_over_quota_conversions
@@ -149,6 +153,9 @@ suite.drive.patches.migrate_preview_size_unit #2026-10-06
 suite.drive.patches.build
 suite.drive.patches.adopt_drawings
 suite.drive.patches.cleanup
+# Draw: pictures a scene embeds become Drive files, once adoption has bound each
+# drawing to its node, and before any drawing converts.
+suite.draw.patches.store_pictures_in_drive
 # The old Sheets tables go once Build has read them; refused, and tried again, until it has.
 suite.sheets.patches.drop_dead_doctypes
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.

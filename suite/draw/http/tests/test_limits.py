@@ -7,7 +7,6 @@ class TestDrawLimits(LimitCase):
         self.assert_each_call_limited(
             {
                 "document": (lambda: routes.document("missing"), 300),
-                "save_document": (lambda: routes.save_document("missing", "{}", "missing"), 300),
                 "unknown": (routes.unknown, 300),
             }
         )

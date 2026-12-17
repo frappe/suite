@@ -1,4 +1,4 @@
-import { translate as __ } from '@/platform/translation'
+import { translate as __ } from '@/platform/translation/translate'
 
 import type { Point } from './geometry'
 import { rectangleCenter, rectangleCorners, rotatePoint } from './rectangle-interactions'
@@ -165,6 +165,12 @@ function validateLabels(shape: Shape) {
     throw new Error(__('Invalid label alignment'))
 }
 
+const PICTURE_NODE = /^[A-Za-z0-9_-]{1,140}$/
+
+export function isPictureNode(source: string): boolean {
+  return PICTURE_NODE.test(source)
+}
+
 export function parseScene(value: unknown): Scene {
   if (!value || typeof value !== 'object') throw new Error(__('Invalid drawing'))
   // SAFETY: the parser validates shape identity, geometry, discriminator, and kind-specific fields before returning the scene.
@@ -299,7 +305,7 @@ export function parseScene(value: unknown): Scene {
       const image = shape
       if (
         typeof image.src !== 'string' ||
-        !/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(image.src)
+        !(isPictureNode(image.src) || /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(image.src))
       )
         throw new Error(__('Invalid image'))
       if (
