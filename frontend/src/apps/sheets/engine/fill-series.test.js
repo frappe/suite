@@ -111,6 +111,24 @@ describe('planFill', () => {
     expect(writes).toEqual({ A1: 'a', A2: 'b' })
   })
 
+  it('repeats a two-row text source upward', () => {
+    const writes = planFill(
+      { r0: 2, c0: 0, r1: 3, c1: 0 },
+      { r0: 0, c0: 0, r1: 3, c1: 0 },
+      from({ A3: 'red', A4: 'sky' }),
+    )
+    expect(writes).toEqual({ A1: 'red', A2: 'sky' })
+  })
+
+  it('repeats a two-column text source leftward', () => {
+    const writes = planFill(
+      { r0: 0, c0: 2, r1: 0, c1: 3 },
+      { r0: 0, c0: 0, r1: 0, c1: 3 },
+      from({ C1: 'red', D1: 'sky' }),
+    )
+    expect(writes).toEqual({ A1: 'red', B1: 'sky' })
+  })
+
   it('shifts each formula from its own source row when filling upward', () => {
     const writes = planFill(
       { r0: 2, c0: 0, r1: 3, c1: 0 },
