@@ -112,6 +112,7 @@ vi.mock('@/platform/shortcuts', async () => {
   const { defineComponent } = await import('vue')
   return {
     ShortcutsDialog: defineComponent({ setup: () => () => null }),
+    isMacPlatform: () => false,
     useInteractionWithin: () => ref(true),
     openAreaShortcuts: vi.fn(),
     provideAreaShortcuts: vi.fn(),
