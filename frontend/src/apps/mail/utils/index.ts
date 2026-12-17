@@ -10,6 +10,7 @@ import { FOLDER_ICON_CLASS_MAP, FOLDER_ICON_MAP } from '@/apps/mail/constants'
 import type { ComposeMailData, Mail, MailboxData, Recipient } from '@/apps/mail/types'
 import dayjs from '@/apps/mail/utils/dayjs'
 import { preserveEditorColors } from '@/apps/mail/utils/editorColors'
+import { drawEditorTables } from '@/apps/mail/utils/editorTables'
 import { flattenMentions } from '@/apps/mail/utils/mentions'
 import {
   forgetRemoval,
@@ -548,6 +549,7 @@ export const processInlineImages = (mail: ComposeMailData, { sending = false } =
   const $ = cheerio.load(htmlBody)
 
   preserveEditorColors($)
+  drawEditorTables($)
 
   if (sending) flattenMentions($)
 
