@@ -38,7 +38,8 @@ def sign_in():
     secret = os.environ.get("FRAPPE_API_SECRET", "").strip()
     token = f"token {key}:{secret}" if key and secret else header_value("AUTH", "Authorization")
     if not site:
-        stop("Export SITE as the suite-sheets skill sets it: export SITE AGENT")
+        stop("Export SITE and AGENT as the suite-sheets agent guide sets them: export SITE AGENT")
+
     if not token:
         stop(
             "FRAPPE_API_KEY and FRAPPE_API_SECRET are empty. Ask the user to set them in their own terminal."
