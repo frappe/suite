@@ -229,7 +229,7 @@ export function linePointAt(line: LineShape, t: number): Point {
   }
 }
 
-function squareEndPoint(start: Point, end: Point): Point {
+export function squareEndPoint(start: Point, end: Point): Point {
   const deltaX = end.x - start.x
   const deltaY = end.y - start.y
   const size = Math.max(Math.abs(deltaX), Math.abs(deltaY))

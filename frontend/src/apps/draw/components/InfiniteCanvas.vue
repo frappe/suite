@@ -38,6 +38,7 @@ import { paletteColor } from '../canvas/palette'
 import {
   containsPoint,
   moveRectangle,
+  oppositeCorner,
   rectangleCenter,
   rectangleCorners,
   resizeFromCorner,
@@ -62,6 +63,7 @@ import {
   linePointAt,
   moveFreeDraw,
   rectangleFromPoints,
+  squareEndPoint,
   type FreeDrawShape,
   type ImageShape,
   type LineShape,
@@ -80,9 +82,17 @@ import {
   type Shape,
 } from '../canvas/selection'
 import {
+  alignmentGuidesAt,
+  boundsFrom,
+  snapMove,
+  snapPoint,
+  snapReferences,
   snapResizeHandlePoint,
-  snapShapeMove,
+  snapScaledCorner,
+  visualBounds,
   type AlignmentGuide,
+  type Bounds,
+  type ResizeSnap,
   type SpacingMarker,
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
@@ -545,8 +555,12 @@ const croppingImage = computed(() => {
   return shape && isImage(shape) ? shape : undefined
 })
 const hasMultipleSelection = computed(() => selectedShapeIds.value.length > 1)
+const multiSelectionBounds = computed(() =>
+  hasMultipleSelection.value ? (multiSelectionFrame.value ?? combinedBounds.value) : undefined,
+)
 const selectionFrame = computed<RectangleShape | undefined>(() => {
-  if (hasMultipleSelection.value && multiSelectionFrame.value) return multiSelectionFrame.value
+  if (hasMultipleSelection.value && multiSelectionFrame.value)
+    return selectionOutline(multiSelectionFrame.value)
   if (selectedLabel.value) return selectionOutline(labelSelectionBounds(selectedLabel.value))
   const rectangle = hasMultipleSelection.value ? combinedBounds.value : selectedRectangle.value
   if (!rectangle) return undefined
@@ -821,9 +835,7 @@ function showScene(scene: SceneSnapshot) {
   if (selectedShapeIds.value.some((id) => !available.has(id)))
     setSelection(selectedShapeIds.value.filter((id) => available.has(id)))
   multiSelectionFrame.value = hasMultipleSelection.value
-    ? selectionOutline(
-        bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))!,
-      )
+    ? bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))
     : undefined
   hoveredSelectionHandle.value = undefined
   isHoveringSelectedShape.value = false
@@ -906,7 +918,7 @@ function setSelection(ids: string[]) {
   selectedShapeIds.value = selected
   multiSelectionFrame.value =
     selected.length > 1
-      ? selectionOutline(bounds(allShapes.value.filter((shape) => selected.includes(shape.id)))!)
+      ? bounds(allShapes.value.filter((shape) => selected.includes(shape.id)))
       : undefined
   liveMessage.value = __('{0} objects selected', [selected.length])
 }
@@ -1830,10 +1842,14 @@ function updateLabel(id: string, label: string | undefined) {
 }
 
 function beginRectangle(event: PointerEvent, point: Point) {
-  const start = screenToWorld(point, latestViewport())
-  rectangleGesture = { pointerId: event.pointerId, start }
-  creationLast = start
+  const pressed = screenToWorld(point, latestViewport())
   modifiers.alt = event.altKey
+  modifiers.bypass = event.ctrlKey || event.metaKey
+  const start = modifiers.bypass
+    ? pressed
+    : snapPoint(pressed, snapTargets([]), viewport.scale).point
+  rectangleGesture = { pointerId: event.pointerId, start }
+  creationLast = pressed
   latestGesturePoint.value = point
   pendingRectangle.value = shapeFromPoints(start, start, 'pending')
   root.value?.setPointerCapture(event.pointerId)
@@ -1848,12 +1864,8 @@ function updateRectangle(point: Point) {
     rectangleGesture.start.y += end.y - creationLast.y
   }
   creationLast = end
-  pendingRectangle.value = shapeFromPoints(
-    rectangleGesture.start,
-    screenToWorld(point, latestViewport()),
-    'pending',
-    isShiftPressed.value,
-  )
+  const references = modifiers.bypass ? [] : snapTargets([])
+  pendingRectangle.value = newShapeFrom(rectangleGesture.start, end, references)
   if (modifiers.alt && pendingRectangle.value) {
     const p = pendingRectangle.value,
       c = rectangleGesture.start
@@ -1865,6 +1877,8 @@ function updateRectangle(point: Point) {
       height: p.height * 2,
     }
   }
+  alignmentGuides.value = alignmentGuidesAt(visualBounds(pendingRectangle.value), references)
+  spacingMarkers.value = []
 }
 
 function finishRectangle(event: PointerEvent) {
@@ -1888,6 +1902,7 @@ function finishRectangle(event: PointerEvent) {
   drawing.preview(null)
   rectangleGesture = undefined
   latestGesturePoint.value = undefined
+  clearSnapFeedback()
   releasePointer(event.pointerId)
   return true
 }
@@ -1955,8 +1970,9 @@ function startSelection(event: PointerEvent, point: Point) {
   const worldPoint = screenToWorld(point, latestViewport())
   const handle = selectionHandleAt(point)
   const rectangleHandle = handle === 'line-curve' ? undefined : handle
-  const rectangle =
-    hasMultipleSelection.value || selectedLabel.value
+  const rectangle = hasMultipleSelection.value
+    ? multiSelectionBounds.value
+    : selectedLabel.value
       ? selectionFrame.value
       : selectedRectangle.value
   const line = selectedLine.value
@@ -2035,7 +2051,7 @@ function startSelection(event: PointerEvent, point: Point) {
         pointerId: event.pointerId,
         kind: 'move',
         start: worldPoint,
-        original: { ...(hasMultipleSelection.value ? selectionFrame.value! : hit) },
+        original: { ...(hasMultipleSelection.value ? multiSelectionBounds.value! : hit) },
         originalScene: copyScene(),
       }
     } else {
@@ -2048,7 +2064,7 @@ function startSelection(event: PointerEvent, point: Point) {
           pointerId: event.pointerId,
           kind: 'move',
           start: worldPoint,
-          original: { ...selectionFrame.value },
+          original: { ...multiSelectionBounds.value! },
           originalScene: copyScene(),
         }
       } else {
@@ -2076,12 +2092,16 @@ function startSelection(event: PointerEvent, point: Point) {
     }
   }
 
-  if (hasMultipleSelection.value && lineSelectionGesture?.kind === 'move' && selectionFrame.value) {
+  if (
+    hasMultipleSelection.value &&
+    lineSelectionGesture?.kind === 'move' &&
+    multiSelectionBounds.value
+  ) {
     selectionGesture = {
       pointerId: event.pointerId,
       kind: 'move',
       start: worldPoint,
-      original: { ...selectionFrame.value },
+      original: { ...multiSelectionBounds.value },
       originalScene: copyScene(),
     }
     lineSelectionGesture = undefined
@@ -2132,35 +2152,30 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     selectionGesture.handle &&
     isCorner(selectionGesture.handle),
   )
-  const moved = moveRectangle(
-    original,
-    constrainDelta({
-      x: pointer.x - selectionGesture.start.x,
-      y: pointer.y - selectionGesture.start.y,
-    }),
-  )
+  const dragged = {
+    x: pointer.x - selectionGesture.start.x,
+    y: pointer.y - selectionGesture.start.y,
+  }
+  const moved = moveRectangle(original, constrainDelta(dragged))
+  const lockedAxis = isShiftPressed.value
+    ? Math.abs(dragged.x) >= Math.abs(dragged.y)
+      ? 'y'
+      : 'x'
+    : undefined
   const moveSnap =
-    selectionGesture.kind === 'move' && !modifiers.bypass && !isShiftPressed.value
-      ? snapShapeMove(
-          moved,
-          rectangles.value.filter((s) => !selectedShapeIds.value.includes(s.id)),
-          viewport.scale,
-        )
+    selectionGesture.kind === 'move' && !modifiers.bypass
+      ? snapMove(visualBounds(moved), snapTargets(), viewport.scale, {
+          x: lockedAxis !== 'x',
+          y: lockedAxis !== 'y',
+        })
       : undefined
   const resizeSnap =
     selectionGesture.kind === 'resize' &&
     selectionGesture.handle &&
-    !constrainProportions &&
     !textCornerResize &&
     !modifiers.bypass &&
     !modifiers.alt
-      ? snapResizeHandlePoint(
-          resizePointer(pointer),
-          original,
-          selectionGesture.handle,
-          rectangles.value.filter((s) => !selectedShapeIds.value.includes(s.id)),
-          viewport.scale,
-        )
+      ? snapResize(original, selectionGesture.handle, resizePointer(pointer), constrainProportions)
       : undefined
   if (moveSnap) {
     alignmentGuides.value = moveSnap.alignmentGuides
@@ -2173,7 +2188,9 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
   }
   let next =
     selectionGesture.kind === 'move'
-      ? (moveSnap?.shape ?? moved)
+      ? moveSnap
+        ? moveRectangle(moved, moveSnap.delta)
+        : moved
       : selectionGesture.kind === 'resize' && selectionGesture.handle
         ? isCorner(selectionGesture.handle)
           ? resizeFromCorner(
@@ -2541,6 +2558,51 @@ function reorderSelectedShapes(action: 'front' | 'forward' | 'backward' | 'back'
 function clearShapeSnapFeedback() {
   alignmentGuides.value = []
   spacingMarkers.value = []
+}
+
+function snapTargets(excluded: string[] = selectedShapeIds.value): Bounds[] {
+  const view = latestViewport()
+  const topLeft = screenToWorld({ x: 0, y: 0 }, view)
+  const bottomRight = screenToWorld(size, view)
+  return snapReferences(
+    rectangles.value.filter((shape) => !excluded.includes(shape.id)),
+    boundsFrom(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y),
+  )
+}
+
+function snapResize(
+  original: RectangleShape,
+  handle: ResizeHandle | Corner,
+  point: Point,
+  keepProportions: boolean,
+): ResizeSnap | undefined {
+  const references = snapTargets()
+  if (!keepProportions || !isCorner(handle))
+    return snapResizeHandlePoint(point, original, handle, references, viewport.scale)
+  if (original.rotation !== 0) return undefined
+  const resized = rectangleCorners(resizeFromCorner(original, handle, point, true))
+  return snapScaledCorner(
+    resized[handle],
+    resized[oppositeCorner(handle)],
+    references,
+    viewport.scale,
+  )
+}
+
+function newShapeFrom(start: Point, end: Point, references: Bounds[]): RectangleShape {
+  const square = isShiftPressed.value
+  if (references.length === 0) return shapeFromPoints(start, end, 'pending', square)
+  const centerFrom = modifiers.alt ? undefined : start
+  const corner = square
+    ? snapScaledCorner(
+        squareEndPoint(start, end),
+        start,
+        references,
+        viewport.scale,
+        Boolean(centerFrom),
+      ).point
+    : snapPoint(end, references, viewport.scale, centerFrom).point
+  return shapeFromPoints(start, corner, 'pending', square)
 }
 
 function clearSnapFeedback() {
@@ -3572,9 +3634,7 @@ function restoreGestureScene(scene: SceneSnapshot, frame?: RectangleShape) {
   lines.value = restored.lines
   multiSelectionFrame.value = hasMultipleSelection.value
     ? (frame ??
-      selectionOutline(
-        bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))!,
-      ))
+      bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id))))
     : undefined
 }
 function cancelGesture() {
