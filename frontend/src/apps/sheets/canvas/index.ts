@@ -160,6 +160,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     canEdit,
     isCellEditable: (r, c) => !cells.isCellEditable || cells.isCellEditable(r, c),
     onBlockedEdit: () => host.onBlockedEdit?.(),
+    cellEditPlace: (next, held) => host.cellEditPlace?.(next, held) ?? null,
     collapseSelection: () => {
       S.head = { r: S.anchor.r, c: S.anchor.c }
     },
@@ -791,6 +792,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     isLazyValues: () => lazy,
     destroy() {
+      editor.dispose()
       overlay.remove()
       sink.destroy()
       scrollbars.destroy()

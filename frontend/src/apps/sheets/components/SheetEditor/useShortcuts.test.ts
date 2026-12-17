@@ -487,7 +487,10 @@ describe('standard Google Sheets shortcuts', () => {
     config.handler(key({ key: typed }))
 
     expect(a[action]).toHaveBeenCalledWith(...args)
-    expect(config.allowInInput).toBeFalsy()
+    if (config.allowInInput) {
+      config.handler(key({ key: typed, target: { tagName: 'INPUT' } }))
+      expect(a[action]).toHaveBeenCalledTimes(1)
+    }
     readOnly = true
     if (action !== 'switchSheetBy') expect(config.enabled()).toBe(false)
   })

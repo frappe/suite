@@ -39,6 +39,8 @@
           size="sm"
           icon="lucide-remove-formatting"
           :tooltip="__('Clear formatting (Ctrl+\\)')"
+          v-bind="CELL_EDIT_ON"
+          @mousedown.prevent
           @click="emit('clear-formatting')"
         />
       </template>
@@ -139,7 +141,6 @@
           size="sm"
           icon="lucide-bold"
           :tooltip="__('Bold (Ctrl+B)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'bold')"
         />
         <Button
@@ -149,7 +150,6 @@
           size="sm"
           icon="lucide-italic"
           :tooltip="__('Italic (Ctrl+I)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'italic')"
         />
         <Button
@@ -159,7 +159,6 @@
           size="sm"
           icon="lucide-underline"
           :tooltip="__('Underline (Ctrl+U)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'underline')"
         />
         <Button
@@ -330,14 +329,16 @@
         class="sn-group"
         :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
         :data-tool-group="name"
+        v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
         :aria-hidden="i >= fit || undefined"
         :aria-disabled="groupState(name).disabled"
+        @mousedown="keepCellEdit"
       >
         <div v-if="i > 0" class="sn-vr" />
         <ReuseGroup :name="name" />
       </div>
       <div v-if="fit < GROUPS.length" class="sn-more-slot">
-        <Popover side="bottom" align="end">
+        <Popover side="bottom" align="end" :auto-focus="moreTakesFocus">
           <template #trigger="{ open }">
             <Button
               :aria-label="__('More tools')"
@@ -345,6 +346,9 @@
               size="sm"
               icon="lucide-chevrons-right"
               :tooltip="__('More tools')"
+              v-bind="CELL_EDIT_ON"
+              @mousedown.prevent="noteMoreFocus"
+              @keydown="moreTakesFocus = true"
             />
           </template>
           <template #default="{ close }">
@@ -355,7 +359,9 @@
                 class="sn-group sn-more-row"
                 :class="groupState(name).class"
                 :data-tool-group="name"
+                v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
                 :aria-disabled="groupState(name).disabled"
+                @mousedown="keepCellEdit"
               >
                 <ReuseGroup :name="name" />
               </div>
@@ -376,7 +382,9 @@ import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
 import type { BorderPreset, BorderStyle } from '../../engine/borders'
+import { isTextField } from '../../utils/text-field'
 import BordersTool from './BordersTool.vue'
+import { cellEditMark, cellEditPlace } from './cellEditTools'
 import ColorPicker from './ColorPicker.vue'
 import FontSizeTool from './FontSizeTool.vue'
 import { fitGroups } from './toolbarFit'
@@ -448,6 +456,26 @@ const GROUPS = [
 ] as const
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
+
+const CELL_EDIT_GROUPS: ReadonlySet<ToolGroup> = new Set([
+  'number',
+  'font',
+  'size',
+  'text',
+  'colour',
+  'cells',
+])
+const CELL_EDIT_ON = cellEditMark(true)
+const moreTakesFocus = ref(true)
+
+function noteMoreFocus() {
+  moreTakesFocus.value = !isTextField(document.activeElement)
+}
+
+function keepCellEdit(event: MouseEvent) {
+  const el = event.target
+  if (el instanceof Element && cellEditPlace(el, false) && !isTextField(el)) event.preventDefault()
+}
 
 function groupState(name: ToolGroup) {
   const inert = props.readOnly && name !== 'insert'

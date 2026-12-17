@@ -33,6 +33,7 @@ export interface ImportedWorkbook {
   openAt?: Record<string, string> | null
   activeAt?: Record<string, string> | null
   arrayValues?: Record<string, string[]> | null
+  arrayFallbacks?: Record<string, Record<string, string>> | null
   time_zone?: string
   imported_from?: string
 }
@@ -165,16 +166,39 @@ interface ImportSource {
   arrays: string[]
 }
 
+interface ArrayFallback {
+  tab: string
+  cell: string
+  at: [r: string, c: string]
+  value: string
+}
+
 interface PlannedImport {
   tabs: TabContent[]
   dayFirst: boolean
   cells: number
   source: ImportSource
+  fallbacks: ArrayFallback[]
 }
 
 export function importWorkbook(file: Uint8Array, reserve: (cells: number) => void): Imported {
-  const { workbook, source } = typed(planned(unpacked(file)), reserve)
+  const plan = planned(unpacked(file))
+  const { workbook, source: typedSource } = typed(plan, reserve)
+  const kept = keepUnspilled(workbook, plan.fallbacks)
+  const source = { ...typedSource, arrays: [...typedSource.arrays, ...kept] }
   return { workbook, notes: () => notesOf(source, workbook) }
+}
+
+function keepUnspilled(workbook: SharedWorkbook, fallbacks: ArrayFallback[]): string[] {
+  if (!fallbacks.length) return []
+  try {
+    workbook.evaluate()
+  } catch {
+    return []
+  }
+  const spilled = fallbacks.filter(({ tab, at }) => workbook.spills(tab, ...at))
+  for (const { tab, at, value } of spilled) workbook.typeNew(tab, [[...at, value, null, null]])
+  return spilled.map(({ cell }) => cell)
 }
 
 export function importedCopy(file: Uint8Array, reserve: (cells: number) => void) {
@@ -232,7 +256,16 @@ function planned(saved: ImportedWorkbook): PlannedImport {
       (saved.arrayValues?.[from] ?? []).map((cell) => `${names[i]}!${cell}`),
     ),
   }
-  return { tabs, dayFirst: order === 'dmy', cells: plan.cells, source }
+  const readDate = order === 'dmy' ? valueFromDayFirst : (text: string) => text
+  const fallbacks = froms.flatMap((from, i) =>
+    Object.entries(saved.arrayFallbacks?.[from] ?? {}).flatMap(([cell, value]): ArrayFallback[] => {
+      const p = parseCellId(cell)
+      if (!p) return []
+      const at: [string, string] = [rowOf(p.row), rowOf(p.col)]
+      return [{ tab: rowOf(i), cell: `${names[i]}!${cell}`, at, value: readDate(value) }]
+    }),
+  )
+  return { tabs, dayFirst: order === 'dmy', cells: plan.cells, source, fallbacks }
 }
 
 const linesOf = (lines: Record<string, Style> | undefined): [number, Style][] =>

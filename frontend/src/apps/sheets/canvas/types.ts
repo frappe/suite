@@ -95,6 +95,8 @@ export interface CellProvider {
   hidesGridlines?(): boolean
 }
 
+export type CellEditPlace = 'tools' | 'popup' | null
+
 export interface GridHost {
   onSelect?(label: string): void
   onInput?(id: string, value: string): void
@@ -103,6 +105,7 @@ export interface GridHost {
   onBatchCommit?(cells: { id: string; value: string }[]): void
   onFill?(src: CellBlock, total: SelRange, opts: { withModifier: boolean }): void
   onBlockedEdit?(): void
+  cellEditPlace?(next: Element, held: boolean): CellEditPlace
   onHyperlinkClick?(url: string): void
   onLinkHover?(info: LinkHover | null): void
   onDropdownClick?(id: string, rule: ValidationRule, pos: DropdownPos): void

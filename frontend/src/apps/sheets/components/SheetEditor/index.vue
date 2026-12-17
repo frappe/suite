@@ -762,6 +762,7 @@ import { nameBoxLabel, nameBoxOverflow, parseNameBox } from '../../utils/name-bo
 import { getTextWrap } from '../../utils/text-wrap.js'
 import AISettingsDialog from './AISettingsDialog.vue'
 import AskBar from './AskBar.vue'
+import { cellEditPlace } from './cellEditTools'
 import CellListMenu from './CellListMenu.vue'
 import ChartDialog from './ChartDialog.vue'
 import ChartOverlay from './ChartOverlay.vue'
@@ -2590,6 +2591,7 @@ function _setupGridInstance() {
         return editingHomeSheet.value
       },
       onBlockedEdit: () => _flashProtected(currentSheet.value),
+      cellEditPlace,
       onFill(src, total, { withModifier = false } = {}) {
         if (_fillDestBlocked(src, total)) return
         _fillFromHandle(src, total, withModifier).catch((e) =>

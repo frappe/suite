@@ -154,9 +154,41 @@ const YMD: DateParser = {
   },
 }
 
+const SLASHED: DateParser = {
+  regex: /^(?:(\d{1,2})\/([a-z]+)|([a-z]+)\/(\d{1,2}))\/(\d{4}|\d{2})$/i,
+  parse(s) {
+    const m = s.match(SLASHED.regex)
+    if (!m) return null
+    const dayFirst = m[1] !== undefined
+    const [day = '', typed = ''] = dayFirst ? [m[1], m[2]] : [m[4], m[3]]
+    const year = m[5] ?? ''
+    const at = monthAt(typed)
+    const name = _monthName(typed)
+    if (at < 0 || !name) return null
+    return _real({
+      y: _year(year),
+      m: at + 1,
+      d: Number(day),
+      sep: '/',
+      order: dayFirst ? 'dmy' : 'mdy',
+      pad: day.startsWith('0'),
+      yy: year.length === 2,
+      name,
+    })
+  },
+  format(d, ctx) {
+    const day = ctx.pad ? _PAD2(d.d) : String(d.d)
+    const name = ctx.name
+    if (!name) throw new Error('Slashed date has no month name')
+    const month = _shownMonth(d.m, name)
+    const year = _shownYear(d, ctx)
+    return ctx.order === 'dmy' ? `${day}/${month}/${year}` : `${month}/${day}/${year}`
+  },
+}
+
 const PARSERS: Record<DateOrder, DateParser[]> = {
-  dmy: [YMD, DMY, MDY, NAMED],
-  mdy: [YMD, MDY, DMY, NAMED],
+  dmy: [YMD, DMY, MDY, NAMED, SLASHED],
+  mdy: [YMD, MDY, DMY, NAMED, SLASHED],
 }
 
 function _parseAll(vals: readonly string[], parser: DateParser): ParsedDate[] | null {
