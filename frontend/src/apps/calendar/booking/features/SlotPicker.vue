@@ -91,7 +91,7 @@ import { Button, Combobox, Skeleton } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import BookingDays from '@/apps/calendar/booking/features/BookingDays.vue'
-import { timeLabel, zoneOptions } from '@/apps/calendar/booking/internal/labels'
+import { dayFirstFormat, timeLabel, zoneOptions } from '@/apps/calendar/booking/internal/labels'
 import {
   addMonths,
   dayKey,
@@ -174,7 +174,7 @@ const monthName = computed(() =>
 
 const dayHeading = computed(() =>
   selectedDay.value
-    ? new Intl.DateTimeFormat(undefined, {
+    ? dayFirstFormat({
         weekday: 'long',
         day: 'numeric',
         month: 'long',

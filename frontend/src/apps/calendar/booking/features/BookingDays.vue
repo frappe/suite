@@ -65,6 +65,7 @@
 import { Button, Skeleton } from 'frappe-ui'
 import { computed } from 'vue'
 
+import { dayFirstFormat } from '@/apps/calendar/booking/internal/labels'
 import type { Month } from '@/apps/calendar/booking/internal/slotDays'
 import { translate as __ } from '@/platform/translation'
 
@@ -89,7 +90,7 @@ const title = computed(() =>
 )
 
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' })
-const labelFormat = new Intl.DateTimeFormat(undefined, {
+const labelFormat = dayFirstFormat({
   weekday: 'long',
   day: 'numeric',
   month: 'long',

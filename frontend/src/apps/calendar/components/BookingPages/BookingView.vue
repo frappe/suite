@@ -99,7 +99,7 @@ import { Avatar, Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
-import { lengthLabel, timeLabel } from '@/apps/calendar/booking/internal/labels'
+import { dayFirstFormat, lengthLabel, timeLabel } from '@/apps/calendar/booking/internal/labels'
 import type { HostedBooking } from '@/apps/calendar/utils/bookingPage'
 import { failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -165,7 +165,7 @@ const rows = computed(() => {
     {
       label: __('Date'),
       icon: 'lucide-calendar',
-      value: new Intl.DateTimeFormat(undefined, {
+      value: dayFirstFormat({
         weekday: 'short',
         day: 'numeric',
         month: 'short',
