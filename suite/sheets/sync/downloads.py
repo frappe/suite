@@ -12,6 +12,7 @@ from suite.sheets.sync import agent, contents, fast_copies, node, places, rows
 
 TIMEOUT_S = 90
 OLD_FORMAT = "download_old_format"
+TOO_LARGE = "download_too_large"
 TOO_SLOW = "download_too_slow"
 
 

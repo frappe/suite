@@ -728,6 +728,149 @@ const operationSpreadsheetDescribe: QueryRef<
   loadValidators: async () => (await import('./validators')).operationSpreadsheetDescribe,
 }
 
+export type SpreadsheetXlsxInput = { node: string }
+
+export type SpreadsheetXlsxOutput = Blob
+
+export type SpreadsheetXlsxError =
+  | 'DriveError'
+  | 'RateLimitExceededError'
+  | 'DriveNotFound'
+  | 'DriveForbidden'
+  | 'DriveLocked'
+  | 'DriveLinkExpired'
+  | 'SheetsRefused'
+  | 'WriteRefused'
+  | 'WriteBusy'
+
+const operationSpreadsheetXlsx: QueryRef<
+  SpreadsheetXlsxInput,
+  SpreadsheetXlsxOutput,
+  SpreadsheetXlsxError
+> = {
+  id: 'spreadsheet_xlsx',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'spreadsheets.downloadXlsx',
+  bytes: true,
+  method: 'GET',
+  path: 'spreadsheets/{node}/xlsx',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: [
+    'DriveError',
+    'RateLimitExceededError',
+    'DriveNotFound',
+    'DriveForbidden',
+    'DriveLocked',
+    'DriveLinkExpired',
+    'SheetsRefused',
+    'WriteRefused',
+    'WriteBusy',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsx,
+}
+
+export type SpreadsheetXlsxSaveOutputAccessShape = {
+  role?: number
+  via_link?: string | null
+  source_node?: string | null
+  source_principal?: string | null
+  can_manage?: boolean
+}
+
+export type SpreadsheetXlsxSaveOutputAudienceShape = {
+  kind: 'public' | 'organization' | 'link' | 'people'
+  people: number
+}
+
+export type SpreadsheetXlsxSaveOutputBreadcrumbShape = {
+  name: string
+  title: string
+  kind: string
+  role: number
+}
+
+export type SpreadsheetXlsxSaveOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
+
+export type SpreadsheetXlsxSaveOutputPreviewShape = { url: string; expires: number }
+
+export type SpreadsheetXlsxSaveInput = { parent?: string; node: string }
+
+export type SpreadsheetXlsxSaveOutput = {
+  name: string
+  title: string
+  kind: string
+  parent_node: string | null
+  root: string
+  state: string
+  trash_root: string | null
+  size: number
+  mime: string | null
+  url: string | null
+  content_doctype: string | null
+  content_docname: string | null
+  is_template: number
+  owner: SpreadsheetXlsxSaveOutputPerson
+  creation: string | null
+  modified: string | null
+  content_modified: string | null
+  access?: SpreadsheetXlsxSaveOutputAccessShape
+  audience?: SpreadsheetXlsxSaveOutputAudienceShape
+  breadcrumbs?: Array<SpreadsheetXlsxSaveOutputBreadcrumbShape>
+  contents_size?: number
+  preview?: SpreadsheetXlsxSaveOutputPreviewShape | null
+  opened_at?: string | null
+  favourite?: boolean
+}
+
+export type SpreadsheetXlsxSaveError =
+  | 'DriveError'
+  | 'RateLimitExceededError'
+  | 'DriveNotFound'
+  | 'DriveForbidden'
+  | 'DriveLocked'
+  | 'DriveLinkExpired'
+  | 'SheetsRefused'
+  | 'WriteRefused'
+  | 'WriteBusy'
+
+const operationSpreadsheetXlsxSave: MutationRef<
+  SpreadsheetXlsxSaveInput,
+  SpreadsheetXlsxSaveOutput,
+  SpreadsheetXlsxSaveError
+> = {
+  id: 'spreadsheet_xlsx_save',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'spreadsheets.saveXlsx',
+  method: 'POST',
+  path: 'spreadsheets/{node}/xlsx',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: [
+    'DriveError',
+    'RateLimitExceededError',
+    'DriveNotFound',
+    'DriveForbidden',
+    'DriveLocked',
+    'DriveLinkExpired',
+    'SheetsRefused',
+    'WriteRefused',
+    'WriteBusy',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsxSave,
+}
+
 export type AgentGuideInput = Record<string, never>
 
 export type AgentGuideOutput = Blob
@@ -1169,6 +1312,8 @@ export const api = {
     read: operationSpreadsheetRead,
     readValues: operationSpreadsheetValues,
     describe: operationSpreadsheetDescribe,
+    downloadXlsx: operationSpreadsheetXlsx,
+    saveXlsx: operationSpreadsheetXlsxSave,
   },
   agentGuide: {
     read: operationAgentGuide,

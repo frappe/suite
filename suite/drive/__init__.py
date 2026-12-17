@@ -496,6 +496,14 @@ def node_url(node: str) -> str:
     return _node_url(node)
 
 
+def download_disposition(filename: str) -> dict[str, str]:
+    """Answer the `Content-Disposition` parameters that name a download `filename`, for any title: an ASCII
+    `filename`, and the full name in `filename*` when it is not ASCII."""
+    from suite.drive.http.routes import _disposition_names
+
+    return _disposition_names(filename)
+
+
 def get_node(node: str) -> NodeShape:
     """Answer one node the caller can read, as a Drive write answers it: `GET nodes/{node}` with no expansion."""
     from suite.drive._core.nodes import get
