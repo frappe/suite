@@ -35,7 +35,7 @@ export interface Autocomplete {
   remove(): void
 }
 
-const ACTIVE_BG = 'var(--surface-gray-2, #f3f3f3)'
+const ACTIVE_BG = 'var(--surface-gray-2)'
 const MAX_FUNCTIONS = 6
 const MAX_SHEETS = 3
 
@@ -45,10 +45,10 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
     'position:absolute',
     'display:none',
     'z-index:50',
-    'background:var(--surface-elevation-2, var(--surface-base, #ffffff))',
-    'border:1px solid var(--outline-gray-2, #e2e2e2)',
-    'border-radius:6px',
-    'box-shadow:0 4px 14px rgba(0,0,0,.25)',
+    'background:var(--surface-elevation-2)',
+    'border:1px solid var(--outline-gray-2)',
+    'border-radius:var(--radius-3)',
+    'box-shadow:var(--elevation-lg)',
     'min-width:200px',
     'max-height:208px',
     'overflow-y:auto',
@@ -127,11 +127,11 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
       row.style.cssText = `display:flex;align-items:baseline;gap:10px;padding:6px 12px;cursor:pointer;white-space:nowrap;border-radius:4px;${i === idx ? `background:${ACTIVE_BG};` : ''}`
       const right =
         item.kind === 'sheet'
-          ? `<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-cyan-6, #0891b2);background:var(--surface-cyan-1, #ecfeff);border-radius:var(--radius-1, 4px);padding:1px 5px;">sheet</span>`
+          ? `<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-cyan-6);background:var(--surface-cyan-1);border-radius:var(--radius-1);padding:1px 5px;">sheet</span>`
           : item.kind === 'range'
-            ? `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">Tab to fill range</span>`
-            : `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">${AC_FUNS.get(item.name) ?? ''}</span>`
-      row.innerHTML = `<span style="font-weight:600;min-width:80px;color:var(--ink-gray-9, #171717);">${item.name}</span>${right}`
+            ? `<span style="font-size:11px;color:var(--ink-gray-5);">Tab to fill range</span>`
+            : `<span style="font-size:11px;color:var(--ink-gray-5);">${AC_FUNS.get(item.name) ?? ''}</span>`
+      row.innerHTML = `<span style="font-weight:600;min-width:80px;color:var(--ink-gray-9);">${item.name}</span>${right}`
       row.addEventListener('mousedown', (e) => {
         e.preventDefault()
         accept(item)
@@ -171,13 +171,11 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
     items = []
     idx = 0
     const params = desc.params
-      .map((p, i) =>
-        i === desc.active ? `<b style="color:var(--ink-gray-9, #171717);">${p}</b>` : p,
-      )
+      .map((p, i) => (i === desc.active ? `<b style="color:var(--ink-gray-9);">${p}</b>` : p))
       .join(', ')
     el.innerHTML =
-      `<div style="padding:6px 12px;white-space:nowrap;color:var(--ink-gray-5, #7c7c7c);">` +
-      `<span style="font-weight:600;color:var(--ink-gray-9, #171717);">${ctx.fn}</span>(${params})</div>`
+      `<div style="padding:6px 12px;white-space:nowrap;color:var(--ink-gray-5);">` +
+      `<span style="font-weight:600;color:var(--ink-gray-9);">${ctx.fn}</span>(${params})</div>`
     placeUnderEditor()
   }
 
