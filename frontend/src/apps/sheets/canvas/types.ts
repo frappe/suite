@@ -162,6 +162,8 @@ export interface Grid {
   moveTo(r: number, c: number): void
   reveal(r: number, c: number): void
   openAt(topLeft: Cell, active?: Cell | null): void
+  getVisible(): CellBlock
+  showTopLeft(r: number, c: number): void
 
   getColWidth(c: number): number
   setColWidth(c: number, w: number): void

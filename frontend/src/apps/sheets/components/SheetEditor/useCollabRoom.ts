@@ -231,10 +231,11 @@ export function useCollabRoom({
   const presence = computed(() => {
     void presenceTick.value
     const person = (user: string) => ({ fullName: fullName(user) })
-    return sync.value?.people(me, person) ?? { users: [], cursors: new Map() }
+    return sync.value?.people(me, person) ?? { users: [], cursors: new Map(), followers: 0 }
   })
   const users = computed(() => presence.value.users)
   const cursors = computed(() => presence.value.cursors)
+  const followers = computed(() => presence.value.followers)
 
   function shareSelection(sel: Selection | null) {
     sync.value?.shareSelection(sel)
@@ -242,6 +243,14 @@ export function useCollabRoom({
 
   function shareTyping() {
     sync.value?.shareTyping()
+  }
+
+  function shareView(view: Selection | null) {
+    sync.value?.shareView(view)
+  }
+
+  function shareFollowing(pid: number | null) {
+    sync.value?.shareFollowing(pid)
   }
 
   function followSelection(): Selection | null {
@@ -330,6 +339,9 @@ export function useCollabRoom({
     cursors,
     shareSelection,
     shareTyping,
+    followers,
+    shareView,
+    shareFollowing,
     followSelection,
     restore,
     typedInputs,

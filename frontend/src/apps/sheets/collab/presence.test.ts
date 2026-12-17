@@ -6,7 +6,7 @@ import * as Y from 'yjs'
 import type { Peer } from '@/platform/collab'
 import { roomColours } from '@/platform/collab/colours'
 
-import { readPresence, sendSelection, sendTyping } from './presence'
+import { readPresence, sendFollowing, sendSelection, sendTyping, sendView } from './presence'
 import { addSheet, axis, initDoc } from './schema'
 import { readSavedSelection, selectionToIds } from './selection'
 
@@ -51,6 +51,37 @@ function presenceOf(
 const names = (user: string) => ({ fullName: user === 'ann@x' ? 'Ann Lee' : user })
 
 describe('presence', () => {
+  it("reads each person's view and counts the people following this tab", () => {
+    const doc = sheetDoc()
+    const view = selectionToIds(doc, { sheet: 'Sheet1', r0: 6, c0: 1, r1: 6, c1: 1 })
+    const states = new Map<number, unknown>([
+      [7, { view }],
+      [8, { following: 1 }],
+      [9, { following: 7 }],
+    ])
+    const p = {
+      ...presenceOf(doc, [peer(7, 'ann@x', 2), peer(8, 'ben@x', 3), peer(9, 'cy@x', 4)], {}),
+      awareness: fromPartial<Awareness>({ getStates: () => states }),
+    }
+
+    const { users, followers } = readPresence(p, doc, 'me@x', names)
+
+    expect(users[0]).toMatchObject({ pid: 7, view: { sheet: 'Sheet1', row: 6, col: 1 } })
+    expect(users[1]?.view).toBeNull()
+    expect(followers).toBe(1)
+  })
+
+  it('sends the view and whom this tab follows as their own fields', () => {
+    const doc = sheetDoc()
+    const awareness = new Awareness(doc)
+    sendView({ awareness }, doc, { sheet: 'Sheet2', r0: 3, c0: 0, r1: 3, c1: 0 })
+    sendFollowing({ awareness }, 7)
+
+    expect(readSavedSelection(awareness.getLocalState()?.view)).not.toBeNull()
+    expect(awareness.getLocalState()?.following).toBe(7)
+    awareness.destroy()
+  })
+
   it("draws a peer's selected range in their colour, with their name", () => {
     const doc = sheetDoc()
     const cursor = selectionToIds(doc, { sheet: 'Sheet1', r0: 2, c0: 1, r1: 4, c1: 2 })
