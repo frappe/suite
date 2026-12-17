@@ -68,18 +68,21 @@ export function useSheetTabs({
     return name(n)
   }
 
+  function _keepUntilSettled(name) {
+    if (!settled) return
+    _added.add(name)
+    void settled().then(() => {
+      _added.delete(name)
+      syncNames()
+    })
+  }
+
   function addSheet(name) {
     name = name || _freeName((n) => `Sheet${n}`, sheetNames.value.length + 1)
     run('addSheet', { name })
     sheetNames.value = [...sheetNames.value, name]
     switchSheet(name)
-    if (settled) {
-      _added.add(name)
-      void settled().then(() => {
-        _added.delete(name)
-        syncNames()
-      })
-    }
+    _keepUntilSettled(name)
     return name
   }
 
@@ -96,7 +99,10 @@ export function useSheetTabs({
     formats?.renameSheet(oldName, newName)
     extras.forEach((e) => e?.renameSheet?.(oldName, newName))
     sheetNames.value = sheetNames.value.map((n) => (n === oldName ? newName : n))
-    if (currentSheet.value === oldName) currentSheet.value = newName
+    if (currentSheet.value === oldName) {
+      currentSheet.value = newName
+      _keepUntilSettled(newName)
+    }
     return true
   }
 
@@ -112,6 +118,7 @@ export function useSheetTabs({
     const at = sheetNames.value.indexOf(srcName) + 1
     sheetNames.value = [...sheetNames.value.slice(0, at), copy, ...sheetNames.value.slice(at)]
     switchSheet(copy)
+    _keepUntilSettled(copy)
     return copy
   }
 
