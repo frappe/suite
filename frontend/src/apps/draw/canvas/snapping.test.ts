@@ -6,8 +6,10 @@ import {
   alignmentGuidesAt,
   boundsFrom,
   snapMove,
+  snapNewShapeCorner,
   snapPoint,
   snapReferences,
+  snapResize,
   snapResizeHandlePoint,
   snapScaledCorner,
   visualBounds,
@@ -134,6 +136,46 @@ describe('snapScaledCorner', () => {
     const resized = resizeFromCorner(original, 'southeast', snap.point, true)
     expect(resized.width).toBeCloseTo(200)
     expect(resized.height).toBeCloseTo(100)
+  })
+})
+
+describe('snapResize', () => {
+  it('snaps the dragged corner after it crosses the fixed corner under a locked ratio', () => {
+    const snap = snapResize(
+      shape(0, 0, 100, 50),
+      'southeast',
+      { x: -50, y: -25 },
+      [box(-152, 300, 100, 50)],
+      1,
+      true,
+    )
+
+    expect(snap?.point.x).toBeCloseTo(-52)
+    expect(snap?.point.y).toBeCloseTo(-26)
+  })
+
+  it('leaves a rotated shape alone under a locked ratio', () => {
+    expect(
+      snapResize(shape(0, 0, 100, 50, 30), 'southeast', { x: 98, y: 49 }, [], 1, true),
+    ).toBeUndefined()
+  })
+})
+
+describe('snapNewShapeCorner', () => {
+  it('keeps a square square while its side lines up', () => {
+    const corner = snapNewShapeCorner(
+      { x: 0, y: 0 },
+      { x: 97, y: 90 },
+      [box(100, 300, 50, 50)],
+      1,
+      {
+        square: true,
+        fromCenter: false,
+      },
+    )
+
+    expect(corner.x).toBeCloseTo(100)
+    expect(corner.y).toBeCloseTo(100)
   })
 })
 

@@ -450,6 +450,7 @@ describe('snapping while drawing and moving', () => {
       initial: { rectangles, lines: [] },
     })
     await nextTick()
+    let zoom = 1
     const at = (
       type: 'pointerdown' | 'pointermove' | 'pointerup',
       world: { x: number; y: number },
@@ -458,8 +459,8 @@ describe('snapping while drawing and moving', () => {
       const event = new MouseEvent(type, {
         bubbles: true,
         cancelable: true,
-        clientX: world.x + VIEW.width / 2,
-        clientY: world.y + VIEW.height / 2,
+        clientX: world.x * zoom + VIEW.width / 2,
+        clientY: world.y * zoom + VIEW.height / 2,
         button: 0,
         ...init,
       })
@@ -486,7 +487,21 @@ describe('snapping while drawing and moving', () => {
       await nextTick()
     }
     const shape = (id: string) => readScene(mounted.doc).rectangles.find((s) => s.id === id)
-    return { ...mounted, click, drag, shape }
+    const zoomTo = async (scale: number) => {
+      mounted.canvas.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+          clientX: VIEW.width / 2,
+          clientY: VIEW.height / 2,
+          deltaY: -Math.log(scale) / 0.002,
+        }),
+      )
+      zoom = scale
+      await nextTick()
+    }
+    return { ...mounted, click, drag, shape, zoomTo }
   }
 
   it('lines up the corner of a new rectangle with the edge of a shape nearby', async () => {
@@ -511,6 +526,31 @@ describe('snapping while drawing and moving', () => {
 
     expect(shape('a')).toMatchObject({ x: 200, y: 0 })
     expect(shape('b')).toMatchObject({ x: 260, y: 0 })
+  })
+
+  it('lines up the real edges of a multi-selection at 200% zoom', async () => {
+    const { click, drag, shape, zoomTo } = await mountView('select', [
+      box('a', 0, 0, 40, 40),
+      box('b', 60, 0, 40, 40),
+      box('ref', 150, 100, 100, 40),
+    ])
+    await zoomTo(2)
+    await click({ x: 10, y: 10 })
+    await click({ x: 80, y: 20 }, { shiftKey: true })
+
+    await drag({ x: 20, y: 20 }, { x: 168.5, y: 20 })
+
+    expect(shape('a')!.x).toBeCloseTo(150)
+    expect(shape('b')!.x).toBeCloseTo(210)
+  })
+
+  it('does not snap a new rectangle while Ctrl is held', async () => {
+    const { drag, doc } = await mountView('rectangle', [box('ref', 200, 0, 100, 50)])
+
+    await drag({ x: 0, y: 100 }, { x: 197, y: 160 }, { ctrlKey: true })
+
+    const created = readScene(doc).rectangles.find((s) => s.id !== 'ref')
+    expect(created).toMatchObject({ x: 0, y: 100, width: 197, height: 60 })
   })
 
   it('keeps snapping along the free direction while Shift locks the other', async () => {

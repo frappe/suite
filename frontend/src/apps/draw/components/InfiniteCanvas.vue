@@ -38,7 +38,6 @@ import { paletteColor } from '../canvas/palette'
 import {
   containsPoint,
   moveRectangle,
-  oppositeCorner,
   rectangleCenter,
   rectangleCorners,
   resizeFromCorner,
@@ -63,7 +62,6 @@ import {
   linePointAt,
   moveFreeDraw,
   rectangleFromPoints,
-  squareEndPoint,
   type FreeDrawShape,
   type ImageShape,
   type LineShape,
@@ -85,14 +83,13 @@ import {
   alignmentGuidesAt,
   boundsFrom,
   snapMove,
+  snapNewShapeCorner,
   snapPoint,
   snapReferences,
-  snapResizeHandlePoint,
-  snapScaledCorner,
+  snapResize,
   visualBounds,
   type AlignmentGuide,
   type Bounds,
-  type ResizeSnap,
   type SpacingMarker,
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
@@ -1223,12 +1220,25 @@ function cyclePropertyTextAlign() {
   })
 }
 
+function shiftLockedAxis(delta: Point): 'x' | 'y' | undefined {
+  if (!isShiftPressed.value) return undefined
+  return Math.abs(delta.x) >= Math.abs(delta.y) ? 'y' : 'x'
+}
+
 function constrainDelta(delta: Point): Point {
-  return isShiftPressed.value
-    ? Math.abs(delta.x) >= Math.abs(delta.y)
-      ? { x: delta.x, y: 0 }
-      : { x: 0, y: delta.y }
-    : delta
+  const locked = shiftLockedAxis(delta)
+  if (locked === 'y') return { x: delta.x, y: 0 }
+  if (locked === 'x') return { x: 0, y: delta.y }
+  return delta
+}
+
+function movedShapesBounds(gesture: { original: RectangleShape; originalScene: SceneSnapshot }) {
+  if (!hasMultipleSelection.value) return gesture.original
+  const { rectangles: shapes, lines: segments } = gesture.originalScene
+  const selected = [...shapes, ...segments].filter((shape) =>
+    selectedShapeIds.value.includes(shape.id),
+  )
+  return bounds(selected) ?? gesture.original
 }
 
 function moveSelectedShape(x: number, y: number): boolean {
@@ -1865,7 +1875,14 @@ function updateRectangle(point: Point) {
   }
   creationLast = end
   const references = modifiers.bypass ? [] : snapTargets([])
-  pendingRectangle.value = newShapeFrom(rectangleGesture.start, end, references)
+  const square = isShiftPressed.value
+  const corner = references.length
+    ? snapNewShapeCorner(rectangleGesture.start, end, references, viewport.scale, {
+        square,
+        fromCenter: modifiers.alt,
+      })
+    : end
+  pendingRectangle.value = shapeFromPoints(rectangleGesture.start, corner, 'pending', square)
   if (modifiers.alt && pendingRectangle.value) {
     const p = pendingRectangle.value,
       c = rectangleGesture.start
@@ -2156,18 +2173,17 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     x: pointer.x - selectionGesture.start.x,
     y: pointer.y - selectionGesture.start.y,
   }
-  const moved = moveRectangle(original, constrainDelta(dragged))
-  const lockedAxis = isShiftPressed.value
-    ? Math.abs(dragged.x) >= Math.abs(dragged.y)
-      ? 'y'
-      : 'x'
-    : undefined
+  const delta = constrainDelta(dragged)
+  const moved = moveRectangle(original, delta)
+  const lockedAxis = shiftLockedAxis(dragged)
   const moveSnap =
     selectionGesture.kind === 'move' && !modifiers.bypass
-      ? snapMove(visualBounds(moved), snapTargets(), viewport.scale, {
-          x: lockedAxis !== 'x',
-          y: lockedAxis !== 'y',
-        })
+      ? snapMove(
+          visualBounds(moveRectangle(movedShapesBounds(selectionGesture), delta)),
+          snapTargets(),
+          viewport.scale,
+          { x: lockedAxis !== 'x', y: lockedAxis !== 'y' },
+        )
       : undefined
   const resizeSnap =
     selectionGesture.kind === 'resize' &&
@@ -2175,7 +2191,14 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     !textCornerResize &&
     !modifiers.bypass &&
     !modifiers.alt
-      ? snapResize(original, selectionGesture.handle, resizePointer(pointer), constrainProportions)
+      ? snapResize(
+          original,
+          selectionGesture.handle,
+          resizePointer(pointer),
+          snapTargets(),
+          viewport.scale,
+          constrainProportions,
+        )
       : undefined
   if (moveSnap) {
     alignmentGuides.value = moveSnap.alignmentGuides
@@ -2568,41 +2591,6 @@ function snapTargets(excluded: string[] = selectedShapeIds.value): Bounds[] {
     rectangles.value.filter((shape) => !excluded.includes(shape.id)),
     boundsFrom(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y),
   )
-}
-
-function snapResize(
-  original: RectangleShape,
-  handle: ResizeHandle | Corner,
-  point: Point,
-  keepProportions: boolean,
-): ResizeSnap | undefined {
-  const references = snapTargets()
-  if (!keepProportions || !isCorner(handle))
-    return snapResizeHandlePoint(point, original, handle, references, viewport.scale)
-  if (original.rotation !== 0) return undefined
-  const resized = rectangleCorners(resizeFromCorner(original, handle, point, true))
-  return snapScaledCorner(
-    resized[handle],
-    resized[oppositeCorner(handle)],
-    references,
-    viewport.scale,
-  )
-}
-
-function newShapeFrom(start: Point, end: Point, references: Bounds[]): RectangleShape {
-  const square = isShiftPressed.value
-  if (references.length === 0) return shapeFromPoints(start, end, 'pending', square)
-  const centerFrom = modifiers.alt ? undefined : start
-  const corner = square
-    ? snapScaledCorner(
-        squareEndPoint(start, end),
-        start,
-        references,
-        viewport.scale,
-        Boolean(centerFrom),
-      ).point
-    : snapPoint(end, references, viewport.scale, centerFrom).point
-  return shapeFromPoints(start, corner, 'pending', square)
 }
 
 function clearSnapFeedback() {

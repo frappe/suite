@@ -1,6 +1,11 @@
 import type { Point } from './geometry'
-import { rectangleCorners } from './rectangle-interactions'
-import type { RectangleShape } from './scene'
+import {
+  oppositeCorner,
+  rectangleCorners,
+  resizeFromCorner,
+  type Corner,
+} from './rectangle-interactions'
+import { squareEndPoint, type RectangleShape } from './scene'
 
 const ALIGNMENT_SNAP_SCREEN_DISTANCE = 6
 const MATCH_EPSILON = 1e-6
@@ -151,6 +156,39 @@ export function snapScaledCorner(
     y: fixed.y + (corner.y - fixed.y) * best.factor,
   }
   return { point, alignmentGuides: pointGuides(point, references) }
+}
+
+export function snapNewShapeCorner(
+  start: Point,
+  end: Point,
+  references: Bounds[],
+  scale: number,
+  options: { square: boolean; fromCenter: boolean },
+): Point {
+  const centerFrom = options.fromCenter ? undefined : start
+  if (!options.square) return snapPoint(end, references, scale, centerFrom).point
+  return snapScaledCorner(squareEndPoint(start, end), start, references, scale, !options.fromCenter)
+    .point
+}
+
+export function snapResize(
+  original: RectangleShape,
+  handle: ResizeHandle,
+  point: Point,
+  references: Bounds[],
+  scale: number,
+  keepProportions: boolean,
+): ResizeSnap | undefined {
+  if (!keepProportions || !isCornerHandle(handle))
+    return snapResizeHandlePoint(point, original, handle, references, scale)
+  if (original.rotation !== 0) return undefined
+  const fixed = rectangleCorners(original)[oppositeCorner(handle)]
+  const corners = Object.values(rectangleCorners(resizeFromCorner(original, handle, point, true)))
+  const reach = (point: Point) => Math.hypot(point.x - fixed.x, point.y - fixed.y)
+  const corner = corners.reduce((farthest, candidate) =>
+    reach(candidate) > reach(farthest) ? candidate : farthest,
+  )
+  return snapScaledCorner(corner, fixed, references, scale)
 }
 
 export function snapResizeHandlePoint(
@@ -516,7 +554,7 @@ function alignmentPriority(activeRole: AnchorRole, referenceRole: AnchorRole): n
   return 2
 }
 
-function isCornerHandle(handle: ResizeHandle): boolean {
+function isCornerHandle(handle: ResizeHandle): handle is Corner {
   return (
     handle === 'northwest' ||
     handle === 'northeast' ||
