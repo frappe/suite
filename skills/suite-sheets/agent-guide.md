@@ -1,3 +1,5 @@
+Sheets API version 2
+
 # Working on a spreadsheet as an agent
 
 How an agent, or any script, finds, creates, reads, writes and shares a Sheets spreadsheet with no tab open. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into a sheet's cells, as a user typing would, and a read gives back what was typed, in the form a write takes.

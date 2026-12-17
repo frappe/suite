@@ -3,6 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
+from suite.composition.http import SKILLS
 from suite.composition.tests.http_conformance import HttpConformanceMixin
 from suite.sheets.http import routes
 from suite.sheets.http.framework import HTTP
@@ -29,3 +30,13 @@ class TestAgentGuide(IntegrationTestCase):
         self.assertEqual(answer.status_code, 200)
         self.assertEqual(answer.mimetype, "text/markdown")
         self.assertIn("SITE=https://agents.example.test\n", answer.get_data(as_text=True))
+
+    def test_the_guide_and_the_skill_name_the_api_version_the_site_answers(self):
+        answer = routes.agent_guide()
+        skill = (SKILLS / "suite-sheets" / "SKILL.md").read_text(encoding="utf-8")
+
+        self.assertEqual(answer.headers["X-Sheets-Api-Version"], str(routes.API_VERSION))
+        self.assertTrue(
+            answer.get_data(as_text=True).startswith(f"Sheets API version {routes.API_VERSION}\n")
+        )
+        self.assertIn(f"This skill is for Sheets API version {routes.API_VERSION}.", skill)

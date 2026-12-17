@@ -207,6 +207,7 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
+API_VERSION = 2
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
@@ -342,8 +343,11 @@ def spreadsheet_describe(node: str) -> SpreadsheetOutline:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def agent_guide() -> Response:
-    """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
-    return skill_guide("suite-sheets")
+    """Answer the agent guide with this site's address in its calls, and the API version it is for. It holds no data,
+    so a guest reads it."""
+    guide = skill_guide("suite-sheets")
+    guide.headers["X-Sheets-Api-Version"] = str(API_VERSION)
+    return guide
 
 
 @frappe.whitelist(

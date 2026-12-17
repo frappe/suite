@@ -7,6 +7,22 @@ description: Create, read and write Frappe Suite Sheets spreadsheets. Use when a
 
 A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into cells as a user would. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
 
+This skill is for Sheets API version 2. `GET $SITE/api/suite/sheets/agent-guide` answers the site's version on its first line, and in the `X-Sheets-Api-Version` header. When the site's version is higher, read that guide before you call, as calls may have changed.
+
+## What a spreadsheet holds
+
+A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are merges, frozen rows, protected ranges, filters, conditional formats, validation and charts. Every change gets the next `rev`.
+
+Open the page you need, when you need it:
+
+| To | Open |
+| --- | --- |
+| Learn the parts, the format fields and the object types | [data-model.md](data-model.md) |
+| Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
+| Read a part of a sheet, or how it looks | [agent-guide.md](agent-guide.md#read-part-of-a-sheet-and-how-it-looks) |
+| Write without losing a person's edit | [agent-guide.md](agent-guide.md#write-from-a-read) |
+| Add rows to a sheet with a total, import a file, and other traps | [recipes.md](recipes.md) |
+
 ## Sign in
 
 Use HTTP with an API key. Most Suite users are Website Users, and only HTTP serves them in full:
@@ -42,6 +58,7 @@ Over MCP, call `suite.sheets.http.routes.<method>` with the HTTP body, plus `nod
 | Create | `POST /api/suite/sheets/spreadsheets` with `{"parent", "title", "sheets"}` | `spreadsheet_create` |
 | Read as typed | `GET /api/suite/sheets/spreadsheets/<node>` | `spreadsheet_read` |
 | Read as shown | `GET /api/suite/sheets/spreadsheets/<node>/values` | `spreadsheet_values` |
+| See the layout, no cells | `GET /api/suite/sheets/spreadsheets/<node>/describe` | `spreadsheet_describe` |
 | Write a block | `POST /api/suite/sheets/spreadsheets/<node>/cells` with `{"sheet", "start", "rows"}` | `spreadsheet_cells_write` |
 | Add rows at the end | `POST /api/suite/sheets/spreadsheets/<node>/rows` with `{"sheet", "rows"}` | `spreadsheet_rows_append` |
 | Add a sheet | `POST /api/suite/sheets/spreadsheets/<node>/sheets` with `{"name", "rows"}` | `spreadsheet_sheet_add` |
@@ -50,7 +67,8 @@ Over MCP, call `suite.sheets.http.routes.<method>` with the HTTP body, plus `nod
 - `sheets` is a list like `[{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200]]}]`. `rows` is a list of rows, each a list of values, from A1.
 - A value is text, a number, `true`, `false` or `null`. Text starting with `=` is a formula. `""` clears a cell, and `null` leaves it as it is.
 - Create and each write answer the spreadsheet's row and `rev`. Its `name` is the spreadsheet's node, which every later call takes.
-- Both reads answer `{"sheets": [{"name", "rows"}]}`. A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
+- Both reads answer `{"sheets": [{"name", "rows"}], "rev"}`. A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted. Both take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
+- Send a read's `rev` as `base_rev` in a cell write or a row height set, and a `key` of your own in any write you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
 - After the last write with formulas, read as shown once. Look for error values such as `#NAME?` or `#DIV/0!` before you tell the user it's done.
 - When you name a spreadsheet to the user, link its title to `$SITE/d/<node>`.
 - A share's `role` is `10` read, `20` comment, `40` edit or `50` manage. The suite-drive skill moves, renames and trashes.
@@ -70,7 +88,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 
 ## Change a few cells
 
-Write only those cells, with `null` for any between them. A read and a write back of the whole sheet loses what a person types in between. Write from what the typed read gives, never the values: a result written back replaces its formula.
+Write only those cells, with `null` for any between them, and send the read's `rev` as `base_rev`. A read and a write back of the whole sheet loses what a person types in between. Write from what the typed read gives, never the values: a result written back replaces its formula.
 
 ## When a call is refused
 
