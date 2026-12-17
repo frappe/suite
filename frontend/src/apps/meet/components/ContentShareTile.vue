@@ -13,11 +13,7 @@
         {{ share.title || __('Untitled') }}
       </span>
       <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
-        {{
-          controller?.isSharer.value
-            ? __('You are sharing')
-            : __('{0} is sharing', [share.sharer_name])
-        }}
+        {{ subtitle }}
       </span>
       <Badge
         v-if="isEncryptedCall"
@@ -44,12 +40,6 @@
           :label="__('Follow {0}', [share.sharer_name])"
           @click="following = true"
         />
-        <Dropdown
-          v-if="!isFullscreen && controller?.isSharer.value && share.granted"
-          :options="roleOptions"
-        >
-          <Button size="sm" variant="ghost" :label="roleLabel" icon-right="lucide-chevron-down" />
-        </Dropdown>
         <Button
           v-if="controller?.canStop.value"
           size="sm"
@@ -179,28 +169,48 @@ const isPinned = computed(() =>
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
-const roleLabel = computed(() => (props.share.role === 'edit' ? __('Can edit') : __('Can view')))
-const roleOptions = computed(() => [
-  { label: __('Everyone can view'), onClick: () => controller?.setRole('view') },
-  { label: __('Everyone can edit'), onClick: () => controller?.setRole('edit') },
-])
-const moreOptions = computed(() => [
-  {
-    icon: 'lucide-maximize-2',
-    label: __('Fullscreen'),
-    onClick: () => void toggleFullscreen(),
-  },
-  {
-    icon: 'lucide-external-link',
-    label: __('Open in a new tab'),
-    onClick: openInTab,
-  },
-  {
-    icon: 'lucide-pin-off',
-    label: __('Unpin document'),
-    onClick: togglePin,
-  },
-])
+const subtitle = computed(() => {
+  if (!controller?.isSharer.value) return __('{0} is sharing', [props.share.sharer_name])
+  if (!props.share.granted) return __('You are sharing')
+  return props.share.role === 'edit'
+    ? __('You are sharing · Can edit')
+    : __('You are sharing · Can view')
+})
+const moreOptions = computed(() => {
+  const options = [
+    {
+      icon: 'lucide-maximize-2',
+      label: __('Fullscreen'),
+      onClick: () => void toggleFullscreen(),
+    },
+    {
+      icon: 'lucide-external-link',
+      label: __('Open in a new tab'),
+      onClick: openInTab,
+    },
+    {
+      icon: 'lucide-pin-off',
+      label: __('Unpin document'),
+      onClick: togglePin,
+    },
+  ]
+  if (controller?.isSharer.value && props.share.granted) {
+    options.unshift(
+      props.share.role === 'edit'
+        ? {
+            icon: 'lucide-eye',
+            label: __('Switch to view only'),
+            onClick: () => void controller.setRole('view'),
+          }
+        : {
+            icon: 'lucide-pencil',
+            label: __('Allow everyone to edit'),
+            onClick: () => void controller.setRole('edit'),
+          },
+    )
+  }
+  return options
+})
 
 useEventListener(document, 'fullscreenchange', () => {
   isFullscreen.value = !!tile.value && document.fullscreenElement === tile.value
