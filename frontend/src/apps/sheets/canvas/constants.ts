@@ -64,6 +64,9 @@ export const COLORS = {
   get cellText() {
     return _token('--ink-gray-8', '#262626')
   },
+  get autoBorder() {
+    return _token('--ink-gray-9', '#171717')
+  },
   get activeHeaderText() {
     return _token('--ink-gray-9', '#171717')
   },
