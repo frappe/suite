@@ -913,6 +913,7 @@ const {
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
+  formulaCellKeys: _formulaCellKeys,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
   sheetExtent: _sheetExtent,
@@ -933,6 +934,14 @@ const {
     _fitOnNextCells = false
     void _fitWrappedRows()
   },
+  onUsedCells: () => _fitChangedWrapped(),
+  onWritten: (sheet, ids) =>
+    _fitChangedCells(
+      ids.flatMap((id) => {
+        const p = parseCellId(id)
+        return p ? [{ sheet, row: p.row, col: p.col }] : []
+      }),
+    ),
   onCrash: (reason) => _onEngineCrash(reason),
   onCellsShown: () => scheduleMenuMarks(),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
@@ -1108,6 +1117,25 @@ function _onRemoteChange(change) {
   if (change.changedCells) _fitChangedCells(change.changedCells)
   else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
+}
+let _wrappedFit = null
+let _wrappedFitAgain = false
+function _fitChangedWrapped() {
+  if (_wrappedFit) {
+    _wrappedFitAgain = true
+    return
+  }
+  _wrappedFit = (async () => {
+    do {
+      _wrappedFitAgain = false
+      await document.fonts?.ready
+      await grid?.fitChangedWrapped?.()
+    } while (_wrappedFitAgain)
+  })()
+    .catch((e) => console.error('[sheets] fitting wrapped rows failed', e))
+    .finally(() => {
+      _wrappedFit = null
+    })
 }
 function _fitChangedCells(cells) {
   const sheet = currentSheet.value
@@ -2415,6 +2443,7 @@ function _setupGridInstance() {
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
       getCellIds: () => _usedCellIds(),
       getUsedKeys: () => _usedCellKeys(),
+      getWrappedIds: () => formats.wrappedCells(currentSheet.value, _formulaCellKeys()),
       readDisplays: _readDisplays,
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       hasFinalValue: (id) => _hasFinalValue(id),

@@ -79,6 +79,7 @@ export interface CellProvider {
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
   getUsedKeys?(): Float64Array
+  getWrappedIds?(): readonly string[]
   readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
@@ -196,6 +197,7 @@ export interface Grid {
   autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   refitRows(r0: number, r1: number): Promise<void>
   fitWrappedRows(changedCells?: readonly CellPos[]): Promise<boolean>
+  fitChangedWrapped(): Promise<boolean>
   holdRefits(): (step: 'undo' | 'redo' | null) => void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 

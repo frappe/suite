@@ -108,7 +108,10 @@ export interface WorkbookClient {
     all?: boolean
   }): Promise<{ cells: FoundCell[] }>
   formulaCells(args: { sheet: string }): Promise<{ cells: FoundCell[] }>
-  usedCells(args: { sheet: string }): Promise<{ cells: number[] }>
+  usedCells(args: {
+    sheet: string
+    formulas?: boolean
+  }): Promise<{ cells: number[]; formulas?: number[] }>
   rangeStats(args: {
     sheet: string
     r1: number
@@ -373,7 +376,7 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
     },
     async usedCells(args) {
       await idle()
-      return request<{ cells: number[] }>('usedCells', args)
+      return request<{ cells: number[]; formulas?: number[] }>('usedCells', args)
     },
     async rangeStats(args) {
       await idle()

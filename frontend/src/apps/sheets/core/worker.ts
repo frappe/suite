@@ -257,7 +257,9 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
   }
 
   function onUsedCells(p: unknown) {
-    return { cells: workbook().usedCells(str(p, 'sheet')) }
+    const sheet = str(p, 'sheet')
+    if (field(p, 'formulas') === true) return workbook().usedAndFormulaCells(sheet)
+    return { cells: workbook().usedCells(sheet) }
   }
 
   function onRangeStats(p: unknown) {

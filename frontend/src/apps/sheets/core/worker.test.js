@@ -291,6 +291,22 @@ describe('worker host — usedCells', () => {
     })
     expect(ok('usedCells', { sheet: 'Sheet1' }).cells).toEqual([1, 1, 1, 4, 3, 2])
   })
+
+  it('also lists the formula cells when asked', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', {
+      commands: [
+        setInput('Sheet1', 3, 2, '=A1'),
+        setInput('Sheet1', 1, 4, '=1+1'),
+        setInput('Sheet1', 1, 1, 'a'),
+      ],
+    })
+    expect(ok('usedCells', { sheet: 'Sheet1', formulas: true })).toEqual({
+      cells: [1, 1, 1, 4, 3, 2],
+      formulas: [1, 4, 3, 2],
+    })
+    expect(ok('usedCells', { sheet: 'Sheet1' }).formulas).toBeUndefined()
+  })
 })
 
 describe('worker host — number cells', () => {
