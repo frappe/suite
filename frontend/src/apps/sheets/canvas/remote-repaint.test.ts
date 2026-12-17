@@ -54,4 +54,49 @@ describe('repainting the grid while changes from other people arrive', () => {
     expect(g.getRowHeight(4)).toBe(30)
     expect(g.getHiddenRows()).toEqual(new Set([5]))
   })
+
+  it('never paints a filtered-out row while received changes wait for the filter', () => {
+    const { g, nextFrame } = grid()
+    g.setHiddenRows([4, 6, 7, 8])
+    g.setFilterHiddenRows([6, 7, 8])
+    nextFrame()
+    const shown: number[] = []
+    g.onRender(() => {
+      for (const r of [6, 7, 8]) if (!g.getHiddenRows().has(r)) shown.push(r)
+    })
+    for (let n = 0; n < 5; n++) {
+      const view = { ...g.viewSnapshot(), rowH: { [10 + n]: 30 } }
+      g.viewRestore(view, { sameSheet: true, keepFits: true, keepFilter: true })
+      g.scheduleRender()
+      nextFrame()
+    }
+    g.setHiddenRows([4, 6, 7, 8])
+    g.setFilterHiddenRows([6, 7, 8])
+    g.scheduleRender()
+    nextFrame()
+    expect(shown).toEqual([])
+    expect(g.getHiddenRows()).toEqual(new Set([4, 6, 7, 8]))
+  })
+
+  it('keeps a row hidden by hand and by the filter when the filter is removed elsewhere', () => {
+    const { g, nextFrame } = grid()
+    g.setHiddenRows([4, 6, 7, 8])
+    g.setFilterHiddenRows([6, 7, 8])
+    const view = { ...g.viewSnapshot(), hiddenRows: [4, 7] }
+    g.viewRestore(view, { sameSheet: true, keepFits: true, keepFilter: true })
+    const manual = g.viewSnapshot().hiddenRows
+    expect(manual).toEqual([4, 7])
+    g.setHiddenRows(manual)
+    g.setFilterHiddenRows([])
+    nextFrame()
+    expect(g.getHiddenRows()).toEqual(new Set([4, 7]))
+  })
+
+  it('drops the filter hides when another sheet is restored', () => {
+    const { g } = grid()
+    g.setHiddenRows([6, 7, 8])
+    g.setFilterHiddenRows([6, 7, 8])
+    g.viewRestore({ hiddenRows: [2] })
+    expect(g.getHiddenRows()).toEqual(new Set([2]))
+  })
 })
