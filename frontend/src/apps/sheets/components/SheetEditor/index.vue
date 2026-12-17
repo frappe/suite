@@ -2245,7 +2245,7 @@ function onTabClick(name, e) {
   } else {
     document.activeElement?.blur?.()
     switchSheet(name)
-    canvasRef.value?.focus()
+    if (!phone.value) canvasRef.value?.focus()
   }
 }
 
