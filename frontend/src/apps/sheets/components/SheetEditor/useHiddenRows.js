@@ -7,7 +7,7 @@ export function useHiddenRows({ getGrid, currentSheet, sortFilter, onPainted, on
     const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)
     const grid = getGrid()
     grid?.setHiddenRows(new Set([...filterHidden, ...manualHiddenRows]))
-    grid?.setFilterHiddenRows(filterHidden)
+    grid?.setFilterHiddenRows([...filterHidden].filter((r) => !manualHiddenRows.has(r)))
     onPainted()
   }
 

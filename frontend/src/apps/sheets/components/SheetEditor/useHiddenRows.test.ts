@@ -8,7 +8,7 @@ function setup(filterHidden: number[]) {
   const vm = createViewModel()
   let finishRefresh = () => {}
   const sortFilter = {
-    computeHiddenRows: () => filterHidden,
+    computeHiddenRows: () => new Set(filterHidden),
     refresh: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -37,6 +37,18 @@ describe('useHiddenRows', () => {
     finish()
     await Promise.resolve()
     expect(vm.serialize().hiddenRows).toEqual([9])
+  })
+
+  it('keeps a hand-hidden row in the view while a filter also hides it', async () => {
+    const { vm, rows, finish } = setup([3, 9])
+    rows.manualHiddenRows.add(9)
+
+    rows.applyHiddenRows()
+    finish()
+    await Promise.resolve()
+
+    expect(vm.serialize().hiddenRows).toEqual([9])
+    expect([...vm.hiddenRows].sort((a, b) => a - b)).toEqual([3, 9])
   })
 
   it('takes hand-hidden rows out of the view before the filter refresh finishes', () => {
