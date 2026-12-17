@@ -60,9 +60,23 @@ export interface Editor {
   reposition(): void
   afterRender(): void
   releaseOverlay(): void
+  dispose(): void
 }
 
 const HOLD_LIMIT_MS = 200
+
+export const CELL_EDIT_TOOLS = 'data-cell-edit-tools'
+const TOOLS = `[${CELL_EDIT_TOOLS}]`
+const POPUP = '[data-reka-popper-content-wrapper]'
+
+function isTextField(el: Element): boolean {
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    (el instanceof HTMLElement && el.isContentEditable)
+  )
+}
 
 const ARROWS = new Map<string, readonly [number, number]>(
   Object.entries({
@@ -81,6 +95,8 @@ export function createEditor(o: EditorOptions): Editor {
   let isTypedOver = false
   let shown: EditorFormat = {}
   let held: { cell: Cell; timer: ReturnType<typeof setTimeout> } | null = null
+  let toolsHeld = false
+  let parked = false
 
   function reposition(): void {
     const cell = open ? o.activeCell() : held?.cell
@@ -132,6 +148,7 @@ export function createEditor(o: EditorOptions): Editor {
     o.ensureVisible(r, c)
     dropHold()
     open = true
+    unpark()
     reposition()
     o.overlay.show(value)
     o.onInput(value)
@@ -140,6 +157,7 @@ export function createEditor(o: EditorOptions): Editor {
 
   function commit(keepShown = true): void {
     if (!open) return
+    unpark()
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
@@ -237,6 +255,7 @@ export function createEditor(o: EditorOptions): Editor {
         return
       }
       open = false
+      unpark()
       o.overlay.hide()
       o.picker.clear()
       o.render()
@@ -257,15 +276,74 @@ export function createEditor(o: EditorOptions): Editor {
     if (open) setMode('edit')
   })
 
-  el.addEventListener('blur', () => {
+  function commitOnLeave(): void {
     if (!open) return
+    unpark()
     o.autocomplete.hide()
     open = false
     const value = o.overlay.getValue()
     holdOverlay()
     o.onCommit(value, isTypedOver)
     o.render()
+  }
+
+  function keepsEdit(next: EventTarget | null): boolean {
+    if (!(next instanceof Element)) return false
+    return !!next.closest(TOOLS) || (toolsHeld && !!next.closest(POPUP))
+  }
+
+  function unpark(): void {
+    toolsHeld = false
+    parked = false
+  }
+
+  function resume(): void {
+    parked = false
+    el.focus({ preventScroll: true })
+  }
+
+  function onPointerDown(e: Event): void {
+    if (!open || e.target === el || !(e.target instanceof Element)) return
+    toolsHeld = !!e.target.closest(TOOLS) || (toolsHeld && !!e.target.closest(POPUP))
+  }
+
+  function onFocusIn(e: FocusEvent): void {
+    if (!parked || !(e.target instanceof Element)) return
+    if (e.target === el) {
+      parked = false
+      return
+    }
+    if (!keepsEdit(e.target)) commitOnLeave()
+    else if (!e.target.closest(POPUP) && !isTextField(e.target)) resume()
+  }
+
+  function onFocusOut(e: FocusEvent): void {
+    if (!parked || e.relatedTarget) return
+    setTimeout(() => {
+      const now = document.activeElement
+      if (parked && (!now || now === document.body)) resume()
+    })
+  }
+
+  el.addEventListener('blur', (e) => {
+    if (!open) return
+    if (keepsEdit(e.relatedTarget)) {
+      parked = true
+      return
+    }
+    commitOnLeave()
   })
+
+  const doc = el.ownerDocument
+  doc.addEventListener('pointerdown', onPointerDown, true)
+  doc.addEventListener('focusin', onFocusIn)
+  doc.addEventListener('focusout', onFocusOut)
+
+  function dispose(): void {
+    doc.removeEventListener('pointerdown', onPointerDown, true)
+    doc.removeEventListener('focusin', onFocusIn)
+    doc.removeEventListener('focusout', onFocusOut)
+  }
 
   return {
     open: openEditor,
@@ -276,5 +354,6 @@ export function createEditor(o: EditorOptions): Editor {
     reposition,
     afterRender,
     releaseOverlay,
+    dispose,
   }
 }

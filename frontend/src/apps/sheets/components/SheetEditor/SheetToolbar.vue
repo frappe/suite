@@ -39,6 +39,8 @@
           size="sm"
           icon="lucide-remove-formatting"
           :tooltip="__('Clear formatting (Ctrl+\\)')"
+          data-cell-edit-tools
+          @mousedown.prevent
           @click="emit('clear-formatting')"
         />
       </template>
@@ -139,7 +141,6 @@
           size="sm"
           icon="lucide-bold"
           :tooltip="__('Bold (Ctrl+B)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'bold')"
         />
         <Button
@@ -149,7 +150,6 @@
           size="sm"
           icon="lucide-italic"
           :tooltip="__('Italic (Ctrl+I)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'italic')"
         />
         <Button
@@ -159,7 +159,6 @@
           size="sm"
           icon="lucide-underline"
           :tooltip="__('Underline (Ctrl+U)')"
-          @mousedown.prevent
           @click="emit('toggle-format', 'underline')"
         />
         <Button
@@ -330,8 +329,10 @@
         class="sn-group"
         :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
         :data-tool-group="name"
+        :data-cell-edit-tools="editsCell(name)"
         :aria-hidden="i >= fit || undefined"
         :aria-disabled="groupState(name).disabled"
+        @mousedown="keepCellEdit"
       >
         <div v-if="i > 0" class="sn-vr" />
         <ReuseGroup :name="name" />
@@ -355,7 +356,9 @@
                 class="sn-group sn-more-row"
                 :class="groupState(name).class"
                 :data-tool-group="name"
+                :data-cell-edit-tools="editsCell(name)"
                 :aria-disabled="groupState(name).disabled"
+                @mousedown="keepCellEdit"
               >
                 <ReuseGroup :name="name" />
               </div>
@@ -448,6 +451,23 @@ const GROUPS = [
 ] as const
 type ToolGroup = (typeof GROUPS)[number]
 const [DefineGroup, ReuseGroup] = createReusableTemplate<{ name: ToolGroup }>()
+
+const CELL_EDIT_GROUPS: ReadonlySet<ToolGroup> = new Set([
+  'number',
+  'font',
+  'size',
+  'text',
+  'colour',
+  'cells',
+])
+const editsCell = (name: ToolGroup) => (CELL_EDIT_GROUPS.has(name) ? '' : undefined)
+
+function keepCellEdit(event: MouseEvent) {
+  const el = event.target
+  if (!(el instanceof Element) || !el.closest('[data-cell-edit-tools]')) return
+  const field = el.closest('input, textarea, select, [contenteditable]')
+  if (!field) event.preventDefault()
+}
 
 function groupState(name: ToolGroup) {
   const inert = props.readOnly && name !== 'insert'

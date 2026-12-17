@@ -791,6 +791,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     isLazyValues: () => lazy,
     destroy() {
+      editor.dispose()
       overlay.remove()
       sink.destroy()
       scrollbars.destroy()

@@ -350,6 +350,58 @@ describe('SheetToolbar (row 2)', () => {
     },
   )
 
+  const FORMAT_TOOLS = [
+    'Number format: General',
+    'Currency: ₹',
+    'Percent',
+    'Fewer decimal places',
+    'More decimal places',
+    'Font: Inter',
+    'Decrease font size',
+    'Increase font size',
+    'Strikethrough',
+    'Text colour',
+    'Fill colour',
+    'Borders',
+    'Merge cells',
+    'Alignment',
+    'Text wrapping',
+    'Clear formatting',
+  ]
+
+  it.each(FORMAT_TOOLS)(
+    'keeps focus off %s and marks it as a cell edit tool, so an open cell edit stays open (L-92)',
+    (label) => {
+      const { root } = mountRow()
+      const tool = button(root, label)
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      tool.dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(true)
+      expect(tool.closest('[data-cell-edit-tools]')).not.toBeNull()
+    },
+  )
+
+  it.each(['Undo', 'Redo', 'Format painter', 'Link', 'Chart', 'Filter'])(
+    'leaves %s out of the cell edit tools, so it still ends the edit first (L-92)',
+    (label) => {
+      const { root } = mountRow()
+      const tool = button(root, label)
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      tool.dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(false)
+      expect(tool.closest('[data-cell-edit-tools]')).toBeNull()
+    },
+  )
+
+  it('lets the font size field take focus, inside the cell edit tools (L-92)', () => {
+    const { root } = mountRow()
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    field.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(false)
+    expect(field.closest('[data-cell-edit-tools]')).not.toBeNull()
+  })
+
   it('shows Underline as pressed on underlined cells', () => {
     const { root } = mountRow({ activeFormat: { underline: true } })
     expect(button(root, 'Underline').getAttribute('aria-pressed')).toBe('true')

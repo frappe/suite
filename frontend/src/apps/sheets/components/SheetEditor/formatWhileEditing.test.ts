@@ -24,6 +24,9 @@ let formats: ReturnType<typeof createFormatsEngine>
 let toolbar: ReturnType<typeof useToolbar>
 let committed: [string, string][]
 let parent: HTMLElement
+let applyBorder: ReturnType<typeof vi.fn>
+let applyNumberFormat: ReturnType<typeof vi.fn>
+let onGlobalKey: (e: KeyboardEvent) => void
 
 beforeEach(() => {
   document.body.innerHTML = ''
@@ -50,20 +53,35 @@ beforeEach(() => {
     selectionIds: () => [grid.getActiveCell()],
     syncFlags: vi.fn(),
   })
+  applyBorder = vi.fn()
+  applyNumberFormat = vi.fn()
   const setup = () => {
-    useShortcuts({
+    ;({ onGlobalKey } = useShortcuts({
       toggleFmt: toolbar.toggleFmt,
+      setAlign: toolbar.setAlign,
+      clearFormatting: toolbar.clearFormatting,
+      applyBorder,
+      applyNumberFormat,
       cellEditorEl: () => grid.editorElement,
       shortcutsOpen: ref(false),
-    })
+      contextMenu: { open: false },
+      tabMenu: { open: false },
+      commentPanel: { open: false },
+      dropdownPanel: { open: false },
+      splitText: { open: false },
+      clipboard: { hasData: () => false },
+    }))
     return () => h('div')
   }
   app = createApp(defineComponent({ setup }))
   app.mount(document.createElement('div'))
+  window.addEventListener('keydown', onGlobalKey)
   canvas.focus()
 })
 
 afterEach(() => {
+  window.removeEventListener('keydown', onGlobalKey)
+  grid.destroy()
   app.unmount()
   vi.restoreAllMocks()
   resetComboCache()
@@ -173,5 +191,161 @@ describe('Ctrl/Cmd+B, I and U while typing in a cell', () => {
     other.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
     expect(formats.get('A1', SHEET).bold).toBeFalsy()
+  })
+})
+
+function key(init: KeyboardEventInit) {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+  focused().dispatchEvent(event)
+  return event
+}
+
+function keepsTheEdit(act: () => void) {
+  type('hello')
+  const editor = focused()
+  act()
+  expect(grid.isEditing()).toBe(true)
+  expect(focused()).toBe(editor)
+  expect(editor.value).toBe('hello')
+}
+
+describe('other formatting keys while typing in a cell (L-92)', () => {
+  it.each([
+    ['Ctrl+Shift+X', { key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true }, 'strikethrough'],
+    ['Alt+Shift+5', { key: '%', code: 'Digit5', altKey: true, shiftKey: true }, 'strikethrough'],
+    ['Ctrl+2', { key: '2', code: 'Digit2', ctrlKey: true }, 'bold'],
+    ['Ctrl+3', { key: '3', code: 'Digit3', ctrlKey: true }, 'italic'],
+    ['Ctrl+4', { key: '4', code: 'Digit4', ctrlKey: true }, 'underline'],
+    ['Ctrl+5', { key: '5', code: 'Digit5', ctrlKey: true }, 'strikethrough'],
+  ] as const)('%s styles the whole cell and keeps the typed text', (_, init, style) => {
+    let event: KeyboardEvent | undefined
+    keepsTheEdit(() => (event = key(init)))
+    expect(event?.defaultPrevented).toBe(true)
+    enter()
+    expect(committed).toEqual([['A1', 'hello']])
+    expect(formats.get('A1', SHEET)[style]).toBe(true)
+  })
+
+  it.each([
+    ['L', 'left'],
+    ['E', 'center'],
+    ['R', 'right'],
+  ])('Ctrl+Shift+%s aligns the cell', (letter, align) => {
+    keepsTheEdit(() => key({ key: letter, code: `Key${letter}`, ctrlKey: true, shiftKey: true }))
+    enter()
+    expect(formats.get('A1', SHEET).align).toBe(align)
+  })
+
+  it('Ctrl+\\ clears the formatting of the cell', async () => {
+    formats.set('A1', { bold: true }, SHEET)
+    keepsTheEdit(() => key({ key: '\\', code: 'Backslash', ctrlKey: true }))
+    await vi.waitFor(() => expect(formats.get('A1', SHEET).bold).toBeFalsy())
+    expect(grid.isEditing()).toBe(true)
+  })
+
+  it('applies borders and number formats', () => {
+    keepsTheEdit(() => {
+      key({ key: '!', code: 'Digit1', altKey: true, shiftKey: true })
+      key({ key: '_', code: 'Minus', ctrlKey: true, shiftKey: true })
+      key({ key: '%', code: 'Digit5', ctrlKey: true, shiftKey: true })
+    })
+    expect(applyBorder.mock.calls).toEqual([['top'], ['none']])
+    expect(applyNumberFormat).toHaveBeenCalledWith('percentage')
+  })
+
+  it('lets Option+Shift+5 type its character on a Mac', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    resetComboCache()
+    type('x')
+    const event = key({ key: 'ﬁ', code: 'Digit5', altKey: true, shiftKey: true })
+    expect(event.defaultPrevented).toBe(false)
+    expect(formats.get('A1', SHEET).strikethrough).toBeFalsy()
+  })
+})
+
+describe('toolbar menus and pickers while typing in a cell (L-92)', () => {
+  let trigger: HTMLButtonElement
+  let sizeField: HTMLInputElement
+
+  beforeEach(() => {
+    const tools = document.createElement('div')
+    tools.setAttribute('data-cell-edit-tools', '')
+    trigger = document.createElement('button')
+    sizeField = document.createElement('input')
+    tools.append(trigger, sizeField)
+    document.body.append(tools)
+  })
+
+  function popup() {
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-reka-popper-content-wrapper', '')
+    const item = document.createElement('button')
+    wrapper.append(item)
+    document.body.append(wrapper)
+    return item
+  }
+  const pointerDown = (el: Element) => el.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+
+  it('keeps the edit open while a picker has focus, then gives it back with the caret', () => {
+    type('hello')
+    const editor = focused()
+    editor.setSelectionRange(1, 3)
+    pointerDown(trigger)
+    const item = popup()
+    item.focus()
+    expect(grid.isEditing()).toBe(true)
+
+    pointerDown(item)
+    toolbar.setColor('color', '#ff0000')
+    trigger.focus()
+    expect(document.activeElement).toBe(editor)
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 3])
+
+    enter()
+    expect(committed).toEqual([['A1', 'hello']])
+    expect(formats.get('A1', SHEET).color).toBe('#ff0000')
+  })
+
+  it('gives the edit focus back when a closing picker leaves focus on nothing', async () => {
+    type('hi')
+    const editor = focused()
+    pointerDown(trigger)
+    const item = popup()
+    item.focus()
+    item.blur()
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor))
+    expect(grid.isEditing()).toBe(true)
+  })
+
+  it('keeps the edit open while the font size field is typed in', async () => {
+    type('hi')
+    const editor = focused()
+    pointerDown(sizeField)
+    sizeField.focus()
+    expect(grid.isEditing()).toBe(true)
+    expect(document.activeElement).toBe(sizeField)
+    sizeField.blur()
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor))
+  })
+
+  it('ends the edit when focus then leaves the tools', () => {
+    type('hi')
+    pointerDown(trigger)
+    popup().focus()
+    const formulaBar = document.createElement('input')
+    document.body.append(formulaBar)
+    formulaBar.focus()
+    expect(grid.isEditing()).toBe(false)
+    expect(committed).toEqual([['A1', 'hi']])
+  })
+
+  it('still ends the edit when a menu outside the tools takes focus', () => {
+    type('hi')
+    const menuBar = document.createElement('button')
+    document.body.append(menuBar)
+    pointerDown(menuBar)
+    popup().focus()
+    expect(grid.isEditing()).toBe(false)
+    expect(committed).toEqual([['A1', 'hi']])
   })
 })

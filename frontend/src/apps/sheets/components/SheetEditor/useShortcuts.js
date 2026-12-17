@@ -80,6 +80,15 @@ const GRID_SHIFT_KEYS = {
   Digit0: (a) => a.unhideCols?.(),
 }
 
+const EDITOR_KEYS = {
+  Digit2: GRID_KEYS.Digit2,
+  Digit3: GRID_KEYS.Digit3,
+  Digit4: GRID_KEYS.Digit4,
+  Digit5: GRID_KEYS.Digit5,
+}
+
+const EDITOR_SHIFT_KEYS = { Minus: GRID_SHIFT_KEYS.Minus }
+
 function isLetter(e, letter) {
   if (e.key?.toLowerCase() === letter) return true
   return onMac() && e.code === `Key${letter.toUpperCase()}`
@@ -178,18 +187,24 @@ export function useShortcuts(actions) {
     return ae?.tagName === 'INPUT' && ae !== formulaInputEl?.()
   }
 
-  function cellStyle(style) {
+  function whileEditing(run, { typesOnMac = false, typed = null } = {}) {
     return {
       allowInInput: true,
       preventDefault: false,
       handler: (e) => {
         const t = e.target
-        const isField = t?.isContentEditable || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA'
-        if (isField && t !== cellEditorEl?.()) return
+        if (typed && !typed.includes(e.key)) return
+        const inEditor = !!t && t === cellEditorEl?.()
+        if (isField(t) && !inEditor) return
+        if (inEditor && typesOnMac && onMac()) return
         e.preventDefault()
-        toggleFmt(style)
+        run()
       },
     }
+  }
+
+  function cellStyle(style) {
+    return whileEditing(() => toggleFmt(style))
   }
 
   function openFind() {
@@ -448,21 +463,21 @@ export function useShortcuts(actions) {
       description: 'Strikethrough',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('strikethrough'),
+      ...cellStyle('strikethrough'),
     },
     {
       combo: 'Mod+Backslash',
       description: __('Clear formatting'),
       group: 'Formatting',
       enabled: notReadOnly,
-      ...whenTyped(['\\'], () => clearFormatting()),
+      ...whileEditing(() => clearFormatting(), { typed: ['\\'] }),
     },
     {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('strikethrough'),
+      ...whileEditing(() => toggleFmt('strikethrough'), { typesOnMac: true }),
     },
     ...[
       ['L', 'left', __('Align left')],
@@ -473,7 +488,7 @@ export function useShortcuts(actions) {
       description,
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => setAlign?.(align),
+      ...whileEditing(() => setAlign?.(align)),
     })),
     ...[
       ['Alt+Shift+Digit1', 'top', __('Top border')],
@@ -488,7 +503,7 @@ export function useShortcuts(actions) {
       description,
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => applyBorder?.(preset),
+      ...whileEditing(() => applyBorder?.(preset), { typesOnMac: combo.startsWith('Alt') }),
     })),
 
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
@@ -811,6 +826,14 @@ export function useShortcuts(actions) {
       e.preventDefault()
       applyNumberFormat?.(NUMBER_FORMAT_KEYS[e.code])
       return
+    }
+    if (mod && !e.altKey && e.target === cellEditorEl?.()) {
+      const format = (e.shiftKey ? EDITOR_SHIFT_KEYS : EDITOR_KEYS)[e.code]
+      if (format) {
+        e.preventDefault()
+        format(actions)
+        return
+      }
     }
     if (isField(e.target) || e.shiftKey) return
     const run = optionLetterAction(e)
