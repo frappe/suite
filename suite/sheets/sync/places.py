@@ -29,6 +29,7 @@ QUEUED_SECONDS = TIMEOUT + 90
 GAVE_UP_SECONDS = 24 * 60 * 60
 MAX_WAITS = 15
 MAX_RUNS = 3
+WAIT_STEP_S = 0.25
 KEY_PREFIX = "suite:sheets:calculation:"
 RENEW_SCRIPT = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) end return 0"
@@ -132,11 +133,16 @@ def take_place(redis: Redis, token: str) -> str | None:
 
 
 @contextmanager
-def place_now() -> Iterator[bool]:
-    """Hold a place while the caller calculates in its own request; False when all are taken."""
+def place_now(wait_s: float = 0) -> Iterator[bool]:
+    """Hold a place while the caller calculates in its own request; False when all stay taken for `wait_s`."""
     redis = get_redis_conn()
     token = secrets.token_hex(16)
     place = take_place(redis, token)
+    gives_up_at = time.monotonic() + wait_s
+    while place is None and time.monotonic() < gives_up_at:
+        time.sleep(WAIT_STEP_S)
+        place = take_place(redis, token)
+
     try:
         if place is None:
             yield False

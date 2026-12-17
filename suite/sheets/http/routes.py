@@ -101,27 +101,37 @@ class SheetCells(TypedDict):
     rows: NotRequired[list[list[Value]]]
 
 
+class AddSheet(SheetCells):
+    key: NotRequired[str]
+
+
 class CreateSpreadsheet(TypedDict):
     parent: str
     title: str
     sheets: list[SheetCells]
+    key: NotRequired[str]
 
 
 class WriteCells(TypedDict):
     sheet: str
     start: str
     rows: list[list[Value]]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
 
 
 class AppendRows(TypedDict):
     sheet: str
     rows: list[list[Value]]
+    key: NotRequired[str]
 
 
 class RowHeights(TypedDict):
     sheet: str
     start: int
     heights: list[float | None]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
 
 
 class WrittenSpreadsheet(drive.NodeShape):
@@ -130,13 +140,62 @@ class WrittenSpreadsheet(drive.NodeShape):
     rev: int
 
 
+class LineSizes(TypedDict):
+    rows: dict[str, dict[str, float | bool]]
+    cols: dict[str, dict[str, float | bool]]
+
+
+class SheetObject(TypedDict):
+    id: str
+    type: str
+    range: NotRequired[str]
+    value: dict[str, object]
+
+
 class TypedSheet(TypedDict):
     name: str
     rows: list[list[str]]
+    start: NotRequired[str]
+    formats: NotRequired[dict[str, dict[str, object]]]
+    sizes: NotRequired[LineSizes]
+    merges: NotRequired[list[str]]
+    objects: NotRequired[list[SheetObject]]
 
 
 class SpreadsheetCells(TypedDict):
     sheets: list[TypedSheet]
+    rev: NotRequired[int]
+
+
+class ReadQuery(TypedDict):
+    range: NotRequired[str]
+    include: NotRequired[str]
+
+
+class Frozen(TypedDict):
+    rows: int
+    cols: int
+
+
+class PlacedObject(TypedDict):
+    id: str
+    type: str
+    range: NotRequired[str]
+
+
+class SheetOutline(TypedDict):
+    name: str
+    used: str | None
+    frozen: Frozen
+    merges: list[str]
+    protected: list[str]
+    locked: bool
+    objects: list[PlacedObject]
+
+
+class SpreadsheetOutline(TypedDict):
+    sheets: list[SheetOutline]
+    rev: int
 
 
 WRITE_REFUSALS = (agent.SheetsRefused, agent.WriteRefused, agent.WriteBusy)
@@ -148,6 +207,7 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
+API_VERSION = 2
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
@@ -191,9 +251,11 @@ def text(value: Given, name: str) -> str:
 @write_limit
 @refusing
 @bounded
-def spreadsheet_create(parent: Given = None, title: Given = None, sheets: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_create(
+    parent: Given = None, title: Given = None, sheets: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Create a spreadsheet holding sheets of typed cells, as an agent does."""
-    node, rev = agent.create(text(parent, "parent"), text(title, "title"), sheets)
+    node, rev = agent.create(text(parent, "parent"), text(title, "title"), sheets, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -202,10 +264,15 @@ def spreadsheet_create(parent: Given = None, title: Given = None, sheets: Given 
 @refusing
 @bounded
 def spreadsheet_cells_write(
-    node: str, sheet: Given = None, start: Given = None, rows: Given = None
+    node: str,
+    sheet: Given = None,
+    start: Given = None,
+    rows: Given = None,
+    base_rev: Given = None,
+    key: Given = None,
 ) -> WrittenSpreadsheet:
     """Type a block of cells into a sheet from one cell, leaving the cells around it."""
-    rev = agent.write_cells(node, text(sheet, "sheet"), start, rows)
+    rev = agent.write_cells(node, text(sheet, "sheet"), start, rows, base_rev, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -213,9 +280,11 @@ def spreadsheet_cells_write(
 @write_limit
 @refusing
 @bounded
-def spreadsheet_rows_append(node: str, sheet: Given = None, rows: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_rows_append(
+    node: str, sheet: Given = None, rows: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Type rows into a sheet below its last used row."""
-    rev = agent.append_rows(node, text(sheet, "sheet"), rows)
+    rev = agent.append_rows(node, text(sheet, "sheet"), rows, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -223,9 +292,11 @@ def spreadsheet_rows_append(node: str, sheet: Given = None, rows: Given = None) 
 @write_limit
 @refusing
 @bounded
-def spreadsheet_sheet_add(node: str, name: Given = None, rows: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_sheet_add(
+    node: str, name: Given = None, rows: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Add a sheet after the others, empty or holding rows from A1."""
-    rev = agent.add_sheet(node, name, rows)
+    rev = agent.add_sheet(node, name, rows, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -234,33 +305,49 @@ def spreadsheet_sheet_add(node: str, name: Given = None, rows: Given = None) -> 
 @refusing
 @bounded
 def spreadsheet_row_heights_set(
-    node: str, sheet: Given = None, start: Given = None, heights: Given = None
+    node: str,
+    sheet: Given = None,
+    start: Given = None,
+    heights: Given = None,
+    base_rev: Given = None,
+    key: Given = None,
 ) -> WrittenSpreadsheet:
     """Size a sheet's rows from one row, each to its height in pixels, as a tab's drag does."""
-    rev = agent.set_row_heights(node, text(sheet, "sheet"), start, heights)
+    rev = agent.set_row_heights(node, text(sheet, "sheet"), start, heights, base_rev, key)
     return {**drive.get_node(node), "rev": rev}
 
 
 @frappe.whitelist(methods=["GET"])
 @read_limit
 @refusing
-def spreadsheet_read(node: str) -> SpreadsheetCells:
+def spreadsheet_read(node: str, range: Given = None, include: Given = None) -> SpreadsheetCells:
     """Answer a spreadsheet's sheets as the cells typed in them, in the form a write takes."""
-    return agent.read(node)
+    return agent.read(node, range, include)
 
 
 @frappe.whitelist(methods=["GET"])
 @values_limit
 @refusing
-def spreadsheet_values(node: str) -> SpreadsheetCells:
+def spreadsheet_values(node: str, range: Given = None, include: Given = None) -> SpreadsheetCells:
     """Answer a spreadsheet's sheets as a tab shows them, a formula as its result."""
-    return agent.values(node)
+    return agent.values(node, range, include)
+
+
+@frappe.whitelist(methods=["GET"])
+@read_limit
+@refusing
+def spreadsheet_describe(node: str) -> SpreadsheetOutline:
+    """Answer how a spreadsheet's sheets are laid out, without their cells."""
+    return agent.describe(node)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def agent_guide() -> Response:
-    """Answer the agent guide with this site's address in its calls. It holds no data, so a guest reads it."""
-    return skill_guide("suite-sheets")
+    """Answer the agent guide with this site's address in its calls, and the API version it is for. It holds no data,
+    so a guest reads it."""
+    guide = skill_guide("suite-sheets")
+    guide.headers["X-Sheets-Api-Version"] = str(API_VERSION)
+    return guide
 
 
 @frappe.whitelist(
@@ -316,7 +403,7 @@ ROUTES = (
         "POST",
         "spreadsheets/{node}/sheets",
         "spreadsheet_sheet_add",
-        body=SheetCells,
+        body=AddSheet,
         output=WrittenSpreadsheet,
         errors=SHEETS_ERRORS,
         kind="mutation",
@@ -336,6 +423,7 @@ ROUTES = (
         "GET",
         "spreadsheets/{node}",
         "spreadsheet_read",
+        query=ReadQuery,
         output=SpreadsheetCells,
         errors=SHEETS_ERRORS,
         kind="query",
@@ -345,10 +433,20 @@ ROUTES = (
         "GET",
         "spreadsheets/{node}/values",
         "spreadsheet_values",
+        query=ReadQuery,
         output=SpreadsheetCells,
         errors=SHEETS_ERRORS,
         kind="query",
         public_name="spreadsheets.readValues",
+    ),
+    Route(
+        "GET",
+        "spreadsheets/{node}/describe",
+        "spreadsheet_describe",
+        output=SpreadsheetOutline,
+        errors=SHEETS_ERRORS,
+        kind="query",
+        public_name="spreadsheets.describe",
     ),
     Route(
         "GET",

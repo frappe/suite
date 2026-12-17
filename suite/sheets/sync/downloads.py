@@ -7,9 +7,8 @@ sheets on the new sync can be built here.
 import base64
 
 import frappe
-from frappe.utils.synchronization import filelock
 
-from suite.sheets.sync import agent, contents, fast_copies, node, rows
+from suite.sheets.sync import agent, contents, fast_copies, node, places, rows
 
 TIMEOUT_S = 90
 OLD_FORMAT = "download_old_format"
@@ -28,7 +27,8 @@ def xlsx(node_name: str) -> bytes:
     """Answer the spreadsheet at `node_name` as an .xlsx file, as it is now.
 
     Raises DownloadRefused for a sheet that is not on the new sync, one with too many cells, or one that takes too
-    long to build; no part of the file is answered then.
+    long to build, and agent.NoPlace when every calculation place of the server stays taken; no part of the file is
+    answered then.
     """
     doc = rows.find_doc(node_name)
     if not doc:
@@ -40,7 +40,10 @@ def xlsx(node_name: str) -> bytes:
     header = {"xlsx": {"revs": now.applied_revs, **({"fast": True} if fast else {})}}
     parts = contents.parts_of(now, now.applied_revs)
     try:
-        with filelock(agent.LOCK, timeout=agent.WAIT_S):
+        with places.place_now(agent.WAIT_S) as has_place:
+            if not has_place:
+                raise agent.NoPlace
+
             answer = node.ask(header, [*parts, fast] if fast else parts, TIMEOUT_S)
     except node.NodeTimedOut:
         raise DownloadRefused(TOO_SLOW) from None

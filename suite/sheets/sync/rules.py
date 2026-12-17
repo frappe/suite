@@ -101,7 +101,7 @@ def land(change: Change, sheet: Sheet, sender: Sender) -> Landed:
     labels: Labels = {"layout": 0, "writes": [], "sorts": [], "tabs": []}
     for at, step in enumerate(change.steps):
         sheet.work.on_lists(STEP_WORK + step.runs + size_of_lists(tabs, step))
-        check = Check(step, change.frame, tabs, sheet, sender)
+        check = Check(step, change.frame, tabs, sheet, sender, change.checked)
         reason = next((reason for rule in RULES if (reason := rule(check))), None)
         if reason:
             raise Refused(reason, at)
@@ -137,6 +137,7 @@ class Check:
     tabs: Tabs
     sheet: Sheet
     sender: Sender
+    checked: bool = False
 
     @property
     def op(self) -> dict:
@@ -253,6 +254,22 @@ def cells_were_not_sorted(check: Check) -> str | None:
     return None
 
 
+def checked_cells_were_not_written(check: Check) -> str | None:
+    """A checked change's cells were not written by a change it missed, as their text then isn't what it checked."""
+    if not check.checked or check.kind not in {"set", "paste"} or check.frame == check.sheet.head_rev:
+        return None
+
+    named = named_by(check)
+    named_runs = sum(1 + len(rows or ()) + len(cols or ()) for _, rows, cols, _ in named)
+    for missed in check.missed(named_runs):
+        for tab, rows, cols, _ in missed["writes"]:
+            for named_tab, named_rows, named_cols, _ in named:
+                if tab in {None, named_tab} and meet(rows, named_rows) and meet(cols, named_cols):
+                    return "written"
+
+    return None
+
+
 def named_ids_are_alive(check: Check) -> str | None:
     """Rule c: every row, column and tab it names is alive. What a restore names is deleted instead."""
     if check.kind != "restore":
@@ -339,6 +356,7 @@ RULES: tuple[Callable[[Check], str | None], ...] = (
     a_tab_is_left,
     formulas_are_current,
     cells_were_not_sorted,
+    checked_cells_were_not_written,
     named_ids_are_alive,
     a_line_is_left,
     copy_exists,

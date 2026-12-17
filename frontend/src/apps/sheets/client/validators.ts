@@ -21,6 +21,8 @@ import type {
   SpreadsheetCellsWriteOutput,
   SpreadsheetCreateInput,
   SpreadsheetCreateOutput,
+  SpreadsheetDescribeInput,
+  SpreadsheetDescribeOutput,
   SpreadsheetReadInput,
   SpreadsheetReadOutput,
   SpreadsheetRowHeightsSetInput,
@@ -64,6 +66,7 @@ export const operationSpreadsheetCreate: Validators<
           parent: { title: 'Parent', type: 'string' },
           title: { title: 'Title', type: 'string' },
           sheets: { items: { $ref: '#/$defs/SheetCells' }, title: 'Sheets', type: 'array' },
+          key: { title: 'Key', type: 'string' },
         },
         required: ['parent', 'title', 'sheets'],
         additionalProperties: false,
@@ -259,6 +262,8 @@ export const operationSpreadsheetCellsWrite: Validators<
             title: 'Rows',
             type: 'array',
           },
+          base_rev: { title: 'Base Rev', type: 'integer' },
+          key: { title: 'Key', type: 'string' },
           node: { type: 'string' },
         },
         required: ['sheet', 'start', 'rows', 'node'],
@@ -429,6 +434,7 @@ export const operationSpreadsheetRowsAppend: Validators<
             title: 'Rows',
             type: 'array',
           },
+          key: { title: 'Key', type: 'string' },
           node: { type: 'string' },
         },
         required: ['sheet', 'rows', 'node'],
@@ -599,6 +605,7 @@ export const operationSpreadsheetSheetAdd: Validators<
             title: 'Rows',
             type: 'array',
           },
+          key: { title: 'Key', type: 'string' },
           node: { type: 'string' },
         },
         required: ['name', 'node'],
@@ -759,6 +766,8 @@ export const operationSpreadsheetRowHeightsSet: Validators<
             title: 'Heights',
             type: 'array',
           },
+          base_rev: { title: 'Base Rev', type: 'integer' },
+          key: { title: 'Key', type: 'string' },
           node: { type: 'string' },
         },
         required: ['sheet', 'start', 'heights', 'node'],
@@ -908,7 +917,11 @@ export const operationSpreadsheetRead: Validators<SpreadsheetReadInput, Spreadsh
       value,
       {
         type: 'object',
-        properties: { node: { type: 'string' } },
+        properties: {
+          range: { title: 'Range', type: 'string' },
+          include: { title: 'Include', type: 'string' },
+          node: { type: 'string' },
+        },
         required: ['node'],
         additionalProperties: false,
         $defs: {},
@@ -921,6 +934,40 @@ export const operationSpreadsheetRead: Validators<SpreadsheetReadInput, Spreadsh
       value,
       {
         $defs: {
+          LineSizes: {
+            properties: {
+              rows: {
+                additionalProperties: {
+                  additionalProperties: { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+                  type: 'object',
+                },
+                title: 'Rows',
+                type: 'object',
+              },
+              cols: {
+                additionalProperties: {
+                  additionalProperties: { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+                  type: 'object',
+                },
+                title: 'Cols',
+                type: 'object',
+              },
+            },
+            required: ['rows', 'cols'],
+            title: 'LineSizes',
+            type: 'object',
+          },
+          SheetObject: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              type: { title: 'Type', type: 'string' },
+              range: { title: 'Range', type: 'string' },
+              value: { additionalProperties: true, title: 'Value', type: 'object' },
+            },
+            required: ['id', 'type', 'value'],
+            title: 'SheetObject',
+            type: 'object',
+          },
           TypedSheet: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -929,6 +976,15 @@ export const operationSpreadsheetRead: Validators<SpreadsheetReadInput, Spreadsh
                 title: 'Rows',
                 type: 'array',
               },
+              start: { title: 'Start', type: 'string' },
+              formats: {
+                additionalProperties: { additionalProperties: true, type: 'object' },
+                title: 'Formats',
+                type: 'object',
+              },
+              sizes: { $ref: '#/$defs/LineSizes' },
+              merges: { items: { type: 'string' }, title: 'Merges', type: 'array' },
+              objects: { items: { $ref: '#/$defs/SheetObject' }, title: 'Objects', type: 'array' },
             },
             required: ['name', 'rows'],
             title: 'TypedSheet',
@@ -937,6 +993,7 @@ export const operationSpreadsheetRead: Validators<SpreadsheetReadInput, Spreadsh
         },
         properties: {
           sheets: { items: { $ref: '#/$defs/TypedSheet' }, title: 'Sheets', type: 'array' },
+          rev: { title: 'Rev', type: 'integer' },
         },
         required: ['sheets'],
         title: 'SpreadsheetCells',
@@ -956,7 +1013,11 @@ export const operationSpreadsheetValues: Validators<
       value,
       {
         type: 'object',
-        properties: { node: { type: 'string' } },
+        properties: {
+          range: { title: 'Range', type: 'string' },
+          include: { title: 'Include', type: 'string' },
+          node: { type: 'string' },
+        },
         required: ['node'],
         additionalProperties: false,
         $defs: {},
@@ -969,6 +1030,40 @@ export const operationSpreadsheetValues: Validators<
       value,
       {
         $defs: {
+          LineSizes: {
+            properties: {
+              rows: {
+                additionalProperties: {
+                  additionalProperties: { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+                  type: 'object',
+                },
+                title: 'Rows',
+                type: 'object',
+              },
+              cols: {
+                additionalProperties: {
+                  additionalProperties: { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+                  type: 'object',
+                },
+                title: 'Cols',
+                type: 'object',
+              },
+            },
+            required: ['rows', 'cols'],
+            title: 'LineSizes',
+            type: 'object',
+          },
+          SheetObject: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              type: { title: 'Type', type: 'string' },
+              range: { title: 'Range', type: 'string' },
+              value: { additionalProperties: true, title: 'Value', type: 'object' },
+            },
+            required: ['id', 'type', 'value'],
+            title: 'SheetObject',
+            type: 'object',
+          },
           TypedSheet: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -977,6 +1072,15 @@ export const operationSpreadsheetValues: Validators<
                 title: 'Rows',
                 type: 'array',
               },
+              start: { title: 'Start', type: 'string' },
+              formats: {
+                additionalProperties: { additionalProperties: true, type: 'object' },
+                title: 'Formats',
+                type: 'object',
+              },
+              sizes: { $ref: '#/$defs/LineSizes' },
+              merges: { items: { type: 'string' }, title: 'Merges', type: 'array' },
+              objects: { items: { $ref: '#/$defs/SheetObject' }, title: 'Objects', type: 'array' },
             },
             required: ['name', 'rows'],
             title: 'TypedSheet',
@@ -985,12 +1089,82 @@ export const operationSpreadsheetValues: Validators<
         },
         properties: {
           sheets: { items: { $ref: '#/$defs/TypedSheet' }, title: 'Sheets', type: 'array' },
+          rev: { title: 'Rev', type: 'integer' },
         },
         required: ['sheets'],
         title: 'SpreadsheetCells',
         type: 'object',
       },
       'spreadsheet_values output',
+    )
+  },
+}
+
+export const operationSpreadsheetDescribe: Validators<
+  SpreadsheetDescribeInput,
+  SpreadsheetDescribeOutput
+> = {
+  validateInput(value: unknown): asserts value is SpreadsheetDescribeInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' } },
+        required: ['node'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'spreadsheet_describe input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SpreadsheetDescribeOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Frozen: {
+            properties: {
+              rows: { title: 'Rows', type: 'integer' },
+              cols: { title: 'Cols', type: 'integer' },
+            },
+            required: ['rows', 'cols'],
+            title: 'Frozen',
+            type: 'object',
+          },
+          PlacedObject: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              type: { title: 'Type', type: 'string' },
+              range: { title: 'Range', type: 'string' },
+            },
+            required: ['id', 'type'],
+            title: 'PlacedObject',
+            type: 'object',
+          },
+          SheetOutline: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              used: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Used' },
+              frozen: { $ref: '#/$defs/Frozen' },
+              merges: { items: { type: 'string' }, title: 'Merges', type: 'array' },
+              protected: { items: { type: 'string' }, title: 'Protected', type: 'array' },
+              locked: { title: 'Locked', type: 'boolean' },
+              objects: { items: { $ref: '#/$defs/PlacedObject' }, title: 'Objects', type: 'array' },
+            },
+            required: ['name', 'used', 'frozen', 'merges', 'protected', 'locked', 'objects'],
+            title: 'SheetOutline',
+            type: 'object',
+          },
+        },
+        properties: {
+          sheets: { items: { $ref: '#/$defs/SheetOutline' }, title: 'Sheets', type: 'array' },
+          rev: { title: 'Rev', type: 'integer' },
+        },
+        required: ['sheets', 'rev'],
+        title: 'SpreadsheetOutline',
+        type: 'object',
+      },
+      'spreadsheet_describe output',
     )
   },
 }

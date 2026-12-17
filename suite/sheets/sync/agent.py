@@ -1,20 +1,25 @@
 """Reading and writing the cells of a sheet on the new sync in a request with no tab open, as an agent does.
 
 Each call starts from the newest saved copy and every change after it, so it has the edits of a moment ago. A write is
-saved as a browser's change is.
+saved as a browser's change is. The child runs in one of the server's calculation `places`, which background copies
+take too, so together they stay within the server's memory.
+
+A write from `base_rev` is worked out on the sheet as the agent read it, and moved on to the sheet as it is now, as a
+tab's unsent edit is. A write with a `key` is saved under a session of its own, so sending it again answers the rev
+it got the first time.
 """
+
+import hashlib
 
 import frappe
 import orjson
-from frappe.utils.synchronization import filelock
 
 from suite import drive
-from suite.sheets.sync import contents, fast_copies, followups, node, rows, saves
+from suite.sheets.sync import contents, copies, fast_copies, followups, node, places, rows, saves
 
-LOCK = "sheets_sync_agent"
 WAIT_S = 10
 TRIES = 4
-PASSING = {"a", "b", "c", "d", "e", "behind", "epoch", "frame", "restore", "version"}
+PASSING = {"a", "b", "c", "d", "e", "behind", "epoch", "frame", "restore", "version", "written"}
 
 
 class CellsRefused(Exception):
@@ -33,19 +38,40 @@ class Busy(Exception):
     """Others keep changing what the write is based on."""
 
 
-def ask(doc_id: str, kind: str, timeout_s: float = node.TIMEOUT_S, **request: object) -> tuple[int, dict]:
+class NoPlace(Exception):
+    """Every calculation place of the server stayed taken while the agent's request waited."""
+
+
+def ask(
+    doc_id: str,
+    kind: str,
+    timeout_s: float = node.TIMEOUT_S,
+    base_rev: int | None = None,
+    request: dict | None = None,
+) -> tuple[int, dict]:
     """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now.
 
-    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does.
+    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does. With
+    `base_rev` the child gets the sheet from a saved copy at or before it.
     """
-    now = contents.read(doc_id)
+    now = contents.read(doc_id, from_copy=None if base_rev is None else copy_before(doc_id, base_rev))
     fast = fast_copies.load(doc_id, now.copy_rev)
     frappe.db.rollback()
+    based = {} if base_rev is None else {"base": base_rev}
     header = {
-        "agent": {"revs": now.applied_revs, "kind": kind, **request, **({"fast": True} if fast else {})}
+        "agent": {
+            "revs": now.applied_revs,
+            "kind": kind,
+            **(request or {}),
+            **based,
+            **({"fast": True} if fast else {}),
+        }
     }
     parts = contents.parts_of(now, now.applied_revs)
-    with filelock(LOCK, timeout=WAIT_S):
+    with places.place_now(WAIT_S) as has_place:
+        if not has_place:
+            raise NoPlace
+
         answer = node.ask(header, [*parts, fast] if fast else parts, timeout_s)
 
     if "refused" in answer:
@@ -54,21 +80,56 @@ def ask(doc_id: str, kind: str, timeout_s: float = node.TIMEOUT_S, **request: ob
     return now.rev, answer
 
 
-def write(doc: frappe._dict, op: dict, *, is_new: bool = False) -> int:
+def copy_before(doc_id: str, base_rev: int) -> int | None:
+    """Answer the newest kept saved copy at or before `base_rev` whose later changes are all kept, or None when the
+    newest copy is; refused when `base_rev` is past the head or older than every such copy."""
+    doc = rows.load_doc(doc_id)
+    if doc is None or base_rev > int(doc.head_rev):
+        raise CellsRefused({"reason": "base_ahead"})
+
+    if base_rev >= int(doc.copy_rev):
+        return None
+
+    kept = [rev for rev in copies.copy_revs(doc_id) if int(doc.trimmed_rev) <= rev <= base_rev]
+    if not kept:
+        raise CellsRefused({"reason": "old"})
+
+    return kept[0]
+
+
+def keyed_sid(user: str, key: str) -> str:
+    """Answer the session id that a write's key names, apart for each user."""
+    return hashlib.sha256(f"{user}\n{key}".encode()).hexdigest()[:32]
+
+
+def write(
+    doc: frappe._dict, op: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+) -> int:
     """Save the agent's write as a change of the request's user, and answer the sheet's rev after it.
 
     The browser's code turns it into a change; when someone else's change is in its way, it does so again on the newest
-    sheet. In a sheet that `is_new`, the first tab added is the empty one it has.
+    sheet. In a sheet that `is_new`, the first tab added is the empty one it has. A write from `base_rev` carries the
+    text its cells had then, and is refused when a change it missed wrote in them.
     """
     user = frappe.session.user
-    browser = saves.start_session(doc.id, frappe.generate_hash(length=32), user)
+    sid = frappe.generate_hash(length=32) if key is None else keyed_sid(user, key)
+    if key is not None:
+        first = saves.first_rev(doc.id, sid)
+        if first is not None:
+            return first
+
+    browser = saves.start_session(doc.id, sid, user)
     for tried in range(TRIES):
         current = rows.load_doc(doc.id) or doc
-        rev, answer = ask(doc.id, "write", write=op, browser=browser, isNew=is_new)
+        request = {"write": op, "browser": browser, "isNew": is_new}
+        rev, answer = ask(doc.id, "write", base_rev=base_rev, request=request)
         if not answer["ops"]:
             return rev
 
         change = {"v": 1, "frame": rev, "batch": 1, "ops": answer["ops"]}
+        if base_rev is not None:
+            change["checked"] = 1
+
         push = {
             "lineage": current.lineage,
             "epoch": int(current.epoch),
