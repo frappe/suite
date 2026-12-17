@@ -46,7 +46,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getAttachmentOptions, getReadStatusOptions } from '@/apps/mail/constants'
 import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData, UserResource } from '@/apps/mail/types'
-import { mailSearchRoute } from '@/apps/mail/utils/composables'
+import { hasMailSearchQuery, mailSearchRoute } from '@/apps/mail/utils/composables'
 import { useRootStore } from '@/stores/root'
 
 const route = useRoute()
@@ -105,7 +105,7 @@ const searchFilterChips = computed(() => {
 })
 
 const searchWith = (query: Record<string, string>) => {
-  if (!Object.keys(query).length) return exitSearch()
+  if (!hasMailSearchQuery(query)) return exitSearch()
   router.push(mailSearchRoute(store.accountId, query))
 }
 const removeSearchFilter = (key: string) => {
