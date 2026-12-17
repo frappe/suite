@@ -132,7 +132,7 @@ export class Room implements CollabRoom {
       changed: () => this.notifyListeners(),
       isGuest: () => this.options.signedIn() === 'Guest',
       appliedThrough: () => this.appliedThrough,
-      showsCaret: () => this.canWrite && this.bound && !this.closed,
+      showsCaret: () => this.showsPosition,
       position: this.options.adapter.toPeerPosition,
       controlHeard: (heard) => this.controlHeard(heard),
       reconnected: () => this.options.threadsChanged?.(),
@@ -171,6 +171,13 @@ export class Room implements CollabRoom {
 
   get canWrite() {
     return this.writable && !this.suspect.isJudging && !this.held && !this.restoring
+  }
+
+  private get showsPosition() {
+    if (this.closed || !this.bound) return false
+    if (this.canWrite) return true
+
+    return !this.writable && !!this.options.adapter.readersSharePosition
   }
 
   private get holdsRestore() {

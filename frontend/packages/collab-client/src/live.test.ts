@@ -323,6 +323,30 @@ describe('collab room live', () => {
     expect([...socket.joined]).toEqual([])
   })
 
+  it.each([
+    [true, { pointer: { x: 1, y: 2 } }],
+    [false, null],
+  ])('a reader in an app that shares readers’ positions (%s) sends %o', async (shares, sent) => {
+    const server = fakeServer()
+    server.access.canWrite = false
+    const socket = server.socket()
+    const cursors: unknown[] = []
+    const emit = socket.emit
+    socket.emit = (event, payload: { rooms: string[]; state?: { cursor: unknown } }, ack) => {
+      if (event === 'suite_collab_presence') cursors.push(payload.state?.cursor ?? null)
+      emit(event, payload, ack)
+    }
+    const adapter = { ...adapterAt(1), readersSharePosition: shares }
+    const reader = await join(server.endpoints(), { socket, adapter })
+    await idle()
+
+    reader.presence!.awareness.setLocalStateField('cursor', { pointer: { x: 1, y: 2 } })
+    await new Promise((resolve) => setTimeout(resolve, 80))
+
+    expect(reader.status.canWrite).toBe(false)
+    expect(cursors.at(-1) ?? null).toEqual(sent)
+  })
+
   it('a peer’s caret saying it has applied a row this tab never heard makes the tab pull it', async () => {
     fakeTime()
     const server = fakeServer()

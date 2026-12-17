@@ -7,4 +7,5 @@ export const drawAdapter: CollabAdapter = {
   app: 'draw',
   schemaVersion: declared.schema,
   toPeerPosition: drawPosition,
+  readersSharePosition: true,
 }

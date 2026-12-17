@@ -38,6 +38,7 @@ export interface CollabAdapter {
   app: string
   schemaVersion: number
   toPeerPosition(raw: unknown): object | null
+  readersSharePosition?: boolean
   toHtml?(doc: yjs.Doc): string
 }
 

@@ -26,4 +26,5 @@ export const slidesAdapter: CollabAdapter = {
   app: 'slides',
   schemaVersion: declared.schema,
   toPeerPosition,
+  readersSharePosition: true,
 }
