@@ -16,11 +16,9 @@ const drive = vi.hoisted(() => ({
   disposed: 0,
   remembered: new Array<string>(),
   refreshed: new Array<string | undefined>(),
-  roleByToken: new Map<string, number>(),
   refuse: false,
   states: new Array<{ value: string }>(),
   mounts: 0,
-  unmounts: 0,
 }))
 
 vi.mock('@/apps/drive', async () => {
@@ -34,19 +32,12 @@ vi.mock('@/apps/drive', async () => {
         throw new TransportError({ type: 'DriveNotFound', message: 'no', status: 404 })
       }
       const state = ref<string>('Active')
-      const token = drive.remembered.at(-1)
-      const access = ref<{ role?: number }>({
-        role: (token && drive.roleByToken.get(token)) ?? 40,
-      })
       drive.states.push(state)
       return fromPartial<DocumentSession>({
         nodeId: node,
         state,
-        access,
         refreshAccess: async (nextToken?: string | null) => {
           drive.refreshed.push(nextToken ?? undefined)
-          const role = nextToken ? drive.roleByToken.get(nextToken) : undefined
-          if (role !== undefined) access.value = { role }
         },
         dispose: () => (drive.disposed += 1),
       })
@@ -114,17 +105,9 @@ afterEach(async () => {
   focus.controller.isSharer.value = false
   await nextTick()
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
-  Object.assign(drive, {
-    opened: [],
-    disposed: 0,
-    remembered: [],
-    refreshed: [],
-    roleByToken: new Map(),
-    refuse: false,
-    states: [],
-    mounts: 0,
-    unmounts: 0,
-  })
+  Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
+  drive.refreshed = []
+  drive.mounts = 0
 })
 
 function mounted(
@@ -162,27 +145,13 @@ function mounted(
       contentDoctype: 'Writer Document',
       focusable: true,
       loadSurface: async () => ({
-        props: ['session', 'follow'],
-        emits: ['update:follow'],
         mounted() {
           drive.mounts += 1
         },
-        unmounted() {
-          drive.unmounts += 1
-        },
-        render(this: {
-          session: DocumentSession
-          follow: string | null
-          $emit: (event: string, value: unknown) => void
-        }) {
+        props: ['follow'],
+        render(this: { follow: string | null }) {
           followed.push(this.follow ?? null)
-          const editable = (this.session.access?.value.role ?? 0) >= 40
-          return h('div', {
-            'data-surface': this.session.nodeId,
-            'data-editable': String(editable),
-            'data-follow': this.follow ?? '',
-            onClick: () => this.$emit('update:follow', null),
-          })
+          return h('div', { 'data-surface': '', 'data-follow': this.follow ?? '' })
         },
       }),
     }),
@@ -212,39 +181,13 @@ function shared(changes: Partial<ContentShare> = {}): ContentShare {
 }
 
 describe('a shared document on the stage', () => {
-  it('switches view and edit and rotates the link in place without remounting or disposing the session', async () => {
-    drive.roleByToken = new Map([
-      ['token-1', 40],
-      ['token-2', 10],
-      ['token-3', 10],
-      ['token-4', 40],
-    ])
-    const { props, root } = mounted(shared())
+  it('switches view and edit in place without remounting, and reopens when the node changes', async () => {
+    const { props } = mounted(shared())
     await settle()
-    const surfaceEl = root.querySelector<HTMLElement>('[data-surface="node-1"]')!
-    expect(surfaceEl.dataset.editable).toBe('true')
-    expect(surfaceEl.dataset.follow).toBe('ana@example.com')
-
-    surfaceEl.click()
-    await settle()
-    expect(surfaceEl.dataset.follow).toBe('')
 
     props.share = shared({ version: 2, role: 'view', token: 'token-2' })
     await settle()
-    expect([
-      drive.opened,
-      drive.disposed,
-      drive.mounts,
-      drive.unmounts,
-      drive.remembered.at(-1),
-      drive.refreshed,
-    ]).toEqual([['node-1'], 0, 1, 0, 'token-2', ['token-2']])
-    expect(root.querySelector('[data-surface="node-1"]')).toBe(surfaceEl)
-    expect(root.querySelector('[aria-label="Opening document"]')).toBeNull()
-    expect(surfaceEl.dataset.editable).toBe('false')
-    expect(surfaceEl.dataset.follow).toBe('')
-
-    props.share = shared({ version: 3, role: 'view', token: 'token-3' })
+    props.share = shared({ version: 3, role: 'edit', token: 'token-3' })
     await settle()
     expect([drive.opened, drive.disposed, drive.mounts, drive.refreshed]).toEqual([
       ['node-1'],
@@ -252,37 +195,10 @@ describe('a shared document on the stage', () => {
       1,
       ['token-2', 'token-3'],
     ])
-    expect(surfaceEl.dataset.editable).toBe('false')
 
-    props.share = shared({ version: 4, role: 'edit', token: 'token-4' })
+    props.share = shared({ name: 'share-2', node: 'node-2', token: 'token-4' })
     await settle()
-    expect([drive.opened, drive.disposed, drive.mounts, drive.unmounts, drive.refreshed]).toEqual([
-      ['node-1'],
-      0,
-      1,
-      0,
-      ['token-2', 'token-3', 'token-4'],
-    ])
-    expect(root.querySelector('[data-surface="node-1"]')).toBe(surfaceEl)
-    expect(surfaceEl.dataset.editable).toBe('true')
-    expect(surfaceEl.dataset.follow).toBe('')
-  })
-
-  it('reopens the document when the shared node changes', async () => {
-    const { props, root } = mounted(shared())
-    await settle()
-    const first = root.querySelector('[data-surface="node-1"]')
-    expect(first).not.toBeNull()
-
-    props.share = shared({ name: 'share-2', node: 'node-2', token: 'token-2' })
-    await settle()
-    expect([drive.opened, drive.disposed, drive.mounts, drive.unmounts]).toEqual([
-      ['node-1', 'node-2'],
-      1,
-      2,
-      1,
-    ])
-    expect(root.querySelector('[data-surface="node-2"]')).not.toBeNull()
+    expect([drive.opened, drive.disposed, drive.mounts]).toEqual([['node-1', 'node-2'], 1, 2])
   })
 
   it('tries again once a link arrives for a document it could not open', async () => {

@@ -411,6 +411,11 @@ export class Room implements CollabRoom {
   async refreshAccess(mayEdit: () => boolean) {
     if (this.closed || this.needsRebuild || this.newerSchema) return
 
+    if (this.puller.inFlight) {
+      await this.pull()
+      if (this.closed || this.needsRebuild || this.newerSchema) return
+    }
+
     const wasCleanLostRead =
       this.blocked === 'lost_read' &&
       this.stopReason === 'lost_access' &&

@@ -675,35 +675,22 @@ describe('document session access', () => {
     session.dispose()
   })
 
-  it('refreshAccess with a new token seeds it, re-reads access, and notifies listeners before updating access', async () => {
-    const sent: Array<string | null> = []
-    let currentRole = 40
+  it('refreshAccess with a new token seeds it, re-reads access, and notifies listeners first', async () => {
+    let role = 40
+    let sent: string | null = null
     const record = async (_url: RequestInfo | URL, init?: RequestInit) => {
-      sent.push(new Headers(init?.headers).get('X-Drive-Links'))
-      return new Response(
-        JSON.stringify({
-          data: { ...documentNode('deck'), access: { role: currentRole, via_link: null } },
-        }),
-      )
+      sent = new Headers(init?.headers).get('X-Drive-Links')
+      return new Response(JSON.stringify({ data: { ...documentNode('deck'), access: { role } } }))
     }
     vi.stubGlobal('fetch', vi.fn(record))
     driveLinks.seed(code(0), 'deck')
-    const session = await openDriveDocumentSession('deck', {
-      client: testClient(createTransport({ fetch: record })),
-      window: new EventTarget(),
-    })
-    const events: Array<{ freshRole: number; observedRole: number | undefined }> = []
-    const stop = session.onAccessRefresh?.((fresh) => {
-      events.push({ freshRole: fresh.role, observedRole: session.access.value.role })
-    })
-
-    currentRole = 10
+    const client = testClient(createTransport({ fetch: record }))
+    const session = await openDriveDocumentSession('deck', { client, window: new EventTarget() })
+    const seen: unknown[] = []
+    session.onAccessRefresh?.((fresh) => seen.push([fresh.role, session.access.value.role]))
+    role = 10
     await session.refreshAccess(code(1))
-
-    expect(sent.at(-1)).toBe(code(1))
-    expect(session.access.value.role).toBe(10)
-    expect(events).toEqual([{ freshRole: 10, observedRole: 40 }])
-    stop?.()
+    expect([sent, session.access.value.role, seen]).toEqual([code(1), 10, [[10, 40]]])
     session.dispose()
   })
 })

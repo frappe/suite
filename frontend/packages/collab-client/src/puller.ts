@@ -47,6 +47,10 @@ export class Puller {
 
   constructor(private readonly room: PullerRoom) {}
 
+  get inFlight() {
+    return this.pulling !== null
+  }
+
   pullNow(): Promise<void> {
     if (this.room.closed) {
       return Promise.resolve()

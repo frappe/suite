@@ -244,8 +244,8 @@ const convertedRoom = useConvertedRoom({
   retainStickyOrOffer,
   onThreadsChanged: () => void comments.refresh(),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
-  onAccessRefused: () => {
-    if (access.writable.value) {
+  onAccessRefused: (reason) => {
+    if (access.writable.value && (!props.focused || reason !== 'lost_read')) {
       void props.session.refreshAccess().catch(() => {})
     }
   },
