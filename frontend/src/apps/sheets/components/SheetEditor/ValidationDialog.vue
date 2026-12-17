@@ -248,7 +248,7 @@ async function focusListItem(i: number) {
   await nextTick()
   vdListEl.value
     ?.querySelectorAll('.sn-vd-item')
-    ?.[i]?.querySelector('input[data-slot="control"]')
+    ?.[i]?.querySelector<HTMLInputElement>('input[data-slot="control"]')
     ?.focus()
 }
 

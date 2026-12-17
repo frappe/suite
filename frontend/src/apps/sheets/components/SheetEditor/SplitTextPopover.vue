@@ -98,7 +98,7 @@ const options = computed(() => [
     group: 'actions',
     hideLabel: true,
     options: [
-      action(__('Apply'), 'lucide-check', 'apply'),
+      action(__('Apply'), 'lucide-arrow-right', 'apply'),
       action(__('Cancel'), 'lucide-x', 'cancel'),
     ],
   },
