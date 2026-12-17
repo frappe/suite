@@ -301,14 +301,15 @@ Both reads take two optional query fields. Without them, a read answers as above
   - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/sheets/spreadsheets/<node>?range=Costs!A1:B5&include=formats,merges"
+frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_read -f node=<node> \
+  -f 'range=Costs!A1:B5' -f include=formats,merges
 ```
 
 ```json
-{ "data": { "rev": 41, "sheets": [
+{ "rev": 41, "sheets": [
   { "name": "Costs", "start": "A1", "rows": [["Item", "Cost"], ["Rent", "1200"]],
     "formats": { "A1": { "bold": true } }, "merges": [] }
-] } }
+] }
 ```
 
 A values read takes the same fields. It still works out the whole spreadsheet, so its limits stay those of a whole values read.
@@ -316,14 +317,14 @@ A values read takes the same fields. It still works out the whole spreadsheet, s
 To see how a spreadsheet is laid out without its cells, describe it:
 
 ```sh
-curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
+frappectl -s <p> method call -X GET suite.sheets.http.routes.spreadsheet_describe -f node=<node>
 ```
 
 ```json
-{ "data": { "rev": 41, "sheets": [
+{ "rev": 41, "sheets": [
   { "name": "Costs", "used": "A1:D20", "frozen": { "rows": 1, "cols": 0 }, "merges": ["A1:D1"],
     "protected": ["D2:D20"], "locked": false, "objects": [{ "id": "7.3", "type": "condFormat", "range": "D2:D20" }] }
-] } }
+] }
 ```
 
 `used` is the smallest range that holds every typed cell, or `null` for an empty sheet. `protected` ranges and a `locked` sheet refuse writes, as in a tab. `range` with an unknown form is refused with `SheetsRefused` and `RANGE`, and an unknown `include` with `INCLUDE`.
@@ -333,9 +334,8 @@ curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
 A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
 
 ```sh
-curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
-  "sheet": "Costs", "start": "C2", "rows": [["paid"]], "base_rev": 41
-}'
+frappectl -s <p> method call suite.sheets.http.routes.spreadsheet_cells_write -f node=<node> -f sheet=Costs -f start=C2 \
+  -F 'rows:=[["paid"]]' -F base_rev:=41
 ```
 
 - When someone inserted or deleted rows or columns above or left of the cells, or renamed the sheet, the write moves with its cells. Example: you read "Rent" in row 5, and a person then inserted a row at the top. The write lands in row 6, where "Rent" now is.
@@ -366,7 +366,7 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 
 ## Download as an .xlsx file
 
-`GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers the spreadsheet as the .xlsx file a tab's Download makes: its bytes, not JSON. `POST` to the same address, with `{}` or `{"parent": "<folder node>"}`, keeps the file in Drive, by default in the spreadsheet's folder, and answers its Drive node. Over MCP, which can't carry a file, call `suite.sheets.http.routes.spreadsheet_xlsx_save`. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. The bytes themselves take HTTP: `GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers them, not JSON. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
 
 ## Limits
 
