@@ -23,7 +23,7 @@
             <ColorPicker
               :model-value="item.color || ''"
               allow-default
-              default-label="Automatic colour"
+              :default-label="__('Automatic colour')"
               :fallback="autoChipColor(i)"
               :title="__('Label colour')"
               @update:model-value="item.color = $event"
@@ -39,25 +39,28 @@
                 />
               </template>
             </ColorPicker>
-            <input
+            <TextInput
               v-model="item.label"
               class="sn-vd-item-input"
               :placeholder="__('Item')"
               @keydown.enter.prevent="addListItem(i)"
               @paste="onListPaste($event, i)"
             />
-            <button
-              type="button"
-              class="sn-vd-item-x"
-              :title="__('Remove item')"
+            <Button
+              variant="ghost"
+              icon="lucide-x"
+              :aria-label="__('Remove item')"
+              :tooltip="__('Remove item')"
               @click="removeListItem(i)"
-            >
-              <FeatherIcon name="x" class="sn-vd-item-xg" />
-            </button>
+            />
           </div>
-          <button type="button" class="sn-vd-add" @click="addListItem()">
-            <FeatherIcon name="plus" class="sn-vd-add-g" /> {{ __('Add item') }}
-          </button>
+          <Button
+            variant="ghost"
+            icon-left="lucide-plus"
+            :label="__('Add item')"
+            class="sn-vd-add"
+            @click="addListItem()"
+          />
         </div>
 
         <FormControl
@@ -134,8 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { Button, Dialog, FormControl, TextInput } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, reactive, ref } from 'vue'
 
@@ -244,7 +246,7 @@ function onListPaste(ev: ClipboardEvent, i: number) {
 }
 async function focusListItem(i: number) {
   await nextTick()
-  vdListEl.value?.querySelectorAll<HTMLInputElement>('.sn-vd-item-input')?.[i]?.focus()
+  vdListEl.value?.querySelectorAll('.sn-vd-item')?.[i]?.querySelector('input')?.focus()
 }
 
 function buildRule(): ValidationRule {
@@ -369,60 +371,11 @@ function removeValidation() {
     0 0 0 3.5px var(--outline-gray-4);
 }
 .sn-vd-item-input {
-  @apply text-sm rounded-4;
   flex: 1;
   min-width: 0;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--outline-gray-2);
-  color: var(--ink-gray-9);
-  background: var(--surface-base);
-  outline: none;
-}
-.sn-vd-item-input:focus {
-  border-color: var(--outline-gray-4);
-}
-.sn-vd-item-x {
-  @apply rounded-3;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--ink-gray-5);
-  cursor: pointer;
-}
-.sn-vd-item-x:hover {
-  background: var(--surface-gray-2);
-  color: var(--ink-gray-8);
-}
-.sn-vd-item-xg {
-  width: 15px;
-  height: 15px;
 }
 .sn-vd-add {
-  @apply text-sm rounded-3;
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   margin-top: 2px;
-  padding: 4px 8px;
-  font-weight: 500;
-  color: var(--ink-gray-7);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-.sn-vd-add:hover {
-  background: var(--surface-gray-2);
-  color: var(--ink-gray-9);
-}
-.sn-vd-add-g {
-  width: 14px;
-  height: 14px;
 }
 </style>

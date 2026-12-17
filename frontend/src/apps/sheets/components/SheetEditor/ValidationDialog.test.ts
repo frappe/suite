@@ -22,7 +22,12 @@ vi.mock('frappe-ui', async (importOriginal) => {
         ),
   })
   const Stub = defineComponent({ inheritAttrs: false, render: () => h('div') })
-  const stubs = { ...actual, Dialog }
+  const stubs = {
+    ...actual,
+    ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
+    ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
+    Dialog,
+  }
   return new Proxy(stubs, {
     get: (target, key: string) => (key in target ? target[key] : Stub),
     has: () => true,
@@ -72,5 +77,49 @@ describe('ValidationDialog', () => {
     )
     buttons[labels.indexOf('Remove rule')]!.click()
     expect(onRemove).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ValidationDialog list items', () => {
+  const itemInputs = () => [
+    ...document.body.querySelectorAll<HTMLInputElement>('input[placeholder="Item"]'),
+  ]
+  const values = () => itemInputs().map((i) => i.value)
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await nextTick()
+  }
+  const byName = (name: string) =>
+    [...document.body.querySelectorAll<HTMLButtonElement>('button')].filter(
+      (b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name,
+    )
+
+  it('adds a row after the current one on Enter and focuses it', async () => {
+    await openWith({ type: 'list', options: ['Yes', 'No'] }, true)
+    const first = itemInputs()[0]!
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await settle()
+    expect(values()).toEqual(['Yes', '', 'No'])
+    expect(document.activeElement).toBe(itemInputs()[1])
+  })
+
+  it('splits pasted text into one row per item', async () => {
+    await openWith(null, false)
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'Red, Green\nBlue' } })
+    itemInputs()[0]!.dispatchEvent(paste)
+    await settle()
+    expect(paste.defaultPrevented).toBe(true)
+    expect(values()).toEqual(['Red', 'Green', 'Blue'])
+  })
+
+  it('removes a row and adds one from the buttons', async () => {
+    await openWith({ type: 'list', options: ['A', 'B'] }, true)
+    byName('Remove item')[0]!.click()
+    await settle()
+    expect(values()).toEqual(['B'])
+    byName('Add item')[0]!.click()
+    await settle()
+    expect(values()).toEqual(['B', ''])
+    expect(document.activeElement).toBe(itemInputs()[1])
   })
 })

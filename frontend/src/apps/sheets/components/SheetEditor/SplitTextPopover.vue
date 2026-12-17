@@ -1,68 +1,37 @@
 <template>
-  <div v-if="open" class="sn-sp-pop" :style="style" @click.stop>
-    <div class="sn-sp-header">{{ __('Separator') }}</div>
-    <button
-      v-for="o in OPTIONS"
-      :key="o.value"
-      class="sn-sp-item"
-      :class="{ 'sn-sp-item-active': o.value === selected && !customActive }"
-      @click="onChoose(o.value)"
+  <div v-if="open" ref="anchorEl" class="sn-sp-anchor" :style="style">
+    <PointMenu
+      v-if="position"
+      class="sn-sp-menu"
+      :position="position"
+      :options="options"
+      @close="onMenuClose"
     >
-      <span class="sn-sp-check" aria-hidden="true">
-        <svg
-          v-if="o.value === selected && !customActive"
-          viewBox="0 0 16 16"
-          width="14"
-          height="14"
-        >
-          <path
-            d="M3.5 8.5l3 3 6-7"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+      <template #item-custom>
+        <div class="sn-sp-custom">
+          <span>{{ __('Custom') }}</span>
+          <TextInput
+            ref="customInputRef"
+            v-model="customValue"
+            size="sm"
+            :placeholder="__('e.g. ::')"
+            :aria-label="__('Custom separator')"
+            class="sn-sp-custom-input"
+            @keydown="keepKeysInInput"
           />
-        </svg>
-      </span>
-      <span class="sn-sp-label">{{ o.label }}</span>
-    </button>
-
-    <div class="sn-sp-custom" :class="{ 'sn-sp-item-active': customActive }">
-      <span class="sn-sp-check" aria-hidden="true">
-        <svg v-if="customActive" viewBox="0 0 16 16" width="14" height="14">
-          <path
-            d="M3.5 8.5l3 3 6-7"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
-      <span class="sn-sp-label">{{ __('Custom') }}</span>
-      <FormControl
-        ref="customInputRef"
-        v-model="customValue"
-        type="text"
-        size="sm"
-        :placeholder="__('e.g. ::')"
-        class="sn-sp-custom-input"
-        @click.stop
-      />
-    </div>
-
-    <div class="sn-sp-actions">
-      <Button size="sm" variant="ghost" :label="__('Cancel')" @click="$emit('cancel')" />
-      <Button size="sm" variant="solid" :label="__('Apply')" @click="$emit('apply')" />
-    </div>
+        </div>
+      </template>
+    </PointMenu>
   </div>
 </template>
 
 <script setup>
-import { Button, FormControl } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { Button, TextInput } from 'frappe-ui'
+import { computed, h, nextTick, ref, watch } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
+
+import PointMenu from './PointMenu.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -71,18 +40,68 @@ const props = defineProps({
 })
 const emit = defineEmits(['choose', 'apply', 'cancel'])
 
-const OPTIONS = [
-  { value: 'auto', label: 'Detect automatically' },
-  { value: 'comma', label: 'Comma' },
-  { value: 'semicolon', label: 'Semicolon' },
-  { value: 'period', label: 'Period' },
-  { value: 'space', label: 'Space' },
-  { value: 'tab', label: 'Tab' },
+const SEPARATORS = [
+  { value: 'auto', label: __('Detect automatically') },
+  { value: 'comma', label: __('Comma') },
+  { value: 'semicolon', label: __('Semicolon') },
+  { value: 'period', label: __('Period') },
+  { value: 'space', label: __('Space') },
+  { value: 'tab', label: __('Tab') },
 ]
+const MENU_KEYS = ['Escape', 'ArrowUp', 'ArrowDown']
 
+const anchorEl = ref(null)
+const position = ref(null)
 const customValue = ref('')
 const customActive = ref(false)
 const customInputRef = ref(null)
+
+function picked(isOn) {
+  return isOn ? { selected: true, icon: 'lucide-check' } : { selected: false }
+}
+
+function action(label, variant, event) {
+  return {
+    label,
+    slots: {
+      item: () => h(Button, { size: 'sm', variant, label }),
+    },
+    onClick: (e) => {
+      e.preventDefault()
+      emit(event)
+    },
+  }
+}
+
+const options = computed(() => [
+  {
+    group: __('Separator'),
+    options: [
+      ...SEPARATORS.map((o) => ({
+        label: o.label,
+        ...picked(o.value === props.selected && !customActive.value),
+        onClick: (e) => {
+          e.preventDefault()
+          onChoose(o.value)
+        },
+      })),
+      {
+        label: __('Custom'),
+        slot: 'custom',
+        ...picked(customActive.value),
+        onClick: (e) => {
+          e.preventDefault()
+          customInputRef.value?.focus()
+        },
+      },
+    ],
+  },
+  {
+    group: 'actions',
+    hideLabel: true,
+    options: [action(__('Cancel'), 'ghost', 'cancel'), action(__('Apply'), 'solid', 'apply')],
+  },
+])
 
 let _suppressCustomWatch = false
 function _clearCustomSilently() {
@@ -96,17 +115,36 @@ function _clearCustomSilently() {
 watch(
   () => props.open,
   (v) => {
-    if (!v) {
-      _clearCustomSilently()
-      customActive.value = false
-    }
+    if (v) return
+    _clearCustomSilently()
+    customActive.value = false
   },
+)
+
+watch(
+  () => [props.open, props.anchor],
+  async ([isOpen, anchor]) => {
+    position.value = null
+    if (!isOpen || !anchor) return
+    await nextTick()
+    const box = anchorEl.value?.getBoundingClientRect()
+    if (box) position.value = { left: `${box.left}px`, top: `${box.top}px` }
+  },
+  { immediate: true },
 )
 
 function onChoose(value) {
   customActive.value = false
   _clearCustomSilently()
   emit('choose', value)
+}
+
+function onMenuClose() {
+  if (props.open) emit('cancel')
+}
+
+function keepKeysInInput(event) {
+  if (!MENU_KEYS.includes(event.key)) event.stopPropagation()
 }
 
 watch(customValue, (v) => {
@@ -127,88 +165,28 @@ const style = computed(() => {
 </script>
 
 <style scoped>
-.sn-sp-pop {
-  @apply rounded-4 shadow-2xl;
+.sn-sp-anchor {
   position: absolute;
-  background: var(--surface-base, #ffffff);
-  border: 1px solid var(--outline-gray-2, #e5e5e5);
-  padding: 4px;
-  z-index: 40;
+  width: 0;
+  height: 0;
+}
+.sn-sp-menu :deep([data-slot='content']) {
   min-width: 232px;
-  display: flex;
-  flex-direction: column;
-  animation: sn-pop-rise 120ms ease-out;
-  transform-origin: top left;
 }
-@keyframes sn-pop-rise {
-  from {
-    transform: translateY(-4px) scale(0.98);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
+.sn-sp-menu :deep([data-slot='group']:last-child) {
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 6px;
 }
-
-.sn-sp-header {
-  @apply text-2xs;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--ink-gray-5, #737373);
-  padding: 8px 10px 6px;
-}
-
-.sn-sp-item,
 .sn-sp-custom {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px 6px 6px;
-  background: transparent;
-  border: 0;
-  font: inherit;
-  @apply text-sm rounded-1;
-  color: var(--ink-gray-8, #262626);
-  line-height: 18px;
-  text-align: left;
+  gap: 8px;
 }
-.sn-sp-item {
-  cursor: pointer;
-}
-.sn-sp-item:hover {
-  background: var(--surface-gray-2, #f5f5f5);
-}
-.sn-sp-item-active {
-  color: var(--ink-gray-9, #171717);
-}
-
-.sn-sp-check {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-gray-7, #525252);
-}
-.sn-sp-label {
-  flex-shrink: 0;
-}
-
 .sn-sp-custom-input {
   flex: 1;
   min-width: 0;
-  margin-left: auto;
   max-width: 130px;
-}
-
-.sn-sp-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 8px 4px 4px;
-  margin-top: 4px;
-  border-top: 1px solid var(--outline-gray-2, #e5e5e5);
+  margin-left: auto;
 }
 </style>
