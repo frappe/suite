@@ -1,98 +1,52 @@
 <template>
-  <Popover v-model:open="open" bare>
-    <template #trigger>
+  <Combobox
+    :model-value="null"
+    v-model:open="open"
+    :options="fields"
+    :placeholder="__('Search fields…')"
+    :empty-text="__('No matching fields')"
+    @update:model-value="onPick"
+  >
+    <template #trigger="{ open: isOpen }">
       <div class="pfp-wrap">
-        <slot :is-open="open" />
+        <div ref="wrap">
+          <slot :is-open="isOpen" />
+        </div>
       </div>
     </template>
-    <div class="pfp-pop">
-      <div class="pfp-search-row">
-        <FeatherIcon name="search" class="pfp-search-icon" />
-        <input
-          ref="searchRef"
-          name="pivot-field-search"
-          v-model="query"
-          class="pfp-search"
-          :placeholder="__('Search fields…')"
-          spellcheck="false"
-          autocomplete="off"
-          @keydown.enter.prevent="selectFirst"
-          @keydown.down.prevent="moveHighlight(1)"
-          @keydown.up.prevent="moveHighlight(-1)"
-        />
-      </div>
-      <div class="pfp-list" ref="listRef">
-        <button
-          v-for="(f, i) in filtered"
-          :key="f"
-          class="pfp-item"
-          :class="{ 'pfp-item--active': i === highlight }"
-          @click="onSelect(f)"
-          @mouseenter="highlight = i"
-        >
-          {{ f }}
-        </button>
-        <div v-if="!filtered.length" class="pfp-empty">{{ __('No matching fields') }}</div>
-      </div>
-    </div>
-  </Popover>
+    <template #search-prefix>
+      <span class="lucide-search pfp-search-icon" aria-hidden="true" />
+    </template>
+  </Combobox>
 </template>
 
 <script setup>
-import { Popover } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Combobox } from 'frappe-ui'
+import { onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
-const props = defineProps({
+defineProps({
   fields: { type: Array, required: true },
 })
 const emit = defineEmits(['select', 'opened', 'closed'])
 
 const open = ref(false)
-const query = ref('')
-const highlight = ref(0)
-const searchRef = ref(null)
-const listRef = ref(null)
+const wrap = useTemplateRef('wrap')
 
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return props.fields
-  return props.fields.filter((f) => f.toLowerCase().includes(q))
-})
-
-watch(filtered, () => {
-  highlight.value = 0
-})
+function focusLost() {
+  const el = document.activeElement
+  return !el || el === document.body || !el.isConnected || Boolean(el.closest('[data-selection]'))
+}
 
 watch(open, (isOpen) => {
-  if (!isOpen) {
-    emit('closed')
-    return
-  }
-  query.value = ''
-  highlight.value = 0
-  emit('opened')
-  nextTick(() => searchRef.value?.focus({ preventScroll: true }))
+  emit(isOpen ? 'opened' : 'closed')
+  if (isOpen) return
+  setTimeout(() => {
+    if (focusLost()) wrap.value?.querySelector('button')?.focus({ preventScroll: true })
+  })
 })
 
-function onSelect(f) {
-  emit('select', f)
-  open.value = false
-}
-
-function selectFirst() {
-  const pick = filtered.value[highlight.value] ?? filtered.value[0]
-  if (pick) onSelect(pick)
-}
-
-function moveHighlight(delta) {
-  if (!filtered.value.length) return
-  const n = filtered.value.length
-  highlight.value = (highlight.value + delta + n) % n
-  nextTick(() => {
-    const el = listRef.value?.children[highlight.value]
-    el?.scrollIntoView?.({ block: 'nearest' })
-  })
+function onPick(f) {
+  if (f != null) emit('select', f)
 }
 
 onBeforeUnmount(() => {
@@ -104,103 +58,7 @@ onBeforeUnmount(() => {
 .pfp-wrap {
   display: block;
 }
-
-.pfp-pop {
-  @apply rounded-4 shadow-2xl;
-  width: 240px;
-  max-height: 195px;
-  background: var(--surface-base, #ffffff);
-  border: 1px solid var(--outline-gray-2, #e5e5e5);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.pfp-search-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--outline-gray-2, #e5e5e5);
-  flex-shrink: 0;
-  background: var(--surface-base, #ffffff);
-}
 .pfp-search-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ink-gray-4, #a3a3a3);
-  flex-shrink: 0;
-}
-.pfp-search {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  @apply text-sm;
-  line-height: 18px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-gray-9, #171717);
-  padding: 0;
-  outline: none !important;
-  box-shadow: none !important;
-}
-.pfp-search::placeholder {
-  color: var(--ink-gray-4, #a3a3a3);
-}
-.pfp-search:focus,
-.pfp-search:focus-visible,
-.pfp-search:active {
-  outline: none !important;
-  box-shadow: none !important;
-  border-color: transparent !important;
-}
-
-.pfp-list {
-  overflow-y: auto;
-  padding: 4px;
-  flex: 1;
-  min-height: 0;
-  max-height: 148px;
-}
-
-.pfp-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 5px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-gray-8, #262626);
-  font: inherit;
-  @apply rounded-1 text-xs;
-  line-height: 18px;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background-color 0.08s ease;
-}
-.pfp-item:hover,
-.pfp-item--active {
-  background: var(--surface-gray-2, #f5f5f5);
-  color: var(--ink-gray-9, #171717);
-}
-
-.pfp-empty {
-  @apply text-xs;
-  padding: 16px 10px;
-  color: var(--ink-gray-5, #737373);
-  text-align: center;
-}
-
-.pfp-list::-webkit-scrollbar {
-  width: 6px;
-}
-.pfp-list::-webkit-scrollbar-thumb {
-  @apply rounded-1;
-  background: var(--outline-gray-3, #d4d4d4);
-}
-.pfp-list::-webkit-scrollbar-thumb:hover {
-  background: var(--outline-gray-4, #a3a3a3);
+  @apply size-4 shrink-0 text-ink-gray-4;
 }
 </style>
