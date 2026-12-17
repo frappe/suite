@@ -1349,48 +1349,6 @@ const operationGetCalendarEventsWithShared: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetCalendarEventsWithShared,
 }
 
-export type GetCalendarEventDensityWithSharedOutputDensityRow = {
-  start: string
-  duration: string
-  time_zone: string
-  show_without_time: 0 | 1
-  calendars: Array<string>
-  is_declined: boolean
-}
-
-export type GetCalendarEventDensityWithSharedInput = {
-  account: string
-  from_date: string
-  to_date: string
-  time_zone: string
-}
-
-export type GetCalendarEventDensityWithSharedOutput =
-  Array<GetCalendarEventDensityWithSharedOutputDensityRow>
-
-export type GetCalendarEventDensityWithSharedError = 'PermissionError' | 'ValidationError'
-
-const operationGetCalendarEventDensityWithShared: QueryRef<
-  GetCalendarEventDensityWithSharedInput,
-  GetCalendarEventDensityWithSharedOutput,
-  GetCalendarEventDensityWithSharedError
-> = {
-  id: 'get_calendar_event_density_with_shared',
-  owner: 'calendar',
-  kind: 'query',
-  publicName: 'events.density',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.calendar.api.get_calendar_event_density_with_shared',
-  prefix: '/api/suite/calendar/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () =>
-    (await import('./validators')).operationGetCalendarEventDensityWithShared,
-}
-
 export type SearchCalendarEventsWithSharedOutputCalendarEvent = {
   name: string
   account: string
@@ -2255,7 +2213,6 @@ export const api = {
     upcoming: operationUpcomingSummary,
     window: operationCalendarGetCalendarEvents,
     sharedWindow: operationGetCalendarEventsWithShared,
-    density: operationGetCalendarEventDensityWithShared,
     search: operationSearchCalendarEventsWithShared,
     create: operationAddCalendarEvent,
     update: operationUpdateCalendarEvent,
