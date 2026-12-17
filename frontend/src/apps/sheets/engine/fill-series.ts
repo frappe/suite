@@ -10,7 +10,9 @@ import type { Rect } from './types.js'
 export type FillMode = 'auto' | 'series' | 'copy'
 
 type Grid = readonly (readonly unknown[])[]
-type FillOptions = { mode?: FillMode; order?: DateOrder }
+type Dated = readonly (readonly boolean[])[]
+type FillOptions = { mode?: FillMode; order?: DateOrder; dated?: Dated }
+export type IsDateAt = (r: number, c: number) => boolean
 
 const SHORT_DATE = /^\d{1,2}([-/.])\d{1,2}\1(\d{2}|\d{4})$/
 const BOOLEAN = /^(true|false)$/i
@@ -105,12 +107,13 @@ function _fillLone(
   mode: FillMode,
   order: DateOrder,
   countNumbers: boolean,
+  isDate = false,
 ) {
   let step: ((k: number) => unknown) | null = null
   if (mode !== 'copy' && !_isBlank(v) && !_isFormula(v)) {
     const n = _shownNumber(v)
     if (n !== null) {
-      if (countNumbers || mode === 'series') step = (k) => _likeShown(v, n + dir * k)
+      if (countNumbers || isDate || mode === 'series') step = (k) => _likeShown(v, n + dir * k)
     } else {
       const series = _loneSeries(v, order)
       if (series) step = (k) => series.next(k, dir)
@@ -126,9 +129,10 @@ function _fillRun(
   mode: FillMode,
   order: DateOrder,
   hasText = _hasText(vals, order),
+  dated: readonly boolean[] = [],
 ) {
   const n = vals.length
-  if (n === 1) return _fillLone(vals[0], count, dir, mode, order, hasText)
+  if (n === 1) return _fillLone(vals[0], count, dir, mode, order, hasText, dated[0])
   const series =
     mode === 'copy' || vals.some(_isFormula)
       ? null
@@ -169,7 +173,7 @@ export function computeFillDown(
   srcData: Grid,
   count: number,
   dir = 1,
-  { mode = 'auto', order = 'mdy' }: FillOptions = {},
+  { mode = 'auto', order = 'mdy', dated = [] }: FillOptions = {},
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
@@ -182,6 +186,7 @@ export function computeFillDown(
       mode,
       order,
       rowText,
+      dated.map((row) => row[ci] ?? false),
     ),
   )
   return Array.from({ length: count }, (_, rOff) => cols.map((col) => col[rOff]))
@@ -191,7 +196,7 @@ export function computeFillRight(
   srcData: Grid,
   count: number,
   dir = 1,
-  { mode = 'auto', order = 'mdy' }: FillOptions = {},
+  { mode = 'auto', order = 'mdy', dated = [] }: FillOptions = {},
 ): unknown[][] {
   const first = srcData[0]
   if (!first) throw new Error('Source grid is empty')
@@ -202,7 +207,7 @@ export function computeFillRight(
           order,
         )
       : undefined
-  return srcData.map((row) => _fillRun(row, count, dir, mode, order, colText))
+  return srcData.map((row, ri) => _fillRun(row, count, dir, mode, order, colText, dated[ri]))
 }
 
 export function planFill(
@@ -211,6 +216,7 @@ export function planFill(
   inputAt: (r: number, c: number) => unknown,
   mode: FillMode = 'auto',
   order: DateOrder = 'mdy',
+  isDateAt: IsDateAt = () => false,
 ) {
   const writes: Record<string, string> = {}
   const at = (r: number, c: number) => {
@@ -226,6 +232,15 @@ export function planFill(
     }
     return data
   }
+  const datedIn = (s: Rect) => {
+    const dated: boolean[][] = []
+    for (let r = s.r0; r <= s.r1; r++) {
+      const row: boolean[] = []
+      for (let c = s.c0; c <= s.c1; c++) row.push(!(cellId(r, c) in writes) && isDateAt(r, c))
+      dated.push(row)
+    }
+    return dated
+  }
   const put = (r: number, c: number, val: unknown) => {
     writes[cellId(r, c)] = val == null ? '' : String(val)
   }
@@ -240,7 +255,7 @@ export function planFill(
     const srcRows = src.r1 - src.r0 + 1
     const count = goDown ? total.r1 - src.r1 : src.r0 - total.r0
     const dir = goDown ? 1 : -1
-    const filled = computeFillDown(readGrid(src), count, dir, { mode, order })
+    const filled = computeFillDown(readGrid(src), count, dir, { mode, order, dated: datedIn(src) })
     filled.forEach((row, rOff) => {
       const r = goDown ? src.r1 + 1 + rOff : src.r0 - 1 - rOff
       row.forEach((val, cOff) => {
@@ -262,7 +277,11 @@ export function planFill(
   if (goRight || goLeft) {
     const count = goRight ? total.c1 - workSrc.c1 : workSrc.c0 - total.c0
     const dir = goRight ? 1 : -1
-    const filled = computeFillRight(readGrid(workSrc), count, dir, { mode, order })
+    const filled = computeFillRight(readGrid(workSrc), count, dir, {
+      mode,
+      order,
+      dated: datedIn(workSrc),
+    })
     filled.forEach((row, rOff) =>
       row.forEach((val, cOff) => {
         const c = goRight ? workSrc.c1 + 1 + cOff : workSrc.c0 - 1 - cOff
@@ -283,8 +302,9 @@ export function ctrlFillMode(
   total: Rect,
   inputAt: (r: number, c: number) => unknown,
   order: DateOrder = 'mdy',
+  isDateAt: IsDateAt = () => false,
 ): FillMode {
-  const auto = planFill(src, total, inputAt, 'auto', order)
-  const copy = planFill(src, total, inputAt, 'copy', order)
+  const auto = planFill(src, total, inputAt, 'auto', order, isDateAt)
+  const copy = planFill(src, total, inputAt, 'copy', order, isDateAt)
   return Object.keys(auto).some((id) => auto[id] !== copy[id]) ? 'copy' : 'series'
 }

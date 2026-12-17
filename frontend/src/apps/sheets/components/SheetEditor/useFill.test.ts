@@ -383,3 +383,31 @@ describe('fill handle with Ctrl held', () => {
     expect([t.cells.A2, t.cells.A3]).toEqual(['6', '7'])
   })
 })
+
+describe('a date kept as a number with a date format (L-58)', () => {
+  const A1 = { r0: 0, c0: 0, r1: 0, c1: 0 }
+  const down2 = { r0: 0, c0: 0, r1: 2, c1: 0 }
+
+  it('steps a day on a lone drag when the engine gives it a date format', async () => {
+    const t = setup({ A1: '46085' }, {}, undefined, { A1: 'm/d/yyyy' })
+    await t.fill.fillFromHandle(A1, down2)
+    expect([t.cells.A2, t.cells.A3]).toEqual(['46086', '46087'])
+  })
+
+  it('steps a day when the sheet gave it a date format', async () => {
+    const t = setup({ A1: '46085' }, { A1: { numberFormat: 'date:dmy' } })
+    await t.fill.fillFromHandle(A1, down2)
+    expect([t.cells.A2, t.cells.A3]).toEqual(['46086', '46087'])
+  })
+
+  it('copies it with Ctrl held, and copies a plain number on a lone drag', async () => {
+    const dated = setup({ A1: '46085' }, {}, undefined, { A1: 'dd-mmm-yy' })
+    await dated.fill.fillFromHandle(A1, down2, true)
+    expect([dated.cells.A2, dated.cells.A3]).toEqual(['46085', '46085'])
+    const plain = setup({ A1: '46085' }, { A1: { numberFormat: 'currency:USD:2' } }, undefined, {
+      A1: '#,##0',
+    })
+    await plain.fill.fillFromHandle(A1, down2)
+    expect([plain.cells.A2, plain.cells.A3]).toEqual(['46085', '46085'])
+  })
+})
