@@ -1,6 +1,6 @@
 import { createViewModel } from '../core/view-model.js'
 import type { CellPos } from '../engine/types.js'
-import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { cellId, cellKey, colLabel, firstKeyAt, parseCellId } from '../utils/cells.js'
 import { isWrapText } from '../utils/text-wrap.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
@@ -469,10 +469,16 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const rows = new Set<number>()
     for (const { row, col } of changedCells)
       if (row in vm.fitRowH || (isUnsized(row) && isWrapped(cellId(row, col)))) rows.add(row)
-    const ids = [...rows].flatMap((r) =>
-      Array.from({ length: vm.totalCols }, (_, c) => cellId(r, c)),
-    )
-    return { rows, ids }
+    if (!rows.size) return { rows, ids: [] }
+    if (!(lazy && cells.getUsedKeys)) {
+      const ids = [...rows].flatMap((r) =>
+        Array.from({ length: vm.totalCols }, (_, c) => cellId(r, c)),
+      )
+      return { rows, ids }
+    }
+    const ids = new Set(idsInRows(rows))
+    for (const { row, col } of changedCells) if (rows.has(row)) ids.add(cellId(row, col))
+    return { rows, ids: [...ids] }
   }
   function rowsWithWrappedText() {
     const rows = new Set<number>()
@@ -484,12 +490,24 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const ids = rows.size ? cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1)) : []
     return { rows, ids }
   }
+  function idsInRows(rows: ReadonlySet<number>): string[] {
+    const keys = lazy ? cells.getUsedKeys?.() : undefined
+    if (!keys) return cellIds().filter((id) => rows.has(parseCellId(id)?.row ?? -1))
+    const ids: string[] = []
+    for (const r of rows) {
+      const [lo, hi] = [cellKey(r, 0), cellKey(r + 1, 0)]
+      for (let i = firstKeyAt(keys, lo); i < keys.length && keys[i]! < hi; i++)
+        ids.push(cellId(r, keys[i]! - lo))
+    }
+    return ids
+  }
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
     valueAt?: (id: string) => CellValue,
+    ids?: Iterable<string>,
   ): RowHeightChange | null {
-    const measured = fit.measureRows(match, writes, valueAt)
+    const measured = fit.measureRows(match, writes, valueAt, ids)
     let unfitted = false
     for (const k of Object.keys(vm.fitRowH)) {
       const r = Number(k)
@@ -505,6 +523,26 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
     relayout()
     return change
+  }
+  async function fitWrappedRows(changedCells?: readonly CellPos[]): Promise<boolean> {
+    const { rows, ids } = changedCells ? rowsOfChangedCells(changedCells) : rowsWithWrappedText()
+    if (!changedCells) wholeFits++
+    if (!rows.size) return false
+    const before = { restores: viewRestores, wholeFits }
+    const shownAt = await readShown(ids).catch(() => null)
+    const isStale = viewRestores !== before.restores || wholeFits !== before.wholeFits
+    if (!shownAt || isStale) return false
+    const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt, ids)
+    let changed = false
+    for (const r of rows) {
+      const m = measured.get(r)
+      const h = isUnsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
+      if ((vm.fitRowH[r] ?? null) === h) continue
+      vm.setRowFit(r, h)
+      changed = true
+    }
+    if (changed) relayout(false)
+    return changed
   }
   function refitForCols(cols: ReadonlySet<number>): void {
     const rows = new Set(fit.wrappedRows(cols))
@@ -691,26 +729,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
         was.has(id) && getValue(id) === was.get(id) ? shownAt(id) : getValue(id)
       refitWhere(inRows, undefined, now)
     },
-    async fitWrappedRows(changedCells) {
-      const { rows, ids } = changedCells ? rowsOfChangedCells(changedCells) : rowsWithWrappedText()
-      if (!changedCells) wholeFits++
-      if (!rows.size) return false
-      const before = { restores: viewRestores, wholeFits }
-      const shownAt = await readShown(ids).catch(() => null)
-      const isStale = viewRestores !== before.restores || wholeFits !== before.wholeFits
-      if (!shownAt || isStale) return false
-      const measured = fit.measureRows((r) => rows.has(r), undefined, shownAt, ids)
-      let changed = false
-      for (const r of rows) {
-        const m = measured.get(r)
-        const h = isUnsized(r) && m?.tall && m.height > vm.defaultRowHeight ? m.height : null
-        if ((vm.fitRowH[r] ?? null) === h) continue
-        vm.setRowFit(r, h)
-        changed = true
-      }
-      if (changed) relayout(false)
-      return changed
-    },
+    fitWrappedRows,
     holdRefits() {
       historyHolds++
       const waiting = [...pendingRefits]
@@ -732,7 +751,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
         const p = parseCellId(id)
         if (p) rows.add(p.row)
       }
-      return rows.size ? refitWhere((r) => rows.has(r), writes) : null
+      return rows.size ? refitWhere((r) => rows.has(r), writes, undefined, idsInRows(rows)) : null
     },
 
     expandRows(by = 1000) {

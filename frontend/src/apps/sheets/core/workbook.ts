@@ -110,6 +110,7 @@ export interface Workbook {
   ): FoundCell[]
   formulaCells(sheet: string): FoundCell[]
   usedCells(sheet: string): number[]
+  usedAndFormulaCells(sheet: string): { cells: number[]; formulas: number[] }
   rangeStats(sheet: string, r1: number, c1: number, r2: number, c2: number): RangeStats
   numberSpan(sheet: string, r1: number, c1: number, r2: number, c2: number): NumberSpan
   toBytes(): Uint8Array
@@ -651,6 +652,16 @@ export function createWorkbook({
           out.push(row, col)
         })
         return out
+      }),
+    usedAndFormulaCells: (sheet) =>
+      read(() => {
+        const cells: number[] = []
+        const formulas: number[] = []
+        scanCells(sheetIndex(sheet), (row, col, input) => {
+          cells.push(row, col)
+          if (input.startsWith('=')) formulas.push(row, col)
+        })
+        return { cells, formulas }
       }),
     rangeStats: (sheet, r1, c1, r2, c2) =>
       read(() => {

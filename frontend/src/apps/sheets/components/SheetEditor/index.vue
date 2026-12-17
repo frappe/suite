@@ -913,6 +913,8 @@ const {
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
+  formulaCellKeys: _formulaCellKeys,
+  changedDisplays: _changedDisplays,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
   sheetExtent: _sheetExtent,
@@ -933,6 +935,14 @@ const {
     _fitOnNextCells = false
     void _fitWrappedRows()
   },
+  onUsedCells: () => void _fitChangedWrapped(),
+  onWritten: (sheet, ids) =>
+    _fitChangedCells(
+      ids.flatMap((id) => {
+        const p = parseCellId(id)
+        return p ? [{ sheet, row: p.row, col: p.col }] : []
+      }),
+    ),
   onCrash: (reason) => _onEngineCrash(reason),
   onCellsShown: () => scheduleMenuMarks(),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
@@ -1108,6 +1118,15 @@ function _onRemoteChange(change) {
   if (change.changedCells) _fitChangedCells(change.changedCells)
   else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
+}
+async function _fitChangedWrapped() {
+  const sheet = currentSheet.value
+  const ids = formats.wrappedCells(sheet, _formulaCellKeys())
+  const changed = await _changedDisplays(sheet, ids).catch((e) => {
+    console.error('[sheets] reading changed wrapped cells failed', e)
+    return []
+  })
+  if (changed.length) _fitChangedCells(changed)
 }
 function _fitChangedCells(cells) {
   const sheet = currentSheet.value
