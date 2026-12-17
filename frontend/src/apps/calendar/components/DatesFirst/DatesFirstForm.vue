@@ -119,7 +119,12 @@
         {{ event ? __('Edit this calendar event.') : __('Pick the days, then what they are for.') }}
       </DialogDescription>
       <div v-if="tabs.length > 1 && !loading" class="-my-4 flex items-end self-stretch">
-        <TabButtons v-model="kind" :options="tabs" variant="underline" class="-mb-px" />
+        <TabButtons
+          v-model="kind"
+          :options="tabs"
+          variant="underline"
+          class="-mb-px [&_[role=radio]]:pb-1.5"
+        />
       </div>
       <div class="ml-auto flex items-center gap-1">
         <Dropdown v-if="event" :options="[deleteOption]">
