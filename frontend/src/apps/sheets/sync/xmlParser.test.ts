@@ -38,4 +38,12 @@ describe("the converter's XML parser", () => {
     expect(root?.children[0]?.getAttribute('v')).toBe('3')
     expect(root?.children[1]?.textContent).toBe('t<1<raw>')
   })
+
+  it('reads a > inside an attribute value as part of the value', () => {
+    const xml = `<a v="1>2" w='3>4'><b/></a>`
+    const root = new XmlParser().parseFromString(xml).documentElement
+    expect(root?.getAttribute('v')).toBe('1>2')
+    expect(root?.getAttribute('w')).toBe('3>4')
+    expect(root?.children.map((child) => child.localName)).toEqual(['b'])
+  })
 })
