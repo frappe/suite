@@ -7,6 +7,7 @@ import type { BodyView, Mail } from '@/apps/mail/types'
 
 const handed = vi.hoisted(() => new Array<string>())
 const screen = vi.hoisted(() => ({ phone: false }))
+const own = vi.hoisted(() => ({ identities: new Array<{ email: string }>() }))
 
 vi.mock('@/platform/feedback', async () => {
   const { h } = await import('vue')
@@ -51,7 +52,7 @@ vi.mock('@/apps/mail/utils/accountScope', () => ({
   injectAccountScope: () => ({
     accountId: ref('alice@example.com'),
     mailboxIds: ref({ inbox: 'in', trash: 'tr', sent: 'se', drafts: 'dr' }),
-    identities: ref({ data: [] }),
+    identities: ref({ data: own.identities }),
     screenedAddresses: ref({ data: [] }),
   }),
 }))
@@ -77,16 +78,17 @@ afterEach(() => {
   app?.unmount()
   handed.length = 0
   screen.phone = false
+  own.identities = []
 })
 
-const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail]) => {
+const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = mail) => {
   const onToggleAsSent = vi.fn()
   const root = document.createElement('div')
   app = createApp({
     render: () =>
       h(MailActions, {
         mailbox: 'in',
-        mail,
+        mail: current,
         isCollapsed: false,
         showReplyAll: false,
         popOutDraft: () => {},
@@ -152,6 +154,22 @@ describe("a message's menu beside the conversation toolbar", () => {
   it('keeps them for this one message in a longer conversation', () => {
     const { item } = menuFor(undefined, [earlier, mail])
     for (const label of toolbarRepeats) expect(item(label)).toBeDefined()
+  })
+
+  it('offers no Mark unread from here when only your own mail is left from here: it stays read', () => {
+    own.identities = [{ email: 'bob@example.com' }]
+    const sent = fromPartial<Mail>({
+      ...mail,
+      duplicates: [{ id: 'm1s', mailboxes: [{ mailbox_id: 'se' }] }],
+    })
+    const { item } = menuFor(undefined, [earlier, sent], sent)
+    expect(item('Mark unread from here')).toBeUndefined()
+  })
+
+  it('offers it for mail from a shared address of yours that you did not send', () => {
+    own.identities = [{ email: 'bob@example.com' }]
+    const { item } = menuFor(undefined, [earlier, mail])
+    expect(item('Mark unread from here')).toBeDefined()
   })
 })
 

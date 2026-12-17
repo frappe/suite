@@ -1536,14 +1536,16 @@ def serialize_thread(
     row carries none of the messages, whose number has no bound: its cast, count, folders and what
     Archive would do are worked out from them (see suite.mail.row_summary), by the account's folders
     `roles`. `with_draft` (Drafts) adds its newest draft, which opens from the list; `match_id` (a
-    search) the copies of the message it found, which its actions reach.
+    search) the copies of the message it found, which its actions reach. A row is unread while any of
+    its mail in the mailbox is, as the mailbox counts it: your own mail is always read, so marking a
+    conversation unread leaves the newest message unread only when someone else sent it.
     """
 
     first = first or thread_messages[0]
     latest = latest or messages[-1]
     current = messages[-1]
 
-    current_fields = ["name", "id", "mailboxes", "seen", "junk", "flagged", "received_at"]
+    current_fields = ["name", "id", "mailboxes", "junk", "flagged", "received_at"]
     shown = collapse_reactions(
         collapse_duplicate_copies(
             [serialize_mail(message, inbox_mailbox) for message in thread_messages], sent_mailbox
@@ -1560,6 +1562,7 @@ def serialize_thread(
     return {
         **{field: current[field] for field in current_fields},
         **{field: latest[field] for field in activity_fields},
+        "seen": cint(all(message.get("seen") for message in messages)),
         "flagged": cint(any(message.get("flagged") for message in thread_messages)),
         "unscreened": cint(any(is_unscreened_message(message) for message in messages)),
         "unscreened_senders": list(

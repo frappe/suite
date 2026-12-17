@@ -408,6 +408,7 @@ import {
   type Acted,
   type ConversationAction,
 } from '@/apps/mail/utils/conversationActs'
+import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { useListFilter } from '@/apps/mail/utils/listFilter'
 import {
   hasCursor,
@@ -1493,10 +1494,10 @@ watch(
   },
 )
 
-const unreadCount = computed(
-  () =>
-    store.unifiedFolders.data?.find((f: UnifiedFolder) => f.slug === folder)?.unread_threads ?? 0,
-)
+const unreadCount = computed(() => {
+  const shown = store.unifiedFolders.data?.find((f: UnifiedFolder) => f.slug === folder)
+  return shownUnread(shown?.role, shown?.unread_threads)
+})
 
 usePageTitle(() =>
   threadID
