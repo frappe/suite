@@ -366,7 +366,7 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 
 ## Download as an .xlsx file
 
-`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. The bytes themselves take HTTP: `GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers them, not JSON. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+`suite.sheets.http.routes.spreadsheet_xlsx_save`, with `node` and an optional `parent` folder, keeps the spreadsheet as an .xlsx file in Drive, by default in the spreadsheet's folder, and answers its Drive node. The file is the one a tab's Download makes. For the bytes themselves, `frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o <file>` writes the file. Over HTTP, `GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers them, not JSON. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
 
 ## Limits
 

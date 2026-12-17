@@ -76,9 +76,9 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - Create and each write answer the spreadsheet's row and `rev`. The row's `name` is the spreadsheet's node.
 - Both reads answer `{"sheets": [{"name", "rows"}], "rev"}`.
 - Both reads take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
-- Send a read's `rev` as `base_rev` in a cell write or a row height set.
+- Send a read's `rev` as `base_rev` in a cell write or a row height set. It is a number: `-F base_rev:=<rev>`.
 - Send a `key` of your own in any write that you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
-- An .xlsx copy goes in the spreadsheet's folder unless you send `parent`. The file itself takes HTTP, and [download.md](download.md) shows the call.
+- An .xlsx copy goes in the spreadsheet's folder unless you send `parent`. `frappectl file download` gets the file itself, and [download.md](download.md) shows the call.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
 - The suite-drive skill also lists, searches, moves, renames and trashes.

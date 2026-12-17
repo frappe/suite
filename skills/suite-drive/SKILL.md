@@ -58,7 +58,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 
 - Home answers `{"personal": {"node", "title"}, "organization"}`. `personal` is the user's own Drive. `organization` is the shared one, or `null`.
 - A list or a view answers `{"rows": [...], "next_cursor"}`. While `next_cursor` is not null, send it back as `cursor` for more rows.
-- The main views are `search`, `shared`, `recents`, `favourites` and `trash`. The `trash` view also takes `root`, a node that home answers.
+- The main views are `search`, `shared`, `recents`, `favourites` and `trash`. The `trash` view needs `root`, a node that home answers.
 - The `shared` view lists what was shared with the user item by item. It leaves out what the user reaches through a folder, such as the organization Drive. Search for those items by title.
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` names its app: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - A create, a move, a rename and a trash answer the item's row.
@@ -105,7 +105,7 @@ An uploaded `.md` file stays a plain file. To make a Writer document from it, se
 - `frappectl file upload` attaches a file to a Frappe document. It does not reach Drive.
 - A rename, a move and a trash need edit access. A move also needs the right to add to the new folder. A share needs manage access.
 - Taking an item out of the trash needs manage access, or edit access if you trashed it.
-- When the item's old folder is gone, taking it out of the trash is refused. Send the call again with `-f parent_node=<folder node>` to restore into that folder.
+- When the item's old folder is gone, taking it out of the trash is refused. Send the call again with `-f parent_node=<folder node>` to restore into that folder. When the old folder is still there, `parent_node` is refused: restore first, then move.
 - An id that is not found does not mean the item is gone. Search by the item's title before you tell the user.
 - Do not guess at a refusal that this file does not explain, and do not send the call again. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.

@@ -1,6 +1,6 @@
 # Download a spreadsheet as an .xlsx file
 
-How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. Sign-in and the `$SITE`, `$AUTH` and `$AGENT` variables are in the guide's [Over HTTP](agent-guide.md#over-http) section.
+How to get a spreadsheet as an Excel file, to read it with your own tools, send it, or keep it. frappectl gets the file with your sign-in. The `$SITE`, `$AUTH` and `$AGENT` variables of the HTTP call are in the guide's [Over HTTP](agent-guide.md#over-http) section.
 
 ## What the file holds
 
@@ -13,6 +13,16 @@ The file is the one a tab's **Download** makes, built on the server from the spr
 - conditional formats and charts.
 
 The file is a copy. A change to the file does not change the spreadsheet. To bring an edited file back, import it: the import makes a new spreadsheet, as the guide's [Import an .xlsx or .csv file](agent-guide.md#import-an-xlsx-or-csv-file) says.
+
+## Get the file
+
+`frappectl file download` writes the file to the name you give:
+
+```sh
+frappectl -s <p> file download /api/suite/sheets/spreadsheets/<node>/xlsx -o prices.xlsx
+```
+
+A refusal exits 1 with the message and writes no file.
 
 ## Get the file over HTTP
 
