@@ -42,7 +42,7 @@ Find the cell with a typed read. A formula reads as its formula there, such as `
 
 ## Stop sharing
 
-`DELETE $SITE/api/suite/drive/nodes/<node>/grants/<email>` removes the user's share. Access the user gets from a parent folder stays. `{"role": 0}` is different: it shuts the user out, even from what a parent folder gives. Use it only when the user asks for that. `GET $SITE/api/suite/drive/nodes/<node>/grants` lists who has which role, so check a share with it.
+`DELETE $SITE/api/suite/drive/nodes/<node>/grants/<user id>` removes the user's share, and answers how many it removed as `count`. Access the user gets from a parent folder stays. `{"role": 0}` is different: it shuts the user out, even from what a parent folder gives. Use it only when the user asks for that. `GET $SITE/api/suite/drive/nodes/<node>/grants` lists who has which role, so check a share with it.
 
 ## Traps
 

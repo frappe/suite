@@ -130,10 +130,10 @@ To add an element, give it a `zIndex` above the others, or it may sit under them
 
 **7. Open it in a browser** at `$SITE/d/<node>`.
 
-**8. Share it with a user.** The user needs manage access, which the one who made the presentation has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it.
+**8. Share it with a user.** The user needs manage access, which the one who made the presentation has. `role` is a number: `10` read, `20` comment, `40` edit, `50` manage, and `0` shuts the user out. On a folder, `30` lets the user add to it. `<user id>` is not always their email. `GET $SITE/api/suite/people?q=<their email>` answers every person and group whose name or email contains that text. Take `name` from the row whose `kind` is `user` and whose `email` is the same email. When no row is, ask the user.
 
 ```sh
-curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user's email> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
+curl -X PUT $SITE/api/suite/drive/nodes/<node>/grants/<user id> -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' \
   -d '{"role": 40}'
 ```
 
@@ -315,7 +315,7 @@ A link's `href` starts with `http:`, `https:`, `ftp:`, `ftps:`, `mailto:`, `tel:
 - Without the header, a call is the user's own. A call from a signed-in browser tab always is.
 - Drive's answers carry the mark as `agent` on a version, an activity row and a comment: `{ "via": "API", "name": "Claude" }`, or `null` for the user's own.
 - A call through Frappe's MCP server is always an agent's, with `"via": "MCP"`. The header does not name it there: the name comes from the OAuth app the client registered, else from the client name the client sends in each call's `_meta`, under `io.modelcontextprotocol/clientInfo`. With neither, the mark has no name: `{ "via": "MCP", "name": null }`. Over MCP, write with the `call_method` tool and a Suite method, such as `suite.slides.http.routes.presentation_write`. A write as a plain document is refused.
-- Frappe gives the `call_method` tool only to a System User. A Suite user writes over HTTP with an API key.
+- Frappe's `call_method` tool serves a GET or a POST call. A PATCH or a PUT call, such as a share, goes over HTTP.
 
 ## Limits
 
