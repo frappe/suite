@@ -144,9 +144,7 @@ def create(parent: str, title: str, sheets: object, key: object = None) -> tuple
             frappe.cache.set_value(created, [node, rev], expires_in_sec=CREATED_S)
             return node, rev
     except LockTimeoutError:
-        raise WriteBusy(
-            _("The same create, sent with this key, is still running. Try again."), retry_ms=TURN_RETRY_MS
-        ) from None
+        raise WriteBusy(_("Another create is still running. Try again."), retry_ms=TURN_RETRY_MS) from None
 
 
 def made(parent: str, title: str, sheets: object) -> tuple[str, int]:
@@ -204,14 +202,19 @@ def set_row_heights(
 
 
 def turn_lock(node: str) -> str:
-    """Name the lock that a spreadsheet's writes which pick their place from a read take in turn: one of a fixed set,
-    so a site never keeps a lock file for each spreadsheet."""
-    return f"{TURN_LOCK}_{zlib.crc32(node.encode()) % LOCK_STRIPES}"
+    """Name the lock that a spreadsheet's writes which pick their place from a read take in turn."""
+    return striped(TURN_LOCK, node)
 
 
 def create_lock(sid: str) -> str:
-    """Name the lock a create with the key that `sid` names holds while it runs, one of a fixed set."""
-    return f"{CREATE_LOCK}_{zlib.crc32(sid.encode()) % LOCK_STRIPES}"
+    """Name the lock a create with the key that `sid` names holds while it runs."""
+    return striped(CREATE_LOCK, sid)
+
+
+def striped(lock: str, name: str) -> str:
+    """Name the one of `LOCK_STRIPES` locks called `lock` that `name` takes, so a site never keeps a lock file for each
+    spreadsheet or key."""
+    return f"{lock}_{zlib.crc32(name.encode()) % LOCK_STRIPES}"
 
 
 def checked_rev(base_rev: object) -> int | None:
@@ -300,11 +303,18 @@ def values(node: str, range: object = None, include: object = None) -> dict:
     except checker.CheckerBusy:
         raise no_answer() from None
     except (checker.CheckerFailed, node_child.NodeFailed) as failed:
-        reason = stopped_reason(failed, "too_heavy", "failed")
+        reason = stopped_reason(failed)
         if reason is None:
             raise no_answer() from None
 
-        remember_refusal(too_heavy, head, reason, node, failed)
+        if reason == "failed":
+            frappe.log_error(
+                title="Sheets: the converter failed on a values read",
+                message=f"{node}: {failed}",
+                defer_insert=True,
+            )
+
+        remember_refusal(too_heavy, head, reason)
         raise SheetsRefused(_(REASONS[reason])) from None
 
     rev, shown = answer
@@ -319,26 +329,20 @@ def xlsx(node: str) -> tuple[str, bytes]:
     """
     check_readable(node)
     doc = sync_rows.find_doc(node)
+    if not doc:
+        raise SheetsRefused(download_words(downloads.OLD_FORMAT))
+
     refused_key = XLSX_REFUSED_KEY.format(node=node)
-    head = int(doc.head_rev) if doc else None
-    if head is not None and (reason := refused_at(refused_key, head)):
+    head = int(doc.head_rev)
+    if reason := refused_at(refused_key, head):
         raise SheetsRefused(download_words(reason))
 
     try:
         return xlsx_name(drive.node_title(node)), downloads.xlsx(node)
     except downloads.DownloadRefused as refused:
-        if head is not None:
-            remember_refusal(refused_key, head, refused.reason)
-
+        remember_refusal(refused_key, head, refused.reason)
         raise SheetsRefused(download_words(refused.reason)) from None
-    except node_child.NodeFailed as failed:
-        reason = stopped_reason(failed, downloads.TOO_SLOW, downloads.FAILED)
-        if reason is None or head is None:
-            raise no_answer() from None
-
-        remember_refusal(refused_key, head, reason, node, failed)
-        raise SheetsRefused(download_words(reason)) from None
-    except (sync_agent.NoPlace, CopyFailed):
+    except (node_child.NodeFailed, sync_agent.NoPlace, CopyFailed):
         raise no_answer() from None
 
 
@@ -350,16 +354,16 @@ def download_words(reason: str) -> str:
     )
 
 
-def stopped_reason(failed: Exception, heavy: str, crashed: str) -> str | None:
-    """Answer the reason a child that stopped refuses its call at this rev: `heavy` when it ran out of time or memory,
-    `crashed` when the new sync's child failed in another way; None when it never ran."""
+def stopped_reason(failed: Exception) -> str | None:
+    """Answer the reason a values read whose child stopped is refused at this rev: too heavy when it ran out of time or
+    memory, failed when the new sync's child failed in another way; None when it never ran."""
     if isinstance(failed, node_child.NodeTimedOut | node_child.NodeOutOfMemory):
-        return heavy
+        return "too_heavy"
 
     if not isinstance(failed.__cause__, subprocess.TimeoutExpired | subprocess.CalledProcessError):
         return None
 
-    return crashed if isinstance(failed, node_child.NodeFailed) else heavy
+    return "failed" if isinstance(failed, node_child.NodeFailed) else "too_heavy"
 
 
 def refused_at(key: str, head: int) -> str | None:
@@ -368,13 +372,8 @@ def refused_at(key: str, head: int) -> str | None:
     return held[1] if isinstance(held, list) and held[0] == head else None
 
 
-def remember_refusal(
-    key: str, head: int, reason: str, node: str | None = None, failed: Exception | None = None
-) -> None:
-    """Keep the reason a call on the spreadsheet is refused at `head` under `key`; a child's failure is logged too."""
-    if failed is not None and reason in ("failed", downloads.FAILED):
-        frappe.log_error(title="Sheets: the converter failed", message=f"{node}: {failed}")
-
+def remember_refusal(key: str, head: int, reason: str) -> None:
+    """Keep the reason a call on the spreadsheet is refused at `head` under `key`."""
     frappe.cache.set_value(key, [head, reason], expires_in_sec=TOO_HEAVY_S)
 
 

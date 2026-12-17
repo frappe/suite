@@ -5,6 +5,9 @@ sheets on the new sync can be built here.
 """
 
 import base64
+import subprocess
+
+import frappe
 
 from suite.sheets.sync import agent, node, rows
 
@@ -29,8 +32,9 @@ def xlsx(node_name: str) -> bytes:
 
     The file holds at most `LIMITS["cells"]` cells with a value or a look, within `LIMITS["box"]` places from A1 to
     each sheet's last used cell, and is built in at most `LIMITS["ms"]`. Raises DownloadRefused for a sheet that is
-    not on the new sync, one past those limits or past the child's memory, and agent.NoPlace when every calculation
-    place of the server stays taken; no part of the file is answered then.
+    not on the new sync, one past those limits or past the child's memory, or one the child fails on, and
+    agent.NoPlace when every calculation place of the server stays taken; no part of the file is answered then. A
+    child that never ran stays NodeFailed.
     """
     doc = rows.find_doc(node_name)
     if not doc:
@@ -42,6 +46,16 @@ def xlsx(node_name: str) -> bytes:
         raise DownloadRefused(TOO_SLOW) from None
     except node.NodeOutOfMemory:
         raise DownloadRefused(TOO_LARGE) from None
+    except node.NodeFailed as failed:
+        if not isinstance(failed.__cause__, subprocess.CalledProcessError):
+            raise
+
+        frappe.log_error(
+            title="Sheets: the converter failed on a download",
+            message=f"{node_name}: {failed}",
+            defer_insert=True,
+        )
+        raise DownloadRefused(FAILED) from None
 
     if "refused" in answer:
         raise DownloadRefused(answer["refused"]["reason"])

@@ -1,3 +1,4 @@
+import subprocess
 from unittest.mock import patch
 
 import frappe
@@ -264,6 +265,23 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
             routes.spreadsheet_create(self.folder, title, sheets, key=title)
 
         self.assertFalse(frappe.db.exists("Drive Node", {"parent_node": self.folder, "title": title}))
+
+    def test_a_values_read_whose_child_fails_is_named_as_failing_logged_and_refused_at_that_rev(self):
+        node = self.create([{"name": "Data", "rows": [[2, "=A1*3"]]}])
+        crashed = node_child.NodeFailed("exit 1: TypeError")
+        crashed.__cause__ = subprocess.CalledProcessError(1, ["node"])
+
+        with (
+            patch.object(node_child, "ask", side_effect=crashed) as asked,
+            patch.object(frappe, "log_error") as logged,
+        ):
+            for _try in range(2):
+                with self.assertRaisesRegex(agent.SheetsRefused, "^FAILED: "):
+                    routes.spreadsheet_values(node)
+
+        self.assertEqual((asked.call_count, logged.call_count), (1, 1))
+        routes.spreadsheet_cells_write(node, "Data", "A1", [[4]])
+        self.assertEqual(routes.spreadsheet_values(node)["sheets"], [{"name": "Data", "rows": [["4", "12"]]}])
 
     def test_agents_take_the_calculation_places_that_background_copies_take(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])

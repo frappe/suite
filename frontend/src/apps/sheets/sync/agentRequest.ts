@@ -149,7 +149,7 @@ function writtenFrom(
   checkBase(base, copy.head.rev)
   const seen = request.revs.filter((rev) => rev <= base).length
   for (const change of changes.slice(0, seen)) workbook.apply(change)
-  const write = new AgentWrite(workbook, request, true)
+  const write = new AgentWrite(workbook, request)
   const form = new BaseForm(workbook, write.steps(checked(request.write)), write.kept)
   for (const change of changes.slice(seen)) workbook.apply(change)
   return form.movedTo(workbook)
@@ -184,7 +184,6 @@ class AgentWrite {
   constructor(
     private workbook: SharedWorkbook,
     { browser, isNew }: WriteRequest,
-    private readonly isBased = false,
   ) {
     this.browser = browser
     this.dateOrder = workbook.dateOrder
@@ -312,8 +311,7 @@ class AgentWrite {
         const now = this.workbook.cellText(tab.id, rowId ?? '', colId ?? '')
         const cell = colLabel(col) + (row + 1)
         if (text === (now ?? '')) {
-          if (this.isBased && rowId && colId)
-            this.kept.push({ sheet: tab.id, r: rowId, c: colId, cell })
+          if (rowId && colId) this.kept.push({ sheet: tab.id, r: rowId, c: colId, cell })
           return []
         }
         if (text.length > INPUT_MAX) refuse('too_long', tab.name, cell)
