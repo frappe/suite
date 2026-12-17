@@ -37,7 +37,7 @@ const resolveColorVariables = (style: string) =>
     return palette.get(name) ?? variable
   })
 
-const CARRIED_OVER = '.frappe_mail_quote, .frappe_mail_fwd, .gmail_quote'
+export const CARRIED_OVER = '.frappe_mail_quote, .frappe_mail_fwd, .gmail_quote'
 
 const keepTextColorThroughHighlights = ($: CheerioAPI) => {
   $('mark').each((_, element) => {
