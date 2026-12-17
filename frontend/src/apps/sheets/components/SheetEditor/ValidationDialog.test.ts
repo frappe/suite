@@ -2,6 +2,8 @@ import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import ValidationDialog, { type ValidationRule } from './ValidationDialog.vue'
 
 vi.mock('frappe-ui', async (importOriginal) => {
@@ -26,6 +28,8 @@ vi.mock('frappe-ui', async (importOriginal) => {
     ...actual,
     ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
     ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
+    ...(await import('../../../../../../node_modules/frappe-ui/src/components/Popover')),
+    ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
     Dialog,
   }
   return new Proxy(stubs, {
@@ -33,6 +37,15 @@ vi.mock('frappe-ui', async (importOriginal) => {
     has: () => true,
   })
 })
+
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+)
 
 let unmount: (() => void) | undefined
 afterEach(() => {
@@ -49,6 +62,7 @@ async function openWith(rule: ValidationRule | null, hasRule?: boolean) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({ render: () => h(ValidationDialog, { ref: dialog, onRemove }) })
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => app.unmount()
   dialog.value!.open(rule, hasRule)
@@ -110,6 +124,37 @@ describe('ValidationDialog list items', () => {
     await settle()
     expect(paste.defaultPrevented).toBe(true)
     expect(values()).toEqual(['Red', 'Green', 'Blue'])
+  })
+
+  const openCustomColour = async () => {
+    document.body.querySelector<HTMLButtonElement>('.sn-vd-swatch')!.click()
+    for (let i = 0; i < 5; i++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    return document.body.querySelector<HTMLInputElement>('input[type="color"]')!.value
+  }
+
+  it("opens Custom colour at an automatic item's chip tint, light and dark", async () => {
+    const root = document.documentElement
+    try {
+      root.style.setProperty('--surface-red-2', 'oklch(0.947 0.026 17.626)')
+      await openWith({ type: 'list', options: ['Yes', 'No'] }, true)
+      expect(await openCustomColour()).toBe('#ffe7e7')
+      unmount?.()
+      document.body.innerHTML = ''
+
+      root.style.setProperty('--surface-red-2', 'oklch(0.333 0.082 22.544)')
+      await openWith({ type: 'list', options: ['Yes', 'No'] }, true)
+      expect(await openCustomColour()).toBe('#592222')
+    } finally {
+      root.style.removeProperty('--surface-red-2')
+    }
+  })
+
+  it('opens Custom colour at a picked item colour', async () => {
+    await openWith({ type: 'list', options: ['Yes'], colors: { Yes: '#12ab34' } }, true)
+    expect(await openCustomColour()).toBe('#12ab34')
   })
 
   it('removes a row and adds one from the buttons', async () => {

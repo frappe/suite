@@ -1,3 +1,5 @@
+import { translate as __ } from '@/platform/translation/translate'
+
 import { colLabel } from '../../utils/cells.js'
 import {
   AC_FUNS,
@@ -129,7 +131,7 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
         item.kind === 'sheet'
           ? `<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-cyan-6);background:var(--surface-cyan-1);border-radius:var(--radius-1);padding:1px 5px;">sheet</span>`
           : item.kind === 'range'
-            ? `<span style="font-size:11px;color:var(--ink-gray-5);">Tab to fill range</span>`
+            ? `<span style="font-size:11px;color:var(--ink-gray-5);">${__('Tab to fill range')}</span>`
             : `<span style="font-size:11px;color:var(--ink-gray-5);">${AC_FUNS.get(item.name) ?? ''}</span>`
       row.innerHTML = `<span style="font-weight:600;min-width:80px;color:var(--ink-gray-9);">${item.name}</span>${right}`
       row.addEventListener('mousedown', (e) => {
