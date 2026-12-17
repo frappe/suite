@@ -11,7 +11,7 @@ This skill is for Sheets API version 3. `GET $SITE/api/suite/sheets/agent-guide`
 
 ## What a spreadsheet holds
 
-A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are merges, frozen rows, protected ranges, filters, conditional formats, validation and charts. Every change gets the next `rev`.
+A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are frozen rows, protected ranges, filters, conditional formats, validation and charts. Merges are kept apart from objects: a read gives them with `include=merges`. Every change gets the next `rev`.
 
 Open the page you need, when you need it:
 
@@ -95,7 +95,7 @@ Write only those cells, with `null` for any between them, and send the read's `r
 
 ## When a call is refused
 
-A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SheetsRefused` gets the same answer every time, so change the call. Only a download's `TOO_SLOW` can pass later: [download.md](download.md) says when.
+A refusal names its class and a message, in `errors[0]` over HTTP. Over MCP, it comes back as an error with only the message: find the row whose meaning matches it. Act on the guide's [Refusals](agent-guide.md#refusals) table. `WriteBusy` asks you to send the same call again, after `retry_ms` when the answer has it. `SheetsRefused` gets the same answer every time, so change the call.
 
 For a refusal the table doesn't name, don't guess and don't send it again. Give the user the call and the message. Never work around `DriveForbidden`. Give the user its message. When access is missing, whoever manages the item can give it. When the item is in the trash, the suite-drive skill can take it out.
 

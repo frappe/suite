@@ -102,7 +102,7 @@ function includesOf(include: unknown): Include[] {
   return asked
 }
 
-export function typedRows(workbook: SharedWorkbook, tab: Tab, box: Box, place: Place): string[][] {
+function typedRows(workbook: SharedWorkbook, tab: Tab, box: Box, place: Place): string[][] {
   const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
   const rows: string[][] = []
   for (const { row, col, text } of workbook.typedCells(tab.id))

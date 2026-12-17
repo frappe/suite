@@ -51,33 +51,44 @@ def ask(
 ) -> tuple[int, dict]:
     """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now.
 
-    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does. With
-    `base_rev` the child gets the sheet from a saved copy at or before it.
+    With `base_rev` the child gets the sheet from a saved copy at or before it.
     """
-    now = contents.read(doc_id, from_copy=None if base_rev is None else copy_before(doc_id, base_rev))
-    fast = fast_copies.load(doc_id, now.copy_rev)
-    frappe.db.rollback()
+    from_copy = None if base_rev is None else copy_before(doc_id, base_rev)
     based = {} if base_rev is None else {"base": base_rev}
-    header = {
-        "agent": {
-            "revs": now.applied_revs,
-            "kind": kind,
-            **(request or {}),
-            **based,
-            **({"fast": True} if fast else {}),
-        }
-    }
+    rev, answer = ask_child(doc_id, "agent", {"kind": kind, **(request or {}), **based}, timeout_s, from_copy)
+    if "refused" in answer:
+        raise CellsRefused(answer["refused"])
+
+    return rev, answer
+
+
+def ask_child(
+    doc_id: str, call: str, request: dict, timeout_s: float, from_copy: int | None = None
+) -> tuple[int, dict]:
+    """Answer the sheet's rev and the child's reply to the `call` header holding `request`, on the sheet as it is now.
+
+    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does. The
+    child runs in one of the server's calculation places, with the request's transaction ended.
+    """
+    now = contents.read(doc_id, from_copy=from_copy)
+    fast = fast_copies.load(doc_id, now.copy_rev)
+    end_read()
+    header = {call: {"revs": now.applied_revs, **request, **({"fast": True} if fast else {})}}
     parts = contents.parts_of(now, now.applied_revs)
     with places.place_now(WAIT_S) as has_place:
         if not has_place:
             raise NoPlace
 
-        answer = node.ask(header, [*parts, fast] if fast else parts, timeout_s)
+        return now.rev, node.ask(header, [*parts, fast] if fast else parts, timeout_s)
 
-    if "refused" in answer:
-        raise CellsRefused(answer["refused"])
 
-    return now.rev, answer
+def end_read() -> None:
+    """End the request's transaction before a child runs, so it holds no read open meanwhile; what the request wrote
+    before is committed, not dropped."""
+    if frappe.db.transaction_writes:
+        frappe.db.commit()
+    else:
+        frappe.db.rollback()
 
 
 def copy_before(doc_id: str, base_rev: int) -> int | None:

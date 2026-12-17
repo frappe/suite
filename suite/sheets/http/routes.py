@@ -383,15 +383,16 @@ def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Sheets address does not exist"))
 
 
-SHEETS_ERRORS = (
+DRIVE_ERRORS = (
     drive.DriveError,
     frappe.RateLimitExceededError,
     drive.DriveNotFound,
     drive.DriveForbidden,
     drive.DriveLocked,
     drive.DriveLinkExpired,
-    *WRITE_REFUSALS,
 )
+SHEETS_ERRORS = (*DRIVE_ERRORS, *WRITE_REFUSALS)
+DOWNLOAD_ERRORS = (*DRIVE_ERRORS, agent.SheetsRefused, agent.WriteBusy)
 
 ROUTES = (
     Route(
@@ -478,7 +479,7 @@ ROUTES = (
         "spreadsheets/{node}/xlsx",
         "spreadsheet_xlsx",
         stream=True,
-        errors=SHEETS_ERRORS,
+        errors=DOWNLOAD_ERRORS,
         kind="query",
         public_name="spreadsheets.downloadXlsx",
     ),
@@ -488,7 +489,7 @@ ROUTES = (
         "spreadsheet_xlsx_save",
         body=SaveXlsx,
         output=drive.NodeShape,
-        errors=SHEETS_ERRORS,
+        errors=(*DOWNLOAD_ERRORS, drive.DriveConflict),
         kind="mutation",
         public_name="spreadsheets.saveXlsx",
     ),

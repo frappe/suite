@@ -14,6 +14,7 @@ import { createPivotEngine } from '../engine/pivot'
 import { createProtectionEngine } from '../engine/protection'
 import { createSlicerEngine } from '../engine/slicers'
 import { createValidationEngine } from '../engine/validation'
+import { heldStore } from '../sync/editor/glueStores'
 import { applyLegacyPlan, planLegacySheet } from '../utils/legacy-sheet'
 import { unpackSheet } from '../utils/sheet-codec'
 import { docToHtml } from './html'
@@ -24,8 +25,6 @@ type Dropped =
   | { kind: 'renamed-sheet'; from: string; to: string }
   | { kind: 'skipped-cells'; count: number }
   | { kind: 'name-not-a-key'; name: string }
-
-export { inProcessClient }
 
 export const OPEN_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
 
@@ -41,16 +40,6 @@ export type ConverterAnswer =
     }
   | { kind: 'failed'; reason: 'too_large' | 'check' }
 
-interface HeldResult {
-  snapshot(): Record<string, unknown>
-  restore(v: Record<string, unknown>): void
-}
-
-function held(): HeldResult {
-  let value: Record<string, unknown> = {}
-  return { snapshot: () => structuredClone(value), restore: (v) => (value = v) }
-}
-
 function sideStores() {
   return {
     formats: createFormatsEngine(),
@@ -58,8 +47,8 @@ function sideStores() {
     validation: createValidationEngine(),
     merge: createMergeEngine(),
     protection: createProtectionEngine(),
-    sortFilter: held(),
-    view: held(),
+    sortFilter: heldStore(),
+    view: heldStore(),
     condFormat: createCondFormatEngine(),
     slicers: createSlicerEngine(),
     charts: createChartEngine(),

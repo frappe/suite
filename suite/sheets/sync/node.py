@@ -5,6 +5,7 @@ files other than the bundle. `places` limits how many run at once, so there is n
 """
 
 import json
+import re
 import subprocess
 
 from suite.content import checker, convert
@@ -13,6 +14,7 @@ from suite.sheets.sync import upgrades
 
 HEAP_MB = 1024
 TIMEOUT_S = 240
+OUT_OF_MEMORY = re.compile(r"heap out of memory|allocation failed|out of memory", re.IGNORECASE)
 
 
 class NodeFailed(Exception):
@@ -21,6 +23,10 @@ class NodeFailed(Exception):
 
 class NodeTimedOut(NodeFailed):
     """The child ran past its time and was stopped."""
+
+
+class NodeOutOfMemory(NodeFailed):
+    """The child stopped because it ran out of memory."""
 
 
 def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
@@ -38,7 +44,10 @@ def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
         )
         answer = json.loads(done.stdout)
     except subprocess.CalledProcessError as error:
-        raise NodeFailed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
+        failed = (
+            NodeOutOfMemory if OUT_OF_MEMORY.search(error.stderr.decode(errors="replace")) else NodeFailed
+        )
+        raise failed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
     except subprocess.TimeoutExpired as error:
         raise NodeTimedOut("TimeoutExpired") from error
     except (OSError, subprocess.SubprocessError, ValueError) as error:

@@ -740,7 +740,6 @@ export type SpreadsheetXlsxError =
   | 'DriveLocked'
   | 'DriveLinkExpired'
   | 'SheetsRefused'
-  | 'WriteRefused'
   | 'WriteBusy'
 
 const operationSpreadsheetXlsx: QueryRef<
@@ -767,7 +766,6 @@ const operationSpreadsheetXlsx: QueryRef<
     'DriveLocked',
     'DriveLinkExpired',
     'SheetsRefused',
-    'WriteRefused',
     'WriteBusy',
   ],
   loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsx,
@@ -839,8 +837,8 @@ export type SpreadsheetXlsxSaveError =
   | 'DriveLocked'
   | 'DriveLinkExpired'
   | 'SheetsRefused'
-  | 'WriteRefused'
   | 'WriteBusy'
+  | 'DriveConflict'
 
 const operationSpreadsheetXlsxSave: MutationRef<
   SpreadsheetXlsxSaveInput,
@@ -865,8 +863,8 @@ const operationSpreadsheetXlsxSave: MutationRef<
     'DriveLocked',
     'DriveLinkExpired',
     'SheetsRefused',
-    'WriteRefused',
     'WriteBusy',
+    'DriveConflict',
   ],
   loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsxSave,
 }

@@ -43,7 +43,8 @@ Ask the user before you keep a file in a shared folder, unless they asked for it
 - One user makes up to 10 downloads and 10 saves a minute, each counted on its own. A call past that answers `RateLimitExceededError` until the minute ends.
 - Only a spreadsheet on the new sync can be downloaded here. Another one answers `SheetsRefused` with a message that starts with `NEW_SYNC_ONLY`. Read it with the typed or values read instead.
 - The file holds up to 200,000 cells with a value or a look. The cells also must fit in 1,000,000 places, counted as rows times columns from A1 to each sheet's last used cell, over every sheet. A few cells far apart can pass the first limit and fail the second. So does a file that needs more memory than the server gives one. A larger spreadsheet answers `SheetsRefused` with a message that starts with `TOO_LARGE`. It gets the same answer until it gets smaller: read it instead, or ask the user to download it from a tab.
-- The file is built in up to 60 seconds. A slower one answers `SheetsRefused` with a message that starts with `TOO_SLOW`. A busy server can make a build slow, so send the call once more after a minute. When it is refused again, read the spreadsheet instead.
+- The file is built in up to 60 seconds. A slower one answers `SheetsRefused` with a message that starts with `TOO_SLOW`. It gets the same answer until the spreadsheet changes: read it instead.
+- A file the converter fails to build answers `SheetsRefused` with a message that starts with `FAILED`. It gets the same answer until the spreadsheet changes: read it instead, and tell whoever runs the site.
 - `WriteBusy` means every calculation place of the server was taken, or the converter gave no answer. Send the same call again.
 
 When a download is refused, no file is kept and no part of a file is sent.
