@@ -363,8 +363,6 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
   )
   emit('syncUnseen', ids)
 }
-// Your own mail is always read, so marking unread passes it by, as the server does: mail from one
-// of your addresses with a copy in Sent. A shared or group address alone doesn't make it yours.
 const isOwnMail = (m: Mail) =>
   (identities.value.data ?? []).some(
     (i: Identity) => i.email.toLowerCase() === (m.from_email ?? '').toLowerCase(),
