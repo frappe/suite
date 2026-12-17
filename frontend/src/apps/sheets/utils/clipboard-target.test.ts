@@ -94,6 +94,22 @@ describe('isCanvasClipboardTarget', () => {
     })
   })
 
+  it('is false for a menu or dialog drawn inside the grid wrapper, like the split-text menu', () => {
+    const menuItem = { tagName: 'DIV', closest: (q: string) => (q.includes('menu') ? {} : null) }
+    const wrap = { contains: (el: unknown) => el === canvasEl || el === menuItem }
+    for (const action of ['copy', 'cut', 'paste'] as const) {
+      expect(
+        isCanvasClipboardTarget({
+          ...base,
+          gridWrap: wrap,
+          activeEl: menuItem,
+          action,
+          editing: false,
+        }),
+      ).toBe(false)
+    }
+  })
+
   it('does not throw when the grid wrapper is not mounted yet', () => {
     expect(
       isCanvasClipboardTarget({
