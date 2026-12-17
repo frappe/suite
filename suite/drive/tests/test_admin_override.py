@@ -12,7 +12,7 @@ from suite.drive._core.access import describe, grant
 from suite.drive._core.nodes import _node, child_path, get, purge, store_file, update
 from suite.drive._core.roots import usage_for
 from suite.drive.framework import principals_for
-from suite.drive.patches import grant_admin_creators_edit
+from suite.drive.patches import drop_admin_creator_edit_under_wider_grants, grant_admin_creators_edit
 from suite.suite_core.administration import update_user
 from suite.tests.utils import ensure_user
 
@@ -122,6 +122,27 @@ class TestSuiteAdminOverride(IntegrationTestCase):
         grant_admin_creators_edit.execute()
         grant_admin_creators_edit.execute()
         self.assertEqual(frappe.db.count("Drive Grant", creator_grant), 1)
+
+    def test_the_patches_leave_an_admin_with_the_manage_a_wider_grant_on_the_node_gives(self):
+        owner = self._as(self.owner)
+        grant(self.owner_root, self.admin, drive.UPLOAD, owner)
+        admin = self._as(self.admin)
+        unmigrated = store_file(admin, self.owner_root, "unmigrated.txt", BytesIO(b"mine"))
+        migrated = store_file(admin, self.owner_root, "migrated.txt", BytesIO(b"mine"))
+        owner = self._as(self.owner)
+        for node in (unmigrated, migrated):
+            grant(node, "$GENERAL", drive.MANAGE, owner)
+        frappe.db.delete("Drive Grant", {"node": unmigrated, "principal": self.admin})
+        frappe.db.set_value(
+            "Drive Grant", {"node": migrated, "principal": self.admin}, "owner", "Administrator"
+        )
+
+        frappe.set_user("Administrator")
+        for _ in range(2):
+            grant_admin_creators_edit.execute()
+            drop_admin_creator_edit_under_wider_grants.execute()
+        for node in (unmigrated, migrated):
+            self.assertEqual(describe(_node(node), principals_for(self.admin))["role"], drive.MANAGE)
 
     def test_the_patch_leaves_an_admins_picture_to_the_presentation(self):
         other = self._as(self.other)
