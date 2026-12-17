@@ -1,3 +1,4 @@
+import { prefersLightInk } from '../utils/contrast.js'
 import {
   BOLD_WEIGHT,
   DEFAULT_FONT_SIZE,
@@ -16,20 +17,20 @@ export const CHIP = {
 }
 
 const CHIP_PALETTE = [
-  '#FCE8E6',
-  '#FEF7E0',
-  '#E6F4EA',
-  '#E8F0FE',
-  '#F3E8FD',
-  '#FEEFE3',
-  '#E4F7FB',
-  '#FDE7F3',
+  'var(--surface-red-2)',
+  'var(--surface-amber-2)',
+  'var(--surface-green-2)',
+  'var(--surface-blue-2)',
+  'var(--surface-violet-2)',
+  'var(--surface-orange-2)',
+  'var(--surface-cyan-2)',
+  'var(--surface-pink-2)',
 ]
 
 export function chipPaletteColor(i: number): string {
   return (
     CHIP_PALETTE[((i % CHIP_PALETTE.length) + CHIP_PALETTE.length) % CHIP_PALETTE.length] ??
-    '#E8F0FE'
+    'var(--surface-blue-2)'
   )
 }
 
@@ -67,6 +68,15 @@ export function chipColor(
   let h = 0
   for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) >>> 0
   return chipPaletteColor(h)
+}
+
+export function chipListInk(
+  value: unknown,
+  rule?: Pick<ValidationRule, 'colors' | 'options'> | null,
+): string | undefined {
+  const light = prefersLightInk(chipColor(value, rule))
+  if (light == null) return undefined
+  return light ? 'var(--gray-50)' : 'var(--gray-950)'
 }
 interface ChipMetricsResult {
   offsetX: number

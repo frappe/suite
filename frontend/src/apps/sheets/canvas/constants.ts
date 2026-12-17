@@ -41,6 +41,13 @@ function _token(name: string, fallback: string): string {
   return val || fallback
 }
 
+const CSS_VAR = /^var\((--[\w-]+)\)$/
+
+export function cssColor(colour: string, fallback: string): string {
+  const name = CSS_VAR.exec(colour)?.[1]
+  return name ? _token(name, fallback) : colour
+}
+
 export const COLORS = {
   get white() {
     return _token('--surface-base', '#FFFFFF')
@@ -119,5 +126,20 @@ export const COLORS = {
   },
   get invalidMark() {
     return _token('--ink-red-5', '#D93025')
+  },
+  get noteMark() {
+    return _token('--ink-red-5', '#E8523A')
+  },
+  get hyperlink() {
+    return _token('--ink-blue-link', '#007BE0')
+  },
+  get diffOverlay() {
+    return _token('--ink-cyan-7', '#0E7490')
+  },
+  get checkbox() {
+    return _token('--ink-gray-5', '#6B7280')
+  },
+  get checkboxTick() {
+    return _token('--ink-base', '#FFFFFF')
   },
 }

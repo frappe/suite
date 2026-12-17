@@ -3,9 +3,9 @@
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" stroke="#A3A3A3" stroke-width="1.5" />
-          <path d="M12 7v6" stroke="#A3A3A3" stroke-width="1.5" stroke-linecap="round" />
-          <circle cx="12" cy="16.5" r="1" fill="#A3A3A3" />
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" />
+          <path d="M12 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="1" fill="currentColor" />
         </svg>
       </div>
       <h2 class="sn-load-error-title">
@@ -332,7 +332,11 @@
                 :aria-label="__('Filter column {0}', [String(colLabel(col.col))])"
                 @click="openFilterPanel(col.col)"
               >
-                <FeatherIcon name="chevron-down" class="sn-filter-btn-icon" />
+                <span
+                  :class="filterConfig[col.col] ? 'lucide-funnel' : 'lucide-chevron-down'"
+                  class="sn-filter-btn-icon"
+                  aria-hidden="true"
+                />
               </button>
             </div>
 
@@ -661,9 +665,13 @@
         <div class="sn-comment-header">
           <span class="sn-comment-title">
             {{ __('Note') }}
-            <span v-if="commentPanel.resolved" class="sn-comment-resolved">{{
-              __('Resolved')
-            }}</span>
+            <Badge
+              v-if="commentPanel.resolved"
+              theme="green"
+              size="sm"
+              class="ml-1.5 normal-case tracking-normal"
+              :label="__('Resolved')"
+            />
           </span>
           <div class="sn-comment-hactions">
             <Button
@@ -760,7 +768,10 @@
           />
           <span
             class="sn-dropdown-chip"
-            :style="{ background: chipColor(opt, dropdownPanel.rule) }"
+            :style="{
+              background: chipColor(opt, dropdownPanel.rule),
+              color: chipListInk(opt, dropdownPanel.rule),
+            }"
             >{{ opt }}</span
           >
         </div>
@@ -803,7 +814,7 @@ import UsersBar from '@/platform/collab/UsersBar.vue'
 import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
-import { chipColor } from '../../canvas/chip-geometry'
+import { chipColor, chipListInk } from '../../canvas/chip-geometry'
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { lineModeOf } from '../../canvas/selection'
