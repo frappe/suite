@@ -32,6 +32,7 @@
         :aria-label="day.date.format('dddd, D MMMM')"
         :aria-current="day.key === today ? 'date' : undefined"
         :aria-pressed="day.key >= range.first && day.key <= range.last"
+        :disabled
         @click="emit('pick', day.key)"
       >
         {{ day.date.date() }}
@@ -68,7 +69,11 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import type { DayRange } from '@/apps/calendar/utils/dayRange'
 import { translate as __ } from '@/platform/translation'
 
-const { range, touch = false } = defineProps<{ range: DayRange; touch?: boolean }>()
+const {
+  range,
+  touch = false,
+  disabled = false,
+} = defineProps<{ range: DayRange; touch?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ pick: [day: string] }>()
 
 const today = dayjs().format('YYYY-MM-DD')
@@ -113,7 +118,8 @@ const look = (day: (typeof cells.value)[number]) => {
     ]
   if (day.key > range.first && day.key < range.last)
     return ['bg-surface-gray-2', outside ? 'text-ink-gray-4' : 'text-ink-gray-8']
-  if (outside) return 'rounded-4 text-ink-gray-3 hover:bg-surface-gray-2'
-  return 'rounded-4 text-ink-gray-8 hover:bg-surface-gray-2'
+  const hover = disabled ? '' : 'hover:bg-surface-gray-2'
+  if (outside) return ['rounded-4 text-ink-gray-3', hover]
+  return ['rounded-4 text-ink-gray-8', hover]
 }
 </script>

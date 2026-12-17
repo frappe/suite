@@ -21,6 +21,7 @@ from suite.calendar.api import (
     delete_calendar,
     delete_calendar_event_series_from,
     edit_calendar,
+    edit_calendar_event,
     get_calendar_event_density_with_shared,
     get_calendar_events,
     get_calendar_events_with_shared,
@@ -429,6 +430,10 @@ class EventUpdate(EventCreate):
     uid: str | None = None
 
 
+class EventEdit(EventCreate):
+    id: str
+
+
 class InstanceUpdate(BaseModel):
     account: str
     master_id: str
@@ -642,6 +647,21 @@ CONTRACT_ROUTES: tuple[Route, ...] = (
         public_name="events.update",
         envelope="message",
         body=EventUpdate,
+        output=type(None),
+        errors=(
+            frappe.PermissionError,
+            frappe.ValidationError,
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/method/suite.calendar.api.edit_calendar_event",
+        "edit_calendar_event",
+        id="edit_calendar_event",
+        kind="mutation",
+        public_name="events.edit",
+        envelope="message",
+        body=EventEdit,
         output=type(None),
         errors=(
             frappe.PermissionError,

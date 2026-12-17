@@ -13,6 +13,7 @@ import {
   type OpenedOccurrence,
 } from '@/apps/calendar/utils/eventWrite'
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
+import { guestPart } from '@/apps/calendar/utils/guestCopy'
 import { invitesOthers, notifyUpdateModal } from '@/apps/calendar/utils/notifyActions'
 import {
   isFirstOccurrence,
@@ -56,6 +57,8 @@ export interface EditedEvent extends OpenedOccurrence {
  * @param original - The write the form made when it opened, so an untouched form changes nothing.
  * @param prepare - Work to finish before the write, such as minting a Meet link.
  * @param onSaved - What the host does once the server confirms.
+ * @param guest - Someone else organises the event: only the reader's own settings are written,
+ *   to this date or the whole series, and no one is told.
  */
 export function useEventUpdate({
   edited,
@@ -64,6 +67,7 @@ export function useEventUpdate({
   extraChange,
   prepare,
   onSaved,
+  guest = () => false,
 }: {
   edited: EditedEvent
   fields: (scope: RecurringScope) => EventFields
@@ -71,9 +75,11 @@ export function useEventUpdate({
   extraChange: () => boolean
   prepare: () => Promise<void>
   onSaved: () => void
+  guest?: () => boolean
 }) {
   const store = userStore()
-  const patch = computed(() => changedFields(fields('series'), original()))
+  const ownPart = (changes: Record<string, unknown>) => (guest() ? guestPart(changes) : changes)
+  const patch = computed(() => ownPart(changedFields(fields('series'), original())))
   const dirty = computed(() => Object.keys(patch.value).length > 0 || extraChange())
 
   const scope = ref<RecurringScope>('series')
@@ -98,6 +104,7 @@ export function useEventUpdate({
     afterScope()
   }
   function afterScope() {
+    if (guest()) return void submit(false)
     const guests = fields(scope.value).participants
     if (edited.isDraft || asDraft.value) return void submit(!asDraft.value && others(guests))
     if (others(edited.participants) || others(guests)) askNotify.value = true
@@ -107,6 +114,7 @@ export function useEventUpdate({
   const update = useMutation(api.calendar.events.update, { silent: true })
   const updateInstance = useMutation(api.calendar.events.updateInstance, { silent: true })
   const splitSeries = useMutation(api.calendar.events.splitSeries, { silent: true })
+  const edit = useMutation(api.calendar.events.edit, { silent: true })
 
   async function write(sendEmail: boolean) {
     await prepare()
@@ -116,12 +124,13 @@ export function useEventUpdate({
       return updateInstance.run({
         account,
         ...series,
-        patch: instancePatch(changedFields(fields('instance'), original()), {
+        patch: instancePatch(ownPart(changedFields(fields('instance'), original())), {
           eventZone: edited.time_zone,
           isAllDay: fields('instance').show_without_time,
         }),
         send_scheduling_messages: sendEmail,
       })
+    if (guest()) return edit.run({ account, id: serverEventId(edited) ?? '', ...patch.value })
     if (edited.recurrence_id && scope.value === 'following')
       return splitSeries.run({
         account,
@@ -169,7 +178,7 @@ export function useEventUpdate({
     options: scopeOptions({
       isFirst: isFirstOccurrence(edited),
       unavailable: 'calendar_ids' in patch.value ? ['instance'] : [],
-    }),
+    }).filter((option) => !guest() || option.value !== 'following'),
     confirmLabel: __('Update'),
     loading: !!saving.value,
   }))

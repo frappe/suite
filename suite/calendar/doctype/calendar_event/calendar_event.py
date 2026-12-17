@@ -18,6 +18,11 @@ from jmap import MethodError
 from suite.calendar import jmap_events
 from suite.calendar.doctype.calendar.calendar import validate_calendar_name_format
 from suite.calendar.doctype.calendar_event.fields import EventFields
+from suite.calendar.doctype.calendar_event.guest_copy import (
+    only_guest_fields,
+    refuse_organiser_changes,
+    refuse_unless_organiser,
+)
 from suite.calendar.doctype.calendar_event.invitations import (
     acting_as_organizer,
     custom_event_invites_enabled,
@@ -504,7 +509,11 @@ def update_calendar_event(
     keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> None:
-    """Updates a calendar event for the given account and event ID."""
+    """Updates a calendar event for the given account and event ID.
+
+    On an event the account was invited to, only the attendee's own settings may change; see
+    `guest_copy`.
+    """
 
     fields = parse(
         EventFields,
@@ -530,12 +539,27 @@ def update_calendar_event(
             "keywords": keywords,
         },
     )
+    stored = get_calendar_events(account, [id])
+    if stored:
+        refuse_organiser_changes(account, stored[0], fields.model_dump())
+    write_calendar_event(account, id, uid, fields, send_scheduling_messages)
+
+
+def write_calendar_event(
+    account: str, id: str, uid: str | None, fields: EventFields, send_scheduling_messages: bool = False
+) -> None:
+    """Writes `fields` over the whole event, whoever organises it.
+
+    Callers that take a request check `guest_copy` first; ending an attendee's copy of a series
+    early is the one write that changes the organiser's part on purpose.
+    """
+
     event = {"id": id, "uid": uid, **fields.for_service()}
 
     use_custom_invites = (
         send_scheduling_messages
         and custom_event_invites_enabled()
-        and acting_as_organizer(account, organizer)
+        and acting_as_organizer(account, fields.organizer)
     )
 
     previous_attendees = None
@@ -618,8 +642,15 @@ def update_calendar_event_instance(
     patch: dict,
     send_scheduling_messages: bool = False,
 ) -> None:
-    """Updates a specific instance of a recurring calendar event based on its master ID and recurrence ID."""
+    """Updates a specific instance of a recurring calendar event based on its master ID and recurrence ID.
 
+    On an event the account was invited to, only the attendee's own settings may change; see
+    `guest_copy`.
+    """
+
+    if not only_guest_fields(patch):
+        stored = get_calendar_events(account, [master_id])
+        refuse_unless_organiser(account, stored[0]["organizer"] if stored else None)
     if "participants" in patch:
         patch = patch | {"participants": expand_mailing_list_participants(patch["participants"])}
 

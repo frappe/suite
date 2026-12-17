@@ -49,6 +49,8 @@ import type {
   DeleteCalendarEventsOutput,
   DeleteCalendarInput,
   DeleteCalendarOutput,
+  EditCalendarEventInput,
+  EditCalendarEventOutput,
   EditCalendarInput,
   EditCalendarOutput,
   EventsGetInput,
@@ -3126,6 +3128,119 @@ export const operationUpdateCalendarEvent: Validators<
   },
   validateOutput(value: unknown): asserts value is UpdateCalendarEventOutput {
     assertSchema(value, { type: 'null' }, 'update_calendar_event output')
+  },
+}
+
+export const operationEditCalendarEvent: Validators<
+  EditCalendarEventInput,
+  EditCalendarEventOutput
+> = {
+  validateInput(value: unknown): asserts value is EditCalendarEventInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          organizer: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Organizer',
+          },
+          calendar_ids: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Calendar Ids',
+          },
+          status: { default: 'Confirmed', title: 'Status', type: 'string' },
+          draft: { default: false, title: 'Draft', type: 'boolean' },
+          title: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Title' },
+          start: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null, title: 'Start' },
+          duration: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Duration',
+          },
+          time_zone: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Time Zone',
+          },
+          recurrence_rule: {
+            anyOf: [{ additionalProperties: true, type: 'object' }, { type: 'null' }],
+            default: null,
+            title: 'Recurrence Rule',
+          },
+          show_without_time: { default: false, title: 'Show Without Time', type: 'boolean' },
+          privacy: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Privacy',
+          },
+          free_busy_status: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Free Busy Status',
+          },
+          description: {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            default: null,
+            title: 'Description',
+          },
+          locations: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Locations',
+          },
+          links: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Links',
+          },
+          participants: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Participants',
+          },
+          alerts: {
+            anyOf: [
+              { items: { additionalProperties: true, type: 'object' }, type: 'array' },
+              { type: 'null' },
+            ],
+            default: null,
+            title: 'Alerts',
+          },
+          use_default_alerts: { default: false, title: 'Use Default Alerts', type: 'boolean' },
+          keywords: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Keywords',
+          },
+          account: { title: 'Account', type: 'string' },
+          send_scheduling_messages: {
+            default: false,
+            title: 'Send Scheduling Messages',
+            type: 'boolean',
+          },
+          id: { title: 'Id', type: 'string' },
+        },
+        required: ['account', 'id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'edit_calendar_event input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is EditCalendarEventOutput {
+    assertSchema(value, { type: 'null' }, 'edit_calendar_event output')
   },
 }
 

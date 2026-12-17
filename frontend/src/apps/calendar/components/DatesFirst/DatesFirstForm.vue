@@ -43,17 +43,25 @@
                 type="button"
                 class="flex h-7 shrink-0 items-center gap-1.5 rounded-4 text-base text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
                 aria-haspopup="dialog"
+                :disabled="guest"
                 @click="showMonth = true"
               >
                 {{ rangeLabel(range) }}
                 <span
+                  v-if="!guest"
                   class="lucide-chevron-down size-4 shrink-0 text-ink-gray-5"
                   aria-hidden="true"
                 />
               </button>
             </template>
             <div v-if="whenHasRows" class="flex flex-col gap-3 px-3.5 pb-3.5 pt-1.5">
-              <WhenFields v-if="activeWhen" :model-value="activeWhen" :range touch />
+              <WhenFields
+                v-if="activeWhen"
+                :model-value="activeWhen"
+                :range
+                :readonly="guest"
+                touch
+              />
               <div ref="aside" class="flex flex-col gap-2 empty:hidden" />
             </div>
           </SectionCard>
@@ -150,8 +158,8 @@
       <div
         class="box-content flex w-63 shrink-0 flex-col gap-3 overflow-y-auto border-r border-outline-gray-1 px-6 py-5"
       >
-        <RangeMonth :range @pick="pick" />
-        <WhenFields v-if="activeWhen" :model-value="activeWhen" :range />
+        <RangeMonth :range :disabled="guest" @pick="pick" />
+        <WhenFields v-if="activeWhen" :model-value="activeWhen" :range :readonly="guest" />
         <div ref="aside" class="flex flex-col gap-2 empty:hidden" />
       </div>
       <div class="min-w-0 flex-1 overflow-y-auto px-6 py-5">
@@ -204,6 +212,7 @@ import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScop
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import {
   LEAVE_APPLICATION,
   useLeaveApplication,
@@ -285,6 +294,9 @@ const timeOff =
     : null
 const timeOffOpened = timeOff && timeOffFormOf(timeOff)
 const opened = event && !timeOff ? openedWhen(event) : null
+
+const organisedElsewhere = useGuestCopy()
+const guest = computed(() => !!event && !timeOff && organisedElsewhere(event))
 const firstDay = dayjs(start.day).format('YYYY-MM-DD')
 const drafted = start.draft?.start
   ? newEventTimes(
