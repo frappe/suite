@@ -54,6 +54,7 @@ vi.mock('@/platform/feedback', async () => {
         }
       },
     }),
+    toast: { error: vi.fn() },
   }
 })
 vi.mock('../composables/useContentShare', () => ({
@@ -67,18 +68,15 @@ const focus = vi.hoisted(() => ({
   controller: {
     isSharer: { value: false },
     canStop: { value: false },
-    documentFocused: { value: false },
-    focusDocument: (focused: boolean) => (focus.controller.documentFocused.value = focused),
   },
 }))
-focus.controller.documentFocused = ref(false)
 
 let app: App | null = null
 
 afterEach(() => {
   app?.unmount()
   app = null
-  focus.controller.documentFocused.value = false
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
   Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
 })
 
@@ -185,7 +183,7 @@ describe('a shared document on the stage', () => {
     expect(root.querySelector('[data-content-share]')?.contains(region!)).toBe(true)
   })
 
-  it('pins and unpins the document and toggles focus via the overflow menu', async () => {
+  it('pins and unpins the document and toggles native fullscreen via the overflow menu', async () => {
     const grid = useGridLayout()
     grid.resetGridLayout()
     const { root } = mounted(shared(), { pinned: false, grid })
@@ -198,20 +196,35 @@ describe('a shared document on the stage', () => {
     expect(root.querySelector('[inert]')).toBeNull()
     expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
 
+    const tile = root.querySelector<HTMLElement>('[data-content-share="share-1"]')!
+    const setFullscreen = (el: Element | null) => {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: el })
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }
+    const requestFullscreen = vi.fn(async () => setFullscreen(tile))
+    const exitFullscreen = vi.fn(async () => setFullscreen(null))
+    tile.requestFullscreen = requestFullscreen
+    document.exitFullscreen = exitFullscreen
+
     const action = (label: string) => dropdownOptions.latest.find((o) => o.label === label)!
-    action('Focus on the document').onClick()
-    expect(focus.controller.documentFocused.value).toBe(true)
+    action('Fullscreen').onClick()
     await settle()
-    action('Show participants').onClick()
-    expect(focus.controller.documentFocused.value).toBe(false)
+    expect(requestFullscreen).toHaveBeenCalledTimes(1)
+    expect(action('Exit fullscreen')).toBeDefined()
+
+    action('Exit fullscreen').onClick()
     await settle()
-    action('Focus on the document').onClick()
-    expect(focus.controller.documentFocused.value).toBe(true)
+    expect(exitFullscreen).toHaveBeenCalledTimes(1)
+    expect(action('Fullscreen')).toBeDefined()
+
+    action('Fullscreen').onClick()
+    await settle()
+    expect(requestFullscreen).toHaveBeenCalledTimes(2)
 
     action('Unpin document').onClick()
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()
-    expect(focus.controller.documentFocused.value).toBe(false)
+    expect(exitFullscreen).toHaveBeenCalledTimes(2)
   })
 })

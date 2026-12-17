@@ -133,7 +133,13 @@ def start_new(meeting_id: str, content_doctype: str, role: str, replace: bool = 
     if not root:
         frappe.throw(_("You have no Drive to keep the document in"), frappe.PermissionError)
     folder = drive.ensure_folder(root, _("Meet"))
-    title = room.title or room.name
+    default_titles = {
+        "Writer Document": _("Meeting document"),
+        "Sheet": _("Meeting spreadsheet"),
+        "Presentation": _("Meeting presentation"),
+        "Drawing": _("Meeting whiteboard"),
+    }
+    title = room.title or default_titles.get(content_doctype, _("Meeting document"))
     try:
         node = drive.create_document(folder, title, content_doctype=content_doctype)
     except drive.DriveConflict as taken:

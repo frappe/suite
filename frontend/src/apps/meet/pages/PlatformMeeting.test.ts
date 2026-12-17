@@ -99,8 +99,6 @@ vi.mock('../composables/useContentShare', () => {
     provideContentShare: () => ({
       share: shareState.share,
       canShare: shareState.canShare,
-      documentFocused: ref(false),
-      focusDocument: vi.fn(),
       leave: shareState.leave,
     }),
   }

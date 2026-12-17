@@ -378,24 +378,6 @@ describe('a call’s content share', () => {
     expect(server.stops).toBe(2)
   })
 
-  it('focuses the document only while one is shared, and forgets it when the share changes', async () => {
-    const { controller, announce } = opened()
-    await settled()
-    controller.focusDocument(true)
-    expect(controller.documentFocused.value).toBe(false)
-
-    server.share = shared()
-    announce({ name: 'share-1', version: 1 })
-    await settled()
-    controller.focusDocument(true)
-    expect(controller.documentFocused.value).toBe(true)
-
-    server.share = null
-    announce(null)
-    await settled()
-    expect(controller.documentFocused.value).toBe(false)
-  })
-
   it('retries failed reads at 1s, 3s, and 9s, stops when exhausted, and resets on a new event', async () => {
     server.share = shared()
     const { controller, announce } = opened()

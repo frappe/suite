@@ -4,7 +4,6 @@ import {
   inject,
   onScopeDispose,
   provide,
-  ref,
   shallowRef,
   watch,
   type ComputedRef,
@@ -58,8 +57,6 @@ export interface ContentShareController {
   readonly isSharer: ComputedRef<boolean>
   readonly canStop: ComputedRef<boolean>
   readonly canShare: ComputedRef<boolean>
-  readonly documentFocused: Readonly<Ref<boolean>>
-  focusDocument(focused: boolean): void
   start(node: string, role: ShareRole, replace?: boolean): Promise<void>
   startNew(type: NewDocumentType, role: ShareRole, replace?: boolean): Promise<void>
   setRole(role: ShareRole): Promise<void>
@@ -78,7 +75,6 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   const schedule = options.setInterval ?? globalThis.setInterval
   const unschedule = options.clearInterval ?? globalThis.clearInterval
   const share = shallowRef<ContentShare | null>(null)
-  const documentFocused = ref(false)
   const isSharer = computed(() => !!share.value && share.value.sharer === options.localUserId())
   const canStop = computed(() => isSharer.value || (!!share.value && options.canModerate()))
   const canShare = computed(() => options.isJoined() && !options.guestProof())
@@ -232,7 +228,6 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
   watch(
     () => share.value?.name,
     (name, previous) => {
-      documentFocused.value = false
       if (previous) options.grid.unpinTile('content', previous)
       if (name) options.grid.pinTile('content', name)
     },
@@ -276,17 +271,11 @@ export function createContentShare(options: ContentShareOptions): ContentShareCo
     if (current && isSharer.value && !isUnloading) void stop().catch(() => {})
   })
 
-  function focusDocument(focused: boolean) {
-    documentFocused.value = focused && !!share.value
-  }
-
   return {
     share,
     isSharer,
     canStop,
     canShare,
-    documentFocused,
-    focusDocument,
     start,
     startNew,
     setRole,

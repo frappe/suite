@@ -15,7 +15,7 @@
       class="relative flex flex-1 gap-3 min-h-0 pointer-events-none"
     >
       <div
-        v-for="tile in shownPinnedTiles"
+        v-for="tile in pinnedTiles"
         :key="`${tile.type}-${tile.id}`"
         :ref="(el) => setPinnedPanelRef(el, tile)"
         class="relative rounded-6 overflow-hidden flex-1 h-full"
@@ -27,18 +27,12 @@
       tag="div"
       class="gap-2"
       :class="[
-        isDocumentFocused
-          ? 'h-0 w-0 overflow-hidden'
-          : mode === 'sidebar' && isMobile
-            ? 'flex shrink-0 h-[120px] max-h-[120px] mt-3 overflow-x-auto overflow-y-hidden'
-            : mode === 'sidebar'
-              ? 'grid auto-rows-fr md:auto-rows-[calc((100%-1.5rem)/4)] content-start mt-3 md:mt-0 md:ml-3 overflow-hidden'
-              : 'flex h-full flex-wrap justify-center content-start overflow-hidden',
-        mode === 'sidebar' && !isMobile && !isDocumentFocused
-          ? gridColumns === 2
-            ? 'w-72'
-            : 'w-64'
-          : '',
+        mode === 'sidebar' && isMobile
+          ? 'flex shrink-0 h-[120px] max-h-[120px] mt-3 overflow-x-auto overflow-y-hidden'
+          : mode === 'sidebar'
+            ? 'grid auto-rows-fr md:auto-rows-[calc((100%-1.5rem)/4)] content-start mt-3 md:mt-0 md:ml-3 overflow-hidden'
+            : 'flex h-full flex-wrap justify-center content-start overflow-hidden',
+        mode === 'sidebar' && !isMobile ? (gridColumns === 2 ? 'w-72' : 'w-64') : '',
       ]"
       :style="{
         gridTemplateColumns:
@@ -47,7 +41,6 @@
     >
       <ParticipantTile
         v-if="showLocalTile"
-        v-show="!isDocumentFocused"
         :key="`local-${localParticipant.user_id}`"
         :participant="localParticipant"
         :interactive="interactive"
@@ -82,14 +75,12 @@
 
       <ParticipantTile
         v-for="shareTile in allScreenShareTiles"
-        v-show="!isDocumentFocused"
         :key="shareTile.pinId"
         v-bind="getScreenShareTileBindings(shareTile)"
       />
 
       <div
         v-for="slot in vacantStripSlots"
-        v-show="!isDocumentFocused"
         :key="`vacant-${slot}`"
         aria-hidden="true"
         :style="{ ...tileStyle, order: slot + 1 }"
@@ -97,7 +88,6 @@
 
       <template v-for="participant in allParticipants" :key="`group-${participant.user_id}`">
         <ParticipantTile
-          v-show="!isDocumentFocused"
           v-bind="getParticipantTileBindings(participant)"
           @toggle-video-pause="toggleVideoPause(participant.user_id)"
         />
@@ -105,7 +95,6 @@
 
       <GroupTile
         v-if="displayParticipants.extra > 0"
-        v-show="!isDocumentFocused"
         key="layout-group"
         :count="displayParticipants.extra"
         :tooltip="hiddenParticipantsTooltip"
@@ -370,18 +359,6 @@ const contentTileId = computed(
 const isPinnedContent = computed(() =>
   pinnedTiles.value.some((t) => t.type === 'content' && t.id === contentTileId.value),
 )
-const isDocumentFocused = computed(
-  () =>
-    mode.value === 'sidebar' &&
-    isPinnedContent.value &&
-    !!contentShared.value &&
-    !!contentShare?.documentFocused.value,
-)
-const shownPinnedTiles = computed(() =>
-  isDocumentFocused.value
-    ? pinnedTiles.value.filter((tile) => tile.type === 'content')
-    : pinnedTiles.value,
-)
 
 const extraTileCount = computed(
   () =>
@@ -483,7 +460,7 @@ const tileStyle = computed(() => {
 const { pinnedTileStyles } = usePinnedTileAnimation({
   container,
   pinnedPanelsMap,
-  pinnedTiles: shownPinnedTiles,
+  pinnedTiles,
   visibleTileCount,
 })
 

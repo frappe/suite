@@ -53,7 +53,7 @@
         <ToolbarButton
           v-else-if="canShareDocument && !canScreenShare()"
           :show-tooltip="isVisible"
-          :title="__('Share a document')"
+          :title="__('Share a file')"
           @click="$emit('share-document')"
         >
           <MeetPresentIcon />
@@ -353,7 +353,7 @@ const presentOptions = computed(() => {
     },
     {
       icon: 'lucide-file-text',
-      label: __('Share a document'),
+      label: __('Share a file'),
       onClick: () => emit('share-document'),
     },
   ]

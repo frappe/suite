@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="open" :title="__('Share a document')" size="lg">
+  <Dialog v-model:open="open" :title="__('Share a file')" size="lg">
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2.5">
         <span class="text-sm text-ink-gray-6">{{ __('Create and share') }}</span>
@@ -134,7 +134,7 @@ async function share(kind: NewDocumentType | 'existing', run: (replace: boolean)
 
 async function shareExisting() {
   const picked = await dialogs.pickFile({
-    title: __('Share a document'),
+    title: __('Share a file'),
     action: __('Share'),
     doctypes: newTypes.map((choice) => choice.type),
   })

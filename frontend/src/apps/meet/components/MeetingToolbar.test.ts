@@ -178,18 +178,18 @@ function button(host: HTMLElement, label: string) {
 }
 
 describe('the meeting toolbar while presenting', () => {
-  it('keeps Share a document beside Stop sharing screen while the screen is shared', () => {
+  it('keeps Share a file beside Stop sharing screen while the screen is shared', () => {
     const { root: host } = mountToolbar({ canShareDocument: true, isScreenSharing: true })
     const labels = [...host.querySelectorAll('button')].map((element) =>
       element.textContent?.trim(),
     )
     expect(labels).toContain('Stop sharing screen')
-    expect(labels).toContain('Share a document')
+    expect(labels).toContain('Share a file')
     expect(labels).not.toContain('Toggle screen share')
-    expect(labels.indexOf('Stop sharing screen')).toBeLessThan(labels.indexOf('Share a document'))
+    expect(labels.indexOf('Stop sharing screen')).toBeLessThan(labels.indexOf('Share a file'))
 
     button(host, 'Stop sharing screen').click()
-    button(host, 'Share a document').click()
+    button(host, 'Share a file').click()
     expect(emitted).toEqual(['toggle-screen-share', 'share-document'])
   })
 })

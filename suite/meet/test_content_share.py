@@ -73,7 +73,10 @@ class TestContentShare(IntegrationTestCase):
         node = frappe.db.get_value(
             "Drive Node", started["node"], ["title", "content_doctype", "parent_node"], as_dict=True
         )
-        self.assertEqual((node.title, node.content_doctype), (self.room.title or self.room.name, "Sheet"))
+        self.assertEqual(
+            (node.title, node.content_doctype),
+            (self.room.title or "Meeting spreadsheet", "Sheet"),
+        )
         self.assertEqual(frappe.db.get_value("Drive Node", node.parent_node, "title"), "Meet")
         self.assertEqual(self._current(MEMBER)["name"], started["name"])
 

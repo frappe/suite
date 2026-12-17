@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="tile"
     class="relative flex flex-col overflow-hidden rounded-6 bg-surface-base text-ink-gray-8"
     :data-content-share="share.name"
   >
@@ -96,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { Badge, Button } from 'frappe-ui'
 import {
   computed,
@@ -115,7 +117,7 @@ import {
   type DocumentSession,
 } from '@/apps/drive'
 import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
-import { Dropdown } from '@/platform/feedback'
+import { Dropdown, toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -139,6 +141,8 @@ const stage = useMeetingStage()
 const grid = stage?.grid ?? meetingCtx?.gridLayout
 const isEncryptedCall = useE2EEState().isContextReady
 const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
+const tile = ref<HTMLElement | null>(null)
+const isFullscreen = ref(false)
 const session = shallowRef<DocumentSession | null>(null)
 const surface = shallowRef<Component | null>(null)
 const failure = ref('')
@@ -164,9 +168,6 @@ const isPinned = computed(() =>
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
-const focusLabel = computed(() =>
-  controller?.documentFocused.value ? __('Show participants') : __('Focus on the document'),
-)
 const roleLabel = computed(() => (props.share.role === 'edit' ? __('Can edit') : __('Can view')))
 const roleOptions = computed(() => [
   { label: __('Everyone can view'), onClick: () => controller?.setRole('view') },
@@ -174,9 +175,9 @@ const roleOptions = computed(() => [
 ])
 const moreOptions = computed(() => [
   {
-    icon: controller?.documentFocused.value ? 'lucide-minimize-2' : 'lucide-maximize-2',
-    label: focusLabel.value,
-    onClick: () => controller?.focusDocument(!controller.documentFocused.value),
+    icon: isFullscreen.value ? 'lucide-minimize-2' : 'lucide-maximize-2',
+    label: isFullscreen.value ? __('Exit fullscreen') : __('Fullscreen'),
+    onClick: () => void toggleFullscreen(),
   },
   {
     icon: 'lucide-external-link',
@@ -189,6 +190,24 @@ const moreOptions = computed(() => [
     onClick: togglePin,
   },
 ])
+
+useEventListener(document, 'fullscreenchange', () => {
+  isFullscreen.value = !!tile.value && document.fullscreenElement === tile.value
+})
+
+async function toggleFullscreen() {
+  const el = tile.value
+  if (!el) return
+  try {
+    if (document.fullscreenElement === el) {
+      await document.exitFullscreen()
+    } else {
+      await el.requestFullscreen()
+    }
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : __('Failed to toggle fullscreen'))
+  }
+}
 
 function present(next: DocumentSession | null, nextSurface: Component | null) {
   const previous = session.value
@@ -204,8 +223,10 @@ function openInTab() {
 function togglePin() {
   if (!grid) return
   if (isPinned.value) {
+    if (tile.value && document.fullscreenElement === tile.value) {
+      void document.exitFullscreen?.().catch(() => {})
+    }
     grid.unpinTile('content', props.share.name)
-    controller?.focusDocument(false)
   } else grid.pinTile('content', props.share.name)
 }
 
@@ -254,6 +275,9 @@ async function openShared() {
 }
 
 onBeforeUnmount(() => {
+  if (tile.value && document.fullscreenElement === tile.value) {
+    void document.exitFullscreen?.().catch(() => {})
+  }
   opening += 1
   present(null, null)
 })

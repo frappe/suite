@@ -11,7 +11,7 @@ function editorOn(page: Page) {
 async function shareNewDocument(page: Page) {
 	await page.getByRole("toolbar", { name: "Meeting controls" }).hover();
 	await page.getByRole("button", { name: "Present" }).click();
-	await page.getByText("Share a document").first().click();
+	await page.getByText("Share a file").first().click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByRole("radio", { name: "Can edit" }).click();
 	await expect(dialog.getByText("Guests in the call can view but not edit.")).toBeVisible();
