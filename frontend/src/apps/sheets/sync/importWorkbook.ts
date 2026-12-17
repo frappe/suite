@@ -191,7 +191,11 @@ export function importWorkbook(file: Uint8Array, reserve: (cells: number) => voi
 
 function keepUnspilled(workbook: SharedWorkbook, fallbacks: ArrayFallback[]): string[] {
   if (!fallbacks.length) return []
-  workbook.evaluate()
+  try {
+    workbook.evaluate()
+  } catch {
+    return []
+  }
   const spilled = fallbacks.filter(({ tab, at }) => workbook.spills(tab, ...at))
   for (const { tab, at, value } of spilled) workbook.typeNew(tab, [[...at, value, null, null]])
   return spilled.map(({ cell }) => cell)

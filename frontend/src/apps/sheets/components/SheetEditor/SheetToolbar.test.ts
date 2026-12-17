@@ -663,16 +663,21 @@ describe('SheetToolbar (row 2)', () => {
     try {
       const { root } = mountRow()
       await settle()
+      const cellEditor = document.createElement('textarea')
+      document.body.append(cellEditor)
+      cellEditor.focus()
       const more = button(root, 'More tools')
       expect(mousedown(more)).toBe(true)
       expect(cellEditPlace(more, false)).toBe('tools')
       more.click()
       await settle()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(document.activeElement).toBe(cellEditor)
       const panel = document.querySelector('.sn-more')!
       const fill = panel.querySelector<HTMLElement>('button[aria-label="Fill colour"]')!
       const link = panel.querySelector<HTMLElement>('button[aria-label="Link"]')!
       expect(mousedown(fill)).toBe(true)
-      expect(cellEditPlace(fill, true)).toBe('popup')
+      expect(cellEditPlace(fill, true)).toBe('tools')
       expect(mousedown(link)).toBe(false)
       expect(cellEditPlace(link, true)).toBeNull()
     } finally {

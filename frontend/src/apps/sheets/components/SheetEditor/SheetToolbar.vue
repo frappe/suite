@@ -338,7 +338,7 @@
         <ReuseGroup :name="name" />
       </div>
       <div v-if="fit < GROUPS.length" class="sn-more-slot">
-        <Popover side="bottom" align="end">
+        <Popover side="bottom" align="end" :auto-focus="moreTakesFocus">
           <template #trigger="{ open }">
             <Button
               :aria-label="__('More tools')"
@@ -347,7 +347,8 @@
               icon="lucide-chevrons-right"
               :tooltip="__('More tools')"
               v-bind="CELL_EDIT_ON"
-              @mousedown.prevent
+              @mousedown.prevent="noteMoreFocus"
+              @keydown="moreTakesFocus = true"
             />
           </template>
           <template #default="{ close }">
@@ -465,6 +466,11 @@ const CELL_EDIT_GROUPS: ReadonlySet<ToolGroup> = new Set([
   'cells',
 ])
 const CELL_EDIT_ON = cellEditMark(true)
+const moreTakesFocus = ref(true)
+
+function noteMoreFocus() {
+  moreTakesFocus.value = !isTextField(document.activeElement)
+}
 
 function keepCellEdit(event: MouseEvent) {
   const el = event.target
