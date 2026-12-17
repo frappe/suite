@@ -2,7 +2,9 @@ import type { CheerioAPI } from 'cheerio'
 
 import { CARRIED_OVER } from '@/apps/mail/utils/editorColors'
 
-const LOOK: Record<string, [string, string][]> = {
+type Look = readonly (readonly [string, string])[]
+
+const LOOK = {
   table: [
     ['border-collapse', 'collapse'],
     ['width', '100%'],
@@ -18,15 +20,15 @@ const LOOK: Record<string, [string, string][]> = {
     ['border', '1px solid #e2e2e2'],
     ['padding', '8px'],
   ],
-}
+} satisfies Record<string, Look>
 
 const declares = (style: string, property: string) =>
   new RegExp(`(^|;)\\s*${property}\\s*:`, 'i').test(style)
 
-const withLook = (style: string, look: [string, string][]) => {
-  const missing = look
-    .filter(([property]) => !declares(style, property))
-    .map(([property, value]) => `${property}: ${value}`)
+const withLook = (style: string, look: Look) => {
+  const missing = look.flatMap(([property, value]) =>
+    declares(style, property) ? [] : [`${property}: ${value}`],
+  )
   if (!missing.length) return style
   return [missing.join('; '), style.replace(/;\s*$/, '')].filter(Boolean).join('; ')
 }
@@ -39,10 +41,11 @@ const withLook = (style: string, look: [string, string][]) => {
  * the editor, is kept, and tables quoted from earlier mail keep their sender's look.
  */
 export const drawEditorTables = ($: CheerioAPI) => {
-  $('table, th, td').each((_, element) => {
-    const part = $(element)
-    if (part.closest(CARRIED_OVER).length) return
-    const look = LOOK[element.tagName.toLowerCase()]
-    if (look) part.attr('style', withLook(part.attr('style') ?? '', look))
-  })
+  for (const [tag, look] of Object.entries(LOOK)) {
+    $(tag).each((_, element) => {
+      const part = $(element)
+      if (part.closest(CARRIED_OVER).length) return
+      part.attr('style', withLook(part.attr('style') ?? '', look))
+    })
+  }
 }
