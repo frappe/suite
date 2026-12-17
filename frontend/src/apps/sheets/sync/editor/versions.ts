@@ -29,6 +29,8 @@ const VERSION_HOST: PageHost = {
     ownArrival: null,
     select() {},
     type() {},
+    view() {},
+    follow() {},
     onChange: () => () => {},
   },
   listen: () => () => {},
