@@ -34,9 +34,6 @@ class SuiteBoot(unittest.TestCase):
         self.root_locations = self.enterContext(
             mock.patch("suite.www.suite.drive.root_locations", return_value=self.roots)
         )
-        self.inference_configured = self.enterContext(
-            mock.patch("suite.suite_core.inference.is_configured", return_value=True)
-        )
 
     def test_logged_in_boot_shape(self):
         boot = www.get_boot()
@@ -49,8 +46,6 @@ class SuiteBoot(unittest.TestCase):
         self.assertEqual(boot["max_file_size"], 1024 * 1024 * 1024)
         self.assertEqual(boot["drive_roots"], self.roots)
         self.assertIs(boot["suite_allow_public_links"], True)
-        self.assertIs(boot["meet_summary_available"], True)
-        self.inference_configured.assert_called_once_with(allow_fetch=False)
         self.assertNotIn("suite_flip_shell", boot)
         self.assertNotIn("suite_flip_files", boot)
 
@@ -73,8 +68,6 @@ class SuiteBoot(unittest.TestCase):
         self.assertEqual(boot["suite_workspace_logo"], "")
         self.assertIsNone(boot["drive_roots"])
         self.assertIs(boot["suite_allow_public_links"], False)
-        self.assertIs(boot["meet_summary_available"], False)
-        self.inference_configured.assert_not_called()
         self.get_onboarding_state.assert_not_called()
         self.public_links_allowed.assert_not_called()
         self.get_workspace.assert_not_called()
