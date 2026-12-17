@@ -85,11 +85,23 @@ def loaded_by(changes: Iterable[dict]) -> set[int]:
     return {op["rev"] for change in changes for op in change["ops"] if op["op"] == "load"}
 
 
-def next_copy(contents: Contents, revs: Iterable[int] | None = None, *, only_try: bool = False) -> dict:
+def next_copy(
+    contents: Contents,
+    revs: Iterable[int] | None = None,
+    *,
+    only_try: bool = False,
+    timeout_s: float | None = None,
+) -> dict:
     """Let the browser's code apply the changes to the copy: answers the next copy's files, or the change that failed."""
     revs = contents.applied_revs if revs is None else list(revs)
     request = {"rev": contents.rev, "revs": revs, "onlyTry": only_try}
-    return node.ask({"copy": request}, parts_of(contents, revs))["copy"]
+    parts = parts_of(contents, revs)
+    answer = (
+        node.ask({"copy": request}, parts)
+        if timeout_s is None
+        else node.ask({"copy": request}, parts, timeout_s)
+    )
+    return answer["copy"]
 
 
 def parts_of(contents: Contents, revs: Iterable[int]) -> list[bytes]:

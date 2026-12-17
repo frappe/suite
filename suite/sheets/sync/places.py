@@ -150,6 +150,39 @@ def place_now() -> Iterator[bool]:
                 queue_worker()
 
 
+def run_now(method: str, sheet: str, **options: object) -> bool:
+    """Run and commit `method(sheet, **options)` in the caller's request, as its user, when a place is free; False when
+    every place is taken or the sheet's calculation runs already, so the caller asks for it with `request_calculation`.
+
+    A job that waited for the same calculation finds nothing left to run.
+    """
+    redis = get_redis_conn()
+    calculation = json.dumps([method, sheet])
+    token = secrets.token_hex(16)
+    place = take_place(redis, token)
+    if place is None:
+        return False
+
+    key = sheet_key(calculation)
+    try:
+        if not redis.set(key, token, nx=True, ex=LEASE_SECONDS):
+            return False
+
+        try:
+            with renewed(redis, token, place, key):
+                frappe.get_attr(method)(sheet, **options)
+                frappe.db.commit()
+            redis.zrem(site_key("waiting"), calculation)
+            forget_tries(redis, calculation)
+        finally:
+            redis.eval(RELEASE_SCRIPT, 1, key, token)
+        return True
+    finally:
+        redis.eval(RELEASE_SCRIPT, 1, place, token)
+        if redis.zcard(site_key("waiting")):
+            queue_worker()
+
+
 @contextmanager
 def renewed(redis: Redis, token: str, *keys: str) -> Iterator[None]:
     """Keep `keys` from expiring while the block runs, where `token` still holds them, every `RENEW_SECONDS`."""
