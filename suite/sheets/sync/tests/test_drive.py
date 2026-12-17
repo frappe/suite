@@ -30,6 +30,7 @@ from suite.tests.utils import ensure_user, session_for
 OWNER = "sheets-drive-owner@example.com"
 STRANGER = "sheets-drive-stranger@example.com"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+RUN_NOW = places.run_now
 
 
 class TestDriveActions(OpenSheet, IntegrationTestCase):
@@ -52,6 +53,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         for started in (
             patch.dict(frappe.local.conf, sheets_new_sync="new"),
             patch.object(places, "request_calculation"),
+            patch.object(places, "run_now", return_value=False),
         ):
             started.start()
             self.addCleanup(started.stop)
@@ -101,6 +103,20 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         self.assertEqual(self.save({"op": "load", "rev": versions.loadable_rev(self.node, seq)})["rev"], 4)
 
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
+
+    def test_a_version_is_made_ready_on_the_first_ask_while_a_place_is_free(self):
+        seq = drive.take_version(self.node, kind="milestone", label="Journey version")
+        frappe.db.commit()
+        self.save(typed(A1="", A2="", A3="after"))
+        places.run_now.side_effect = RUN_NOW
+
+        ready = versions.prepared(self.node, seq)
+
+        places.request_calculation.assert_not_called()
+        self.assertEqual(ready["label"], "Before restoring “Journey version”")
+        self.assertEqual(self.save({"op": "load", "rev": ready["rev"]})["rev"], 4)
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
 

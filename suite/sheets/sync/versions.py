@@ -23,8 +23,9 @@ CONVERT_S = 60
 def loadable_rev(node: str, seq: int) -> int | None:
     """Answer the rev of the saved copy that holds version `seq`, for a `load` change to name.
 
-    None while a background calculation makes that copy: a version taken between two saved copies is one and the changes
-    after it.
+    A version taken between two saved copies is one and the changes after it: its copy is made in this request while a
+    calculation place is free, so a restore doesn't wait behind the job queue. Otherwise None while a background
+    calculation makes it.
     """
     doc = rows.find_doc(node)
     contents = read_version(node, seq)
@@ -35,7 +36,11 @@ def loadable_rev(node: str, seq: int) -> int | None:
         return contents.rev
 
     if contents.rev > contents.copy_rev:
-        places.request_calculation(PREPARE, f"{doc.id}:{node}:{seq}")
+        calculation = f"{doc.id}:{node}:{seq}"
+        if places.run_now(PREPARE, calculation):
+            return contents.rev
+
+        places.request_calculation(PREPARE, calculation)
         return None
 
     copies.store_copy(doc.id, contents.rev, contents.copies[contents.copy_rev])
