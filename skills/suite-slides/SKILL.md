@@ -14,11 +14,11 @@ Three ways in:
 - **frappectl.** `frappectl auth login <site>` signs the user in through their browser. Then call a row's method with the row's HTTP verb:
 
   ```sh
-  frappectl method call -X PUT suite.drive.http.routes.node_put_grant -F node=<node> -F principal=<user id> -F role:=40
+  frappectl method call -X PUT suite.drive.http.routes.node_put_grant -f node=<node> -f principal=<user id> -F role:=40
   ```
 
-  - `-X` is the verb. Without it the call is a POST, and a wrong verb answers "Not permitted".
-  - The fields are the HTTP body's, plus `node` and `slide_id` where the path has them. `-F key=value` sends text. `-F key:=<json>` sends a number, a list or an object.
+  - `-X` is the row's verb. Pass it on every call: a wrong verb answers "Not permitted".
+  - The fields are the HTTP body's, plus `node` and `slide_id` where the path has them. `-f key=value` sends text. `-F key:=<json>` sends a number, a list or an object.
   - frappectl prints the result itself, with no `data` around it.
   - frappectl prints only a refusal's message, not its class or fields. When a step below needs those, use HTTP.
 - **HTTP.** An API key of the user you work for, read from the environment. Send both headers on every call, with your own name in the second:
