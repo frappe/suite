@@ -208,6 +208,28 @@ class QueryArguments(JMAPEventsTestCase):
             self.assertIs(call["expandRecurrences"], False)
 
 
+class QueryWindow(JMAPEventsTestCase):
+    """A window's ends travel as clock times in the query's zone, the way the server reads them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.found(lambda args: [])
+
+    def test_a_window_in_utc_is_sent_as_the_clock_reads_it_in_the_query_time_zone(self):
+        window = {"after": "2026-12-17T13:00:00Z", "before": "2026-12-17T14:00:00Z"}
+        jmap_events.query_events(
+            self.client,
+            {"operator": "AND", "conditions": [window, {"inCalendar": "cal-1"}]},
+            time_zone="Asia/Kolkata",
+        )
+
+        (call,) = self.sent("CalendarEvent/query")
+        self.assertEqual(
+            call["filter"]["conditions"],
+            [{"after": "2026-12-17T18:30:00", "before": "2026-12-17T19:30:00"}, {"inCalendar": "cal-1"}],
+        )
+
+
 class GetEvents(JMAPEventsTestCase):
     def test_asking_for_no_ids_asks_the_server_nothing(self):
         self.assertEqual(jmap_events.get_events(self.client, []), [])
