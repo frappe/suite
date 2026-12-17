@@ -138,6 +138,9 @@ export function createMouse(o: MouseOptions): Mouse {
   const fill = createFillHandle({
     range: () => S.range(),
     anchor: () => S.anchor,
+    setAnchor: (r, c) => {
+      S.anchor = { r, c }
+    },
     extendSel: o.extendSel,
     reveal: o.reveal,
     render: o.render,
