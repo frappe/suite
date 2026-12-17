@@ -129,6 +129,11 @@ export class Engine {
     return anchor && [anchor[0] - 1, anchor[1] - 1]
   }
 
+  spills(cell: Cell): boolean {
+    const size = this.filledBy(cell)
+    return (!!size && size[0] * size[1] > 1) || this.shown(cell) === '#SPILL!'
+  }
+
   private filledBy({ sheet, row, col }: Cell): Span | null {
     const shape = this.model.getCellArrayStructure(sheet, row + 1, col + 1)
     if (typeof shape !== 'object' || !('DynamicAnchor' in shape)) return null

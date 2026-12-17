@@ -200,6 +200,11 @@ export class SharedWorkbook {
     return place && this.grid.engine.shown(place)
   }
 
+  spills(tab: string, r: string, c: string): boolean {
+    const place = this.grid.at(tab, r, c)
+    return !!place && this.grid.engine.spills(place)
+  }
+
   cellAt(tab: string, row: number, col: number): CellNow | null {
     const { engine } = this.grid
     const view = this.grid.view(tab)

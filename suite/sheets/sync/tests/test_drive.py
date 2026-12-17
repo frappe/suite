@@ -1,4 +1,5 @@
 import io
+import json
 import uuid
 import zipfile
 from datetime import date
@@ -383,6 +384,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         sheet["E2"], sheet["E3"] = 4, 6
         sheet["G1"] = DataTableFormula(ref="G1:G2", r1="A1")
         sheet["G2"] = 7
+        sheet["H1"] = ArrayFormula("H1", "=A1:A3*2")
         stream = io.BytesIO()
         book.save(stream)
         saved = _with_saved_values(
@@ -390,12 +392,14 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
             {
                 '<f t="array" ref="E1:E3">A1:A3*2</f>': "2",
                 '<f t="dataTable" ref="G1:G2" r1="A1"></f>': "9",
+                '<f t="array" ref="H1">A1:A3*2</f>': "2",
             },
         )
 
         workbook = _workbook_from_xlsx(saved, "Array.xlsx")
         self.assertNotIn("<openpyxl", workbook)
         self.assertNotIn("object at 0x", workbook)
+        self.assertEqual(json.loads(workbook)["arrayFallbacks"], {"Plan": {"H1": "2"}})
         imported = drive.create_document(self.home, uuid.uuid4().hex[:8], content_doctype="Sheet")
         imports.wait(imported, workbook)
         frappe.db.commit()
@@ -403,15 +407,19 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
 
         tab = Tab(imported, OWNER, session_for(OWNER))
         notes = tab.ask("GET", "/import-notes")[1]["notes"]
-        self.assertEqual((notes["arrays"], notes["arrayCount"]), (["Plan!E1", "Plan!G1"], 2))
+        self.assertEqual((notes["arrays"], notes["arrayCount"]), (["Plan!E1", "Plan!G1", "Plan!H1"], 3))
         self.use(imported)
         self.start_session()
         texts = self.texts()["0.1"]
         self.assertEqual(texts[3], "=SUM(A1:A3*B1:B3)", "a formula the engine works out stays a formula")
         self.assertEqual((texts[4], texts[6]), ("2", "9"), "the rest keep the value Excel saved")
+        self.assertEqual(
+            texts[7], "2", "a one-cell array formula whose result would spill keeps its saved value"
+        )
         [shown] = agent.values(imported)["sheets"]
         self.assertEqual(
-            [row[3:7] for row in shown["rows"][:3]], [["32", "2", "", "9"], ["", "4", "", "7"], ["", "6"]]
+            [row[3:8] for row in shown["rows"][:3]],
+            [["32", "2", "", "9", "2"], ["", "4", "", "7"], ["", "6"]],
         )
 
     def test_a_sheet_being_prepared_shows_the_first_rows_of_each_tab_to_readers_only(self):
