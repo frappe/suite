@@ -1,4 +1,5 @@
 import io
+import subprocess
 import uuid
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 
 from suite import drive
+from suite.sheets.content import agent
 from suite.sheets.content.agent import SheetsRefused, WriteBusy
 from suite.sheets.content.tests.support import require_converter
 from suite.sheets.content.tests.test_pushes import call_route
@@ -17,6 +19,7 @@ from suite.sheets.http import routes
 from suite.sheets.http.tests.test_spreadsheet_writes import delete_log
 from suite.sheets.sync import agent as sync_agent
 from suite.sheets.sync import downloads
+from suite.sheets.sync import node as node_child
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.tests.utils import ensure_user, session_for
 
@@ -77,9 +80,8 @@ class TestXlsxRoutes(IntegrationTestCase):
         self.assertEqual((saved["parent_node"], saved["title"]), (self.folder, f"{self.title}.xlsx"))
         stored, _mime = drive.read_file(saved["name"])
         self.assertEqual(self.book(stored.read(), data_only=True)["Data"]["B4"].value, 42.5)
-        again = routes.spreadsheet_xlsx_save(self.node)
-        self.assertEqual(again["title"], saved["title"])
-        self.assertNotEqual(again["name"], saved["name"])
+        frappe.db.commit()
+        self.assertEqual(routes.spreadsheet_xlsx_save(self.node)["title"], f"{self.title} (2).xlsx")
 
     def test_a_save_goes_to_the_folder_named_and_needs_adding_there(self):
         other = drive.ensure_folder(self.folder, f"Exports {uuid.uuid4().hex[:8]}")
@@ -115,8 +117,8 @@ class TestXlsxRoutes(IntegrationTestCase):
 
     def test_a_refused_download_is_named_and_saves_nothing(self):
         for reason, words in (
-            (downloads.TOO_LARGE, "too large"),
-            (downloads.TOO_SLOW, "too long"),
+            (downloads.TOO_LARGE, "^TOO_LARGE: "),
+            (downloads.TOO_SLOW, "^TOO_SLOW: "),
         ):
             with (
                 self.subTest(reason),
@@ -128,6 +130,26 @@ class TestXlsxRoutes(IntegrationTestCase):
         self.assertFalse(
             frappe.db.exists("Drive Node", {"parent_node": self.folder, "title": f"{self.title}.xlsx"})
         )
+
+    def test_a_file_past_the_converters_memory_is_refused_as_too_large(self):
+        crashed = node_child.NodeFailed("exit 134: JavaScript heap out of memory")
+        crashed.__cause__ = subprocess.CalledProcessError(134, ["node"])
+        with (
+            patch.object(node_child, "ask", side_effect=crashed),
+            self.assertRaisesRegex(SheetsRefused, "^TOO_LARGE: "),
+        ):
+            routes.spreadsheet_xlsx(self.node)
+
+    def test_a_title_becomes_a_file_name_a_header_carries(self):
+        for title, name in (
+            ("Prices", "Prices.xlsx"),
+            ('Q1 "plan"\nfinal', "Q1 planfinal.xlsx"),
+            ("a/b\\c", "abc.xlsx"),
+            ("Imported.xlsx", "Imported.xlsx"),
+            (" .. ", "Spreadsheet.xlsx"),
+        ):
+            with self.subTest(title):
+                self.assertEqual(agent.xlsx_name(title), name)
 
     def test_a_spreadsheet_on_todays_sync_is_refused(self):
         keep_new_sheets_on_todays_sync(self)

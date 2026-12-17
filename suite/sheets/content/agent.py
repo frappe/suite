@@ -71,9 +71,10 @@ REASONS = {
     "include": "INCLUDE: include must list some of formats, sizes, merges and objects",
     "too_large_range": "TOO_LARGE: formats on {sheet} cover over 100,000 cells: send a smaller range",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
-    downloads.TOO_LARGE: "The spreadsheet is too large to download here: over 200,000 cells, or cells spread over "
-    "more than 1,000,000",
-    downloads.TOO_SLOW: "The file takes too long to build here: read the spreadsheet instead",
+    downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over 200,000 cells, cells "
+    "spread over more than 1,000,000 places, or more memory than the server gives a file: read it instead",
+    downloads.TOO_SLOW: "TOO_SLOW: the file took over a minute to build: try once more later, or read the "
+    "spreadsheet instead",
 }
 CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
@@ -282,24 +283,37 @@ def values(node: str, range: object = None, include: object = None) -> dict:
 
 
 def xlsx(node: str) -> tuple[str, bytes]:
-    """Answer a spreadsheet's title and the .xlsx file of it as it is now."""
+    """Answer the file name and the .xlsx file of a spreadsheet as it is now."""
     check_readable(node)
     try:
-        return drive.node_title(node), downloads.xlsx(node)
+        return xlsx_name(drive.node_title(node)), downloads.xlsx(node)
     except downloads.DownloadRefused as refused:
         raise SheetsRefused(_(REASONS[refused.reason])) from None
-    except (sync_agent.NoPlace, CopyFailed, node_child.NodeFailed):
+    except node_child.NodeFailed as failed:
+        if isinstance(failed.__cause__, subprocess.CalledProcessError):
+            raise SheetsRefused(_(REASONS[downloads.TOO_LARGE])) from None
+
         raise no_answer() from None
+    except (sync_agent.NoPlace, CopyFailed):
+        raise no_answer() from None
+
+
+def xlsx_name(title: str) -> str:
+    """Answer a spreadsheet's title as an .xlsx file name a header can carry."""
+    name = "".join(character for character in title if character.isprintable() and character not in '/\\"')
+    return f"{name.strip(' .').removesuffix('.xlsx') or 'Spreadsheet'}.xlsx"
 
 
 def save_xlsx(node: str, parent: str | None = None) -> str:
     """Keep the .xlsx file of a spreadsheet in Drive, in `parent` or else beside the spreadsheet, and answer its
     node."""
-    check_readable(node)
-    folder = parent or drive.get_node(node)["parent_node"] or ""
+    folder = parent or drive.get_node(node)["parent_node"]
+    if not folder:
+        raise SheetsRefused(_("The spreadsheet has no folder: send parent, the folder to keep the file in"))
+
     drive.check(folder, drive.UPLOAD)
-    title, data = xlsx(node)
-    return drive.store_file(folder, f"{title}.xlsx", io.BytesIO(data))
+    name, data = xlsx(node)
+    return drive.store_file(folder, name, io.BytesIO(data))
 
 
 def unsynced(

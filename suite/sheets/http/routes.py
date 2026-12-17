@@ -211,9 +211,9 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
-XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 API_VERSION = 3
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def refusing(handler: Callable) -> Callable:
@@ -351,9 +351,9 @@ def spreadsheet_describe(node: str) -> SpreadsheetOutline:
 @refusing
 def spreadsheet_xlsx(node: str) -> Response:
     """Answer a spreadsheet as an .xlsx file, as the browser's Download makes it."""
-    title, data = agent.xlsx(node)
+    name, data = agent.xlsx(node)
     response = Response(data, status=200, mimetype=XLSX_MIME)
-    response.headers.set("Content-Disposition", "attachment", filename=f"{title}.xlsx")
+    response.headers.set("Content-Disposition", "attachment", filename=name)
     return response
 
 
