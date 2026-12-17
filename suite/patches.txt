@@ -165,3 +165,5 @@ suite.mail.patches.add_push_notification_rate_limit
 suite.mail.patches.heal_push_subscriptions_for_url_token
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default
+# Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
+suite.suite_core.patches.make_suite_users_system_users
