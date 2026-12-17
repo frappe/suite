@@ -11,9 +11,9 @@ function presenceOn(awareness: Awareness): RoomPresence {
   return { awareness, peers: [], ownPid: 1, ownArrival: 0, onChange: () => () => {} }
 }
 
-function open(canWrite = true) {
+function open() {
   const awareness = new Awareness(new Doc())
-  const shared = sharedPresence(presenceOn(awareness), () => canWrite)
+  const shared = sharedPresence(presenceOn(awareness))
   return { awareness, ...shared }
 }
 
@@ -60,15 +60,6 @@ describe('sharedPresence', () => {
       count: 1,
       slide: 'slide-2',
     })
-  })
-
-  it('keeps a reader’s text caret to itself but still sends the slide shown', () => {
-    const { awareness, publishSlide, textPresence } = open(false)
-
-    publishSlide('slide-2')
-    textPresence.awareness.setLocalStateField('cursor', { anchor: 'a', head: 'b' })
-
-    expect(awareness.getLocalState()!.cursor).toEqual({ slide: 'slide-2' })
   })
 
   it('shows the caret code only a caret', () => {

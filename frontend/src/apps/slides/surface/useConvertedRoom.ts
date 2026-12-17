@@ -260,7 +260,7 @@ export function useConvertedRoom({
 
   function seat(liveRoom: CollabRoom) {
     const { doc } = liveRoom
-    const shared = sharedPresence(liveRoom.presence!, canWrite)
+    const shared = sharedPresence(liveRoom.presence!)
     deck = openLiveDeck(doc, {
       slides: storeSlides,
       flatten,

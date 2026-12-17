@@ -36,20 +36,19 @@ function caretOnly(state: PeerState): PeerState {
   return { ...state, [CURSOR]: caretOf(state[CURSOR]) }
 }
 
-export function sharedPresence(presence: RoomPresence, canWrite: () => boolean) {
+export function sharedPresence(presence: RoomPresence) {
   const { awareness } = presence
   let caret: Caret | null = null
   let selected: string[] = []
   let slide: string | null = null
 
   function publish() {
-    const ownCaret = canWrite() ? caret : null
-    if (!ownCaret && !selected.length && !slide) {
+    if (!caret && !selected.length && !slide) {
       awareness.setLocalStateField(CURSOR, null)
       return
     }
 
-    const position: PeerPosition = { ...ownCaret }
+    const position: PeerPosition = { ...caret }
     if (selected.length) {
       position.elements = selected.slice(0, MAX_SHARED_ELEMENTS)
       position.count = selected.length
