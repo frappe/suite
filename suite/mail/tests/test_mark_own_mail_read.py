@@ -9,12 +9,14 @@ from unittest import mock
 
 from frappe.tests import UnitTestCase
 
+from suite.mail.doctype.mail_message import mail_message
 from suite.mail.jmap import account_view
 from suite.mail.patches import mark_own_mail_read as patch
 from suite.mail.tests.fake_mail_server import ACCOUNT, USER, FakeEmail, FakeMailServer, minutes_after
 from suite.mail.tests.test_large_conversations import clear_store
 
 AT = "2026-06-01T00:00:00Z"
+ALIAS = "me@other-domain.test"
 
 
 class MarkOwnMailRead(UnitTestCase):
@@ -28,7 +30,8 @@ class MarkOwnMailRead(UnitTestCase):
                 patch, "get_account_client", return_value=account_view(self.server.client(), ACCOUNT)
             ),
             mock.patch.object(patch, "get_enabled_account_user", return_value=USER),
-            mock.patch.object(patch, "get_account_emails", return_value=[USER]),
+            mock.patch.object(patch, "get_account_emails", return_value=[USER, ALIAS]),
+            mock.patch.object(mail_message, "get_account_emails", return_value=[USER, ALIAS]),
             mock.patch.object(patch, "user_context", return_value=nullcontext()),
         ):
             patcher.__enter__()
@@ -50,9 +53,11 @@ class MarkOwnMailRead(UnitTestCase):
             as_change=False,
         )
 
-    def test_marks_only_the_unread_copies_of_mail_you_sent(self):
+    def test_marks_only_the_unread_copies_of_mail_you_sent_from_any_of_your_addresses(self):
         self.add("copy-sent", ("Me", USER), {"$seen": True}, {"sent": True})
         self.add("copy", ("Me", USER.upper()), {})
+        self.add("alias-copy-sent", ("Me", ALIAS), {"$seen": True}, {"sent": True})
+        self.add("alias-copy", ("Me", ALIAS), {})
         self.add("returned-sent", ("Me", USER), {"$seen": True}, {"sent": True})
         self.add("returned", ("Me", USER), {"returned": True, "no_reply": True})
         self.add("shared", ("Team", USER), {}, thread="U")
@@ -61,6 +66,6 @@ class MarkOwnMailRead(UnitTestCase):
 
         marked = patch.mark_account_own_mail_read(ACCOUNT)
 
-        self.assertEqual(marked, ["copy"])
+        self.assertEqual(sorted(marked), ["alias-copy", "copy"])
         unread = {id for id, email in self.server.emails.items() if not email.keywords.get("$seen")}
         self.assertEqual(unread, {"returned", "shared", "lookalike", "other"})
