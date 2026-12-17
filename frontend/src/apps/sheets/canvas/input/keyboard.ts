@@ -37,6 +37,7 @@ export interface KeyboardOptions {
   skipHiddenCol(c: number, dc: number): number
   pageRows(): number
   reveal(r: number, c: number): void
+  onMac(): boolean
   editValue(r: number, c: number): string
   forgetCells(ids: readonly string[]): void
   render(): void
@@ -207,7 +208,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
-    if (e.key === 'Delete' && e.shiftKey && !mod) return
+    if (e.key === 'Delete' && e.shiftKey && !mod && !o.onMac()) return
 
     if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
       e.preventDefault()

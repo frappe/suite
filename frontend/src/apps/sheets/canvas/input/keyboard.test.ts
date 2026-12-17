@@ -60,6 +60,7 @@ function setup(over: Partial<KeyboardOptions> = {}, host: KeyboardHost = {}) {
     skipHiddenCol: (c) => c,
     pageRows: () => 20,
     reveal: vi.fn(),
+    onMac: () => false,
     editValue: () => '=A1+1',
     forgetCells: vi.fn(),
     render: vi.fn(),
@@ -279,6 +280,13 @@ describe('standard keys left out of L-86', () => {
     h.opts.canvas.dispatchEvent(ev)
     expect(ev.defaultPrevented).toBe(false)
     expect(onCommit).not.toHaveBeenCalled()
+  })
+
+  it('Shift+Delete still clears on a Mac, where the browser has no Shift+Delete cut', () => {
+    const onCommit = vi.fn()
+    const h = setup({ onMac: () => true }, { onCommit })
+    h.press('Delete', { shiftKey: true })
+    expect(onCommit).toHaveBeenCalledWith('A1', '')
   })
 
   it('Shift+Backspace still clears', () => {

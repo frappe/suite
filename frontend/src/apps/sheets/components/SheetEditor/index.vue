@@ -714,7 +714,7 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
+import { isMacPlatform, ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
@@ -2629,6 +2629,7 @@ function _setupGridInstance() {
       canEdit: () => !readOnly.value,
     },
     lazyValues: true,
+    onMac: isMacPlatform,
   })
   grid.onRender(() => {
     onLinkGridRender()
