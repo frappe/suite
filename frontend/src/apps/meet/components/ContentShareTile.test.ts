@@ -39,6 +39,23 @@ vi.mock('@/apps/drive', async () => {
     },
   }
 })
+const dropdownOptions = vi.hoisted(() => ({
+  latest: new Array<{ label: string; onClick: () => void }>(),
+}))
+vi.mock('@/platform/feedback', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    Dropdown: defineComponent({
+      props: ['options'],
+      setup(props, { slots }) {
+        return () => {
+          if (Array.isArray(props.options)) dropdownOptions.latest = props.options
+          return h('div', { 'data-dropdown': '' }, slots.default?.())
+        }
+      },
+    }),
+  }
+})
 vi.mock('../composables/useContentShare', () => ({
   useContentShare: () => focus.controller,
 }))
@@ -54,6 +71,7 @@ const focus = vi.hoisted(() => ({
     focusDocument: (focused: boolean) => (focus.controller.documentFocused.value = focused),
   },
 }))
+focus.controller.documentFocused = ref(false)
 
 let app: App | null = null
 
@@ -163,11 +181,11 @@ describe('a shared document on the stage', () => {
     await settle()
     const region = root.querySelector('[data-content-share-document]')
     expect(region).not.toBeNull()
-    expect(region?.contains(root.querySelector('button[aria-pressed]'))).toBe(false)
+    expect(region?.contains(root.querySelector('button[aria-label="More actions"]'))).toBe(false)
     expect(root.querySelector('[data-content-share]')?.contains(region!)).toBe(true)
   })
 
-  it('pins and unpins the document from its header, toggling and clearing focus', async () => {
+  it('pins and unpins the document and toggles focus via the overflow menu', async () => {
     const grid = useGridLayout()
     grid.resetGridLayout()
     const { root } = mounted(shared(), { pinned: false, grid })
@@ -178,17 +196,19 @@ describe('a shared document on the stage', () => {
     await settle()
     expect(grid.pinnedTiles.value).toEqual([{ type: 'content', id: 'share-1' }])
     expect(root.querySelector('[inert]')).toBeNull()
-    expect(root.querySelector('button[aria-label="Unpin document"]')).not.toBeNull()
+    expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
 
-    const toggle = () => root.querySelector<HTMLButtonElement>('button[aria-pressed]')!
-    toggle().click()
+    const action = (label: string) => dropdownOptions.latest.find((o) => o.label === label)!
+    action('Focus on the document').onClick()
     expect(focus.controller.documentFocused.value).toBe(true)
-    toggle().click()
+    await settle()
+    action('Show participants').onClick()
     expect(focus.controller.documentFocused.value).toBe(false)
-    toggle().click()
+    await settle()
+    action('Focus on the document').onClick()
     expect(focus.controller.documentFocused.value).toBe(true)
 
-    root.querySelector<HTMLButtonElement>('button[aria-label="Unpin document"]')!.click()
+    action('Unpin document').onClick()
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()

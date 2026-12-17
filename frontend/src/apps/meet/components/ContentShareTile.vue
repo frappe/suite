@@ -26,12 +26,12 @@
         :label="__('Not end-to-end encrypted')"
       />
       <Button
-        v-if="interactive"
+        v-if="interactive && !isPinned"
         size="sm"
         variant="ghost"
-        :icon="isPinned ? 'lucide-pin-off' : 'lucide-pin'"
-        :tooltip="pinLabel"
-        :aria-label="pinLabel"
+        icon="lucide-pin"
+        :tooltip="__('Pin document')"
+        :aria-label="__('Pin document')"
         @click="togglePin"
       />
       <template v-if="isPinned && interactive">
@@ -47,29 +47,21 @@
           <Button size="sm" variant="ghost" :label="roleLabel" icon-right="lucide-chevron-down" />
         </Dropdown>
         <Button
-          size="sm"
-          variant="ghost"
-          :icon="controller?.documentFocused.value ? 'lucide-minimize-2' : 'lucide-maximize-2'"
-          :tooltip="focusLabel"
-          :aria-label="focusLabel"
-          :aria-pressed="!!controller?.documentFocused.value"
-          @click="controller?.focusDocument(!controller.documentFocused.value)"
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="lucide-external-link"
-          :tooltip="__('Open in a new tab')"
-          :aria-label="__('Open in a new tab')"
-          @click="openInTab"
-        />
-        <Button
           v-if="controller?.canStop.value"
           size="sm"
           variant="subtle"
           :label="__('Stop sharing')"
           @click="controller.stop()"
         />
+        <Dropdown :options="moreOptions" placement="right">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="lucide-ellipsis"
+            :tooltip="__('More actions')"
+            :aria-label="__('More actions')"
+          />
+        </Dropdown>
       </template>
     </div>
     <div
@@ -172,16 +164,30 @@ const isPinned = computed(() =>
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
-const pinLabel = computed(() => (isPinned.value ? __('Unpin document') : __('Pin document')))
 const focusLabel = computed(() =>
   controller?.documentFocused.value ? __('Show participants') : __('Focus on the document'),
 )
-const roleLabel = computed(() =>
-  props.share.role === 'edit' ? __('Everyone can edit') : __('Everyone can view'),
-)
+const roleLabel = computed(() => (props.share.role === 'edit' ? __('Can edit') : __('Can view')))
 const roleOptions = computed(() => [
   { label: __('Everyone can view'), onClick: () => controller?.setRole('view') },
   { label: __('Everyone can edit'), onClick: () => controller?.setRole('edit') },
+])
+const moreOptions = computed(() => [
+  {
+    icon: controller?.documentFocused.value ? 'lucide-minimize-2' : 'lucide-maximize-2',
+    label: focusLabel.value,
+    onClick: () => controller?.focusDocument(!controller.documentFocused.value),
+  },
+  {
+    icon: 'lucide-external-link',
+    label: __('Open in a new tab'),
+    onClick: openInTab,
+  },
+  {
+    icon: 'lucide-pin-off',
+    label: __('Unpin document'),
+    onClick: togglePin,
+  },
 ])
 
 function present(next: DocumentSession | null, nextSurface: Component | null) {

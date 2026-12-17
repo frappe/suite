@@ -115,7 +115,10 @@ async function share(kind: NewDocumentType | 'existing', run: (replace: boolean)
       if (!(error instanceof TransportError) || error.type !== 'ContentShareActive') throw error
       const replacing = await confirm({
         title: __('Replace what’s being shared?'),
-        message: error.message,
+        message:
+          error.message && error.message !== 'Conflict'
+            ? error.message
+            : __('This will stop sharing the current document for everyone in the call.'),
         confirmLabel: __('Replace'),
       })
       if (!replacing) return
