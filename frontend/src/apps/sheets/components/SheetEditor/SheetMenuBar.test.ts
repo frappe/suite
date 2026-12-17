@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, type SetupContext } from 'vue'
+import {
+  createApp,
+  defineComponent,
+  h,
+  nextTick,
+  ref,
+  Teleport,
+  useTemplateRef,
+  watch,
+  type SetupContext,
+} from 'vue'
 
 import SheetMenuBar, { type SheetMenu } from './SheetMenuBar.vue'
 
@@ -222,6 +232,49 @@ describe('SheetMenuBar', () => {
     expect(zoomIn).toHaveBeenCalledOnce()
     expect(document.activeElement).not.toBe(trigger(root, 'View'))
     expect(itemRan).toHaveBeenCalledOnce()
+  })
+
+  it('leaves focus in a box the item opened, as Insert → Note does', async () => {
+    const noteOpen = ref(false)
+    const NoteBox = defineComponent(() => {
+      const box = useTemplateRef<HTMLTextAreaElement>('box')
+      watch(box, (el) => el?.focus())
+      return () =>
+        h(Teleport, { to: 'body' }, [
+          h('div', { 'data-dismissable-layer': '' }, [
+            h('textarea', { ref: 'box', 'aria-label': 'Note' }),
+          ]),
+        ])
+    })
+    const itemRan = vi.fn()
+    const list = [
+      {
+        key: 'insert',
+        label: 'Insert',
+        options: [{ label: 'Note', onClick: () => (noteOpen.value = true) }],
+      },
+    ]
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      setup: () => () => [
+        h(SheetMenuBar, { menus: list, onItemRan: itemRan }),
+        noteOpen.value && h(NoteBox),
+      ],
+    })
+    app.mount(root)
+    cleanup = () => {
+      app.unmount()
+      root.remove()
+    }
+    trigger(root, 'Insert').focus()
+    press(trigger(root, 'Insert'), 'Enter')
+    await settle()
+    menuItem('Note')!.click()
+    await settle()
+    expect(openMenu()).toBeNull()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Note')
+    expect(itemRan).not.toHaveBeenCalled()
   })
 
   it('leaves the label after an item in a submenu has run', async () => {
