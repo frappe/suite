@@ -10,7 +10,9 @@ merged ``SetResult`` for chunked calls) so callers read failures via
 ``suite.mail.jmap.get_set_error_message``.
 """
 
+from datetime import datetime
 from uuid import uuid7
+from zoneinfo import ZoneInfo
 
 from jmap.models.responses import SetResponse
 
@@ -339,9 +341,40 @@ def _queue_query(b, **arguments):
     expand with AND/OR filters, and the search with a one-sided window — which Stalwart
     accepts, and which no bounded single condition reproduces (a series' occurrences past any
     horizon would be cut). The answer still parses as a typed QueryResponse.
+
+    A window's ends go out as the clock reads them in the query's `timeZone` (see
+    `_on_clock`); callers name them as instants.
     """
 
+    if arguments.get("filter") and arguments.get("timeZone"):
+        arguments["filter"] = _on_clock(arguments["filter"], ZoneInfo(arguments["timeZone"]))
     return b.add("CalendarEvent/query", omit_none(**arguments))
+
+
+def _on_clock(filter: dict, zone: ZoneInfo) -> dict:
+    """`filter` with every `after` and `before` instant, at any depth, as `zone`'s clock reads it.
+
+    draft-ietf-jmap-calendars has both as a LocalDateTime in the query's `timeZone`, and
+    Stalwart reads them so, ignoring a trailing `Z`: in India a window of 13:00Z-14:00Z found
+    the events at 1-2 pm there rather than at 6:30-7:30 pm, so the sidebar's today, sent as
+    UTC, lost every event after 6:30 pm. A value with no offset is already a clock time and
+    is left as it is.
+    """
+
+    if "conditions" in filter:
+        return {**filter, "conditions": [_on_clock(condition, zone) for condition in filter["conditions"]]}
+
+    return {
+        key: _clock_time(value, zone) if key in ("after", "before") and value else value
+        for key, value in filter.items()
+    }
+
+
+def _clock_time(value: str, zone: ZoneInfo) -> str:
+    instant = datetime.fromisoformat(value)
+    if instant.tzinfo is None:
+        return value
+    return instant.astimezone(zone).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def parse_event_blobs(client: SuiteJMAPClient, blob_ids: list[str]) -> dict:
