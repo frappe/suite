@@ -696,6 +696,7 @@
    "write": 1
   }
  ],
+ "read_only": 1,
  "row_format": "Dynamic",
  "show_title_field_in_link": 1,
  "sort_field": "creation",

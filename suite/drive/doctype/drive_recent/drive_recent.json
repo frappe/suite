@@ -51,6 +51,7 @@
    "write": 1
   }
  ],
+ "read_only": 1,
  "sort_field": "opened_at",
  "sort_order": "DESC",
  "states": []
