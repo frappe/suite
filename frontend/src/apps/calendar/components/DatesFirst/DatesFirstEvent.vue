@@ -22,7 +22,7 @@
       v-if="guest && editing"
       class="flex items-start gap-2.5 rounded-7 bg-surface-gray-2 px-3.5 py-2.5 text-p-base text-ink-gray-7"
     >
-      <span class="lucide-lock mt-1 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+      <span class="lucide-lock mt-0.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
       {{ guestEditorNote(editing) }}
     </p>
 
