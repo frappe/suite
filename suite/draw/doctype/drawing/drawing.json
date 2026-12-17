@@ -17,6 +17,7 @@
   {"fieldname": "title", "fieldtype": "Data", "label": "Title"},
   {"fieldname": "content", "fieldtype": "JSON", "label": "Content", "reqd": 1}
  ],
+ "in_create": 1,
  "module": "Draw",
  "name": "Drawing",
  "permissions": [

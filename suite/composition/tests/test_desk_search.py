@@ -6,7 +6,7 @@ from frappe.utils.user import UserPermissions
 
 
 class TestDeskSearch(IntegrationTestCase):
-    def test_desk_search_offers_a_suite_user_no_suite_record_type(self) -> None:
+    def test_desk_offers_a_suite_user_no_suite_record_type_to_search_or_create(self) -> None:
         user = frappe.new_doc("User")
         user.email = f"desk-search-{uuid4().hex[:8]}@example.com"
         user.first_name = "Desk Search Test"
@@ -20,3 +20,4 @@ class TestDeskSearch(IntegrationTestCase):
             permissions.build_permissions()
 
         self.assertEqual(sorted(suite_types.intersection(permissions.can_search)), [])
+        self.assertEqual(sorted(suite_types.intersection(permissions.can_create)), [])
