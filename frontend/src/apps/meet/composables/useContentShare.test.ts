@@ -141,33 +141,20 @@ interface FakeTimer {
   fired: boolean
 }
 
-interface FakeTimers {
-  intervals: FakeTimer[]
-  later: FakeTimer[]
-  next: number
+const timers = { intervals: new Array<FakeTimer>(), later: new Array<FakeTimer>(), next: 0 }
+const pending = (list: readonly FakeTimer[]) => list.filter((t) => !t.cleared && !t.fired)
+const activeMs = (list: readonly FakeTimer[]) => pending(list).map((t) => t.ms)
+const addTimer = (list: FakeTimer[], run: () => void, ms: number) => {
+  const id = ++timers.next
+  list.push({ id, run, ms, cleared: false, fired: false })
+  return id
 }
-
-const timers: FakeTimers = {
-  intervals: [],
-  later: [],
-  next: 0,
+const clearTimer = (list: FakeTimer[], timer: unknown) => {
+  const entry = list.find((item) => item.id === Number(timer))
+  if (entry) entry.cleared = true
 }
-
-function pendingTimers(list: readonly FakeTimer[]): FakeTimer[] {
-  return list.filter((entry) => !entry.cleared && !entry.fired)
-}
-
-function activeMs(list: readonly FakeTimer[]): number[] {
-  const delays: number[] = []
-  for (const entry of list) {
-    if (!entry.cleared && !entry.fired) delays.push(entry.ms)
-  }
-  return delays
-}
-
-function fireNext(list: readonly FakeTimer[]) {
-  const next = pendingTimers(list)[0]
-  if (!next) throw new Error('Expected a pending timer')
+const fireNext = (list: readonly FakeTimer[]) => {
+  const next = pending(list)[0]!
   next.fired = true
   next.run()
 }
@@ -184,27 +171,14 @@ function opened(localUserId = 'me@example.com') {
       canModerate: () => false,
       isJoined: () => joined.value,
       guestProof: () => null,
-      setInterval: fromPartial<typeof globalThis.setInterval>((run: () => void, ms: number) => {
-        const id = ++timers.next
-        timers.intervals.push({ id, run, ms, cleared: false, fired: false })
-        return id
-      }),
-      clearInterval: (timer) => {
-        const entry = timers.intervals.find((item) => item.id === Number(timer))
-        if (entry) entry.cleared = true
-      },
-      setTimeout: (run: () => void, ms: number) => {
-        const id = ++timers.next
-        timers.later.push({ id, run, ms, cleared: false, fired: false })
-        return id
-      },
-      clearTimeout: (timer) => {
-        const entry = timers.later.find((item) => item.id === Number(timer))
-        if (entry) entry.cleared = true
-      },
+      setInterval: fromPartial<typeof globalThis.setInterval>((run: () => void, ms: number) =>
+        addTimer(timers.intervals, run, ms),
+      ),
+      clearInterval: (timer) => clearTimer(timers.intervals, timer),
+      setTimeout: (run, ms) => addTimer(timers.later, run, ms),
+      clearTimeout: (timer) => clearTimer(timers.later, timer),
     }),
-  )
-  if (!controller) throw new Error('The test scope stopped before the share was created')
+  )!
   return { controller, announce, reconnect }
 }
 
@@ -303,7 +277,7 @@ describe('a call’s content share', () => {
     await controller.start('node-9', 'view')
     await settled()
     expect([activeMs(timers.intervals), server.kept]).toEqual([[30_000], 1])
-    pendingTimers(timers.intervals)[0]!.run()
+    pending(timers.intervals)[0]!.run()
     await settled()
     expect(server.kept).toBe(2)
 
@@ -466,17 +440,17 @@ describe('a call’s content share', () => {
       server.share = shared({ version: 2, token: 'token-2' })
       ctx.announce({ name: 'share-1', version: 2 })
       await settled()
-      const pending = pendingTimers(timers.later)[0]!
-      expect(pending.ms).toBe(1_000)
+      const armed = pending(timers.later)[0]!
+      expect(armed.ms).toBe(1_000)
 
       const readsBefore = server.reads
       await act(ctx)
       await settled()
       const readsAfterAction = server.reads
-      pending.run()
+      armed.run()
       await settled()
 
-      expect([pending.cleared, readsAfterAction - readsBefore, server.reads]).toEqual([
+      expect([armed.cleared, readsAfterAction - readsBefore, server.reads]).toEqual([
         true,
         expectedReadsDelta,
         readsAfterAction,

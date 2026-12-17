@@ -56,6 +56,14 @@ class TestContentShare(IntegrationTestCase):
     def _link_role(self, token: str) -> int | None:
         return frappe.db.get_value("Drive Grant", {"principal": f"$LINK:{token}"}, "role")
 
+    def _join_guest(self) -> tuple[str, dict[str, str]]:
+        frappe.set_user("Guest")
+        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        return guest["guest_id"], {
+            "guest_id": guest["guest_id"],
+            "guest_session_token": guest["guest_session_token"],
+        }
+
     def test_an_admitted_member_gets_the_link_the_sharer_minted_at_the_chosen_role(self):
         started = self._start(role="view")
 
@@ -112,15 +120,18 @@ class TestContentShare(IntegrationTestCase):
         )
         self.assertEqual(new_expiry, first_expiry)
 
-    def test_a_link_past_its_expiry_is_no_longer_handed_out(self):
-        started = self._start()
+    def test_a_link_past_its_expiry_is_no_longer_handed_out_even_after_a_role_change(self):
+        started = self._start(role="view")
         frappe.db.set_value(
             content_share.DOCTYPE, started["name"], "link_expires_on", now_datetime() - timedelta(minutes=1)
         )
 
         seen = self._current(MEMBER)
-
         self.assertEqual((seen["name"], seen["granted"], seen["token"]), (started["name"], False, None))
+
+        frappe.set_user(SHARER)
+        changed = content_share.set_role(self.room.name, started["name"], "edit")
+        self.assertEqual((changed["role"], changed["granted"], changed["token"]), ("edit", False, None))
 
     def test_a_second_share_is_refused_and_only_the_sharer_or_a_host_may_replace_it(self):
         first = self._start()
@@ -163,16 +174,27 @@ class TestContentShare(IntegrationTestCase):
             content_share.start_new(self.room.name, "Sheet", "edit", replace=True)
         self.assertEqual([call.kwargs.get("lock") for call in active.call_args_list], [True, True])
 
-    def test_a_share_its_sharer_stops_keeping_alive_ends_and_its_link_is_revoked(self):
+    def test_keep_alive_preserves_a_share_until_lapsed_and_ignores_ended_shares(self):
         started = self._start()
+        self.assertTrue(content_share.keep_alive(self.room.name, started["name"]))
+        content_share.end_lapsed()
+        self.assertEqual(self._current(MEMBER)["name"], started["name"])
+
+        frappe.set_user(MEMBER)
+        self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
+
         frappe.db.set_value(
             content_share.DOCTYPE, started["name"], "kept_alive_at", now_datetime() - timedelta(minutes=2)
         )
-
         content_share.end_lapsed()
-
         self.assertIsNone(self._link_role(started["token"]))
         self.assertIsNone(self._current(MEMBER))
+
+        told = []
+        frappe.set_user(SHARER)
+        with patch.object(content_share.recorder_card, "tell", lambda room, card: told.append(card)):
+            self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
+        self.assertEqual(told, [])
 
     def test_a_lapsed_share_ends_even_when_another_fails_or_its_room_is_gone(self):
         started = self._start()
@@ -208,17 +230,6 @@ class TestContentShare(IntegrationTestCase):
         ]
         self.assertEqual(statuses, ["Ended", "Ended", "Active"])
 
-    def test_keeping_alive_a_share_that_ended_does_nothing_and_tells_no_card(self):
-        started = self._start()
-        frappe.set_user(SHARER)
-        content_share.stop(self.room.name, started["name"])
-        told = []
-
-        with patch.object(content_share.recorder_card, "tell", lambda room, card: told.append(card)):
-            self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
-
-        self.assertEqual(told, [])
-
     def test_keep_alive_is_limited_per_user_and_checks_the_sharer_before_locking(self):
         started = self._start()
         frappe.cache.delete_keys("rl:suite.meet.content_share.keep_alive")
@@ -235,8 +246,9 @@ class TestContentShare(IntegrationTestCase):
             with patch.object(content_share, "_locked_room", side_effect=AssertionError("locked")):
                 self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
 
-    def test_current_reads_turn_a_user_away_without_limiting_another_behind_the_same_address(self):
+    def test_current_reads_bucket_each_signed_in_user_and_guest_separately_behind_one_address(self):
         started = self._start()
+        _, proof = self._join_guest()
         frappe.cache.delete_keys("rl:suite.meet.content_share.current")
         self.addCleanup(frappe.cache.delete_keys, "rl:suite.meet.content_share.current")
         self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
@@ -248,55 +260,8 @@ class TestContentShare(IntegrationTestCase):
             with self.assertRaises(frappe.RateLimitExceededError):
                 self._current(MEMBER)
 
-            frappe.set_user(SHARER)
             self.assertEqual(self._current(SHARER)["name"], started["name"])
-
-    def test_current_reads_keep_a_guest_on_its_address_bucket_separate_from_signed_in_users(self):
-        started = self._start()
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        proof = {"guest_id": guest["guest_id"], "guest_session_token": guest["guest_session_token"]}
-        frappe.cache.delete_keys("rl:suite.meet.content_share.current")
-        self.addCleanup(frappe.cache.delete_keys, "rl:suite.meet.content_share.current")
-        self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
-        with requested():
-            frappe.local.request_ip = "198.51.100.21"
-            frappe.set_user(MEMBER)
-            for _ in range(content_share.READS_A_MINUTE):
-                self._current(MEMBER)
-
-            frappe.set_user("Guest")
             self.assertEqual(self._current("Guest", **proof)["name"], started["name"])
-
-    def test_stopping_reaches_admitted_guests_even_after_guest_access_is_turned_off(self):
-        self.addCleanup(frappe.db.set_single_value, "Meet Settings", "allow_guest", 1)
-        self.addCleanup(frappe.clear_cache, doctype="Meet Settings")
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        guest_room = f"guest:{guest['guest_id']}"
-        started = self._start()
-        frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
-        frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
-        frappe.clear_cache(doctype="Meet Settings")
-        sent = []
-
-        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append((args, kwargs))):
-            frappe.set_user(SHARER)
-            content_share.stop(self.room.name, started["name"])
-
-        guest_messages = [args for args, kwargs in sent if kwargs.get("room") == guest_room]
-        self.assertEqual(len(guest_messages), 1)
-        self.assertIsNone(guest_messages[0][1]["share"])
-
-    def test_a_share_kept_alive_stays_on_the_stage(self):
-        started = self._start()
-        self.assertTrue(content_share.keep_alive(self.room.name, started["name"]))
-
-        content_share.end_lapsed()
-
-        self.assertEqual(self._current(MEMBER)["name"], started["name"])
-        frappe.set_user(MEMBER)
-        self.assertFalse(content_share.keep_alive(self.room.name, started["name"]))
 
     def test_with_public_links_off_the_share_goes_on_without_a_link(self):
         previous = frappe.db.get_single_value("Suite Settings", "allow_public_links")
@@ -309,82 +274,63 @@ class TestContentShare(IntegrationTestCase):
         self.assertEqual((seen["granted"], seen["token"]), (False, None))
 
     def test_banning_a_guest_rotates_the_link_and_refuses_the_guest(self):
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        proof = {"guest_id": guest["guest_id"], "guest_session_token": guest["guest_session_token"]}
+        guest_id, proof = self._join_guest()
         self._start()
         held = self._current("Guest", **proof)["token"]
 
         frappe.set_user(HOST)
-        self.room.ban_guest(guest["guest_id"])
+        self.room.ban_guest(guest_id)
 
         self.assertIsNone(self._link_role(held))
         self.assertEqual(self._link_role(self._current(MEMBER)["token"]), drive.READ)
         with self.assertRaises(frappe.PermissionError):
             self._current("Guest", **proof)
 
-    def test_a_guest_gets_no_link_once_guests_are_turned_off_in_the_room(self):
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        proof = {"guest_id": guest["guest_id"], "guest_session_token": guest["guest_session_token"]}
-        self._start()
-        self.assertTrue(self._current("Guest", **proof)["token"])
-
-        frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
-
-        with self.assertRaises(frappe.PermissionError):
-            self._current("Guest", **proof)
-
-    def test_a_role_change_past_the_link_expiry_goes_on_without_a_link(self):
-        started = self._start(role="view")
-        frappe.db.set_value(
-            content_share.DOCTYPE, started["name"], "link_expires_on", now_datetime() - timedelta(minutes=1)
-        )
-        frappe.set_user(SHARER)
-
-        changed = content_share.set_role(self.room.name, started["name"], "edit")
-
-        self.assertEqual((changed["role"], changed["granted"], changed["token"]), ("edit", False, None))
-
     def test_a_ban_ends_the_share_when_its_link_cannot_be_rotated(self):
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
+        guest_id, _ = self._join_guest()
         started = self._start()
         frappe.set_user(HOST)
 
         with patch.object(drive, "rotate_link", side_effect=drive.DriveForbidden("no")):
-            self.room.ban_guest(guest["guest_id"])
+            self.room.ban_guest(guest_id)
 
         self.assertEqual(frappe.db.get_value(content_share.DOCTYPE, started["name"], "status"), "Ended")
         self.assertIsNone(self._current(MEMBER))
 
-    def test_guests_hear_about_a_share_only_while_guests_are_allowed(self):
+    def test_guests_hear_about_new_shares_only_when_allowed_but_still_receive_stop(self):
         self.addCleanup(frappe.db.set_single_value, "Meet Settings", "allow_guest", 1)
         self.addCleanup(frappe.clear_cache, doctype="Meet Settings")
-        frappe.set_user("Guest")
-        guest = join_meeting_as_guest(self.room.name, "Visitor")
-        guest_room = f"guest:{guest['guest_id']}"
+        guest_id, proof = self._join_guest()
+        guest_room = f"guest:{guest_id}"
         sent = []
 
-        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append(kwargs)):
+        with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: sent.append((args, kwargs))):
             started = self._start()
-            self.assertIn(guest_room, [message.get("room") for message in sent])
-            frappe.set_user(SHARER)
-            content_share.stop(self.room.name, started["name"])
+            self.assertTrue(self._current("Guest", **proof)["token"])
+            self.assertIn(guest_room, [kw.get("room") for _, kw in sent])
 
             sent.clear()
             frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 0)
+            with self.assertRaises(frappe.PermissionError):
+                self._current("Guest", **proof)
+            frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
+            frappe.clear_cache(doctype="Meet Settings")
+            frappe.set_user(SHARER)
+            content_share.stop(self.room.name, started["name"])
+            guest_stops = [args for args, kw in sent if kw.get("room") == guest_room]
+            self.assertEqual(len(guest_stops), 1)
+            self.assertIsNone(guest_stops[0][1]["share"])
+
+            sent.clear()
             started = self._start()
-            self.assertNotIn(guest_room, [message.get("room") for message in sent])
+            self.assertNotIn(guest_room, [kw.get("room") for _, kw in sent])
             frappe.set_user(SHARER)
             content_share.stop(self.room.name, started["name"])
 
             sent.clear()
             frappe.db.set_value("Meet Room", self.room.name, "allow_guest", 1)
-            frappe.db.set_single_value("Meet Settings", "allow_guest", 0)
-            frappe.clear_cache(doctype="Meet Settings")
             self._start()
-            self.assertNotIn(guest_room, [message.get("room") for message in sent])
+            self.assertNotIn(guest_room, [kw.get("room") for _, kw in sent])
 
     def test_a_member_whose_id_starts_like_a_guest_is_told_as_a_member(self):
         lookalike = "guest_speaker@example.com"

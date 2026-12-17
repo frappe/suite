@@ -237,9 +237,26 @@ describe('text typed when edit access goes', () => {
   })
 })
 
-function remoteShape() {
-  return { id: 'remote', x: 60, y: 60, width: 20, height: 20, rotation: 0, cornerRadius: 0 }
+const remoteShape = () => ({
+  id: 'remote',
+  x: 60,
+  y: 60,
+  width: 20,
+  height: 20,
+  rotation: 0,
+  cornerRadius: 0,
+})
+const hasRemote = (canvas: Element) => canvas.querySelector('[data-shape-id="remote"]') !== null
+const pushRemote = async (doc: Y.Doc, extra: Scene['rectangles'] = []) => {
+  writeScene(doc, { rectangles: [...extra, remoteShape()], lines: [] })
+  await nextTick()
 }
+const mouse = (
+  canvas: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+  x: number,
+  y: number,
+) => canvas.dispatchEvent(pointerEvent(type, 1, x, y, 'mouse'))
 
 const MOUSE_GESTURES: ReadonlyArray<readonly [string, DrawingTool]> = [
   ['rectangle', 'rectangle'],
@@ -255,16 +272,15 @@ describe('a remote change while a mouse gesture is in progress', () => {
     'waits for a %s drag to end before replacing the canvas',
     async (_name, activeTool) => {
       const { canvas, doc } = await mountCanvas({ editable: true, activeTool, liveScene: true })
-      canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+      mouse(canvas, 'pointerdown', 20, 20)
       await nextTick()
-      writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-      await nextTick()
-      expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+      await pushRemote(doc)
+      expect(hasRemote(canvas)).toBe(false)
 
-      canvas.dispatchEvent(pointerEvent('pointerup', 1, 40, 40, 'mouse'))
+      mouse(canvas, 'pointerup', 40, 40)
       await nextTick()
       await nextTick()
-      expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+      expect(hasRemote(canvas)).toBe(true)
     },
   )
 
@@ -274,15 +290,14 @@ describe('a remote change while a mouse gesture is in progress', () => {
       activeTool: 'text',
       liveScene: true,
     })
-    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    mouse(canvas, 'pointerdown', 20, 20)
     await nextTick()
-    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-    await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
 
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+    expect(hasRemote(canvas)).toBe(true)
   })
 
   it('settles immediately when an empty new text box is closed, revealing the remote change', async () => {
@@ -291,20 +306,18 @@ describe('a remote change while a mouse gesture is in progress', () => {
       activeTool: 'text',
       liveScene: true,
     })
-    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
-    canvas.dispatchEvent(pointerEvent('pointerup', 1, 20, 20, 'mouse'))
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointerup', 20, 20)
     await nextTick()
-    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')
-    if (!editor) throw new Error('The text editor is missing')
-    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-    await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    const editor = canvas.querySelector<HTMLTextAreaElement>('.text-editor')!
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
     settle.mockClear()
 
     editor.dispatchEvent(new FocusEvent('blur'))
     expect(settle).toHaveBeenCalled()
     await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+    expect(hasRemote(canvas)).toBe(true)
   })
 
   it('keeps a pen stroke committed before releasing capture when a remote change waits', async () => {
@@ -314,14 +327,13 @@ describe('a remote change while a mouse gesture is in progress', () => {
       liveScene: true,
       capturesPointer: true,
     })
-    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
-    canvas.dispatchEvent(pointerEvent('pointermove', 1, 60, 60, 'mouse'))
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointermove', 60, 60)
     await nextTick()
-    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-    await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
 
-    canvas.dispatchEvent(pointerEvent('pointerup', 1, 80, 80, 'mouse'))
+    mouse(canvas, 'pointerup', 80, 80)
     await nextTick()
     await nextTick()
 
@@ -348,39 +360,32 @@ describe('a remote change while a mouse gesture is in progress', () => {
       initial: { rectangles: [initial], lines: [] },
     })
     await nextTick()
-    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 40, 40, 'mouse'))
-    canvas.dispatchEvent(pointerEvent('pointermove', 1, 80, 80, 'mouse'))
+    mouse(canvas, 'pointerdown', 40, 40)
+    mouse(canvas, 'pointermove', 80, 80)
     await nextTick()
-    writeScene(doc, { rectangles: [initial, remoteShape()], lines: [] })
-    await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    await pushRemote(doc, [initial])
+    expect(hasRemote(canvas)).toBe(false)
 
-    canvas.dispatchEvent(pointerEvent('pointerup', 1, 80, 80, 'mouse'))
+    mouse(canvas, 'pointerup', 80, 80)
     await nextTick()
     await nextTick()
 
-    const moved = readScene(doc).rectangles.find((shape) => shape.id === 'local')
-    expect(moved).toMatchObject({ x: 60, y: 60 })
-    expect(readScene(doc).rectangles.map((shape) => shape.id)).toContain('remote')
+    expect(readScene(doc).rectangles.find((s) => s.id === 'local')).toMatchObject({ x: 60, y: 60 })
+    expect(readScene(doc).rectangles.map((s) => s.id)).toContain('remote')
   })
 
   it.each(['rectangle', 'lasso'] as const)(
     'shows the remote change when a %s drag is cancelled by pointercancel',
     async (activeTool) => {
-      const { canvas, doc } = await mountCanvas({
-        editable: true,
-        activeTool,
-        liveScene: true,
-      })
-      canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+      const { canvas, doc } = await mountCanvas({ editable: true, activeTool, liveScene: true })
+      mouse(canvas, 'pointerdown', 20, 20)
       await nextTick()
-      writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-      await nextTick()
-      expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+      await pushRemote(doc)
+      expect(hasRemote(canvas)).toBe(false)
 
-      canvas.dispatchEvent(pointerEvent('pointercancel', 1, 20, 20, 'mouse'))
+      mouse(canvas, 'pointercancel', 20, 20)
       await nextTick()
-      expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+      expect(hasRemote(canvas)).toBe(true)
     },
   )
 
@@ -407,14 +412,13 @@ describe('a remote change while a mouse gesture is in progress', () => {
     await nextTick()
     canvas.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 50, clientY: 50 }))
     await nextTick()
-    canvas.dispatchEvent(pointerEvent('pointerdown', 1, 20, 20, 'mouse'))
+    mouse(canvas, 'pointerdown', 20, 20)
     await nextTick()
-    writeScene(doc, { rectangles: [remoteShape()], lines: [] })
-    await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).toBeNull()
+    await pushRemote(doc)
+    expect(hasRemote(canvas)).toBe(false)
 
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
-    expect(canvas.querySelector('[data-shape-id="remote"]')).not.toBeNull()
+    expect(hasRemote(canvas)).toBe(true)
   })
 })
