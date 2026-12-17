@@ -70,6 +70,21 @@ function optStr(obj: unknown, key: string): string | undefined {
   return v
 }
 
+const PLACE_STRIDE = 1 << 16
+
+function placeKey(row: number, col: number): number {
+  return row * PLACE_STRIDE + col
+}
+
+function placeOf(key: number): [row: number, col: number] {
+  const row = Math.floor(key / PLACE_STRIDE)
+  return [row, key - row * PLACE_STRIDE]
+}
+
+function isCellList(v: unknown): v is number[] {
+  return Array.isArray(v) && v.length % 2 === 0 && v.every((n) => Number.isInteger(n) && n >= 1)
+}
+
 export function bytesIn(response: WorkerResponse): ArrayBuffer[] {
   const bytes = 'result' in response ? field(response.result, 'bytes') : undefined
   return isBytes(bytes) && bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []
@@ -148,6 +163,7 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
     if (locale !== undefined) opts.locale = locale
     if (timezone !== undefined) opts.timezone = timezone
     wb = open(opts)
+    watched = null
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
@@ -257,9 +273,40 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
   }
 
   function onUsedCells(p: unknown) {
+    return { cells: workbook().usedCells(str(p, 'sheet')) }
+  }
+
+  function onUsedAndFormulaCells(p: unknown) {
+    return workbook().usedAndFormulaCells(str(p, 'sheet'))
+  }
+
+  let watched: { sheet: string; shown: Map<number, string | null> } | null = null
+  function onChangedDisplays(p: unknown) {
     const sheet = str(p, 'sheet')
-    if (field(p, 'formulas') === true) return workbook().usedAndFormulaCells(sheet)
-    return { cells: workbook().usedCells(sheet) }
+    const cells = field(p, 'cells')
+    if (cells !== undefined && !isCellList(cells))
+      throw new ProtocolError('"cells" must be a list of row and column numbers')
+    const changed: number[] = []
+    if (watched?.sheet !== sheet) watched = { sheet, shown: new Map() }
+    const { shown } = watched
+    if (cells) {
+      const next = new Map<number, string | null>()
+      for (let i = 0; i < cells.length; i += 2) {
+        const key = placeKey(cells[i]!, cells[i + 1]!)
+        next.set(key, shown.get(key) ?? null)
+      }
+      for (const key of shown.keys()) if (!next.has(key)) changed.push(...placeOf(key))
+      watched.shown = next
+    }
+    const w = workbook()
+    for (const [key, was] of watched.shown) {
+      const [row, col] = placeOf(key)
+      const now = w.getDisplayValue(sheet, row, col)
+      if (now === was) continue
+      watched.shown.set(key, now)
+      changed.push(row, col)
+    }
+    return { cells: changed }
   }
 
   function onRangeStats(p: unknown) {
@@ -306,6 +353,10 @@ export function createWorkerHost(open: typeof createWorkbook = createWorkbook): 
           return { reqId: id, result: onRestore(payload) }
         case 'usedCells':
           return { reqId: id, result: onUsedCells(payload) }
+        case 'usedAndFormulaCells':
+          return { reqId: id, result: onUsedAndFormulaCells(payload) }
+        case 'changedDisplays':
+          return { reqId: id, result: onChangedDisplays(payload) }
         case 'rangeStats':
           return { reqId: id, result: onRangeStats(payload) }
         case 'numberSpan':

@@ -28,7 +28,6 @@ function grid(initial: Record<string, CellValue>, wrapped: Set<string>) {
     getDisplay: (id: string) => values.get(id) ?? '',
     getCellIds: vi.fn(() => [...values.keys()]),
     getUsedKeys: vi.fn(() => keysOf(values.keys())),
-    getWrappedIds: vi.fn(() => [...wrapped].filter((id) => values.get(id))),
     readDisplays: vi.fn(
       async (ids: readonly string[]) => new Map(ids.map((id) => [id, values.get(id) ?? ''])),
     ),
@@ -37,9 +36,6 @@ function grid(initial: Record<string, CellValue>, wrapped: Set<string>) {
   g.resize(800, 600)
   return { g, cells, values }
 }
-
-const heights = (g: ReturnType<typeof grid>['g'], rows: number[]) =>
-  rows.map((r) => g.getRowHeight(r))
 
 describe('refitting the rows of an edit', () => {
   it('measures only the cells in the edited rows', () => {
@@ -70,89 +66,5 @@ describe('refitting the rows of changed cells', () => {
     ).toBe(true)
     expect(g.getRowHeight(2)).toBe(FOUR_LINES)
     expect([...(cells.readDisplays.mock.calls[0]?.[0] ?? [])].sort()).toEqual(['B3', 'D3', 'F3'])
-  })
-})
-
-describe('refitting rows whose wrapped text changed', () => {
-  it('grows the row of a wrapped cell whose shown value got longer', async () => {
-    const { g, cells, values } = grid({ A1: '=B9', B3: LONG, B9: 'short' }, new Set(['A1', 'B3']))
-    values.set('A1', 'short')
-    expect(await g.fitChangedWrapped()).toBe(true)
-    expect(heights(g, [0, 2])).toEqual([26, FOUR_LINES])
-    cells.readDisplays.mockClear()
-    values.set('A1', LONG)
-    expect(await g.fitChangedWrapped()).toBe(true)
-    expect(heights(g, [0, 2])).toEqual([FOUR_LINES, FOUR_LINES])
-    expect(cells.readDisplays.mock.calls[0]?.[0]).toEqual(['A1', 'B3'])
-    expect(cells.readDisplays.mock.calls[1]?.[0]).not.toContain('B3')
-  })
-
-  it('shrinks the row of a wrapped cell whose shown value got shorter', async () => {
-    const { g, values } = grid({ A1: LONG }, new Set(['A1']))
-    await g.fitChangedWrapped()
-    values.set('A1', 'short')
-    expect(await g.fitChangedWrapped()).toBe(true)
-    expect(g.getRowHeight(0)).toBe(26)
-  })
-
-  it('grows the row of a wrapped cell that starts showing text', async () => {
-    const { g, values } = grid({ A1: 'x' }, new Set(['C4']))
-    await g.fitChangedWrapped()
-    values.set('C4', LONG)
-    expect(await g.fitChangedWrapped()).toBe(true)
-    expect(g.getRowHeight(3)).toBe(FOUR_LINES)
-  })
-
-  it('shrinks the row of a wrapped cell that is no longer a formula', async () => {
-    const { g, values } = grid({ C4: LONG }, new Set(['C4']))
-    await g.fitChangedWrapped()
-    values.delete('C4')
-    expect(await g.fitChangedWrapped()).toBe(true)
-    expect(g.getRowHeight(3)).toBe(26)
-  })
-
-  it('reads only the wrapped cells when nothing they show changed', async () => {
-    const { g, cells } = grid({ A1: LONG, B2: 'x', C3: 'y' }, new Set(['A1']))
-    await g.fitChangedWrapped()
-    cells.readDisplays.mockClear()
-    expect(await g.fitChangedWrapped()).toBe(false)
-    expect(cells.readDisplays.mock.calls).toEqual([[['A1']]])
-  })
-
-  it('does no per-cell work on a sheet without wrapped text', async () => {
-    const { g, cells } = grid({ A1: LONG, B2: 'x' }, new Set())
-    cells.getCellIds.mockClear()
-    cells.getStyle.mockClear()
-    expect(await g.fitChangedWrapped()).toBe(false)
-    expect(cells.readDisplays).not.toHaveBeenCalled()
-    expect(cells.getCellIds).not.toHaveBeenCalled()
-    expect(cells.getStyle).not.toHaveBeenCalled()
-  })
-
-  it('leaves a row with a hand-set height alone', async () => {
-    const { g, values } = grid({ A1: 'short' }, new Set(['A1']))
-    g.viewRestore({ rowH: { 0: 40 }, manualRows: [0] })
-    await g.fitChangedWrapped()
-    values.set('A1', LONG)
-    await g.fitChangedWrapped()
-    expect(g.getRowHeight(0)).toBe(40)
-  })
-
-  it('fits nothing when another sheet opens while the text is read', async () => {
-    const { g, cells, values } = grid({ A1: 'short' }, new Set(['A1']))
-    await g.fitChangedWrapped()
-    values.set('A1', LONG)
-    let release = () => {}
-    cells.readDisplays.mockImplementationOnce(
-      (ids) =>
-        new Promise((resolve) => {
-          release = () => resolve(new Map(ids.map((id) => [id, values.get(id) ?? ''])))
-        }),
-    )
-    const fitting = g.fitChangedWrapped()
-    g.viewRestore({ rowH: {}, manualRows: [] })
-    release()
-    expect(await fitting).toBe(false)
-    expect(g.getRowHeight(0)).toBe(26)
   })
 })

@@ -914,6 +914,7 @@ const {
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
   formulaCellKeys: _formulaCellKeys,
+  changedDisplays: _changedDisplays,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
   sheetExtent: _sheetExtent,
@@ -934,7 +935,7 @@ const {
     _fitOnNextCells = false
     void _fitWrappedRows()
   },
-  onUsedCells: () => _fitChangedWrapped(),
+  onUsedCells: () => void _fitChangedWrapped(),
   onWritten: (sheet, ids) =>
     _fitChangedCells(
       ids.flatMap((id) => {
@@ -1118,24 +1119,14 @@ function _onRemoteChange(change) {
   else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
 }
-let _wrappedFit = null
-let _wrappedFitAgain = false
-function _fitChangedWrapped() {
-  if (_wrappedFit) {
-    _wrappedFitAgain = true
-    return
-  }
-  _wrappedFit = (async () => {
-    do {
-      _wrappedFitAgain = false
-      await document.fonts?.ready
-      await grid?.fitChangedWrapped?.()
-    } while (_wrappedFitAgain)
-  })()
-    .catch((e) => console.error('[sheets] fitting wrapped rows failed', e))
-    .finally(() => {
-      _wrappedFit = null
-    })
+async function _fitChangedWrapped() {
+  const sheet = currentSheet.value
+  const ids = formats.wrappedCells(sheet, _formulaCellKeys())
+  const changed = await _changedDisplays(sheet, ids).catch((e) => {
+    console.error('[sheets] reading changed wrapped cells failed', e)
+    return []
+  })
+  if (changed.length) _fitChangedCells(changed)
 }
 function _fitChangedCells(cells) {
   const sheet = currentSheet.value
@@ -2443,7 +2434,6 @@ function _setupGridInstance() {
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
       getCellIds: () => _usedCellIds(),
       getUsedKeys: () => _usedCellKeys(),
-      getWrappedIds: () => formats.wrappedCells(currentSheet.value, _formulaCellKeys()),
       readDisplays: _readDisplays,
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       hasFinalValue: (id) => _hasFinalValue(id),

@@ -301,11 +301,38 @@ describe('worker host — usedCells', () => {
         setInput('Sheet1', 1, 1, 'a'),
       ],
     })
-    expect(ok('usedCells', { sheet: 'Sheet1', formulas: true })).toEqual({
+    expect(ok('usedAndFormulaCells', { sheet: 'Sheet1' })).toEqual({
       cells: [1, 1, 1, 4, 3, 2],
       formulas: [1, 4, 3, 2],
     })
-    expect(ok('usedCells', { sheet: 'Sheet1' }).formulas).toBeUndefined()
+  })
+})
+
+describe('worker host — changed displays', () => {
+  const changed = (payload) => ok('changedDisplays', { sheet: 'Sheet1', ...payload }).cells
+
+  it('reports the watched cells whose shown value changed since the last read', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', { commands: [setInput('Sheet1', 1, 2, '=A1'), setInput('Sheet1', 2, 2, '=A2')] })
+    expect(changed({ cells: [1, 2, 2, 2] })).toEqual([1, 2, 2, 2])
+    expect(changed({})).toEqual([])
+    ok('apply', { commands: [setInput('Sheet1', 1, 1, 'longer text')] })
+    expect(changed({})).toEqual([1, 2])
+    expect(changed({})).toEqual([])
+  })
+
+  it('reports a cell that is no longer watched, and starts over on another sheet', () => {
+    ok('init', { snapshotBytes: null })
+    ok('apply', { commands: [setInput('Sheet1', 1, 2, '=1+1'), setInput('Sheet1', 3, 3, '=2+2')] })
+    changed({ cells: [1, 2, 3, 3] })
+    expect(changed({ cells: [3, 3] })).toEqual([1, 2])
+    expect(ok('changedDisplays', { sheet: 'Other', cells: [] }).cells).toEqual([])
+    expect(changed({ cells: [3, 3] })).toEqual([3, 3])
+  })
+
+  it('rejects a cell list that is not row and column pairs', () => {
+    ok('init', { snapshotBytes: null })
+    expect(send('changedDisplays', { sheet: 'Sheet1', cells: [1] }).error?.message).toMatch(/cells/)
   })
 })
 

@@ -439,10 +439,10 @@ export function useWorkbook({
     usedReading = true
     const sn = currentSheet.value
     engine.client
-      .usedCells({ sheet: sn, formulas: true })
-      .then(({ cells, formulas = [] }) => {
+      .usedAndFormulaCells({ sheet: sn })
+      .then(({ cells, formulas }) => {
         if (currentSheet.value !== sn) return
-        if (usedSheet !== sn || !sameCells(usedRaw, cells)) useCells(sn, cells)
+        if (usedSheet !== sn || !sameCells(usedRaw, cells)) storeUsedCells(sn, cells)
         if (!sameCells(formulaRaw, formulas)) {
           formulaRaw = formulas
           formulaKeys = keysOf(formulas)
@@ -482,7 +482,7 @@ export function useWorkbook({
     return keys
   }
 
-  function useCells(sn, cells) {
+  function storeUsedCells(sn, cells) {
     let maxRow = -1,
       maxCol = -1
     for (let i = 0; i < cells.length; i += 2) {
@@ -512,6 +512,27 @@ export function useWorkbook({
 
   function formulaCellKeys() {
     return formulaKeys
+  }
+
+  let watched = null
+  async function changedDisplays(sn, ids) {
+    if (!engine) return []
+    const { client } = engine
+    const was = watched?.client === client && watched.sheet === sn ? watched.ids : null
+    watched = { client, sheet: sn, ids }
+    if (!ids.length && !was?.length) return []
+    const cells =
+      ids === was
+        ? undefined
+        : ids.flatMap((id) => {
+            const p = parseCellId(id)
+            return p ? [p.row + 1, p.col + 1] : []
+          })
+    const res = await client.changedDisplays({ sheet: sn, ...(cells && { cells }) })
+    const out = []
+    for (let i = 0; i < res.cells.length; i += 2)
+      out.push({ sheet: sn, row: res.cells[i] - 1, col: res.cells[i + 1] - 1 })
+    return out
   }
 
   function usedExtent() {
@@ -622,6 +643,7 @@ export function useWorkbook({
     usedCellIds,
     usedCellKeys,
     formulaCellKeys,
+    changedDisplays,
     usedExtent,
     sheetExtent,
     usedCells,

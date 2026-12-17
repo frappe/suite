@@ -1,4 +1,4 @@
-import { cellId, cellKey, colLabel, parseCellId } from '../utils/cells.js'
+import { cellId, cellKey, cellOfKey, colLabel, firstKeyAt, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { isWrapText } from '../utils/text-wrap.js'
 import { remapCellKeys, remapIndexKeys } from './ref-remap.js'
@@ -45,7 +45,6 @@ function isFormatMap(value: unknown): value is Record<string, Format> {
 }
 
 const MAX_COPIED_CELLS = 50000
-const ROW_STRIDE = cellKey(1, 0)
 
 function wraps(fmt: Format | undefined): boolean {
   if (!fmt) return false
@@ -57,14 +56,7 @@ function wraps(fmt: Format | undefined): boolean {
 }
 
 function hasKey(keys: Float64Array, key: number): boolean {
-  let lo = 0
-  let hi = keys.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (keys[mid]! < key) lo = mid + 1
-    else hi = mid
-  }
-  return keys[lo] === key
+  return keys[firstKeyAt(keys, key)] === key
 }
 
 interface WrapIndex {
@@ -112,7 +104,9 @@ export function createFormatsEngine() {
     }
   }
 
+  let revision = 0
   function ensure(sheet: string): FormatSheet {
+    revision++
     if (!store[sheet]) store[sheet] = { cells: {}, cols: {}, rows: {} }
     return store[sheet]
   }
@@ -461,18 +455,13 @@ export function createFormatsEngine() {
     for (const [k, v] of Object.entries(next)) store[k] = v
   }
 
-  let revision = 0
-  function changes<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
-    return (...args) => {
-      revision++
-      return fn(...args)
-    }
-  }
-
-  let wrapIndex: { sheet: string; revision: number; index: WrapIndex } | null = null
+  let wrapIndex: { revision: number; layers: unknown[]; index: WrapIndex } | null = null
   function _wrapIndex(sheet: string): WrapIndex {
-    if (wrapIndex?.sheet === sheet && wrapIndex.revision === revision) return wrapIndex.index
     const s = store[sheet]
+    const layers = [sheet, s, s?.cells, s?.cols, s?.rows]
+    const isSame =
+      wrapIndex?.revision === revision && layers.every((x, i) => x === wrapIndex?.layers[i])
+    if (wrapIndex && isSame) return wrapIndex.index
     const index: WrapIndex = { cells: [], cols: new Set(), rows: new Set() }
     if (s) {
       for (const [id, fmt] of Object.entries(s.cells)) {
@@ -482,70 +471,69 @@ export function createFormatsEngine() {
       for (const [c, fmt] of Object.entries(s.cols)) if (wraps(fmt)) index.cols.add(Number(c))
       for (const [r, fmt] of Object.entries(s.rows)) if (wraps(fmt)) index.rows.add(Number(r))
     }
-    wrapIndex = { sheet, revision, index }
+    wrapIndex = { revision, layers, index }
     return index
   }
 
   let wrapped: { index: WrapIndex; keys: Float64Array; ids: readonly string[] } | null = null
-  function wrappedCells(sheet: string, usedKeys: Float64Array): readonly string[] {
+  function wrappedCells(sheet: string, keys: Float64Array): readonly string[] {
     const index = _wrapIndex(sheet)
-    if (wrapped?.index === index && wrapped.keys === usedKeys) return wrapped.ids
+    if (wrapped?.index === index && wrapped.keys === keys) return wrapped.ids
     const ids: string[] = []
-    for (const { id, key } of index.cells) if (hasKey(usedKeys, key)) ids.push(id)
+    for (const { id, key } of index.cells) if (hasKey(keys, key)) ids.push(id)
     if (index.cols.size || index.rows.size) {
-      for (const key of usedKeys) {
-        const r = Math.floor(key / ROW_STRIDE)
-        const c = key - r * ROW_STRIDE
-        if (!index.cols.has(c) && !index.rows.has(r)) continue
-        const id = cellId(r, c)
+      for (const key of keys) {
+        const { row, col } = cellOfKey(key)
+        if (!index.cols.has(col) && !index.rows.has(row)) continue
+        const id = cellId(row, col)
         if (!wraps(store[sheet]?.cells[id]) && wraps(get(id, sheet))) ids.push(id)
       }
     }
-    wrapped = { index, keys: usedKeys, ids }
+    wrapped = { index, keys, ids }
     return ids
   }
 
   return {
     get,
     getCellFormat,
-    set: changes(set),
-    replace: changes(replace),
-    toggle: changes(toggle),
-    clear: changes(clear),
-    applyToRange: changes(applyToRange),
-    toggleRange: changes(toggleRange),
+    set,
+    replace,
+    toggle,
+    clear,
+    applyToRange,
+    toggleRange,
     getCol,
     getRow,
-    setCol: changes(setCol),
-    setRow: changes(setRow),
-    replaceCol: changes(replaceCol),
-    replaceRow: changes(replaceRow),
-    applyToColumns: changes(applyToColumns),
-    applyToRows: changes(applyToRows),
+    setCol,
+    setRow,
+    replaceCol,
+    replaceRow,
+    applyToColumns,
+    applyToRows,
     overridesInCols,
     colKeys,
     overridesInRows,
-    toggleColumns: changes(toggleColumns),
-    toggleRows: changes(toggleRows),
-    clearColumns: changes(clearColumns),
-    clearRows: changes(clearRows),
-    insertRow: changes(insertRow),
-    deleteRow: changes(deleteRow),
-    insertCol: changes(insertCol),
-    deleteCol: changes(deleteCol),
-    remapCols: changes(remapCols),
-    remapRows: changes(remapRows),
-    copyRow: changes(copyRow),
-    copyCol: changes(copyCol),
-    setNumberFormats: changes(setNumberFormats),
-    renameSheet: changes(renameSheet),
-    duplicateSheet: changes(duplicateSheet),
-    deleteSheet: changes(deleteSheet),
-    reorderSheets: changes(reorderSheets),
+    toggleColumns,
+    toggleRows,
+    clearColumns,
+    clearRows,
+    insertRow,
+    deleteRow,
+    insertCol,
+    deleteCol,
+    remapCols,
+    remapRows,
+    copyRow,
+    copyCol,
+    setNumberFormats,
+    renameSheet,
+    duplicateSheet,
+    deleteSheet,
+    reorderSheets,
     snapshot,
-    load: changes(load),
+    load,
     trackWrites,
-    restore: changes(restore),
+    restore,
     wrappedCells,
   }
 }

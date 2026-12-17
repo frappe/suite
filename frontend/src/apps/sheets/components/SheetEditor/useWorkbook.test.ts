@@ -18,6 +18,8 @@ const client = vi.hoisted(() => ({
   sheetsCb: fromPartial<null | (() => void)>(null),
   cells: fromPartial<null | number[]>(null),
   formulas: fromPartial<undefined | number[]>(undefined),
+  watched: fromPartial<{ sheet: string; cells?: number[] }[]>([]),
+  changed: fromPartial<number[]>([]),
   requestRender: fromPartial<null | (() => void)>(null),
 }))
 vi.mock('../../core/client', () => ({
@@ -33,10 +35,14 @@ vi.mock('../../core/client', () => ({
     },
     onVersion: () => () => {},
     onCrash: () => () => {},
-    usedCells: () =>
+    usedAndFormulaCells: () =>
       client.cells
-        ? Promise.resolve({ cells: client.cells, formulas: client.formulas })
+        ? Promise.resolve({ cells: client.cells, formulas: client.formulas ?? [] })
         : new Promise(() => {}),
+    changedDisplays: (args: { sheet: string; cells?: number[] }) => {
+      client.watched.push(args)
+      return Promise.resolve({ cells: client.changed })
+    },
     terminate: () => {},
   }),
 }))
@@ -200,6 +206,58 @@ describe('the used-cell list', () => {
     expect([...wb.usedCellKeys()]).toEqual([cellKey(0, 0), cellKey(2, 2)])
     expect([...wb.formulaCellKeys()]).toEqual([])
     client.formulas = undefined
+  })
+})
+
+describe('wrapped cells whose shown value changed', () => {
+  async function start() {
+    client.sheets = ['Sheet1']
+    client.watched = []
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    return wb
+  }
+
+  it('sends the cells to watch only when the list changes, and answers the changed ones', async () => {
+    const wb = await start()
+    const ids = ['A1', 'C4']
+    client.changed = [4, 3]
+    expect(await wb.changedDisplays('Sheet1', ids)).toEqual([{ sheet: 'Sheet1', row: 3, col: 2 }])
+    client.changed = []
+    expect(await wb.changedDisplays('Sheet1', ids)).toEqual([])
+    await wb.changedDisplays('Sheet1', ['A1'])
+    expect(client.watched).toEqual([
+      { sheet: 'Sheet1', cells: [1, 1, 4, 3] },
+      { sheet: 'Sheet1' },
+      { sheet: 'Sheet1', cells: [1, 1] },
+    ])
+  })
+
+  it('asks nothing while no wrapped formula cell is watched', async () => {
+    const wb = await start()
+    expect(await wb.changedDisplays('Sheet1', [])).toEqual([])
+    expect(await wb.changedDisplays('Sheet1', [])).toEqual([])
+    expect(client.watched).toEqual([])
+  })
+
+  it('tells the worker once when the last watched cell goes', async () => {
+    const wb = await start()
+    await wb.changedDisplays('Sheet1', ['A1'])
+    await wb.changedDisplays('Sheet1', [])
+    await wb.changedDisplays('Sheet1', [])
+    expect(client.watched).toEqual([
+      { sheet: 'Sheet1', cells: [1, 1] },
+      { sheet: 'Sheet1', cells: [] },
+    ])
   })
 })
 

@@ -52,6 +52,17 @@ describe('wrapped cells with text', () => {
     expect(f.wrappedCells('Sheet1', keys)).toEqual(['A2'])
   })
 
+  it('follows a restore and a removed column format', () => {
+    const f = createFormatsEngine()
+    const keys = used('A1', 'B1')
+    f.setCol(1, WRAP)
+    expect(f.wrappedCells('Sheet1', keys)).toEqual(['B1'])
+    f.clearColumns([1])
+    expect(f.wrappedCells('Sheet1', keys)).toEqual([])
+    f.restore({ Sheet1: { cells: { A1: WRAP }, cols: {}, rows: {} } })
+    expect(f.wrappedCells('Sheet1', keys)).toEqual(['A1'])
+  })
+
   it('follows formats loaded for the sheet', () => {
     const f = createFormatsEngine()
     const keys = used('A1', 'B1')
