@@ -16,6 +16,7 @@
   "link_grant",
   "link_token",
   "link_expires_on",
+  "granted_users",
   "kept_alive_at",
   "ended_at",
   "end_reason"
@@ -93,6 +94,14 @@
    "label": "Link Expires On",
    "read_only": 1,
    "description": "When the Call Grant expires: four hours from the start of the share, kept across role changes."
+  },
+  {
+   "fieldname": "granted_users",
+   "fieldtype": "JSON",
+   "label": "Granted Users",
+   "hidden": 1,
+   "read_only": 1,
+   "description": "Signed-in call members who received a Drive grant from this share."
   },
   {
    "fieldname": "kept_alive_at",

@@ -796,6 +796,48 @@ def revoke_link(grant: str) -> bool:
         return False
 
 
+def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: bool = False) -> list[str]:
+    """Grant signed-in `users` Drive access on `node` at `role` (READ or EDIT). Needs MANAGE.
+
+    Never overrides an explicit deny (NONE) for a user, and never downgrades existing higher
+    access unless `downgrade=True`. Returns the users whose grant was written.
+    """
+    import frappe
+    from frappe import _
+
+    from suite.drive._core.access import _node_or_not_found, _point_state, _require_manage, grant
+    from suite.drive._core.roles import NONE
+    from suite.drive.framework import principals_for
+
+    if role not in (READ, EDIT):
+        frappe.throw(_("Drive share role must be Read or Edit"), frappe.ValidationError)
+
+    caller = _principals()
+    node_row = _node_or_not_found(node)
+    _require_manage(node_row, caller)
+
+    me = frappe.session.user
+    changed: list[str] = []
+    seen: set[str] = set()
+    for user in users:
+        if not user or user in seen or user in (me, "Guest", "Administrator"):
+            continue
+        seen.add(user)
+        current_role, rows, _, _ = _point_state(node_row, principals_for(user).without_open())
+        if any(row.role == NONE and row.principal == user for row in rows):
+            continue
+        if not downgrade and current_role >= role:
+            continue
+        if downgrade and current_role <= role:
+            continue
+        try:
+            grant(node, user, role, caller, notify=False, tell_target=False)
+        except frappe.ValidationError:
+            continue
+        changed.append(user)
+    return changed
+
+
 def _share_link(row: Mapping[str, object]) -> ShareLink:
     return {"grant": str(row["name"]), "token": str(row["principal"]).removeprefix("$LINK:")}
 
@@ -894,6 +936,7 @@ __all__ = (
     "root_locations",
     "rotate_link",
     "set_user_active",
+    "share_with_users",
     "store_file",
     "stored_agent",
     "stream_file",

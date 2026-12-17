@@ -1600,3 +1600,37 @@ class TestTheFolderManagerDecidesAnUploadersAccess(IntegrationTestCase):
 
         self.assertTrue(self._uploader_holds(READ))
         self.assertFalse(self._uploader_holds(EDIT))
+
+
+class TestShareWithUsers(_GrantFixture):
+    def test_grants_users_without_downgrading_or_overriding_explicit_deny(self):
+        ensure_user(UNHELD)
+        file_node = create_empty_file(principals_for(TARGET), self.folder.name, "collab.txt")
+        node_row = frappe.db.get_value("Drive Node", file_node, ["name", "path", "state"], as_dict=True)
+        frappe.set_user(TARGET)
+        grant(file_node, MANAGER, EDIT, principals_for(TARGET))
+        grant(file_node, UNHELD, NONE, principals_for(TARGET))
+
+        new_user = "drive-share-new@example.com"
+        ensure_user(new_user)
+
+        granted = drive.share_with_users(file_node, [TARGET, MANAGER, UNHELD, new_user, "Guest"], READ)
+        self.assertEqual(granted, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), READ)
+        self.assertEqual(effective_role(node_row, principals_for(MANAGER).without_open()), EDIT)
+        self.assertEqual(effective_role(node_row, principals_for(UNHELD).without_open()), NONE)
+
+        upgraded = drive.share_with_users(file_node, [new_user, MANAGER, UNHELD], EDIT)
+        self.assertEqual(upgraded, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), EDIT)
+
+        downgraded = drive.share_with_users(file_node, [new_user], READ, downgrade=True)
+        self.assertEqual(downgraded, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), READ)
+
+        with self.assertRaises(frappe.ValidationError):
+            drive.share_with_users(file_node, [new_user], MANAGE)
+
+        frappe.set_user(MANAGER)
+        with self.assertRaises(DriveForbidden):
+            drive.share_with_users(file_node, [new_user], READ)

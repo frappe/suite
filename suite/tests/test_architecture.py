@@ -748,6 +748,7 @@ class TestArchitecture(unittest.TestCase):
                 "root_locations",
                 "rotate_link",
                 "set_user_active",
+                "share_with_users",
                 "store_file",
                 "stored_agent",
                 "stream_file",
