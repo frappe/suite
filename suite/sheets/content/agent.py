@@ -6,6 +6,7 @@ words nothing, so a refusal it names is worded here.
 """
 
 import base64
+import io
 import json
 import subprocess
 from collections.abc import Callable, Sequence
@@ -24,6 +25,7 @@ from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
 from suite.sheets.sync import agent as sync_agent
+from suite.sheets.sync import downloads
 from suite.sheets.sync import node as node_child
 from suite.sheets.sync import rows as sync_rows
 from suite.sheets.sync.contents import CopyFailed
@@ -68,6 +70,10 @@ REASONS = {
     "range": "RANGE: range must name a sheet, or a sheet and its cells, such as Costs, Costs!B2:D10, Costs!A:C or Costs!2:5",
     "include": "INCLUDE: include must list some of formats, sizes, merges and objects",
     "too_large_range": "TOO_LARGE: formats on {sheet} cover over 100,000 cells: send a smaller range",
+    downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
+    downloads.TOO_LARGE: "The spreadsheet is too large to download here: over 200,000 cells, or cells spread over "
+    "more than 1,000,000",
+    downloads.TOO_SLOW: "The file takes too long to build here: read the spreadsheet instead",
 }
 CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
@@ -273,6 +279,27 @@ def values(node: str, range: object = None, include: object = None) -> dict:
 
     rev, shown = answer
     return {"sheets": shown["sheets"]} if rev is None else {"sheets": shown["sheets"], "rev": rev}
+
+
+def xlsx(node: str) -> tuple[str, bytes]:
+    """Answer a spreadsheet's title and the .xlsx file of it as it is now."""
+    check_readable(node)
+    try:
+        return drive.node_title(node), downloads.xlsx(node)
+    except downloads.DownloadRefused as refused:
+        raise SheetsRefused(_(REASONS[refused.reason])) from None
+    except (sync_agent.NoPlace, CopyFailed, node_child.NodeFailed):
+        raise no_answer() from None
+
+
+def save_xlsx(node: str, parent: str | None = None) -> str:
+    """Keep the .xlsx file of a spreadsheet in Drive, in `parent` or else beside the spreadsheet, and answer its
+    node."""
+    check_readable(node)
+    folder = parent or drive.get_node(node)["parent_node"] or ""
+    drive.check(folder, drive.UPLOAD)
+    title, data = xlsx(node)
+    return drive.store_file(folder, f"{title}.xlsx", io.BytesIO(data))
 
 
 def unsynced(

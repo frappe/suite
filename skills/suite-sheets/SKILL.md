@@ -1,13 +1,13 @@
 ---
 name: suite-sheets
-description: Create, read and write Frappe Suite Sheets spreadsheets. Use when asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and write Frappe Suite Sheets spreadsheets. Use when asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Sheets spreadsheets in Suite
 
 A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into cells as a user would. Every field, limit and refusal is in [agent-guide.md](agent-guide.md). Read it when a call needs more than this page gives. Its calls use `https://suite.example.com`: put the user's site there.
 
-This skill is for Sheets API version 2. `GET $SITE/api/suite/sheets/agent-guide` answers the site's version on its first line, and in the `X-Sheets-Api-Version` header. When the site's version is higher, read that guide before you call, as calls may have changed.
+This skill is for Sheets API version 3. `GET $SITE/api/suite/sheets/agent-guide` answers the site's version on its first line, and in the `X-Sheets-Api-Version` header. When the site's version is higher, read that guide before you call, as calls may have changed.
 
 ## What a spreadsheet holds
 
@@ -21,6 +21,7 @@ Open the page you need, when you need it:
 | Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
 | Read a part of a sheet, or how it looks | [agent-guide.md](agent-guide.md#read-part-of-a-sheet-and-how-it-looks) |
 | Write without losing a person's edit | [agent-guide.md](agent-guide.md#write-from-a-read) |
+| Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
 | Add rows to a sheet with a total, import a file, and other traps | [recipes.md](recipes.md) |
 
 ## Sign in
@@ -62,6 +63,8 @@ Over MCP, call `suite.sheets.http.routes.<method>` with the HTTP body, plus `nod
 | Write a block | `POST /api/suite/sheets/spreadsheets/<node>/cells` with `{"sheet", "start", "rows"}` | `spreadsheet_cells_write` |
 | Add rows at the end | `POST /api/suite/sheets/spreadsheets/<node>/rows` with `{"sheet", "rows"}` | `spreadsheet_rows_append` |
 | Add a sheet | `POST /api/suite/sheets/spreadsheets/<node>/sheets` with `{"name", "rows"}` | `spreadsheet_sheet_add` |
+| Download as .xlsx | `GET /api/suite/sheets/spreadsheets/<node>/xlsx` answers the file | HTTP only: keep it in Drive instead |
+| Keep an .xlsx copy in Drive | `POST /api/suite/sheets/spreadsheets/<node>/xlsx` with `{"parent"}` or `{}` | `spreadsheet_xlsx_save` |
 | Share | `PUT /api/suite/drive/nodes/<node>/grants/<email>` with `{"role": 40}` | HTTP only |
 
 - `sheets` is a list like `[{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 1200]]}]`. `rows` is a list of rows, each a list of values, from A1.

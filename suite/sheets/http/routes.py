@@ -198,6 +198,10 @@ class SpreadsheetOutline(TypedDict):
     rev: int
 
 
+class SaveXlsx(TypedDict):
+    parent: NotRequired[str]
+
+
 WRITE_REFUSALS = (agent.SheetsRefused, agent.WriteRefused, agent.WriteBusy)
 
 Given = str | int | float | bool | list | dict | None
@@ -207,7 +211,8 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
-API_VERSION = 2
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+API_VERSION = 3
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
 
@@ -341,6 +346,26 @@ def spreadsheet_describe(node: str) -> SpreadsheetOutline:
     return agent.describe(node)
 
 
+@frappe.whitelist(methods=["GET"])
+@values_limit
+@refusing
+def spreadsheet_xlsx(node: str) -> Response:
+    """Answer a spreadsheet as an .xlsx file, as the browser's Download makes it."""
+    title, data = agent.xlsx(node)
+    response = Response(data, status=200, mimetype=XLSX_MIME)
+    response.headers.set("Content-Disposition", "attachment", filename=f"{title}.xlsx")
+    return response
+
+
+@frappe.whitelist(methods=["POST"])
+@values_limit
+@refusing
+def spreadsheet_xlsx_save(node: str, parent: Given = None) -> drive.NodeShape:
+    """Keep a spreadsheet's .xlsx file in Drive, for a caller such as MCP that can't take a file, and answer it."""
+    folder = None if parent is None else text(parent, "parent")
+    return drive.get_node(agent.save_xlsx(node, folder))
+
+
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def agent_guide() -> Response:
     """Answer the agent guide with this site's address in its calls, and the API version it is for. It holds no data,
@@ -447,6 +472,25 @@ ROUTES = (
         errors=SHEETS_ERRORS,
         kind="query",
         public_name="spreadsheets.describe",
+    ),
+    Route(
+        "GET",
+        "spreadsheets/{node}/xlsx",
+        "spreadsheet_xlsx",
+        stream=True,
+        errors=SHEETS_ERRORS,
+        kind="query",
+        public_name="spreadsheets.downloadXlsx",
+    ),
+    Route(
+        "POST",
+        "spreadsheets/{node}/xlsx",
+        "spreadsheet_xlsx_save",
+        body=SaveXlsx,
+        output=drive.NodeShape,
+        errors=SHEETS_ERRORS,
+        kind="mutation",
+        public_name="spreadsheets.saveXlsx",
     ),
     Route(
         "GET",
