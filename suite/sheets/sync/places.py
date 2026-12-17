@@ -150,9 +150,9 @@ def place_now() -> Iterator[bool]:
                 queue_worker()
 
 
-def run_now(method: str, sheet: str) -> bool:
-    """Run and commit `method(sheet)` in the caller's request, as its user, when a place is free; False when every place
-    is taken or the sheet's calculation runs already, so the caller asks for it with `request_calculation` instead.
+def run_now(method: str, sheet: str, **options: object) -> bool:
+    """Run and commit `method(sheet, **options)` in the caller's request, as its user, when a place is free; False when
+    every place is taken or the sheet's calculation runs already, so the caller asks for it with `request_calculation`.
 
     A job that waited for the same calculation finds nothing left to run.
     """
@@ -170,7 +170,7 @@ def run_now(method: str, sheet: str) -> bool:
 
         try:
             with renewed(redis, token, place, key):
-                frappe.get_attr(method)(sheet)
+                frappe.get_attr(method)(sheet, **options)
                 frappe.db.commit()
             redis.zrem(site_key("waiting"), calculation)
             forget_tries(redis, calculation)

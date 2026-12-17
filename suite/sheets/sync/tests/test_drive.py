@@ -120,6 +120,23 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         copy_jobs.make_copy(self.doc_id)
         self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
 
+    def test_a_version_whose_calculation_runs_long_in_the_request_is_left_to_the_background(self):
+        seq = drive.take_version(self.node, kind="milestone", label="Before")
+        frappe.db.commit()
+        self.save(typed(A1="", A2="", A3="after"))
+        places.run_now.side_effect = RUN_NOW
+        timed_out = node_child.NodeTimedOut("TimeoutExpired")
+
+        with patch.object(versions, "next_copy", side_effect=timed_out) as calculated:
+            self.assertEqual(versions.prepared(self.node, seq), {"rev": None})
+
+        self.assertEqual(calculated.call_args.kwargs["timeout_s"], versions.PREPARE_NOW_S)
+        places.request_calculation.assert_called_once()
+        self.run_asked()
+        self.save({"op": "load", "rev": versions.loadable_rev(self.node, seq)})
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.texts(), {"0.1": ["copied"], "0.2": ["later"]})
+
     def test_a_version_made_ready_names_the_version_a_restore_keeps_first(self):
         copy_jobs.make_copy(self.doc_id)
         held = self.doc.head_rev
@@ -177,6 +194,7 @@ class TestDriveActions(OpenSheet, IntegrationTestCase):
         self.save(typed(A3="kept"))
         seq = drive.take_version(self.node, kind="milestone", label="With a bad change")
         frappe.db.commit()
+        places.run_now.side_effect = RUN_NOW
         self.assertIsNone(versions.loadable_rev(self.node, seq))
 
         self.run_asked()
