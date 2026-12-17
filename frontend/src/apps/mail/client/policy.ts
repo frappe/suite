@@ -340,6 +340,7 @@ const messageReaders = [
   'get_unified_threads',
   'open_conversation',
   'search_mails',
+  'count_junk_and_trash_matches',
   'get_recent_threads_from',
   'get_mailboxes',
   'get_unified_folders',

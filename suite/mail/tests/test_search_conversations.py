@@ -88,3 +88,20 @@ class TestSearchConversations(UnitTestCase):
         self.assertEqual(row["match_id"], "x")
         self.assertEqual(row["message_count"], 1)
         self.assertEqual([copy["id"] for copy in row["match_copies"]], ["x"])
+
+
+class TestSearchLeavesJunkAndTrashOut(UnitTestCase):
+    def searched(self, filter: dict, junk_and_trash: bool = False) -> list[dict]:
+        roles = {"trash": "trash", "junk": "junk"}
+        with patch.object(mail, "get_mailbox_id_by_role", side_effect=lambda _, role: roles.get(role)):
+            return mail.searched_filter("account", filter, junk_and_trash)["conditions"]
+
+    def test_a_search_leaves_mail_only_in_junk_or_trash_out(self):
+        self.assertIn({"inMailboxOtherThan": ["trash", "junk"]}, self.searched({"text": "numbers"}))
+
+    def test_a_search_in_a_folder_or_asked_for_them_keeps_junk_and_trash(self):
+        self.assertEqual(
+            self.searched({"text": "numbers", "inMailbox": "trash"}),
+            [{"text": "numbers"}, {"inMailbox": "trash"}],
+        )
+        self.assertEqual(self.searched({"text": "numbers"}, junk_and_trash=True), [{"text": "numbers"}])

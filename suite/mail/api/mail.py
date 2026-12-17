@@ -2382,8 +2382,12 @@ def search_mails(
     limit: int = 5,
     start: int = 0,
     all_accounts: bool = False,
+    junk_and_trash: bool = False,
 ) -> dict:
     """Returns search results for the given query.
+
+    Mail only in Junk or Trash is left out unless `junk_and_trash` is truthy or the search names a
+    folder: those matches are rarely what was looked for (see `count_junk_and_trash_matches`).
 
     By default the search is scoped to `account`. When `all_accounts` is truthy the query fans out
     across every JMAP account the user owns and the results are merged newest-first, so a mail can be
@@ -2397,18 +2401,108 @@ def search_mails(
         return {"rows": [], "total": 0}
 
     filter = {k: v for k, v in filter.items() if k != "all_accounts"}
+    binned = _truthy(junk_and_trash)
 
-    if str(all_accounts).lower() in ("1", "true"):
-        rows, total = _search_all_accounts(filter, limit=limit, start=start)
+    if _truthy(all_accounts):
+        rows, total = _search_all_accounts(filter, limit=limit, start=start, junk_and_trash=binned)
         for owner in {row["account"] for row in rows}:
             _mark_acting(owner, [row for row in rows if row["account"] == owner])
         return {"rows": rows, "total": total}
 
-    rows, total = search_threads(account, normalize_filter(filter), start, limit)
+    rows, total = search_threads(account, searched_filter(account, filter, binned), start, limit)
     _tag_search_results(account, rows)
     _mark_acting(account, rows)
 
     return {"rows": rows, "total": total}
+
+
+@frappe.whitelist()
+def count_junk_and_trash_matches(
+    account: str, filter: dict | None = None, all_accounts: bool = False
+) -> dict:
+    """What `search_mails` finds with `junk_and_trash` and not without: how many conversations, whose
+    every match is in Junk or Trash, and which of the two hold them. Nothing when the search names a
+    folder, which leaves nothing out.
+    """
+
+    left_out = {"count": 0, "junk": False, "trash": False}
+    if not filter:
+        return left_out
+    filter = {k: v for k, v in filter.items() if k != "all_accounts"}
+    if _truthy(all_accounts):
+        filter = {k: v for k, v in filter.items() if k != "inMailbox"}
+        accounts = [a["name"] for a in get_user_jmap_accounts()]
+    else:
+        get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+        accounts = [account]
+
+    for owner in accounts:
+        try:
+            found = _left_out(owner, filter)
+        except Exception:
+            log_mail_error(
+                _("Failed to count a search's Junk and Trash"), frappe.get_traceback(with_context=True)
+            )
+            continue
+        left_out["count"] += found["count"]
+        left_out["junk"] |= found["junk"]
+        left_out["trash"] |= found["trash"]
+    return left_out
+
+
+def _left_out(account: str, filter: dict) -> dict:
+    """The conversations of `account` a search leaves out, and which of Junk and Trash hold them.
+
+    A conversation left out only for Trash is one the search finds when it leaves out Junk alone, and
+    the other way round; those left out for neither have matches in both.
+    """
+
+    every = normalize_filter(filter)
+    kept = searched_filter(account, filter, junk_and_trash=False)
+    if kept == every:
+        return {"count": 0, "junk": False, "trash": False}
+    binned = {role: get_mailbox_id_by_role(account, role) for role in ("trash", "junk")}
+    filters = [every, kept] + [
+        {**every, "conditions": [*every["conditions"], {"inMailboxOtherThan": [mailbox]}]}
+        for mailbox in binned.values()
+        if mailbox
+    ]
+    client = get_account_client(account)
+    with client.batch() as b:
+        queries = [
+            b.mail.email.query(filter=f, collapseThreads=True, calculate_total=True, limit=0) for f in filters
+        ]
+    totals = iter([query.result.total or 0 for query in queries])
+    found, shown = next(totals), next(totals)
+    only = {role: found - next(totals) if mailbox else 0 for role, mailbox in binned.items()}
+    left = max(found - shown, 0)
+    both = left > only["trash"] + only["junk"]
+    return {
+        "count": left,
+        "junk": left > 0 and (only["junk"] > 0 or both),
+        "trash": left > 0 and (only["trash"] > 0 or both),
+    }
+
+
+def searched_filter(account: str, filter: dict, junk_and_trash: bool) -> dict:
+    """The JMAP filter of a search in `account`: `filter` normalized, and, unless it names a folder
+    or `junk_and_trash` asks for them, with mail found only in Junk or Trash left out."""
+
+    searched = normalize_filter(filter)
+    binned = junk_and_trash_mailboxes(account)
+    if junk_and_trash or filter.get("inMailbox") or not binned:
+        return searched
+    return {**searched, "conditions": [*searched["conditions"], {"inMailboxOtherThan": binned}]}
+
+
+def junk_and_trash_mailboxes(account: str) -> list[str]:
+    """The ids of the account's Junk and Trash, those it has."""
+
+    return [m for m in (get_mailbox_id_by_role(account, role) for role in ("trash", "junk")) if m]
+
+
+def _truthy(value) -> bool:
+    return str(value).lower() in ("1", "true")
 
 
 def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[list[dict], int]:
@@ -2490,8 +2584,7 @@ def get_recent_threads_from(account: str, email: str, limit: int = 4) -> list[di
     limit = min(max(cint(limit), 1), 10)
 
     conditions = [{"from": email}, {"notKeyword": "$draft"}]
-    binned = [m for m in (get_mailbox_id_by_role(account, r) for r in ("trash", "junk")) if m]
-    if binned:
+    if binned := junk_and_trash_mailboxes(account):
         conditions.append({"inMailboxOtherThan": binned})
 
     client = get_account_client(account)
@@ -2516,7 +2609,9 @@ def get_recent_threads_from(account: str, email: str, limit: int = 4) -> list[di
     return sorted(rows, key=lambda row: row["received_at"], reverse=True)
 
 
-def _search_all_accounts(filter: dict, limit: int, start: int) -> tuple[list[dict], int]:
+def _search_all_accounts(
+    filter: dict, limit: int, start: int, junk_and_trash: bool = False
+) -> tuple[list[dict], int]:
     """Search across every JMAP account the user owns, returning a merged newest-first page.
 
     Mirrors the unified folder fan-out (`get_unified_threads`): each account is over-fetched to the
@@ -2536,14 +2631,14 @@ def _search_all_accounts(filter: dict, limit: int, start: int) -> tuple[list[dic
     per_account_limit = min(start + limit, ALL_INBOX_MAX_FETCH)
 
     filter = {k: v for k, v in filter.items() if k != "inMailbox"}
-    normalized_filter = normalize_filter(filter)
 
     merged: list[dict] = []
     total = 0
     for account in accounts:
         account_id = account["name"]
         try:
-            rows, account_total = search_threads(account_id, normalized_filter, 0, per_account_limit)
+            searched = searched_filter(account_id, filter, junk_and_trash)
+            rows, account_total = search_threads(account_id, searched, 0, per_account_limit)
         except Exception:
             log_mail_error(_("Failed to search an account"), frappe.get_traceback(with_context=True))
             continue

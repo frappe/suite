@@ -271,6 +271,13 @@
                 aria-hidden="true"
               />
             </div>
+            <JunkAndTrashRow
+              v-else-if="
+                mailbox === 'search' && junkAndTrash.leftOut.value?.count && !searchResults.hasNext
+              "
+              :label="junkAndTrash.label.value"
+              @toggle="junkAndTrash.show(!junkAndTrash.shown.value)"
+            />
           </div>
           <div v-else class="flex h-full flex-col">
             <div ref="listTop" />
@@ -423,6 +430,7 @@ import ClearListMenu from '@/apps/mail/components/ClearListMenu.vue'
 import HeaderActions from '@/apps/mail/components/HeaderActions.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
 import InboxHeaderTabs from '@/apps/mail/components/InboxHeaderTabs.vue'
+import JunkAndTrashRow from '@/apps/mail/components/JunkAndTrashRow.vue'
 import ListFilterChips from '@/apps/mail/components/ListFilterChips.vue'
 import MobileSelectionBar from '@/apps/mail/components/ListSelection/MobileSelectionBar.vue'
 import SelectActionButtons from '@/apps/mail/components/ListSelection/SelectActionButtons.vue'
@@ -447,6 +455,7 @@ import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
 import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
+import { useJunkAndTrashMatches } from '@/apps/mail/composables/useJunkAndTrashMatches'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
@@ -468,6 +477,7 @@ import {
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
 import {
+  isSearchFilterKey,
   mailSearchEmptyState,
   mailSearchRoute,
   searchedOnlyAccount,
@@ -856,9 +866,7 @@ const searchCount = computed(() => {
 const searchedText = computed(() =>
   typeof route.query.text === 'string' ? route.query.text.trim() : '',
 )
-const searchFilterCount = computed(
-  () => Object.keys(route.query).filter((key) => !['text', 'all_accounts'].includes(key)).length,
-)
+const searchFilterCount = computed(() => Object.keys(route.query).filter(isSearchFilterKey).length)
 const removeSearchFilters = () =>
   router.replace(
     mailSearchRoute(store.accountId, {
@@ -875,8 +883,10 @@ const searchEmptyState = computed(() =>
     text: searchedText.value,
     filtered: !!searchFilterCount.value,
     account: searchedOnlyAccount(isAllAccountsSearch.value),
+    junkAndTrash: junkAndTrash.shown.value ? null : junkAndTrash.leftOut.value,
     removeFilters: removeSearchFilters,
     searchAllAccounts,
+    showJunkAndTrash: () => junkAndTrash.show(true),
   }),
 )
 const phoneSearch = useTemplateRef<{ remember: () => void }>('phoneSearch')
@@ -890,13 +900,19 @@ watch(
 const searchTotal = ref<number | null>(null)
 
 const searchFilter = () => {
-  const filter = {
-    ...route.query,
-  } satisfies Record<string, any>
+  const filter: Record<string, unknown> = Object.fromEntries(
+    Object.entries(route.query).filter(([key]) => key === 'text' || isSearchFilterKey(key)),
+  )
   if (typeof filter.after === 'string' && filter.after) filter.after = utcDayStart(filter.after)
   if (typeof filter.before === 'string' && filter.before) filter.before = utcDayEnd(filter.before)
   return filter
 }
+const junkAndTrash = useJunkAndTrashMatches({
+  asked: () => mailbox === 'search' && hasSearchQuery.value,
+  account: () => store.accountId,
+  filter: searchFilter,
+  allAccounts: () => isAllAccountsSearch.value,
+})
 
 const pageLength = listPageLength()
 const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
@@ -907,6 +923,7 @@ const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
         limit: pageLength,
         start: 0,
         all_accounts: isAllAccountsSearch.value,
+        junk_and_trash: junkAndTrash.shown.value,
       }
     : false,
 )

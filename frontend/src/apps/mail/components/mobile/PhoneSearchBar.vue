@@ -92,7 +92,7 @@ import SearchPersonSheet from '@/apps/mail/components/mobile/SearchPersonSheet.v
 import { useRecentMailSearches } from '@/apps/mail/composables/recentMailSearches'
 import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData } from '@/apps/mail/types'
-import { mailSearchRoute } from '@/apps/mail/utils/composables'
+import { isSearchFilterKey, mailSearchRoute } from '@/apps/mail/utils/composables'
 import { dateRangeLabel, searchDatePresets, searchLabel } from '@/apps/mail/utils/phoneSearch'
 import { folderIcon } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -145,7 +145,7 @@ const remember = () =>
   rememberSearch({
     text: query.value.text ?? '',
     filters: Object.fromEntries(
-      Object.entries(query.value).filter(([key]) => !['text', 'all_accounts'].includes(key)),
+      Object.entries(query.value).filter(([key]) => isSearchFilterKey(key)),
     ),
     label: searchLabel(query.value, folderName),
     account: store.accountId,

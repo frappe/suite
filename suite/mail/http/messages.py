@@ -79,6 +79,18 @@ class SearchInput(AccountInput):
     limit: NotRequired[int]
     start: NotRequired[int]
     all_accounts: NotRequired[bool]
+    junk_and_trash: NotRequired[bool]
+
+
+class SearchCountInput(AccountInput):
+    filter: NotRequired[SearchFilter | None]
+    all_accounts: NotRequired[bool]
+
+
+class LeftOut(TypedDict):
+    count: int
+    junk: bool
+    trash: bool
 
 
 class IdInput(AccountInput):
@@ -456,6 +468,14 @@ _OPERATIONS: tuple[
         SearchInput,
         SearchPage,
         {"offset": "start", "rows": "rows", "total": "total"},
+    ),
+    (
+        mail.count_junk_and_trash_matches,
+        "query",
+        "messages.junkAndTrashCount",
+        SearchCountInput,
+        LeftOut,
+        None,
     ),
     (mail.get_mime_message, "query", "messages.mime", NameInput, MimeMessage, None),
     (
