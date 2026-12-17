@@ -108,8 +108,35 @@ export const mailSearchRoute = (accountId: string, query: Record<string, string>
   },
   query,
 })
+/** Route query keys of a Mail search that widen where it looks rather than say what it looks for. */
+const SEARCH_SCOPE_KEYS = ['all_accounts', 'junk_and_trash']
+
+/** Whether a Mail search route query key is a filter: neither the searched text nor a scope. */
+export const isSearchFilterKey = (key: string) => key !== 'text' && !SEARCH_SCOPE_KEYS.includes(key)
+
+/** Mail a search left out of its results for being only in Junk or Trash, and which of the two hold it. */
+export interface LeftOutMail {
+  count: number
+  junk: boolean
+  trash: boolean
+}
+
+/**
+ * The way to bring left-out mail into a search, or take it back out, naming only the folders that
+ * hold it: "Show 5 more in Trash". `alone` drops the "more" when the search found nothing else.
+ */
+export function junkAndTrashLabel(leftOut: LeftOutMail, shown = false, alone = false): string {
+  const folders =
+    leftOut.junk && leftOut.trash ? __('Junk and Trash') : leftOut.junk ? __('Junk') : __('Trash')
+  const count = String(leftOut.count)
+  if (shown) return __('Hide {0} in {1}', [count, folders])
+  return alone
+    ? __('Show {0} in {1}', [count, folders])
+    : __('Show {0} more in {1}', [count, folders])
+}
+
 export function hasMailSearchQuery(query: LocationQuery): boolean {
-  return Object.keys(query).some((key) => key !== 'all_accounts')
+  return Object.keys(query).some((key) => !SEARCH_SCOPE_KEYS.includes(key))
 }
 
 export function searchedOnlyAccount(allAccounts: boolean): string | undefined {
@@ -123,10 +150,12 @@ export function mailSearchEmptyState(search: {
   text: string
   filtered: boolean
   account?: string
+  junkAndTrash?: LeftOutMail | null
   removeFilters: () => void
   searchAllAccounts: () => void
+  showJunkAndTrash?: () => void
 }) {
-  const { text, filtered, account } = search
+  const { text, filtered, account, junkAndTrash, showJunkAndTrash } = search
   return {
     title: !text
       ? __('No mail matches these filters')
@@ -135,6 +164,9 @@ export function mailSearchEmptyState(search: {
         : __('No mail matches “{0}”', [text]),
     description: account ? __('Searched only {0}.', [account]) : undefined,
     waysOut: [
+      ...(junkAndTrash?.count && showJunkAndTrash
+        ? [{ label: junkAndTrashLabel(junkAndTrash, false, true), onClick: showJunkAndTrash }]
+        : []),
       ...(filtered ? [{ label: __('Remove filters'), onClick: search.removeFilters }] : []),
       ...(account ? [{ label: __('Search all accounts'), onClick: search.searchAllAccounts }] : []),
     ] satisfies SearchWayOut[],

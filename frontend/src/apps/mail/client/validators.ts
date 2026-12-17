@@ -63,6 +63,8 @@ import type {
   ContactCardRemoveFromAddressBookOutput,
   ContactInput,
   ContactOutput,
+  CountJunkAndTrashMatchesInput,
+  CountJunkAndTrashMatchesOutput,
   CreateAccountInput,
   CreateAccountOutput,
   CreateAutomationScriptInput,
@@ -8898,6 +8900,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
           limit: { title: 'Limit', type: 'integer' },
           start: { title: 'Start', type: 'integer' },
           all_accounts: { title: 'All Accounts', type: 'boolean' },
+          junk_and_trash: { title: 'Junk And Trash', type: 'boolean' },
         },
         required: ['account'],
         additionalProperties: false,
@@ -9300,6 +9303,88 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
         type: 'object',
       },
       'search_mails output',
+    )
+  },
+}
+
+export const operationCountJunkAndTrashMatches: Validators<
+  CountJunkAndTrashMatchesInput,
+  CountJunkAndTrashMatchesOutput
+> = {
+  validateInput(value: unknown): asserts value is CountJunkAndTrashMatchesInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          filter: { anyOf: [{ $ref: '#/$defs/SearchFilter' }, { type: 'null' }] },
+          all_accounts: { title: 'All Accounts', type: 'boolean' },
+        },
+        required: ['account'],
+        additionalProperties: false,
+        $defs: {
+          SearchFilter: {
+            properties: {
+              text: { title: 'Text', type: 'string' },
+              from: { title: 'From', type: 'string' },
+              to: { title: 'To', type: 'string' },
+              cc: { title: 'Cc', type: 'string' },
+              bcc: { title: 'Bcc', type: 'string' },
+              with: { title: 'With', type: 'string' },
+              subject: { title: 'Subject', type: 'string' },
+              body: { title: 'Body', type: 'string' },
+              before: { title: 'Before', type: 'string' },
+              after: { title: 'After', type: 'string' },
+              inMailbox: { title: 'Inmailbox', type: 'string' },
+              inMailboxOtherThan: {
+                items: { type: 'string' },
+                title: 'Inmailboxotherthan',
+                type: 'array',
+              },
+              hasAttachment: {
+                anyOf: [{ type: 'boolean' }, { type: 'string' }],
+                title: 'Hasattachment',
+              },
+              isRead: { anyOf: [{ type: 'boolean' }, { type: 'string' }], title: 'Isread' },
+              hasKeyword: { title: 'Haskeyword', type: 'string' },
+              notKeyword: { title: 'Notkeyword', type: 'string' },
+              someInThreadHaveKeyword: { title: 'Someinthreadhavekeyword', type: 'string' },
+              minSize: { title: 'Minsize', type: 'integer' },
+              maxSize: { title: 'Maxsize', type: 'integer' },
+              operator: { title: 'Operator', type: 'string' },
+              conditions: {
+                items: { $ref: '#/$defs/SearchFilter' },
+                title: 'Conditions',
+                type: 'array',
+              },
+              all_accounts: {
+                anyOf: [{ type: 'string' }, { type: 'boolean' }],
+                title: 'All Accounts',
+              },
+            },
+            title: 'SearchFilter',
+            type: 'object',
+          },
+        },
+      },
+      'count_junk_and_trash_matches input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is CountJunkAndTrashMatchesOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          count: { title: 'Count', type: 'integer' },
+          junk: { title: 'Junk', type: 'boolean' },
+          trash: { title: 'Trash', type: 'boolean' },
+        },
+        required: ['count', 'junk', 'trash'],
+        title: 'LeftOut',
+        type: 'object',
+      },
+      'count_junk_and_trash_matches output',
     )
   },
 }
