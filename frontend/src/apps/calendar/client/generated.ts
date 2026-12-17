@@ -1682,6 +1682,56 @@ const operationUpdateCalendarEvent: MutationRef<
   loadValidators: async () => (await import('./validators')).operationUpdateCalendarEvent,
 }
 
+export type EditCalendarEventInput = {
+  organizer?: string | null
+  calendar_ids?: Array<string> | null
+  status?: string
+  draft?: boolean
+  title?: string | null
+  start?: string | null
+  duration?: string | null
+  time_zone?: string | null
+  recurrence_rule?: { [key: string]: unknown } | null
+  show_without_time?: boolean
+  privacy?: string | null
+  free_busy_status?: string | null
+  description?: string | null
+  locations?: Array<{ [key: string]: unknown }> | null
+  links?: Array<{ [key: string]: unknown }> | null
+  participants?: Array<{ [key: string]: unknown }> | null
+  alerts?: Array<{ [key: string]: unknown }> | null
+  use_default_alerts?: boolean
+  keywords?: Array<string> | null
+  account: string
+  send_scheduling_messages?: boolean
+  id: string
+}
+
+export type EditCalendarEventOutput = null
+
+export type EditCalendarEventError = 'PermissionError' | 'ValidationError'
+
+const operationEditCalendarEvent: MutationRef<
+  EditCalendarEventInput,
+  EditCalendarEventOutput,
+  EditCalendarEventError
+> = {
+  id: 'edit_calendar_event',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'events.edit',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.calendar.api.edit_calendar_event',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationEditCalendarEvent,
+}
+
 export type UpdateCalendarEventInstanceInput = {
   account: string
   master_id: string
@@ -2209,6 +2259,7 @@ export const api = {
     search: operationSearchCalendarEventsWithShared,
     create: operationAddCalendarEvent,
     update: operationUpdateCalendarEvent,
+    edit: operationEditCalendarEvent,
     updateInstance: operationUpdateCalendarEventInstance,
     delete: operationDeleteCalendarEvents,
     deleteInstance: operationDeleteCalendarEventInstance,

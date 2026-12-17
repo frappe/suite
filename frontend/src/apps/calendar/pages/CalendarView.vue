@@ -34,6 +34,7 @@ import { TIME_OFF_HOURS, timeOffIcons } from '@/apps/calendar/components/timeOff
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
 import {
@@ -59,6 +60,7 @@ import {
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { gridEventFields, type GridEvent } from '@/apps/calendar/utils/eventWrite'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
+import { organisedByNote } from '@/apps/calendar/utils/guestCopy'
 import { rememberCalendarView } from '@/apps/calendar/utils/lastView'
 import {
   isViewRoute,
@@ -94,6 +96,7 @@ import { useRootStore } from '@/stores/root'
 const dayjs = inject('$dayjs')
 
 const store = userStore()
+const organisedElsewhere = useGuestCopy()
 const { participantIdentities } = store
 const { isMobile } = useScreenSize()
 
@@ -860,6 +863,10 @@ const handleUpdate = (e) => {
   if (!canEditEvent(e, calendars.data)) {
     revertUpdate()
     return toast.info(__("This event can't be edited"))
+  }
+  if (organisedElsewhere(e)) {
+    revertUpdate()
+    return toast.info(organisedByNote(e))
   }
   Object.assign(eventToBeUpdated, withActualTitle(e))
   eventToBeUpdated.masterTimeZone = e.time_zone

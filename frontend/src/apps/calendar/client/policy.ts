@@ -18,6 +18,7 @@ const effects = new Map<string, Effects>(
     rsvp_calendar_event: { invalidates: [...eventReaders, 'get_invite_details'] },
     add_calendar_event: { invalidates: eventReaders },
     update_calendar_event: { invalidates: eventReaders },
+    edit_calendar_event: { invalidates: eventReaders },
     update_calendar_event_instance: { invalidates: eventReaders },
     delete_calendar_events: { invalidates: eventReaders },
     delete_calendar_event_instance: { invalidates: eventReaders },
