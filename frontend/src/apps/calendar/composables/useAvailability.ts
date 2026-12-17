@@ -125,6 +125,6 @@ export function conflictWhen(event: BusyCandidate) {
   const span = eventSpan(event)
   const start = span.start.tz(userTimeZone())
   const end = span.end.tz(userTimeZone())
-  const format = start.isSame(end, 'day') ? 'h:mm A' : 'MMM D, h:mm A'
+  const format = start.isSame(end, 'day') ? 'h:mm A' : 'D MMM, h:mm A'
   return `${start.format(format)} – ${end.format(format)}`
 }

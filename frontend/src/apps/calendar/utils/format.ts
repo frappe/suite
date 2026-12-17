@@ -86,7 +86,7 @@ export const getRepeatMessage = (recurrenceRule: RecurrenceRule) => {
   if (recurrenceRule?.until)
     return __('{0} until {1}', [
       fullMessage,
-      dayjs(recurrenceRule.until.replace(/Z$/, '')).format('MMM DD, YYYY'),
+      dayjs(recurrenceRule.until.replace(/Z$/, '')).format('D MMM YYYY'),
     ])
   if (recurrenceRule?.count) return __('{0}, {1} times', [fullMessage, recurrenceRule.count])
 
@@ -158,7 +158,7 @@ export const weekSpanLabel = (start: string | Date, end: string | Date) => {
   const from = dayjs(start)
   const to = dayjs(end)
   return {
-    label: `${from.format('MMM D')} – ${to.format(to.isSame(from, 'month') ? 'D' : 'MMM D')}`,
+    label: `${from.format(to.isSame(from, 'month') ? 'D' : 'D MMM')} – ${to.format('D MMM')}`,
     year: to.format('YYYY'),
   }
 }
