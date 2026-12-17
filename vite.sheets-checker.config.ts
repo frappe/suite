@@ -20,6 +20,8 @@ const define = {
   __IRONCALC_WASM__: JSON.stringify(ironcalcWasm),
 }
 
+const browserExcel = { find: /^exceljs$/, replacement: 'exceljs/dist/exceljs.min.js' }
+
 function sheetsBuild(name: 'checker' | 'converter'): UserConfig {
   const entry = path.resolve(frontend, `src/apps/sheets/collab/${name}-entry.ts`)
   return {
@@ -28,7 +30,7 @@ function sheetsBuild(name: 'checker' | 'converter'): UserConfig {
     publicDir: false,
     configFile: false,
     resolve: {
-      alias: [{ find: '@', replacement: path.resolve(frontend, 'src') }],
+      alias: [{ find: '@', replacement: path.resolve(frontend, 'src') }, browserExcel],
       dedupe: ['yjs'],
     },
     ssr: { noExternal: true, target: 'node' },
