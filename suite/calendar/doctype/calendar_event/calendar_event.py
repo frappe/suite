@@ -38,7 +38,7 @@ from suite.mail.jmap import (
 )
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.dt import normalize_utc_z
-from suite.mail.utils.logger import get_push_logger
+from suite.mail.utils.logger import ReadLogger, get_push_logger
 from suite.suite_core.push import notify
 from suite.utils import enqueue_job, parse_filters, user_context
 from suite.utils.dt import utcnow
@@ -457,14 +457,21 @@ def fetch_calendar_events(
 
 @frappe.whitelist()
 def get_calendar_events(account: str, ids: list[str]) -> list[dict]:
-    """Returns a list of calendar events for the specified account and IDs."""
+    """Returns a list of calendar events for the specified account and IDs.
+
+    An event this cannot format, such as one another client stored without a uid, is logged and
+    left out, so the rest still load."""
 
     client = get_account_client(account)
     calendar_map = {c["id"]: c for c in get_cached_calendars(account)}
 
     events = {}
     for event in jmap_events.get_events(client, ids):
-        event = format_calendar_event(account, calendar_map, event)
+        try:
+            event = format_calendar_event(account, calendar_map, event)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            ReadLogger({"account": account}).exception("calendar-event-unreadable", event_id=event.get("id"))
+            continue
         events[event["id"]] = event
 
     return [events[id] for id in ids if id in events]
