@@ -38,6 +38,17 @@ export const engine = createApiClient(
 if (import.meta.env.MODE !== 'test') {
   subscribeDriveChanges(realtime, engine.invalidate)
   subscribeCalendarChanges(realtime, engine.invalidate)
+  realtime.subscribe('suite_session_revoked', () => {
+    engine.invalidate((reference) => reference.id === 'account_get')
+    void session.refresh().then(() => {
+      if (session.status.value === 'guest') {
+        realtime.close()
+        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+          window.location.assign('/login')
+        }
+      }
+    })
+  })
 }
 
 watch(
@@ -45,7 +56,10 @@ watch(
   () => engine.resetIdentity(),
   { flush: 'sync' },
 )
-session.onLogout(() => engine.resetIdentity())
+session.onLogout(() => {
+  realtime.close()
+  engine.resetIdentity()
+})
 
 registerAccountReader(() => engine.client.query(api.suite.account.get))
 

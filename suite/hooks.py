@@ -23,6 +23,7 @@ app_include_js = ["ff_integration.bundle.js"]
 email_css = ["/assets/suite/mail/css/email.css"]
 
 website_route_rules = [
+    {"from_route": "/login", "to_route": "suite"},
     {"from_route": "/suite/<path:app_path>", "to_route": "suite"},
     {"from_route": "/home", "to_route": "suite"},
     {"from_route": "/d/<path:app_path>", "to_route": "suite"},
@@ -195,6 +196,7 @@ doc_events = {
             "suite.composition.users.after_insert",
         ],
         "on_update": [
+            "suite.composition.users.on_security_user_update",
             "suite.mail.events.delete_push_subscriptions_on_disable",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
@@ -353,6 +355,8 @@ ignore_links_on_delete = [
     "Mail Sync History",
     "Mailbox Settings",
     "User Settings",
+    "Suite Security Credential",
+    "Suite Security Factor",
 ]
 
 default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
@@ -418,6 +422,7 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/method/suite.slides.api.",
     "/api/suite/sheets/",
     "/api/method/suite.sheets.api.",
+    "/api/suite/security/",
     "/dav/",
 ]
 

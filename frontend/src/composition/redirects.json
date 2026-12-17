@@ -171,6 +171,11 @@
       "lookup": null
     },
     {
+      "old": "/suite/security-setup",
+      "new": null,
+      "lookup": null
+    },
+    {
       "old": "/suite/load-error",
       "new": null,
       "lookup": null

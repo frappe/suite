@@ -165,6 +165,28 @@ export const routes: RouteRecordRaw[] = [
     meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Your booking' },
   },
   {
+    path: '/login',
+    name: 'suite-login',
+    component: () => import('@/composition/auth/LoginView.vue'),
+    meta: {
+      frame: 'none',
+      scroll: 'content',
+      allowGuest: true,
+      title: 'Sign in',
+    },
+  },
+  {
+    path: '/suite/security-setup',
+    name: 'suite-security-setup',
+    component: () => import('@/composition/auth/SecuritySetupView.vue'),
+    meta: {
+      frame: 'none',
+      scroll: 'content',
+      title: 'Secure your account',
+      onboarding: true,
+    },
+  },
+  {
     path: '/suite/welcome',
     name: 'suite-welcome',
     component: () => import('@/composition/onboarding/JoinView.vue'),
