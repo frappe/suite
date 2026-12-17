@@ -1,5 +1,5 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { createCellPainter } from './painters/cell-painter.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
@@ -59,5 +59,21 @@ describe('border lines', () => {
       [150.5, 48.5, 250.5, 48.5],
       [250.5, 48.5, 350.5, 48.5],
     ])
+  })
+})
+
+describe('automatic border colour', () => {
+  afterEach(() => document.documentElement.style.removeProperty('--ink-gray-9'))
+
+  it('draws a border with no colour in the theme ink, so it shows on a dark grid', () => {
+    document.documentElement.style.setProperty('--ink-gray-9', '#fafafa')
+    const { strokes } = borderStrokes({ A1: { borderTop: { style: 'thin' } } })
+    expect(strokes.map((s) => s.colour)).toEqual(['#fafafa'])
+  })
+
+  it('keeps a border saved as black black in dark mode', () => {
+    document.documentElement.style.setProperty('--ink-gray-9', '#fafafa')
+    const { strokes } = borderStrokes({ A1: { borderTop: { style: 'thin', color: '#000000' } } })
+    expect(strokes.map((s) => s.colour)).toEqual(['#000000'])
   })
 })

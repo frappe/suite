@@ -823,7 +823,7 @@ import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
 import { isDocDayFirst } from '../../collab/schema'
 import { fromDayFirst, toDayFirst } from '../../core/date-order'
-import { drawBorders } from '../../engine/borders.js'
+import { borderFrom, drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
 import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
@@ -1369,7 +1369,7 @@ const dropdownPanel = reactive({
   y: 0,
   w: 120,
 })
-const borderColor = ref('#000000')
+const borderColor = ref('')
 const borderStyle = ref('thin')
 const freezeRows = ref(0)
 const freezeCols = ref(0)
@@ -4204,7 +4204,7 @@ async function doAutoFitRow() {
 
 function applyBorder(preset) {
   if (!grid) return
-  const border = { style: borderStyle.value, color: borderColor.value }
+  const border = borderFrom(borderStyle.value, borderColor.value)
   drawBorders(formats, merge, currentSheet.value, grid.getSelection(), preset, border)
   markEdited()
   grid.render()

@@ -390,6 +390,19 @@ describe('SheetToolbar (row 2)', () => {
     expect(handlers['onUpdate:borderStyle']).toHaveBeenCalledWith('thick')
   })
 
+  it('starts the border colour on Automatic, which saves no colour', async () => {
+    const { root, handlers } = mountRow({ borderColor: '' })
+    button(root, 'Borders').click()
+    await settle()
+    const panel = document.querySelector<HTMLElement>('.sn-borders')!
+    const dots = [...panel.querySelectorAll<HTMLButtonElement>('.sn-borders-colours button')]
+    expect(dots[0]!.getAttribute('aria-label')).toBe('Automatic')
+    expect(dots.filter((d) => d.getAttribute('aria-pressed') === 'true')).toEqual([dots[0]])
+    panel.querySelector<HTMLButtonElement>('button[aria-label="Border colour #dc2626"]')!.click()
+    dots[0]!.click()
+    expect(handlers['onUpdate:borderColor'].mock.calls).toEqual([['#dc2626'], ['']])
+  })
+
   it('closes the Borders panel with one Escape and puts focus back on its button', async () => {
     const { root } = mountRow()
     const trigger = button(root, 'Borders')
