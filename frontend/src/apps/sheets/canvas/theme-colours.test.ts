@@ -11,6 +11,7 @@ const DARK = {
   '--surface-red-2': '#3b1414',
   '--surface-amber-2': '#3b2a0a',
   '--ink-gray-8': '#b5b5b5',
+  '--ink-gray-7': '#d0d0d0',
   '--gray-950': '#101010',
   '--gray-50': '#fafafa',
   '--ink-red-5': '#f87171',
@@ -38,8 +39,10 @@ function paintChip(text: string, rule: ValidationRule = RULE, fmt = {}) {
   ctx.fill = () => void fills.push(String(ctx.fillStyle))
   const texts: string[] = []
   ctx.fillText = () => void texts.push(String(ctx.fillStyle))
+  const strokes: string[] = []
+  ctx.stroke = () => void strokes.push(String(ctx.strokeStyle))
   createCellDecorations(fromPartial(ctx)).drawValidationChip(0, 0, 120, 24, text, fmt, true, rule)
-  return { fill: fills[0], ink: texts[0] }
+  return { fill: fills[0], ink: texts[0], caret: strokes[0] }
 }
 
 describe('dropdown chips follow the theme', () => {
@@ -52,13 +55,13 @@ describe('dropdown chips follow the theme', () => {
   })
 
   it('paints an automatic chip with the dark tint of its token', () => {
-    expect(paintChip('Open')).toEqual({ fill: '#3b1414', ink: '#b5b5b5' })
+    expect(paintChip('Open')).toEqual({ fill: '#3b1414', ink: '#b5b5b5', caret: '#d0d0d0' })
   })
 
   it('keeps a picked chip colour and picks the text by contrast', () => {
-    expect(paintChip('Mine')).toEqual({ fill: '#1e3a8a', ink: '#fafafa' })
+    expect(paintChip('Mine')).toEqual({ fill: '#1e3a8a', ink: '#fafafa', caret: '#fafafa' })
     const pale = { ...RULE, options: ['Pale'] }
-    expect(paintChip('Pale', pale)).toEqual({ fill: '#fde68a', ink: '#101010' })
+    expect(paintChip('Pale', pale)).toEqual({ fill: '#fde68a', ink: '#101010', caret: '#101010' })
   })
 
   it('keeps a text colour the user set on the cell', () => {

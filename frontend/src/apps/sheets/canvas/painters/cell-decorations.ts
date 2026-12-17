@@ -1,4 +1,5 @@
 import { sparkGeometry } from '../../engine/sparkline.js'
+import { prefersLightInk } from '../../utils/contrast.js'
 import { CHECKBOX, checkboxRect } from '../checkbox-geometry.js'
 import { CHIP, chipColor, chipMetrics } from '../chip-geometry.js'
 import { COLORS, cssColor } from '../constants.js'
@@ -159,8 +160,8 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  function drawChevron(cx: number, cy: number): void {
-    ctx.strokeStyle = COLORS.chipCaret
+  function drawChevron(cx: number, cy: number, colour: string = COLORS.chipCaret): void {
+    ctx.strokeStyle = colour
     ctx.lineWidth = 1.5
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -234,7 +235,8 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     const textRoom = chipW - CHIP.innerPad - CHIP.caretW
     const textY = centredBaseline(chipMid, capHeight())
     ctx.fillText(ellipsize(text, textRoom), chipX + CHIP.innerPad, textY)
-    drawChevron(chipX + chipW - CHIP.caretW / 2, chipMid)
+    const picked = chip != null && prefersLightInk(chip) != null
+    drawChevron(chipX + chipW - CHIP.caretW / 2, chipMid, picked ? textColor : COLORS.chipCaret)
     ctx.restore()
     if (!valid) drawInvalidTriangle(x, y)
   }
