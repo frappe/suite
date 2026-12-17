@@ -34,7 +34,7 @@ MCP can't carry a file's bytes. Ask the site to keep the file in Drive instead, 
 
 The answer is the file's Drive node, as a Drive write answers it: its `name` is the node and its `title` is `<spreadsheet title>.xlsx`, or `<spreadsheet title> (2).xlsx` and so on when the folder has a file of that title. Each save makes a new file. Link it to the user as `$SITE/d/<name>`.
 
-With no `parent`, the file goes in the spreadsheet's folder. The user must be able to add to that folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `GET /api/suite/drive/roots` or `suite.drive.http.routes.roots_discover`.
+With no `parent`, the file goes in the spreadsheet's folder. A spreadsheet with no folder answers `SheetsRefused` with a message that starts with `NO_FOLDER`: send `parent`. The user must be able to add to the folder. A user who can only read the spreadsheet gets `DriveForbidden` or `DriveNotFound` there: send their home folder as `parent`, from `GET /api/suite/drive/roots` or `suite.drive.http.routes.roots_discover`.
 
 Ask the user before you keep a file in a shared folder, unless they asked for it there. People who can see the folder can see the file.
 

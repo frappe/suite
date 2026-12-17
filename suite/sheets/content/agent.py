@@ -309,7 +309,9 @@ def save_xlsx(node: str, parent: str | None = None) -> str:
     node."""
     folder = parent or drive.get_node(node)["parent_node"]
     if not folder:
-        raise SheetsRefused(_("The spreadsheet has no folder: send parent, the folder to keep the file in"))
+        raise SheetsRefused(
+            _("NO_FOLDER: the spreadsheet has no folder: send parent, the folder to keep the file in")
+        )
 
     drive.check(folder, drive.UPLOAD)
     name, data = xlsx(node)

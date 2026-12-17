@@ -151,6 +151,18 @@ class TestXlsxRoutes(IntegrationTestCase):
             with self.subTest(title):
                 self.assertEqual(agent.xlsx_name(title), name)
 
+    def test_a_title_in_any_script_names_the_file_in_a_header_a_server_can_send(self):
+        suffix = uuid.uuid4().hex[:8]
+        node = routes.spreadsheet_create(self.folder, f"दाम ₹ {suffix}", PRICES)["name"]
+        self.addCleanup(delete_log, node)
+
+        disposition = routes.spreadsheet_xlsx(node).headers["Content-Disposition"]
+
+        disposition.encode("latin-1")
+        self.assertIn(
+            f"filename*=UTF-8''%E0%A4%A6%E0%A4%BE%E0%A4%AE%20%E2%82%B9%20{suffix}.xlsx", disposition
+        )
+
     def test_a_spreadsheet_on_todays_sync_is_refused(self):
         keep_new_sheets_on_todays_sync(self)
         old = routes.spreadsheet_create(self.folder, f"Old {uuid.uuid4().hex[:8]}", PRICES)["name"]

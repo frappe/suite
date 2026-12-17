@@ -353,7 +353,7 @@ def spreadsheet_xlsx(node: str) -> Response:
     """Answer a spreadsheet as an .xlsx file, as the browser's Download makes it."""
     name, data = agent.xlsx(node)
     response = Response(data, status=200, mimetype=XLSX_MIME)
-    response.headers.set("Content-Disposition", "attachment", filename=name)
+    response.headers.set("Content-Disposition", "attachment", **drive.download_disposition(name))
     return response
 
 
