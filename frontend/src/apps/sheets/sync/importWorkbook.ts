@@ -183,23 +183,18 @@ interface PlannedImport {
 
 export function importWorkbook(file: Uint8Array, reserve: (cells: number) => void): Imported {
   const plan = planned(unpacked(file))
-  const { workbook, source } = typed(plan, reserve)
-  keepUnspilled(workbook, plan.fallbacks, source)
+  const { workbook, source: typedSource } = typed(plan, reserve)
+  const kept = keepUnspilled(workbook, plan.fallbacks)
+  const source = { ...typedSource, arrays: [...typedSource.arrays, ...kept] }
   return { workbook, notes: () => notesOf(source, workbook) }
 }
 
-function keepUnspilled(workbook: SharedWorkbook, fallbacks: ArrayFallback[], source: ImportSource) {
-  if (!fallbacks.length) return
-  try {
-    workbook.evaluate()
-  } catch {
-    return
-  }
+function keepUnspilled(workbook: SharedWorkbook, fallbacks: ArrayFallback[]): string[] {
+  if (!fallbacks.length) return []
+  workbook.evaluate()
   const spilled = fallbacks.filter(({ tab, at }) => workbook.spills(tab, ...at))
-  for (const { tab, cell, at, value } of spilled) {
-    workbook.typeNew(tab, [[...at, value, null, null]])
-    source.arrays.push(cell)
-  }
+  for (const { tab, at, value } of spilled) workbook.typeNew(tab, [[...at, value, null, null]])
+  return spilled.map(({ cell }) => cell)
 }
 
 export function importedCopy(file: Uint8Array, reserve: (cells: number) => void) {

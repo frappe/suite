@@ -7,7 +7,10 @@ import { _resetKeyboardShortcutWarnings as resetComboCache } from '../../../../.
 import { createGrid } from '../../canvas/index.js'
 import { createMockCtx } from '../../canvas/painters/test-utils.js'
 import type { Grid } from '../../canvas/types.js'
+import { borderFrom, drawBorders, type BorderPreset } from '../../engine/borders.js'
+import { fontSizeOps } from '../../engine/font-size.js'
 import { createFormatsEngine } from '../../engine/formats.js'
+import { cellEditPlace } from './cellEditTools'
 import { useShortcuts } from './useShortcuts.js'
 import { useToolbar } from './useToolbar.js'
 
@@ -24,8 +27,6 @@ let formats: ReturnType<typeof createFormatsEngine>
 let toolbar: ReturnType<typeof useToolbar>
 let committed: [string, string][]
 let parent: HTMLElement
-let applyBorder: ReturnType<typeof vi.fn>
-let applyNumberFormat: ReturnType<typeof vi.fn>
 let onGlobalKey: (e: KeyboardEvent) => void
 
 beforeEach(() => {
@@ -42,6 +43,7 @@ beforeEach(() => {
     host: {
       canEdit: () => true,
       onCommit: (id: string, value: string) => committed.push([id, value]),
+      cellEditPlace,
     },
   })
   grid.resize(800, 600)
@@ -53,15 +55,16 @@ beforeEach(() => {
     selectionIds: () => [grid.getActiveCell()],
     syncFlags: vi.fn(),
   })
-  applyBorder = vi.fn()
-  applyNumberFormat = vi.fn()
+  const noMerge = { getMasterInfo: () => null, resolveId: (id: string) => id }
+  const applyBorder = (preset: BorderPreset) =>
+    drawBorders(formats, noMerge, SHEET, grid.getSelection(), preset, borderFrom('thin', ''))
   const setup = () => {
     ;({ onGlobalKey } = useShortcuts({
       toggleFmt: toolbar.toggleFmt,
       setAlign: toolbar.setAlign,
       clearFormatting: toolbar.clearFormatting,
       applyBorder,
-      applyNumberFormat,
+      applyNumberFormat: toolbar.setNumberFormat,
       cellEditorEl: () => grid.editorElement,
       shortcutsOpen: ref(false),
       contextMenu: { open: false },
@@ -243,14 +246,26 @@ describe('other formatting keys while typing in a cell (L-92)', () => {
     expect(grid.isEditing()).toBe(true)
   })
 
-  it('applies borders and number formats', () => {
+  it('applies a border and a number format, kept after the commit', async () => {
     keepsTheEdit(() => {
       key({ key: '!', code: 'Digit1', altKey: true, shiftKey: true })
-      key({ key: '_', code: 'Minus', ctrlKey: true, shiftKey: true })
       key({ key: '%', code: 'Digit5', ctrlKey: true, shiftKey: true })
     })
-    expect(applyBorder.mock.calls).toEqual([['top'], ['none']])
-    expect(applyNumberFormat).toHaveBeenCalledWith('percentage')
+    await vi.waitFor(() => expect(formats.get('A1', SHEET).numberFormat).toBe('percentage'))
+    expect(grid.isEditing()).toBe(true)
+    enter()
+    expect(committed).toEqual([['A1', 'hello']])
+    expect(formats.get('A1', SHEET)).toMatchObject({
+      numberFormat: 'percentage',
+      borderTop: { style: 'thin' },
+    })
+  })
+
+  it('Ctrl+Shift+- takes the borders off', () => {
+    formats.set('A1', { borderTop: { style: 'thin' } }, SHEET)
+    keepsTheEdit(() => key({ key: '_', code: 'Minus', ctrlKey: true, shiftKey: true }))
+    enter()
+    expect(formats.get('A1', SHEET).borderTop).toBeFalsy()
   })
 
   it('lets Option+Shift+5 type its character on a Mac', () => {
@@ -263,13 +278,47 @@ describe('other formatting keys while typing in a cell (L-92)', () => {
   })
 })
 
+describe('toolbar actions while typing in a cell (L-92)', () => {
+  it.each([
+    ['font', () => toolbar.setFontFamily('serif'), { fontFamily: 'serif' }],
+    [
+      'font size',
+      () =>
+        toolbar.formatOp(
+          'setFontSize',
+          [20],
+          fontSizeOps(formats, () => 20),
+        ),
+      { fontSize: 20 },
+    ],
+    ['fill colour', () => toolbar.setColor('bg', '#ffeeaa'), { bg: '#ffeeaa' }],
+    ['text colour', () => toolbar.setColor('color', '#ff0000'), { color: '#ff0000' }],
+    ['alignment', () => toolbar.setAlign('right'), { align: 'right' }],
+    [
+      'number format',
+      () => toolbar.setNumberFormat('currency:USD:2'),
+      { numberFormat: 'currency:USD:2' },
+    ],
+  ] as const)(
+    '%s styles the cell, and the commit keeps the style and the text',
+    async (_, act, look) => {
+      keepsTheEdit(act)
+      await vi.waitFor(() => expect(formats.get('A1', SHEET)).toMatchObject(look))
+      expect(grid.isEditing()).toBe(true)
+      enter()
+      expect(committed).toEqual([['A1', 'hello']])
+      expect(formats.get('A1', SHEET)).toMatchObject(look)
+    },
+  )
+})
+
 describe('toolbar menus and pickers while typing in a cell (L-92)', () => {
   let trigger: HTMLButtonElement
   let sizeField: HTMLInputElement
 
   beforeEach(() => {
     const tools = document.createElement('div')
-    tools.setAttribute('data-cell-edit-tools', '')
+    tools.setAttribute('data-cell-edit-tools', 'on')
     trigger = document.createElement('button')
     sizeField = document.createElement('input')
     tools.append(trigger, sizeField)
@@ -335,6 +384,22 @@ describe('toolbar menus and pickers while typing in a cell (L-92)', () => {
     const formulaBar = document.createElement('input')
     document.body.append(formulaBar)
     formulaBar.focus()
+    expect(grid.isEditing()).toBe(false)
+    expect(committed).toEqual([['A1', 'hi']])
+  })
+
+  it('ends the edit from a popup row marked as not a format tool', () => {
+    type('hi')
+    pointerDown(trigger)
+    const item = popup()
+    item.focus()
+    const row = document.createElement('div')
+    row.setAttribute('data-cell-edit-tools', 'off')
+    const link = document.createElement('button')
+    row.append(link)
+    item.parentElement!.append(row)
+    pointerDown(link)
+    link.focus()
     expect(grid.isEditing()).toBe(false)
     expect(committed).toEqual([['A1', 'hi']])
   })

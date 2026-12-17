@@ -1,6 +1,6 @@
 import { translate as __ } from '@/platform/translation'
 
-import { isDateFormat } from '../../core/date-diff.js'
+import { isDateFormat, isDateNumberFmt } from '../../core/date-diff.js'
 import { ctrlFillMode, planFill } from '../../engine/fill-series.js'
 import { inheritFormats, sureLook } from '../../engine/formula-format.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
@@ -48,26 +48,24 @@ export function useFill({
     return (r, c) => {
       const id = cellId(r, c)
       const own = formats.get(id, sn)?.numberFormat
-      if (own)
-        return (
-          /^date(time)?(:|$)/.test(own) || (own.startsWith('custom:') && isDateFormat(own.slice(7)))
-        )
+      if (own) return isDateNumberFmt(own)
       return !!engineFmts[id] && isDateFormat(engineFmts[id])
     }
   }
 
-  async function _runFill(src, total, mode, withModifier = false) {
+  async function _runFill(src, total, mode) {
     const sheetName = currentSheet.value
     const fillBefore = await _readInputs(total, sheetName)
     const engineFmts = (await readEngineFormats?.(src, sheetName)) ?? {}
     const isDateAt = _isDateAt(engineFmts, sheetName)
     const inputAt = (r, c) => fillBefore[cellId(r, c)] ?? ''
-    if (withModifier) mode = ctrlFillMode(src, total, inputAt, dateOrder(), isDateAt)
+    const fillMode =
+      mode === 'ctrl' ? ctrlFillMode(src, total, inputAt, dateOrder(), isDateAt) : mode
     const beforeFmt = _captureFormatsRange(total, sheetName)
     const beforeVal = _captureValidationRange(total, sheetName)
     const beforeMergeSnap = merge.snapshot?.()
     const cfBefore = condFormat?.getRules?.(sheetName)?.length ?? 0
-    const writes = planFill(src, total, inputAt, mode, dateOrder(), isDateAt)
+    const writes = planFill(src, total, inputAt, fillMode, dateOrder(), isDateAt)
     const numberFormatOf = (id, tab) => formats.get(id, tab)?.numberFormat
     const look = await sureLook(
       writes,
@@ -208,7 +206,7 @@ export function useFill({
     }
   }
   async function _fillFromHandle(src, total, withModifier) {
-    await _runFill(src, total, 'auto', withModifier)
+    await _runFill(src, total, withModifier ? 'ctrl' : 'auto')
   }
 
   async function _fillFromEdge(down) {

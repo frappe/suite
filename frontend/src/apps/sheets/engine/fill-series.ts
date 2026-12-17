@@ -107,13 +107,12 @@ function _fillLone(
   mode: FillMode,
   order: DateOrder,
   countNumbers: boolean,
-  isDate = false,
 ) {
   let step: ((k: number) => unknown) | null = null
   if (mode !== 'copy' && !_isBlank(v) && !_isFormula(v)) {
     const n = _shownNumber(v)
     if (n !== null) {
-      if (countNumbers || isDate || mode === 'series') step = (k) => _likeShown(v, n + dir * k)
+      if (countNumbers || mode === 'series') step = (k) => _likeShown(v, n + dir * k)
     } else {
       const series = _loneSeries(v, order)
       if (series) step = (k) => series.next(k, dir)
@@ -132,7 +131,7 @@ function _fillRun(
   dated: readonly boolean[] = [],
 ) {
   const n = vals.length
-  if (n === 1) return _fillLone(vals[0], count, dir, mode, order, hasText, dated[0])
+  if (n === 1) return _fillLone(vals[0], count, dir, mode, order, hasText || !!dated[0])
   const series =
     mode === 'copy' || vals.some(_isFormula)
       ? null

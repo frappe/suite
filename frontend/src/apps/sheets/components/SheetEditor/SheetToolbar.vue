@@ -39,7 +39,7 @@
           size="sm"
           icon="lucide-remove-formatting"
           :tooltip="__('Clear formatting (Ctrl+\\)')"
-          data-cell-edit-tools
+          v-bind="CELL_EDIT_ON"
           @mousedown.prevent
           @click="emit('clear-formatting')"
         />
@@ -329,7 +329,7 @@
         class="sn-group"
         :class="[{ 'sn-out': i >= fit }, groupState(name).class]"
         :data-tool-group="name"
-        :data-cell-edit-tools="editsCell(name)"
+        v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
         :aria-hidden="i >= fit || undefined"
         :aria-disabled="groupState(name).disabled"
         @mousedown="keepCellEdit"
@@ -346,6 +346,8 @@
               size="sm"
               icon="lucide-chevrons-right"
               :tooltip="__('More tools')"
+              v-bind="CELL_EDIT_ON"
+              @mousedown.prevent
             />
           </template>
           <template #default="{ close }">
@@ -356,7 +358,7 @@
                 class="sn-group sn-more-row"
                 :class="groupState(name).class"
                 :data-tool-group="name"
-                :data-cell-edit-tools="editsCell(name)"
+                v-bind="cellEditMark(CELL_EDIT_GROUPS.has(name))"
                 :aria-disabled="groupState(name).disabled"
                 @mousedown="keepCellEdit"
               >
@@ -379,7 +381,9 @@ import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants.js'
 import type { BorderPreset, BorderStyle } from '../../engine/borders'
+import { isTextField } from '../../utils/text-field'
 import BordersTool from './BordersTool.vue'
+import { cellEditMark, cellEditPlace } from './cellEditTools'
 import ColorPicker from './ColorPicker.vue'
 import FontSizeTool from './FontSizeTool.vue'
 import { fitGroups } from './toolbarFit'
@@ -460,13 +464,11 @@ const CELL_EDIT_GROUPS: ReadonlySet<ToolGroup> = new Set([
   'colour',
   'cells',
 ])
-const editsCell = (name: ToolGroup) => (CELL_EDIT_GROUPS.has(name) ? '' : undefined)
+const CELL_EDIT_ON = cellEditMark(true)
 
 function keepCellEdit(event: MouseEvent) {
   const el = event.target
-  if (!(el instanceof Element) || !el.closest('[data-cell-edit-tools]')) return
-  const field = el.closest('input, textarea, select, [contenteditable]')
-  if (!field) event.preventDefault()
+  if (el instanceof Element && cellEditPlace(el, false) && !isTextField(el)) event.preventDefault()
 }
 
 function groupState(name: ToolGroup) {

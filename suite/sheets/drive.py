@@ -57,7 +57,7 @@ import json
 import math
 import re
 import zipfile
-from typing import IO
+from typing import IO, NamedTuple
 
 import frappe
 from frappe import _
@@ -76,6 +76,14 @@ from suite.sheets.sync.systems import new_sync_setting
 from suite.sheets.time_zone import date_order, user_time_zone
 
 DOCTYPE = "Sheet"
+
+
+class ArrayAnchor(NamedTuple):
+    row: int
+    column: int
+    waits: bool
+
+
 MIME = "frappe/sheet"
 NODE_FIELD = "node"
 
@@ -557,12 +565,12 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
-        kept: dict[str, list[tuple[int, int, bool]]] = {}
+        kept: dict[str, list[ArrayAnchor]] = {}
         seen = 0
         slots = 0
         order = date_order(user_time_zone())
         for name in names:
-            later: list[tuple[int, int, bool]] = []
+            later: list[ArrayAnchor] = []
             rows, cell_formats, seen, slots = _read_worksheet(book[name], seen, slots, order, later)
             packed[name] = {"rows": rows}
             if later:
@@ -750,17 +758,17 @@ def _workbook_json(
 
 
 def _read_worksheet(
-    worksheet, seen: int, slots: int, order: str = "mdy", kept: list[tuple[int, int, bool]] | None = None
+    worksheet, seen: int, slots: int, order: str = "mdy", kept: list[ArrayAnchor] | None = None
 ) -> tuple[dict, dict, int, int]:
     """Pack one worksheet into row arrays plus its per-cell number formats.
 
     An array formula that fills one cell keeps its formula, which the engine
     works out. One that fills a range, and a data table, can't be worked out
-    the same way: its anchor is added to `kept` as `(row, column, True)`,
-    0-based, for `_saved_values` to replace with the value Excel saved. Until
-    then an array formula holds its formula and a data table holds nothing.
-    A one-cell array formula is added as `(row, column, False)`: its saved
-    value goes to the import as a fallback, for a result that would spill.
+    the same way: its anchor is added to `kept` with `waits` set, 0-based,
+    for `_saved_values` to replace with the value Excel saved. Until then an
+    array formula holds its formula and a data table holds nothing. A one-cell
+    array formula is added with `waits` unset: its saved value goes to the
+    import as a fallback, for a result that would spill.
 
     `seen` counts cells that carry a value; `slots` counts what the packing
     actually allocates. They are not the same number, and only the second one
@@ -789,7 +797,7 @@ def _read_worksheet(
             if cell.data_type == "f" and not isinstance(value, str):
                 value, waits = _formula_input(value, cell.coordinate)
                 if kept is not None and (waits or value):
-                    kept.append((row_index, column_index, waits))
+                    kept.append(ArrayAnchor(row_index, column_index, waits))
             value = _cell_value(value)
             if value == "" and not waits:
                 continue
@@ -826,9 +834,12 @@ def _formula_input(formula, coordinate: str) -> tuple[str, bool]:
 
 
 def _saved_values(
-    raw: bytes, kept: dict[str, list[tuple[int, int, bool]]], packed: dict[str, dict], order: str
+    raw: bytes, kept: dict[str, list[ArrayAnchor]], packed: dict[str, dict], order: str
 ) -> tuple[dict[str, list[str]], dict[str, dict[str, str]]]:
-    """Put the value Excel saved into each `kept` cell of `packed` that waits for it, and answer the cells it put one in, by sheet, and the saved values of the rest.
+    """Put the value Excel saved into each `kept` cell of `packed` that waits for it.
+
+    Answers the cells it put a value in, by sheet, and the saved values of the
+    other `kept` cells, by sheet and cell label.
 
     openpyxl reads a formula or its saved value, never both, so the saved values
     are read in a second pass over the sheets that need them, up to the last
@@ -841,9 +852,9 @@ def _saved_values(
     book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
     try:
         for name, cells in kept.items():
-            wanted = {(row, column): waits for row, column, waits in cells}
+            wanted = {(a.row, a.column): a.waits for a in cells}
             rows = packed[name]["rows"]
-            last = max(row for row, _, _ in cells) + 1
+            last = max(a.row for a in cells) + 1
             for line in book[name].iter_rows(min_row=1, max_row=last):
                 for cell in line:
                     if cell.value is None:

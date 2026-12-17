@@ -4,6 +4,8 @@ import { watch } from 'vue'
 import { isMacPlatform as onMac, provideAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
+import { isTextField as isField } from '../../utils/text-field'
+
 /**
  * Keyboard shortcut dispatch for SheetEditor.
  *
@@ -64,38 +66,33 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
-const GRID_KEYS = {
-  Minus: (a) => a.deleteRowsCols?.(),
-  Digit9: (a) => a.hideRows?.(),
-  Digit0: (a) => a.hideCols?.(),
+const FORMAT_KEYS = {
   Digit2: (a) => a.toggleFmt?.('bold'),
   Digit3: (a) => a.toggleFmt?.('italic'),
   Digit4: (a) => a.toggleFmt?.('underline'),
   Digit5: (a) => a.toggleFmt?.('strikethrough'),
 }
 
-const GRID_SHIFT_KEYS = {
+const FORMAT_SHIFT_KEYS = {
   Minus: (a) => a.applyBorder?.('none'),
+}
+
+const GRID_KEYS = {
+  ...FORMAT_KEYS,
+  Minus: (a) => a.deleteRowsCols?.(),
+  Digit9: (a) => a.hideRows?.(),
+  Digit0: (a) => a.hideCols?.(),
+}
+
+const GRID_SHIFT_KEYS = {
+  ...FORMAT_SHIFT_KEYS,
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
 }
 
-const EDITOR_KEYS = {
-  Digit2: GRID_KEYS.Digit2,
-  Digit3: GRID_KEYS.Digit3,
-  Digit4: GRID_KEYS.Digit4,
-  Digit5: GRID_KEYS.Digit5,
-}
-
-const EDITOR_SHIFT_KEYS = { Minus: GRID_SHIFT_KEYS.Minus }
-
 function isLetter(e, letter) {
   if (e.key?.toLowerCase() === letter) return true
   return onMac() && e.code === `Key${letter.toUpperCase()}`
-}
-
-function isField(el) {
-  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')
 }
 
 const twoDigits = (n) => String(n).padStart(2, '0')
@@ -828,7 +825,7 @@ export function useShortcuts(actions) {
       return
     }
     if (mod && !e.altKey && e.target === cellEditorEl?.()) {
-      const format = (e.shiftKey ? EDITOR_SHIFT_KEYS : EDITOR_KEYS)[e.code]
+      const format = (e.shiftKey ? FORMAT_SHIFT_KEYS : FORMAT_KEYS)[e.code]
       if (format) {
         e.preventDefault()
         format(actions)

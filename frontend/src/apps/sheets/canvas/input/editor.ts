@@ -1,8 +1,9 @@
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
 import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
+import { isTextField } from '../../utils/text-field.js'
 import type { CellBox } from '../painters/cell-text-box.js'
 import type { Cell } from '../selection.js'
-import type { CellFormat } from '../types.js'
+import type { CellEditPlace, CellFormat } from '../types.js'
 import type { Autocomplete } from './autocomplete.js'
 import { canInsertRef, isPickToggle, type RangePicker } from './range-picker.js'
 
@@ -40,6 +41,7 @@ export interface EditorOptions {
   canEdit(): boolean
   isCellEditable(r: number, c: number): boolean
   onBlockedEdit(): void
+  cellEditPlace?(next: Element, held: boolean): CellEditPlace
   collapseSelection(): void
   ensureVisible(r: number, c: number): void
   onInput(value: string): void
@@ -64,19 +66,6 @@ export interface Editor {
 }
 
 const HOLD_LIMIT_MS = 200
-
-export const CELL_EDIT_TOOLS = 'data-cell-edit-tools'
-const TOOLS = `[${CELL_EDIT_TOOLS}]`
-const POPUP = '[data-reka-popper-content-wrapper]'
-
-function isTextField(el: Element): boolean {
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    (el instanceof HTMLElement && el.isContentEditable)
-  )
-}
 
 const ARROWS = new Map<string, readonly [number, number]>(
   Object.entries({
@@ -287,9 +276,8 @@ export function createEditor(o: EditorOptions): Editor {
     o.render()
   }
 
-  function keepsEdit(next: EventTarget | null): boolean {
-    if (!(next instanceof Element)) return false
-    return !!next.closest(TOOLS) || (toolsHeld && !!next.closest(POPUP))
+  function placeOf(next: EventTarget | null): CellEditPlace {
+    return next instanceof Element ? (o.cellEditPlace?.(next, toolsHeld) ?? null) : null
   }
 
   function unpark(): void {
@@ -304,7 +292,7 @@ export function createEditor(o: EditorOptions): Editor {
 
   function onPointerDown(e: Event): void {
     if (!open || e.target === el || !(e.target instanceof Element)) return
-    toolsHeld = !!e.target.closest(TOOLS) || (toolsHeld && !!e.target.closest(POPUP))
+    toolsHeld = placeOf(e.target) !== null
   }
 
   function onFocusIn(e: FocusEvent): void {
@@ -313,8 +301,9 @@ export function createEditor(o: EditorOptions): Editor {
       parked = false
       return
     }
-    if (!keepsEdit(e.target)) commitOnLeave()
-    else if (!e.target.closest(POPUP) && !isTextField(e.target)) resume()
+    const place = placeOf(e.target)
+    if (!place) commitOnLeave()
+    else if (place === 'tools' && !isTextField(e.target)) resume()
   }
 
   function onFocusOut(e: FocusEvent): void {
@@ -327,7 +316,7 @@ export function createEditor(o: EditorOptions): Editor {
 
   el.addEventListener('blur', (e) => {
     if (!open) return
-    if (keepsEdit(e.relatedTarget)) {
+    if (placeOf(e.relatedTarget)) {
       parked = true
       return
     }
