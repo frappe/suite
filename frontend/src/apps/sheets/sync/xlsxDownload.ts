@@ -1,6 +1,4 @@
 import { gunzipSync } from 'node:zlib'
-import ExcelJS from 'exceljs'
-import JSZip from 'jszip'
 
 import type { WorkbookClient } from '../core/client'
 import { inProcessClient } from '../core/in-process'
@@ -17,14 +15,14 @@ import { formatsOf } from './editor/formatLayers'
 import type { TabShown } from './editor/messages'
 import type { TabState } from './editor/objectKind'
 import { writeObjects } from './editor/storeObjects'
+import { tabShown } from './editor/tabShown'
 import { openFast } from './fastFile'
 import { openParts, unpacked } from './nextCopy'
-import type { HeldObject } from './steps'
 import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
 import { installXmlParser } from './xmlParser'
 
-export const XLSX_LIMITS = { cells: 200_000, ms: 60_000 }
+export const XLSX_LIMITS = { cells: 200_000, box: 1_000_000, ms: 60_000 }
 
 export interface XlsxRequest {
   revs: number[]
@@ -36,6 +34,8 @@ export type XlsxReason = 'download_too_large' | 'download_too_slow'
 export type XlsxAnswer = { xlsx: string } | { refused: { reason: XlsxReason } }
 
 class TooSlow extends Error {}
+
+class TooLarge extends Error {}
 
 function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
   if (!fast) return null
@@ -66,21 +66,20 @@ function held() {
   }
 }
 
-function tabStates(workbook: SharedWorkbook): (TabState & Pick<TabShown, 'looks'>)[] {
+function tabStates(workbook: SharedWorkbook): (TabState & Omit<TabShown, 'id'>)[] {
   return workbook.lists.live().flatMap((tab) => {
-    const look = workbook.looks(tab.id)
-    if (!look) return []
-    const extent: HeldObject = [`${tab.id}/extent`, 'extent', workbook.shownExtent(tab.id)]
-    const objects = [...workbook.objects(tab.id).filter(([, type]) => type !== 'extent'), extent]
-    return [{ tab, objects, rows: look.rows, cols: look.cols, looks: [...look.cells] }]
+    const shown = tabShown(workbook, tab.id, true)
+    return shown ? [{ ...shown, tab }] : []
   })
 }
 
-export function sheetReads(
+function sheetReads(
   client: WorkbookClient,
   dayFirst: boolean,
   isLate: () => boolean,
+  box = Infinity,
 ): XlsxCells {
+  let slots = 0
   return {
     async readSheet(sheet) {
       if (isLate()) throw new TooSlow()
@@ -94,6 +93,8 @@ export function sheetReads(
       const displays: string[][] = []
       const numFmts: string[][] = []
       if (maxRow < 0) return { inputs, displays, numFmts }
+      slots += (maxRow + 1) * (maxCol + 1)
+      if (slots > box) throw new TooLarge()
       const step = Math.max(1, Math.floor(MAX_VIEWPORT_CELLS / (maxCol + 1)))
       for (let r = 0; r <= maxRow; r += step) {
         const res = await client.readViewport({
@@ -130,13 +131,17 @@ export function sheetReads(
 
 async function loadZip(buf: ArrayBuffer | Uint8Array): Promise<XZip | null> {
   try {
+    const { default: JSZip } = await import('jszip')
     return await JSZip.loadAsync(buf)
   } catch {
     return null
   }
 }
 
-export async function xlsxOf(workbook: SharedWorkbook, deadline = Infinity): Promise<Uint8Array> {
+export async function xlsxOf(
+  workbook: SharedWorkbook,
+  { deadline = Infinity, box = Infinity } = {},
+): Promise<Uint8Array> {
   installXmlParser()
   const { lists } = workbook
   const states = tabStates(workbook)
@@ -158,11 +163,12 @@ export async function xlsxOf(workbook: SharedWorkbook, deadline = Infinity): Pro
   try {
     const source: XlsxSource = {
       ...stores,
-      cells: sheetReads(client, dayFirst, () => Date.now() > deadline),
+      cells: sheetReads(client, dayFirst, () => Date.now() > deadline, box),
       sheetNames: () => lists.live().map(({ name }) => name),
       views: stores.view.snapshot(),
       isDayFirst: dayFirst,
     }
+    const { default: ExcelJS } = await import('exceljs')
     const built = await buildXlsx(source, { newBook: () => new ExcelJS.Workbook(), loadZip })
     return new Uint8Array(built)
   } finally {
@@ -185,11 +191,12 @@ export async function xlsxAnswer(
   try {
     for (const change of changes) workbook.apply(unpacked(change))
     if (cellsToWrite(workbook) > limits.cells) return { refused: { reason: 'download_too_large' } }
-    const file = await xlsxOf(workbook, deadline)
+    const file = await xlsxOf(workbook, { deadline, box: limits.box })
     if (Date.now() > deadline) return { refused: { reason: 'download_too_slow' } }
     return { xlsx: Buffer.from(file).toString('base64') }
   } catch (error) {
     if (error instanceof TooSlow) return { refused: { reason: 'download_too_slow' } }
+    if (error instanceof TooLarge) return { refused: { reason: 'download_too_large' } }
     throw error
   } finally {
     workbook.free()

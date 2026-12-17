@@ -126,7 +126,7 @@ function hiddenBelow(hidden: readonly number[], totalRows: number) {
   return { start, last }
 }
 
-export function excelSheetName(name: string, used: Set<string>) {
+function excelSheetName(name: string, used: Set<string>) {
   const base =
     String(name || 'Sheet')
       .replace(/[[\]:*?/\\]/g, ' ')

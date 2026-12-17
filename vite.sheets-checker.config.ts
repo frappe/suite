@@ -40,7 +40,9 @@ function sheetsBuild(name: 'checker' | 'converter'): UserConfig {
       emptyOutDir: false,
       minify: false,
       sourcemap: false,
-      rollupOptions: { output: { format: 'cjs', entryFileNames: `${name}.cjs` } },
+      rollupOptions: {
+        output: { format: 'cjs', entryFileNames: `${name}.cjs`, inlineDynamicImports: true },
+      },
     },
   }
 }

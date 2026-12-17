@@ -2,13 +2,17 @@ import { gzipSync } from 'node:zlib'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 
 import { useExportImport } from '../components/SheetEditor/useExportImport.js'
+import { useWorkbook } from '../components/SheetEditor/useWorkbook.js'
+import { inProcessPort } from '../core/in-process'
+import { createNamedRanges } from '../engine/named-ranges'
 import { openEditor, settle, Sheet } from './editor/test-editors'
 import { packedFiles } from './nextCopy'
 import type { CellRange, ObjectType, ObjectValue, Step } from './steps'
 import { DATA, MAIN, set, TestWorkbook } from './test-workbook'
-import { sheetReads, xlsxAnswer, xlsxOf } from './xlsxDownload'
+import { xlsxAnswer, xlsxOf } from './xlsxDownload'
 
 vi.mock('frappe-ui', () => ({
   toast: { info: vi.fn(), error: vi.fn(), loading: vi.fn(), success: vi.fn(), dismiss: vi.fn() },
@@ -119,8 +123,20 @@ async function browserDownload(steps: Step[]) {
   server.push({ lineage, epoch, apply, session, changes: [{ seq: 1, tries: 0, change }] })
   const { stores, client } = await openEditor(sheet, 'person', 'mdy')
   await settle()
+  const book = useWorkbook({
+    currentSheet: ref('Main'),
+    namedRanges: () => createNamedRanges(),
+    getGrid: () => null,
+    sheetNames: () => client.sheets,
+    syncNames: () => {},
+    onVersion: () => {},
+    onUsedExtent: () => {},
+    onCrash: () => {},
+    numberFormatOf: (id: string, sn: string) => stores.formats.get(id, sn).numberFormat,
+  })
+  await book.startEngine(await client.snapshot(), inProcessPort())
   const { buildXLSX } = useExportImport({
-    cells: sheetReads(client, false, () => false),
+    cells: { readSheet: book.readWholeSheet, formulas: () => book.readFormulas() },
     sheetNames: () => client.sheets,
     getFormats: () => stores.formats,
     getMerge: () => stores.merge,
@@ -131,7 +147,11 @@ async function browserDownload(steps: Step[]) {
     getViews: () => stores.view.snapshot(),
     isDayFirst: () => false,
   })
-  return buildXLSX()
+  try {
+    return await buildXLSX()
+  } finally {
+    book.stopEngine()
+  }
 }
 
 describe("the browser's Download", () => {
@@ -157,12 +177,21 @@ describe('the download call in the converter', () => {
   })
 
   it('refuses a sheet over the cell limit, with no file', async () => {
-    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 2, ms: 60_000 })
+    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 2, box: 1000, ms: 60_000 })
+    expect(answer).toEqual({ refused: { reason: 'download_too_large' } })
+  })
+
+  it('refuses a few cells spread far apart, with no file', async () => {
+    const far = [
+      ...packedFiles(copy).map((file) => Buffer.from(file, 'base64')),
+      gzipSync(JSON.stringify({ v: 1, frame: 1, ops: [set({ A1: 'a', Z900: 'z' })] })),
+    ]
+    const answer = await xlsxAnswer({ revs: [2] }, far, { cells: 1000, box: 10_000, ms: 60_000 })
     expect(answer).toEqual({ refused: { reason: 'download_too_large' } })
   })
 
   it('refuses when it runs past its time, with no file', async () => {
-    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 1000, ms: -1 })
+    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 1000, box: 1000, ms: -1 })
     expect(answer).toEqual({ refused: { reason: 'download_too_slow' } })
   })
 })

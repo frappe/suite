@@ -5,12 +5,21 @@ import frappe
 import openpyxl
 from frappe.tests import IntegrationTestCase
 
+from suite import drive
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
 from suite.sheets.sync import downloads
 from suite.sheets.sync.tables import ensure_tables
-from suite.sheets.sync.tests.support import OpenSheet, add_sheet, delete_sheet, typed
+from suite.sheets.sync.tests.support import (
+    OpenSheet,
+    add_sheet,
+    delete_sheet,
+    keep_new_sheets_on_todays_sync,
+    typed,
+)
+from suite.tests.utils import ensure_user
 
+OWNER = "sheets-downloads-owner@example.com"
 HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
 
 
@@ -104,9 +113,17 @@ class TestDownloads(OpenSheet, IntegrationTestCase):
         values = openpyxl.load_workbook(io.BytesIO(downloads.xlsx(self.node)), data_only=True)
         self.assertEqual(values["Sheet1"]["B4"].value, 43.5)
 
-    def test_a_sheet_not_on_the_new_sync_is_refused(self):
+    def test_a_sheet_on_todays_sync_is_refused(self):
+        keep_new_sheets_on_todays_sync(self)
+        ensure_user(OWNER)
+        frappe.set_user(OWNER)
+        self.addCleanup(frappe.set_user, "Administrator")
+        parent = frappe.db.get_value("Drive Root", drive.ensure_personal_root(OWNER), "node")
+        old = drive.create_document(parent, "On today's sync", content_doctype="Sheet")
+        self.addCleanup(frappe.db.rollback)
+
         with self.assertRaises(downloads.DownloadRefused) as refused:
-            downloads.xlsx(frappe.generate_hash(length=20))
+            downloads.xlsx(old)
 
         self.assertEqual(refused.exception.reason, downloads.OLD_FORMAT)
 

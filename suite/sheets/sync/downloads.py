@@ -5,7 +5,6 @@ sheets on the new sync can be built here.
 """
 
 import base64
-import subprocess
 
 import frappe
 from frappe.utils.synchronization import filelock
@@ -43,10 +42,8 @@ def xlsx(node_name: str) -> bytes:
     try:
         with filelock(agent.LOCK, timeout=agent.WAIT_S):
             answer = node.ask(header, [*parts, fast] if fast else parts, TIMEOUT_S)
-    except node.NodeFailed as failed:
-        if isinstance(failed.__cause__, subprocess.TimeoutExpired):
-            raise DownloadRefused(TOO_SLOW) from None
-        raise
+    except node.NodeTimedOut:
+        raise DownloadRefused(TOO_SLOW) from None
 
     if "refused" in answer:
         raise DownloadRefused(answer["refused"]["reason"])
