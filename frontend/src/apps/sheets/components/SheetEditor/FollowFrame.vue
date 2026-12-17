@@ -49,7 +49,7 @@ const emit = defineEmits<{ stop: [] }>()
 
 .sn-follow-dot {
   background-color: var(--peer-solid);
-  border-radius: 50%;
+  @apply rounded-full;
   height: 8px;
   width: 8px;
 }
