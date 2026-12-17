@@ -108,6 +108,7 @@ from suite.mail.api.mail import (
     block_senders,
     cancel_reply_reminder,
     clear_list,
+    count_junk_and_trash_matches,
     create_mail,
     create_mailbox,
     delete_mail,

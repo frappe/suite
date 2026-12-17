@@ -8,7 +8,9 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite import drive
+from suite import content, drive
+from suite.draw.content import APP
+from suite.draw.content.files import MEDIA_ID
 from suite.draw.drive import MAX_CONTENT_BYTES, _operation
 
 MAX_SHAPES = 10_000
@@ -170,8 +172,9 @@ class Drawing(drive.DriveContent, Document):
                         frappe.throw(_("A text object has invalid content."))
                 elif kind == "image":
                     source = shape.get("src")
-                    if not isinstance(source, str) or not re.match(
-                        r"^data:image/(png|jpe?g|gif|webp);base64,", source, re.I
+                    if not isinstance(source, str) or not (
+                        MEDIA_ID.fullmatch(source)
+                        or re.match(r"^data:image/(png|jpe?g|gif|webp);base64,", source, re.I)
                     ):
                         frappe.throw(_("An image object has an invalid source."))
                     width, height = shape.get("naturalWidth"), shape.get("naturalHeight")
@@ -193,6 +196,13 @@ class Drawing(drive.DriveContent, Document):
                         frappe.throw(_("An image object has an invalid crop."))
 
     def before_save(self):
+        if (
+            not self.is_new()
+            and self.has_value_changed("content")
+            and content.find(APP, self.node, for_update=True)
+        ):
+            raise drive.DriveConflict(_("This drawing saves as you draw; reload it to keep drawing"))
+
         if self.get("node") and not self.is_new():
             if self.has_value_changed("content") and _operation.get() not in (
                 ("save", self.name),

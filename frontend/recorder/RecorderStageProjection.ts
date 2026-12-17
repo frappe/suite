@@ -1,4 +1,5 @@
 import type {
+  RecordedContentShare,
   RecorderStageParticipant,
   RecorderStageProducer,
   RecorderStageProjectionEvent,
@@ -12,6 +13,7 @@ export class RecorderStageProjection {
   readonly raisedHands = new Map<string, string>()
   activeSpeakerIds: string[] = []
   sharedStage?: SharedStageState
+  contentShare: RecordedContentShare | null = null
   roomId?: string
   cursor?: number
   private observedAt?: string
@@ -72,6 +74,7 @@ export class RecorderStageProjection {
       this.raisedHands.set(participantId, timestamp)
     this.activeSpeakerIds = [...snapshot.active_speaker_ids]
     this.sharedStage = snapshot.shared_stage
+    this.contentShare = snapshot.content_share ?? null
 
     const buffered = this.bufferedEvents.splice(0).sort((a, b) => a.cursor - b.cursor)
     for (const event of buffered) this.assertRoom(event.room_id)
@@ -111,6 +114,9 @@ export class RecorderStageProjection {
   private applyPayload(event: RecorderStageProjectionEvent): void {
     const payload = event.payload
     switch (payload.type) {
+      case 'content_share':
+        this.contentShare = payload.share
+        break
       case 'participant_joined':
         if (this.participants.has(payload.participant.participant_id))
           throw new Error('Duplicate participant relationship')

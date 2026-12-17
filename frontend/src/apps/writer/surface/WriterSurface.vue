@@ -74,6 +74,7 @@ import {
 import { goToPlace, readingPlace } from './readingPlace'
 import { restoreVersion, type VersionRestore } from './restoreVersion'
 import { saveFirst } from './saveFirst'
+import { useFollowCaret } from './useFollowCaret'
 import { useWriterCollab } from './useWriterCollab'
 import { versionImages } from './versionImages'
 import VersionPreview from './VersionPreview.vue'
@@ -92,7 +93,12 @@ interface EditorSurface {
   isUnreadable?: boolean
 }
 
-const props = defineProps<{ session: DocumentSession }>()
+const props = defineProps<{
+  session: DocumentSession
+  focused?: boolean
+  follow?: string | null
+}>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 
 type EditorView =
   | {
@@ -144,6 +150,7 @@ const {
   banner,
   openFailure,
   open: openCollab,
+  reopen: reopenCollab,
   close: closeCollab,
   loseAccess,
   regainAccess,
@@ -332,7 +339,7 @@ const failureMessage = computed(() => {
 
   return documentResource.readFailure
 })
-useHideRail(() => !hasLostReadAccess.value && !hasFailedToOpen.value)
+useHideRail(() => !props.focused && !hasLostReadAccess.value && !hasFailedToOpen.value)
 const isLoading = computed(() => !documentResource.doc || collabMode.value === 'opening')
 
 const editorFile = computed(() => editorFileOf(props.session, editable.value))
@@ -607,7 +614,16 @@ async function saveBeforeVersion() {
   }
 }
 
-useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery })
+useDocumentLeaveGuard({ state: () => saveState.value, flush, retainRecovery }, props.focused)
+
+if (props.focused) {
+  useFollowCaret({
+    follow: () => props.follow,
+    presence: () => room.value?.presence,
+    scroller: () => (editorSurface.value ? liveScroller() : null),
+    unfollow: () => emit('update:follow', null),
+  })
+}
 
 function warnBeforeUnload(event: Event) {
   const unloadGuard: Pick<LeaveGuardOptions, 'state' | 'retainRecovery'> = {
@@ -620,7 +636,7 @@ function warnBeforeUnload(event: Event) {
     },
     retainRecovery,
   }
-  resolveDocumentUnload(unloadGuard, event)
+  resolveDocumentUnload(unloadGuard, event, props.focused)
 }
 
 function setOnline() {
@@ -634,6 +650,10 @@ function setOffline() {
 }
 
 function reloadPage() {
+  if (props.focused) {
+    void reopenCollab()
+    return
+  }
   location.reload()
 }
 
@@ -705,7 +725,7 @@ onMounted(() => {
   window.addEventListener('offline', setOffline)
   window.addEventListener('beforeunload', warnBeforeUnload)
   void openCollab()
-  void viewRequestedCopy()
+  if (!props.focused) void viewRequestedCopy()
 })
 
 onBeforeUnmount(() => {
@@ -723,6 +743,7 @@ onBeforeUnmount(() => {
     :class="{ 'writer-hides-comments': !seesComments }"
   >
     <DriveDocumentHeader
+      v-if="!focused"
       :session="session"
       title-label="Document title"
       :save-state="headerSaveState"
@@ -753,7 +774,7 @@ onBeforeUnmount(() => {
     </DriveDocumentHeader>
 
     <RecoveryBanner
-      v-if="showsRecoveryBanner"
+      v-if="showsRecoveryBanner && !focused"
       ref="recoveryBanner"
       :node="session.nodeId"
       @view="viewCopy"

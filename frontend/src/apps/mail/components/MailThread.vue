@@ -764,14 +764,12 @@
     />
   </div>
 
-  <div v-else class="h-full overflow-hidden p-5">
-    <div class="bg-surface-gray-1 flex h-full items-center justify-center rounded-4">
-      <div class="flex flex-col items-center space-y-3">
-        <NoMails class="text-ink-gray-2 h-16 w-16" />
-        <p class="text-ink-gray-4">
-          {{ __('Select a conversation to read it.') }}
-        </p>
-      </div>
+  <div v-else class="flex h-full items-center justify-center">
+    <div class="flex flex-col items-center space-y-3">
+      <NoMails class="text-ink-gray-2 h-16 w-16" />
+      <p class="text-ink-gray-4">
+        {{ __('Select a conversation to read it.') }}
+      </p>
     </div>
   </div>
 </template>

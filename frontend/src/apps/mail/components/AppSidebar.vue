@@ -111,6 +111,7 @@ import {
 import type { MailboxData, UnifiedFolder } from '@/apps/mail/types'
 import { getIcon, getMailboxName } from '@/apps/mail/utils'
 import { useAccountSwitch, useScreenSize } from '@/apps/mail/utils/composables'
+import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { canMoveToMailbox } from '@/apps/mail/utils/mailboxTargets'
 import {
   groupUnifiedFolders,
@@ -329,7 +330,7 @@ const dashboardItems = [
 const subscribe = useMutation(api.mail.mailboxes.subscribe)
 
 const unreadSuffix = (role: string | null | undefined, unread?: number | null) =>
-  role !== 'sent' && role !== 'snoozed' && unread ? String(unread) : ''
+  shownUnread(role, unread) ? String(unread) : ''
 
 const mailboxItems = computed(
   () =>

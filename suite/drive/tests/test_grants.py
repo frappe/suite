@@ -1012,6 +1012,61 @@ class TestShareLinks(_GrantFixture):
         self.assertEqual(resolve_link(created["principal"].removeprefix("$LINK:"))["node"], self.folder.name)
 
 
+class TestProducerLinks(_GrantFixture):
+    """`suite.drive`'s share links for a producer that hands the token out itself."""
+
+    def _holder(self, token: str) -> Principals:
+        return Principals("Guest", (), ("$PUBLIC", f"$LINK:{token}"))
+
+    def _later(self):
+        return add_to_date(now_datetime(), hours=1)
+
+    def test_a_link_opens_the_node_at_its_role_until_it_is_revoked(self):
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, READ, expires_on=self._later())
+        holder = self._holder(link["token"])
+
+        require(self.folder, READ, holder)
+        with self.assertRaises(DriveForbidden):
+            require(self.folder, EDIT, holder)
+
+        self.assertTrue(drive.revoke_link(link["grant"]))
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, holder)
+        self.assertFalse(drive.revoke_link(link["grant"]))
+
+    def test_revoking_a_link_never_removes_a_persons_grant(self):
+        person = grant(self.folder.name, MANAGER, READ, self.admin)
+        frappe.set_user(TARGET)
+
+        self.assertFalse(drive.revoke_link(person["name"]))
+
+        self.assertTrue(frappe.db.exists("Drive Grant", person["name"]))
+
+    def test_rotating_a_link_shuts_out_the_old_token_and_keeps_its_role(self):
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, EDIT, expires_on=self._later())
+
+        rotated = drive.rotate_link(link["grant"])
+
+        self.assertEqual(rotated["grant"], link["grant"])
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, self._holder(link["token"]))
+        require(self.folder, EDIT, self._holder(rotated["token"]))
+
+    def test_an_editor_who_cannot_manage_can_neither_mint_nor_revoke_a_link(self):
+        grant(self.folder.name, MANAGER, EDIT, self.admin)
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, READ, expires_on=self._later())
+
+        frappe.set_user(MANAGER)
+        with self.assertRaises(DriveForbidden):
+            drive.create_link(self.folder.name, READ, expires_on=self._later())
+        with self.assertRaises(DriveForbidden):
+            drive.revoke_link(link["grant"])
+        require(self.folder, READ, self._holder(link["token"]))
+
+
 class TestPublicLinksTurnedOff(_GrantFixture):
     """While the workspace does not allow public links, `$PUBLIC` and share links open nothing and
     cannot be created, but their rows stay and can still be removed."""
@@ -1545,3 +1600,37 @@ class TestTheFolderManagerDecidesAnUploadersAccess(IntegrationTestCase):
 
         self.assertTrue(self._uploader_holds(READ))
         self.assertFalse(self._uploader_holds(EDIT))
+
+
+class TestShareWithUsers(_GrantFixture):
+    def test_grants_users_without_downgrading_or_overriding_explicit_deny(self):
+        ensure_user(UNHELD)
+        file_node = create_empty_file(principals_for(TARGET), self.folder.name, "collab.txt")
+        node_row = frappe.db.get_value("Drive Node", file_node, ["name", "path", "state"], as_dict=True)
+        frappe.set_user(TARGET)
+        grant(file_node, MANAGER, EDIT, principals_for(TARGET))
+        grant(file_node, UNHELD, NONE, principals_for(TARGET))
+
+        new_user = "drive-share-new@example.com"
+        ensure_user(new_user)
+
+        granted = drive.share_with_users(file_node, [TARGET, MANAGER, UNHELD, new_user, "Guest"], READ)
+        self.assertEqual(granted, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), READ)
+        self.assertEqual(effective_role(node_row, principals_for(MANAGER).without_open()), EDIT)
+        self.assertEqual(effective_role(node_row, principals_for(UNHELD).without_open()), NONE)
+
+        upgraded = drive.share_with_users(file_node, [new_user, MANAGER, UNHELD], EDIT)
+        self.assertEqual(upgraded, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), EDIT)
+
+        downgraded = drive.share_with_users(file_node, [new_user], READ, downgrade=True)
+        self.assertEqual(downgraded, [new_user])
+        self.assertEqual(effective_role(node_row, principals_for(new_user).without_open()), READ)
+
+        with self.assertRaises(frappe.ValidationError):
+            drive.share_with_users(file_node, [new_user], MANAGE)
+
+        frappe.set_user(MANAGER)
+        with self.assertRaises(DriveForbidden):
+            drive.share_with_users(file_node, [new_user], READ)

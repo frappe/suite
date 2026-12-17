@@ -13,9 +13,12 @@
             class="sn-cf-rule-row"
             :class="{ 'sn-cf-rule-row--active': cfDialog.editId === r.id }"
           >
-            <button type="button" class="sn-cf-rule-pick" @click="openRule(r.id)">
-              {{ cfRuleLabel(r) }}
-            </button>
+            <Button
+              variant="outline"
+              class="sn-cf-rule-pick"
+              :label="cfRuleLabel(r)"
+              @click="openRule(r.id)"
+            />
             <Button
               :aria-label="__('Delete rule')"
               variant="ghost"
@@ -58,7 +61,7 @@
             <ColorPicker
               v-model="cfDialog.fmtColor"
               allow-default
-              default-label="Automatic"
+              :default-label="__('Automatic')"
               :title="__('Text colour')"
               fallback="#171717"
             >
@@ -70,10 +73,10 @@
                   :title="__('Text colour')"
                   @click="toggle()"
                 >
-                  <FeatherIcon name="type" class="sn-swatch-glyph" />
+                  <span class="lucide-type sn-swatch-glyph" aria-hidden="true" />
                   <span
                     class="sn-swatch-underline"
-                    :style="{ background: cfDialog.fmtColor || '#171717' }"
+                    :style="{ background: cfDialog.fmtColor || 'var(--ink-gray-7)' }"
                   ></span>
                 </button>
               </template>
@@ -81,7 +84,7 @@
             <ColorPicker
               v-model="cfDialog.fmtBg"
               allow-default
-              default-label="No fill"
+              :default-label="__('No fill')"
               :default-text="__('None')"
               :title="__('Fill colour')"
               fallback="#ffffff"
@@ -94,10 +97,10 @@
                   :title="__('Fill colour')"
                   @click="toggle()"
                 >
-                  <FeatherIcon name="droplet" class="sn-swatch-glyph" />
+                  <span class="lucide-droplet sn-swatch-glyph" aria-hidden="true" />
                   <span
                     class="sn-swatch-underline sn-swatch-fill"
-                    :style="{ background: cfDialog.fmtBg || '#ffffff' }"
+                    :style="{ background: cfDialog.fmtBg || 'var(--surface-base)' }"
                   ></span>
                 </button>
               </template>
@@ -199,7 +202,6 @@
 
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { DialogDescription } from 'reka-ui'
 import { computed, reactive } from 'vue'
 
@@ -644,17 +646,9 @@ const cfRulesForSheet = computed(() => {
   gap: 4px;
 }
 .sn-cf-rule-pick {
-  @apply text-xs rounded-2;
   flex: 1;
-  text-align: left;
-  color: var(--ink-gray-8);
-  background: var(--surface-base);
-  border: 1px solid var(--outline-gray-2);
-  padding: 6px 8px;
-  cursor: pointer;
-}
-.sn-cf-rule-pick:hover {
-  background: var(--surface-gray-2);
+  min-width: 0;
+  justify-content: flex-start;
 }
 .sn-cf-rule-row--active .sn-cf-rule-pick {
   border-color: var(--ink-gray-9);

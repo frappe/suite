@@ -29,6 +29,18 @@ import type {
   ChatReactOutput,
   ChatSendInput,
   ChatSendOutput,
+  ContentShareCurrentInput,
+  ContentShareCurrentOutput,
+  ContentShareKeepAliveInput,
+  ContentShareKeepAliveOutput,
+  ContentShareRoleInput,
+  ContentShareRoleOutput,
+  ContentShareStartInput,
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput,
+  ContentShareStartOutput,
+  ContentShareStopInput,
+  ContentShareStopOutput,
   DefaultInviteRoomInput,
   DefaultInviteRoomOutput,
   E2eeDeviceInput,
@@ -904,6 +916,287 @@ export const operationRecordingList: Validators<RecordingListInput, RecordingLis
         type: 'array',
       },
       'recording_list output',
+    )
+  },
+}
+
+export const operationContentShareStart: Validators<
+  ContentShareStartInput,
+  ContentShareStartOutput
+> = {
+  validateInput(value: unknown): asserts value is ContentShareStartInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          node: { title: 'Node', type: 'string' },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          replace: { title: 'Replace', type: 'boolean' },
+        },
+        required: ['meeting_id', 'node', 'role'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'content_share_start input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ContentShareStartOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          version: { title: 'Version', type: 'integer' },
+          sharer: { title: 'Sharer', type: 'string' },
+          sharer_name: { title: 'Sharer Name', type: 'string' },
+          node: { title: 'Node', type: 'string' },
+          content_doctype: { title: 'Content Doctype', type: 'string' },
+          title: { title: 'Title', type: 'string' },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          granted: { title: 'Granted', type: 'boolean' },
+          token: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token' },
+        },
+        required: [
+          'name',
+          'version',
+          'sharer',
+          'sharer_name',
+          'node',
+          'content_doctype',
+          'title',
+          'role',
+          'granted',
+        ],
+        title: 'ContentShare',
+        type: 'object',
+      },
+      'content_share_start output',
+    )
+  },
+}
+
+export const operationContentShareStartNew: Validators<
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput
+> = {
+  validateInput(value: unknown): asserts value is ContentShareStartNewInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          content_doctype: {
+            enum: ['Writer Document', 'Sheet', 'Presentation', 'Drawing'],
+            title: 'Content Doctype',
+            type: 'string',
+          },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          replace: { title: 'Replace', type: 'boolean' },
+        },
+        required: ['meeting_id', 'content_doctype', 'role'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'content_share_start_new input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ContentShareStartNewOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          version: { title: 'Version', type: 'integer' },
+          sharer: { title: 'Sharer', type: 'string' },
+          sharer_name: { title: 'Sharer Name', type: 'string' },
+          node: { title: 'Node', type: 'string' },
+          content_doctype: { title: 'Content Doctype', type: 'string' },
+          title: { title: 'Title', type: 'string' },
+          role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          granted: { title: 'Granted', type: 'boolean' },
+          token: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token' },
+        },
+        required: [
+          'name',
+          'version',
+          'sharer',
+          'sharer_name',
+          'node',
+          'content_doctype',
+          'title',
+          'role',
+          'granted',
+        ],
+        title: 'ContentShare',
+        type: 'object',
+      },
+      'content_share_start_new output',
+    )
+  },
+}
+
+export const operationContentShareRole: Validators<ContentShareRoleInput, ContentShareRoleOutput> =
+  {
+    validateInput(value: unknown): asserts value is ContentShareRoleInput {
+      assertSchema(
+        value,
+        {
+          type: 'object',
+          properties: {
+            meeting_id: { title: 'Meeting Id', type: 'string' },
+            share: { title: 'Share', type: 'string' },
+            role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+          },
+          required: ['meeting_id', 'share', 'role'],
+          additionalProperties: false,
+          $defs: {},
+        },
+        'content_share_role input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is ContentShareRoleOutput {
+      assertSchema(
+        value,
+        {
+          properties: {
+            name: { title: 'Name', type: 'string' },
+            version: { title: 'Version', type: 'integer' },
+            sharer: { title: 'Sharer', type: 'string' },
+            sharer_name: { title: 'Sharer Name', type: 'string' },
+            node: { title: 'Node', type: 'string' },
+            content_doctype: { title: 'Content Doctype', type: 'string' },
+            title: { title: 'Title', type: 'string' },
+            role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+            granted: { title: 'Granted', type: 'boolean' },
+            token: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token' },
+          },
+          required: [
+            'name',
+            'version',
+            'sharer',
+            'sharer_name',
+            'node',
+            'content_doctype',
+            'title',
+            'role',
+            'granted',
+          ],
+          title: 'ContentShare',
+          type: 'object',
+        },
+        'content_share_role output',
+      )
+    },
+  }
+
+export const operationContentShareStop: Validators<ContentShareStopInput, ContentShareStopOutput> =
+  {
+    validateInput(value: unknown): asserts value is ContentShareStopInput {
+      assertSchema(
+        value,
+        {
+          type: 'object',
+          properties: {
+            meeting_id: { title: 'Meeting Id', type: 'string' },
+            share: { title: 'Share', type: 'string' },
+          },
+          required: ['meeting_id', 'share'],
+          additionalProperties: false,
+          $defs: {},
+        },
+        'content_share_stop input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is ContentShareStopOutput {
+      assertSchema(value, { type: 'null' }, 'content_share_stop output')
+    },
+  }
+
+export const operationContentShareKeepAlive: Validators<
+  ContentShareKeepAliveInput,
+  ContentShareKeepAliveOutput
+> = {
+  validateInput(value: unknown): asserts value is ContentShareKeepAliveInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          share: { title: 'Share', type: 'string' },
+        },
+        required: ['meeting_id', 'share'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'content_share_keep_alive input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ContentShareKeepAliveOutput {
+    assertSchema(value, { type: 'boolean' }, 'content_share_keep_alive output')
+  },
+}
+
+export const operationContentShareCurrent: Validators<
+  ContentShareCurrentInput,
+  ContentShareCurrentOutput
+> = {
+  validateInput(value: unknown): asserts value is ContentShareCurrentInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+        },
+        required: ['meeting_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'content_share_current input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ContentShareCurrentOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          ContentShare: {
+            properties: {
+              name: { title: 'Name', type: 'string' },
+              version: { title: 'Version', type: 'integer' },
+              sharer: { title: 'Sharer', type: 'string' },
+              sharer_name: { title: 'Sharer Name', type: 'string' },
+              node: { title: 'Node', type: 'string' },
+              content_doctype: { title: 'Content Doctype', type: 'string' },
+              title: { title: 'Title', type: 'string' },
+              role: { enum: ['view', 'edit'], title: 'Role', type: 'string' },
+              granted: { title: 'Granted', type: 'boolean' },
+              token: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Token' },
+            },
+            required: [
+              'name',
+              'version',
+              'sharer',
+              'sharer_name',
+              'node',
+              'content_doctype',
+              'title',
+              'role',
+              'granted',
+            ],
+            title: 'ContentShare',
+            type: 'object',
+          },
+        },
+        anyOf: [{ $ref: '#/$defs/ContentShare' }, { type: 'null' }],
+      },
+      'content_share_current output',
     )
   },
 }

@@ -65,7 +65,7 @@
         :active-area="activeNavArea"
         :badges="badges"
       />
-      <template v-if="!pageOwnsPhoneChrome" #nav>
+      <template v-if="!pageOwnsPhoneChrome && !shellPhoneNavHidden" #nav>
         <div ref="phoneNav">
           <component
             :is="activeArea.phoneNav"
@@ -112,7 +112,7 @@ import {
   type ScrollOwner,
   type ShellFrame,
 } from '@/platform/contracts'
-import { shellPhoneChromeRequested } from '@/platform/phone-chrome'
+import { shellPhoneChromeRequested, shellPhoneNavHidden } from '@/platform/phone-chrome'
 import { railHidden } from '@/platform/rail'
 import { missingCapabilities, useSession } from '@/platform/session'
 import { shellShortcutsOpen, ShortcutsDialog, useShortcutsKey } from '@/platform/shortcuts'

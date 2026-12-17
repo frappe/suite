@@ -1,7 +1,6 @@
 {
   "frontend/src/apps/calendar/components/AppSidebar.vue": 7,
   "frontend/src/apps/calendar/components/EventDetail.vue": 13,
-  "frontend/src/apps/calendar/components/MiniMonth.vue": 2,
   "frontend/src/apps/calendar/components/ParticipantSelector.vue": 1,
   "frontend/src/apps/calendar/components/mobile/MobileCalendar.vue": 2,
   "frontend/src/apps/calendar/pages/CalendarView.vue": 80,
@@ -48,7 +47,7 @@
   "frontend/src/apps/meet/components/AudioIndicator.vue": 7,
   "frontend/src/apps/meet/components/FloatingReactions.vue": 3,
   "frontend/src/apps/meet/components/JoinRequestNotifications.vue": 6,
-  "frontend/src/apps/meet/components/MeetingToolbar.vue": 8,
+  "frontend/src/apps/meet/components/MeetingToolbar.vue": 4,
   "frontend/src/apps/meet/components/ParticipantTile.vue": 1,
   "frontend/src/apps/meet/components/PreviewToolbar.vue": 1,
   "frontend/src/apps/meet/components/ReactionPicker.vue": 2,

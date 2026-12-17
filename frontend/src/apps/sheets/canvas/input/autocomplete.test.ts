@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireTestElement } from '@/platform/testing/dom'
+import { setCatalog } from '@/platform/translation/translate'
 
 import { createAutocomplete, type AutocompleteOptions } from './autocomplete.js'
 import type { PickRect } from './range-picker.js'
@@ -69,7 +70,14 @@ describe('autocomplete', () => {
     const { popup, type } = setup()
     type('=Sal')
     const badge = [...popup().querySelectorAll('span')].find((s) => s.textContent === 'sheet')
-    expect(badge?.style.borderRadius).toBe('var(--radius-1, 4px)')
+    expect(badge?.style.borderRadius).toBe('var(--radius-1)')
+  })
+
+  it('draws the list with frappe-ui tokens only', () => {
+    const { popup, type } = setup()
+    type('=Sal')
+    expect(popup().style.boxShadow).toBe('var(--elevation-lg)')
+    expect(popup().outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
   })
 
   it('ranks the common functions first for a short prefix, hiding none', () => {
@@ -112,6 +120,18 @@ describe('autocomplete', () => {
     expect(key('Tab')).toBe(true)
     expect(input.value).toBe('=SUM(A1:A2')
     expect(picker.acceptSuggestion).toHaveBeenCalledWith({ r0: 0, c0: 0, r1: 1, c1: 0 })
+  })
+
+  it('translates the Tab to fill range hint', () => {
+    setCatalog({ 'Tab to fill range': 'Tab pour remplir la plage' })
+    try {
+      const { popup, type } = setup()
+      type('=SUM(')
+      expect(popup().textContent).toContain('Tab pour remplir la plage')
+      expect(popup().textContent).not.toContain('Tab to fill range')
+    } finally {
+      setCatalog({})
+    }
   })
 
   it('shows parameter help inside a call, without capturing keys', () => {

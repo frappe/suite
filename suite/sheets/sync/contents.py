@@ -48,12 +48,18 @@ def beginning(files: list[bytes]) -> Contents:
     return Contents("", 0, 0, APPLY_VERSION, 1, {0: files}, {})
 
 
-def read(doc_id: str, *, bytes_max: int | None = None) -> Contents:
-    """Read the sheet as the caller's transaction sees it, with at most `bytes_max` of changes but always the next one."""
+def read(doc_id: str, *, bytes_max: int | None = None, from_copy: int | None = None) -> Contents:
+    """Read the sheet as the caller's transaction sees it, with at most `bytes_max` of changes but always the next one.
+
+    It starts from the saved copy at `from_copy` when given, which must be one whose later changes are all kept.
+    """
     control, change = Table(DOC_TABLE), Table(CHANGE_TABLE)
     columns = (control.head_rev, control.copy_rev, control.apply_version, control.next_browser)
     [found] = frappe.qb.from_(control).select(*columns).where(control.id == doc_id).run()
     head_rev, copy_rev, apply_version, next_browser = map(int, found)
+    if from_copy is not None:
+        copy_rev = from_copy
+
     after = (change.doc_id == doc_id) & (change.rev > copy_rev) & (change.rev <= head_rev)
     sizes = frappe.qb.from_(change).select(change.rev, Length(change.gz)).where(after).orderby(change.rev)
     rev, size = copy_rev, 0
@@ -85,11 +91,23 @@ def loaded_by(changes: Iterable[dict]) -> set[int]:
     return {op["rev"] for change in changes for op in change["ops"] if op["op"] == "load"}
 
 
-def next_copy(contents: Contents, revs: Iterable[int] | None = None, *, only_try: bool = False) -> dict:
+def next_copy(
+    contents: Contents,
+    revs: Iterable[int] | None = None,
+    *,
+    only_try: bool = False,
+    timeout_s: float | None = None,
+) -> dict:
     """Let the browser's code apply the changes to the copy: answers the next copy's files, or the change that failed."""
     revs = contents.applied_revs if revs is None else list(revs)
     request = {"rev": contents.rev, "revs": revs, "onlyTry": only_try}
-    return node.ask({"copy": request}, parts_of(contents, revs))["copy"]
+    parts = parts_of(contents, revs)
+    answer = (
+        node.ask({"copy": request}, parts)
+        if timeout_s is None
+        else node.ask({"copy": request}, parts, timeout_s)
+    )
+    return answer["copy"]
 
 
 def parts_of(contents: Contents, revs: Iterable[int]) -> list[bytes]:

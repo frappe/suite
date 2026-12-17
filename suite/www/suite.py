@@ -112,23 +112,27 @@ def get_boot():
     if frappe.get_system_settings("enable_telemetry"):
         sentry_dsn = os.getenv("SUITE_FRONTEND_SENTRY_DSN")
 
+    from suite.meet import media_route
+    from suite.suite_core import inference
+
     if frappe.session.user == "Guest":
         onboarding_state = {"is_onboarded": False, "can_onboard": False}
         workspace = {"workspace_name": "", "workspace_logo": ""}
         allow_public_links = False
         drive_roots = None
+        meet_summary_available = False
     else:
         onboarding_state = get_onboarding_state()
         workspace = get_workspace()
         allow_public_links = public_links_allowed()
         drive_roots = drive.root_locations()
-
-    from suite.meet import media_route
+        meet_summary_available = inference.is_configured(allow_fetch=False)
 
     return frappe._dict(
         {
             "site_name": frappe.local.site,
             "meet_media_routing": media_route.enabled(),
+            "meet_summary_available": meet_summary_available,
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",

@@ -3,6 +3,7 @@ import * as Vue from 'vue'
 import { computed, createApp, defineComponent, nextTick, ref } from 'vue'
 import { compileTemplate, parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
 
+import { Button } from '../../../../../../node_modules/frappe-ui/src/components/Button'
 import {
   FORMULA_BAR_MAX_ROWS,
   formulaBarRows,
@@ -56,6 +57,7 @@ async function mountBar(value: string) {
   })
   const Comp = defineComponent({
     components: {
+      Button,
       Tooltip: defineComponent({
         setup:
           (_p, { slots }) =>

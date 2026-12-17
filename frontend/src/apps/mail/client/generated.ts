@@ -6529,6 +6529,7 @@ export type SearchMailsInput = {
   limit?: number
   start?: number
   all_accounts?: boolean
+  junk_and_trash?: boolean
 }
 
 export type SearchMailsOutput = { rows: Array<SearchMailsOutputSearchRow>; total: number }
@@ -6555,6 +6556,61 @@ const operationSearchMails: PageRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationSearchMails,
+}
+
+export type CountJunkAndTrashMatchesInputSearchFilter = {
+  text?: string
+  from?: string
+  to?: string
+  cc?: string
+  bcc?: string
+  with?: string
+  subject?: string
+  body?: string
+  before?: string
+  after?: string
+  inMailbox?: string
+  inMailboxOtherThan?: Array<string>
+  hasAttachment?: boolean | string
+  isRead?: boolean | string
+  hasKeyword?: string
+  notKeyword?: string
+  someInThreadHaveKeyword?: string
+  minSize?: number
+  maxSize?: number
+  operator?: string
+  conditions?: Array<CountJunkAndTrashMatchesInputSearchFilter>
+  all_accounts?: string | boolean
+}
+
+export type CountJunkAndTrashMatchesInput = {
+  account: string
+  filter?: CountJunkAndTrashMatchesInputSearchFilter | null
+  all_accounts?: boolean
+}
+
+export type CountJunkAndTrashMatchesOutput = { count: number; junk: boolean; trash: boolean }
+
+export type CountJunkAndTrashMatchesError = 'PermissionError' | 'ValidationError'
+
+const operationCountJunkAndTrashMatches: QueryRef<
+  CountJunkAndTrashMatchesInput,
+  CountJunkAndTrashMatchesOutput,
+  CountJunkAndTrashMatchesError
+> = {
+  id: 'count_junk_and_trash_matches',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'messages.junkAndTrashCount',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.count_junk_and_trash_matches',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationCountJunkAndTrashMatches,
 }
 
 export type GetMimeMessageOutputMimeField = {
@@ -8365,6 +8421,7 @@ export const api = {
     clearList: operationClearList,
     read: operationReadMessages,
     search: operationSearchMails,
+    junkAndTrashCount: operationCountJunkAndTrashMatches,
     mime: operationGetMimeMessage,
     unsubscribeOptions: operationGetUnsubscribeOptions,
     unsubscribe: operationUnsubscribeMail,

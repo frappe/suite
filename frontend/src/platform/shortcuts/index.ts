@@ -6,6 +6,7 @@ import { translate as __ } from '@/platform/translation'
 export { useKeySequences, type KeySequenceShortcut, type Letter } from './keySequences'
 export { default as ShortcutsDialog } from './ShortcutsDialog.vue'
 export { isMacPlatform } from './keycaps'
+export { useInteractionWithin } from './interactionWithin'
 
 const openers = shallowRef<readonly (() => void)[]>([])
 

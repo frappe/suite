@@ -2,12 +2,15 @@
 import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
+import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
 
 import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
+import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
+  clampScale,
   dotInterval,
   MAX_SCALE,
   MIN_SCALE,
@@ -32,7 +35,6 @@ import {
   type LineHandle,
 } from '../canvas/line-interactions'
 import { paletteColor } from '../canvas/palette'
-import { useDrawingPersistence } from '../canvas/persistence'
 import {
   containsPoint,
   moveRectangle,
@@ -85,9 +87,11 @@ import {
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
 import type { DrawingTool } from '../canvas/tools'
+import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
 import LaserTrail from './LaserTrail.vue'
+import PeerPointers from './PeerPointers.vue'
 import ShapeColorPicker from './ShapeColorPicker.vue'
 import SnapGuides from './SnapGuides.vue'
 
@@ -141,8 +145,8 @@ const { resolvedMode } = useTheme()
 function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
   return paletteColor(color, resolvedMode.value === 'dark', usage)
 }
-const persistence = useDrawingPersistence()
-const { loadDrawing, queueSave, warnUnsaved, saveDrawing, drawingLoading, editable } = persistence
+const drawing = useDrawingDocument()
+const { loading: drawingLoading, editable, canUndo, canRedo, peers, followedView } = drawing
 const emit = defineEmits<{
   cancelTool: []
   rectangleCreated: []
@@ -172,8 +176,6 @@ const liveMessage = ref('Zoom 100%')
 const linkHover = ref<{ link: string; point: Point }>()
 const rectangles = ref<(RectangleShape | TextShape | ImageShape | FreeDrawShape)[]>([])
 const lines = ref<LineShape[]>([])
-const history: SceneSnapshot[] = [{ rectangles: [], lines: [] }]
-const historySelections: string[][] = [[]]
 const pendingRectangle = ref<RectangleShape>()
 const pendingLine = ref<LineShape>()
 const pendingText = ref<RectangleShape>()
@@ -411,8 +413,6 @@ let eraserLastPoint: Point | undefined
 let eraseOriginal: SceneSnapshot | undefined
 let textGesture: { pointerId: number; start: Point; end?: Point } | undefined
 let cropGesture: { pointerId: number; start: Point } | undefined
-let historyIndex = 0
-const historyVersion = ref(0)
 type SceneSnapshot = {
   rectangles: (RectangleShape | TextShape | ImageShape | FreeDrawShape)[]
   lines: LineShape[]
@@ -455,7 +455,6 @@ const AUTO_PAN_EDGE = 48
 const AUTO_PAN_SPEED = 12
 const LABEL_PADDING = 12
 const MIN_LABEL_FONT_SIZE = 12
-const MAX_HISTORY_ENTRIES = 100
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
@@ -546,14 +545,6 @@ const croppingImage = computed(() => {
   return shape && isImage(shape) ? shape : undefined
 })
 const hasMultipleSelection = computed(() => selectedShapeIds.value.length > 1)
-const canUndo = computed(() => {
-  void historyVersion.value
-  return historyIndex > 0
-})
-const canRedo = computed(() => {
-  void historyVersion.value
-  return historyIndex < history.length - 1
-})
 const selectionFrame = computed<RectangleShape | undefined>(() => {
   if (hasMultipleSelection.value && multiSelectionFrame.value) return multiSelectionFrame.value
   if (selectedLabel.value) return selectionOutline(labelSelectionBounds(selectedLabel.value))
@@ -732,6 +723,7 @@ const textEditorStyle = computed(() => {
   }
 })
 function navigateFromMinimap(point: Point) {
+  drawing.unfollow()
   const current = latestViewport()
   queueViewport({
     ...current,
@@ -786,6 +778,7 @@ function announceZoom() {
 }
 
 function setZoom(scale: number, point = center()) {
+  drawing.unfollow()
   queueViewport(zoomAt(latestViewport(), point, scale), true)
 }
 
@@ -813,65 +806,39 @@ function copyScene(
   }
 }
 
-function scenesMatch(left: SceneSnapshot, right: SceneSnapshot): boolean {
-  return JSON.stringify(left) === JSON.stringify(right)
-}
-
-function commitScene(previousSelection = selectedShapeIds.value) {
+function commitScene() {
   let order = Math.max(0, ...allShapes.value.map((s) => s.order ?? 0))
   for (const shape of allShapes.value) if (shape.order === undefined) shape.order = ++order
-  const next = copyScene()
-  if (scenesMatch(history[historyIndex], next)) return
-  const previousIds = new Set(
-    [...history[historyIndex]!.rectangles, ...history[historyIndex]!.lines].map((s) => s.id),
-  )
-  const surviving = previousSelection.filter((id) => previousIds.has(id))
-  if (surviving.length) historySelections[historyIndex] = surviving
-  historySelections.splice(historyIndex + 1)
-  historySelections.push([...selectedShapeIds.value])
-  history.splice(historyIndex + 1)
-  history.push(next)
-  if (history.length > MAX_HISTORY_ENTRIES) {
-    history.shift()
-    historySelections.shift()
-  }
-  historyIndex = history.length - 1
-  historyVersion.value += 1
-  queueSave(next)
+  drawing.commit()
+  drawing.settle()
 }
 
-function restoreScene(index: number) {
-  const scene = copyScene(history[index])
-  rectangles.value = scene.rectangles
-  lines.value = scene.lines
-  const available = new Set([...scene.rectangles, ...scene.lines].map((s) => s.id))
-  const surviving = selectedShapeIds.value.filter((id) => available.has(id))
-  setSelection(
-    surviving.length
-      ? surviving
-      : (historySelections[index] ?? []).filter((id) => available.has(id)),
-  )
+function showScene(scene: SceneSnapshot) {
+  const shown = copyScene(scene)
+  rectangles.value = shown.rectangles
+  lines.value = shown.lines
+  const available = new Set([...shown.rectangles, ...shown.lines].map((s) => s.id))
+  if (selectedShapeIds.value.some((id) => !available.has(id)))
+    setSelection(selectedShapeIds.value.filter((id) => available.has(id)))
+  multiSelectionFrame.value = hasMultipleSelection.value
+    ? selectionOutline(
+        bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))!,
+      )
+    : undefined
   hoveredSelectionHandle.value = undefined
   isHoveringSelectedShape.value = false
   isMoveReady.value = false
   clearSnapFeedback()
-  queueSave(scene)
 }
 
 function undoScene() {
   cancelGesture()
-  if (historyIndex === 0) return
-  historyIndex -= 1
-  historyVersion.value += 1
-  restoreScene(historyIndex)
+  drawing.undo()
 }
 
 function redoScene() {
   cancelGesture()
-  if (historyIndex === history.length - 1) return
-  historyIndex += 1
-  historyVersion.value += 1
-  restoreScene(historyIndex)
+  drawing.redo()
 }
 
 function deleteSelectedShape(): boolean {
@@ -884,11 +851,10 @@ function deleteSelectedShape(): boolean {
 
 function deleteShapes(ids: string[]): boolean {
   if (!ids.length) return false
-  const previousSelection = [...selectedShapeIds.value]
   rectangles.value = rectangles.value.filter((shape) => !ids.includes(shape.id))
   lines.value = lines.value.filter((shape) => !ids.includes(shape.id))
   setSelection(selectedShapeIds.value.filter((id) => !ids.includes(id)))
-  commitScene(previousSelection.length ? previousSelection : ids)
+  commitScene()
   return true
 }
 
@@ -1033,7 +999,7 @@ async function beginCrop() {
   if (!image) return
   if (!image.naturalWidth || !image.naturalHeight) {
     try {
-      const dimensions = await imageDimensions(image.src)
+      const dimensions = await imageDimensions(drawing.pictureUrl(image.src))
       image = { ...image, naturalWidth: dimensions.width, naturalHeight: dimensions.height }
       replaceRectangle(image)
     } catch {
@@ -1098,6 +1064,7 @@ function cancelCrop() {
   cropGesture = undefined
   cropFrame.value = undefined
   croppingImageId.value = undefined
+  drawing.settle()
 }
 function cropMaskPath(image: ImageShape, frame: RectangleShape) {
   const bounds = cropSourceBounds(image)
@@ -1123,7 +1090,7 @@ async function insertImages(files: Iterable<File>, point = center()) {
       added.push({
         id: createId('image'),
         kind: 'image',
-        src: image.src,
+        src: await drawing.storePicture(file),
         naturalWidth: image.width,
         naturalHeight: image.height,
         x: start.x + index * 16,
@@ -1154,9 +1121,14 @@ async function flush() {
   finishTextEditor()
   cancelGesture()
   await nextTick()
-  await saveDrawing()
+  await drawing.flush()
 }
-defineExpose({ openImagePicker, flush })
+function commitNow() {
+  propertyToolbarInteracting.value = false
+  finishTextEditor()
+  cancelGesture()
+}
+defineExpose({ openImagePicker, flush, commitNow })
 function onImageInput(event: Event) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof HTMLInputElement)) return
@@ -1177,7 +1149,7 @@ function onDrop(event: DragEvent) {
   void insertImages(files, localPoint(event))
 }
 function onClipboard(event: ClipboardEvent) {
-  if (!editable.value) return
+  if (!editable.value || !drawing.ownsKeyboard()) return
   if (drawingLoading.value || editableTarget(event.target)) return
   if (event.type === 'paste') {
     const imageFiles = [...(event.clipboardData?.items ?? [])]
@@ -1361,9 +1333,11 @@ function cancelLasso() {
   const pointerId = lassoGesture?.pointerId
   lassoGesture = undefined
   lassoOutline.value = []
-  if (pointerId === undefined) return
-  pointers.delete(pointerId)
-  releasePointer(pointerId)
+  if (pointerId !== undefined) {
+    pointers.delete(pointerId)
+    releasePointer(pointerId)
+  }
+  drawing.settle()
 }
 
 function polygonArea(points: Point[]): number {
@@ -1666,7 +1640,9 @@ function finishTextEditor(event?: FocusEvent) {
       rectangles.value = rectangles.value.filter((shape) => shape.id !== editor.shapeId)
       clearSelection()
       commitScene()
+      return
     }
+    drawing.settle()
     return
   }
   if (editor.kind === 'label' && editor.shapeId) {
@@ -1723,14 +1699,57 @@ function sceneWithTextDraft() {
   if (editor.text.trim()) scene.rectangles.push(textEditorShape(editor))
   return scene
 }
+watch(textEditor, (editor) => {
+  if (!editor) drawing.settle()
+})
+watch(selectedShapeIds, (ids) => drawing.select(ids))
+watch(isPanning, (panning) => {
+  if (panning) drawing.unfollow()
+})
 watch(
-  textEditor,
-  (editor) => {
-    if (!editable.value) return
-    if (editor) persistence.retainScene(sceneWithTextDraft(), true)
-    else if (persistence.dirty.value) queueSave(copyScene())
+  [() => viewport.translationX, () => viewport.translationY, () => viewport.scale, size],
+  () => {
+    if (!size.x || !size.y) return
+    drawing.showView({ ...screenToWorld(center(), viewport), scale: viewport.scale })
   },
-  { deep: true },
+)
+watch(
+  [followedView, () => size.x, () => size.y],
+  ([view]) => {
+    if (!view || !size.x || !size.y) return
+    const scale = clampScale(view.scale)
+    queueViewport({
+      scale,
+      translationX: size.x / 2 - view.x * scale,
+      translationY: size.y / 2 - view.y * scale,
+    })
+  },
+  { immediate: true },
+)
+
+function activePeerDraft(): PeerDraft | null {
+  const rectangle = pendingRectangle.value
+  if (rectangle) {
+    return {
+      kind: isDiamond(rectangle) ? 'diamond' : isEllipse(rectangle) ? 'ellipse' : 'rectangle',
+      x: rectangle.x,
+      y: rectangle.y,
+      width: rectangle.width,
+      height: rectangle.height,
+      cornerRadius: rectangle.cornerRadius,
+    }
+  }
+  const line = pendingLine.value
+  if (line) return { kind: line.kind, start: line.start, end: line.end }
+  const stroke = pendingDraw.value
+  if (stroke?.points.length) {
+    return { kind: 'freedraw', points: stroke.points, strokeWidth: stroke.strokeWidth }
+  }
+  return null
+}
+
+watch([pendingRectangle, pendingLine, () => pendingDraw.value?.points.length ?? 0], () =>
+  drawing.preview(activePeerDraft()),
 )
 
 function beginPropertyToolbarInteraction() {
@@ -1866,6 +1885,7 @@ function finishRectangle(event: PointerEvent) {
     else emit('rectangleCreated')
   }
   pendingRectangle.value = undefined
+  drawing.preview(null)
   rectangleGesture = undefined
   latestGesturePoint.value = undefined
   releasePointer(event.pointerId)
@@ -1920,6 +1940,7 @@ function finishLine(event: PointerEvent) {
     emit('lineCreated')
   }
   pendingLine.value = undefined
+  drawing.preview(null)
   lineGesture = undefined
   latestGesturePoint.value = undefined
   clearSnapFeedback()
@@ -2265,8 +2286,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
     isCurving.value = false
     latestGesturePoint.value = undefined
     clearSnapFeedback()
-    releasePointer(event.pointerId)
     if (!restore) commitScene()
+    releasePointer(event.pointerId)
     return true
   }
   if (!selectionGesture || selectionGesture.pointerId !== event.pointerId) return false
@@ -2279,8 +2300,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
   latestGesturePoint.value = undefined
   isRotating.value = false
   clearSnapFeedback()
-  releasePointer(event.pointerId)
   if (!restore) commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -2732,8 +2753,16 @@ function copyLine(line: LineShape): LineShape {
   }
 }
 
+let releasingPointer = false
 function releasePointer(pointerId: number) {
-  if (root.value?.hasPointerCapture(pointerId)) root.value.releasePointerCapture(pointerId)
+  const element = root.value
+  if (!element?.hasPointerCapture(pointerId)) return
+  releasingPointer = true
+  try {
+    element.releasePointerCapture(pointerId)
+  } finally {
+    releasingPointer = false
+  }
 }
 
 function isCorner(handle: ResizeHandle): handle is Corner {
@@ -2991,9 +3020,10 @@ function finishDraw(event: PointerEvent) {
   }
   rectangles.value.push(shape)
   pendingDraw.value = undefined
+  drawing.preview(null)
   drawPointerId = undefined
-  releasePointer(event.pointerId)
   commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3105,8 +3135,8 @@ function finishErase(event: PointerEvent) {
   eraserLastPoint = undefined
   erasedShapeIds.value = []
   eraseOriginal = undefined
-  releasePointer(event.pointerId)
   if (ids.length) deleteShapes(ids)
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3278,7 +3308,13 @@ function onPointerDown(event: PointerEvent) {
   }
 }
 
+function onPointerLeave() {
+  linkHover.value = undefined
+  drawing.pointAt(null)
+}
+
 function onPointerMove(event: PointerEvent) {
+  pointAt(event)
   modifiers.alt = event.altKey
   modifiers.bypass = event.ctrlKey || event.metaKey
   if (drawPointerId === event.pointerId) {
@@ -3397,6 +3433,7 @@ function onPointerMove(event: PointerEvent) {
   event.preventDefault()
 
   if (pointers.size >= 2 && pinchStart) {
+    drawing.unfollow()
     const [a, b] = [...pointers.values()]
     if (!a || !b) return
     const currentCentroid = centroid(a, b)
@@ -3471,6 +3508,12 @@ function finishPointer(event: PointerEvent) {
 }
 
 function cancelPointer(event: PointerEvent) {
+  if (event.type === 'lostpointercapture' && releasingPointer) return
+  handleCancelPointer(event)
+  drawing.settle()
+}
+
+function handleCancelPointer(event: PointerEvent) {
   if (cancellingGesture) return
   if (lassoGesture?.pointerId === event.pointerId) {
     cancelLasso()
@@ -3567,8 +3610,10 @@ function cancelGesture() {
   if (textGesture) releasePointer(textGesture.pointerId)
   pointers.clear()
   pendingRectangle.value = undefined
+  drawing.preview(null)
   rectangleGesture = undefined
   pendingLine.value = undefined
+  drawing.preview(null)
   lineGesture = undefined
   pendingText.value = undefined
   textGesture = undefined
@@ -3592,10 +3637,12 @@ function cancelGesture() {
   isShiftPressed.value = false
   latestGesturePoint.value = undefined
   cancellingGesture = false
+  drawing.settle()
 }
 
 function onWheel(event: WheelEvent) {
   event.preventDefault()
+  drawing.unfollow()
   const delta = normalizedWheelDelta(event)
   const current = latestViewport()
   if (event.ctrlKey || event.metaKey) {
@@ -3629,6 +3676,7 @@ function editableTarget(target: EventTarget | null): boolean {
 function onKeyDown(event: KeyboardEvent) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof Element)) return
+  if (!drawing.ownsKeyboard()) return
 
   if (!editable.value) return
   if (checkedEventTarget?.closest('button, a') && [' ', 'Enter', 'Tab'].includes(event.key)) return
@@ -3834,7 +3882,15 @@ function onResize(width: number, height: number) {
 function recoverBeforeExit() {
   finishTextEditor()
   cancelGesture()
-  void saveDrawing()
+  void drawing.flush()
+}
+
+function settleAfterPointer() {
+  queueMicrotask(() => drawing.settle())
+}
+
+function pointAt(event: PointerEvent) {
+  drawing.pointAt(screenToWorld(localPoint(event), latestViewport()))
 }
 
 function onVisibilityChange() {
@@ -3862,28 +3918,47 @@ watch(
 
 watch(editable, (value) => {
   if (!value) {
-    if (textEditor.value) {
-      persistence.retainScene(sceneWithTextDraft(), true)
-      textEditor.value = undefined
+    const text = textEditor.value?.text
+    if (text?.trim()) {
+      toast.warning(__('You can no longer edit this drawing, so your text was not added.'), {
+        duration: Number.POSITIVE_INFINITY,
+        action: {
+          label: __('Copy text'),
+          onClick: () => void navigator.clipboard.writeText(text).catch(() => {}),
+        },
+      })
     }
+    textEditor.value = undefined
     cancelGesture()
     clearSelection()
   }
 })
+
+let detachDrawing = () => {}
 
 onMounted(async () => {
   document.addEventListener('keydown', onKeyDown)
   document.addEventListener('copy', onClipboard)
   document.addEventListener('cut', onClipboard)
   document.addEventListener('paste', onClipboard)
-  window.addEventListener('beforeunload', warnUnsaved)
-  const scene = await loadDrawing()
-  if (scene) {
-    restoreGestureScene(scene)
-    history.splice(0, history.length, copyScene(scene))
-    historyIndex = 0
-    historyVersion.value += 1
-  }
+  window.addEventListener('pointerup', settleAfterPointer)
+  detachDrawing = drawing.attach({
+    scene: () => sceneWithTextDraft(),
+    show: showScene,
+    isBusy: () =>
+      pointers.size > 0 ||
+      !!textEditor.value ||
+      !!cropGesture ||
+      !!selectionGesture ||
+      !!lineSelectionGesture ||
+      !!rectangleGesture ||
+      !!lineGesture ||
+      !!marqueeGesture ||
+      !!textGesture ||
+      !!lassoGesture ||
+      drawPointerId !== undefined ||
+      eraserPointerId !== undefined,
+  })
   await nextTick()
   if (!root.value) return
   const bounds = root.value.getBoundingClientRect()
@@ -3903,7 +3978,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('copy', onClipboard)
   document.removeEventListener('cut', onClipboard)
   document.removeEventListener('paste', onClipboard)
-  window.removeEventListener('beforeunload', warnUnsaved)
+  window.removeEventListener('pointerup', settleAfterPointer)
+  drawing.preview(null)
+  detachDrawing()
   resizeObserver?.disconnect()
   window.removeEventListener('blur', cancelGesture)
   window.removeEventListener('keyup', onKeyUp)
@@ -3928,7 +4005,7 @@ onBeforeUnmount(() => {
     @pointerup="finishPointer"
     @pointercancel="cancelPointer"
     @lostpointercapture="cancelPointer"
-    @pointerleave="linkHover = undefined"
+    @pointerleave="onPointerLeave"
     @dblclick="onDoubleClick"
     @wheel="onWheel"
     @dragover="onDragOver"
@@ -4032,7 +4109,7 @@ onBeforeUnmount(() => {
               preserveAspectRatio="none"
             >
               <image
-                :href="image.src"
+                :href="drawing.pictureUrl(image.src)"
                 :width="image.naturalWidth"
                 :height="image.naturalHeight"
                 class="drawn-image"
@@ -4045,7 +4122,7 @@ onBeforeUnmount(() => {
               :y="image.y"
               :width="image.width"
               :height="image.height"
-              :href="image.src"
+              :href="drawing.pictureUrl(image.src)"
               preserveAspectRatio="none"
               class="drawn-image"
               :style="shapeStyle(image)"
@@ -4255,7 +4332,7 @@ onBeforeUnmount(() => {
             :y="cropSourceBounds(croppingImage).y"
             :width="cropSourceBounds(croppingImage).width"
             :height="cropSourceBounds(croppingImage).height"
-            :href="croppingImage.src"
+            :href="drawing.pictureUrl(croppingImage.src)"
             preserveAspectRatio="none"
             class="crop-image-preview"
           />
@@ -4381,6 +4458,7 @@ onBeforeUnmount(() => {
             aria-hidden="true"
           />
         </template>
+        <PeerPointers :peers="peers" :shapes="allShapes" :scale="viewport.scale" />
         <LaserTrail ref="laserTrail" :scale="viewport.scale" />
         <LaserTrail
           ref="eraserTrail"

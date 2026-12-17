@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="open"
-    class="sn-lp-card absolute z-40 w-[340px] overflow-hidden rounded-6 border border-outline-gray-1 bg-surface-base shadow-2xl"
+    class="sn-lp-card absolute z-40 w-[340px] overflow-hidden rounded-6 border border-outline-gray-1 bg-surface-elevation-2 shadow-2xl"
     :style="style"
     @mouseenter="$emit('enter')"
     @mouseleave="$emit('leave')"
@@ -147,10 +147,6 @@ const style = computed(() => {
 .sn-lp-card {
   transform-origin: top left;
   animation: sn-lp-rise 120ms ease-out;
-  background-color: #fff !important;
-}
-[data-theme='dark'] .sn-lp-card {
-  background-color: #0f0f0f !important;
 }
 @keyframes sn-lp-rise {
   from {

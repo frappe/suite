@@ -109,7 +109,7 @@ describe('recorder stage projection protocol', () => {
   })
 
   it.each([
-    { ...stageSnapshot, protocol_version: 2 },
+    { ...stageSnapshot, protocol_version: 3 },
     { ...stageSnapshot, cursor: -1 },
     { ...stageSnapshot, cursor: 1.5 },
     { ...stageSnapshot, observed_at: '2026-08-30T12:00:00Z' },
@@ -145,6 +145,16 @@ describe('recorder stage projection protocol', () => {
     { success: false, error: '' },
   ])('rejects inexact snapshot responses %#', (value) => {
     expect(parseRecordingProjectionSnapshotResponse(value)).toBeNull()
+  })
+
+  it('counts a card title in code points', () => {
+    const title = '😀'.repeat(101)
+    const snapshot = parseRecorderStageSnapshot({
+      ...stageSnapshot,
+      protocol_version: 2,
+      content_share: { title, sharer_name: 'Ana', kind: 'document' },
+    })
+    expect(snapshot?.content_share?.title).toBe(title)
   })
 })
 

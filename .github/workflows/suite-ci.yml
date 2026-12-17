@@ -203,6 +203,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Cache mypy
             if: steps.changes.outputs.backend == '1'
@@ -231,6 +232,7 @@ jobs:
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
             /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
       - name: Start Pilot
         id: start-pilot
@@ -975,6 +977,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Restore E2E site snapshot cache
             id: e2e-site-cache
@@ -1015,6 +1018,7 @@ jobs:
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
                 /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
           - name: Save E2E site snapshot cache
             if: steps.e2e-site-cache.outputs.cache-hit != 'true'

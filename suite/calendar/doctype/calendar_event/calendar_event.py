@@ -18,6 +18,11 @@ from jmap import MethodError
 from suite.calendar import jmap_events
 from suite.calendar.doctype.calendar.calendar import validate_calendar_name_format
 from suite.calendar.doctype.calendar_event.fields import EventFields
+from suite.calendar.doctype.calendar_event.guest_copy import (
+    only_guest_fields,
+    refuse_organiser_changes,
+    refuse_unless_organiser,
+)
 from suite.calendar.doctype.calendar_event.invitations import (
     acting_as_organizer,
     custom_event_invites_enabled,
@@ -38,7 +43,7 @@ from suite.mail.jmap import (
 )
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.dt import normalize_utc_z
-from suite.mail.utils.logger import get_push_logger
+from suite.mail.utils.logger import ReadLogger, get_push_logger
 from suite.suite_core.push import notify
 from suite.utils import enqueue_job, parse_filters, user_context
 from suite.utils.dt import utcnow
@@ -457,14 +462,21 @@ def fetch_calendar_events(
 
 @frappe.whitelist()
 def get_calendar_events(account: str, ids: list[str]) -> list[dict]:
-    """Returns a list of calendar events for the specified account and IDs."""
+    """Returns a list of calendar events for the specified account and IDs.
+
+    An event this cannot format, such as one another client stored without a uid, is logged and
+    left out, so the rest still load."""
 
     client = get_account_client(account)
     calendar_map = {c["id"]: c for c in get_cached_calendars(account)}
 
     events = {}
     for event in jmap_events.get_events(client, ids):
-        event = format_calendar_event(account, calendar_map, event)
+        try:
+            event = format_calendar_event(account, calendar_map, event)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            ReadLogger({"account": account}).exception("calendar-event-unreadable", event_id=event.get("id"))
+            continue
         events[event["id"]] = event
 
     return [events[id] for id in ids if id in events]
@@ -497,7 +509,11 @@ def update_calendar_event(
     keywords: list[str] | None = None,
     send_scheduling_messages: bool = False,
 ) -> None:
-    """Updates a calendar event for the given account and event ID."""
+    """Updates a calendar event for the given account and event ID.
+
+    On an event the account was invited to, only the attendee's own settings may change; see
+    `guest_copy`.
+    """
 
     fields = parse(
         EventFields,
@@ -523,12 +539,27 @@ def update_calendar_event(
             "keywords": keywords,
         },
     )
+    stored = get_calendar_events(account, [id])
+    if stored:
+        refuse_organiser_changes(account, stored[0], fields.model_dump())
+    write_calendar_event(account, id, uid, fields, send_scheduling_messages)
+
+
+def write_calendar_event(
+    account: str, id: str, uid: str | None, fields: EventFields, send_scheduling_messages: bool = False
+) -> None:
+    """Writes `fields` over the whole event, whoever organises it.
+
+    Callers that take a request check `guest_copy` first; ending an attendee's copy of a series
+    early is the one write that changes the organiser's part on purpose.
+    """
+
     event = {"id": id, "uid": uid, **fields.for_service()}
 
     use_custom_invites = (
         send_scheduling_messages
         and custom_event_invites_enabled()
-        and acting_as_organizer(account, organizer)
+        and acting_as_organizer(account, fields.organizer)
     )
 
     previous_attendees = None
@@ -611,8 +642,15 @@ def update_calendar_event_instance(
     patch: dict,
     send_scheduling_messages: bool = False,
 ) -> None:
-    """Updates a specific instance of a recurring calendar event based on its master ID and recurrence ID."""
+    """Updates a specific instance of a recurring calendar event based on its master ID and recurrence ID.
 
+    On an event the account was invited to, only the attendee's own settings may change; see
+    `guest_copy`.
+    """
+
+    if not only_guest_fields(patch):
+        stored = get_calendar_events(account, [master_id])
+        refuse_unless_organiser(account, stored[0]["organizer"] if stored else None)
     if "participants" in patch:
         patch = patch | {"participants": expand_mailing_list_participants(patch["participants"])}
 

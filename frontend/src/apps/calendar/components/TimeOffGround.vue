@@ -63,7 +63,7 @@ const daysOff = computed(() => {
     }
   }
   const days = [...wholeDays].flatMap((date) => [
-    dateAttr(date),
+    `[data-time-grid]${dateAttr(date)}`,
     ...dayViewGrid(date),
     ...monthCell(date),
   ])

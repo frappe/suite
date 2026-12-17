@@ -1,9 +1,9 @@
 import * as Y from 'yjs'
 
-import { createWorkbookClient, type WorkbookClient } from '../core/client'
+import type { WorkbookClient } from '../core/client'
 import { dateOrderIn, valueFromDayFirst } from '../core/date-order'
+import { inProcessClient } from '../core/in-process'
 import { base64ToBytes } from '../core/snapshot-codec'
-import { createWorkerHost } from '../core/worker'
 import { createChartEngine } from '../engine/charts'
 import { createCommentsEngine } from '../engine/comments'
 import { createCondFormatEngine } from '../engine/cond-format'
@@ -25,6 +25,8 @@ type Dropped =
   | { kind: 'skipped-cells'; count: number }
   | { kind: 'name-not-a-key'; name: string }
 
+export { inProcessClient }
+
 export const OPEN_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
 
 export type ConverterAnswer =
@@ -39,20 +41,6 @@ export type ConverterAnswer =
     }
   | { kind: 'failed'; reason: 'too_large' | 'check' }
 
-export function inProcessClient(bytes: Uint8Array | null): Promise<WorkbookClient> {
-  const host = createWorkerHost()
-  interface InProcessPort {
-    onmessage: ((event: { data: unknown }) => void) | null
-    postMessage(message: unknown): void
-  }
-  const port: InProcessPort = {
-    onmessage: null,
-    postMessage(message: unknown) {
-      setTimeout(() => port.onmessage?.({ data: host.handle(structuredClone(message)) }), 0)
-    },
-  }
-  return createWorkbookClient({ port, snapshotBytes: bytes })
-}
 interface HeldResult {
   snapshot(): Record<string, unknown>
   restore(v: Record<string, unknown>): void

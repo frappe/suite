@@ -66,8 +66,7 @@ export const SPLIT_PANE_CLASS = 'min-w-56 flex-1 lg:min-w-64'
 
 export const ROW_BOX_CLASS = 'flex space-x-2.5 border-b px-3.5 py-2.5 sm:space-x-5 sm:px-5 sm:py-2'
 
-export const GROUP_HEADER_BOX_CLASS =
-  'flex h-9 items-center border-b bg-surface-gray-1 px-3.5 sm:px-5'
+export const GROUP_HEADER_BOX_CLASS = 'flex h-9 items-center border-b px-3.5 sm:px-5'
 
 const BAR =
   "relative sm:before:absolute sm:before:inset-y-0 sm:before:left-0 sm:before:rounded-r-full sm:before:bg-[var(--ink-gray-8)] sm:before:content-['']"

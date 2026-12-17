@@ -4,13 +4,27 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
+      <h2
+        v-if="guest"
+        class="flex min-h-9 items-center break-words px-3.5 text-xl font-medium text-ink-gray-8"
+      >
+        {{ form.title || __('Untitled event') }}
+      </h2>
       <TitleField
+        v-else
         v-model="form.title"
         :label="__('Title')"
         :placeholder="__('Untitled event')"
         :autofocus="!touch && !editing"
       />
     </Teleport>
+    <p
+      v-if="guest && editing"
+      class="flex items-start gap-2.5 rounded-7 bg-surface-gray-2 px-3.5 py-2.5 text-p-base text-ink-gray-7"
+    >
+      <span class="lucide-lock mt-0.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+      {{ guestEditorNote(editing) }}
+    </p>
 
     <template v-if="touch && subpage">
       <button
@@ -38,8 +52,11 @@
         <span class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
       </button>
       <Teleport defer :to="subpage.target.value ?? 'body'" :disabled="!subpage.target.value">
+        <div v-if="subpage.shown.value === GUESTS && guest" class="flex flex-col">
+          <EventParticipantList :participants="shownGuests" compact dont-show-remove />
+        </div>
         <ParticipantSelector
-          v-if="subpage.shown.value === GUESTS"
+          v-else-if="subpage.shown.value === GUESTS"
           v-model="guests"
           :account="account"
           :display-participants="listed"
@@ -57,7 +74,10 @@
           {{ (listed ?? guests).length }}
         </span>
       </template>
-      <div class="p-3.5">
+      <div v-if="guest" class="flex flex-col px-1.5 py-1.5">
+        <EventParticipantList :participants="shownGuests" compact dont-show-remove />
+      </div>
+      <div v-else class="p-3.5">
         <ParticipantSelector
           v-model="guests"
           :account="account"
@@ -72,9 +92,17 @@
       </div>
     </SectionCard>
 
-    <SectionCard icon="lucide-globe" :title="__('Call and place')">
+    <SectionCard
+      v-if="!guest || keptMeet || locations.length"
+      icon="lucide-globe"
+      :title="__('Call and place')"
+    >
       <div class="flex flex-col px-3.5 py-1.5">
-        <div class="flex items-center gap-3" :class="keptMeet ? 'py-1.5' : 'h-9'">
+        <div
+          v-if="!guest || keptMeet"
+          class="flex items-center gap-3"
+          :class="keptMeet ? 'py-1.5' : 'h-9'"
+        >
           <div class="flex min-w-0 flex-1 flex-col">
             <div class="flex items-center gap-3">
               <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
@@ -119,15 +147,28 @@
             />
           </div>
         </div>
-        <EventLocations v-model="locations" />
+        <template v-if="guest">
+          <div
+            v-for="(place, i) in locations"
+            :key="i"
+            class="flex min-h-9 items-center gap-3 py-1.5"
+          >
+            <span
+              :class="[i === 0 && 'lucide-map-pin', 'size-4 shrink-0 text-ink-gray-5']"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 break-words text-base text-ink-gray-8">{{ place }}</span>
+          </div>
+        </template>
+        <EventLocations v-else v-model="locations" />
       </div>
     </SectionCard>
 
     <SectionCard
       v-model:open="showOptions"
       icon="lucide-sliders-horizontal"
-      :title="__('Options')"
-      :collapsible="!touch"
+      :title="guest ? __('Your settings') : __('Options')"
+      :collapsible="!touch && !guest"
     >
       <template #summary>
         <span class="min-w-0 truncate">{{ pickedCalendar?.label }}</span>
@@ -156,8 +197,15 @@
       </dl>
     </SectionCard>
 
-    <SectionCard icon="lucide-align-left" :title="__('Description')">
-      <div class="px-1.5 py-1">
+    <SectionCard
+      v-if="!guest || form.description"
+      icon="lucide-align-left"
+      :title="__('Description')"
+    >
+      <div v-if="guest" class="px-3.5 py-2.5 text-p-base text-ink-gray-8">
+        <EventDescription :text="form.description" />
+      </div>
+      <div v-else class="px-1.5 py-1">
         <Textarea
           v-model="form.description"
           variant="ghost"
@@ -180,7 +228,7 @@
       @submit="save(false)"
     >
       <Button
-        v-if="!editing || editing.isDraft"
+        v-if="!guest && (!editing || editing.isDraft)"
         variant="subtle"
         :label="__('Save draft')"
         :disabled="problem || noIdentity || unchanged"
@@ -224,11 +272,14 @@ import {
   useEventUpdate,
   type EditedEvent,
 } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
+import EventDescription from '@/apps/calendar/components/EventDescription.vue'
+import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import SectionCard from '@/apps/calendar/components/SectionCard.vue'
 import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/useAvailability'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
 import { getMeetUrl } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
@@ -243,6 +294,7 @@ import {
   type FormParticipant,
 } from '@/apps/calendar/utils/eventWrite'
 import { formatAlertPhrase } from '@/apps/calendar/utils/format'
+import { guestEditorNote } from '@/apps/calendar/utils/guestCopy'
 import {
   draftGuests,
   seatOrganizer,
@@ -293,6 +345,8 @@ const saveLabel = computed(() => {
 
 const store = userStore()
 const account = computed(() => editing?.account ?? store.accountId)
+const organisedElsewhere = useGuestCopy()
+const guest = computed(() => !!editing && organisedElsewhere(editing))
 const form = reactive({ title: '', description: '', privacy: 'Public' })
 const guests = ref<FormParticipant[]>([])
 
@@ -532,6 +586,7 @@ const updating =
         extraChange: () => addMeetLink.value,
         prepare: mintMeetLink,
         onSaved: () => emit('saved'),
+        guest: () => guest.value,
       })
     : null
 const busy = computed(() => updating?.saving.value ?? saving.value)

@@ -56,17 +56,18 @@ class Step:
 
 @dataclass(frozen=True)
 class Change:
-    """One user action, which lands whole or not at all."""
+    """One user action, which lands whole or not at all. A `checked` one carries the text its cells had at `frame`."""
 
     frame: int
     steps: tuple[Step, ...]
+    checked: bool = False
 
 
 def read_change(change: dict) -> Change:
     """Check a change's shape and read what its steps name, or raise `Malformed`."""
     ops: Any = change.get("ops")
     require(is_count(change.get("frame")) and isinstance(ops, list))
-    return Change(change["frame"], tuple(read_step(op) for op in ops))
+    return Change(change["frame"], tuple(read_step(op) for op in ops), change.get("checked") == 1)
 
 
 def read_step(op: Any) -> Step:

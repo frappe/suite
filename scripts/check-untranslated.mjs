@@ -23,6 +23,7 @@ const ATTRIBUTES = {
     'message',
     'alt',
     'tooltip',
+    'default-label',
   ],
 }
 

@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useTheme } from '@/platform/theme'
 
 import { textInk } from '../canvas/appearance'
+import { useDrawingDocument } from '../canvas/drawingDocument'
 import { screenToWorld, type Point, type Viewport } from '../canvas/geometry'
 import { paletteColor } from '../canvas/palette'
 import {
@@ -24,6 +25,7 @@ const props = defineProps<{
   viewport: Viewport
   canvasSize: Point
 }>()
+const drawing = useDrawingDocument()
 const emit = defineEmits<{ panTo: [point: Point] }>()
 const svg = ref<SVGSVGElement>()
 const { resolvedMode: colorScheme } = useTheme()
@@ -239,11 +241,15 @@ function textX(shape: TextShape): number {
               :viewBox="`${shape.crop.x} ${shape.crop.y} ${shape.crop.width} ${shape.crop.height}`"
               preserveAspectRatio="none"
             >
-              <image :href="shape.src" :width="shape.naturalWidth" :height="shape.naturalHeight" />
+              <image
+                :href="drawing.pictureUrl(shape.src)"
+                :width="shape.naturalWidth"
+                :height="shape.naturalHeight"
+              />
             </svg>
             <image
               v-else
-              :href="shape.src"
+              :href="drawing.pictureUrl(shape.src)"
               :x="shape.x"
               :y="shape.y"
               :width="shape.width"

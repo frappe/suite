@@ -1,45 +1,45 @@
-.prose-v3.ProseMirror h1 {
+.writer-text.ProseMirror h1 {
   font-size: 1.867em;
   line-height: 1.3;
   margin-bottom: 12px;
 }
 
-.prose-v3.ProseMirror h2 {
+.writer-text.ProseMirror h2 {
   font-size: 1.6em;
   line-height: 1.3;
 }
 
-.prose-v3.ProseMirror h3 {
+.writer-text.ProseMirror h3 {
   font-size: 1.333em;
   line-height: 1.35;
 }
 
-.prose-v3.ProseMirror h4 {
+.writer-text.ProseMirror h4 {
   font-size: 1.2em;
   line-height: 1.35;
 }
 
-.prose-v3.ProseMirror > h1:first-child {
+.writer-text.ProseMirror > h1:first-child {
   margin-top: 0;
 }
 
-.prose-v3.ProseMirror hr {
+.writer-text.ProseMirror hr {
   border-color: var(--outline-gray-1);
   margin: 24px 0;
   width: 100%;
 }
 
-.prose-v3.ProseMirror a:not([data-type]) {
+.writer-text.ProseMirror a:not([data-type]) {
   color: var(--ink-gray-7);
   font-weight: 500;
 }
 
-.prose-v3.ProseMirror a:not([data-type]):hover {
+.writer-text.ProseMirror a:not([data-type]):hover {
   color: var(--ink-gray-8);
   cursor: pointer;
 }
 
-.prose-v3.ProseMirror .mention {
+.writer-text.ProseMirror .mention {
   background-color: var(--surface-gray-2);
   border-radius: 4px;
   color: var(--ink-gray-6);
@@ -49,30 +49,31 @@
   white-space: nowrap;
 }
 
-.prose-v3.ProseMirror .mention:hover,
-.prose-v3.ProseMirror .mention.ProseMirror-selectednode {
+.writer-text.ProseMirror .mention:hover,
+.writer-text.ProseMirror .mention.ProseMirror-selectednode {
   color: var(--ink-gray-7);
 }
 
-.prose-v3.ProseMirror :not(pre) > code {
+.writer-text.ProseMirror :not(pre) > code {
   padding-block: 2px;
 }
 
-.prose-v3.ProseMirror mark {
+.writer-text.ProseMirror mark {
   border-radius: 4px;
 }
 
-:root[data-theme='dark'] .prose-v3.ProseMirror mark {
+:root[data-theme='dark'] .writer-text.ProseMirror mark {
   color: var(--ink-gray-9);
 }
 
-.ProseMirror .ProseMirror-selectednode:not(img, video, [data-node-view-wrapper], .mention) {
+.writer-text.ProseMirror
+  .ProseMirror-selectednode:not(img, video, [data-node-view-wrapper], .mention) {
   background-color: var(--surface-gray-2);
   border-radius: 4px;
   box-shadow: 0 0 0 4px var(--surface-gray-2);
 }
 
-.prose-v3.ProseMirror p.is-editor-empty:first-child::before {
+.writer-text.ProseMirror p.is-editor-empty:first-child::before {
   color: var(--ink-gray-4);
   content: attr(data-placeholder);
   float: left;
@@ -80,45 +81,45 @@
   pointer-events: none;
 }
 
-.prose-v3.ProseMirror {
+.writer-text.ProseMirror {
   --list-indent: 1.7em;
   --tw-prose-bullets: var(--ink-gray-4);
 }
 
-.prose-v3.ProseMirror :is(ul, ol):not([data-type='taskList']) {
+.writer-text.ProseMirror :is(ul, ol):not([data-type='taskList']) {
   padding-inline-start: var(--list-indent);
 }
 
-.prose-v3.ProseMirror ul[data-type='taskList'] li > label {
+.writer-text.ProseMirror ul[data-type='taskList'] li > label {
   margin-right: calc(var(--list-indent) - 14px);
 }
 
-.prose-v3.ProseMirror ul[data-type='taskList'] input[type='checkbox'] {
+.writer-text.ProseMirror ul[data-type='taskList'] input[type='checkbox'] {
   color: var(--surface-gray-10);
 }
 
-.prose-v3.ProseMirror ul[data-type='taskList'] input[type='checkbox']:not(:checked) {
+.writer-text.ProseMirror ul[data-type='taskList'] input[type='checkbox']:not(:checked) {
   background-color: var(--surface-base);
   border-color: var(--outline-gray-4);
 }
 
-.prose-v3.ProseMirror blockquote {
+.writer-text.ProseMirror blockquote {
   font-weight: inherit;
 }
 
-.prose-v3.ProseMirror p > [data-node-view-wrapper] {
+.writer-text.ProseMirror p > [data-node-view-wrapper] {
   margin-block: 16px;
 }
 
-.prose-v3.ProseMirror p:has(> [data-node-view-wrapper]) > br.ProseMirror-trailingBreak {
+.writer-text.ProseMirror p:has(> [data-node-view-wrapper]) > br.ProseMirror-trailingBreak {
   display: none;
 }
 
-.prose-v3.ProseMirror p:has(> [data-node-view-wrapper]) > img.ProseMirror-separator {
+.writer-text.ProseMirror p:has(> [data-node-view-wrapper]) > img.ProseMirror-separator {
   position: absolute;
 }
 
-.prose-v3.ProseMirror div[data-page-break='true'] {
+.writer-text.ProseMirror div[data-page-break='true'] {
   border: 0;
   border-top: 1px dashed var(--outline-gray-3);
   break-after: page;
@@ -127,7 +128,7 @@
 }
 
 @media screen {
-  .prose-v3.ProseMirror div[data-page-break='true']::after {
+  .writer-text.ProseMirror div[data-page-break='true']::after {
     background-color: var(--surface-base);
     color: var(--ink-gray-5);
     content: attr(data-label);
@@ -141,21 +142,21 @@
     white-space: nowrap;
   }
 
-  .prose-v3.ProseMirror div[data-page-break='true'].ProseMirror-selectednode::after {
+  .writer-text.ProseMirror div[data-page-break='true'].ProseMirror-selectednode::after {
     background-color: var(--surface-gray-2);
   }
 }
 
-.prose-v3.ProseMirror pre {
+.writer-text.ProseMirror pre {
   background-color: var(--surface-gray-1);
   caret-color: var(--ink-gray-8);
   color: var(--ink-gray-8);
 }
 
-.prose-v3.ProseMirror .ProseMirror-selectednode > .code-block-container pre {
+.writer-text.ProseMirror .ProseMirror-selectednode > .code-block-container pre {
   box-shadow: 0 0 0 2px var(--outline-gray-3);
 }
 
-:root[data-theme='dark'] .prose-v3.ProseMirror pre .hljs-section {
+:root[data-theme='dark'] .writer-text.ProseMirror pre .hljs-section {
   color: #79c0ff;
 }

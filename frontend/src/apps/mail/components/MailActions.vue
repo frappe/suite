@@ -74,7 +74,7 @@ import {
 } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { useFilterBySender, useScreenSize, useUndo } from '@/apps/mail/utils/composables'
-import { mailCopyIds } from '@/apps/mail/utils/mailCopies'
+import { mailCopies, mailCopyIds } from '@/apps/mail/utils/mailCopies'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -261,7 +261,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Mark unread from here'),
         onClick: () => handleMarkUnreadFromHere(),
         icon: 'lucide-mail',
-        condition: () => !onlyMessage() && !mail.draft,
+        condition: () => !onlyMessage() && !mail.draft && unreadableFromHere().length > 0,
       },
       {
         label: __("Filter Sender's Messages"),
@@ -363,13 +363,17 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
   )
   emit('syncUnseen', ids)
 }
-const handleMarkUnreadFromHere = () => {
+const isOwnMail = (m: Mail) =>
+  (identities.value.data ?? []).some(
+    (i: Identity) => i.email.toLowerCase() === (m.from_email ?? '').toLowerCase(),
+  ) && mailCopies(m).some((copy) => !isReceived(copy, mailboxIds.value.sent))
+const unreadableFromHere = () => {
   const idx = thread.indexOf(mail)
-  if (idx === -1) return
-  const ids = thread
-    .slice(idx)
-    .filter((m: Mail) => !m.draft)
-    .flatMap(mailCopyIds)
+  if (idx === -1) return []
+  return thread.slice(idx).filter((m: Mail) => !m.draft && !isOwnMail(m))
+}
+const handleMarkUnreadFromHere = () => {
+  const ids = unreadableFromHere().flatMap(mailCopyIds)
   if (ids.length)
     setMailsSeenSubmit({
       ids,

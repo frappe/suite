@@ -20184,6 +20184,10 @@
           "all_accounts": {
             "title": "All Accounts",
             "type": "boolean"
+          },
+          "junk_and_trash": {
+            "title": "Junk And Trash",
+            "type": "boolean"
           }
         },
         "required": [
@@ -21350,6 +21354,198 @@
           "total"
         ],
         "title": "SearchPage",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "count_junk_and_trash_matches",
+      "kind": "query",
+      "publicName": "messages.junkAndTrashCount",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.count_junk_and_trash_matches",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "$defs": {
+          "SearchFilter": {
+            "properties": {
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "from": {
+                "title": "From",
+                "type": "string"
+              },
+              "to": {
+                "title": "To",
+                "type": "string"
+              },
+              "cc": {
+                "title": "Cc",
+                "type": "string"
+              },
+              "bcc": {
+                "title": "Bcc",
+                "type": "string"
+              },
+              "with": {
+                "title": "With",
+                "type": "string"
+              },
+              "subject": {
+                "title": "Subject",
+                "type": "string"
+              },
+              "body": {
+                "title": "Body",
+                "type": "string"
+              },
+              "before": {
+                "title": "Before",
+                "type": "string"
+              },
+              "after": {
+                "title": "After",
+                "type": "string"
+              },
+              "inMailbox": {
+                "title": "Inmailbox",
+                "type": "string"
+              },
+              "inMailboxOtherThan": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Inmailboxotherthan",
+                "type": "array"
+              },
+              "hasAttachment": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Hasattachment"
+              },
+              "isRead": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Isread"
+              },
+              "hasKeyword": {
+                "title": "Haskeyword",
+                "type": "string"
+              },
+              "notKeyword": {
+                "title": "Notkeyword",
+                "type": "string"
+              },
+              "someInThreadHaveKeyword": {
+                "title": "Someinthreadhavekeyword",
+                "type": "string"
+              },
+              "minSize": {
+                "title": "Minsize",
+                "type": "integer"
+              },
+              "maxSize": {
+                "title": "Maxsize",
+                "type": "integer"
+              },
+              "operator": {
+                "title": "Operator",
+                "type": "string"
+              },
+              "conditions": {
+                "items": {
+                  "$ref": "#/$defs/SearchFilter"
+                },
+                "title": "Conditions",
+                "type": "array"
+              },
+              "all_accounts": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ],
+                "title": "All Accounts"
+              }
+            },
+            "title": "SearchFilter",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "all_accounts": {
+            "title": "All Accounts",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "title": "SearchCountInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "junk": {
+            "title": "Junk",
+            "type": "boolean"
+          },
+          "trash": {
+            "title": "Trash",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "junk",
+          "trash"
+        ],
+        "title": "LeftOut",
         "type": "object"
       },
       "errors": [

@@ -3,11 +3,13 @@
     <div class="ab-card">
       <div class="ab-input-row">
         <span class="ab-spark" aria-hidden="true">{{ __('✨') }}</span>
-        <input
+        <TextInput
           ref="inputRef"
           v-model="text"
           type="text"
-          class="ab-input"
+          variant="ghost"
+          size="md"
+          class="min-w-0 flex-1"
           :placeholder="
             __('Ask about {0}…  e.g. “sum each column below”', [
               selectionLabel || __('your selection'),
@@ -26,9 +28,7 @@
           :disabled="!text.trim()"
           @click="onEnter"
         />
-        <button type="button" class="ab-close" :aria-label="__('Close')" @click="emit('close')">
-          {{ __('×') }}
-        </button>
+        <Button variant="ghost" icon="lucide-x" :aria-label="__('Close')" @click="emit('close')" />
       </div>
 
       <Badge
@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { Badge, Spinner } from 'frappe-ui'
+import { Badge, Button, Spinner, TextInput } from 'frappe-ui'
 import { nextTick, onMounted, ref } from 'vue'
 
 defineProps({
@@ -99,7 +99,7 @@ onMounted(async () => {
 }
 .ab-card {
   @apply rounded-6 shadow-2xl;
-  background: var(--surface-elevation-2, #fff);
+  background: var(--surface-elevation-2);
   border: 1px solid var(--outline-gray-2);
   padding: 10px 12px;
 }
@@ -111,40 +111,6 @@ onMounted(async () => {
 .ab-spark {
   @apply text-base;
   line-height: 1;
-}
-.ab-input {
-  @apply text-base;
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-gray-9);
-  padding: 6px 2px;
-}
-.ab-input:focus,
-.ab-input:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-  border: 0 !important;
-}
-.ab-input::placeholder {
-  color: var(--ink-gray-4);
-}
-.ab-input:disabled {
-  color: var(--ink-gray-5);
-}
-.ab-close {
-  @apply text-2xl rounded-1;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  line-height: 1;
-  color: var(--ink-gray-5);
-  padding: 0 4px;
-}
-.ab-close:hover {
-  color: var(--ink-gray-8);
-  background: var(--surface-gray-2);
 }
 
 .ab-msg {

@@ -184,22 +184,22 @@ describe('booking page', () => {
     })
     const root = open('zones', 'Asia/Kolkata')
 
-    await vi.waitFor(() => expect(offered(root, 'Tuesday, November 24')).toBe(true))
-    expect(offered(root, 'Wednesday, November 25')).toBe(true)
-    expect(offered(root, 'Monday, November 23')).toBe(false)
+    await vi.waitFor(() => expect(offered(root, 'Tuesday 24 November')).toBe(true))
+    expect(offered(root, 'Wednesday 25 November')).toBe(true)
+    expect(offered(root, 'Monday 23 November')).toBe(false)
     expect(freeTimes(root)).toEqual(['9:00 AM'])
-    day(root, 'Wednesday, November 25').click()
+    day(root, 'Wednesday 25 November').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['1:30 AM']))
 
     const zone = root.querySelector('select')!
     zone.value = 'America/Los_Angeles'
     zone.dispatchEvent(new Event('change'))
 
-    await vi.waitFor(() => expect(offered(root, 'Monday, November 23')).toBe(true))
-    expect(offered(root, 'Wednesday, November 25')).toBe(false)
-    day(root, 'Monday, November 23').click()
+    await vi.waitFor(() => expect(offered(root, 'Monday 23 November')).toBe(true))
+    expect(offered(root, 'Wednesday 25 November')).toBe(false)
+    day(root, 'Monday 23 November').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['7:30 PM']))
-    day(root, 'Tuesday, November 24').click()
+    day(root, 'Tuesday 24 November').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['12:00 PM']))
   })
 
@@ -210,10 +210,10 @@ describe('booking page', () => {
     })
     const root = open('short', 'Asia/Kolkata')
 
-    await vi.waitFor(() => expect(offered(root, 'Monday, November 23')).toBe(true))
-    expect(offered(root, 'Friday, November 27')).toBe(true)
-    expect(offered(root, 'Saturday, November 28')).toBe(true)
-    for (const label of ['Tuesday, November 24', 'Sunday, November 29', 'Monday, November 30'])
+    await vi.waitFor(() => expect(offered(root, 'Monday 23 November')).toBe(true))
+    expect(offered(root, 'Friday 27 November')).toBe(true)
+    expect(offered(root, 'Saturday 28 November')).toBe(true)
+    for (const label of ['Tuesday 24 November', 'Sunday 29 November', 'Monday 30 November'])
       expect(offered(root, label)).toBe(false)
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Next month"]')!.disabled).toBe(true)
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')!.disabled).toBe(

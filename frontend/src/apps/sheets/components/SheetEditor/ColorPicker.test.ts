@@ -1,7 +1,9 @@
+import { Tooltip } from 'frappe-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, ref } from 'vue'
+import { createApp, h, isVNode, nextTick, ref, type App, type VNode } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
+import { setCatalog } from '@/platform/translation/translate'
 
 import ColorPicker from './ColorPicker.vue'
 import { recentColours, rememberColour } from './recentColours'
@@ -54,7 +56,7 @@ function mountPicker(props: PickerProps = {}) {
   const trigger = root.querySelector<HTMLButtonElement>(
     `button[aria-label="${props.title ?? 'Min colour'}"]`,
   )!
-  return Object.assign(trigger, { model: value })
+  return Object.assign(trigger, { model: value, app })
 }
 
 async function openPicker(props: PickerProps = {}) {
@@ -62,6 +64,18 @@ async function openPicker(props: PickerProps = {}) {
   trigger.click()
   await settle()
   return trigger
+}
+
+function tooltipTexts(app: App): string[] {
+  const out: string[] = []
+  const walk = (v: VNode | null | undefined) => {
+    if (!v) return
+    if (v.type === Tooltip && v.props?.text) out.push(String(v.props.text))
+    if (v.component) walk(v.component.subTree)
+    if (Array.isArray(v.children)) for (const c of v.children) if (isVNode(c)) walk(c)
+  }
+  walk(app._instance?.subTree)
+  return out
 }
 
 const swatch = (c: string) =>
@@ -172,6 +186,49 @@ describe('ColorPicker', () => {
     document.querySelector<HTMLButtonElement>('button[aria-label="No fill"]')!.click()
     await settle()
     expect(recentColours.value).toEqual([])
+  })
+
+  it('draws its check, reset and custom icons with lucide classes', async () => {
+    await openPicker({ ...FILL, modelValue: '#fde047' })
+    expect(swatch('#fde047')?.querySelector('.lucide-check')).not.toBeNull()
+    expect(document.querySelector('button[aria-label="No fill"] .lucide-slash')).not.toBeNull()
+    expect(document.querySelector('.sn-cp-iconbtn .lucide-plus')).not.toBeNull()
+    expect(document.querySelector('.sn-cp-pop svg')).toBeNull()
+  })
+
+  it('translates the Custom colour tooltip', async () => {
+    setCatalog({ 'Custom colour': 'Couleur perso' })
+    try {
+      const trigger = await openPicker()
+      const texts = tooltipTexts(trigger.app)
+      expect(texts).toContain('Couleur perso')
+      expect(texts).not.toContain('Custom colour')
+    } finally {
+      setCatalog({})
+    }
+  })
+
+  it('translates its default title and reset label', async () => {
+    setCatalog({ Colour: 'Couleur', Default: 'Par défaut' })
+    try {
+      const root = document.createElement('div')
+      document.body.append(root)
+      const app = createApp({ setup: () => () => h(ColorPicker, { allowDefault: true }) })
+      app.use(translationPlugin)
+      app.mount(root)
+      cleanup = () => {
+        app.unmount()
+        root.remove()
+      }
+      const trigger = root.querySelector<HTMLButtonElement>('.sn-cp-trigger')!
+      expect(trigger.getAttribute('aria-label')).toBe('Couleur')
+      trigger.click()
+      await settle()
+      expect(document.querySelector('button[aria-label="Par défaut"]')).not.toBeNull()
+      expect(tooltipTexts(app)).toEqual(expect.arrayContaining(['Couleur', 'Par défaut']))
+    } finally {
+      setCatalog({})
+    }
   })
 
   it('opens from its own swatch button', async () => {

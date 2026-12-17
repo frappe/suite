@@ -2,12 +2,12 @@
   <Popover bare side="bottom" align="start" @open="refreshRecentColours">
     <template #trigger="{ setOpen, open }">
       <slot name="trigger" :toggle="() => setOpen(!open)" :open :color="modelValue">
-        <Tooltip :text="title">
+        <Tooltip :text="title || __('Colour')">
           <button
             type="button"
             class="sn-cp-trigger"
             :class="{ open }"
-            :aria-label="title"
+            :aria-label="title || __('Colour')"
             aria-haspopup="dialog"
             :aria-expanded="open"
             @click="setOpen(!open)"
@@ -35,11 +35,11 @@
             :style="{ background: c }"
             @click="choose(c, close)"
           >
-            <FeatherIcon
+            <span
               v-if="eqHex(c, modelValue)"
-              name="check"
-              class="sn-cp-check"
+              class="lucide-check sn-cp-check"
               :style="{ color: contrast(c) }"
+              aria-hidden="true"
             />
           </button>
         </div>
@@ -58,26 +58,26 @@
               :style="{ background: c }"
               @click="choose(c, close)"
             >
-              <FeatherIcon
+              <span
                 v-if="eqHex(c, modelValue)"
-                name="check"
-                class="sn-cp-check"
+                class="lucide-check sn-cp-check"
                 :style="{ color: contrast(c) }"
+                aria-hidden="true"
               />
             </button>
           </div>
         </div>
         <div class="sn-cp-foot">
-          <Tooltip v-if="allowDefault" :text="defaultLabel">
+          <Tooltip v-if="allowDefault" :text="defaultLabel || __('Default')">
             <button
               type="button"
               class="sn-cp-iconbtn sn-cp-default"
               :class="{ sel: !isHex(modelValue) }"
-              :aria-label="defaultLabel"
+              :aria-label="defaultLabel || __('Default')"
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
             >
-              <FeatherIcon name="slash" class="sn-cp-icon" aria-hidden="true" />
+              <span class="lucide-slash sn-cp-icon" aria-hidden="true" />
               <span>{{ defaultText || __('Default') }}</span>
             </button>
           </Tooltip>
@@ -93,9 +93,9 @@
             @keydown.enter.prevent="commitHex(close)"
             @blur="commitHex(null)"
           />
-          <Tooltip text="Custom colour">
+          <Tooltip :text="__('Custom colour')">
             <label class="sn-cp-iconbtn">
-              <FeatherIcon name="plus" class="sn-cp-icon" />
+              <span class="lucide-plus sn-cp-icon" aria-hidden="true" />
               <input
                 type="color"
                 :aria-label="__('Custom colour')"
@@ -113,9 +113,10 @@
 
 <script setup>
 import { Popover, Tooltip } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { ref, watch } from 'vue'
 
+import { cssColor } from '../../canvas/constants'
+import { cssColourToHex } from '../../utils/css-hex'
 import { recentColours, refreshRecentColours, rememberColour } from './recentColours'
 
 const PALETTE = {
@@ -225,9 +226,9 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   allowDefault: { type: Boolean, default: false },
   defaultValue: { type: String, default: '' },
-  defaultLabel: { type: String, default: 'Default' },
+  defaultLabel: { type: String, default: '' },
   defaultText: { type: String, default: '' },
-  title: { type: String, default: 'Colour' },
+  title: { type: String, default: '' },
   fallback: { type: String, default: '#000000' },
 })
 const emit = defineEmits(['update:modelValue', 'done'])
@@ -237,7 +238,9 @@ const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCas
 const norm = (s) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
 
 const nativeValue = () =>
-  isHex(props.modelValue) ? props.modelValue : isHex(props.fallback) ? props.fallback : '#000000'
+  isHex(props.modelValue)
+    ? props.modelValue
+    : (cssColourToHex(cssColor(props.fallback, '')) ?? '#000000')
 
 const hexBody = ref(isHex(props.modelValue) ? props.modelValue.slice(1) : '')
 watch(
@@ -307,8 +310,8 @@ function contrast(hex) {
   @apply rounded-5 shadow-2xl;
   padding: 12px;
   width: 252px;
-  background: var(--surface-elevation-2, #fff);
-  border: 1px solid var(--outline-elevation-2, var(--outline-gray-2));
+  background: var(--surface-elevation-2);
+  border: 1px solid var(--outline-elevation-2);
 }
 
 .sn-cp-grid {

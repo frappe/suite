@@ -2,6 +2,7 @@ import { toast } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { ParticipantIdentity } from '@/apps/calendar/types/doctypes'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
@@ -100,6 +101,8 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
           id.email === (calendarEvent.value.organizer || '').replace('mailto:', ''),
       ) ?? false,
   )
+  const organisedElsewhere = useGuestCopy()
+  const removing = computed(() => organisedElsewhere(calendarEvent.value))
   const hasParticipantsOtherThanUser = computed(
     () =>
       calendarEvent.value.participants?.some((p) =>
@@ -114,8 +117,16 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
     const run = (sendEmail: boolean) => {
       showNotifyModal.value = false
       toast.promise(submit(sendEmail), {
-        loading: recurring ? __('Deleting events…') : __('Deleting event…'),
-        success: recurring ? __('Events deleted') : __('Event deleted'),
+        loading: removing.value
+          ? __('Removing from your calendar…')
+          : recurring
+            ? __('Deleting events…')
+            : __('Deleting event…'),
+        success: removing.value
+          ? __('Removed from your calendar')
+          : recurring
+            ? __('Events deleted')
+            : __('Event deleted'),
         error: (error: unknown) => refusalText(error, __('Could not delete the event')),
       })
     }
@@ -148,11 +159,11 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   }
 
   const deleteScopeModalProps = computed(() => ({
-    title: __('Delete repeating event'),
+    title: removing.value ? __('Remove repeating event') : __('Delete repeating event'),
     icon: 'lucide-trash-2',
     iconTheme: 'red' as const,
     options: scopeOptions({ isFirst: isFirstOccurrence(calendarEvent.value) }),
-    confirmLabel: __('Delete'),
+    confirmLabel: removing.value ? __('Remove') : __('Delete'),
     theme: 'red' as const,
     loading: isDeleting.value,
   }))
@@ -165,7 +176,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   }
 
   const deleteOption = computed(() => ({
-    label: __('Delete'),
+    label: removing.value ? __('Remove from my calendar') : __('Delete'),
     icon: 'lucide-trash-2',
     theme: 'red' as const,
     onClick: requestDelete,

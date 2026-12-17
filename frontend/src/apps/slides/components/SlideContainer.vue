@@ -148,6 +148,7 @@ const props = defineProps({
 const emit = defineEmits(['update:hasOngoingInteraction'])
 
 const inReadonlyMode = inject('inReadonlyMode', ref(false))
+const ownsKeyboard = inject('ownsKeyboard', () => true)
 
 const slideContainerRef = useTemplateRef('slideContainer')
 const slideRef = useTemplateRef('slideRef')
@@ -672,21 +673,25 @@ watch(
   () => handleResize(),
 )
 
+const onCopy = (event) => handleCopy(event, ownsKeyboard)
+const onCut = (event) => handleCut(event, ownsKeyboard)
+const onPaste = (event) => handlePaste(event, ownsKeyboard)
+
 const initSlideAndListeners = () => {
   if (!slideRef.value) return
 
   updateSlideBounds()
 
-  document.addEventListener('copy', handleCopy)
-  document.addEventListener('cut', handleCut)
-  document.addEventListener('paste', handlePaste)
+  document.addEventListener('copy', onCopy)
+  document.addEventListener('cut', onCut)
+  document.addEventListener('paste', onPaste)
   window.addEventListener('resize', updateSlideBounds)
 }
 
 const clearListeners = () => {
-  document.removeEventListener('copy', handleCopy)
-  document.removeEventListener('cut', handleCut)
-  document.removeEventListener('paste', handlePaste)
+  document.removeEventListener('copy', onCopy)
+  document.removeEventListener('cut', onCut)
+  document.removeEventListener('paste', onPaste)
   window.removeEventListener('resize', updateSlideBounds)
 }
 

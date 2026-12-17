@@ -1,7 +1,7 @@
 <template>
   <div
     ref="root"
-    class="sn-filter-panel flex w-[264px] flex-col rounded-lg border border-outline-gray-2 bg-surface-base p-1 shadow-xl outline-none"
+    class="sn-filter-panel flex w-[264px] flex-col rounded-4 border border-outline-gray-2 bg-surface-base p-1 shadow-xl outline-none"
     role="dialog"
     tabindex="-1"
     :aria-label="__('Filter column {0}', [colLabel(col)])"
@@ -40,7 +40,7 @@
         </FormControl>
         <div class="flex max-h-48 flex-col overflow-y-auto">
           <label
-            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
+            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded-3 px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
           >
             <Checkbox
               :model-value="allShownOn"
@@ -54,7 +54,7 @@
           <label
             v-for="v in filteredFilterValues"
             :key="v || '__blanks__'"
-            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
+            class="sn-fp-check flex cursor-pointer items-center gap-2 rounded-3 px-1.5 py-1.5 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
           >
             <Checkbox
               :model-value="panel.valueSet.has(v)"

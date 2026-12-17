@@ -1,5 +1,25 @@
 <template>
-  <div class="flex flex-col gap-3 text-ink-gray-8" :class="{ 'border-t pt-3': !touch }">
+  <div
+    v-if="readonly"
+    class="flex flex-col gap-3 text-ink-gray-8"
+    :class="{ 'border-t pt-3': !touch }"
+  >
+    <p v-if="!touch" class="truncate text-base font-medium">{{ rangeLabel(range) }}</p>
+    <p v-if="when.isAllDay" class="text-base">{{ ALL_DAY }}</p>
+    <div v-else class="grid grid-cols-2 gap-2">
+      <div v-for="row in TIME_ROWS" :key="row.key" class="flex flex-col gap-1.5">
+        <span class="text-xs text-ink-gray-5">
+          {{ dayOf(row.key) ? __('{0}, {1}', [row.label, dayOf(row.key)]) : row.label }}
+        </span>
+        <span class="text-base tabular-nums">{{ clock(when[row.key]) }}</span>
+      </div>
+    </div>
+    <p v-if="when.recurrence_rule.frequency" class="flex items-center gap-2 text-base">
+      <span class="lucide-repeat size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+      {{ repeatLabel }}
+    </p>
+  </div>
+  <div v-else class="flex flex-col gap-3 text-ink-gray-8" :class="{ 'border-t pt-3': !touch }">
     <div class="flex items-center gap-3" :class="touch ? 'h-9' : 'h-7'">
       <p v-if="!touch" class="min-w-0 flex-1 truncate text-base font-medium">
         {{ rangeLabel(range) }}
@@ -77,7 +97,11 @@ import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import { adjustScheduleEndTime, adjustScheduleStartTime } from '@/apps/calendar/utils/scheduleTime'
 import { translate as __ } from '@/platform/translation'
 
-const { range, touch = false } = defineProps<{ range: DayRange; touch?: boolean }>()
+const {
+  range,
+  touch = false,
+  readonly = false,
+} = defineProps<{ range: DayRange; touch?: boolean; readonly?: boolean }>()
 const when = defineModel<When>({ required: true })
 
 const ALL_DAY = __('All day')
@@ -145,4 +169,8 @@ const repeatOptions = computed(() => {
     { label: __('Custom…'), value: custom ? 'edit' : 'custom', apart: true },
   ]
 })
+const repeatLabel = computed(
+  () => repeatOptions.value.find((option) => option.value === repeat.value)?.label,
+)
+const clock = (time: string) => dayjs(`2000-01-01T${time}`).format('h:mm A')
 </script>

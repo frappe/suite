@@ -1,6 +1,6 @@
 ---
 name: suite-sheets
-description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use when asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, or share one. Needs a site that runs Frappe Suite.
+description: Create, read and write Frappe Suite Sheets spreadsheets through frappectl. Use when asked to turn an Excel or CSV file into a Suite spreadsheet, make a spreadsheet from rows, read a spreadsheet's cells or values, write cells, add rows or a sheet, download one as an .xlsx file, or share one. Needs a site that runs Frappe Suite.
 ---
 
 # Sheets spreadsheets in Suite
@@ -8,6 +8,23 @@ description: Create, read and write Frappe Suite Sheets spreadsheets through fra
 A spreadsheet is a node in Drive. The node's `name` is the id that every call takes. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into cells as a user would.
 
 Read and change spreadsheets with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
+
+This skill is for Sheets API version 3. The site serves its own guide at `<site>/api/suite/sheets/agent-guide`. The guide's first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
+
+## What a spreadsheet holds
+
+A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are merges, frozen rows, protected ranges, filters, conditional formats, validation and charts. Every change gets the next `rev`.
+
+Open the page you need, when you need it:
+
+| To | Open |
+| --- | --- |
+| Learn the parts, the format fields and the object types | [data-model.md](data-model.md) |
+| Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
+| Read a part of a sheet, or how it looks | [agent-guide.md](agent-guide.md#read-part-of-a-sheet-and-how-it-looks) |
+| Write without losing a person's edit | [agent-guide.md](agent-guide.md#write-from-a-read) |
+| Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
+| Add rows to a sheet with a total, import a file, and other traps | [reference/recipes.md](reference/recipes.md) |
 
 ## 1. Connect
 
@@ -42,10 +59,12 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 | Create | `spreadsheet_create` | POST | `parent`, `title`, `sheets` |
 | Read as typed | `spreadsheet_read` | GET | `node` |
 | Read as shown | `spreadsheet_values` | GET | `node` |
+| See the layout, no cells | `spreadsheet_describe` | GET | `node` |
 | Write a block | `spreadsheet_cells_write` | POST | `node`, `sheet`, `start`, `rows` |
 | Add rows at the end | `spreadsheet_rows_append` | POST | `node`, `sheet`, `rows` |
 | Add a sheet | `spreadsheet_sheet_add` | POST | `node`, `name`, `rows` |
 | Set row heights | `spreadsheet_row_heights_set` | POST | `node`, `sheet`, `start`, `heights` |
+| Keep an .xlsx copy in Drive | `spreadsheet_xlsx_save` | POST | `node`, `parent` |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
 | Share | `suite.drive.http.routes.node_put_grant` | PUT | `node`, `principal`, `role` |
 
@@ -55,7 +74,11 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - A value is text, a number, `true`, `false` or `null`. Text that starts with `=` is a formula.
 - `""` clears a cell, and `null` leaves it as it is.
 - Create and each write answer the spreadsheet's row and `rev`. The row's `name` is the spreadsheet's node.
-- Both reads answer `{"sheets": [{"name", "rows"}]}`.
+- Both reads answer `{"sheets": [{"name", "rows"}], "rev"}`.
+- Both reads take `range`, such as `Costs!A1:D20`, and `include`, such as `formats,merges`.
+- Send a read's `rev` as `base_rev` in a cell write or a row height set.
+- Send a `key` of your own in any write that you may send again. See the guide's [Write from a read](agent-guide.md#write-from-a-read).
+- An .xlsx copy goes in the spreadsheet's folder unless you send `parent`. The file itself takes HTTP, and [download.md](download.md) shows the call.
 - A typed read gives formulas as typed. A read as shown gives each formula's result and each number as formatted.
 - A share takes a user id as `principal` and a number as `role`. The suite-drive skill gives the steps.
 - The suite-drive skill also lists, searches, moves, renames and trashes.
@@ -96,7 +119,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 ## 5. Change a few cells
 
 1. Read the sheet as typed.
-2. Write only the cells that change, with `null` for any cell between them.
+2. Write only the cells that change, with `null` for any cell between them. Send the read's `rev` as `base_rev`.
 3. Read as shown once after the last write with formulas.
 4. Look for error values such as `#NAME?` or `#DIV/0!` before you tell the user that the work is done.
 
@@ -107,6 +130,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 - A refusal about a cell, a sheet or a value gets the same answer every time. Change the call.
 - A refusal that says the spreadsheet is busy asks for the same call again in a moment.
 - A refusal that says the spreadsheet is not converted yet asks for the same call again in a minute.
+- A download refused as too slow can pass later. [download.md](download.md) says when.
 - Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.
@@ -127,3 +151,5 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 
 - [reference/recipes.md](reference/recipes.md): recipes for common spreadsheet tasks, and their traps.
 - [agent-guide.md](agent-guide.md): every field, limit and refusal.
+- [data-model.md](data-model.md): the parts of a spreadsheet, the format fields and the object types.
+- [download.md](download.md): the .xlsx download, its limits and its refusals.

@@ -19,7 +19,7 @@ import type { UndoResult } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 import { validateCommand } from '../../core/commands'
 import { typedInput } from '../../core/date-order'
-import type { Format, FormatSheet } from '../../engine/formats'
+import type { FormatSheet } from '../../engine/formats'
 import type { NamedRangesSnapshot } from '../../engine/named-ranges'
 import type { CopiedArea, SheetCell, SheetRect, SortRequest } from '../../engine/types'
 import { cellId, parseCellId } from '../../utils/cells'
@@ -33,10 +33,11 @@ import type {
   SessionStatus,
   SheetPresence,
 } from '../session/types'
-import type { CellRange, HeldLine, Style } from '../steps'
+import type { CellRange } from '../steps'
 import { commandEdits, joined, lineEdit } from './commands'
+import { formatsOf } from './formatLayers'
 import { offerKept } from './keptEdits'
-import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
+import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
 import { idsOf, readSource, rectOf } from './places'
 import { StoreEdits, type EditorStores } from './storeEdits'
 import { writeObjects } from './storeObjects'
@@ -86,29 +87,6 @@ function refusedText(refused: Refused): string {
 
 function isMemo(value: unknown): value is Memo {
   return isRecord(value) && typeof value.sheet === 'string' && Array.isArray(value.range)
-}
-
-function layerOf(line: Tab['rows'], held: readonly HeldLine[]): FormatSheet['rows'] {
-  const out: FormatSheet['rows'] = {}
-  for (const [id, style] of held) {
-    const at = line.pos(id)
-    if (style && at >= 0) out[at] = lookOf(style)
-  }
-  return out
-}
-
-function lookOf({ num_fmt: _numFmt, ...look }: Style): Format {
-  return { ...look }
-}
-
-function formatsOf(tab: Tab, { rows, cols, looks }: TabShown): FormatSheet {
-  const cells: Record<string, Format> = {}
-  for (const [r, c, style] of looks ?? []) {
-    const [row, col] = [tab.rows.pos(r), tab.cols.pos(c)]
-    const look = lookOf(style)
-    if (row >= 0 && col >= 0 && Object.keys(look).length) cells[cellId(row, col)] = look
-  }
-  return { cells, rows: layerOf(tab.rows, rows), cols: layerOf(tab.cols, cols) }
 }
 
 export class EditorSync implements SheetSync, ServerEdits {

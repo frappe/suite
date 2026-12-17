@@ -1,11 +1,11 @@
 <template>
-  <div class="sn-root">
+  <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" stroke="#A3A3A3" stroke-width="1.5" />
-          <path d="M12 7v6" stroke="#A3A3A3" stroke-width="1.5" stroke-linecap="round" />
-          <circle cx="12" cy="16.5" r="1" fill="#A3A3A3" />
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" />
+          <path d="M12 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="1" fill="currentColor" />
         </svg>
       </div>
       <h2 class="sn-load-error-title">
@@ -39,6 +39,7 @@
         >{{ __('Reload') }}</Button
       >
       <Button
+        v-if="!focused"
         :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
@@ -184,27 +185,19 @@
                   @blur="onFormulaBlur"
                 />
               </div>
-              <Tooltip
-                :text="formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')"
-              >
-                <button
-                  type="button"
-                  name="formula-bar-toggle"
-                  class="sn-formula-toggle"
-                  :aria-label="
-                    formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
-                  "
-                  :aria-expanded="formulaBarExpanded"
-                  @mousedown.prevent
-                  @click="formulaBarExpanded = !formulaBarExpanded"
-                >
-                  <span
-                    :class="formulaBarExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-                    class="size-4"
-                    aria-hidden="true"
-                  />
-                </button>
-              </Tooltip>
+              <Button
+                name="formula-bar-toggle"
+                class="sn-formula-toggle"
+                variant="ghost"
+                size="xs"
+                :icon="formulaBarExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                :tooltip="
+                  formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
+                "
+                :aria-expanded="formulaBarExpanded"
+                @mousedown.prevent
+                @click="formulaBarExpanded = !formulaBarExpanded"
+              />
               <div v-if="acVisible" class="sn-ac-list" :class="{ 'sn-ac-list--up': acUp }">
                 <div
                   v-for="(item, i) in acItems"
@@ -331,7 +324,11 @@
                 :aria-label="__('Filter column {0}', [String(colLabel(col.col))])"
                 @click="openFilterPanel(col.col)"
               >
-                <FeatherIcon name="chevron-down" class="sn-filter-btn-icon" />
+                <span
+                  :class="filterConfig[col.col] ? 'lucide-funnel' : 'lucide-chevron-down'"
+                  class="sn-filter-btn-icon"
+                  aria-hidden="true"
+                />
               </button>
             </div>
 
@@ -360,14 +357,15 @@
 
             <Dropdown v-if="activePivotConfig && pivotFabStyle" :options="pivotBannerMenuOptions">
               <template #default="{ open }">
-                <button
+                <Button
                   class="sn-pivot-fab"
-                  :class="{ open }"
+                  :variant="open ? 'subtle' : 'outline'"
+                  size="xs"
+                  icon="lucide-pencil"
                   :style="pivotFabStyle"
-                  :title="__('Pivot table options')"
-                >
-                  <FeatherIcon name="pencil" class="sn-pivot-fab-icon" />
-                </button>
+                  :aria-label="__('Pivot table options')"
+                  :tooltip="__('Pivot table options')"
+                />
               </template>
             </Dropdown>
 
@@ -387,12 +385,13 @@
 
           <div v-if="showAddRows && !phone" class="sn-addrows">
             <span class="sn-addrows-label">{{ __('Add') }}</span>
-            <input
-              v-model.number="addRowsCount"
+            <TextInput
+              v-model="addRowsCount"
               name="add-rows-count"
               :aria-label="__('Number of rows to add')"
-              class="sn-addrows-input"
+              class="w-20"
               type="number"
+              size="sm"
               min="1"
               max="10000"
             />
@@ -652,126 +651,33 @@
         @toggle="(v) => phone || toggleSlicerValue(sl, v)"
       />
 
-      <div
+      <NotePopover
         v-if="commentPanel.open"
-        class="sn-comment-panel"
-        :style="{ left: commentPanel.x + 'px', top: commentPanel.y + 'px' }"
-      >
-        <div class="sn-comment-header">
-          <span class="sn-comment-title">
-            {{ __('Note') }}
-            <span v-if="commentPanel.resolved" class="sn-comment-resolved">{{
-              __('Resolved')
-            }}</span>
-          </span>
-          <div class="sn-comment-hactions">
-            <Button
-              v-if="commentPanel.thread.length"
-              variant="ghost"
-              size="sm"
-              :icon="commentPanel.resolved ? 'lucide-rotate-ccw' : 'lucide-check'"
-              :tooltip="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
-              :aria-label="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
-              @click="toggleResolveComment"
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="lucide-x"
-              :aria-label="__('Close note')"
-              @click="commentPanel.open = false"
-            />
-          </div>
-        </div>
+        :key="commentPanel.seq"
+        v-model:draft="commentPanel.draft"
+        :cell="commentPanel.cell"
+        :thread="commentPanel.thread"
+        :resolved="commentPanel.resolved"
+        :user-id="userId"
+        @reply="addCommentReply"
+        @resolve="toggleResolveComment"
+        @delete-reply="deleteCommentReply"
+        @delete-all="deleteComment"
+        @close="commentPanel.open = false"
+      />
 
-        <div v-if="commentPanel.thread.length" class="sn-comment-thread">
-          <div
-            v-for="(r, i) in commentPanel.thread"
-            :key="`${r.ts}-${r.author}`"
-            class="sn-comment-reply"
-          >
-            <div class="sn-comment-reply-head">
-              <span class="sn-comment-author">{{ r.name || __('Someone') }}</span>
-              <span class="sn-comment-time">{{ commentTime(r.ts) }}</span>
-              <Button
-                v-if="r.author && r.author === userId"
-                :aria-label="__('Delete reply')"
-                variant="ghost"
-                size="sm"
-                icon="lucide-trash-2"
-                :tooltip="__('Delete')"
-                class="sn-comment-del"
-                @click="deleteCommentReply(i)"
-              />
-            </div>
-            <div class="sn-comment-text">{{ r.text }}</div>
-          </div>
-        </div>
-
-        <textarea
-          ref="noteBoxRef"
-          v-model="commentPanel.draft"
-          class="sn-comment-ta"
-          rows="2"
-          :placeholder="commentPanel.thread.length ? __('Reply…') : __('Add a note…')"
-          @keydown.enter.exact.prevent="addCommentReply"
-        />
-        <div class="sn-comment-actions">
-          <Button
-            size="sm"
-            variant="solid"
-            :disabled="!commentPanel.draft.trim()"
-            @click="addCommentReply"
-          >
-            {{ commentPanel.thread.length ? __('Reply') : __('Add note') }}
-          </Button>
-          <Button
-            v-if="commentPanel.thread.length"
-            size="sm"
-            variant="ghost"
-            theme="red"
-            @click="deleteComment"
-            >{{ __('Delete all') }}</Button
-          >
-        </div>
-      </div>
-
-      <div
+      <CellListMenu
         v-if="dropdownPanel.open"
-        class="sn-dropdown-panel"
-        :style="{
-          left: dropdownPanel.x + 'px',
-          top: dropdownPanel.y + 'px',
-          minWidth: dropdownPanel.w + 'px',
-        }"
-      >
-        <div
-          v-for="opt in dropdownPanel.options"
-          :key="opt"
-          class="sn-dropdown-opt"
-          :class="{ 'is-active': opt === dropdownPanel.value }"
-          @mousedown.prevent="pickDropdownOption(opt)"
-        >
-          <FeatherIcon
-            name="check"
-            class="sn-dropdown-check"
-            :style="{ visibility: opt === dropdownPanel.value ? 'visible' : 'hidden' }"
-          />
-          <span
-            class="sn-dropdown-chip"
-            :style="{ background: chipColor(opt, dropdownPanel.rule) }"
-            >{{ opt }}</span
-          >
-        </div>
-        <div
-          v-if="dropdownPanel.value"
-          class="sn-dropdown-opt sn-dropdown-clear"
-          @mousedown.prevent="pickDropdownOption('')"
-        >
-          <FeatherIcon name="x" class="sn-dropdown-check" />
-          <span class="sn-dropdown-label">{{ __('Clear') }}</span>
-        </div>
-      </div>
+        :key="dropdownPanel.seq"
+        :x="dropdownPanel.x"
+        :y="dropdownPanel.y"
+        :width="dropdownPanel.w"
+        :options="dropdownPanel.options"
+        :rule="dropdownPanel.rule"
+        :value="dropdownPanel.value"
+        @pick="pickDropdownOption"
+        @close="dropdownPanel.open = false"
+      />
 
       <ConditionalFormatDialog
         ref="cfDialogRef"
@@ -789,8 +695,17 @@
 
 <script setup>
 import { createReusableTemplate } from '@vueuse/core'
-import { Badge, Button, Dialog, Dropdown, FormControl, Spinner, toast, Tooltip } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import {
+  Badge,
+  Button,
+  Dialog,
+  Dropdown,
+  FormControl,
+  Spinner,
+  TextInput,
+  toast,
+  Tooltip,
+} from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as Y from 'yjs'
@@ -799,10 +714,9 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog } from '@/platform/shortcuts'
+import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
-import { chipColor } from '../../canvas/chip-geometry'
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
 import { createGrid } from '../../canvas/index'
 import { lineModeOf } from '../../canvas/selection'
@@ -811,7 +725,7 @@ import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
 import { isDocDayFirst } from '../../collab/schema'
 import { fromDayFirst, toDayFirst } from '../../core/date-order'
-import { drawBorders } from '../../engine/borders.js'
+import { borderFrom, drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
 import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
@@ -848,6 +762,7 @@ import { nameBoxLabel, nameBoxOverflow, parseNameBox } from '../../utils/name-bo
 import { getTextWrap } from '../../utils/text-wrap.js'
 import AISettingsDialog from './AISettingsDialog.vue'
 import AskBar from './AskBar.vue'
+import CellListMenu from './CellListMenu.vue'
 import ChartDialog from './ChartDialog.vue'
 import ChartOverlay from './ChartOverlay.vue'
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
@@ -860,6 +775,8 @@ import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
 import { numberFormatMark } from './menuMarks'
 import NamedRangesDialog from './NamedRangesDialog.vue'
+import { createNoteDrafts } from './noteDrafts'
+import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
 import { jumpToPerson } from './peerJump'
 import PivotDialog from './PivotDialog.vue'
@@ -890,7 +807,9 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
+import { useHiddenRows } from './useHiddenRows.js'
 import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
@@ -943,8 +862,16 @@ const props = defineProps({
     type: Object,
     default: () => ({ copy: [], document: [], remove: [] }),
   },
+  followUser: {
+    type: String,
+    default: null,
+  },
+  focused: {
+    type: Boolean,
+    default: false,
+  },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen'])
+const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -1330,9 +1257,10 @@ const isPaintingFormat = ref(false)
 
 const commentPanel = reactive({
   open: false,
+  seq: 0,
   id: '',
-  x: 0,
-  y: 0,
+  sheet: '',
+  cell: { left: 0, top: 0, width: 0, height: 0 },
   thread: [],
   resolved: false,
   draft: '',
@@ -1340,6 +1268,7 @@ const commentPanel = reactive({
 
 const dropdownPanel = reactive({
   open: false,
+  seq: 0,
   id: '',
   options: [],
   rule: null,
@@ -1348,7 +1277,7 @@ const dropdownPanel = reactive({
   y: 0,
   w: 120,
 })
-const borderColor = ref('#000000')
+const borderColor = ref('')
 const borderStyle = ref('thin')
 const freezeRows = ref(0)
 const freezeCols = ref(0)
@@ -2228,6 +2157,14 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
+useFollowSheet({
+  followUser: () => props.followUser,
+  users: presentUsers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  unfollow: () => emit('unfollow'),
+})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
@@ -2308,7 +2245,7 @@ function onTabClick(name, e) {
   } else {
     document.activeElement?.blur?.()
     switchSheet(name)
-    canvasRef.value?.focus()
+    if (!phone.value) canvasRef.value?.focus()
   }
 }
 
@@ -2716,13 +2653,13 @@ function _setupEventListeners() {
   gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
     passive: true,
   })
-  window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('keydown', onSheetKey)
   document.addEventListener('paste', onDocPaste)
   document.addEventListener('copy', onDocCopy)
   document.addEventListener('cut', onDocCut)
   document.addEventListener('mousedown', _onDocMouseDown)
-  window.addEventListener('focus', _refocusGridIfIdle)
-  document.addEventListener('visibilitychange', _refocusGridIfIdle)
+  window.addEventListener('focus', refocusIfIdle)
+  document.addEventListener('visibilitychange', refocusIfIdle)
   window.addEventListener('beforeunload', _onBeforeUnload)
   document.addEventListener('visibilitychange', _saveWhenHidden)
 }
@@ -2736,7 +2673,7 @@ function _lastTab() {
 }
 let _rememberTab = false
 watch(currentSheet, (sn) => {
-  if (!_rememberTab || props.version) return
+  if (!_rememberTab || props.version || props.focused || props.followUser) return
   try {
     localStorage.setItem(_lastTabKey(), sn)
   } catch {}
@@ -2830,7 +2767,14 @@ function _afterWorkbookLoaded() {
   _applyHiddenRows()
   syncNames()
   const last = _lastTab() ?? legacyCurrent.value
-  if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
+  if (
+    !props.focused &&
+    !props.followUser &&
+    last &&
+    last !== currentSheet.value &&
+    sheetNames.value.includes(last)
+  )
+    switchSheet(last)
   _rememberTab = true
   const active = grid.getActiveCell()
   activeCell.value = active
@@ -2915,7 +2859,7 @@ onMounted(async () => {
     isInitialLoad.value = false
     _markLoaded()
   }
-  _refocusGridIfIdle()
+  refocusIfIdle()
 })
 let _unmounted = false
 onBeforeUnmount(() => {
@@ -2928,13 +2872,13 @@ onBeforeUnmount(() => {
   gridWrapRef.value?.removeEventListener('scroll', _pinGridWrapScroll)
   ro?.disconnect()
   grid?.destroy()
-  window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('keydown', onSheetKey)
   document.removeEventListener('paste', onDocPaste)
   document.removeEventListener('copy', onDocCopy)
   document.removeEventListener('cut', onDocCut)
   document.removeEventListener('mousedown', _onDocMouseDown)
-  window.removeEventListener('focus', _refocusGridIfIdle)
-  document.removeEventListener('visibilitychange', _refocusGridIfIdle)
+  window.removeEventListener('focus', refocusIfIdle)
+  document.removeEventListener('visibilitychange', refocusIfIdle)
   window.removeEventListener('beforeunload', _onBeforeUnload)
   document.removeEventListener('visibilitychange', _saveWhenHidden)
 })
@@ -2947,11 +2891,16 @@ function _onEngineCrash(reason) {
   loadError.value = { kind: 'crashed', message: reason }
 }
 function reloadPage() {
+  if (props.focused) {
+    emit('reopen')
+    return
+  }
   window.location.reload()
 }
 function _onBeforeUnload(e) {
   if (!hasUnsavedChanges() || readOnly.value) return
   void flushSave().catch(() => {})
+  if (props.focused) return
   e.preventDefault()
   e.returnValue = ''
 }
@@ -3242,7 +3191,19 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
+const sheetRoot = ref(null)
+const interactedWithin = useInteractionWithin(
+  (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
+)
+const ownsKeyboard = () => !props.focused || interactedWithin.value
+function refocusIfIdle() {
+  if (!props.focused) _refocusGridIfIdle()
+}
+function onSheetKey(event) {
+  if (ownsKeyboard()) onGlobalKey(event)
+}
 const { onGlobalKey, onGridKey } = useShortcuts({
+  ownsKeyboard,
   formulaInputEl: () => formulaInputRef.value,
   cellEditorEl: () => grid?.editorElement ?? null,
   undo,
@@ -3322,6 +3283,7 @@ const {
   captureValidationRange: _captureValidationRange,
   diffRefs: _diffRefs,
   refitRowsFor: _refitRowsFor,
+  ownsKeyboard,
 })
 
 function _syncViewMirrors() {
@@ -3428,33 +3390,30 @@ function openCommentPanel() {
   const p = parseCellId(id)
   const cv = canvasRef.value?.getBoundingClientRect()
   const cell = p && grid.getCellRect ? grid.getCellRect(p.row, p.col) : null
-  const PANEL_W = 260,
-    PANEL_H = 200,
-    GAP = 6
-  let x, y
-  if (cv && cell) {
-    x = cv.left + cell.x + cell.width + GAP
-    y = cv.top + cell.y
-    if (x + PANEL_W > window.innerWidth) x = cv.left + cell.x - PANEL_W - GAP
-    if (x < 4) x = 4
-    if (y + PANEL_H > window.innerHeight) y = Math.max(4, window.innerHeight - PANEL_H - 4)
-  } else {
-    const rect = cv || {
-      left: 100,
-      top: 100,
-    }
-    x = rect.left + 60
-    y = rect.top + 40
-  }
+  commentPanel.cell =
+    cv && cell
+      ? { left: cv.left + cell.x, top: cv.top + cell.y, width: cell.width, height: cell.height }
+      : { left: (cv?.left ?? 100) + 60, top: (cv?.top ?? 100) + 40, width: 0, height: 0 }
+  if (commentPanel.open) _keepNoteDraft()
   commentPanel.id = id
-  commentPanel.x = x
-  commentPanel.y = y
-  commentPanel.draft = ''
+  commentPanel.sheet = currentSheet.value
+  commentPanel.draft = noteDrafts.take(commentPanel.sheet, id)
   _loadCommentThread()
+  commentPanel.seq++
   commentPanel.open = true
-  void nextTick(() => noteBoxRef.value?.focus())
 }
-const noteBoxRef = ref(null)
+const noteDrafts = createNoteDrafts()
+function _keepNoteDraft() {
+  noteDrafts.keep(commentPanel.sheet, commentPanel.id, commentPanel.draft)
+}
+watch(
+  () => commentPanel.open,
+  (open) => {
+    if (open) return
+    _keepNoteDraft()
+    _refocusGridAfterDialog()
+  },
+)
 
 function _loadCommentThread() {
   const t = comments.getThread(commentPanel.id, currentSheet.value)
@@ -3491,26 +3450,18 @@ function toggleResolveComment() {
 function deleteCommentReply(i) {
   comments.removeReply(commentPanel.id, i, currentSheet.value)
   _afterCommentChange()
-  if (!commentPanel.thread.length) commentPanel.open = false
+  if (commentPanel.thread.length) return
+  commentPanel.draft = ''
+  commentPanel.open = false
 }
 function deleteComment() {
   comments.clear(commentPanel.id, currentSheet.value)
+  commentPanel.draft = ''
   commentPanel.open = false
   notesPanel.rev++
   grid?.render()
   history.push()
   isDirty.value = true
-}
-
-function commentTime(ts) {
-  if (!ts) return ''
-  const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
-  if (s < 60) return 'just now'
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m}m ago`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h}h ago`
-  return new Date(ts).toLocaleDateString()
 }
 
 const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } = useNotesPanel({
@@ -3660,8 +3611,13 @@ function openDropdown(id, rule, pos = {}) {
   dropdownPanel.x = pos.x ?? 0
   dropdownPanel.y = pos.y ?? 0
   dropdownPanel.w = pos.w ?? 120
+  dropdownPanel.seq++
   dropdownPanel.open = true
 }
+watch(
+  () => dropdownPanel.open,
+  (open) => open || _refocusGridAfterDialog(),
+)
 watch([activeCell, currentSheet], ([id], [, sheetBefore]) => {
   if (dropdownPanel.open && (id !== dropdownPanel.id || currentSheet.value !== sheetBefore))
     dropdownPanel.open = false
@@ -3812,9 +3768,7 @@ function doDeleteSheet(name) {
   }
 }
 function _onDocMouseDown(e) {
-  const menus = document.querySelectorAll(
-    '.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
-  )
+  const menus = document.querySelectorAll('.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-sp-pop')
   let inside = false
   for (const el of menus)
     if (el.contains(e.target)) {
@@ -4150,7 +4104,7 @@ async function doAutoFitRow() {
 
 function applyBorder(preset) {
   if (!grid) return
-  const border = { style: borderStyle.value, color: borderColor.value }
+  const border = borderFrom(borderStyle.value, borderColor.value)
   drawBorders(formats, merge, currentSheet.value, grid.getSelection(), preset, border)
   markEdited()
   grid.render()
@@ -4201,33 +4155,26 @@ function doUnfreezeCols() {
   isDirty.value = true
 }
 
-const manualHiddenRows = reactive(new Set())
+const {
+  manualHiddenRows,
+  applyHiddenRows: _applyHiddenRows,
+  hideRowsByHand,
+  unhideAllRowsByHand,
+} = useHiddenRows({
+  getGrid: () => grid,
+  currentSheet,
+  sortFilter,
+  onPainted: () => slicerVersion.value++,
+  onFailure: (e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'),
+})
 const manualHiddenCols = reactive(new Set())
-function _applyHiddenRows() {
-  const sn = currentSheet.value
-  sortFilter
-    .refresh(sn)
-    .then(() => {
-      if (currentSheet.value === sn) _paintHiddenRows()
-    })
-    .catch((e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'))
-}
-function _paintHiddenRows() {
-  const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)
-  const union = new Set([...filterHidden, ...manualHiddenRows])
-  grid?.setHiddenRows(union)
-  grid?.setFilterHiddenRows(filterHidden)
-  slicerVersion.value++
-}
 function _applyHiddenCols() {
   grid?.setHiddenCols(new Set(manualHiddenCols))
 }
 function doHideRows() {
   contextMenu.open = false
   if (!grid) return
-  for (const r of linesToHide('row', grid.getSelection(), contextMenu.targetRow))
-    manualHiddenRows.add(r)
-  _applyHiddenRows()
+  hideRowsByHand(linesToHide('row', grid.getSelection(), contextMenu.targetRow))
   history.push()
   isDirty.value = true
 }
@@ -4242,8 +4189,7 @@ function doHideCols() {
 }
 function doUnhideAllRows() {
   contextMenu.open = false
-  manualHiddenRows.clear()
-  _applyHiddenRows()
+  unhideAllRowsByHand()
   history.push()
   isDirty.value = true
 }

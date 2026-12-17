@@ -34,6 +34,7 @@ import { TIME_OFF_HOURS, timeOffIcons } from '@/apps/calendar/components/timeOff
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
+import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
 import {
@@ -59,6 +60,7 @@ import {
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { gridEventFields, type GridEvent } from '@/apps/calendar/utils/eventWrite'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
+import { organisedByNote } from '@/apps/calendar/utils/guestCopy'
 import { rememberCalendarView } from '@/apps/calendar/utils/lastView'
 import {
   isViewRoute,
@@ -94,6 +96,7 @@ import { useRootStore } from '@/stores/root'
 const dayjs = inject('$dayjs')
 
 const store = userStore()
+const organisedElsewhere = useGuestCopy()
 const { participantIdentities } = store
 const { isMobile } = useScreenSize()
 
@@ -861,6 +864,10 @@ const handleUpdate = (e) => {
     revertUpdate()
     return toast.info(__("This event can't be edited"))
   }
+  if (organisedElsewhere(e)) {
+    revertUpdate()
+    return toast.info(organisedByNote(e))
+  }
   Object.assign(eventToBeUpdated, withActualTitle(e))
   eventToBeUpdated.masterTimeZone = e.time_zone
   eventToBeUpdated.startBeforeDrag = e.start
@@ -1050,6 +1057,8 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
           :config="{
             isEditMode: true,
             enableShortcuts: false,
+            labelsOutsideBox: true,
+            hideEmptyAllDay: true,
             eventIcons: timeOffIcons,
           }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
@@ -1072,16 +1081,16 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
             <div class="mb-4 flex items-center justify-between">
               <div class="flex items-center gap-x-1">
                 <Button
+                  variant="subtle"
+                  :label="__('Today')"
+                  :tooltip="__('Go to today (T)')"
+                  @click="setCalendarDate()"
+                />
+                <Button
                   variant="ghost"
                   icon="lucide-chevron-left"
                   :tooltip="__('Previous (←)')"
                   @click="decrement"
-                />
-                <Button
-                  variant="ghost"
-                  :label="__('Today')"
-                  :tooltip="__('Go to today (T)')"
-                  @click="setCalendarDate()"
                 />
                 <Button
                   variant="ghost"
@@ -1161,7 +1170,6 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
       :selected="mobileDate"
       :now="now"
       :loading="eventsPending"
-      :calendar-color="calendarColor"
       @select-date="(date) => (mobileDate = date)"
       @select-view="(view) => (mobileView = view)"
       @select-event="openEventRow"

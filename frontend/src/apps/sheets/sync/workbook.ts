@@ -180,6 +180,11 @@ export class SharedWorkbook {
     return this.grid.view(tab)?.content.lines.row.size.get(row) ?? {}
   }
 
+  lineSizes(tab: string, axis: Axis): [string, Size][] {
+    const sizes = this.grid.view(tab)?.content.lines[axis].size
+    return sizes ? [...sizes] : []
+  }
+
   cellText(tab: string, r: string, c: string): string | null {
     const place = this.grid.at(tab, r, c)
     return place && this.grid.text(place)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { drawBorders, type Border, type BorderPreset } from './borders'
+import { borderFrom, drawBorders, type Border, type BorderPreset } from './borders'
 import { createFormatsEngine } from './formats'
 import { createMergeEngine } from './merge'
 
@@ -107,5 +107,18 @@ describe('drawBorders', () => {
     draw([0, 0, 0, 0], 'all', RED)
     draw([0, 0, 0, 0], 'none', RED)
     expect(Object.values(formats.get('A1')).filter(Boolean)).toEqual([])
+  })
+})
+
+describe('borderFrom', () => {
+  it('saves an automatic border with no colour, so it follows the theme', () => {
+    const { formats, draw } = sheet()
+    draw([0, 0, 0, 0], 'top', borderFrom('thin', ''))
+    expect(formats.get('A1')).toEqual({ borderTop: { style: 'thin' } })
+  })
+
+  it('saves a picked colour as it is', () => {
+    expect(borderFrom('dashed', '#ef4444')).toEqual(RED)
+    expect(borderFrom('thin', '#000000')).toEqual(BLACK)
   })
 })

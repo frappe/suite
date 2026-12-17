@@ -450,5 +450,6 @@ export function usePlatformConnection(
     refreshStatus,
     leave,
     isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),
+    guestProof: () => guestProof ?? null,
   }
 }

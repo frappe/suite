@@ -30,6 +30,9 @@ function setup(hasValue = (_r: number, _c: number) => false) {
   const fill = createFillHandle({
     range: () => sel.range(),
     anchor: () => sel.anchor,
+    setAnchor: (r, c) => {
+      sel.anchor = { r, c }
+    },
     extendSel: (r, c) => sel.extendTo(r, c),
     reveal,
     render,
@@ -92,6 +95,61 @@ describe('fill drag', () => {
     expect(h.fill.target()).toBeNull()
     h.fill.end(false)
     expect(h.onFill).not.toHaveBeenCalled()
+  })
+
+  it('dragging up from a two-row source fills above it and keeps the whole source', () => {
+    const h = setup()
+    h.sel.set({ r0: 2, c0: 0, r1: 3, c1: 0, mode: 'cell' })
+    h.fill.start(0, 0)
+    h.fill.move(0, -40, { r: 0, c: 0 })
+    expect(h.fill.target()).toEqual({ r0: 0, c0: 0, r1: 3, c1: 0 })
+    h.fill.end(false)
+    expect(h.onFill).toHaveBeenCalledWith(
+      { r0: 2, c0: 0, r1: 3, c1: 0 },
+      expect.objectContaining({ r0: 0, c0: 0, r1: 3, c1: 0 }),
+      { withModifier: false },
+    )
+    expect(h.sel.range()).toMatchObject({ r0: 0, c0: 0, r1: 3, c1: 0 })
+  })
+
+  it('dragging left from a two-column source fills before it and keeps the whole source', () => {
+    const h = setup()
+    h.sel.set({ r0: 0, c0: 2, r1: 0, c1: 3, mode: 'cell' })
+    h.fill.start(0, 0)
+    h.fill.move(-40, 0, { r: 0, c: 0 })
+    expect(h.fill.target()).toEqual({ r0: 0, c0: 0, r1: 0, c1: 3 })
+    h.fill.end(false)
+    expect(h.onFill).toHaveBeenCalledWith(
+      { r0: 0, c0: 2, r1: 0, c1: 3 },
+      expect.objectContaining({ r0: 0, c0: 0, r1: 0, c1: 3 }),
+      { withModifier: false },
+    )
+    expect(h.sel.range()).toMatchObject({ r0: 0, c0: 0, r1: 0, c1: 3 })
+  })
+
+  it('dragging down from a source selected bottom-up keeps the whole source', () => {
+    const h = setup()
+    h.sel.set({ r0: 3, c0: 0, r1: 2, c1: 0, mode: 'cell' })
+    h.fill.start(0, 0)
+    h.fill.move(0, 40, { r: 5, c: 0 })
+    expect(h.fill.target()).toEqual({ r0: 2, c0: 0, r1: 5, c1: 0 })
+    h.fill.end(false)
+    expect(h.sel.range()).toMatchObject({ r0: 2, c0: 0, r1: 5, c1: 0 })
+  })
+
+  it('dragging the handle back inside the source still shrinks to the dragged cell', () => {
+    const h = setup()
+    h.sel.set({ r0: 2, c0: 0, r1: 5, c1: 0, mode: 'cell' })
+    h.fill.start(0, 0)
+    h.fill.move(0, -40, { r: 3, c: 0 })
+    expect(h.fill.target()).toEqual({ r0: 2, c0: 0, r1: 3, c1: 0 })
+    h.fill.end(false)
+    expect(h.onFill).toHaveBeenCalledWith(
+      { r0: 2, c0: 0, r1: 5, c1: 0 },
+      expect.objectContaining({ r0: 2, c0: 0, r1: 3, c1: 0 }),
+      { withModifier: false },
+    )
+    expect(h.sel.range()).toMatchObject({ r0: 2, c0: 0, r1: 3, c1: 0 })
   })
 
   it('a click without a drag reports nothing', () => {

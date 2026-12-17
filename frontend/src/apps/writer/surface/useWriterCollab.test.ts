@@ -511,6 +511,54 @@ describe('writer collab rebuild', () => {
     expect(collab.banner.value).toBeNull()
   })
 
+  it('shows the opening state and waits a frame before closing the old room on reload', async () => {
+    fakeRooms.room = fakeRooms.makeRoom()
+    const collab = await openCollab()
+    const oldRoom = fakeRooms.room
+    let closed = false
+    oldRoom.close = async () => {
+      closed = true
+    }
+    fakeRooms.room = fakeRooms.makeRoom()
+
+    const reopening = collab.reopen()
+    expect([collab.mode.value, collab.room.value, closed]).toEqual(['opening', null, false])
+    await nextTick()
+    await reopening
+
+    expect(closed).toBe(true)
+    expect([collab.mode.value, collab.room.value]).toEqual(['live', fakeRooms.room])
+  })
+
+  it('waits for the old room to finish closing before a second reload opens another', async () => {
+    fakeRooms.room = fakeRooms.makeRoom()
+    const collab = await openCollab()
+    const oldRoom = fakeRooms.room
+    let releaseClose = () => {}
+    const closeStarted = new Promise<void>((resolve) => {
+      oldRoom.close = () => {
+        resolve()
+        return new Promise<void>((done) => {
+          releaseClose = done
+        })
+      }
+    })
+    fakeRooms.room = fakeRooms.makeRoom()
+    const opensBefore = fakeRooms.openCount
+
+    const first = collab.reopen()
+    const second = collab.reopen()
+    await closeStarted
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fakeRooms.openCount - opensBefore).toBe(0)
+
+    releaseClose()
+    await Promise.all([first, second])
+
+    expect([fakeRooms.openCount - opensBefore, collab.room.value]).toEqual([1, fakeRooms.room])
+  })
+
   it('watches only the live room for lost text, from open until close', async () => {
     fakeRooms.room = fakeRooms.makeRoom()
     watched.clear()
@@ -523,8 +571,12 @@ describe('writer collab rebuild', () => {
 
     await vi.waitFor(() => expect(collab.room.value).toBe(fakeRooms.room))
     expect([watched.size, watched.has(fakeRooms.room)]).toEqual([1, true])
+    const liveRoom = collab.room.value!
+    const closed: string[] = []
+    liveRoom.close = async () => void closed.push('closed')
     collab.close()
-    expect(watched.size).toBe(0)
+    expect([watched.size, collab.room.value, closed]).toEqual([0, null, []])
+    await vi.waitFor(() => expect(closed).toEqual(['closed']))
   })
 
   it.each([

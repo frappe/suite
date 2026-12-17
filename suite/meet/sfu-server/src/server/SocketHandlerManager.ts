@@ -5,6 +5,7 @@ import type { SttManager } from '../stt/SttManager';
 import type { Telemetry } from '../telemetry/Telemetry';
 import type {
 	ClientToServerEvents,
+	RecordedContentShare,
 	RecordingProofRequest,
 	ServerToClientEvents,
 } from '../types';
@@ -35,9 +36,8 @@ import { registerWebRtcTransportHandlers } from './handlers/WebRtcTransportHandl
 import { ParticipantConnectionLifecycle } from './ParticipantConnectionLifecycle';
 import type { RecordingGrantManager } from './RecordingGrantManager';
 import { RoomLifecycleCoordinator } from './RoomLifecycleCoordinator';
-import { RoomRegistry } from './RoomRegistry';
-
 import type { RoomMediaExclusion } from './RoomMediaExclusion';
+import { RoomRegistry } from './RoomRegistry';
 
 const RECORDING_PROOF_TIMEOUT_MS = 10_000;
 const RECORDING_PROOF_KEYS = ['protocol_version', 'signature'] as const;
@@ -208,10 +208,20 @@ export class SocketHandlerManager {
 		});
 	}
 
+	setContentShare(
+		room: string,
+		share: RecordedContentShare | null,
+		sequence: number,
+	): boolean {
+		return this.registry.setContentShare(room, share, sequence);
+	}
+
 	isMediaRoomOccupied(room: string): boolean {
-		return this.registry.hasHumanParticipants(room) ||
+		return (
+			this.registry.hasHumanParticipants(room) ||
 			this.registry.getRecorderSockets(room).length > 0 ||
-			this.roomLifecycle.hasReconnectGrace(room);
+			this.roomLifecycle.hasReconnectGrace(room)
+		);
 	}
 
 	setupSocketHandlers(): void {

@@ -14,12 +14,13 @@ import type {
   SyncAnswer,
   TypedCell,
 } from '../session/types'
-import { editsOf, type DateOrder, type HeldObject, type Step, type Style } from '../steps'
+import { editsOf, type DateOrder, type Step, type Style } from '../steps'
 import type { SharedWorkbook } from '../workbook'
 import { savedNumFmt } from './commands'
-import type { FromWorker, PageEdit, Shown, TabShown, ToWorker } from './messages'
+import type { FromWorker, PageEdit, Shown, ToWorker } from './messages'
 import { readsOf } from './reads'
 import { changesSince, openVersion } from './storedVersion'
+import { tabShown } from './tabShown'
 import { UsedCells } from './usedCells'
 import { isRecord } from './values'
 
@@ -464,15 +465,7 @@ export class SyncHost {
   ): Shown {
     const { workbook } = session
     const ids = only ?? workbook.lists.live().map(({ id }) => id)
-    const tabs = [...new Set(ids)].flatMap((id): TabShown[] => {
-      const look = workbook.looks(id)
-      if (!look) return []
-      const { cells, rows, cols } = look
-      const isRestyled = looks.includes(id)
-      const extent: HeldObject = [`${id}/extent`, 'extent', workbook.shownExtent(id)]
-      const objects = [...workbook.objects(id).filter(([, type]) => type !== 'extent'), extent]
-      return [{ id, objects, rows, cols, looks: isRestyled ? [...cells] : null }]
-    })
+    const tabs = [...new Set(ids)].flatMap((id) => tabShown(workbook, id, looks.includes(id)) ?? [])
     return {
       seen: this.seen,
       isLayout: false,

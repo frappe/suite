@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import DOMPurify from 'dompurify'
 import { Avatar, Badge, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -8,6 +7,7 @@ import { api, useMutation } from '@/api'
 import EventBookingLink from '@/apps/calendar/components/BookingPages/EventBookingLink.vue'
 import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
+import EventDescription from '@/apps/calendar/components/EventDescription.vue'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
@@ -31,7 +31,6 @@ import { scopeOptions, type RecurringScope } from '@/apps/calendar/utils/recurri
 import { isTimeOff } from '@/apps/calendar/utils/timeOff'
 import type { MailRecipient } from '@/apps/mail'
 import { MeetIcon } from '@/apps/meet'
-import LinkifiedText from '@/components/LinkifiedText.vue'
 import { refusalText } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -247,57 +246,6 @@ const formatAlert = (a: any) => {
     ? __('{0} {1} before', [number, label])
     : __('{0} {1} after', [number, label])
 }
-
-const ALLOWED_TAGS = [
-  'a',
-  'p',
-  'br',
-  'div',
-  'span',
-  'b',
-  'strong',
-  'i',
-  'em',
-  'u',
-  's',
-  'ul',
-  'ol',
-  'li',
-  'blockquote',
-  'code',
-  'pre',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'table',
-  'caption',
-  'thead',
-  'tbody',
-  'tfoot',
-  'tr',
-  'th',
-  'td',
-]
-
-const HTML_TAG_RE = new RegExp(`<(${ALLOWED_TAGS.join('|')})\\b[^>]*>`, 'i')
-
-const isHtmlDescription = computed(() => HTML_TAG_RE.test(calendarEvent.description ?? ''))
-
-const sanitizedDescription = computed(() => {
-  const clean = DOMPurify.sanitize(calendarEvent.description ?? '', {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR: ['href', 'title'],
-  })
-  const doc = new DOMParser().parseFromString(clean, 'text/html')
-  doc.querySelectorAll('a').forEach((anchor) => {
-    anchor.setAttribute('target', '_blank')
-    anchor.setAttribute('rel', 'noopener noreferrer')
-  })
-  return doc.body.innerHTML
-})
 
 const meetUrl = computed(() => {
   const href = calendarEvent.links?.find((item: any) => item?.href?.includes('/meet/'))?.href
@@ -713,12 +661,7 @@ const openInDesk = () =>
                 aria-hidden="true"
               />
               <div class="text-ink-gray-7 min-w-0 flex-1 text-sm leading-normal">
-                <div
-                  v-if="isHtmlDescription"
-                  class="break-words [&_a]:text-ink-blue-6 [&_a]:hover:underline [&_p]:m-0"
-                  v-html="sanitizedDescription"
-                />
-                <LinkifiedText v-else :text="calendarEvent.description" />
+                <EventDescription :text="calendarEvent.description" />
               </div>
             </div>
           </template>

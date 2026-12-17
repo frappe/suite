@@ -11,7 +11,8 @@ assets_complete() {
     && [[ -d apps/suite/suite/public/noise-suppression ]] \
     && [[ -s apps/suite/suite/writer/content/dist/checker.cjs ]] \
     && [[ -s apps/suite/suite/sheets/content/dist/checker.cjs ]] \
-    && [[ -s apps/suite/suite/slides/content/dist/checker.cjs ]]
+    && [[ -s apps/suite/suite/slides/content/dist/checker.cjs ]] \
+    && [[ -s apps/suite/suite/draw/content/dist/checker.cjs ]]
 }
 
 if [[ "${ASSETS_HIT:-}" == "true" ]] && assets_complete; then

@@ -32,6 +32,7 @@ const LEGACY_NODE_THREADS = [
   'src/apps/sheets/sync/nextCopy.test.ts',
   'src/apps/sheets/sync/recordedRuns.test.ts',
   'src/apps/sheets/sync/workbook.test.ts',
+  'src/apps/sheets/sync/xlsxDownload.test.ts',
   'src/apps/sheets/collab/agent.test.ts',
   'src/apps/sheets/collab/check.test.ts',
   'src/apps/sheets/collab/encode.test.ts',

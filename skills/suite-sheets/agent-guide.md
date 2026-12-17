@@ -1,3 +1,5 @@
+Sheets API version 3
+
 # Working on a spreadsheet as an agent
 
 This guide shows how an agent, or any script, finds, creates, reads, writes and shares a Sheets spreadsheet with no tab open. A spreadsheet holds one or more sheets, the tabs along its bottom. A write types values into a sheet's cells, as a user would. A read gives back what was typed, in the form that a write takes.
@@ -278,7 +280,7 @@ To change a few cells, write only those cells, with `null` for any between them.
 - A write keeps all of its cells or refuses all of them.
 - A create that is refused as busy can still leave a blank spreadsheet with that title in the folder. Look for it before you create again.
 - A write that changes nothing writes nothing, and answers the `rev` that the spreadsheet is at. A write sent again after a lost answer is one example.
-- Adding rows sent again adds the rows again. After a lost answer, read the spreadsheet first to see whether the first call landed.
+- Adding rows sent again adds the rows again, unless both calls send the same `key`. Without a key, read the spreadsheet first after a lost answer to see whether the first call landed.
 - Adding a sheet sent again is refused because the name is taken. That can mean the first call landed, so read the spreadsheet first.
 - A merged cell shows only its top-left cell's value. Send `null` for the cells that it covers. A value that would change one of them is refused.
 - A value that would change a cell in a protected sheet is refused. The message names the cell.
@@ -286,6 +288,70 @@ To change a few cells, write only those cells, with `null` for any between them.
 - One call writes up to 10,000 cells. It counts every cell sent, `null` ones too, and an empty row as one.
 - A create counts every sheet's cells together. Build a larger sheet with several writes.
 - A call's body is at most 1 MB.
+
+## Read part of a sheet, and how it looks
+
+Both reads take two optional query fields. Without them, a read answers as above.
+
+- `range` reads one sheet, or a part of one: `Costs`, `Costs!B2:D10`, `Costs!C5`, `Costs!A:C` (whole columns) or `Costs!2:5` (whole rows). Put a sheet name with spaces in quotes: `'Q1 costs'!A1:B9`. The answer has that one sheet, with `start`, the cell its first row and column begin at. `rows` count from `start`, not from A1.
+- `include` adds how the cells look, as a comma-separated list: `formats`, `sizes`, `merges`, `objects`. Each one is a field of the sheet:
+  - `formats`: each cell with a look, by its address, such as `{"B2": {"bold": true, "numberFormat": "0.00%"}}`. [data-model.md](data-model.md) names the fields. One call answers formats for up to 100,000 cells: send a smaller `range` for more.
+  - `sizes`: rows and columns with their own size, or hidden: `{"rows": {"2": {"size": 40, "manual": true}}, "cols": {"B": {"hidden": true}}}`.
+  - `merges`: the merged ranges that meet the range, such as `["A1:C1"]`.
+  - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.
+
+```sh
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/sheets/spreadsheets/<node>?range=Costs!A1:B5&include=formats,merges"
+```
+
+```json
+{ "data": { "rev": 41, "sheets": [
+  { "name": "Costs", "start": "A1", "rows": [["Item", "Cost"], ["Rent", "1200"]],
+    "formats": { "A1": { "bold": true } }, "merges": [] }
+] } }
+```
+
+A values read takes the same fields. It still works out the whole spreadsheet, so its limits stay those of a whole values read.
+
+To see how a spreadsheet is laid out without its cells, describe it:
+
+```sh
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
+```
+
+```json
+{ "data": { "rev": 41, "sheets": [
+  { "name": "Costs", "used": "A1:D20", "frozen": { "rows": 1, "cols": 0 }, "merges": ["A1:D1"],
+    "protected": ["D2:D20"], "locked": false, "objects": [{ "id": "7.3", "type": "condFormat", "range": "D2:D20" }] }
+] } }
+```
+
+`used` is the smallest range that holds every typed cell, or `null` for an empty sheet. `protected` ranges and a `locked` sheet refuse writes, as in a tab. `range` with an unknown form is refused with `SheetsRefused` and `RANGE`, and an unknown `include` with `INCLUDE`.
+
+## Write from a read
+
+A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
+
+```sh
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "sheet": "Costs", "start": "C2", "rows": [["paid"]], "base_rev": 41
+}'
+```
+
+- When someone inserted or deleted rows or columns above or left of the cells, or renamed the sheet, the write moves with its cells. Example: you read "Rent" in row 5, and a person then inserted a row at the top. The write lands in row 6, where "Rent" now is.
+- It is refused with `WriteRefused` and a code at the start of the message when:
+  - `GONE`: a row, column or sheet it writes was deleted after `base_rev`. The message names the cell, or the sheet.
+  - `CHANGED`: someone changed a cell it writes after `base_rev`. The message names the cell. Read again, and decide whether your value still applies.
+  - `OLD_REV`: `base_rev` is older than the spreadsheet keeps. `BAD_REV`: `base_rev` is newer than the spreadsheet.
+- A cell that now holds the text you send is not a change.
+- The write saves all of its cells or none of them.
+- Without `base_rev`, a write works out its cells on the spreadsheet as it is when it arrives, and writes over what a person typed after your read. Send `base_rev` whenever you write from a read.
+
+## Send a write again
+
+Every write and a create take an optional `key`, text of 1 to 200 characters that you make up for that one write, such as `"add March rows"`. A call sent again with the same key, by the same user, answers what the first one answered and writes nothing more. Make a new key for each new write. A create's key is kept for 24 hours.
+
+`base_rev`, `key`, `range` and `include` work only on spreadsheets on the new sync. On others they are refused with `SheetsRefused` and the code `NEW_SYNC_ONLY`. Send the call again without them.
 
 ## The agent mark
 
@@ -298,12 +364,17 @@ To change a few cells, write only those cells, with `null` for any between them.
 - Over MCP, write with the `call_method` tool and a Suite method, such as `suite.sheets.http.routes.spreadsheet_cells_write`. A write as a plain document is refused.
 - Frappe's `call_method` tool serves a GET or a POST call. A PATCH, PUT or DELETE call, such as a share, does not work there.
 
+## Download as an .xlsx file
+
+`GET $SITE/api/suite/sheets/spreadsheets/<node>/xlsx` answers the spreadsheet as the .xlsx file a tab's Download makes: its bytes, not JSON. `POST` to the same address, with `{}` or `{"parent": "<folder node>"}`, keeps the file in Drive, by default in the spreadsheet's folder, and answers its Drive node. Over MCP, which can't carry a file, call `suite.sheets.http.routes.spreadsheet_xlsx_save`. Only a spreadsheet on the new sync can be downloaded. The file holds up to 200,000 cells with a value or a look, within 1,000,000 places counted from A1 to each sheet's last used cell, and is built in up to 60 seconds. [download.md](download.md) has the rest.
+
 ## Limits
 
 One user makes these calls a minute, each kind counted on its own:
 
 - 30 creates, 30 cell writes, 30 row adds, 30 sheet adds and 30 row height sets.
-- 60 typed reads and 10 values reads.
+- 60 typed reads, with describes counted among them, and 10 values reads.
+- 10 .xlsx downloads and 10 .xlsx saves.
 
 A call past a limit is refused until the minute ends.
 
@@ -350,12 +421,14 @@ More on some rows:
   - A call holds over 10,000 cells or a body over 1 MB, or the rows run past the sheet's last row or column.
   - A value would change a merged or protected cell.
   - A read is over a limit in [Limits](#limits).
+  - An .xlsx download is too large (`TOO_LARGE`), takes too long to build (`TOO_SLOW`), or is of a spreadsheet not on the new sync. [Download as an .xlsx file](#download-as-an-xlsx-file) says more. Only `TOO_SLOW` can pass when the server is less busy, so send it once more after a minute.
 - **`SheetsRefused` messages.** The message names the sheet when its name is taken or missing, or when the rows run past it. It also names the sheet when a row height's field is wrong. It names the cell and its sheet when a cell's text is too long or the cell is merged or protected.
-- **`WriteRefused`.** The message carries the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. A write to a spreadsheet that is not converted yet asks for its conversion, so write again in a minute.
+- **`WriteRefused`.** A write from `base_rev` can conflict with the spreadsheet as it is now. The message then starts with `GONE`, `CHANGED`, `OLD_REV` or `BAD_REV`, as [Write from a read](#write-from-a-read) says. Read again. Otherwise the message carries the reason that a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. A write to a spreadsheet that is not converted yet asks for its conversion, so write again in a minute.
 - **`WriteBusy`.** It answers in each of these cases. Over HTTP, wait `retry_ms` milliseconds when the answer has it.
   - A version is being restored into the spreadsheet or was just restored.
   - The spreadsheet changed during a read.
-  - Another call that adds rows, adds a sheet or sets row heights was landing on the site.
+  - Another call that adds rows, adds a sheet or sets row heights was landing on the spreadsheet.
+  - Every calculation place of the server was taken.
   - A read found the spreadsheet not converted yet.
   - The converter gave no answer, because it was busy, ran out of time or was being updated.
 - **`RuntimeError`.** Node or the converter's built bundle is missing on the site. The call is not at fault and gets the same answer until the site is fixed, so tell the person who runs the site.

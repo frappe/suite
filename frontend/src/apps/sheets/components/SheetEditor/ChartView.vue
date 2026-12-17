@@ -33,7 +33,8 @@ import {
   watch,
 } from 'vue'
 
-import { buildOption } from '../../engine/chart-data.js'
+import { watchTheme } from '../../canvas/theme-watch.js'
+import { buildOption, chartTheme } from '../../engine/chart-data.js'
 
 const _toCssDim = (v) => (v === 'auto' || v == null ? '100%' : typeof v === 'number' ? v + 'px' : v)
 
@@ -65,24 +66,12 @@ const _wrapStyle = computed(() => ({
   height: _toCssDim(props.height),
 }))
 
-const isDark = ref(
-  typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark',
-)
+const themeFlips = ref(0)
 
-let _themeObserver = null
+let _stopWatchingTheme = null
 
 onMounted(() => {
-  const checkDark = () => {
-    isDark.value = document.documentElement.getAttribute('data-theme') === 'dark'
-  }
-  checkDark()
-  if (typeof MutationObserver !== 'undefined') {
-    _themeObserver = new MutationObserver(checkDark)
-    _themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    })
-  }
+  _stopWatchingTheme = watchTheme(() => themeFlips.value++)
 })
 
 const UPDATE_OPTS = { notMerge: true, lazyUpdate: false }
@@ -91,11 +80,11 @@ const option = shallowRef(null)
 let _rafId = 0
 
 watch(
-  [() => props.config, () => props.matrix, () => props.numFmts, isDark],
+  [() => props.config, () => props.matrix, () => props.numFmts, themeFlips],
   () => {
     cancelAnimationFrame(_rafId)
     _rafId = requestAnimationFrame(() => {
-      option.value = buildOption(props.config, props.matrix, isDark.value, props.numFmts)
+      option.value = buildOption(props.config, props.matrix, chartTheme(), props.numFmts)
     })
   },
   { immediate: true, deep: true },
@@ -103,7 +92,7 @@ watch(
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(_rafId)
-  _themeObserver?.disconnect()
+  _stopWatchingTheme?.()
 })
 </script>
 
@@ -111,7 +100,7 @@ onBeforeUnmount(() => {
 .cv-wrap {
   @apply rounded-4;
   position: relative;
-  background: var(--surface-base, #ffffff);
+  background: var(--surface-base);
   overflow: hidden;
 }
 .cv-chart {
@@ -124,7 +113,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 100%;
   height: 100%;
-  color: var(--ink-gray-4, #a3a3a3);
+  color: var(--ink-gray-4);
   @apply text-xs leading-none;
   font-family: InterVar, Inter, ui-sans-serif, system-ui, sans-serif;
 }

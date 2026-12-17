@@ -1,0 +1,424 @@
+{
+  "name": "recorder-stage-projection",
+  "protocol_version": 2,
+  "accepted_protocol_versions": [1, 2],
+  "note": "Version 2 adds the content share card: an optional `content_share` on the snapshot and a `content_share` projection payload. Version 1 messages are still accepted during a rolling deployment; a version 1 message may not carry either.",
+  "vocabularies": {
+    "content_share_kinds": ["document", "spreadsheet", "presentation", "whiteboard"],
+    "recorder_stage_projection_payload_types": [
+      "participant_joined",
+      "participant_updated",
+      "participant_left",
+      "producer_created",
+      "producer_updated",
+      "producer_closed",
+      "media_control",
+      "active_speaker",
+      "hand_raised",
+      "reaction",
+      "chat_message",
+      "content_share"
+    ]
+  },
+  "vectors": {
+    "snapshots": {
+      "accepted": [
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "Quarterly plan",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"]
+        },
+        {
+          "protocol_version": 1,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"]
+        }
+      ],
+      "rejected": [
+        {
+          "protocol_version": 1,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "Quarterly plan",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard"
+          }
+        },
+        {
+          "protocol_version": 3,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "Quarterly plan",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "Quarterly plan",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard",
+            "node": "n1"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "Quarterly plan",
+            "sharer_name": "Participant Vector",
+            "kind": "video"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 0,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "participants": [
+            {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "avatar": "https://site.test/avatar.png",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          ],
+          "producers": [
+            {
+              "producer_id": "producer-vector",
+              "participant_id": "participant-vector",
+              "kind": "video",
+              "paused": false,
+              "is_screen": true,
+              "observed_at": "2026-08-30T12:00:00.000Z"
+            }
+          ],
+          "raised_hands": {
+            "participant-vector": "2026-08-30T12:00:00.000Z"
+          },
+          "active_speaker_ids": ["participant-vector"],
+          "content_share": {
+            "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "sharer_name": "Participant Vector",
+            "kind": "whiteboard"
+          }
+        }
+      ]
+    },
+    "projection_events": {
+      "accepted": [
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share",
+            "share": {
+              "title": "Quarterly plan",
+              "sharer_name": "Participant Vector",
+              "kind": "whiteboard"
+            }
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share",
+            "share": null
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "participant_joined",
+            "participant": {
+              "participant_id": "participant-vector",
+              "name": "Participant Vector",
+              "audio_enabled": true,
+              "video_enabled": false
+            }
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "protocol_version": 1,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share",
+            "share": {
+              "title": "Quarterly plan",
+              "sharer_name": "Participant Vector",
+              "kind": "whiteboard"
+            }
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share"
+          }
+        },
+        {
+          "protocol_version": 2,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share",
+            "share": {
+              "title": "Quarterly plan",
+              "sharer_name": null,
+              "kind": "whiteboard"
+            }
+          }
+        },
+        {
+          "protocol_version": 0,
+          "room_id": "room-vector",
+          "cursor": 1,
+          "observed_at": "2026-08-30T12:00:00.000Z",
+          "payload": {
+            "type": "content_share",
+            "share": {
+              "title": "Quarterly plan",
+              "sharer_name": "Participant Vector",
+              "kind": "whiteboard"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

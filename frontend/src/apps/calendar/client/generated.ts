@@ -1349,48 +1349,6 @@ const operationGetCalendarEventsWithShared: QueryRef<
   loadValidators: async () => (await import('./validators')).operationGetCalendarEventsWithShared,
 }
 
-export type GetCalendarEventDensityWithSharedOutputDensityRow = {
-  start: string
-  duration: string
-  time_zone: string
-  show_without_time: 0 | 1
-  calendars: Array<string>
-  is_declined: boolean
-}
-
-export type GetCalendarEventDensityWithSharedInput = {
-  account: string
-  from_date: string
-  to_date: string
-  time_zone: string
-}
-
-export type GetCalendarEventDensityWithSharedOutput =
-  Array<GetCalendarEventDensityWithSharedOutputDensityRow>
-
-export type GetCalendarEventDensityWithSharedError = 'PermissionError' | 'ValidationError'
-
-const operationGetCalendarEventDensityWithShared: QueryRef<
-  GetCalendarEventDensityWithSharedInput,
-  GetCalendarEventDensityWithSharedOutput,
-  GetCalendarEventDensityWithSharedError
-> = {
-  id: 'get_calendar_event_density_with_shared',
-  owner: 'calendar',
-  kind: 'query',
-  publicName: 'events.density',
-  envelope: 'message',
-  method: 'POST',
-  path: '/api/method/suite.calendar.api.get_calendar_event_density_with_shared',
-  prefix: '/api/suite/calendar/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () =>
-    (await import('./validators')).operationGetCalendarEventDensityWithShared,
-}
-
 export type SearchCalendarEventsWithSharedOutputCalendarEvent = {
   name: string
   account: string
@@ -1680,6 +1638,56 @@ const operationUpdateCalendarEvent: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationUpdateCalendarEvent,
+}
+
+export type EditCalendarEventInput = {
+  organizer?: string | null
+  calendar_ids?: Array<string> | null
+  status?: string
+  draft?: boolean
+  title?: string | null
+  start?: string | null
+  duration?: string | null
+  time_zone?: string | null
+  recurrence_rule?: { [key: string]: unknown } | null
+  show_without_time?: boolean
+  privacy?: string | null
+  free_busy_status?: string | null
+  description?: string | null
+  locations?: Array<{ [key: string]: unknown }> | null
+  links?: Array<{ [key: string]: unknown }> | null
+  participants?: Array<{ [key: string]: unknown }> | null
+  alerts?: Array<{ [key: string]: unknown }> | null
+  use_default_alerts?: boolean
+  keywords?: Array<string> | null
+  account: string
+  send_scheduling_messages?: boolean
+  id: string
+}
+
+export type EditCalendarEventOutput = null
+
+export type EditCalendarEventError = 'PermissionError' | 'ValidationError'
+
+const operationEditCalendarEvent: MutationRef<
+  EditCalendarEventInput,
+  EditCalendarEventOutput,
+  EditCalendarEventError
+> = {
+  id: 'edit_calendar_event',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'events.edit',
+  empty: true,
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.calendar.api.edit_calendar_event',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationEditCalendarEvent,
 }
 
 export type UpdateCalendarEventInstanceInput = {
@@ -2205,10 +2213,10 @@ export const api = {
     upcoming: operationUpcomingSummary,
     window: operationCalendarGetCalendarEvents,
     sharedWindow: operationGetCalendarEventsWithShared,
-    density: operationGetCalendarEventDensityWithShared,
     search: operationSearchCalendarEventsWithShared,
     create: operationAddCalendarEvent,
     update: operationUpdateCalendarEvent,
+    edit: operationEditCalendarEvent,
     updateInstance: operationUpdateCalendarEventInstance,
     delete: operationDeleteCalendarEvents,
     deleteInstance: operationDeleteCalendarEventInstance,

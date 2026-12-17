@@ -149,6 +149,29 @@ def start_session(doc_id: str, sid: str, user: str) -> int:
     return browser
 
 
+def first_rev(doc_id: str, sid: str) -> int | None:
+    """Answer the rev that the first change of the session `sid` got, or the head when that one was trimmed since; None
+    when no change of it landed."""
+    session, change = Table(SESSION_TABLE), Table(CHANGE_TABLE)
+    found = (
+        frappe.qb.from_(session)
+        .select(session.last_seq)
+        .where(session.doc_id == doc_id)
+        .where(session.sid == sid)
+        .run()
+    )
+    if not found or not found[0][0]:
+        return None
+
+    query = frappe.qb.from_(change).select(change.rev).where(change.doc_id == doc_id)
+    landed = query.where(change.sid == sid).where(change.seq == 1).run()
+    if landed:
+        return int(landed[0][0])
+
+    doc = rows.load_doc(doc_id)
+    return None if doc is None else int(doc.head_rev)
+
+
 def push_changes(doc_id: str, push: Push, user: str, agent: Agent | None) -> dict:
     """Save what can land of a push and answer each change's rev, or why it was refused."""
     doc = rows.lock_doc(doc_id, push.session)

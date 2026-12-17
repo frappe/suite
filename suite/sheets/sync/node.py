@@ -19,6 +19,10 @@ class NodeFailed(Exception):
     """The child is missing, crashed, ran out of time or memory, or found its own answer wrong."""
 
 
+class NodeTimedOut(NodeFailed):
+    """The child ran past its time and was stopped."""
+
+
 def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
     """Answer the child's reply to `header` on `parts`, or raise `NodeFailed`."""
     node_path = checker.usable_node(convert.NODE_MIN)
@@ -35,6 +39,8 @@ def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
         answer = json.loads(done.stdout)
     except subprocess.CalledProcessError as error:
         raise NodeFailed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
+    except subprocess.TimeoutExpired as error:
+        raise NodeTimedOut("TimeoutExpired") from error
     except (OSError, subprocess.SubprocessError, ValueError) as error:
         raise NodeFailed(type(error).__name__) from error
 

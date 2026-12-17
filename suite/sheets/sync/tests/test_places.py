@@ -137,6 +137,34 @@ class TestPlaces(IntegrationTestCase):
 
         self.assertEqual(self.enqueue.call_count, 1)
 
+    def test_a_calculation_runs_in_the_request_while_a_place_is_free(self):
+        self.allow(1)
+
+        self.assertTrue(places.run_now(f"{HERE}.calculate", "a"))
+
+        self.assertEqual(ran, ["a"])
+        with places.place_now() as has_place:
+            self.assertTrue(has_place)
+        self.enqueue.assert_not_called()
+
+    def test_a_calculation_is_not_run_in_the_request_while_its_sheet_runs_or_every_place_is_taken(self):
+        self.allow(2)
+        self.hold("a")
+
+        self.assertFalse(places.run_now(f"{HERE}.calculate", "a"))
+        with places.place_now():
+            self.assertFalse(places.run_now(f"{HERE}.calculate", "b"))
+
+        self.assertEqual(ran, ["a"])
+
+    def test_a_calculation_run_in_the_request_is_not_run_again_by_the_job_that_waited_for_it(self):
+        self.ask("a")
+
+        self.assertTrue(places.run_now(f"{HERE}.calculate", "a"))
+        places.run_oldest()
+
+        self.assertEqual(ran, ["a"])
+
     def test_a_site_sets_how_many_run_at_once(self):
         self.hold("a")
         self.ask("b")

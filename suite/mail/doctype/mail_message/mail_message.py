@@ -1220,11 +1220,89 @@ def try_set_seen(account: str, ids: list[str], seen: bool = True) -> tuple[list[
     return changed, complete
 
 
+def own_mail(account: str, messages: list[dict]) -> set[str]:
+    """The ids of the `messages` that are your own mail, which is always read.
+
+    Your own mail is mail you sent: from one of the account's addresses, with a copy in Sent. The copy
+    delivered back to you when you are also a recipient (in Cc, or a group you are in) shares that
+    copy's Message-ID. The address alone is not enough: an account may hold a shared or a group
+    address, whose mail other people and systems send. Messages are as cached (`from_email`,
+    `message_id`, `thread_id`, `draft`); see `as_own_mail_candidate` for one read from the server.
+    """
+
+    own_addresses = set(get_account_emails(account))
+    candidates = [
+        message
+        for message in messages
+        if not message.get("draft")
+        and message.get("message_id")
+        and (message.get("from_email") or "").lower() in own_addresses
+    ]
+    if not candidates:
+        return set()
+    sent = get_mailbox_id_by_role(account, "sent")
+    if not sent:
+        return set()
+
+    client = get_account_client(account)
+    threads = chunked_get(
+        client,
+        lambda b, chunk: b.mail.thread.get(ids=chunk, properties=["emailIds"]),
+        list({message["thread_id"] for message in candidates}),
+    )
+    email_ids = [id for thread in threads for id in thread.to_wire().get("emailIds") or []]
+    emails = chunked_get(
+        client,
+        lambda b, chunk: b.mail.email.get(ids=chunk, properties=["messageId", "mailboxIds"]),
+        email_ids,
+    )
+    sent_message_ids = {
+        message_id
+        for email in (e.to_wire() for e in emails)
+        if (email.get("mailboxIds") or {}).get(sent)
+        for message_id in email.get("messageId") or []
+    }
+    return {message["id"] for message in candidates if message["message_id"] in sent_message_ids}
+
+
+OWN_MAIL_PROPERTIES = ["id", "from", "messageId", "threadId", "keywords"]
+
+
+def as_own_mail_candidate(email: dict) -> dict:
+    """An email read from the server with `OWN_MAIL_PROPERTIES`, in the shape `own_mail` reads."""
+
+    keywords = email.get("keywords") or {}
+    return {
+        "id": email["id"],
+        "from_email": ((email.get("from") or [{}])[0]).get("email"),
+        "message_id": (email.get("messageId") or [None])[0],
+        "thread_id": email.get("threadId"),
+        "draft": keywords.get("$draft"),
+    }
+
+
+def _received_only(account: str, ids: list[str]) -> list[str]:
+    """`ids` less your own mail, read from the server: the ids alone don't say who sent it."""
+
+    emails = chunked_get(
+        get_account_client(account),
+        lambda b, chunk: b.mail.email.get(ids=chunk, properties=OWN_MAIL_PROPERTIES),
+        ids,
+    )
+    own = own_mail(account, [as_own_mail_candidate(e.to_wire()) for e in emails])
+    return [id for id in ids if id not in own]
+
+
 def set_seen_status(account: str, ids: list[str], seen: bool = True) -> None:
-    """Set the seen status for messages."""
+    """Set the seen status for messages. Your own mail stays read: marking it unread passes it by."""
 
     if not account or not ids:
         frappe.throw(_("Account and Mail IDs are required."))
+
+    if not seen:
+        ids = _received_only(account, ids)
+        if not ids:
+            return
 
     _note_written(account, ids)
     try:
@@ -1961,6 +2039,21 @@ def _patch_changed(account: str, updated: list[dict], updated_ids: list[str]) ->
     return [id for id in updated_ids if id not in quiet]
 
 
+def _own_unread(account: str, messages: list[dict]) -> set[str]:
+    """The ids of the new mail that is your own and arrived unread: the copy delivered back to you
+    when you are also a recipient. Marked read as it is picked up, before anything notifies of it
+    or counts it, since nothing marks it at delivery. A failure leaves it as it came."""
+
+    unread = [message for message in messages if not message["seen"]]
+    if not unread:
+        return set()
+    try:
+        return own_mail(account, unread)
+    except Exception:
+        log_mail_error(_("Failed to look for your own mail"), frappe.get_traceback(with_context=True))
+        return set()
+
+
 def fetch_changes(
     user: str, account: str, email_state: str | None = None, ctx: dict | None = None
 ) -> ListChanges:
@@ -2042,11 +2135,14 @@ def fetch_changes(
                     notify_candidates = []
                     mailboxes_to_reload = set()
                     reactions = []
+                    own_unread = _own_unread(account, messages)
 
                     for message in messages:
                         if not message["draft"] and not message["seen"] and read_reactions(message):
                             reactions.append(message["id"])
                             continue
+                        if message["id"] in own_unread:
+                            message["seen"] = 1
 
                         in_subscribed = [
                             m["mailbox_id"]
@@ -2113,6 +2209,12 @@ def fetch_changes(
                     if reactions:
                         logger.info("marking-reactions-read", count=len(reactions))
                         try_set_seen(account, reactions, True)
+                        found["changed"] = True
+                        _announce(user, account, "mail_changed")
+
+                    if own_unread:
+                        logger.info("marking-own-mail-read", count=len(own_unread))
+                        try_set_seen(account, list(own_unread), True)
                         found["changed"] = True
                         _announce(user, account, "mail_changed")
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import stageV2 from '../../suite/meet/recording/contracts/recorder-stage-v2.json'
 import contract from '../../suite/meet/recording/contracts/v1.json'
 import {
   parseRecorderStageProjectionEvent,
@@ -62,5 +63,20 @@ describe('recording protocol contract v1', () => {
       expect(parseRecordingProofResponse(value)).toEqual(value)
     for (const value of contract.vectors.proof_responses.rejected)
       expect(parseRecordingProofResponse(value)).toBeNull()
+  })
+
+  it('runs the version 2 recorder stage vectors, with the content share card, through the production parsers', () => {
+    for (const value of stageV2.vectors.snapshots.accepted)
+      expect(parseRecorderStageSnapshot(value)).toEqual(value)
+    for (const value of stageV2.vectors.snapshots.rejected)
+      expect(parseRecorderStageSnapshot(value)).toBeNull()
+    for (const value of stageV2.vectors.projection_events.accepted)
+      expect(parseRecorderStageProjectionEvent(value)).toEqual(value)
+    for (const value of stageV2.vectors.projection_events.rejected)
+      expect(parseRecorderStageProjectionEvent(value)).toBeNull()
+    expect(stageV2.vocabularies.recorder_stage_projection_payload_types).toContain(
+      parseRecorderStageProjectionEvent(stageV2.vectors.projection_events.accepted[0])?.payload
+        .type,
+    )
   })
 })
