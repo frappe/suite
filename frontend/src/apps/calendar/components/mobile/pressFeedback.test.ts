@@ -69,3 +69,33 @@ describe('pressing the hour grid on a phone', () => {
     expect(band()).toBeNull()
   })
 })
+
+describe('pressing a day on a phone', () => {
+  function monthDay() {
+    const week = document.createElement('div')
+    week.dataset.weekRow = ''
+    const day = document.createElement('div')
+    week.append(day)
+    document.body.append(week)
+    return day
+  }
+
+  it('marks nothing on an event, as the event opens rather than a new one starting', () => {
+    vi.useFakeTimers()
+    const day = monthDay()
+    const event = document.createElement('div')
+    event.className = 'event'
+    const title = document.createElement('span')
+    event.append(title)
+    day.append(event)
+    const feedback = createPressFeedback()
+
+    feedback.press(title, finger(10))
+    vi.advanceTimersByTime(150)
+    expect(band()).toBeNull()
+
+    feedback.press(day, finger(10))
+    vi.advanceTimersByTime(150)
+    expect(band()).not.toBeNull()
+  })
+})

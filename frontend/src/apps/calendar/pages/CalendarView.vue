@@ -1050,6 +1050,8 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
           :config="{
             isEditMode: true,
             enableShortcuts: false,
+            labelsOutsideBox: true,
+            hideEmptyAllDay: true,
             eventIcons: timeOffIcons,
           }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
