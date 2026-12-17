@@ -3,16 +3,10 @@ import type * as Y from 'yjs'
 import type { WorkbookClient } from '../core/client'
 import type { BatchCommand, NonBatchCommand } from '../core/commands'
 import { computePivot, parseRangeRect, pivotExtent, rangeReader } from '../engine/pivot'
+import type { GlueStores } from '../sync/editor/glueStores'
 import { cellId } from '../utils/cells'
 import { addSheet, axis, cellKey, initDoc, parseCellKey, roots } from './schema'
-import {
-  docSheets,
-  pivotOutput,
-  readEntries,
-  restoreStores,
-  writeStores,
-  type GlueStores,
-} from './stores'
+import { docSheets, pivotOutput, readEntries, restoreStores, writeStores } from './stores'
 
 export interface CellInput {
   row: number

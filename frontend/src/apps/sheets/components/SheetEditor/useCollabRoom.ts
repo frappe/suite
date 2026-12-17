@@ -15,10 +15,10 @@ import { openSheetSync } from '../../collab/open-sync'
 import type { RestoreNotice } from '../../collab/restore'
 import type { Selection } from '../../collab/selection'
 import type { OpenedSync, SheetSync, SyncStatus } from '../../collab/sheet-sync'
-import type { GlueStores } from '../../collab/stores'
 import type { TypedInputs } from '../../collab/typed-inputs'
 import type { WorkbookClient, WorkerPort } from '../../core/client'
 import { dateOrderIn } from '../../core/date-order'
+import type { GlueStores } from '../../sync/editor/glueStores'
 import { showFailure } from './feedback'
 
 export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>

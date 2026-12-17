@@ -5,11 +5,12 @@ import { getCookieSessionUser } from '@/platform/session'
 
 import type { WorkbookClient } from '../core/client'
 import type { DateOrder } from '../core/date-order'
+import type { GlueStores } from '../sync/editor/glueStores'
 import { sheetsAdapter } from './adapter'
 import { deviceEngineCache, readSavedEngine, startEngine, type EngineCache } from './engine-cache'
 import { createGlue, type Glue } from './glue'
 import { setDateOrder } from './schema'
-import { docSheets, type GlueStores } from './stores'
+import { docSheets } from './stores'
 
 export interface SheetRoom {
   readonly room: CollabRoom

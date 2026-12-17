@@ -11,15 +11,9 @@ import { createPivotEngine } from '../engine/pivot'
 import { createSheetValues } from '../engine/sheet-values'
 import { createSlicerEngine } from '../engine/slicers'
 import { createValidationEngine } from '../engine/validation'
+import type { GlueStores } from '../sync/editor/glueStores'
 import { addSheet, axis, cellKey, lineKey, roots } from './schema'
-import {
-  docSheets,
-  readEntries,
-  restoreStores,
-  storeEntries,
-  writeStores,
-  type GlueStores,
-} from './stores'
+import { docSheets, readEntries, restoreStores, storeEntries, writeStores } from './stores'
 
 function makeStores() {
   return {
