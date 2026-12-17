@@ -6,7 +6,7 @@ from suite.api import preferences
 
 class TestPreferences(IntegrationTestCase):
     def setUp(self):
-        self.user = "prefs-website-user@example.com"
+        self.user = "prefs-user@example.com"
         if not frappe.db.exists("User", self.user):
             frappe.get_doc({"doctype": "User", "email": self.user, "first_name": "Prefs"}).insert(
                 ignore_permissions=True
