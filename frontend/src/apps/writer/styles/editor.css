@@ -5,7 +5,7 @@
 @import url('./table.css');
 @import url('./chrome.css');
 
-.prose.ProseMirror {
+.writer-text.ProseMirror {
   font-size: var(--editor-font-size, 15px);
   line-height: var(--editor-line-height, 1.5);
 }
