@@ -809,6 +809,7 @@ import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
+import { useHiddenRows } from './useHiddenRows.js'
 import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
 import { useMerge } from './useMerge.js'
@@ -4154,33 +4155,26 @@ function doUnfreezeCols() {
   isDirty.value = true
 }
 
-const manualHiddenRows = reactive(new Set())
+const {
+  manualHiddenRows,
+  applyHiddenRows: _applyHiddenRows,
+  hideRowsByHand,
+  unhideAllRowsByHand,
+} = useHiddenRows({
+  getGrid: () => grid,
+  currentSheet,
+  sortFilter,
+  onPainted: () => slicerVersion.value++,
+  onFailure: (e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'),
+})
 const manualHiddenCols = reactive(new Set())
-function _applyHiddenRows() {
-  const sn = currentSheet.value
-  sortFilter
-    .refresh(sn)
-    .then(() => {
-      if (currentSheet.value === sn) _paintHiddenRows()
-    })
-    .catch((e) => showFailure(__("Couldn't apply the filter"), e, 'sheets-filter'))
-}
-function _paintHiddenRows() {
-  const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)
-  const union = new Set([...filterHidden, ...manualHiddenRows])
-  grid?.setHiddenRows(union)
-  grid?.setFilterHiddenRows(filterHidden)
-  slicerVersion.value++
-}
 function _applyHiddenCols() {
   grid?.setHiddenCols(new Set(manualHiddenCols))
 }
 function doHideRows() {
   contextMenu.open = false
   if (!grid) return
-  for (const r of linesToHide('row', grid.getSelection(), contextMenu.targetRow))
-    manualHiddenRows.add(r)
-  _applyHiddenRows()
+  hideRowsByHand(linesToHide('row', grid.getSelection(), contextMenu.targetRow))
   history.push()
   isDirty.value = true
 }
@@ -4195,8 +4189,7 @@ function doHideCols() {
 }
 function doUnhideAllRows() {
   contextMenu.open = false
-  manualHiddenRows.clear()
-  _applyHiddenRows()
+  unhideAllRowsByHand()
   history.push()
   isDirty.value = true
 }
