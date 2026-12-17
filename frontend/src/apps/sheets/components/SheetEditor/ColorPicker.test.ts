@@ -208,6 +208,28 @@ describe('ColorPicker', () => {
     }
   })
 
+  it('opens the custom input at a theme token fallback, light and dark', async () => {
+    const root = document.documentElement
+    const custom = () => document.querySelector<HTMLInputElement>('input[type="color"]')!.value
+    try {
+      root.style.setProperty('--surface-red-2', 'oklch(0.947 0.026 17.626)')
+      await openPicker({ fallback: 'var(--surface-red-2)' })
+      expect(custom()).toBe('#ffe7e7')
+      cleanup?.()
+
+      root.style.setProperty('--surface-red-2', 'oklch(0.333 0.082 22.544)')
+      await openPicker({ fallback: 'var(--surface-red-2)' })
+      expect(custom()).toBe('#592222')
+    } finally {
+      root.style.removeProperty('--surface-red-2')
+    }
+  })
+
+  it('opens the custom input at the picked colour, not the fallback', async () => {
+    await openPicker({ modelValue: '#12ab34', fallback: 'var(--surface-red-2)' })
+    expect(document.querySelector<HTMLInputElement>('input[type="color"]')!.value).toBe('#12ab34')
+  })
+
   it('opens from its own swatch button', async () => {
     const trigger = mountPicker()
     trigger.click()

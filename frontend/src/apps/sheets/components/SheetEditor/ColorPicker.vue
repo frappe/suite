@@ -115,6 +115,8 @@
 import { Popover, Tooltip } from 'frappe-ui'
 import { ref, watch } from 'vue'
 
+import { cssColor } from '../../canvas/constants'
+import { cssColourToHex } from '../../utils/css-hex'
 import { recentColours, refreshRecentColours, rememberColour } from './recentColours'
 
 const PALETTE = {
@@ -236,7 +238,9 @@ const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCas
 const norm = (s) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
 
 const nativeValue = () =>
-  isHex(props.modelValue) ? props.modelValue : isHex(props.fallback) ? props.fallback : '#000000'
+  isHex(props.modelValue)
+    ? props.modelValue
+    : (cssColourToHex(cssColor(props.fallback, '')) ?? '#000000')
 
 const hexBody = ref(isHex(props.modelValue) ? props.modelValue.slice(1) : '')
 watch(
