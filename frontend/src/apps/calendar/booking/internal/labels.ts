@@ -15,10 +15,6 @@ export function lengthLabel(minutes: number): string {
   return __('{0} hr {1} min', [String(hours), String(rest)])
 }
 
-/**
- * A date format that puts the day before the month ("Wed 16 Dec"), as the rest of Calendar does,
- * whatever the browser's locale. Times stay 12-hour.
- */
 export function dayFirstFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat('en-GB', { hourCycle: 'h12', ...options })
 }
