@@ -964,6 +964,40 @@ it('asks for changes when its own access changed, not when that of another docum
   expect(pulls).toBe(1)
 })
 
+it('switches a read-only session to editable and clears transient lost-read on accessChanged', async () => {
+  const net = new Net()
+  let canWrite = false
+  let refusePull = false
+  net.answer = (request) => {
+    if (request.address === 'pull' && refusePull) return jsonAnswer(404, { collab: 'not_found' })
+    if (request.address !== 'open') return undefined
+    const answer = answerRequest(request, net.server, net.copies)
+    const opened: Record<string, unknown> = JSON.parse(new TextDecoder().decode(answer.bytes))
+    return jsonAnswer(200, { ...opened, can_write: canWrite })
+  }
+  const tab = await net.open()
+  expect(tab.session.status.canEdit).toBe(false)
+
+  const seen: boolean[] = []
+  tab.session.listen({ statusChanged: (status) => seen.push(status.canEdit) })
+  canWrite = true
+  await tab.session.accessChanged()
+  await settle(200)
+  expect(tab.session.status.canEdit).toBe(true)
+  expect(seen).toContain(true)
+
+  refusePull = true
+  tab.session.heard({ kind: 'access', message: { lineage: 'L1', kind: 'access' } })
+  await settle(100)
+  expect(tab.session.status.trouble).toBe('lost-read')
+
+  refusePull = false
+  canWrite = false
+  await tab.session.accessChanged()
+  await settle(100)
+  expect([tab.session.status.trouble, tab.session.status.canEdit]).toEqual([null, false])
+})
+
 it('a tab that no longer hears its own changes asks for new ones itself', async () => {
   const net = new Net()
   const [ada, ben] = [await net.open(), await net.open('ben@example.com')]

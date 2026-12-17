@@ -48,17 +48,22 @@ vi.mock('@/platform/collab', () => ({
   openCollabRoom: async (options: Record<string, unknown>) => {
     shared.opens += 1
     shared.opened = options
+    const listeners = new Set<() => void>()
+    const status = (shared.status = {
+      canWrite: true,
+      saveState: 'clean',
+      blockReason: null,
+      isReopenNeeded: false,
+      unsentCount: 0,
+    })
+    const notify = () => {
+      for (const listener of listeners) listener()
+    }
     return {
       state: 'live',
       room: {
         doc: shared.doc,
-        status: (shared.status = {
-          canWrite: true,
-          saveState: 'clean',
-          blockReason: null,
-          isReopenNeeded: false,
-          unsentCount: 0,
-        }),
+        status,
         presence: {
           peers: [],
           ownPid: 1,
@@ -72,9 +77,21 @@ vi.mock('@/platform/collab', () => ({
           },
         },
         onChange: (listener: () => void) => {
-          shared.statusChanged = listener
+          listeners.add(listener)
+          shared.statusChanged = notify
           return () => {
+            listeners.delete(listener)
             shared.statusChanged = () => {}
+          }
+        },
+        loseAccess: async () => {
+          status.canWrite = false
+          notify()
+        },
+        regainAccess: async (mayEdit: () => boolean) => {
+          if (mayEdit()) {
+            status.canWrite = true
+            notify()
           }
         },
         close: async () => {
@@ -257,6 +274,32 @@ describe('a whiteboard joining a call', () => {
       true,
       2,
     ])
+    drawing.close()
+  })
+
+  it('switches between view and edit in place without closing or reopening the room', async () => {
+    shared.doc = new Y.Doc()
+    shared.opens = 0
+    shared.closes = 0
+    const access = ref({ role: 40 })
+    const drawing = createLiveDrawing(
+      fromPartial<DocumentSession>({
+        nodeId: 'node-1',
+        state: ref('Active'),
+        access,
+      }),
+    )
+    await drawing.open()
+    const first = drawing.room.value
+    expect(drawing.editable.value).toBe(true)
+
+    access.value = { role: 10 }
+    await vi.waitFor(() => expect(drawing.editable.value).toBe(false))
+    expect([shared.opens, shared.closes, drawing.room.value]).toEqual([1, 0, first])
+
+    access.value = { role: 40 }
+    await vi.waitFor(() => expect(drawing.editable.value).toBe(true))
+    expect([shared.opens, shared.closes, drawing.room.value]).toEqual([1, 0, first])
     drawing.close()
   })
 })

@@ -48,6 +48,7 @@ export interface CollabSession {
   nodeId: string
   credentials: { fetch: (url: string, init?: RequestInit) => Promise<Response> }
   title: { readonly value: string }
+  onAccessRefresh?: (listener: (fresh: { state: string; role: number }) => void) => () => void
 }
 
 function contentOperation(id: string, method: HttpMethod, path: string): Operation {
@@ -265,7 +266,7 @@ export async function openCollabRoom({
 }): Promise<Opened> {
   const expectedUser = signedIn()
   const device = await roomDevice(session, adapter.app, expectedUser)
-  return openRoom({
+  const opened = await openRoom({
     endpoints: contentEndpoints(session, expectedUser),
     expectedUser,
     adapter,
@@ -276,4 +277,16 @@ export async function openCollabRoom({
     versionRestored: onVersionRestored,
     watch,
   })
+  if (opened.state === 'live' && session.onAccessRefresh) {
+    const { room } = opened
+    const stop = session.onAccessRefresh(({ state, role }) => {
+      void room.refreshAccess(() => state === 'Active' && role >= 40)
+    })
+    const close = room.close.bind(room)
+    room.close = async () => {
+      stop()
+      await close()
+    }
+  }
+  return opened
 }

@@ -3890,6 +3890,28 @@ describe('edit access changing on a converted presentation', () => {
     )
     expect(viewOnly.value).toBe(false)
   })
+
+  it('does not reload or offer editing when a guest share widens from view to edit', async () => {
+    signedIn.user = null
+    try {
+      const room = liveRoom()
+      room.setStatus({ canWrite: false })
+      mounted = await openedSurface({ role: 10, deck: { is_converted: true } })
+      await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
+      const opens = collabRoom.open.mock.calls.length
+
+      mounted.access.value = { role: 40 }
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect(room.close).not.toHaveBeenCalled()
+      expect(collabRoom.open.mock.calls.length).toBe(opens)
+      expect(viewOnly.value).toBe(true)
+      expect(toast.info).not.toHaveBeenCalledWith('You can edit this presentation again')
+    } finally {
+      signedIn.user = 'me@example.com'
+    }
+  })
 })
 
 describe('a presentation left while a request is out', () => {

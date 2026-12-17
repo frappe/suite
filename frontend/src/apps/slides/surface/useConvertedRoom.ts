@@ -454,6 +454,10 @@ export function useConvertedRoom({
       return 'reload'
     }
 
+    if (!mayEdit()) {
+      return 'held'
+    }
+
     await liveRoom.regainAccess(mayEdit)
     if (allowsEditing.value) {
       return 'editing'

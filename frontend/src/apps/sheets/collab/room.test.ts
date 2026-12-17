@@ -226,4 +226,25 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     )
     expect(new Set(writers)).toEqual(new Set([id]))
   })
+
+  it('tracks a new server-issued clientID when a read-only room gains edit access', async () => {
+    const server = fakeServer((await existingSheet()).doc)
+    const a = await openWithClient(server.open)
+    const upgraded = 777
+    Object.defineProperty(a.room.doc, 'clientID', {
+      value: upgraded,
+      writable: true,
+      configurable: true,
+    })
+    server.rooms[0]!.setStatus({ canWrite: true })
+    server.rooms[0]!.outbox.splice(0)
+
+    await typeIn(a, 4, 1, 'after upgrade')
+
+    expect([a.room.doc.clientID, a.doc.clientID]).toEqual([upgraded, upgraded])
+    const writers = server.rooms[0]!.outbox.flatMap((u) =>
+      Y.decodeUpdate(u).structs.map((st) => st.id.client),
+    )
+    expect(new Set(writers)).toEqual(new Set([upgraded]))
+  })
 })

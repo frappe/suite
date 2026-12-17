@@ -674,6 +674,38 @@ describe('document session access', () => {
     expect(session.canShare.value).toBe(true)
     session.dispose()
   })
+
+  it('refreshAccess with a new token seeds it, re-reads access, and notifies listeners before updating access', async () => {
+    const sent: Array<string | null> = []
+    let currentRole = 40
+    const record = async (_url: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get('X-Drive-Links'))
+      return new Response(
+        JSON.stringify({
+          data: { ...documentNode('deck'), access: { role: currentRole, via_link: null } },
+        }),
+      )
+    }
+    vi.stubGlobal('fetch', vi.fn(record))
+    driveLinks.seed(code(0), 'deck')
+    const session = await openDriveDocumentSession('deck', {
+      client: testClient(createTransport({ fetch: record })),
+      window: new EventTarget(),
+    })
+    const events: Array<{ freshRole: number; observedRole: number | undefined }> = []
+    const stop = session.onAccessRefresh?.((fresh) => {
+      events.push({ freshRole: fresh.role, observedRole: session.access.value.role })
+    })
+
+    currentRole = 10
+    await session.refreshAccess(code(1))
+
+    expect(sent.at(-1)).toBe(code(1))
+    expect(session.access.value.role).toBe(10)
+    expect(events).toEqual([{ freshRole: 10, observedRole: 40 }])
+    stop?.()
+    session.dispose()
+  })
 })
 
 describe('document session rename', () => {

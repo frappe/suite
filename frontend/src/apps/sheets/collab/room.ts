@@ -33,8 +33,8 @@ export interface OpenSheetOptions {
 
 const FORWARDED = Symbol('sheets-forwarded')
 
-function pinClientID(doc: Y.Doc, id: number): void {
-  Object.defineProperty(doc, 'clientID', { get: () => id, set: () => {}, configurable: true })
+function pinClientID(doc: Y.Doc, getId: () => number): void {
+  Object.defineProperty(doc, 'clientID', { get: getId, set: () => {}, configurable: true })
 }
 
 export async function openSheetRoom({
@@ -71,9 +71,9 @@ export async function openSheetRoom({
   }
 }
 
-function newDoc(clientID: number): Y.Doc {
+function newDoc(getId: () => number): Y.Doc {
   const doc = new Y.Doc()
-  pinClientID(doc, clientID)
+  pinClientID(doc, getId)
   return doc
 }
 
@@ -86,9 +86,15 @@ async function glueRoom(
   newSheetOrder: DateOrder,
 ): Promise<SheetRoom> {
   const saved = await readSavedEngine(cache, name)
-  const clientID = room.doc.clientID
-  pinClientID(room.doc, clientID)
-  const start = startEngine(cache, name, saved, room, () => newDoc(clientID))
+  let clientID = room.doc.clientID
+  const getClientID = () => clientID
+  pinClientID(room.doc, getClientID)
+  const stopClientID = room.onChange(() => {
+    if (room.doc.clientID === clientID) return
+    clientID = room.doc.clientID
+    pinClientID(room.doc, getClientID)
+  })
+  const start = startEngine(cache, name, saved, room, () => newDoc(getClientID))
   const { doc } = start
   const isNew = !docSheets(doc).length
   const glue = createGlue({ doc, client, stores })
@@ -102,6 +108,7 @@ async function glueRoom(
   room.doc.on('update', fromRoom)
   doc.on('update', toRoom)
   const unhook = () => {
+    stopClientID()
     room.doc.off('update', fromRoom)
     doc.off('update', toRoom)
     glue.stop()

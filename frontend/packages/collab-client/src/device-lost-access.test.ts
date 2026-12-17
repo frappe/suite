@@ -302,17 +302,63 @@ describe('collab room on a device', () => {
     expect([room.status.canWrite, room.status.blockReason]).toEqual([false, null])
   })
 
-  it('a tab opened without the right to edit stays read-only when access comes back, as the server gave it no session', async () => {
+  it('a tab opened without the right to edit acquires a session and edits once access comes back', async () => {
     const server = fakeServer()
     const kept = await device()
     server.access.canWrite = false
     const room = await join(server.endpoints(), { device: kept })
+    expect(room.status.canWrite).toBe(false)
 
-    await room.loseAccess('lost_edit')
     server.access.canWrite = true
     await room.regainAccess(() => true)
+    room.doc.getText('t').insert(0, 'upgraded')
+    await room.flush()
 
-    expect([room.status.canWrite, room.status.blockReason]).toEqual([false, null])
+    const next = await join(server.endpoints())
+    expect([room.status.canWrite, room.status.blockReason, server.rows.length, text(next)]).toEqual(
+      [true, null, 1, 'upgraded'],
+    )
+  })
+
+  it('a tab opened without the right to edit stays read-only when the server still refuses a session or the user is a guest', async () => {
+    const server = fakeServer()
+    server.access.canWrite = false
+    const member = await join(server.endpoints())
+    await member.regainAccess(() => true)
+    expect([member.status.canWrite, member.status.blockReason]).toEqual([false, null])
+
+    const guest = await join(server.endpoints(), { signedIn: () => 'Guest' })
+    server.access.canWrite = true
+    await guest.regainAccess(() => true)
+    expect([guest.status.canWrite, guest.status.blockReason]).toEqual([false, null])
+  })
+
+  it('a clean tab blocked by a revoked token recovers and pulls once refreshAccess runs', async () => {
+    const server = fakeServer()
+    const kept = await device()
+    const room = await join(server.endpoints(), { device: kept })
+
+    server.access.refuse = reply(404, { collab: 'not_found' })
+    await room.pull()
+    expect([room.status.blockReason, room.status.canWrite]).toEqual(['lost_read', false])
+
+    server.access.refuse = null
+    await room.refreshAccess(() => true)
+    room.doc.getText('t').insert(0, 'after rotation')
+    await room.flush()
+    expect([room.status.blockReason, room.status.canWrite, server.rows.length]).toEqual([
+      null,
+      true,
+      1,
+    ])
+
+    server.access.refuse = reply(404, { collab: 'not_found' })
+    await room.pull()
+    expect(room.status.blockReason).toBe('lost_read')
+
+    server.access.refuse = null
+    await room.refreshAccess(() => false)
+    expect([room.status.blockReason, room.status.canWrite]).toEqual([null, false])
   })
 
   it('a tab shut while it reads the work a closed tab left takes none of it, which stays for a later tab', async () => {
