@@ -15,8 +15,14 @@ const props = defineProps<{
   confirm: (options: CaptureOptions) => Promise<unknown>
   e2ee?: boolean
   videoOnly?: boolean
+  summaryAvailable?: boolean
 }>()
 const open = defineModel<boolean>('open', { default: false })
+const showSummaryHint = computed(
+  () =>
+    (props.summaryAvailable ?? window.meet_summary_available === true) &&
+    options.value.transcription_enabled,
+)
 const options = ref(defaultCaptureOptions())
 const starting = ref(false)
 const startError = ref('')
@@ -84,12 +90,16 @@ const actions = computed(() => [
         :label="__('Record video')"
         :disabled="starting || e2ee"
       />
-      <Switch
-        v-if="!videoOnly"
-        v-model="options.transcription_enabled"
-        :label="__('Transcribe speech')"
-        :disabled="starting || e2ee"
-      />
+      <div v-if="!videoOnly" class="space-y-1">
+        <Switch
+          v-model="options.transcription_enabled"
+          :label="__('Transcribe speech')"
+          :disabled="starting || e2ee"
+        />
+        <p v-if="showSummaryHint" class="text-p-sm text-ink-gray-6">
+          {{ __('Includes an AI summary.') }}
+        </p>
+      </div>
       <p class="text-p-base text-ink-gray-7">
         {{
           __(
