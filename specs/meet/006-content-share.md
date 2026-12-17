@@ -177,9 +177,11 @@ caret in Writer.
   co-host. The Call Grant is the Sharer's, minted from their Manage on the
   document, so nobody else can keep it standing on their behalf. A host who
   wants to go on can share the document again with their own access.
-- Stopping does not offer "Keep access". The Call Grant ends with the share. A
-  Sharer who wants people to keep the document shares it through Drive, which
-  shows who gets what and stays under their control.
+- Sharing a file into a call grants signed-in call members lasting per-user Drive
+  access at the chosen role (View or Edit), without downgrading higher existing
+  access or overriding an explicit deny. Stopping revokes only the temporary
+  guest Call Grant link; signed-in members keep their Drive access and the
+  Sharer can manage or revoke individual grants through Drive.
 
 ## Slices
 

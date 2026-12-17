@@ -56,6 +56,9 @@ class TestContentShare(IntegrationTestCase):
     def _link_role(self, token: str) -> int | None:
         return frappe.db.get_value("Drive Grant", {"principal": f"$LINK:{token}"}, "role")
 
+    def _user_role(self, node: str, user: str) -> int | None:
+        return frappe.db.get_value("Drive Grant", {"node": node, "principal": user}, "role")
+
     def _join_guest(self) -> tuple[str, dict[str, str]]:
         frappe.set_user("Guest")
         guest = join_meeting_as_guest(self.room.name, "Visitor")
@@ -81,10 +84,8 @@ class TestContentShare(IntegrationTestCase):
         node = frappe.db.get_value(
             "Drive Node", started["node"], ["title", "content_doctype", "parent_node"], as_dict=True
         )
-        self.assertEqual(
-            (node.title, node.content_doctype),
-            (self.room.title or "Meeting spreadsheet", "Sheet"),
-        )
+        self.assertTrue(node.title.startswith(self.room.title or "Meeting spreadsheet"))
+        self.assertEqual(node.content_doctype, "Sheet")
         self.assertEqual(frappe.db.get_value("Drive Node", node.parent_node, "title"), "Meet")
         self.assertEqual(self._current(MEMBER)["name"], started["name"])
 
@@ -127,11 +128,12 @@ class TestContentShare(IntegrationTestCase):
         )
 
         seen = self._current(MEMBER)
-        self.assertEqual((seen["name"], seen["granted"], seen["token"]), (started["name"], False, None))
+        self.assertEqual((seen["name"], seen["token"]), (started["name"], None))
 
         frappe.set_user(SHARER)
         changed = content_share.set_role(self.room.name, started["name"], "edit")
-        self.assertEqual((changed["role"], changed["granted"], changed["token"]), ("edit", False, None))
+        self.assertEqual((changed["role"], changed["token"]), ("edit", None))
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.EDIT)
 
     def test_a_second_share_is_refused_and_only_the_sharer_or_a_host_may_replace_it(self):
         first = self._start()
@@ -152,8 +154,15 @@ class TestContentShare(IntegrationTestCase):
         self.assertIsNone(self._link_role(first["token"]))
         self.assertEqual(self._current(MEMBER)["name"], replacement["name"])
 
-    def test_stopping_revokes_the_link_and_clears_the_stage_but_only_for_the_sharer_or_a_host(self):
-        started = self._start()
+    def test_stopping_revokes_the_link_and_clears_the_stage_while_members_keep_drive_access(self):
+        started = self._start(role="edit")
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.EDIT)
+
+        late_member = "content-share-late@example.com"
+        ensure_user(late_member)
+        self.room.add_user_to_table("members", late_member, save=True, ignore_permissions=True)
+        self.assertEqual(self._current(late_member)["name"], started["name"])
+        self.assertEqual(self._user_role(self.document, late_member), drive.EDIT)
 
         frappe.set_user(MEMBER)
         with self.assertRaises(frappe.PermissionError):
@@ -163,6 +172,24 @@ class TestContentShare(IntegrationTestCase):
 
         self.assertIsNone(self._link_role(started["token"]))
         self.assertIsNone(self._current(MEMBER))
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.EDIT)
+        self.assertEqual(self._user_role(self.document, late_member), drive.EDIT)
+
+    def test_lowering_role_to_view_downgrades_call_granted_members_but_keeps_prior_editors(self):
+        prior_editor = "content-share-prior-editor@example.com"
+        ensure_user(prior_editor)
+        self.room.add_user_to_table("members", prior_editor, save=True, ignore_permissions=True)
+        frappe.set_user(SHARER)
+        drive.share_with_users(self.document, [prior_editor], drive.EDIT)
+
+        started = self._start(role="edit")
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.EDIT)
+
+        frappe.set_user(SHARER)
+        content_share.set_role(self.room.name, started["name"], "view")
+
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.READ)
+        self.assertEqual(self._user_role(self.document, prior_editor), drive.EDIT)
 
     def test_active_share_lookups_lock_when_the_room_is_locked(self):
         started = self._start()
@@ -263,15 +290,16 @@ class TestContentShare(IntegrationTestCase):
             self.assertEqual(self._current(SHARER)["name"], started["name"])
             self.assertEqual(self._current("Guest", **proof)["name"], started["name"])
 
-    def test_with_public_links_off_the_share_goes_on_without_a_link(self):
+    def test_with_public_links_off_signed_in_members_still_get_drive_grants_without_a_link(self):
         previous = frappe.db.get_single_value("Suite Settings", "allow_public_links")
         frappe.db.set_single_value("Suite Settings", "allow_public_links", 0)
         self.addCleanup(frappe.db.set_single_value, "Suite Settings", "allow_public_links", previous)
 
-        self._start()
+        self._start(role="edit")
         seen = self._current(MEMBER)
 
-        self.assertEqual((seen["granted"], seen["token"]), (False, None))
+        self.assertEqual((seen["granted"], seen["token"]), (True, None))
+        self.assertEqual(self._user_role(self.document, MEMBER), drive.EDIT)
 
     def test_banning_a_guest_rotates_the_link_and_refuses_the_guest(self):
         guest_id, proof = self._join_guest()

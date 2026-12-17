@@ -9,7 +9,8 @@ alive; `end_lapsed` ends a share that stops being kept alive. Ending revokes
 the link, and banning a guest rotates it.
 """
 
-from collections.abc import Iterator
+import json
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 from typing import Literal, NotRequired, TypedDict
@@ -89,6 +90,7 @@ def _start_locked(room: MeetRoom, user: str, node: str, role: str, replace: bool
         _end(room, active, "replaced", publish=False)
 
     expires_on = add_to_date(now_datetime(), seconds=LINK_LIFETIME.total_seconds())
+    granted_users = _grant_members(node, room.get_members(), role)
     link = _mint(node, role, expires_on)
     share = frappe.get_doc(
         {
@@ -104,6 +106,7 @@ def _start_locked(room: MeetRoom, user: str, node: str, role: str, replace: bool
             "link_grant": link["grant"] if link else None,
             "link_token": link["token"] if link else None,
             "link_expires_on": expires_on,
+            "granted_users": json.dumps(granted_users) if granted_users else None,
             "kept_alive_at": now_datetime(),
         }
     ).insert(ignore_permissions=True)
@@ -166,9 +169,17 @@ def set_role(meeting_id: str, share: str, role: str) -> ContentShare:
             )
         expires_on = current.link_expires_on
         link = _mint(current.node, role, expires_on) if _before(expires_on) else None
+        granted = _granted_users(current)
+        if role == "edit":
+            added = _grant_members(current.node, room.get_members(), "edit")
+            if added:
+                granted = list(dict.fromkeys([*granted, *added]))
+        else:
+            _grant_members(current.node, granted, "view", downgrade=True)
         current.role = role
         current.link_grant = link["grant"] if link else None
         current.link_token = link["token"] if link else None
+        current.granted_users = json.dumps(granted) if granted else None
         current.version += 1
         current.save(ignore_permissions=True)
         _publish(room, current)
@@ -222,6 +233,16 @@ def current(
     if not active:
         frappe.local.response["data"] = None
         return None
+    caller = frappe.session.user
+    if caller != "Guest" and caller != active.sharer:
+        granted = _granted_users(active)
+        if caller not in granted:
+            with _as_sharer(active.sharer):
+                added = _grant_members(active.node, [caller], active.role)
+            if added:
+                granted = list(dict.fromkeys([*granted, *added]))
+                active.db_set("granted_users", json.dumps(granted), update_modified=False)
+                active.granted_users = json.dumps(granted)
     return _view(active, with_token=True)
 
 
@@ -382,7 +403,7 @@ def _view(share, *, with_token: bool) -> ContentShare:
     if with_token:
         view["token"] = (
             get_decrypted_password(DOCTYPE, share.name, "link_token", raise_exception=False)
-            if view["granted"]
+            if _link_active(share)
             else None
         )
     return view
@@ -392,9 +413,31 @@ def _before(expires_on) -> bool:
     return not expires_on or get_datetime(expires_on) > now_datetime()
 
 
-def _granted(share) -> bool:
-    """Whether the share's link still stands: minted, and before the expiry stamped at the share's start."""
+def _granted_users(share) -> list[str]:
+    raw = share.get("granted_users")
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    return [str(u) for u in parsed] if isinstance(parsed, list) else []
+
+
+def _grant_members(node: str, members: Iterable[str], role: Role, *, downgrade: bool = False) -> list[str]:
+    try:
+        return drive.share_with_users(node, members, ROLES[role], downgrade=downgrade)
+    except drive.DriveError:
+        return []
+
+
+def _link_active(share) -> bool:
     return bool(share.link_grant) and _before(share.get("link_expires_on"))
+
+
+def _granted(share) -> bool:
+    """Whether the share granted access: either a live call link or per-user Drive grants."""
+    return _link_active(share) or bool(_granted_users(share))
 
 
 def _name(user: str) -> str:
