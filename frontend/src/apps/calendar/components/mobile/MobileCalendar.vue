@@ -15,8 +15,9 @@
       </template>
       <template #actions>
         <Button
-          variant="ghost"
-          class="mr-2 !h-10 !rounded-full"
+          v-if="!showsToday"
+          variant="subtle"
+          class="mr-2 !h-8 !rounded-full"
           :label="__('Today')"
           @click="goToToday"
         />
@@ -64,14 +65,12 @@
       </div>
     </div>
     <BottomSheet v-model:open="isPickerOpen">
-      <div class="px-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <MiniMonth
-          :month="pickerMonth.month"
-          :year="pickerMonth.year"
-          :calendar-color="calendarColor"
-          :selected="dayjs(selected).toDate()"
-          touch
-          @select="(date) => pickDate(dayjs(date).format('YYYY-MM-DD'))"
+      <div class="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2">
+        <PhoneMonth
+          v-model:month="pickerMonth"
+          :first="selected"
+          :jump="toToday"
+          @pick="pickDate"
         />
       </div>
     </BottomSheet>
@@ -79,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Dayjs } from 'dayjs/esm'
 import { BottomSheet, Button } from 'frappe-ui'
 import { Calendar, calendarDaySpan } from 'frappe-ui/experimental'
 import {
@@ -93,8 +93,8 @@ import {
   watch,
 } from 'vue'
 
-import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeedback'
+import PhoneMonth, { type MonthJump } from '@/apps/calendar/components/PhoneMonth.vue'
 import { timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
@@ -104,6 +104,7 @@ import { whenIdle } from '@/platform/idle'
 import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { createSwipeGesture, dragHeading, type SwipeOffset } from '@/platform/swipe-gesture'
+import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
   events: any[]
@@ -111,7 +112,6 @@ const props = defineProps<{
   view: MobileView
   now: Date
   loading?: boolean
-  calendarColor: (calendar: string) => string
 }>()
 
 const emit = defineEmits<{
@@ -126,9 +126,18 @@ const isWeek = computed(() => props.view === 'week')
 const isDay = computed(() => props.view === 'day')
 
 const isPickerOpen = ref(false)
-const pickerMonth = ref({ month: 0, year: 0 })
+const pickerMonth = ref(dayjs())
 
-watch(isPickerOpen, (open) => open && (pickerMonth.value = viewedMonth.value))
+watch(
+  isPickerOpen,
+  (open) =>
+    open && (pickerMonth.value = dayjs(new Date(viewedMonth.value.year, viewedMonth.value.month))),
+)
+
+const toToday = (month: Dayjs): MonthJump | null =>
+  month.isSame(props.now, 'month')
+    ? null
+    : { label: __('Today'), to: dayjs(props.now).startOf('month') }
 
 const pickDate = (date: string) => {
   isPickerOpen.value = false
@@ -250,6 +259,9 @@ const title = computed(() => {
   if (isDay.value) return { label: day.format('dddd'), year: day.format('D MMM') }
   return { label: day.format('MMMM'), year: day.format('YYYY') }
 })
+const showsToday = computed(
+  () => props.view !== 'agenda' && dayjs(dateFor(heading.value)).isSame(props.now, unit.value),
+)
 const titleText = computed(() => `${title.value.label} ${title.value.year ?? ''}`.trim())
 
 hidePhoneBarsOnScroll(box, { within: true, showOn: () => props.view })
