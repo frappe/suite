@@ -103,6 +103,7 @@ describe('PivotFieldPicker', () => {
     await settle()
     expect(onSelect).toHaveBeenCalledWith('Revenue')
     expect(onClosed).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(document.querySelector('button[data-open]'))
   })
 
   it('moves through the list with the arrow keys', async () => {

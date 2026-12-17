@@ -41,7 +41,7 @@
             </ColorPicker>
             <TextInput
               v-model="item.label"
-              class="sn-vd-item-input"
+              class="min-w-0 flex-1"
               :placeholder="__('Item')"
               @keydown.enter.prevent="addListItem(i)"
               @paste="onListPaste($event, i)"
@@ -369,10 +369,6 @@ function removeValidation() {
   box-shadow:
     0 0 0 2px var(--surface-base),
     0 0 0 3.5px var(--outline-gray-4);
-}
-.sn-vd-item-input {
-  flex: 1;
-  min-width: 0;
 }
 .sn-vd-add {
   align-self: flex-start;

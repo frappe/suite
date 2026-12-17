@@ -16,7 +16,7 @@
             size="sm"
             :placeholder="__('e.g. ::')"
             :aria-label="__('Custom separator')"
-            class="sn-sp-custom-input"
+            class="min-w-0 flex-1"
             @keydown="keepKeysInInput"
           />
         </div>
@@ -26,8 +26,8 @@
 </template>
 
 <script setup>
-import { Button, TextInput } from 'frappe-ui'
-import { computed, h, nextTick, ref, watch } from 'vue'
+import { TextInput } from 'frappe-ui'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -60,12 +60,10 @@ function picked(isOn) {
   return isOn ? { selected: true, icon: 'lucide-check' } : { selected: false }
 }
 
-function action(label, variant, event) {
+function action(label, icon, event) {
   return {
     label,
-    slots: {
-      item: () => h(Button, { size: 'sm', variant, label }),
-    },
+    icon,
     onClick: (e) => {
       e.preventDefault()
       emit(event)
@@ -99,7 +97,10 @@ const options = computed(() => [
   {
     group: 'actions',
     hideLabel: true,
-    options: [action(__('Cancel'), 'ghost', 'cancel'), action(__('Apply'), 'solid', 'apply')],
+    options: [
+      action(__('Apply'), 'lucide-check', 'apply'),
+      action(__('Cancel'), 'lucide-x', 'cancel'),
+    ],
   },
 ])
 
@@ -173,20 +174,9 @@ const style = computed(() => {
 .sn-sp-menu :deep([data-slot='content']) {
   min-width: 232px;
 }
-.sn-sp-menu :deep([data-slot='group']:last-child) {
-  flex-direction: row;
-  justify-content: flex-end;
-  gap: 6px;
-}
 .sn-sp-custom {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.sn-sp-custom-input {
-  flex: 1;
-  min-width: 0;
-  max-width: 130px;
-  margin-left: auto;
 }
 </style>

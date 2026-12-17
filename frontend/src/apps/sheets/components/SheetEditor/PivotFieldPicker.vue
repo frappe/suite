@@ -8,7 +8,9 @@
   >
     <template #trigger="{ open: isOpen }">
       <div class="pfp-wrap">
-        <slot :is-open="isOpen" />
+        <div ref="wrap">
+          <slot :is-open="isOpen" />
+        </div>
       </div>
     </template>
     <template #search-prefix>
@@ -19,7 +21,7 @@
 
 <script setup>
 import { Combobox } from 'frappe-ui'
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 defineProps({
   fields: { type: Array, required: true },
@@ -28,8 +30,20 @@ const emit = defineEmits(['select', 'opened', 'closed'])
 
 const open = ref(false)
 const picked = ref(null)
+const wrap = useTemplateRef('wrap')
 
-watch(open, (isOpen) => emit(isOpen ? 'opened' : 'closed'))
+function focusLost() {
+  const el = document.activeElement
+  return !el || el === document.body || !el.isConnected || Boolean(el.closest('[data-selection]'))
+}
+
+watch(open, (isOpen) => {
+  emit(isOpen ? 'opened' : 'closed')
+  if (isOpen) return
+  setTimeout(() => {
+    if (focusLost()) wrap.value?.querySelector('button')?.focus({ preventScroll: true })
+  })
+})
 
 watch(picked, (f) => {
   if (f == null) return

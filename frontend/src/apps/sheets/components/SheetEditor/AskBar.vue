@@ -9,7 +9,7 @@
           type="text"
           variant="ghost"
           size="md"
-          class="ab-input"
+          class="min-w-0 flex-1"
           :placeholder="
             __('Ask about {0}…  e.g. “sum each column below”', [
               selectionLabel || __('your selection'),
@@ -111,10 +111,6 @@ onMounted(async () => {
 .ab-spark {
   @apply text-base;
   line-height: 1;
-}
-.ab-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .ab-msg {
