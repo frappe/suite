@@ -63,6 +63,12 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
+        <FollowPill
+          v-if="followedPerson"
+          :name="followedPerson.full_name"
+          :colour="followedPerson.colour"
+          @stop="following.stop"
+        />
         <div v-if="peopleHere.length" class="contents" data-follow-picker>
           <UsersBar :users="peopleHere" @pick="following.follow" />
         </div>
@@ -256,12 +262,7 @@
             @mouseleave="remoteCursorNames.clearPointer"
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
-            <FollowFrame
-              v-if="followedPerson"
-              :name="followedPerson.full_name"
-              :colour="followedPerson.colour"
-              @stop="following.stop"
-            />
+            <FollowFrame v-if="followedPerson" :colour="followedPerson.colour" />
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -779,6 +780,7 @@ import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
 import FollowFrame from './FollowFrame.vue'
+import FollowPill from './FollowPill.vue'
 import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
