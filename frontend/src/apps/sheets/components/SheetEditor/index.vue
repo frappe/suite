@@ -63,7 +63,7 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
-        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="goToPerson" />
+        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="following.follow" />
         <input
           ref="csvInputRef"
           name="csv-import"
@@ -254,6 +254,12 @@
             @mouseleave="remoteCursorNames.clearPointer"
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
+            <FollowFrame
+              v-if="followedPerson"
+              :name="followedPerson.full_name"
+              :colour="followedPerson.colour"
+              @stop="following.stop"
+            />
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -426,7 +432,7 @@
             @tab-click="onTabClick"
             @rename-end="_refocusGridAfterDialog"
             @tab-menu="_onTabMenu"
-            @peer-click="goToPerson"
+            @peer-click="following.follow"
           />
         </div>
         <slot name="aside" />
@@ -770,6 +776,7 @@ import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
+import FollowFrame from './FollowFrame.vue'
 import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
@@ -779,7 +786,6 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import { createNoteDrafts } from './noteDrafts'
 import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
-import { jumpToPerson } from './peerJump'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -808,6 +814,7 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowPerson } from './useFollowPerson'
 import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useHiddenRows } from './useHiddenRows.js'
@@ -2269,17 +2276,20 @@ function onTabClick(name, e) {
   }
 }
 
-function goToPerson(id) {
-  jumpToPerson(
-    presentUsers.value.find((u) => u.user === id),
-    {
-      currentSheet: () => currentSheet.value,
-      sheetNames: () => sheetNames.value,
-      openSheet: onTabClick,
-      getGrid: () => grid,
-    },
-  )
-}
+const following = useFollowPerson({
+  users: presentUsers,
+  followers: collab.followers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  getGrid: () => grid,
+  area: () => gridWrapRef.value,
+  shareFollowing: collab.shareFollowing,
+  shareView: collab.shareView,
+})
+const followedPerson = computed(
+  () => presentUsers.value.find((u) => u.user === following.followed.value) ?? null,
+)
 
 const tabDragName = ref(null)
 const tabDragOver = ref(null)

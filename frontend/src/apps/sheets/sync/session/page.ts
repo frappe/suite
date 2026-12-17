@@ -128,6 +128,8 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
         ...peer,
         selection: readSelection(states.get(peer.pid)?.cursor),
         typed: readTyped(states.get(peer.pid)?.typed),
+        view: readSelection(states.get(peer.pid)?.view),
+        following: readTyped(states.get(peer.pid)?.following),
       }))
     },
     get ownPid() {
@@ -141,6 +143,8 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
       const typed = readTyped(presence.awareness.getLocalState()?.typed) ?? 0
       presence.awareness.setLocalStateField('typed', typed + 1)
     },
+    view: (view) => presence.awareness.setLocalStateField('view', view),
+    follow: (pid) => presence.awareness.setLocalStateField('following', pid),
     onChange: (listener) => presence.onChange(listener),
   }
 }

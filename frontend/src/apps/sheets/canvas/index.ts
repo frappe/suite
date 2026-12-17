@@ -619,6 +619,12 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       editor.reposition()
       render()
     },
+    getTopLeft: () => ({ r: geo.firstVisRow(), c: geo.firstVisCol() }),
+    showTopLeft(r, c) {
+      vp.scrollToTopLeft(r, c)
+      editor.reposition()
+      render()
+    },
 
     getColWidth: (c) => vm.colWidth(c),
     setColWidth(c, w) {
