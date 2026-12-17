@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+from pathlib import Path
 from unittest.mock import DEFAULT, patch
 from uuid import uuid4
 
@@ -11,6 +12,11 @@ from frappe.tests import IntegrationTestCase
 
 from suite.suite_core.patches.make_suite_users_system_users import execute
 
+PATCH = "suite.suite_core.patches.make_suite_users_system_users"
+ROLE_PATCHES = (
+    "suite.meet.patches.switch_meet_user_to_suite_user",
+    "suite.mail.patches.create_suite_user_role",
+)
 SUITE_ROLES = ("Suite User", "Suite Admin")
 
 
@@ -61,6 +67,8 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
         frappe.db.delete("Has Role", {"parent": ("in", (admin, outsider)), "role": "Suite User"})
         unsaveable = make_user()
         frappe.db.set_value("User", unsaveable, "first_name", "")
+        disabled = make_user()
+        frappe.db.set_value("User", disabled, "enabled", 0)
         on_custom_type = make_user(sessions=1)
         frappe.get_doc({"doctype": "User Type", "name": "Custom Type"}).db_insert()
         frappe.db.set_value("User", on_custom_type, "user_type", "Custom Type")
@@ -71,7 +79,7 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
 
         execute()
 
-        for user in (member, admin, unsaveable):
+        for user in (member, admin, unsaveable, disabled):
             self.assertEqual(user_type(user), "System User")
             self.assertEqual(session_count(user), 0)
 
@@ -81,11 +89,18 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
 
         import_doc(frappe.get_app_path("suite", "fixtures", "role.json"))
 
+        self.assertEqual(user_type(admin), "System User")
         self.assertEqual(frappe.db.get_value("User", member, "modified"), modified)
         self.assertEqual(session_count(system_manager), 1)
         for user, kept_type in ((outsider, "Website User"), (on_custom_type, "Custom Type")):
             self.assertEqual(user_type(user), kept_type)
             self.assertEqual(session_count(user), 1)
+
+    def test_it_runs_after_the_patches_that_give_out_the_suite_roles(self) -> None:
+        lines = Path(frappe.get_app_path("suite", "patches.txt")).read_text().splitlines()
+
+        for role_patch in ROLE_PATCHES:
+            self.assertGreater(lines.index(PATCH), lines.index(role_patch))
 
     def test_retry_finishes_a_run_that_died_between_a_users_sessions(self) -> None:
         member = make_user(sessions=2)
