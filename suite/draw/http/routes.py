@@ -7,7 +7,7 @@ from suite import draw
 from suite.composition.http import Route
 
 READS_A_MINUTE = 300
-read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
+read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=True, user_based=True)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])

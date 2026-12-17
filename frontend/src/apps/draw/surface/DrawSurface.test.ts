@@ -15,10 +15,12 @@ interface Opened {
   isPaused: Ref<boolean>
   hasUnsent: Ref<boolean>
   open: ReturnType<typeof vi.fn>
+  reopen: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
 }
 const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
+  options: fromPartial<{ follow: () => string | null; onUnfollow: () => void } | null>(null),
   header: fromPartial<Record<string, unknown> | null>(null),
 }))
 
@@ -62,17 +64,20 @@ vi.mock('@/platform/collab/UsersBar.vue', () => ({ default: { render: () => null
 vi.mock('./liveDrawing', async () => {
   const { ref } = await import('vue')
   return {
-    createLiveDrawing: () => {
+    createLiveDrawing: (_session: unknown, options: typeof drawing.options) => {
+      drawing.options = options
       const opened = {
         mode: ref('live'),
         readable: ref(true),
         editable: ref(true),
         isPaused: ref(false),
+        isUnreadable: ref(false),
         hasUnsent: ref(false),
         saveState: ref('clean'),
         collaborators: ref([]),
         room: ref(null),
         open: vi.fn(),
+        reopen: vi.fn(),
         close: vi.fn(() => committed.order.push('close')),
       }
       drawing.opened = opened
@@ -84,8 +89,8 @@ vi.mock('./liveDrawing', async () => {
 let app: App | null = null
 const host = document.createElement('div')
 
-function openDrawing() {
-  app = createApp(DrawSurface, { session: fromPartial<DocumentSession>({}) })
+function openDrawing(props: Record<string, unknown> = {}) {
+  app = createApp(DrawSurface, { session: fromPartial<DocumentSession>({}), ...props })
   app.mount(host)
   return drawing.opened!
 }
@@ -160,4 +165,33 @@ it('opens the room on mount, and on leaving writes the open text and stroke befo
   app?.unmount()
   app = null
   expect(committed.order).toEqual(['commit', 'close'])
+})
+
+it('reopens a failed drawing in place from its notice when it is in a call', async () => {
+  const opened = openDrawing({ focused: true })
+  opened.mode.value = 'failed'
+  await nextTick()
+
+  const reload = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Reload',
+  )
+  expect(reload).toBeDefined()
+  reload!.click()
+  await nextTick()
+
+  expect(opened.reopen).toHaveBeenCalledOnce()
+})
+
+it('shows only the whiteboard in a call, leaving the rail and navigation alone, and follows who it is told', async () => {
+  const { onBeforeRouteLeave } = await import('vue-router')
+  const unfollowed = vi.fn()
+  openDrawing({ focused: true, follow: 'ana@example.com', 'onUpdate:follow': unfollowed })
+
+  expect(drawing.header).toBeNull()
+  expect(railHidden.value).toBe(false)
+  expect(onBeforeRouteLeave).not.toHaveBeenCalled()
+  expect(drawing.options?.follow()).toBe('ana@example.com')
+
+  drawing.options?.onUnfollow()
+  expect(unfollowed).toHaveBeenCalledWith(null)
 })

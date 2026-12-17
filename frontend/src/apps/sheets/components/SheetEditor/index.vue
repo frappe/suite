@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-root">
+  <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -39,6 +39,7 @@
         >{{ __('Reload') }}</Button
       >
       <Button
+        v-if="!focused"
         :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
@@ -799,7 +800,7 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog } from '@/platform/shortcuts'
+import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { chipColor } from '../../canvas/chip-geometry'
@@ -890,6 +891,7 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
@@ -943,8 +945,16 @@ const props = defineProps({
     type: Object,
     default: () => ({ copy: [], document: [], remove: [] }),
   },
+  followUser: {
+    type: String,
+    default: null,
+  },
+  focused: {
+    type: Boolean,
+    default: false,
+  },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen'])
+const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -2228,6 +2238,14 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
+useFollowSheet({
+  followUser: () => props.followUser,
+  users: presentUsers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  unfollow: () => emit('unfollow'),
+})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
@@ -2716,13 +2734,13 @@ function _setupEventListeners() {
   gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
     passive: true,
   })
-  window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('keydown', onSheetKey)
   document.addEventListener('paste', onDocPaste)
   document.addEventListener('copy', onDocCopy)
   document.addEventListener('cut', onDocCut)
   document.addEventListener('mousedown', _onDocMouseDown)
-  window.addEventListener('focus', _refocusGridIfIdle)
-  document.addEventListener('visibilitychange', _refocusGridIfIdle)
+  window.addEventListener('focus', refocusIfIdle)
+  document.addEventListener('visibilitychange', refocusIfIdle)
   window.addEventListener('beforeunload', _onBeforeUnload)
   document.addEventListener('visibilitychange', _saveWhenHidden)
 }
@@ -2736,7 +2754,7 @@ function _lastTab() {
 }
 let _rememberTab = false
 watch(currentSheet, (sn) => {
-  if (!_rememberTab || props.version) return
+  if (!_rememberTab || props.version || props.focused || props.followUser) return
   try {
     localStorage.setItem(_lastTabKey(), sn)
   } catch {}
@@ -2830,7 +2848,14 @@ function _afterWorkbookLoaded() {
   _applyHiddenRows()
   syncNames()
   const last = _lastTab() ?? legacyCurrent.value
-  if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
+  if (
+    !props.focused &&
+    !props.followUser &&
+    last &&
+    last !== currentSheet.value &&
+    sheetNames.value.includes(last)
+  )
+    switchSheet(last)
   _rememberTab = true
   const active = grid.getActiveCell()
   activeCell.value = active
@@ -2915,7 +2940,7 @@ onMounted(async () => {
     isInitialLoad.value = false
     _markLoaded()
   }
-  _refocusGridIfIdle()
+  refocusIfIdle()
 })
 let _unmounted = false
 onBeforeUnmount(() => {
@@ -2928,13 +2953,13 @@ onBeforeUnmount(() => {
   gridWrapRef.value?.removeEventListener('scroll', _pinGridWrapScroll)
   ro?.disconnect()
   grid?.destroy()
-  window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('keydown', onSheetKey)
   document.removeEventListener('paste', onDocPaste)
   document.removeEventListener('copy', onDocCopy)
   document.removeEventListener('cut', onDocCut)
   document.removeEventListener('mousedown', _onDocMouseDown)
-  window.removeEventListener('focus', _refocusGridIfIdle)
-  document.removeEventListener('visibilitychange', _refocusGridIfIdle)
+  window.removeEventListener('focus', refocusIfIdle)
+  document.removeEventListener('visibilitychange', refocusIfIdle)
   window.removeEventListener('beforeunload', _onBeforeUnload)
   document.removeEventListener('visibilitychange', _saveWhenHidden)
 })
@@ -2947,11 +2972,16 @@ function _onEngineCrash(reason) {
   loadError.value = { kind: 'crashed', message: reason }
 }
 function reloadPage() {
+  if (props.focused) {
+    emit('reopen')
+    return
+  }
   window.location.reload()
 }
 function _onBeforeUnload(e) {
   if (!hasUnsavedChanges() || readOnly.value) return
   void flushSave().catch(() => {})
+  if (props.focused) return
   e.preventDefault()
   e.returnValue = ''
 }
@@ -3242,7 +3272,19 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
+const sheetRoot = ref(null)
+const interactedWithin = useInteractionWithin(
+  (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
+)
+const ownsKeyboard = () => !props.focused || interactedWithin.value
+function refocusIfIdle() {
+  if (!props.focused) _refocusGridIfIdle()
+}
+function onSheetKey(event) {
+  if (ownsKeyboard()) onGlobalKey(event)
+}
 const { onGlobalKey, onGridKey } = useShortcuts({
+  ownsKeyboard,
   formulaInputEl: () => formulaInputRef.value,
   cellEditorEl: () => grid?.editorElement ?? null,
   undo,
@@ -3322,6 +3364,7 @@ const {
   captureValidationRange: _captureValidationRange,
   diffRefs: _diffRefs,
   refitRowsFor: _refitRowsFor,
+  ownsKeyboard,
 })
 
 function _syncViewMirrors() {

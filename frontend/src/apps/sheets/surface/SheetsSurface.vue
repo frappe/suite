@@ -63,7 +63,10 @@ interface SheetEditorHandle {
 }
 const props = defineProps<{
   session: DocumentSession
+  focused?: boolean
+  follow?: string | null
 }>()
+const emit = defineEmits<{ 'update:follow': [user: string | null] }>()
 const editor = ref<SheetEditorHandle | null>(null)
 const panel = ref<DocumentPanel | null>(null)
 const bodyRevision = ref(0)
@@ -118,8 +121,10 @@ const mayEditHere = computed(() => access.writable.value && !phone.value)
 const editorWritable = computed(
   () => mayEditHere.value && !restoring.value && preview.value === null,
 )
-useHideRail(() => access.readable.value && !editor.value?.hasLoadError)
-useHideShellPhoneNav(() => access.readable.value && !editor.value?.hasLoadError && !phone.value)
+useHideRail(() => !props.focused && access.readable.value && !editor.value?.hasLoadError)
+useHideShellPhoneNav(
+  () => !props.focused && access.readable.value && !editor.value?.hasLoadError && !phone.value,
+)
 const cursor = computed<CellAnchor | null>(() =>
   editor.value
     ? {
@@ -399,15 +404,18 @@ async function downloadChanges() {
     toast.error(__('Could not download your changes'))
   }
 }
-useDocumentLeaveGuard({
-  state: () => editor.value?.saveState ?? 'clean',
-  flush: async () => {
-    await editor.value?.flushSave()
+useDocumentLeaveGuard(
+  {
+    state: () => editor.value?.saveState ?? 'clean',
+    flush: async () => {
+      await editor.value?.flushSave()
+    },
+    retainRecovery: async () => {
+      await retainRecovery()
+    },
   },
-  retainRecovery: async () => {
-    await retainRecovery()
-  },
-})
+  props.focused,
+)
 </script>
 
 <template>
@@ -432,12 +440,19 @@ useDocumentLeaveGuard({
         :collab-session="preview ? undefined : session"
         :version="preview?.bytes"
         :open-comments="openComments"
-        :file-actions="fileActions"
+        :file-actions="focused ? undefined : fileActions"
+        :follow-user="follow ?? undefined"
+        :focused="focused"
+        @unfollow="emit('update:follow', null)"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
       >
         <template #header="{ viewOnly, phoneMenu, status: EditorStatus, actions: EditorActions }">
+          <div v-if="focused" class="hidden">
+            <component :is="EditorActions" />
+          </div>
           <DriveDocumentHeader
+            v-else
             ref="header"
             class="sheets-header"
             :session="session"

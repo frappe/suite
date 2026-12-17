@@ -56,6 +56,23 @@
         :style="tileStyle"
       />
 
+      <ContentShareTile
+        v-if="contentShared"
+        :key="`content-${contentShared.name}`"
+        :share="contentShared"
+        :pinned="isPinnedContent"
+        :interactive="interactive"
+        :class="isPinnedContent ? 'pinned-tile' : undefined"
+        :style="isPinnedContent ? pinnedTileStyles[`content-${contentShared.name}`] : tileStyle"
+      />
+      <ContentShareCard
+        v-else-if="recordedShare"
+        :key="`content-${RECORDED_SHARE_TILE}`"
+        :share="recordedShare"
+        :class="isPinnedContent ? 'pinned-tile' : undefined"
+        :style="isPinnedContent ? pinnedTileStyles[`content-${RECORDED_SHARE_TILE}`] : tileStyle"
+      />
+
       <ParticipantTile
         v-for="shareTile in allScreenShareTiles"
         :key="shareTile.pinId"
@@ -103,6 +120,11 @@ import { computed, inject, onBeforeUnmount, ref, watch, type ComputedRef, type R
 
 import { translate as __ } from '@/platform/translation'
 
+import {
+  RECORDED_SHARE_TILE,
+  useContentShare,
+  useRecordedContentShare,
+} from '../composables/useContentShare'
 import { useLayout } from '../composables/useLayout'
 import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
@@ -113,6 +135,8 @@ import { useTileAdaptiveStreaming } from '../composables/useTileAdaptiveStreamin
 import type { Participant } from '../utils/media/ParticipantManager'
 import type { SFUMeetingManager } from '../utils/SFUMeetingManager'
 import { getInitials } from '../utils/text'
+import ContentShareCard from './ContentShareCard.vue'
+import ContentShareTile from './ContentShareTile.vue'
 import FloatingReactions from './FloatingReactions.vue'
 import GroupTile from './GroupTile.vue'
 import ParticipantTile from './ParticipantTile.vue'
@@ -325,8 +349,21 @@ const localParticipant = computed(() => {
   return { user_id, user_name, avatar, initials: getInitials(user_name) }
 })
 
+const contentShare = useContentShare()
+const contentShared = computed(() => contentShare?.share.value ?? null)
+const recorded = useRecordedContentShare()
+const recordedShare = computed(() => recorded?.value ?? null)
+const contentTileId = computed(
+  () => contentShared.value?.name ?? (recordedShare.value ? RECORDED_SHARE_TILE : null),
+)
+const isPinnedContent = computed(() =>
+  pinnedTiles.value.some((t) => t.type === 'content' && t.id === contentTileId.value),
+)
+
 const extraTileCount = computed(
-  () => allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length,
+  () =>
+    allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length +
+    (contentTileId.value && !isPinnedContent.value ? 1 : 0),
 )
 
 const { isMobile } = useResponsiveGrid()

@@ -13,7 +13,12 @@ import {
 import { peerName, peopleOf, presenceColours } from '@/platform/collab/peers'
 import { randomId } from '@/platform/random-id'
 
-import type { CanvasHost, DrawingDocument, PeerOnCanvas } from '../canvas/drawingDocument'
+import type {
+  CanvasHost,
+  CanvasView,
+  DrawingDocument,
+  PeerOnCanvas,
+} from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
@@ -33,24 +38,18 @@ export interface LiveDrawing extends DrawingDocument {
   readonly readable: ComputedRef<boolean>
   readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
   readonly isPaused: ComputedRef<boolean>
+  readonly isUnreadable: Readonly<Ref<boolean>>
   readonly hasUnsent: ComputedRef<boolean>
   readonly collaborators: Readonly<Ref<ReturnType<typeof peopleOf>>>
   readonly room: Readonly<Ref<CollabRoom | null>>
   open: () => Promise<void>
+  reopen: () => Promise<void>
   close: () => void
-}
-
-function shownScene(stored: StoredScene | unknown): Scene {
-  try {
-    return parseScene(stored)
-  } catch {
-    return { rectangles: [], lines: [] }
-  }
 }
 
 function oldScene(content: string): Scene {
   try {
-    return shownScene(JSON.parse(content))
+    return parseScene(JSON.parse(content))
   } catch {
     return { rectangles: [], lines: [] }
   }
@@ -64,10 +63,20 @@ function isStopped(status: RoomStatus) {
   )
 }
 
-export function createLiveDrawing(session: DocumentSession): LiveDrawing {
+export interface LiveDrawingOptions {
+  follow?: () => string | null
+  onUnfollow?: () => void
+  ownsKeyboard?: () => boolean
+}
+
+export function createLiveDrawing(
+  session: DocumentSession,
+  options: LiveDrawingOptions = {},
+): LiveDrawing {
   const mode = ref<DrawingMode>('opening')
   const room = shallowRef<CollabRoom | null>(null)
   const status = shallowRef<RoomStatus | null>(null)
+  const isUnreadable = ref(false)
   const steps = ref({ undo: false, redo: false })
   const people = shallowRef<readonly PeerOnCanvas[]>([])
   const collaborators = shallowRef<ReturnType<typeof peopleOf>>([])
@@ -85,14 +94,23 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       role.value >= EDIT_ROLE &&
       !!status.value?.canWrite &&
       !isStopped(status.value) &&
-      status.value.blockReason === null,
+      status.value.blockReason === null &&
+      !isUnreadable.value,
   )
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
-    () => mode.value === 'live' && !!status.value && isStopped(status.value),
+    () =>
+      mode.value === 'live' && (isUnreadable.value || (!!status.value && isStopped(status.value))),
   )
   const hasUnsent = computed(() => !!status.value?.unsentCount)
-  const peers = computed(() => people.value.filter((peer) => peer.pointer || peer.selection.length))
+  const peers = computed(() =>
+    people.value.filter((peer) => peer.pointer || peer.selection.length || peer.draft),
+  )
+  const followedView = computed(() => {
+    const user = options.follow?.()
+    if (!user) return null
+    return people.value.find((peer) => peer.user === user && peer.view)?.view ?? null
+  })
   const loading = computed(() => mode.value === 'opening')
   let host: CanvasHost | null = null
   let shown: Scene = { rectangles: [], lines: [] }
@@ -102,13 +120,35 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
   let pointer: Point | null = null
   let selection: string[] = []
   let draft: PeerDraft | null = null
+  let view: CanvasView | null = null
   let pointerTimer: ReturnType<typeof setTimeout> | undefined
   let stopWaiting = () => {}
   let opening = 0
+  let closing: Promise<void> = Promise.resolve()
+
+  function closeRoom(opened: CollabRoom | null | undefined) {
+    const closingRoom = closing.then(async () => {
+      await opened?.close()
+    })
+    closing = closingRoom.catch(() => {})
+    return closingRoom
+  }
 
   function show(scene: Scene) {
     shown = scene
     host?.show(scene)
+  }
+
+  function showLive(stored: StoredScene) {
+    let scene: Scene
+    try {
+      scene = parseScene(stored)
+    } catch {
+      isUnreadable.value = true
+      return
+    }
+    isUnreadable.value = false
+    show(scene)
   }
 
   function refreshSteps() {
@@ -120,10 +160,16 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     pointerTimer = undefined
     const awareness = room.value?.presence?.awareness
     if (!awareness) return
-    let cursor: { pointer: Point | null; selection: string[]; draft?: PeerDraft } | null = null
-    if (pointer || selection.length || draft) {
+    let cursor: {
+      pointer: Point | null
+      selection: string[]
+      draft?: PeerDraft
+      view?: CanvasView
+    } | null = null
+    if (pointer || selection.length || draft || view) {
       cursor = { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
       if (draft) cursor.draft = draft
+      if (view) cursor.view = view
     }
     awareness.setLocalStateField('cursor', cursor)
   }
@@ -136,11 +182,13 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       const position = drawPosition(states.get(peer.pid)?.cursor)
       return {
         pid: peer.pid,
+        user: peer.user,
         name: peerName(peer.user, peer.pid),
         colour: colours.get(peer.pid),
         pointer: position?.pointer ?? null,
         selection: position?.selection ?? [],
         draft: position?.draft ?? null,
+        view: position?.view ?? null,
       }
     })
   }
@@ -148,13 +196,13 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
   function seat(opened: CollabRoom) {
     live = openLiveScene(opened.doc, {
       scene: () => host?.scene() ?? shown,
-      show: (scene) => show(shownScene(scene)),
+      show: showLive,
       isBusy: () => !!host?.isBusy(),
       canWrite: () => editable.value,
       onSteps: refreshSteps,
     })
     const liveScene = live
-    show(shownScene(readScene(opened.doc)))
+    showLive(readScene(opened.doc))
     const presence = opened.presence
     const stopPresence = presence?.onChange(() => readPeople(presence)) ?? (() => {})
     const onAwareness = () => presence && readPeople(presence)
@@ -164,6 +212,7 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       status.value = { ...opened.status }
     })
     status.value = { ...opened.status }
+    if (pointer || selection.length || view) publish()
     leave = () => {
       stopPresence()
       presence?.awareness.off('change', onAwareness)
@@ -219,16 +268,32 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     }
   }
 
-  function close() {
-    isClosed = true
-    opening += 1
+  function resetRoom() {
     stopWaiting()
     clearTimeout(pointerTimer)
+    pointerTimer = undefined
     leave()
     leave = () => {}
     const opened = room.value
     room.value = null
-    void opened?.close()
+    status.value = null
+    isUnreadable.value = false
+    return opened
+  }
+
+  async function reopen() {
+    if (isClosed) return
+    const request = ++opening
+    const closed = closeRoom(resetRoom())
+    mode.value = 'opening'
+    await closed
+    if (!isClosed && request === opening) await open()
+  }
+
+  function close() {
+    isClosed = true
+    opening += 1
+    void closeRoom(resetRoom()).catch(() => {})
   }
 
   watch(role, async (now, before) => {
@@ -265,9 +330,11 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
     loading,
     saveState,
     isPaused,
+    isUnreadable,
     hasUnsent,
     collaborators,
     peers,
+    followedView,
     canUndo: computed(() => editable.value && steps.value.undo),
     canRedo: computed(() => editable.value && steps.value.redo),
     attach(next) {
@@ -306,7 +373,16 @@ export function createLiveDrawing(session: DocumentSession): LiveDrawing {
       if (!draft) publish()
       else pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
     },
+    showView(next) {
+      view = next
+      pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+    },
+    unfollow() {
+      if (options.follow?.()) options.onUnfollow?.()
+    },
+    ownsKeyboard: () => options.ownsKeyboard?.() ?? true,
     open,
+    reopen,
     close,
   }
 }

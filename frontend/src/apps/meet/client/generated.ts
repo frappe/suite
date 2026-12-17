@@ -628,6 +628,218 @@ const operationRecordingList: QueryRef<
   loadValidators: async () => (await import('./validators')).operationRecordingList,
 }
 
+export type ContentShareStartInput = {
+  meeting_id: string
+  node: string
+  role: 'view' | 'edit'
+  replace?: boolean
+}
+
+export type ContentShareStartOutput = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type ContentShareStartError = 'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
+
+const operationContentShareStart: MutationRef<
+  ContentShareStartInput,
+  ContentShareStartOutput,
+  ContentShareStartError
+> = {
+  id: 'content_share_start',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.start',
+  method: 'POST',
+  path: 'content-shares',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationContentShareStart,
+}
+
+export type ContentShareStartNewInput = {
+  meeting_id: string
+  content_doctype: 'Writer Document' | 'Sheet' | 'Presentation' | 'Drawing'
+  role: 'view' | 'edit'
+  replace?: boolean
+}
+
+export type ContentShareStartNewOutput = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type ContentShareStartNewError =
+  'ContentShareActive' | 'PermissionError' | 'DoesNotExistError'
+
+const operationContentShareStartNew: MutationRef<
+  ContentShareStartNewInput,
+  ContentShareStartNewOutput,
+  ContentShareStartNewError
+> = {
+  id: 'content_share_start_new',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.startNew',
+  method: 'POST',
+  path: 'content-shares/new',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['ContentShareActive', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationContentShareStartNew,
+}
+
+export type ContentShareRoleInput = { meeting_id: string; share: string; role: 'view' | 'edit' }
+
+export type ContentShareRoleOutput = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type ContentShareRoleError = 'LinkStuck' | 'PermissionError' | 'DoesNotExistError'
+
+const operationContentShareRole: MutationRef<
+  ContentShareRoleInput,
+  ContentShareRoleOutput,
+  ContentShareRoleError
+> = {
+  id: 'content_share_role',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.setRole',
+  method: 'POST',
+  path: 'content-shares/role',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['LinkStuck', 'PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationContentShareRole,
+}
+
+export type ContentShareStopInput = { meeting_id: string; share: string }
+
+export type ContentShareStopOutput = null
+
+export type ContentShareStopError = 'PermissionError' | 'DoesNotExistError'
+
+const operationContentShareStop: MutationRef<
+  ContentShareStopInput,
+  ContentShareStopOutput,
+  ContentShareStopError
+> = {
+  id: 'content_share_stop',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.stop',
+  empty: true,
+  method: 'POST',
+  path: 'content-shares/stop',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationContentShareStop,
+}
+
+export type ContentShareKeepAliveInput = { meeting_id: string; share: string }
+
+export type ContentShareKeepAliveOutput = boolean
+
+export type ContentShareKeepAliveError = never
+
+const operationContentShareKeepAlive: MutationRef<
+  ContentShareKeepAliveInput,
+  ContentShareKeepAliveOutput,
+  ContentShareKeepAliveError
+> = {
+  id: 'content_share_keep_alive',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.keepAlive',
+  method: 'POST',
+  path: 'content-shares/keep-alive',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationContentShareKeepAlive,
+}
+
+export type ContentShareCurrentOutputContentShare = {
+  name: string
+  version: number
+  sharer: string
+  sharer_name: string
+  node: string
+  content_doctype: string
+  title: string
+  role: 'view' | 'edit'
+  granted: boolean
+  token?: string | null
+}
+
+export type ContentShareCurrentInput = {
+  meeting_id: string
+  guest_id?: string
+  guest_session_token?: string
+}
+
+export type ContentShareCurrentOutput = ContentShareCurrentOutputContentShare | null
+
+export type ContentShareCurrentError = 'PermissionError'
+
+const operationContentShareCurrent: MutationRef<
+  ContentShareCurrentInput,
+  ContentShareCurrentOutput,
+  ContentShareCurrentError
+> = {
+  id: 'content_share_current',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'contentShares.current',
+  method: 'POST',
+  path: 'content-shares/current',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError'],
+  loadValidators: async () => (await import('./validators')).operationContentShareCurrent,
+}
+
 export type DefaultInviteRoomOutputInviteRoom = {
   room: string
   title: string | null
@@ -1541,6 +1753,14 @@ export const api = {
     start: operationRecordingStart,
     stop: operationRecordingStop,
     list: operationRecordingList,
+  },
+  contentShares: {
+    start: operationContentShareStart,
+    startNew: operationContentShareStartNew,
+    setRole: operationContentShareRole,
+    stop: operationContentShareStop,
+    keepAlive: operationContentShareKeepAlive,
+    current: operationContentShareCurrent,
   },
   media: {
     route: operationMediaRoute,

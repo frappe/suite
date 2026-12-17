@@ -66,11 +66,13 @@ describe('live peer drawing drafts in presence', () => {
               peers: [
                 {
                   pid: 7,
+                  user: 'alex@example.com',
                   name: 'Alex',
                   colour: undefined,
                   pointer: { x: 110, y: 80 },
                   selection: [],
                   draft: draft.value,
+                  view: null,
                 } satisfies PeerOnCanvas,
               ],
               shapes: [],
@@ -103,5 +105,19 @@ describe('live peer drawing drafts in presence', () => {
       app.unmount()
       host.remove()
     }
+  })
+
+  it('keeps a pointer, a selection and a view, and drops what does not read as one', () => {
+    expect(
+      drawPosition({
+        pointer: { x: 1, y: 2 },
+        selection: ['a', 3],
+        view: { x: 5, y: 6, scale: 2 },
+      }),
+    ).toEqual({ pointer: { x: 1, y: 2 }, selection: ['a'], view: { x: 5, y: 6, scale: 2 } })
+    expect(drawPosition({ view: { x: 5, y: 6, scale: 0 } })).toBeNull()
+    expect(drawPosition({ view: { x: 5, y: 6, scale: 1 } })).toEqual({
+      view: { x: 5, y: 6, scale: 1 },
+    })
   })
 })

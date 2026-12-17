@@ -284,6 +284,7 @@ scheduler_events = {
         "* * * * *": [
             "suite.mail.reminders.run_due",
             "suite.meet.api.recording.reconcile_pending_recordings",
+            "suite.meet.content_share.end_lapsed",
             "suite.meet.recording.ingest.reconcile_due_finalizations",
             "suite.meet.api.transcription.maintenance",
             "suite.sheets.sync.copy_jobs.request_due_copies",

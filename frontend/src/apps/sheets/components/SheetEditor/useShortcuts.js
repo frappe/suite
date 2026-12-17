@@ -51,6 +51,7 @@ import { translate as __ } from '@/platform/translation'
  *   addSheet?: () => void, print?: (what: string) => void,
  *   insertChart?: () => void,
  *   readOnly?: () => boolean,
+ *   ownsKeyboard?: () => boolean,
  * }} actions
  */
 
@@ -111,7 +112,18 @@ function whenTyped(characters, run) {
   }
 }
 
+function scopedTo(ownsKeyboard, shortcuts) {
+  if (!ownsKeyboard) return shortcuts
+  return shortcuts.map((shortcut) => ({
+    ...shortcut,
+    enabled: () =>
+      ownsKeyboard() &&
+      (typeof shortcut.enabled === 'function' ? shortcut.enabled() : shortcut.enabled !== false),
+  }))
+}
+
 export function useShortcuts(actions) {
+  const register = (shortcuts) => useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts))
   const {
     formulaInputEl,
     cellEditorEl,
@@ -195,7 +207,7 @@ export function useShortcuts(actions) {
   let isPanelOpen = shortcutsOpen.value
   watch(shortcutsOpen, (open) => (isPanelOpen = open), { flush: 'sync' })
 
-  useKeyboardShortcut([
+  register([
     {
       combo: 'Mod+Slash',
       description: __('View shortcuts'),
@@ -482,7 +494,7 @@ export function useShortcuts(actions) {
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
   ])
 
-  useKeyboardShortcut([
+  register([
     { combo: 'ArrowUp', description: 'Move selection', group: 'Navigation', preventDefault: false },
     {
       combo: 'ArrowDown',

@@ -270,4 +270,17 @@ describe('Writer surface on leaving', () => {
     confirm.mockRestore()
     await discardCopies()
   })
+
+  it('in a call, has no document header and closes unsaved work without asking', async () => {
+    liveRoomWithState('failed')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const root = await openedSurface(undefined, '/d/node-1', undefined, undefined, undefined, true)
+    expect(root.querySelector('[data-save-state]')).toBeNull()
+
+    const failure = await navigateTo('/away')
+
+    expect(confirm).not.toHaveBeenCalled()
+    expect(failure).toBeUndefined()
+    confirm.mockRestore()
+  })
 })

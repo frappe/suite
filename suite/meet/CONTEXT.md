@@ -125,6 +125,7 @@ _Avoid_: Server-side Encryption
 - A **Recorder Endpoint** observes the **Shared Stage** but does not count as a participant or keep the room human-occupied.
 - A **Recording Artifact** contains the **Shared Stage**, including public chat messages sent after artifact capture begins but not earlier chat or messages sent during recorder startup.
 - The SFU supplies the Recorder Endpoint with one recorder-safe Shared Stage snapshot and monotonic room-event cursor; subsequent recorder projection events carry ordered cursors and SFU-observed timestamps.
+- A **Content Share** reaches the **Recorder Endpoint** only as a card (title, Sharer name, kind) that Suite tells the SFU; the recorder never opens the document.
 - The Recorder Endpoint is ready to capture only after it proves its Recording Grant, joins the Meet Room, reconciles the recorder-safe snapshot with buffered events, attaches every current producer for playback, and commits one rendered Shared Stage frame.
 - Before each capture epoch, the Recorder Endpoint clears and buffers transient Shared Stage overlays and commits a clean frame. After capture launches, it releases only public chat and reactions observed at or after that epoch's capture start.
 - Persistent Shared Stage state, including participants, media, screen shares, and raised hands, survives the capture-start reset.

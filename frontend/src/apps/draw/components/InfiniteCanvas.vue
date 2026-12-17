@@ -2,6 +2,7 @@
 import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
+import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
 
@@ -9,6 +10,7 @@ import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
 import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
+  clampScale,
   dotInterval,
   MAX_SCALE,
   MIN_SCALE,
@@ -144,7 +146,7 @@ function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
   return paletteColor(color, resolvedMode.value === 'dark', usage)
 }
 const drawing = useDrawingDocument()
-const { loading: drawingLoading, editable, canUndo, canRedo, peers } = drawing
+const { loading: drawingLoading, editable, canUndo, canRedo, peers, followedView } = drawing
 const emit = defineEmits<{
   cancelTool: []
   rectangleCreated: []
@@ -721,6 +723,7 @@ const textEditorStyle = computed(() => {
   }
 })
 function navigateFromMinimap(point: Point) {
+  drawing.unfollow()
   const current = latestViewport()
   queueViewport({
     ...current,
@@ -775,6 +778,7 @@ function announceZoom() {
 }
 
 function setZoom(scale: number, point = center()) {
+  drawing.unfollow()
   queueViewport(zoomAt(latestViewport(), point, scale), true)
 }
 
@@ -1060,6 +1064,7 @@ function cancelCrop() {
   cropGesture = undefined
   cropFrame.value = undefined
   croppingImageId.value = undefined
+  drawing.settle()
 }
 function cropMaskPath(image: ImageShape, frame: RectangleShape) {
   const bounds = cropSourceBounds(image)
@@ -1144,7 +1149,7 @@ function onDrop(event: DragEvent) {
   void insertImages(files, localPoint(event))
 }
 function onClipboard(event: ClipboardEvent) {
-  if (!editable.value) return
+  if (!editable.value || !drawing.ownsKeyboard()) return
   if (drawingLoading.value || editableTarget(event.target)) return
   if (event.type === 'paste') {
     const imageFiles = [...(event.clipboardData?.items ?? [])]
@@ -1328,9 +1333,11 @@ function cancelLasso() {
   const pointerId = lassoGesture?.pointerId
   lassoGesture = undefined
   lassoOutline.value = []
-  if (pointerId === undefined) return
-  pointers.delete(pointerId)
-  releasePointer(pointerId)
+  if (pointerId !== undefined) {
+    pointers.delete(pointerId)
+    releasePointer(pointerId)
+  }
+  drawing.settle()
 }
 
 function polygonArea(points: Point[]): number {
@@ -1633,7 +1640,9 @@ function finishTextEditor(event?: FocusEvent) {
       rectangles.value = rectangles.value.filter((shape) => shape.id !== editor.shapeId)
       clearSelection()
       commitScene()
+      return
     }
+    drawing.settle()
     return
   }
   if (editor.kind === 'label' && editor.shapeId) {
@@ -1694,6 +1703,29 @@ watch(textEditor, (editor) => {
   if (!editor) drawing.settle()
 })
 watch(selectedShapeIds, (ids) => drawing.select(ids))
+watch(isPanning, (panning) => {
+  if (panning) drawing.unfollow()
+})
+watch(
+  [() => viewport.translationX, () => viewport.translationY, () => viewport.scale, size],
+  () => {
+    if (!size.x || !size.y) return
+    drawing.showView({ ...screenToWorld(center(), viewport), scale: viewport.scale })
+  },
+)
+watch(
+  [followedView, () => size.x, () => size.y],
+  ([view]) => {
+    if (!view || !size.x || !size.y) return
+    const scale = clampScale(view.scale)
+    queueViewport({
+      scale,
+      translationX: size.x / 2 - view.x * scale,
+      translationY: size.y / 2 - view.y * scale,
+    })
+  },
+  { immediate: true },
+)
 
 function activePeerDraft(): PeerDraft | null {
   const rectangle = pendingRectangle.value
@@ -2254,8 +2286,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
     isCurving.value = false
     latestGesturePoint.value = undefined
     clearSnapFeedback()
-    releasePointer(event.pointerId)
     if (!restore) commitScene()
+    releasePointer(event.pointerId)
     return true
   }
   if (!selectionGesture || selectionGesture.pointerId !== event.pointerId) return false
@@ -2268,8 +2300,8 @@ function finishSelection(event: PointerEvent, restore = false): boolean {
   latestGesturePoint.value = undefined
   isRotating.value = false
   clearSnapFeedback()
-  releasePointer(event.pointerId)
   if (!restore) commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -2721,8 +2753,16 @@ function copyLine(line: LineShape): LineShape {
   }
 }
 
+let releasingPointer = false
 function releasePointer(pointerId: number) {
-  if (root.value?.hasPointerCapture(pointerId)) root.value.releasePointerCapture(pointerId)
+  const element = root.value
+  if (!element?.hasPointerCapture(pointerId)) return
+  releasingPointer = true
+  try {
+    element.releasePointerCapture(pointerId)
+  } finally {
+    releasingPointer = false
+  }
 }
 
 function isCorner(handle: ResizeHandle): handle is Corner {
@@ -2982,8 +3022,8 @@ function finishDraw(event: PointerEvent) {
   pendingDraw.value = undefined
   drawing.preview(null)
   drawPointerId = undefined
-  releasePointer(event.pointerId)
   commitScene()
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3095,8 +3135,8 @@ function finishErase(event: PointerEvent) {
   eraserLastPoint = undefined
   erasedShapeIds.value = []
   eraseOriginal = undefined
-  releasePointer(event.pointerId)
   if (ids.length) deleteShapes(ids)
+  releasePointer(event.pointerId)
   return true
 }
 
@@ -3393,6 +3433,7 @@ function onPointerMove(event: PointerEvent) {
   event.preventDefault()
 
   if (pointers.size >= 2 && pinchStart) {
+    drawing.unfollow()
     const [a, b] = [...pointers.values()]
     if (!a || !b) return
     const currentCentroid = centroid(a, b)
@@ -3467,6 +3508,12 @@ function finishPointer(event: PointerEvent) {
 }
 
 function cancelPointer(event: PointerEvent) {
+  if (event.type === 'lostpointercapture' && releasingPointer) return
+  handleCancelPointer(event)
+  drawing.settle()
+}
+
+function handleCancelPointer(event: PointerEvent) {
   if (cancellingGesture) return
   if (lassoGesture?.pointerId === event.pointerId) {
     cancelLasso()
@@ -3590,10 +3637,12 @@ function cancelGesture() {
   isShiftPressed.value = false
   latestGesturePoint.value = undefined
   cancellingGesture = false
+  drawing.settle()
 }
 
 function onWheel(event: WheelEvent) {
   event.preventDefault()
+  drawing.unfollow()
   const delta = normalizedWheelDelta(event)
   const current = latestViewport()
   if (event.ctrlKey || event.metaKey) {
@@ -3627,6 +3676,7 @@ function editableTarget(target: EventTarget | null): boolean {
 function onKeyDown(event: KeyboardEvent) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof Element)) return
+  if (!drawing.ownsKeyboard()) return
 
   if (!editable.value) return
   if (checkedEventTarget?.closest('button, a') && [' ', 'Enter', 'Tab'].includes(event.key)) return
@@ -3868,6 +3918,16 @@ watch(
 
 watch(editable, (value) => {
   if (!value) {
+    const text = textEditor.value?.text
+    if (text?.trim()) {
+      toast.warning(__('You can no longer edit this drawing, so your text was not added.'), {
+        duration: Number.POSITIVE_INFINITY,
+        action: {
+          label: __('Copy text'),
+          onClick: () => void navigator.clipboard.writeText(text).catch(() => {}),
+        },
+      })
+    }
     textEditor.value = undefined
     cancelGesture()
     clearSelection()
@@ -3885,7 +3945,19 @@ onMounted(async () => {
   detachDrawing = drawing.attach({
     scene: () => sceneWithTextDraft(),
     show: showScene,
-    isBusy: () => pointers.size > 0 || !!textEditor.value || !!cropGesture,
+    isBusy: () =>
+      pointers.size > 0 ||
+      !!textEditor.value ||
+      !!cropGesture ||
+      !!selectionGesture ||
+      !!lineSelectionGesture ||
+      !!rectangleGesture ||
+      !!lineGesture ||
+      !!marqueeGesture ||
+      !!textGesture ||
+      !!lassoGesture ||
+      drawPointerId !== undefined ||
+      eraserPointerId !== undefined,
   })
   await nextTick()
   if (!root.value) return

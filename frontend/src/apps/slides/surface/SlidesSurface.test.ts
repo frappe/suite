@@ -147,8 +147,10 @@ async function press(combo: string) {
     throw new Error(`Missing shortcut ${combo}`)
   const enabled =
     typeof shortcut.enabled === 'function' ? shortcut.enabled() : (shortcut.enabled ?? true)
-  if (enabled) shortcut.handler(new KeyboardEvent('keydown'))
+  const event = new KeyboardEvent('keydown', { cancelable: true })
+  if (enabled) shortcut.handler(event)
   await nextTick()
+  return event
 }
 
 describe('Slides slideshow route', () => {
@@ -224,6 +226,20 @@ describe("the header's view-only badge", () => {
     seen.disconnect()
 
     expect(badges).not.toContain(true)
+  })
+})
+
+describe('a presentation shown in a call', () => {
+  it('gives a viewer the slide to fit with previous and next, and no header', async () => {
+    mounted = await openedSurface({ role: 10, focused: true })
+    const next = await vi.waitFor(() =>
+      requireTestElement(mounted!.root.querySelector('[aria-label="Next slide"]'), HTMLElement),
+    )
+
+    expect(mounted.root.querySelector('header')).toBeNull()
+    expect(mounted.root.textContent).toContain('1 of 2')
+    next.click()
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
   })
 })
 
@@ -581,6 +597,71 @@ describe('a deck on the content layer', () => {
     room.join({ pid: 2, user: 'kiran@example.com', arrival: 2, idleSince: null })
 
     await vi.waitFor(() => expect(circles()).not.toBeNull())
+  })
+
+  it('in a call, follows the sharer to the slide they show, and stops when moved away', async () => {
+    const room = roomOf('one', 'two')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 2'))
+    const ids = fromAny<StoreSlide[], unknown>(editorSlides.value).map(({ clientId }) => clientId)
+
+    room.join({ pid: 2, user: 'ana@example.com', arrival: 2, idleSince: null })
+    room.presence.awareness.states.set(2, { cursor: { slide: ids[1] } })
+    room.presence.awareness.emit('change', [{ added: [2], updated: [], removed: [] }, 'remote'])
+
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
+    expect(mounted.follows).toEqual([])
+
+    requireTestElement(
+      mounted.root.querySelector('[aria-label="Previous slide"]'),
+      HTMLElement,
+    ).click()
+
+    await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
+  })
+
+  it('in a call, keeps following when the sharer deletes the shown slide', async () => {
+    const room = roomOf('one', 'two', 'three')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 3'))
+    const ids = fromAny<StoreSlide[], unknown>(editorSlides.value).map(({ clientId }) => clientId)
+    room.join({ pid: 2, user: 'ana@example.com', arrival: 2, idleSince: null })
+    room.presence.awareness.states.set(2, { cursor: { slide: ids[1] } })
+    room.presence.awareness.emit('change', [{ added: [2], updated: [], removed: [] }, 'remote'])
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 3'))
+
+    room.doc.transact(() => deleteSlide(room.doc, ids[1]), 'remote')
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('2 of 2'))
+
+    expect(mounted.follows).toEqual([])
+  })
+
+  it('in a call, stops following when moved before the sharer shows a slide', async () => {
+    const room = roomOf('one', 'two')
+    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
+    mounted = await openedSurface({
+      deck: { is_converted: true },
+      focused: true,
+      role: 10,
+      follow: 'ana@example.com',
+    })
+    await vi.waitFor(() => expect(mounted!.root.textContent).toContain('1 of 2'))
+
+    requireTestElement(mounted.root.querySelector('[aria-label="Next slide"]'), HTMLElement).click()
+
+    await vi.waitFor(() => expect(mounted!.follows).toEqual([null]))
   })
 
   describe('a draft this device kept from before the live room', () => {
@@ -1980,6 +2061,23 @@ describe('a deck on the content layer', () => {
       expect(elementIds(doc, blank)).toHaveLength(1)
     })
 
+    it('in a call, leaves Mod+D to the meeting until someone works in the presentation', async () => {
+      convertedRoom('one')
+      mounted = await openedSurface({ deck: { is_converted: true }, focused: true })
+      await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
+      const slideCount = () => fromAny<StoreSlide[], unknown>(editorSlides.value).length
+
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await press('Mod+D')
+      expect(slideCount()).toBe(1)
+
+      requireTestElement(mounted.root.firstElementChild, HTMLElement).dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      )
+      await press('Mod+D')
+      await vi.waitFor(() => expect(slideCount()).toBe(2))
+    })
+
     it('starts the slideshow from Mod+P', async () => {
       convertedRoom('one')
       mounted = await openedSurface({ deck: { is_converted: true } })
@@ -1991,6 +2089,23 @@ describe('a deck on the content layer', () => {
       expect(slidesRouter.replace).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'slides-slideshow' }),
       )
+    })
+
+    it('in a call, stops Mod+P from printing without starting the slideshow', async () => {
+      convertedRoom('one')
+      mounted = await openedSurface({ deck: { is_converted: true }, focused: true })
+      await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
+      document.documentElement.requestFullscreen = vi.fn(async () => {})
+      vi.mocked(slidesRouter.replace).mockClear()
+      requireTestElement(mounted.root.firstElementChild, HTMLElement).dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      )
+
+      const event = await press('Mod+P')
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(slidesRouter.replace).not.toHaveBeenCalled()
+      expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled()
     })
 
     it('turns Present and Export on', async () => {

@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { loadConfig, type SFUConfig } from './config';
 import { MediasoupManager } from './mediasoup/MediasoupManager';
 import { AuthManager } from './server/AuthManager';
+import { contentShareRoutes } from './server/contentShareRoutes';
 import { InMemoryE2eeCoordinatorPersistence } from './server/E2eeCoordinatorPersistence';
 import { InMemoryRosterPersistence } from './server/E2eeRosterPersistence';
 import { FileRosterPersistence } from './server/E2eeRosterPersistenceFile';
@@ -99,7 +100,9 @@ export class SFUServer {
 			recordingGrantManager,
 		);
 		const exclusionDirectory = config.persistence.mediaExclusionDirectory;
-		const mediaExclusion = exclusionDirectory ? new RoomMediaExclusion(exclusionDirectory) : undefined;
+		const mediaExclusion = exclusionDirectory
+			? new RoomMediaExclusion(exclusionDirectory)
+			: undefined;
 		this.routeManager = new RouteManager(
 			this.app,
 			this.mediasoup,
@@ -109,7 +112,8 @@ export class SFUServer {
 			mediaExclusion && {
 				gate: mediaExclusion,
 				secret: this.config.jwtSecret,
-				isOccupied: (room) => this.socketHandlerManager.isMediaRoomOccupied(room),
+				isOccupied: (room) =>
+					this.socketHandlerManager.isMediaRoomOccupied(room),
 			},
 		);
 		const e2eeRoster = new E2eeRosterStore(
@@ -135,6 +139,12 @@ export class SFUServer {
 
 		this.setupMiddleware();
 		this.routeManager.setupRoutes();
+		contentShareRoutes(
+			this.app,
+			(room, share, sequence) =>
+				this.socketHandlerManager.setContentShare(room, share, sequence),
+			this.config.jwtSecret,
+		);
 		transcriptionRoutes(
 			this.app,
 			this.io,

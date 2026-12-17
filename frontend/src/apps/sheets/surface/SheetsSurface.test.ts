@@ -193,10 +193,10 @@ beforeEach(() => {
 })
 afterEach(() => unmount?.())
 
-async function mountSurface() {
+async function mountSurface(focused = false) {
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp(SheetsSurface, { session })
+  const app = createApp(SheetsSurface, { session, focused })
   app.mount(root)
   unmount = () => {
     app.unmount()
@@ -231,6 +231,15 @@ it('hides the rail while the spreadsheet is open', async () => {
   unmount = undefined
 
   expect(railHidden.value).toBe(false)
+})
+
+it('in a call, keeps the rail and shows no Drive header or Drive file actions', async () => {
+  await mountSurface(true)
+
+  expect(railHidden.value).toBe(false)
+  expect(document.querySelector('header')).toBeNull()
+  expect(fileLabels('document')).toEqual([])
+  expect(fileLabels('remove')).toEqual([])
 })
 
 it('keeps the rail and the phone nav on the load-error page', async () => {

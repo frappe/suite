@@ -1,3 +1,4 @@
+import type { CanvasView } from '../canvas/drawingDocument'
 import type { Point } from '../canvas/geometry'
 
 export const MAX_SHARED_SHAPES = 50
@@ -30,6 +31,7 @@ export interface DrawPosition {
   pointer?: Point
   selection?: string[]
   draft?: PeerDraft
+  view?: CanvasView
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -50,6 +52,14 @@ function pointOf(value: unknown): Point | null {
   const y = finiteNumber(value.y)
   if (x === null || y === null) return null
   return { x, y }
+}
+
+function viewOf(value: unknown): CanvasView | null {
+  const point = pointOf(value)
+  if (!point || !value || typeof value !== 'object' || !('scale' in value)) return null
+  const { scale } = value
+  if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0) return null
+  return { ...point, scale }
 }
 
 function idsOf(value: unknown): string[] | null {
@@ -151,10 +161,12 @@ export function drawPosition(raw: unknown): DrawPosition | null {
   const pointer = 'pointer' in raw ? pointOf(raw.pointer) : null
   const selection = 'selection' in raw ? idsOf(raw.selection) : null
   const draft = 'draft' in raw ? draftOf(raw.draft) : null
-  if (!pointer && !selection?.length && !draft) return null
+  const view = 'view' in raw ? viewOf(raw.view) : null
+  if (!pointer && !selection?.length && !draft && !view) return null
   const position: DrawPosition = {}
   if (pointer) position.pointer = pointer
   if (selection?.length) position.selection = selection
   if (draft) position.draft = draft
+  if (view) position.view = view
   return position
 }
