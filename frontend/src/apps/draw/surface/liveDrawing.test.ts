@@ -16,8 +16,12 @@ const shared: {
   onClose: (() => void) | null
   opened: Record<string, unknown> | null
   restores: { seq: number; docBefore: string[] }[]
+  status: Record<string, unknown>
+  statusChanged: () => void
 } = vi.hoisted(() => ({
   opened: null,
+  status: {},
+  statusChanged: () => {},
   restores: [],
   cursors: new Array<unknown>(),
   doc: null,
@@ -43,7 +47,13 @@ vi.mock('@/platform/collab', () => ({
       state: 'live',
       room: {
         doc: shared.doc,
-        status: { canWrite: true, saveState: 'clean', blockReason: null, isReopenNeeded: false },
+        status: (shared.status = {
+          canWrite: true,
+          saveState: 'clean',
+          blockReason: null,
+          isReopenNeeded: false,
+          unsentCount: 0,
+        }),
         presence: {
           peers: [],
           ownPid: 1,
@@ -56,7 +66,12 @@ vi.mock('@/platform/collab', () => ({
             off() {},
           },
         },
-        onChange: () => () => {},
+        onChange: (listener: () => void) => {
+          shared.statusChanged = listener
+          return () => {
+            shared.statusChanged = () => {}
+          }
+        },
         close: async () => {
           shared.onClose?.()
           if (shared.closeGate) await shared.closeGate
@@ -250,6 +265,26 @@ describe('restoring a version', () => {
 
     expect(notice.isRestored).toBe(false)
     expect(shared.restores).toEqual([])
+    drawing.close()
+  })
+
+  it('opens a fresh room when a restore leaves this one needing it and nothing unsent would be lost', async () => {
+    shared.doc = new Y.Doc()
+    shared.opens = 0
+    shared.closes = 0
+    const drawing = createLiveDrawing(session())
+    await drawing.open()
+
+    Object.assign(shared.status, { isReopenNeeded: true, unsentCount: 2, isKeptOnDevice: false })
+    shared.statusChanged()
+    expect([shared.opens, drawing.isPaused.value]).toEqual([1, true])
+
+    Object.assign(shared.status, { isKeptOnDevice: true, hasCopyFailed: false })
+    shared.statusChanged()
+    await vi.waitFor(() => expect(shared.opens).toBe(2))
+
+    expect(shared.closes).toBe(1)
+    expect(drawing.mode.value).toBe('live')
     drawing.close()
   })
 

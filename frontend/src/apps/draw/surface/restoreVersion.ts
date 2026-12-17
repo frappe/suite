@@ -1,4 +1,4 @@
-import type { CollabRoom, RestoreResult } from '@/platform/collab'
+import type { CollabRoom, RestoreResult, RoomStatus } from '@/platform/collab'
 import { noticeFor, type RestoreNotice } from '@/platform/collab/restoreNotices'
 import { translate as __ } from '@/platform/translation'
 
@@ -6,11 +6,10 @@ import { restoreEdit } from '../collab/restore'
 import { readVersionBody, versionState, type VersionState } from './versions'
 
 export interface RestoringRoom extends Pick<CollabRoom, 'doc' | 'flush' | 'restoreVersion'> {
-  readonly status: { readonly limits: { readonly state_max: number } | null }
+  readonly status: Pick<RoomStatus, 'limits'>
 }
 
 const FLUSH_WAIT_MS = 10_000
-const STATE_MAX = 4 * 2 ** 20
 
 export async function restoreVersion(
   room: RestoringRoom,
@@ -20,7 +19,7 @@ export async function restoreVersion(
 ): Promise<RestoreNotice> {
   let found: VersionState
   try {
-    found = versionState(await readVersionBody(bytes), room.status.limits?.state_max ?? STATE_MAX)
+    found = versionState(await readVersionBody(bytes), room.status.limits?.state_max ?? Infinity)
   } catch {
     found = { refused: 'unreadable' }
   }
@@ -28,7 +27,7 @@ export async function restoreVersion(
   if ('refused' in found) {
     if (found.refused === 'too_large')
       return { isRestored: false, message: __('This version is too large to restore') }
-    return { isRestored: false, message: __("This version can't be restored"), canDownload: true }
+    return { isRestored: false, message: __("This version can't be restored") }
   }
 
   const { state } = found
@@ -46,7 +45,7 @@ function drawingNotice(result: RestoreResult): RestoreNotice {
   return noticeFor(result, 'document')
 }
 
-function withinFlushWait(work: Promise<void>) {
+export function withinFlushWait(work: Promise<void>) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, FLUSH_WAIT_MS)

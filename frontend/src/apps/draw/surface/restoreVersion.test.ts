@@ -1,7 +1,8 @@
+import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 
-import type { RestoreResult } from '@/platform/collab'
+import type { RestoreResult, RoomStatus } from '@/platform/collab'
 
 import { readScene, writeScene } from '../collab/scene'
 import { restoreVersion } from './restoreVersion'
@@ -28,10 +29,10 @@ const ADDED = {
   order: 2,
 }
 
-function roomOn(doc: Y.Doc, outcome: RestoreResult = { outcome: 'landed' }) {
+function roomOn(doc: Y.Doc, outcome: RestoreResult = { outcome: 'landed' }, stateMax = 1 << 20) {
   return {
     doc,
-    status: { limits: { state_max: 1024 * 1024 } },
+    status: fromPartial<RoomStatus>({ limits: { state_max: stateMax } }),
     flush: vi.fn(async () => {}),
     restoreVersion: vi.fn(async (_seq: number, edit: () => void): Promise<RestoreResult> => {
       if (outcome.outcome !== 'refused') edit()
@@ -96,8 +97,7 @@ describe('restoring a version of a live drawing', () => {
   })
 
   it('refuses a version past the size cap without starting a restore', async () => {
-    const room = roomOn(drawingWith(BOX))
-    room.status.limits.state_max = 8
+    const room = roomOn(drawingWith(BOX), { outcome: 'landed' }, 8)
 
     const notice = await restoreVersion(room, 4, await liveVersion(drawingWith(BOX)), () => {})
 

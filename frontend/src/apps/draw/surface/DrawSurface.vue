@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, dialog, toast } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 import {
@@ -102,10 +102,10 @@ async function restore(version: DocumentVersion) {
   isRestoring.value = true
   try {
     const bytes = await fetchVersion(props.session, version.seq)
-    await editor.value?.flush()
+    await finishInput()
     const restored = await drawing.restoreVersion(version.seq, bytes)
     if (!restored.isRestored) {
-      toast.error(restored.message)
+      toast.error(restored.message, restored.detail ? { description: restored.detail } : {})
       return
     }
 
@@ -138,8 +138,13 @@ async function downloadVersion(version: DocumentVersion) {
   URL.revokeObjectURL(url)
 }
 
+async function finishInput() {
+  editor.value?.commitNow()
+  await nextTick()
+}
+
 async function saveFirst() {
-  await editor.value?.flush()
+  await finishInput()
   await drawing.saveFirst()
 }
 

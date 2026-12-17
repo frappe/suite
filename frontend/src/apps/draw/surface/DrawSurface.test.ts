@@ -266,7 +266,7 @@ it('says why a restore failed, and keeps showing the version', async () => {
 
   await confirmRestoreOf()
 
-  expect(ui.error).toHaveBeenCalledWith('This version is too large to restore')
+  expect(ui.error).toHaveBeenCalledWith('This version is too large to restore', {})
   expect(ui.success).not.toHaveBeenCalled()
   expect(drawing.preview).toMatchObject({ seq: 7 })
 })

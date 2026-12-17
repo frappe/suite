@@ -28,7 +28,7 @@ import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
 import { compactDraft, drawPosition, MAX_SHARED_SHAPES, type PeerDraft } from '../collab/presence'
 import { readScene, type StoredScene } from '../collab/scene'
-import { restoreVersion } from './restoreVersion'
+import { restoreVersion, withinFlushWait } from './restoreVersion'
 
 const EDIT_ROLE = 40
 const READ_ROLE = 10
@@ -60,6 +60,13 @@ function oldScene(content: string): Scene {
   } catch {
     return { rectangles: [], lines: [] }
   }
+}
+
+function canReopenSafely(status: RoomStatus) {
+  return (
+    status.isReopenNeeded &&
+    (!status.unsentCount || (status.isKeptOnDevice && !status.hasCopyFailed))
+  )
 }
 
 function isStopped(status: RoomStatus) {
@@ -218,6 +225,7 @@ export function createLiveDrawing(
     if (presence) readPeople(presence)
     const stopStatus = opened.onChange(() => {
       status.value = { ...opened.status }
+      if (canReopenSafely(opened.status)) void reopen()
     })
     status.value = { ...opened.status }
     if (pointer || selection.length || view) publish()
@@ -400,7 +408,7 @@ export function createLiveDrawing(
     async saveFirst() {
       live?.push()
       const opened = room.value
-      await opened?.flush()
+      if (opened) await withinFlushWait(opened.flush())
       if (opened?.status.unsentCount)
         throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
     },
@@ -408,7 +416,10 @@ export function createLiveDrawing(
       const opened = room.value
       const liveScene = live
       if (!opened || !liveScene || !editable.value)
-        return { isRestored: false, message: __('You can no longer edit this drawing') }
+        return {
+          isRestored: false,
+          message: __("This drawing can't be edited right now, so nothing was restored"),
+        }
       liveScene.push()
       return restoreVersion(opened, seq, bytes, () => liveScene.forgetSteps())
     },
