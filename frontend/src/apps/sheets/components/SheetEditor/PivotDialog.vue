@@ -69,6 +69,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>
@@ -104,6 +106,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>
@@ -148,6 +152,8 @@
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
                   :label="__('Add field')"
+                  aria-haspopup="listbox"
+                  :aria-expanded="isOpen"
                   class="pv-add-btn"
                 />
               </template>

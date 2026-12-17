@@ -1,10 +1,11 @@
 <template>
   <Combobox
-    v-model="picked"
+    :model-value="null"
     v-model:open="open"
     :options="fields"
     :placeholder="__('Search fields…')"
     :empty-text="__('No matching fields')"
+    @update:model-value="onPick"
   >
     <template #trigger="{ open: isOpen }">
       <div class="pfp-wrap">
@@ -21,7 +22,7 @@
 
 <script setup>
 import { Combobox } from 'frappe-ui'
-import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 defineProps({
   fields: { type: Array, required: true },
@@ -29,7 +30,6 @@ defineProps({
 const emit = defineEmits(['select', 'opened', 'closed'])
 
 const open = ref(false)
-const picked = ref(null)
 const wrap = useTemplateRef('wrap')
 
 function focusLost() {
@@ -45,13 +45,9 @@ watch(open, (isOpen) => {
   })
 })
 
-watch(picked, (f) => {
-  if (f == null) return
-  emit('select', f)
-  nextTick(() => {
-    picked.value = null
-  })
-})
+function onPick(f) {
+  if (f != null) emit('select', f)
+}
 
 onBeforeUnmount(() => {
   if (open.value) emit('closed')

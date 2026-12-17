@@ -246,7 +246,10 @@ function onListPaste(ev: ClipboardEvent, i: number) {
 }
 async function focusListItem(i: number) {
   await nextTick()
-  vdListEl.value?.querySelectorAll('.sn-vd-item')?.[i]?.querySelector('input')?.focus()
+  vdListEl.value
+    ?.querySelectorAll('.sn-vd-item')
+    ?.[i]?.querySelector('input[data-slot="control"]')
+    ?.focus()
 }
 
 function buildRule(): ValidationRule {

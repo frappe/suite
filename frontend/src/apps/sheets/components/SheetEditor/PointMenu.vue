@@ -9,7 +9,7 @@
       :offset="0"
     >
       <span class="sn-ctx-anchor" aria-hidden="true" />
-      <template v-for="name in forwarded" :key="name" #[name]="slotProps">
+      <template v-for="name in forwardedSlots()" :key="name" #[name]="slotProps">
         <slot :name="name" v-bind="slotProps" />
       </template>
     </Dropdown>
@@ -18,7 +18,7 @@
 
 <script setup lang="ts">
 import { Dropdown, type DropdownOptions } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue'
 
 const EDGE_GAP = 8
 const tallest = `calc(100vh - ${2 * EDGE_GAP}px)`
@@ -32,9 +32,9 @@ defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const slots = useSlots()
-const forwarded = computed(() =>
-  Object.keys(slots).filter((name) => name === 'group-label' || name.startsWith('item-')),
-)
+function forwardedSlots() {
+  return Object.keys(slots).filter((name) => name === 'group-label' || name.startsWith('item-'))
+}
 
 const host = useTemplateRef<HTMLElement>('host')
 const open = ref(true)
