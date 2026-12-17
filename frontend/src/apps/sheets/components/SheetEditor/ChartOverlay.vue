@@ -22,19 +22,28 @@
       />
 
       <div v-if="selectedId === chart.id" class="co-actions" @mousedown.stop>
-        <button class="co-action" :title="__('Edit chart')" @click="$emit('edit', chart.id)">
-          <FeatherIcon name="pencil" class="co-action-icon" />
-        </button>
-        <button class="co-action" :title="__('Refresh data')" @click="$emit('refresh', chart.id)">
-          <FeatherIcon name="refresh-cw" class="co-action-icon" />
-        </button>
-        <button
-          class="co-action co-action--danger"
-          :title="__('Delete chart')"
+        <Button
+          variant="ghost"
+          icon="lucide-pencil"
+          :aria-label="__('Edit chart')"
+          :tooltip="__('Edit chart')"
+          @click="$emit('edit', chart.id)"
+        />
+        <Button
+          variant="ghost"
+          icon="lucide-refresh-cw"
+          :aria-label="__('Refresh data')"
+          :tooltip="__('Refresh data')"
+          @click="$emit('refresh', chart.id)"
+        />
+        <Button
+          variant="ghost"
+          theme="red"
+          icon="lucide-trash-2"
+          :aria-label="__('Delete chart')"
+          :tooltip="__('Delete chart')"
           @click="$emit('delete', chart.id)"
-        >
-          <FeatherIcon name="trash-2" class="co-action-icon" />
-        </button>
+        />
       </div>
 
       <div
@@ -47,7 +56,7 @@
 </template>
 
 <script setup>
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { Button } from 'frappe-ui'
 import { computed, defineAsyncComponent, ref } from 'vue'
 
 import { chartBox } from '../../engine/charts.js'
@@ -163,19 +172,19 @@ function _onLayerMousedown(e) {
   left: 0;
   pointer-events: auto;
   cursor: move;
-  background: var(--surface-base, #ffffff);
-  border: 1px solid var(--outline-gray-2, #e5e5e5);
+  background: var(--surface-base);
+  border: 1px solid var(--outline-gray-2);
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
 }
 .co-host:hover {
-  border-color: var(--outline-gray-3, #d4d4d4);
+  border-color: var(--outline-gray-3);
 }
 .co-host--selected {
   @apply shadow-md ring-2;
-  --tw-ring-color: color-mix(in srgb, var(--ink-cyan-6, #0891b2) 18%, transparent);
-  border-color: var(--ink-cyan-6, #0891b2);
+  --tw-ring-color: color-mix(in srgb, var(--ink-cyan-6) 18%, transparent);
+  border-color: var(--ink-cyan-6);
 }
 
 .co-actions {
@@ -189,34 +198,6 @@ function _onLayerMousedown(e) {
   background: var(--surface-base);
   border: 1px solid var(--outline-gray-2);
 }
-.co-action {
-  @apply rounded-1;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  color: var(--ink-gray-7);
-  cursor: pointer;
-  transition:
-    background-color 0.1s,
-    color 0.1s;
-}
-.co-action:hover {
-  background: var(--surface-gray-2);
-  color: var(--ink-gray-9);
-}
-.co-action--danger:hover {
-  background: var(--surface-red-1, #fee2e2);
-  color: var(--ink-red-6, #dc2626);
-}
-.co-action-icon {
-  width: 14px;
-  height: 14px;
-}
-
 .co-resize {
   @apply rounded-full;
   position: absolute;
@@ -224,7 +205,7 @@ function _onLayerMousedown(e) {
   right: -4px;
   width: 12px;
   height: 12px;
-  background: var(--ink-cyan-6, #0891b2);
+  background: var(--ink-cyan-6);
   border: 2px solid var(--surface-base);
   cursor: nwse-resize;
 }

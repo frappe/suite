@@ -62,6 +62,23 @@ describe('Sheets sizes come from the frappe-ui scale', () => {
     expect(offenders).toEqual({})
   })
 
+  it('uses no radius name frappe-ui 1.3 removed (they emit no CSS)', () => {
+    const removed = /^rounded(?:-[trblse]{1,2})?(?:-(?:sm|md|lg|xl|2xl|3xl))?$/
+    const offenders: Record<string, string[]> = {}
+    for (const file of vueFiles(root)) {
+      const src = fs.readFileSync(file, 'utf8')
+      const lists = [...src.matchAll(/\bclass="([^"]*)"|@apply ([^;]*);/g)].map((m) => m[1] ?? m[2])
+      const found = lists.flatMap((l) =>
+        l.split(/\s+/).flatMap((c) => {
+          const name = c.replace(/^.*:/, '')
+          return removed.test(name) ? [name] : []
+        }),
+      )
+      if (found.length) offenders[path.relative(root, file)] = found
+    }
+    expect(offenders).toEqual({})
+  })
+
   it('keeps the letter spacing of text-2xs on the status-bar stats', () => {
     const src = fs.readFileSync(path.join(root, 'components/SheetEditor/SheetTabsBar.vue'), 'utf8')
     const rule = /\n\.sn-stats \{([^}]*)\}/.exec(src)?.[1]

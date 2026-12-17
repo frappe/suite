@@ -10,21 +10,49 @@ type Row = unknown[]
 type Codes = (string | null | undefined)[][]
 type CartesianKind = 'bar' | 'line' | 'area' | 'scatter'
 
+const THEME_TOKENS = {
+  text: '--ink-gray-9',
+  mutedText: '--ink-gray-6',
+  faintText: '--ink-gray-4',
+  axisLine: '--outline-gray-3',
+  gridLine: '--outline-gray-1',
+  tooltipBorder: '--outline-gray-2',
+  surface: '--surface-base',
+  tooltipBg: '--surface-elevation-2',
+} as const
+
+export type ChartTheme = Record<keyof typeof THEME_TOKENS, string>
+
+export function chartTheme(): ChartTheme {
+  const styles = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
+  const read = (role: keyof ChartTheme) => styles?.getPropertyValue(THEME_TOKENS[role]).trim() ?? ''
+  return {
+    text: read('text'),
+    mutedText: read('mutedText'),
+    faintText: read('faintText'),
+    axisLine: read('axisLine'),
+    gridLine: read('gridLine'),
+    tooltipBorder: read('tooltipBorder'),
+    surface: read('surface'),
+    tooltipBg: read('tooltipBg'),
+  }
+}
+
 /**
  * Build the ECharts option object.
  * @param config  — ChartConfig from createChartEngine
  * @param matrix — 2D source values from getRangeValues
- * @param isDark — whether dark mode is active
+ * @param theme — frappe-ui token colours, read when the chart is built
  * @param numFmts — the cells' number format codes, same shape as `matrix`
  * @returns ECharts option object
  */
 export function buildOption(
   config: ChartSpec,
   matrix: Row[] | null | undefined,
-  isDark = false,
+  theme: ChartTheme = chartTheme(),
   numFmts?: Codes | null,
 ) {
-  if (!matrix?.length) return _emptyOption(config, isDark)
+  if (!matrix?.length) return _emptyOption(config, theme)
   const hasHeader = config.hasHeader !== false
   const { headerRow, dataRows: shownRows } = _splitHeader(matrix, hasHeader)
   const encoding = _normaliseEncoding(config.encoding, matrix[0]?.length || 0)
@@ -41,13 +69,13 @@ export function buildOption(
 
   switch (config.chartType) {
     case 'pie':
-      return _pieOption(config, headerRow, rows, encoding, isDark)
+      return _pieOption(config, headerRow, rows, encoding, theme)
     case 'bar':
-      return _cartesianOption(config, headerRow, rows, encoding, 'bar', isDark)
+      return _cartesianOption(config, headerRow, rows, encoding, 'bar', theme)
     case 'line':
-      return _cartesianOption(config, headerRow, rows, encoding, 'line', isDark)
+      return _cartesianOption(config, headerRow, rows, encoding, 'line', theme)
     case 'area':
-      return _cartesianOption(config, headerRow, rows, encoding, 'area', isDark)
+      return _cartesianOption(config, headerRow, rows, encoding, 'area', theme)
     case 'scatter': {
       const opt = _cartesianOption(
         config,
@@ -55,13 +83,13 @@ export function buildOption(
         rows,
         encoding,
         'scatter',
-        isDark,
+        theme,
         scatterX?.dateCode,
       )
-      return opt.series.some((s) => s.data.length) ? opt : _emptyOption(config, isDark)
+      return opt.series.some((s) => s.data.length) ? opt : _emptyOption(config, theme)
     }
     default:
-      return _cartesianOption(config, headerRow, rows, encoding, 'bar', isDark)
+      return _cartesianOption(config, headerRow, rows, encoding, 'bar', theme)
   }
 }
 
@@ -120,7 +148,7 @@ function _cartesianOption(
   dataRows: Row[],
   encoding: ChartEncoding,
   kind: CartesianKind,
-  isDark: boolean,
+  theme: ChartTheme,
   dateCode?: string,
 ) {
   const xs = dataRows.map((r) => r[encoding.x])
@@ -137,12 +165,8 @@ function _cartesianOption(
   })
   const isLineish = kind === 'line' || kind === 'area'
 
-  const labelColor = stacked ? '#ffffff' : isDark ? '#f5f5f5' : '#171717'
-  const labelBorderColor = stacked
-    ? 'rgba(0, 0, 0, 0.6)'
-    : isDark
-      ? 'rgba(0, 0, 0, 0.8)'
-      : 'rgba(255, 255, 255, 0.8)'
+  const labelColor = stacked ? '#ffffff' : theme.text
+  const labelBorderColor = stacked ? 'rgba(0, 0, 0, 0.6)' : theme.surface
 
   const series = seriesIx.map((colIdx, i) => ({
     name: uniqueNames[i],
@@ -173,21 +197,14 @@ function _cartesianOption(
   }))
 
   const showGrid = config.options?.gridLines !== false
-  const axisLineColor = isDark ? '#404040' : '#d4d4d4'
-  const axisLabelColor = isDark ? '#e5e5e5' : '#525252'
-  const splitLineColor = isDark ? '#262626' : '#f0f0f0'
-  const tooltipBg = isDark ? '#262626' : '#ffffff'
-  const tooltipBorder = isDark ? '#404040' : '#e5e5e5'
-  const tooltipText = isDark ? '#f5f5f5' : '#171717'
-
   return {
-    ..._baseOption(config, isDark),
+    ..._baseOption(config, theme),
     tooltip: {
       trigger: 'axis',
       confine: true,
-      backgroundColor: tooltipBg,
-      borderColor: tooltipBorder,
-      textStyle: { color: tooltipText, fontFamily: ESPRESSO_FONT, fontSize: 12 },
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.text, fontFamily: ESPRESSO_FONT, fontSize: 12 },
       ...(dateCode && {
         formatter: (params: TooltipParam | TooltipParam[]) => _dateTooltip(params, dateCode),
       }),
@@ -204,9 +221,9 @@ function _cartesianOption(
       type: kind === 'scatter' ? 'value' : 'category',
       data: kind === 'scatter' ? undefined : xs.map(_toLabel),
       ...(dateCode && { scale: true, minInterval: 1 }),
-      axisLine: { lineStyle: { color: axisLineColor } },
+      axisLine: { lineStyle: { color: theme.axisLine } },
       axisLabel: {
-        color: axisLabelColor,
+        color: theme.mutedText,
         fontFamily: ESPRESSO_FONT,
         fontSize: 11,
         ...(dateCode && { formatter: (v: number) => dateShownFromSerial(v, dateCode) }),
@@ -215,9 +232,9 @@ function _cartesianOption(
     },
     yAxis: {
       type: 'value',
-      axisLine: { lineStyle: { color: axisLineColor } },
-      axisLabel: { color: axisLabelColor, fontFamily: ESPRESSO_FONT, fontSize: 11 },
-      splitLine: { show: showGrid, lineStyle: { color: splitLineColor } },
+      axisLine: { lineStyle: { color: theme.axisLine } },
+      axisLabel: { color: theme.mutedText, fontFamily: ESPRESSO_FONT, fontSize: 11 },
+      splitLine: { show: showGrid, lineStyle: { color: theme.gridLine } },
     },
     series,
   }
@@ -228,7 +245,7 @@ function _pieOption(
   headerRow: Row | null,
   dataRows: Row[],
   encoding: ChartEncoding,
-  isDark: boolean,
+  theme: ChartTheme,
 ) {
   const labelCol = encoding.x
   const valueCol = encoding.y[0]
@@ -240,23 +257,15 @@ function _pieOption(
     return mappedValue.value !== 0 ? [mappedValue] : []
   })
 
-  const pieLabelColor = isDark ? '#f5f5f5' : '#171717'
-  const pieBorderColor = isDark ? '#171717' : '#ffffff'
-  const labelBorderColor = isDark ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.8)'
-  const labelLineColor = isDark ? '#a3a3a3' : '#a3a3a3'
-  const tooltipBg = isDark ? '#262626' : '#ffffff'
-  const tooltipBorder = isDark ? '#404040' : '#e5e5e5'
-  const tooltipText = isDark ? '#f5f5f5' : '#171717'
-
   return {
-    ..._baseOption(config, isDark),
+    ..._baseOption(config, theme),
     tooltip: {
       trigger: 'item',
       confine: true,
       formatter: '{b}: {c} ({d}%)',
-      backgroundColor: tooltipBg,
-      borderColor: tooltipBorder,
-      textStyle: { color: tooltipText, fontFamily: ESPRESSO_FONT, fontSize: 12 },
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.text, fontFamily: ESPRESSO_FONT, fontSize: 12 },
     },
     series: [
       {
@@ -264,16 +273,16 @@ function _pieOption(
         type: 'pie',
         radius: ['40%', '70%'],
         avoidLabelOverlap: true,
-        itemStyle: { borderRadius: 6, borderColor: pieBorderColor, borderWidth: 2 },
+        itemStyle: { borderRadius: 6, borderColor: theme.surface, borderWidth: 2 },
         labelLine: {
-          lineStyle: { color: labelLineColor },
+          lineStyle: { color: theme.faintText },
         },
         label: {
           show: config.options?.dataLabels !== false,
           fontFamily: ESPRESSO_FONT,
           fontSize: 11,
-          color: pieLabelColor,
-          textBorderColor: labelBorderColor,
+          color: theme.text,
+          textBorderColor: theme.surface,
           textBorderWidth: 2,
         },
         data,
@@ -282,11 +291,8 @@ function _pieOption(
   }
 }
 
-function _baseOption(config: ChartSpec, isDark = false) {
+function _baseOption(config: ChartSpec, theme: ChartTheme) {
   const title = config.title?.trim()
-  const titleColor = isDark ? '#f5f5f5' : '#171717'
-  const legendColor = isDark ? '#e5e5e5' : '#525252'
-  const pageIconColor = isDark ? '#a3a3a3' : '#525252'
 
   return {
     color: config.options?.colorScheme?.length ? config.options.colorScheme : ESPRESSO_PALETTE,
@@ -297,7 +303,7 @@ function _baseOption(config: ChartSpec, isDark = false) {
           left: 12,
           top: 8,
           textStyle: {
-            color: titleColor,
+            color: theme.text,
             fontFamily: ESPRESSO_FONT,
             fontSize: 14,
             fontWeight: 600,
@@ -310,9 +316,9 @@ function _baseOption(config: ChartSpec, isDark = false) {
         : {
             bottom: 4,
             type: 'scroll',
-            textStyle: { color: legendColor, fontFamily: ESPRESSO_FONT, fontSize: 11 },
-            pageIconColor: pageIconColor,
-            pageTextStyle: { color: legendColor },
+            textStyle: { color: theme.mutedText, fontFamily: ESPRESSO_FONT, fontSize: 11 },
+            pageIconColor: theme.mutedText,
+            pageTextStyle: { color: theme.mutedText },
           },
     animation: true,
   }
@@ -401,15 +407,14 @@ function _toLabel(v: unknown) {
   return typeof v === 'string' ? v : String(v)
 }
 
-function _emptyOption(config: ChartSpec, isDark = false) {
-  const emptyColor = isDark ? '#a3a3a3' : '#a3a3a3'
+function _emptyOption(config: ChartSpec, theme: ChartTheme) {
   return {
-    ..._baseOption(config, isDark),
+    ..._baseOption(config, theme),
     title: {
       text: 'No data',
       left: 'center',
       top: 'middle',
-      textStyle: { color: emptyColor, fontFamily: ESPRESSO_FONT, fontSize: 12 },
+      textStyle: { color: theme.faintText, fontFamily: ESPRESSO_FONT, fontSize: 12 },
     },
   }
 }

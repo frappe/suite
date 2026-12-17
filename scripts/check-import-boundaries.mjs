@@ -255,10 +255,7 @@ const unstableFrappeUIDebtGroups = [
     owner: 'Sheets frontend owner',
     removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
     entries: [
-      'sheets/components/SheetEditor/ChartDialog.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ChartOverlay.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/ColorPicker.vue|frappe-ui/experimental',
-      'sheets/components/SheetEditor/ConditionalFormatDialog.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/PivotDialog.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/PivotFieldPicker.vue|frappe-ui/experimental',
       'sheets/components/SheetEditor/ValidationDialog.vue|frappe-ui/experimental',
