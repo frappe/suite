@@ -108,6 +108,14 @@ An address an account sends and receives as. The one place "email" is the right
 word.
 _Avoid_: Email, Email ID, Mail ID
 
+**Your own mail**:
+A message you sent: from one of your email addresses, with its copy in Sent. The copy delivered back
+to you, when you were also a recipient, is your own mail too. It is always read, and marking it
+unread passes it by; only a reply reminder or a snooze brings it back unread. Mail that comes from
+one of your addresses with no copy in Sent, such as a notification or a group's mail, is received
+mail like any other.
+_Avoid_: Self-sent mail
+
 **All accounts**:
 The view that merges every account's folders into one list. Its Inbox is titled
 All Inboxes.

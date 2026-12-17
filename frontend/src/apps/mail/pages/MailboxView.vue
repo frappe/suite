@@ -490,6 +490,7 @@ import {
   useUndo,
 } from '@/apps/mail/utils/composables'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
+import { shownUnread } from '@/apps/mail/utils/folderUnread'
 import { useListFilter } from '@/apps/mail/utils/listFilter'
 import {
   hasCursor,
@@ -1411,7 +1412,9 @@ const mailboxName = computed(() => {
       return mailboxObj.value?._name ?? ''
   }
 })
-const unreadThreads = computed(() => mailboxObj.value?.unread_threads)
+const unreadThreads = computed(() =>
+  shownUnread(mailboxObj.value?.role, mailboxObj.value?.unread_threads),
+)
 const unreadThreadsPrefix = computed(() => (unreadThreads.value ? `(${unreadThreads.value})` : ''))
 const loadedRow = (id?: string) => threadRows.value?.find((t: Thread) => t.thread_id === id)
 const currentThread = computed(() => loadedRow(threadID))
