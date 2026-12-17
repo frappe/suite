@@ -1,4 +1,4 @@
-span[data-comment-id] {
+:where(.writer-text) span[data-comment-id] {
   border-bottom: 2px dashed var(--surface-blue-3);
   user-select: text;
   cursor: pointer;
@@ -7,54 +7,54 @@ span[data-comment-id] {
   padding: 0 1px;
 }
 
-span[data-comment-id].display:hover,
-span[data-comment-id].display.active {
+:where(.writer-text) span[data-comment-id].display:hover,
+:where(.writer-text) span[data-comment-id].display.active {
   background: var(--surface-blue-2);
 }
 
-span[data-comment-id]:not([data-resolved='true']) {
+:where(.writer-text) span[data-comment-id]:not([data-resolved='true']) {
   border-bottom: 2px dashed var(--outline-amber-3);
   background: rgba(250, 204, 21, 0.25);
 }
 
-span[data-comment-id]:not([data-resolved='true']):hover,
-span[data-comment-id]:not([data-resolved='true']).active {
+:where(.writer-text) span[data-comment-id]:not([data-resolved='true']):hover,
+:where(.writer-text) span[data-comment-id]:not([data-resolved='true']).active {
   background: rgba(250, 204, 21, 0.5);
 }
 
-span[data-comment-name] {
+:where(.writer-text) span[data-comment-name] {
   border-bottom: 2px dashed var(--outline-amber-3);
   background: rgba(250, 204, 21, 0.25);
 }
 
-span[data-thread],
-span[data-comment-draft] {
+:where(.writer-text) span[data-thread],
+:where(.writer-text) span[data-comment-draft] {
   background: var(--surface-amber-2);
   box-shadow: inset 0 -2px var(--ink-amber-5);
 }
 
-:root[data-theme='dark'] :is(span[data-thread], span[data-comment-draft]) {
+:root[data-theme='dark'] :where(.writer-text) :is(span[data-thread], span[data-comment-draft]) {
   color: var(--ink-gray-9);
 }
 
-span[data-thread].is-lit {
+:where(.writer-text) span[data-thread].is-lit {
   background: var(--surface-amber-3);
 }
 
-span[data-thread].is-open {
+:where(.writer-text) span[data-thread].is-open {
   background: var(--surface-amber-5);
 }
 
-:root[data-theme='dark'] span[data-thread].is-open {
+:root[data-theme='dark'] :where(.writer-text) span[data-thread].is-open {
   background: var(--surface-amber-4);
 }
 
-span[data-comment-name]:hover,
-span[data-comment-name].active {
+:where(.writer-text) span[data-comment-name]:hover,
+:where(.writer-text) span[data-comment-name].active {
   background: rgba(250, 204, 21, 0.5);
 }
 
-span[data-comment-name][data-resolved='true'] {
+:where(.writer-text) span[data-comment-name][data-resolved='true'] {
   border-bottom: 2px dashed var(--surface-blue-3);
   background: none;
   user-select: text;
@@ -64,12 +64,12 @@ span[data-comment-name][data-resolved='true'] {
   padding: 0 1px;
 }
 
-span[data-comment-name][data-resolved='true']:hover,
-span[data-comment-name][data-resolved='true'].active {
+:where(.writer-text) span[data-comment-name][data-resolved='true']:hover,
+:where(.writer-text) span[data-comment-name][data-resolved='true'].active {
   background: var(--surface-blue-2);
 }
 
-.writer-hides-comments :is(span[data-thread], span[data-comment-name]) {
+.writer-hides-comments :where(.writer-text) :is(span[data-thread], span[data-comment-name]) {
   border-bottom: 0;
   background: none;
   box-shadow: none;
