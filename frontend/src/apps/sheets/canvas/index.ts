@@ -389,6 +389,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const top = geo.firstVisRow()
       return Math.max(1, geo.lastVisRow(top, vp.cssH) - top)
     },
+    reveal: (r, c) => vp.ensureVisible(r, c),
     editValue: act.editValue,
     forgetCells: (ids) => {
       for (const id of ids) delete data[id]

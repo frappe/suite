@@ -1,4 +1,5 @@
 import { autoCloseKey } from '../../utils/formula-autoclose.js'
+import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { CellBox } from '../painters/cell-text-box.js'
 import type { Cell } from '../selection.js'
 import type { CellFormat } from '../types.js'
@@ -183,6 +184,14 @@ export function createEditor(o: EditorOptions): Editor {
     if (isPickToggle(e)) {
       e.preventDefault()
       setMode(mode === 'enter' ? 'edit' : 'enter')
+      return
+    }
+    if (isRefToggle(e)) {
+      if (o.picker.isKeyPicking()) o.picker.keyCommit()
+      const toggled = toggleRefAt(el.value, el.selectionEnd)
+      if (!toggled) return
+      e.preventDefault()
+      setText(toggled.value, toggled.caret)
       return
     }
     if (o.picker.isKeyPicking() && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {

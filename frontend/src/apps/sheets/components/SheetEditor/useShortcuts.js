@@ -299,7 +299,7 @@ export function useShortcuts(actions) {
     { combo: 'Mod+Y', description: 'Redo', group: 'Editing', enabled: notReadOnly, handler: redo },
     {
       combo: 'F4',
-      description: 'Repeat last action',
+      description: __('Repeat last action, or toggle $ in a formula'),
       group: 'Editing',
       enabled: notReadOnly,
       handler: repeatLast,
@@ -552,6 +552,12 @@ export function useShortcuts(actions) {
       group: 'Navigation',
       preventDefault: false,
     },
+    {
+      combo: 'Mod+Backspace',
+      description: __('Scroll to the active cell'),
+      group: 'Navigation',
+      preventDefault: false,
+    },
 
     { combo: 'Shift+Space', description: 'Select row', group: 'Selection', preventDefault: false },
     {
@@ -598,6 +604,27 @@ export function useShortcuts(actions) {
       description: 'Paste',
       group: 'Editing',
       enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Shift+Delete',
+      description: __('Cut'),
+      group: 'Editing',
+      enabled: () => notReadOnly() && !onMac(),
+      preventDefault: false,
+    },
+    {
+      combo: 'Ctrl+Insert',
+      description: __('Copy'),
+      group: 'Editing',
+      enabled: () => !onMac(),
+      preventDefault: false,
+    },
+    {
+      combo: 'Shift+Insert',
+      description: __('Paste'),
+      group: 'Editing',
+      enabled: () => notReadOnly() && !onMac(),
       preventDefault: false,
     },
     {
