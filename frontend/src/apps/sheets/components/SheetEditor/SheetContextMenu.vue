@@ -24,13 +24,19 @@ type ContextMenu = {
   mode: 'cell' | 'colHeader' | 'rowHeader'
 }
 
-type Item = {
+type Action = {
   label: string
   icon: string
   onClick: () => void
   disabled?: boolean
   theme?: 'red'
 }
+type Submenu = {
+  label: string
+  icon: string
+  submenu: { group: string; options: Action[] }[]
+}
+type Item = Action | Submenu
 
 const props = defineProps<{
   menu: ContextMenu
@@ -73,6 +79,7 @@ const emit = defineEmits<{
   pivot: []
   chart: []
   slicer: []
+  link: []
   close: []
 }>()
 
@@ -97,72 +104,77 @@ const removeLabels = computed(() => {
 
 const options = computed(() => {
   const locked = !props.canArrange
-  const arrange = (item: Item): Item => ({ ...item, disabled: locked })
-  const when = (cond: boolean, item: Item) => (cond ? [item] : [])
+  const arrange = (item: Action): Action => ({ ...item, disabled: locked })
+  const when = <T,>(cond: boolean, item: T) => (cond ? [item] : [])
+  const submenu = (label: string, icon: string, groups: Action[][]): Submenu => ({
+    label,
+    icon,
+    submenu: groups.flatMap((options) => (options.length ? [{ group: '', options }] : [])),
+  })
 
   const insertRowAbove = arrange({
     label: insertLabels.value.above,
-    icon: 'lucide-arrow-up',
+    icon: 'lucide-arrow-up-to-line',
     onClick: () => emit('insert-row', false),
   })
   const insertRowBelow = arrange({
     label: insertLabels.value.below,
-    icon: 'lucide-arrow-down',
+    icon: 'lucide-arrow-down-to-line',
     onClick: () => emit('insert-row', true),
   })
   const insertColLeft = arrange({
     label: insertLabels.value.left,
-    icon: 'lucide-arrow-left',
+    icon: 'lucide-arrow-left-to-line',
     onClick: () => emit('insert-col', false),
   })
   const insertColRight = arrange({
     label: insertLabels.value.right,
-    icon: 'lucide-arrow-right',
+    icon: 'lucide-arrow-right-to-line',
     onClick: () => emit('insert-col', true),
   })
   const deleteRows = arrange({
     label: removeLabels.value.deleteRows,
-    icon: 'lucide-trash-2',
+    icon: 'lucide-rows-3',
     theme: 'red',
     onClick: () => emit('delete-row'),
   })
   const deleteCols = arrange({
     label: removeLabels.value.deleteCols,
-    icon: 'lucide-trash-2',
+    icon: 'lucide-columns-3',
     theme: 'red',
     onClick: () => emit('delete-col'),
   })
   const autoFitWidth = {
     label: __('Auto-fit width'),
-    icon: 'lucide-maximize-2',
+    icon: 'lucide-move-horizontal',
     onClick: () => emit('auto-fit-col'),
   }
   const autoFitHeight = {
     label: __('Auto-fit height'),
-    icon: 'lucide-maximize-2',
+    icon: 'lucide-move-vertical',
     onClick: () => emit('auto-fit-row'),
   }
   const freezeRows = [
     {
       label: __('Freeze rows up to this row'),
-      icon: 'lucide-snowflake',
+      icon: 'lucide-panel-top',
       onClick: () => emit('freeze-row'),
     },
     ...when(props.freezeRows > 0, {
       label: __('Unfreeze rows'),
-      icon: 'lucide-x',
+      icon: 'lucide-panel-top-dashed',
       onClick: () => emit('unfreeze-rows'),
     }),
   ]
   const freezeCols = [
     {
       label: __('Freeze columns up to this column'),
-      icon: 'lucide-snowflake',
+      icon: 'lucide-panel-left',
       onClick: () => emit('freeze-col'),
     },
     ...when(props.freezeCols > 0, {
       label: __('Unfreeze columns'),
-      icon: 'lucide-x',
+      icon: 'lucide-panel-left-dashed',
       onClick: () => emit('unfreeze-cols'),
     }),
   ]
@@ -257,60 +269,70 @@ const options = computed(() => {
     ]
   } else {
     groups = [
-      props.canPaste
-        ? [
+      when(
+        props.canPaste,
+        submenu(__('Paste special'), 'lucide-clipboard-paste', [
+          [
             {
               label: __('Paste values only'),
-              icon: 'lucide-clipboard',
+              icon: 'lucide-clipboard-type',
               onClick: () => emit('paste-special', 'values'),
             },
             {
               label: __('Paste formats only'),
-              icon: 'lucide-clipboard',
+              icon: 'lucide-paintbrush',
               onClick: () => emit('paste-special', 'formats'),
             },
             {
               label: __('Paste formulas only'),
-              icon: 'lucide-clipboard',
+              icon: 'lucide-sigma',
               onClick: () => emit('paste-special', 'formulas'),
             },
-          ]
-        : [],
-      [insertRowAbove, insertRowBelow, deleteRows],
-      [insertColLeft, insertColRight, deleteCols],
-      [autoFitWidth, autoFitHeight],
-      [...freezeRows, ...freezeCols],
+          ],
+        ]),
+      ),
+      [insertRowAbove, insertRowBelow, insertColLeft, insertColRight],
+      [deleteRows, deleteCols],
       sorts,
       [
-        {
-          label: __('Data validation…'),
-          icon: 'lucide-square-check',
-          onClick: () => emit('validation'),
-        },
-        {
-          label: __('Conditional format…'),
-          icon: 'lucide-blend',
-          onClick: () => emit('cond-format'),
-        },
-        props.rangeProtected
-          ? {
-              label: __('Remove protection'),
-              icon: 'lucide-unlock',
-              onClick: () => emit('unprotect'),
-            }
-          : { label: __('Protect range'), icon: 'lucide-lock', onClick: () => emit('protect') },
-      ],
-      [
-        {
-          label: __('Split text to columns'),
-          icon: 'lucide-columns',
-          onClick: () => emit('split-text'),
-        },
-      ],
-      [
-        { label: __('Insert pivot table…'), icon: 'lucide-layout', onClick: () => emit('pivot') },
+        { label: __('Link…'), icon: 'lucide-link', onClick: () => emit('link') },
         { label: __('Insert chart…'), icon: 'lucide-chart-bar', onClick: () => emit('chart') },
+        { label: __('Insert pivot table…'), icon: 'lucide-layout', onClick: () => emit('pivot') },
         { label: __('Insert slicer'), icon: 'lucide-filter', onClick: () => emit('slicer') },
+      ],
+      [
+        submenu(__('Resize & freeze'), 'lucide-scaling', [
+          [autoFitWidth, autoFitHeight],
+          [...freezeRows, ...freezeCols],
+        ]),
+        submenu(__('View more cell actions'), 'lucide-ellipsis-vertical', [
+          [
+            {
+              label: __('Data validation…'),
+              icon: 'lucide-square-check',
+              onClick: () => emit('validation'),
+            },
+            {
+              label: __('Conditional format…'),
+              icon: 'lucide-blend',
+              onClick: () => emit('cond-format'),
+            },
+            props.rangeProtected
+              ? {
+                  label: __('Remove protection'),
+                  icon: 'lucide-unlock',
+                  onClick: () => emit('unprotect'),
+                }
+              : { label: __('Protect range'), icon: 'lucide-lock', onClick: () => emit('protect') },
+          ],
+          [
+            {
+              label: __('Split text to columns'),
+              icon: 'lucide-columns',
+              onClick: () => emit('split-text'),
+            },
+          ],
+        ]),
       ],
     ]
   }

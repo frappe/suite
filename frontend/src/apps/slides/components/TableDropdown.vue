@@ -4,8 +4,8 @@
       <div>
         <Tooltip text="Table" :hover-delay="700">
           <div :class="triggerClass(open)">
-            <Table class="size-4 stroke-[1.5] text-ink-gray-7" />
-            <ChevronDown class="size-3 text-ink-gray-5" />
+            <span class="lucide-table size-4 text-ink-gray-7" aria-hidden="true" />
+            <span class="lucide-chevron-down size-3 text-ink-gray-5" aria-hidden="true" />
           </div>
         </Tooltip>
       </div>
@@ -36,7 +36,6 @@
 
 <script setup>
 import { Popover, Tooltip } from 'frappe-ui'
-import { ChevronDown, Table } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { addTableElement, getEmptyTableCells } from '@/apps/slides/stores/element'

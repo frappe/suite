@@ -18,7 +18,7 @@
       >
         <template #default="{ openFileSelector }">
           <div :class="replaceButtonClasses" @click="openFileSelector">
-            <LucideReplace class="size-5 stroke-[1.5] text-gray-900" />
+            <span class="lucide-replace size-5 text-gray-900" aria-hidden="true" />
           </div>
         </template>
       </FileUploader>

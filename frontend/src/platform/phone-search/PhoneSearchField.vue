@@ -3,7 +3,7 @@
     <label
       class="bg-surface-gray-2 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-full pl-3.5 pr-1"
     >
-      <Search class="text-ink-gray-5 size-4 shrink-0" />
+      <span class="lucide-search text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
       <input
         ref="field"
         v-model="text"
@@ -23,14 +23,13 @@
         @mousedown.prevent
         @click="clear"
       >
-        <X class="size-4" />
+        <span class="lucide-x size-4" aria-hidden="true" />
       </button>
     </label>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Search, X } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
 
 import { translate as __ } from '@/platform/translation'

@@ -8,10 +8,11 @@ from uuid import uuid4
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite import drive
+from suite import content, drive
 from suite.api import routes
 from suite.composition.welcome import finish_site_setup, give_starter_files
-from suite.draw import get_drawing
+from suite.content import compaction, snapshot
+from suite.draw import content as draw_content
 from suite.sheets.sync.tests.support import keep_new_sheets_on_todays_sync
 from suite.slides.http import routes as slides_routes
 from suite.writer.content.tests.drive_callback_case import exported
@@ -29,6 +30,17 @@ def starter(user: str, content_doctype: str) -> str:
     return frappe.db.get_value(
         "Drive Node", {"root": drive.personal_root_for(user), "content_doctype": content_doctype}, "name"
     )
+
+
+def live_scene(node: str) -> dict:
+    found = content.find(draw_content.APP, node)
+    read = snapshot.read(draw_content.APP, found.id)
+    parts = [read.checkpoint or b"", *read.payloads()]
+    doc = compaction.load_doc([part for part in parts if part])
+    by_root = json.loads(compaction.content_json(doc, draw_content.PART_MAP))
+    return {
+        root: {key: shape["map"] for key, shape in value["map"].items()} for root, value in by_root.items()
+    }
 
 
 def starter_kinds(user: str) -> list[str]:
@@ -102,8 +114,8 @@ class TestWelcome(IntegrationTestCase):
         for text in ("Category", "Marketing", "Total"):
             self.assertIn(text, budget)
 
-        board = json.loads(get_drawing(starter(person, "Drawing"))["content"])
-        labels = {shape.get("label") or shape.get("text") for shape in board["rectangles"]}
+        board = live_scene(starter(person, "Drawing"))
+        labels = {shape.get("label") or shape.get("text") for shape in board["rectangles"].values()}
         self.assertTrue({"Ideas", "Questions", "Next steps", "Invite the team"} <= labels)
         self.assertTrue(board["lines"])
 

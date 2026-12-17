@@ -3,11 +3,11 @@ import { computed } from 'vue'
 
 import { resolvedMode } from '@/platform/theme'
 
-import { GLYPH_SVG_ATTRS, glyphElements, type AppIconName } from './glyphs'
+import { GLYPH_SVG_ATTRS, glyphElements, type AppIconName, type IconTheme } from './glyphs'
 
-const { name } = defineProps<{ name: AppIconName }>()
+const { name, theme } = defineProps<{ name: AppIconName; theme?: IconTheme }>()
 
-const elements = computed(() => glyphElements(name, { theme: resolvedMode.value }))
+const elements = computed(() => glyphElements(name, { theme: theme ?? resolvedMode.value }))
 </script>
 
 <template>

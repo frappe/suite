@@ -12,18 +12,18 @@
       v-if="linkFailed"
       theme="red"
       :title="__('This reset link has expired or does not work')"
-      :description="__('Enter your email to get a new one.')"
+      :description="__('Enter your email address to get a new one.')"
     />
     <FormControl
       v-model="email"
-      :label="__('Email')"
+      :label="__('Email address')"
       :placeholder="__('johndoe@example.com')"
       autocomplete="email"
       required
     />
     <ErrorMessage :message="sendResetLink.error?.message" />
     <Button variant="solid" :loading="sendResetLink.isPending" type="submit">
-      {{ __('Send Reset Link') }}
+      {{ __('Send reset link') }}
     </Button>
   </form>
 

@@ -29,7 +29,7 @@
               target="_blank"
             >
               <span class="flex h-[1lh] shrink-0 items-center">
-                <Download class="size-4 text-ink-gray-4" />
+                <span class="lucide-download size-4 text-ink-gray-4" aria-hidden="true" />
               </span>
               <span class="min-w-0 break-all">
                 {{
@@ -54,7 +54,6 @@
 
 <script setup lang="ts">
 import { Badge, Breadcrumbs, Dropdown, Skeleton } from 'frappe-ui'
-import { Download } from 'lucide-vue-next'
 import { computed, inject, watch } from 'vue'
 import { useRouter } from 'vue-router'
 

@@ -393,7 +393,7 @@ describe('sending a reply in a thread', () => {
     answer(answered('Dana’s server refused the address'))
 
     await vi.waitFor(() => expect(body.closest('[inert]')).toBeNull())
-    expect(toasts.error).toHaveBeenCalledWith('Mail not sent', {
+    expect(toasts.error).toHaveBeenCalledWith('Message not sent', {
       description: 'Dana’s server refused the address',
     })
     await vi.waitFor(() => expect(document.activeElement).toBe(body))

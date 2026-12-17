@@ -1,20 +1,11 @@
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  reactive,
-  readonly,
-  shallowRef,
-  type Component,
-  type Ref,
-} from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, readonly, shallowRef, type Ref } from 'vue'
 
 import { COMMIT_SHARE, createSwipeGesture } from '@/platform/swipe-gesture'
 
 export type SwipeSide = 'left' | 'right'
 
 export interface RowSwipeAction {
-  icon: Component
+  icon: string
   label: string
   tone: 'red' | 'gray'
   asks?: boolean

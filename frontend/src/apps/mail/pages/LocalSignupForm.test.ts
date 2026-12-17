@@ -81,7 +81,7 @@ it('says who can fix it when the site cannot send email', async () => {
 
   await vi.waitFor(() =>
     expect(element.querySelector('[role="status"]')?.textContent).toBe(
-      'This site cannot send email yet. Ask its administrator to set up outgoing email.',
+      'This site cannot send mail yet. Ask its administrator to set up outgoing mail.',
     ),
   )
   expect(element.querySelector('[role="alert"]')).toBeNull()

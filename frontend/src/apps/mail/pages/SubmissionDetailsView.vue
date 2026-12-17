@@ -43,7 +43,9 @@
               :label="action.label"
               @click="action.onClick"
             >
-              <template #prefix><component :is="action.icon" class="h-4 w-4" /></template>
+              <template #prefix>
+                <span :class="action.icon" class="h-4 w-4" aria-hidden="true" />
+              </template>
             </Button>
           </div>
         </div>
@@ -55,7 +57,7 @@
               @click="openReport"
             >
               {{ __('Open delivery report') }}
-              <ArrowUpRight class="h-3.5 w-3.5" />
+              <span class="lucide-arrow-up-right h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </template>
           <SubmissionActivity :entries="activity" />
@@ -77,8 +79,8 @@
               class="text-ink-gray-6 hover:text-ink-gray-8 flex items-center gap-1 text-sm"
               @click="openEmail"
             >
-              {{ __('Open email') }}
-              <ArrowUpRight class="h-3.5 w-3.5" />
+              {{ __('Open message') }}
+              <span class="lucide-arrow-up-right h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </template>
           <div>
@@ -166,7 +168,6 @@
 
 <script setup lang="ts">
 import { Breadcrumbs, Button, Skeleton, usePageMeta } from 'frappe-ui'
-import { ArrowUpRight } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -393,8 +394,8 @@ async function cancelScheduleSubmit() {
     showCancel.value = false
     raiseToast(
       result.id
-        ? __('Delivery cancelled. The message is back in your drafts.')
-        : __('Delivery cancelled'),
+        ? __('Delivery canceled. The message is back in your drafts.')
+        : __('Delivery canceled'),
       'success',
     )
     backToList()
@@ -403,8 +404,8 @@ async function cancelScheduleSubmit() {
   }
 }
 const sendNowOptions = computed(() => ({
-  title: __('Send Now'),
-  message: __('Deliver this email immediately instead of at the scheduled time?'),
+  title: __('Send now'),
+  message: __('Deliver this message immediately instead of at the scheduled time?'),
   actions: [
     {
       label: __('Send'),
@@ -415,11 +416,11 @@ const sendNowOptions = computed(() => ({
   ],
 }))
 const retryOptions = computed(() => ({
-  title: __('Send Again'),
+  title: __('Send again'),
   message:
     data.value?.status === 'failed'
-      ? __('The delivery failed. Try to send this email again now?')
-      : __('Send this email again now?'),
+      ? __('The delivery failed. Try to send this message again now?')
+      : __('Send this message again now?'),
   actions: [
     {
       label: __('Send'),
@@ -430,7 +431,7 @@ const retryOptions = computed(() => ({
   ],
 }))
 const cancelOptions = computed(() => ({
-  title: __('Cancel Delivery'),
+  title: __('Cancel delivery'),
   message: data.value?.email_deleted
     ? __('Cancel the scheduled delivery?')
     : __('Cancel the scheduled delivery and move the message back to Drafts?'),

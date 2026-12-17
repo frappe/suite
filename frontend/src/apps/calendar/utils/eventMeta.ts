@@ -32,6 +32,11 @@ export const givesTimeBack = (event: MetaEvent, isOwnEmail: (email: string) => b
   event.status === 'Cancelled' ||
   people(event).some((p) => p.participation_status === 'DECLINED' && isOwnEmail(p.email ?? ''))
 
+export const awaitsReply = (event: MetaEvent, isOwnEmail: (email: string) => boolean) =>
+  event.status !== 'Cancelled' &&
+  !isOwnEmail(event.organizer ?? '') &&
+  people(event).some((p) => p.participation_status === 'NEEDS-ACTION' && isOwnEmail(p.email ?? ''))
+
 export const eventPeople = (event: MetaEvent): string => {
   const count = people(event).length
   return count > 1 ? __('{0} people', [String(count)]) : ''

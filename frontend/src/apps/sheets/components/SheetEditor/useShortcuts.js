@@ -1,7 +1,7 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { watch } from 'vue'
 
-import { provideAreaShortcuts } from '@/platform/shortcuts'
+import { isMacPlatform as onMac, provideAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 /**
@@ -20,6 +20,7 @@ import { translate as __ } from '@/platform/translation'
  *
  * @param {{
  *   formulaInputEl: () => HTMLElement | null,
+ *   cellEditorEl?: () => HTMLElement | null,
  *   undo: () => void, redo: () => void, onSave: () => void,
  *   toggleFmt: (fmt: string) => void, repeatLast: () => void,
  *   toggleShowFormulas: () => void,
@@ -42,7 +43,15 @@ import { translate as __ } from '@/platform/translation'
  *   enterText: (text: string) => void,
  *   shortcutsOpen: import('vue').Ref<boolean>,
  *   focusNameBox?: () => void,
+ *   setAlign?: (align: string) => void,
+ *   applyBorder?: (preset: string) => void,
+ *   unhideRows?: () => void, unhideCols?: () => void,
+ *   pasteFormats?: () => void,
+ *   switchSheetBy?: (step: number) => void,
+ *   addSheet?: () => void, print?: (what: string) => void,
+ *   insertChart?: () => void,
  *   readOnly?: () => boolean,
+ *   ownsKeyboard?: () => boolean,
  * }} actions
  */
 
@@ -52,6 +61,32 @@ const NUMBER_FORMAT_KEYS = {
   Digit3: 'date',
   Digit4: 'currency:USD:2',
   Digit5: 'percentage',
+  Backquote: '',
+}
+
+const GRID_KEYS = {
+  Minus: (a) => a.deleteRowsCols?.(),
+  Digit9: (a) => a.hideRows?.(),
+  Digit0: (a) => a.hideCols?.(),
+  Digit2: (a) => a.toggleFmt?.('bold'),
+  Digit3: (a) => a.toggleFmt?.('italic'),
+  Digit4: (a) => a.toggleFmt?.('underline'),
+  Digit5: (a) => a.toggleFmt?.('strikethrough'),
+}
+
+const GRID_SHIFT_KEYS = {
+  Minus: (a) => a.applyBorder?.('none'),
+  Digit9: (a) => a.unhideRows?.(),
+  Digit0: (a) => a.unhideCols?.(),
+}
+
+function isLetter(e, letter) {
+  if (e.key?.toLowerCase() === letter) return true
+  return onMac() && e.code === `Key${letter.toUpperCase()}`
+}
+
+function isField(el) {
+  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')
 }
 
 const twoDigits = (n) => String(n).padStart(2, '0')
@@ -77,9 +112,21 @@ function whenTyped(characters, run) {
   }
 }
 
+function scopedTo(ownsKeyboard, shortcuts) {
+  if (!ownsKeyboard) return shortcuts
+  return shortcuts.map((shortcut) => ({
+    ...shortcut,
+    enabled: () =>
+      ownsKeyboard() &&
+      (typeof shortcut.enabled === 'function' ? shortcut.enabled() : shortcut.enabled !== false),
+  }))
+}
+
 export function useShortcuts(actions) {
+  const register = (shortcuts) => useKeyboardShortcut(scopedTo(actions.ownsKeyboard, shortcuts))
   const {
     formulaInputEl,
+    cellEditorEl,
     undo,
     redo,
     onSave,
@@ -114,6 +161,13 @@ export function useShortcuts(actions) {
     enterText,
     shortcutsOpen,
     focusNameBox,
+    setAlign,
+    applyBorder,
+    pasteFormats,
+    switchSheetBy,
+    addSheet,
+    print,
+    insertChart,
     readOnly = () => false,
   } = actions
 
@@ -122,6 +176,20 @@ export function useShortcuts(actions) {
   function _isInInput() {
     const ae = document.activeElement
     return ae?.tagName === 'INPUT' && ae !== formulaInputEl?.()
+  }
+
+  function cellStyle(style) {
+    return {
+      allowInInput: true,
+      preventDefault: false,
+      handler: (e) => {
+        const t = e.target
+        const isField = t?.isContentEditable || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA'
+        if (isField && t !== cellEditorEl?.()) return
+        e.preventDefault()
+        toggleFmt(style)
+      },
+    }
   }
 
   function openFind() {
@@ -139,7 +207,7 @@ export function useShortcuts(actions) {
   let isPanelOpen = shortcutsOpen.value
   watch(shortcutsOpen, (open) => (isPanelOpen = open), { flush: 'sync' })
 
-  useKeyboardShortcut([
+  register([
     {
       combo: 'Mod+Slash',
       description: __('View shortcuts'),
@@ -175,10 +243,35 @@ export function useShortcuts(actions) {
       handler: openFind,
     },
     {
+      combo: 'Mod+Shift+H',
+      description: 'Find & replace',
+      group: 'View',
+      allowInInput: true,
+      handler: openFind,
+    },
+    {
       combo: 'Mod+G',
       description: __('Go to a cell or range'),
       group: 'Navigation',
       handler: () => focusNameBox?.(),
+    },
+    {
+      combo: 'Mod+J',
+      description: __('Go to a cell or range'),
+      group: 'Navigation',
+      handler: () => focusNameBox?.(),
+    },
+    {
+      combo: 'Ctrl+Shift+PageDown',
+      description: __('Next sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(1),
+    },
+    {
+      combo: 'Ctrl+Shift+PageUp',
+      description: __('Previous sheet'),
+      group: 'Navigation',
+      handler: () => switchSheetBy?.(-1),
     },
     {
       combo: 'Mod+Backtick',
@@ -186,6 +279,14 @@ export function useShortcuts(actions) {
       group: 'View',
       handler: toggleShowFormulas,
     },
+    {
+      combo: 'Ctrl+Backtick',
+      description: 'Show formulas',
+      group: 'View',
+      enabled: onMac,
+      handler: toggleShowFormulas,
+    },
+    { combo: 'Mod+P', description: __('Print'), group: 'View', handler: () => print?.('sheet') },
 
     { combo: 'Mod+Z', description: 'Undo', group: 'Editing', enabled: notReadOnly, handler: undo },
     {
@@ -232,6 +333,27 @@ export function useShortcuts(actions) {
       handler: () => pasteValues?.(),
     },
     {
+      combo: 'Shift+F11',
+      description: __('Insert a sheet'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => addSheet?.(),
+    },
+    {
+      combo: 'Alt+F1',
+      description: __('Insert a chart'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => insertChart?.(),
+    },
+    {
+      combo: 'Mod+K',
+      description: __('Insert hyperlink (on the grid)'),
+      group: 'Editing',
+      enabled: () => isPanelOpen && notReadOnly(),
+      preventDefault: false,
+    },
+    {
       combo: 'Mod+L',
       description: 'Insert hyperlink',
       group: 'Editing',
@@ -274,6 +396,18 @@ export function useShortcuts(actions) {
       ...whenTyped([':', ';'], () => enterText(timeNow())),
     },
     {
+      combo: 'Mod+Alt+Shift+Semicolon',
+      description: __('Insert the date and time'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+      handler: (e) => {
+        if (!onMac() && ![':', ';'].includes(e.key)) return
+        e.preventDefault()
+        enterText(`${today()} ${timeNow()}`)
+      },
+    },
+    {
       combo: 'Mod+Alt+Digit9',
       description: __('Hide rows'),
       group: 'Editing',
@@ -293,21 +427,21 @@ export function useShortcuts(actions) {
       description: 'Bold',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('bold'),
+      ...cellStyle('bold'),
     },
     {
       combo: 'Mod+I',
       description: 'Italic',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('italic'),
+      ...cellStyle('italic'),
     },
     {
       combo: 'Mod+U',
       description: 'Underline',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('underline'),
+      ...cellStyle('underline'),
     },
     {
       combo: 'Mod+Shift+X',
@@ -323,11 +457,44 @@ export function useShortcuts(actions) {
       enabled: notReadOnly,
       ...whenTyped(['\\'], () => clearFormatting()),
     },
+    {
+      combo: 'Alt+Shift+Digit5',
+      description: 'Strikethrough',
+      group: 'Formatting',
+      enabled: notReadOnly,
+      handler: () => toggleFmt('strikethrough'),
+    },
+    ...[
+      ['L', 'left', __('Align left')],
+      ['E', 'center', __('Align center')],
+      ['R', 'right', __('Align right')],
+    ].map(([letter, align, description]) => ({
+      combo: `Mod+Shift+${letter}`,
+      description,
+      group: 'Formatting',
+      enabled: notReadOnly,
+      handler: () => setAlign?.(align),
+    })),
+    ...[
+      ['Alt+Shift+Digit1', 'top', __('Top border')],
+      ['Alt+Shift+Digit2', 'right', __('Right border')],
+      ['Alt+Shift+Digit3', 'bottom', __('Bottom border')],
+      ['Alt+Shift+Digit4', 'left', __('Left border')],
+      ['Alt+Shift+Digit7', 'outside', __('Outer border')],
+      ['Mod+Shift+Digit7', 'outside', __('Outer border')],
+      ['Alt+Shift+Digit6', 'none', __('Remove borders')],
+    ].map(([combo, preset, description]) => ({
+      combo,
+      description,
+      group: 'Formatting',
+      enabled: notReadOnly,
+      handler: () => applyBorder?.(preset),
+    })),
 
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
   ])
 
-  useKeyboardShortcut([
+  register([
     { combo: 'ArrowUp', description: 'Move selection', group: 'Navigation', preventDefault: false },
     {
       combo: 'ArrowDown',
@@ -371,6 +538,8 @@ export function useShortcuts(actions) {
       group: 'Navigation',
       preventDefault: false,
     },
+    { combo: 'Home', description: __('Start of row'), group: 'Navigation', preventDefault: false },
+    { combo: 'End', description: __('End of row'), group: 'Navigation', preventDefault: false },
     {
       combo: 'PageDown',
       description: 'Scroll one screen',
@@ -385,7 +554,12 @@ export function useShortcuts(actions) {
     },
 
     { combo: 'Shift+Space', description: 'Select row', group: 'Selection', preventDefault: false },
-    { combo: 'Mod+Space', description: 'Select column', group: 'Selection', preventDefault: false },
+    {
+      combo: 'Ctrl+Space',
+      description: 'Select column',
+      group: 'Selection',
+      preventDefault: false,
+    },
     { combo: 'Mod+A', description: 'Select data / all', group: 'Selection', preventDefault: false },
     {
       combo: 'Mod+Shift+Space',
@@ -440,38 +614,120 @@ export function useShortcuts(actions) {
       enabled: notReadOnly,
       preventDefault: false,
     },
+    {
+      combo: 'Mod+Minus',
+      description: 'Delete rows / columns',
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Digit9',
+      description: __('Hide rows'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Digit0',
+      description: __('Hide columns'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Shift+Digit9',
+      description: __('Unhide rows'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Shift+Digit0',
+      description: __('Unhide columns'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Alt+M',
+      description: 'Add / edit note',
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Mod+Alt+V',
+      description: __('Paste formats only'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: () => (onMac() ? 'Mod+Ctrl+R' : 'Mod+Alt+R'),
+      description: 'Quick filter on column',
+      group: 'Editing',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    ...[
+      ['Mod+Digit2', 'Bold'],
+      ['Mod+Digit3', 'Italic'],
+      ['Mod+Digit4', 'Underline'],
+      ['Mod+Digit5', 'Strikethrough'],
+    ].map(([combo, description]) => ({
+      combo,
+      description,
+      group: 'Formatting',
+      enabled: notReadOnly,
+      preventDefault: false,
+    })),
+    {
+      combo: 'Mod+Shift+Minus',
+      description: __('Remove borders'),
+      group: 'Formatting',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
 
     {
-      combo: 'Mod+Shift+Digit1',
+      combo: 'Ctrl+Shift+Digit1',
       description: 'Format as number',
       group: 'Formatting',
       enabled: notReadOnly,
       preventDefault: false,
     },
     {
-      combo: 'Mod+Shift+Digit2',
+      combo: 'Ctrl+Shift+Digit2',
       description: 'Format as time',
       group: 'Formatting',
       enabled: notReadOnly,
       preventDefault: false,
     },
     {
-      combo: 'Mod+Shift+Digit3',
+      combo: 'Ctrl+Shift+Digit3',
       description: 'Format as date',
       group: 'Formatting',
       enabled: notReadOnly,
       preventDefault: false,
     },
     {
-      combo: 'Mod+Shift+Digit4',
+      combo: 'Ctrl+Shift+Digit4',
       description: 'Format as currency',
       group: 'Formatting',
       enabled: notReadOnly,
       preventDefault: false,
     },
     {
-      combo: 'Mod+Shift+Digit5',
+      combo: 'Ctrl+Shift+Digit5',
       description: 'Format as percent',
+      group: 'Formatting',
+      enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Ctrl+Shift+Backtick',
+      description: __('Format as automatic'),
       group: 'Formatting',
       enabled: notReadOnly,
       preventDefault: false,
@@ -524,12 +780,41 @@ export function useShortcuts(actions) {
       deleteRowsCols?.()
       return
     }
-    if (mod && e.shiftKey && NUMBER_FORMAT_KEYS[e.code]) {
+    if (mod && e.shiftKey && !e.altKey && e.code in NUMBER_FORMAT_KEYS) {
       e.preventDefault()
       applyNumberFormat?.(NUMBER_FORMAT_KEYS[e.code])
       return
     }
+    if (isField(e.target) || e.shiftKey) return
+    const run = optionLetterAction(e)
+    if (!run) return
+    e.preventDefault()
+    run()
   }
 
-  return { onGlobalKey }
+  function optionLetterAction(e) {
+    if (e.metaKey && e.ctrlKey && !e.altKey && isLetter(e, 'r')) return openQuickFilterForActive
+    if (!(e.metaKey || e.ctrlKey) || !e.altKey) return null
+    if (isLetter(e, 'm')) return openCommentPanel
+    if (isLetter(e, 'v')) return () => pasteFormats?.()
+    if (isLetter(e, 'r') && !onMac()) return openQuickFilterForActive
+    return null
+  }
+
+  function onGridKey(e) {
+    if (readOnly()) return
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+    const excel = (e.shiftKey ? GRID_SHIFT_KEYS : GRID_KEYS)[e.code]
+    if (excel) {
+      e.preventDefault()
+      excel(actions)
+      return
+    }
+    if (e.shiftKey || e.key.toLowerCase() !== 'k') return
+    e.preventDefault()
+    e.stopPropagation()
+    openHyperlinkDialog()
+  }
+
+  return { onGlobalKey, onGridKey }
 }

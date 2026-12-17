@@ -65,7 +65,7 @@ describe('RoomQueryHandlers recorder projection snapshot', () => {
 		expect(callback).toHaveBeenCalledWith({
 			success: true,
 			snapshot: expect.objectContaining({
-				protocol_version: 1,
+				protocol_version: 2,
 				room_id: 'room-1',
 				cursor: 2,
 				shared_stage: {

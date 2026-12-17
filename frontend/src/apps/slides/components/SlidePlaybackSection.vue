@@ -30,7 +30,7 @@
 
     <Button class="w-full" :label="__('Apply playback to all slides')" @click="applyToAllSlides">
       <template #prefix>
-        <lucide-check-check class="size-3.5 stroke-[1.5]" />
+        <span class="lucide-check-check size-3.5" aria-hidden="true" />
       </template>
     </Button>
   </Section>

@@ -73,7 +73,7 @@
                 :title="__('Copy color')"
                 @click="handleClipboardCopy"
               >
-                <LucideClipboard class="size-3.5 text-ink-gray-7" />
+                <span class="lucide-clipboard size-3.5 text-ink-gray-7" aria-hidden="true" />
               </Button>
             </div>
 

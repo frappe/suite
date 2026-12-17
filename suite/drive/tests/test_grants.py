@@ -56,10 +56,13 @@ class _GrantFixture(IntegrationTestCase):
         ensure_user(MANAGER)
         drop_personal_root(TARGET)
         drop_personal_root(MANAGER)
+        frappe.db.commit()
 
     def setUp(self):
         super().setUp()
         frappe.set_user("Administrator")
+        drop_personal_root(TARGET)
+        frappe.db.commit()
         self._root_nodes_before = set(frappe.get_all("Drive Node", filters={"kind": "root"}, pluck="name"))
         self._root_metadata_before = set(frappe.get_all("Drive Root", pluck="name"))
         self.root = create_root(
@@ -1007,6 +1010,61 @@ class TestShareLinks(_GrantFixture):
 
         self.assertEqual(denied["role"], NONE)
         self.assertEqual(resolve_link(created["principal"].removeprefix("$LINK:"))["node"], self.folder.name)
+
+
+class TestProducerLinks(_GrantFixture):
+    """`suite.drive`'s share links for a producer that hands the token out itself."""
+
+    def _holder(self, token: str) -> Principals:
+        return Principals("Guest", (), ("$PUBLIC", f"$LINK:{token}"))
+
+    def _later(self):
+        return add_to_date(now_datetime(), hours=1)
+
+    def test_a_link_opens_the_node_at_its_role_until_it_is_revoked(self):
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, READ, expires_on=self._later())
+        holder = self._holder(link["token"])
+
+        require(self.folder, READ, holder)
+        with self.assertRaises(DriveForbidden):
+            require(self.folder, EDIT, holder)
+
+        self.assertTrue(drive.revoke_link(link["grant"]))
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, holder)
+        self.assertFalse(drive.revoke_link(link["grant"]))
+
+    def test_revoking_a_link_never_removes_a_persons_grant(self):
+        person = grant(self.folder.name, MANAGER, READ, self.admin)
+        frappe.set_user(TARGET)
+
+        self.assertFalse(drive.revoke_link(person["name"]))
+
+        self.assertTrue(frappe.db.exists("Drive Grant", person["name"]))
+
+    def test_rotating_a_link_shuts_out_the_old_token_and_keeps_its_role(self):
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, EDIT, expires_on=self._later())
+
+        rotated = drive.rotate_link(link["grant"])
+
+        self.assertEqual(rotated["grant"], link["grant"])
+        with self.assertRaises(DriveNotFound):
+            require(self.folder, READ, self._holder(link["token"]))
+        require(self.folder, EDIT, self._holder(rotated["token"]))
+
+    def test_an_editor_who_cannot_manage_can_neither_mint_nor_revoke_a_link(self):
+        grant(self.folder.name, MANAGER, EDIT, self.admin)
+        frappe.set_user(TARGET)
+        link = drive.create_link(self.folder.name, READ, expires_on=self._later())
+
+        frappe.set_user(MANAGER)
+        with self.assertRaises(DriveForbidden):
+            drive.create_link(self.folder.name, READ, expires_on=self._later())
+        with self.assertRaises(DriveForbidden):
+            drive.revoke_link(link["grant"])
+        require(self.folder, READ, self._holder(link["token"]))
 
 
 class TestPublicLinksTurnedOff(_GrantFixture):

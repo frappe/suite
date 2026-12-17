@@ -46,7 +46,6 @@
 
 <script setup>
 import { Combobox, TabButtons } from 'frappe-ui'
-import { Bold, Italic, Strikethrough, Underline } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import ColorPicker from '@/apps/slides/components/controls/ColorPicker.vue'
@@ -79,10 +78,10 @@ const textFonts = [
 ]
 
 const decorOptions = [
-  { value: 'bold', label: 'Bold', icon: Bold },
-  { value: 'italic', label: 'Italic', icon: Italic },
-  { value: 'underline', label: 'Underline', icon: Underline },
-  { value: 'strike', label: 'Strikethrough', icon: Strikethrough },
+  { value: 'bold', label: 'Bold', icon: 'lucide-bold' },
+  { value: 'italic', label: 'Italic', icon: 'lucide-italic' },
+  { value: 'underline', label: 'Underline', icon: 'lucide-underline' },
+  { value: 'strike', label: 'Strikethrough', icon: 'lucide-strikethrough' },
 ]
 
 const caseOptions = [

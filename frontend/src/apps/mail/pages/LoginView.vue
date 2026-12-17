@@ -2,7 +2,7 @@
   <form class="flex flex-col space-y-4" @submit.prevent="login(usr, pwd).catch(() => {})">
     <FormControl
       v-model="usr"
-      :label="__('Email')"
+      :label="__('Email address')"
       :placeholder="__('johndoe@example.com')"
       autocomplete="email"
       required
@@ -22,7 +22,7 @@
       </router-link>
     </div>
     <ErrorMessage :message="loginError?.message" />
-    <Button variant="solid" :loading="isLoggingIn" :label="__('Log In')" type="submit" />
+    <Button variant="solid" :loading="isLoggingIn" :label="__('Log in')" type="submit" />
   </form>
   <div v-if="Number(signupSettings.data?.allow_signup)" class="mt-6 text-center">
     <router-link class="text-center text-base-medium hover:underline" :to="{ name: 'mail-signup' }">

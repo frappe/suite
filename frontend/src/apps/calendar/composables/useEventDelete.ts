@@ -1,5 +1,4 @@
 import { toast } from 'frappe-ui'
-import { Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -167,7 +166,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
 
   const deleteOption = computed(() => ({
     label: __('Delete'),
-    icon: Trash2,
+    icon: 'lucide-trash-2',
     theme: 'red' as const,
     onClick: requestDelete,
   }))

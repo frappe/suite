@@ -69,7 +69,14 @@ describe('autocomplete', () => {
     const { popup, type } = setup()
     type('=Sal')
     const badge = [...popup().querySelectorAll('span')].find((s) => s.textContent === 'sheet')
-    expect(badge?.style.borderRadius).toBe('var(--radius-1, 4px)')
+    expect(badge?.style.borderRadius).toBe('var(--radius-1)')
+  })
+
+  it('draws the list with frappe-ui tokens only', () => {
+    const { popup, type } = setup()
+    type('=Sal')
+    expect(popup().style.boxShadow).toBe('var(--elevation-lg)')
+    expect(popup().outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
   })
 
   it('ranks the common functions first for a short prefix, hiding none', () => {

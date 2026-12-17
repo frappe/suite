@@ -551,8 +551,7 @@ class MeetRoom(Document):
     @frappe.whitelist(methods=["POST"])
     def ban_guest(self, guest_id: str) -> dict:
         """Permanently revoke a guest's access to this Meet Room."""
-        if media_route.enabled() or self.get("media_call"):
-            self.lock_for_update()
+        self.lock_for_update()
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can ban guests"), frappe.PermissionError)
         if media_route.load(self):
@@ -561,6 +560,9 @@ class MeetRoom(Document):
                 frappe.throw(_("Guest is not in this meeting"), frappe.PermissionError)
             media_route.ban_guest(self, guest_id)
         guest_access.ban(self.name, guest_id)
+        from suite.meet import content_share
+
+        content_share.guest_banned(self)
         return {"meeting_id": self.name, "guest_id": guest_id, "status": "banned"}
 
     @frappe.whitelist(methods=["POST"])

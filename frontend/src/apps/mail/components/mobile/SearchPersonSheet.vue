@@ -36,7 +36,11 @@
           :contact="{ email: contact.email, display_name: contact.name || '' }"
           :query="asked"
         />
-        <Check v-if="contact.email === value" class="text-ink-gray-6 size-4 shrink-0" />
+        <span
+          v-if="contact.email === value"
+          class="lucide-check text-ink-gray-6 size-4 shrink-0"
+          aria-hidden="true"
+        />
       </button>
       <button
         v-if="typed.trim() && !contacts.length && !lookingUp"
@@ -54,7 +58,6 @@
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
 import { Avatar, BottomSheet, TextInput } from 'frappe-ui'
-import { Check } from 'lucide-vue-next'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useQuery } from '@/api'

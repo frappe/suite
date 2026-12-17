@@ -44,7 +44,6 @@
 <script setup lang="ts">
 import { Badge, Button } from 'frappe-ui'
 import { Icon } from 'frappe-ui/experimental'
-import { Edit2, Eye, EyeOff, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -78,7 +77,7 @@ function visibilityOption(mailbox: MailboxData) {
   if (mailbox.subscribed) {
     return {
       label: __('Hide'),
-      icon: EyeOff,
+      icon: 'lucide-eye-off',
       condition,
       onClick: () => updateFolder.run({ name, subscribed: 0 }),
     }
@@ -86,7 +85,7 @@ function visibilityOption(mailbox: MailboxData) {
 
   return {
     label: __('Show'),
-    icon: Eye,
+    icon: 'lucide-eye',
     condition,
     onClick: () => updateFolder.run({ name, subscribed: 1 }),
   }
@@ -94,11 +93,11 @@ function visibilityOption(mailbox: MailboxData) {
 
 function mailboxOptions(mailbox: MailboxData) {
   return [
-    { label: __('Edit'), icon: Edit2, onClick: () => editMailbox(mailbox) },
+    { label: __('Edit'), icon: 'lucide-edit-2', onClick: () => editMailbox(mailbox) },
     visibilityOption(mailbox),
     {
       label: __('Delete'),
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       theme: 'red' as const,
       condition: () => !mailbox.role,
       onClick: () => {

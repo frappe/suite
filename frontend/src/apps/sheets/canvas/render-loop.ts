@@ -23,6 +23,7 @@ export function createRenderLoop(
   const listeners: (() => void)[] = []
 
   function render(): void {
+    cancel()
     paint()
     for (const cb of listeners) cb()
   }

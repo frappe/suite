@@ -26,6 +26,8 @@ const smallBuilds = [
   ['exec', 'vite', 'build', '--config', 'vite.sheets-checker.config.ts', '--mode', 'converter'],
   ['exec', 'vite', 'build', '--config', 'vite.slides-checker.config.ts'],
   ['exec', 'vite', 'build', '--config', 'vite.slides-checker.config.ts', '--mode', 'converter'],
+  ['exec', 'vite', 'build', '--config', 'vite.draw-checker.config.ts'],
+  ['exec', 'vite', 'build', '--config', 'vite.draw-checker.config.ts', '--mode', 'converter'],
 ]
 
 const mainBuild = run('pnpm', ['exec', 'vite', 'build'])

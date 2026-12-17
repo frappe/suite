@@ -7,7 +7,7 @@
     <span class="lucide-inbox size-10 text-ink-gray-5" aria-hidden="true" />
     <div class="flex flex-col gap-1.5">
       <h1 id="mail-not-ready-title" class="text-xl font-semibold text-ink-gray-9">
-        {{ __('Your mailbox is not ready') }}
+        {{ __('Your account is not ready') }}
       </h1>
       <p class="text-base text-ink-gray-6">
         {{

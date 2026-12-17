@@ -1,3 +1,4 @@
+import { useKeyboardShortcut } from 'frappe-ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, ref } from 'vue'
 
@@ -14,11 +15,13 @@ const enterText = vi.fn()
 const insertRowsCols = vi.fn()
 const clearFormatting = vi.fn()
 const shortcutsOpen = ref(false)
+const suiteSearch = vi.fn()
 let app: ReturnType<typeof createApp>
 
 beforeEach(() => {
   shortcutsOpen.value = false
   const setup = () => {
+    useKeyboardShortcut({ combo: 'Mod+K', description: 'Search Suite', handler: suiteSearch })
     useShortcuts({
       onSave: save,
       enterText,
@@ -80,4 +83,10 @@ it('still saves with Ctrl+S on Dvorak, where S sits on the semicolon key', () =>
 
   expect(save).toHaveBeenCalledTimes(1)
   expect(enterText).not.toHaveBeenCalled()
+})
+
+it('leaves Ctrl+K to Suite search off the grid, with the panel listing it for links', () => {
+  press('KeyK', 'k')
+
+  expect(suiteSearch).toHaveBeenCalledTimes(1)
 })

@@ -240,6 +240,50 @@
 .sn-formula-input::placeholder {
   color: var(--ink-gray-4);
 }
+.sn-formula-toggle {
+  @apply rounded-3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  color: var(--ink-gray-5);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.sn-formula-toggle:hover {
+  color: var(--ink-gray-8);
+  background: var(--sn-bar-hover);
+}
+.sn-formula-row--expanded {
+  height: auto;
+  align-items: flex-start;
+  padding: 4px 8px;
+}
+.sn-formula-row--expanded .sn-formula-divider {
+  margin-top: 4px;
+}
+.sn-formula-row--expanded .sn-formula-wrap {
+  height: auto;
+  align-items: flex-start;
+}
+.sn-formula-row--expanded .sn-fx-label {
+  line-height: 28px;
+}
+.sn-formula-row--expanded .sn-formula-toggle {
+  margin-top: 2px;
+}
+.sn-formula-row--expanded .sn-formula-input {
+  height: auto;
+  padding: 4px 0;
+  line-height: 20px;
+  overflow-y: auto;
+}
 
 .sn-ac-list {
   @apply rounded-4 shadow-2xl;

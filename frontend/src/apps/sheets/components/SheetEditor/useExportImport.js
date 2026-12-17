@@ -3,7 +3,7 @@ import { toast } from 'frappe-ui'
 import { translate as __ } from '@/platform/translation'
 
 import { COL_HEADER_H, ROW_HEADER_W } from '../../canvas/constants.js'
-import { fromDayFirst, importedText } from '../../core/date-order.js'
+import { importedText } from '../../core/date-order.js'
 import {
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
@@ -12,31 +12,25 @@ import {
   MIN_ROW_H,
 } from '../../core/view-model.js'
 import { renameSheetsInFormula } from '../../engine/formula-adjust.js'
-import { readCharts, sheetPaths, writeCharts } from '../../engine/xlsx-charts.js'
-import { fromXlsxCell, numFmtFromEngine, numFmtToZ, toXlsxCell } from '../../engine/xlsx-io.js'
+import { readCharts, sheetPaths } from '../../engine/xlsx-charts.js'
+import { buildXlsx } from '../../engine/xlsx-export.js'
+import { fromXlsxCell } from '../../engine/xlsx-io.js'
 import {
   cfFromXlsx,
-  cfToXlsx,
   colWidthFromXlsx,
-  colWidthToXlsx,
   commonFont,
   customDefaultHeight,
   customHeightRows,
   refToRects,
   rowHeightFromXlsx,
-  rowHeightToXlsx,
   rowsShownByDefault,
   savedActiveCell,
   savedTopLeft,
   styleFromXlsx,
-  styleToXlsx,
   tabColorFromXlsx,
-  tabColorToXlsx,
   themePalette,
-  withSheetFormat,
 } from '../../engine/xlsx-style.js'
-import { cellId, parseCellId } from '../../utils/cells.js'
-import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
+import { cellId } from '../../utils/cells.js'
 import { holdingPage, withProgress } from './feedback'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
 
@@ -79,12 +73,6 @@ function _parseCSV(text) {
   return rows
 }
 
-function _dateZ(fmt, dayFirst) {
-  return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type)
-    ? numFmtToZ(fmt, { dayFirst })
-    : null
-}
-
 async function _excel() {
   const mod = await import('exceljs')
   return mod.default ?? mod
@@ -115,16 +103,6 @@ async function _customHeights(zip) {
   }
 }
 
-function _hiddenBelow(hidden, totalRows) {
-  const set = new Set(hidden)
-  let last = -1
-  for (const r of set) if (r > last) last = r
-  if (last < totalRows - 1) return null
-  let start = last
-  while (set.has(start - 1)) start--
-  return { start, last }
-}
-
 async function _zip(buf) {
   try {
     const mod = await import('jszip')
@@ -132,13 +110,6 @@ async function _zip(buf) {
   } catch {
     return null
   }
-}
-
-function _xStyle(fmt, dayFirst) {
-  const style = styleToXlsx(fmt)
-  const z = numFmtToZ(fmt?.numberFormat, { dayFirst })
-  if (z) style.numFmt = z
-  return style
 }
 
 function _withNumFmt(fmt, numberFormat) {
@@ -247,168 +218,23 @@ export function useExportImport({
     return new Blob([csv], { type: 'text/csv' })
   }
 
-  async function _savedFormulas() {
-    if (!isDayFirst?.() || !cells.formulas) return new Map()
-    return new Map(
-      (await cells.formulas()).map(({ sheet, cells: saved }) => [
-        sheet,
-        new Map(saved.map((f) => [cellId(f.row - 1, f.col - 1), f.input])),
-      ]),
-    )
-  }
-
-  async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view, saved }) {
-    const { inputs, displays, numFmts } = await cells.readSheet(sn, { numFmts: true })
-    const layers = formats?.snapshot?.()?.[sn]
-    for (const [c, fmt] of Object.entries(layers?.cols || {}))
-      ws.getColumn(Number(c) + 1).style = _xStyle(fmt, isDayFirst?.())
-    for (const [r, fmt] of Object.entries(layers?.rows || {}))
-      ws.getRow(Number(r) + 1).style = _xStyle(fmt, isDayFirst?.())
-
-    inputs.forEach((row, r) =>
-      row.forEach((raw, c) => {
-        if (raw === '') return
-        const id = cellId(r, c)
-        const input = saved?.get(id) ?? raw
-        const computed = raw.startsWith('=') ? displays[r][c] : null
-        const own = formats?.get(id, sn)
-        const ours = own?.numberFormat
-        const engineCode = numFmts?.[r]?.[c]
-        const oursZ = ours ? _dateZ(ours, isDayFirst?.()) : null
-        const serial = ours && !oursZ ? NaN : dateSerialFromShown(displays[r][c], engineCode)
-        const cell = !isNaN(serial)
-          ? {
-              ...(input.startsWith('=') && { f: input.slice(1) }),
-              t: 'n',
-              v: serial,
-              z: oursZ || engineCode,
-            }
-          : toXlsxCell(
-              isDayFirst?.() && input.startsWith("'") ? fromDayFirst(input) : input,
-              computed,
-              ours || numFmtFromEngine(engineCode) || '',
-              { dayFirst: isDayFirst?.() },
-            )
-        if (!cell) return
-        const x = ws.getCell(r + 1, c + 1)
-        x.value = cell.f ? { formula: cell.f, result: cell.v } : cell.v
-        x.style = { ...styleToXlsx(own), ...(cell.z && { numFmt: cell.z }) }
-      }),
-    )
-    for (const id of Object.keys(layers?.cells || {})) {
-      const p = parseCellId(id)
-      if (!p || inputs[p.row]?.[p.col]) continue
-      const style = _xStyle(formats.get(id, sn), isDayFirst?.())
-      if (Object.keys(style).length) ws.getCell(p.row + 1, p.col + 1).style = style
-    }
-
-    for (const m of Object.values(merge?.snapshot()?.[sn]?.masterMap || {}))
-      ws.mergeCells(m.r + 1, m.c + 1, m.r + m.rowSpan, m.c + m.colSpan)
-    for (const rule of condFormat?.getRules(sn) || []) {
-      const cf = cfToXlsx(rule)
-      if (cf) ws.addConditionalFormatting(cf)
-    }
-
-    const colW = view?.colW || {}
-    const rowH = view?.rowH || {}
-    const below = _hiddenBelow(view?.hiddenRows || [], view?.totalRows ?? DEFAULT_TOTAL_ROWS)
-    const hidden = (view?.hiddenRows || []).filter((r) => below == null || r < below.start)
-    for (const c of view?.hiddenCols || []) ws.getColumn(c + 1).hidden = true
-    for (const r of hidden) ws.getRow(r + 1).hidden = true
-    const defaultW = view?.defaultColW ?? DEFAULT_COL_W
-    const defaultH = view?.defaultRowH ?? DEFAULT_ROW_H
-    ws.columns?.forEach((col, c) => (col.width = colWidthToXlsx(colW[c] ?? defaultW)))
-    for (const [c, px] of Object.entries(colW))
-      ws.getColumn(Number(c) + 1).width = colWidthToXlsx(px)
-    for (const r of hidden) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
-    for (const [r, px] of Object.entries(rowH))
-      ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
-    if (below == null) return false
-    for (let r = 1; r <= Math.max(below.start, ws.rowCount); r++)
-      if (r <= below.start || r > below.last + 1) ws.getRow(r).height ||= rowHeightToXlsx(defaultH)
-    ws.eachRow({ includeEmpty: true }, (row) => {
-      if (row.number > below.start && row.number <= below.last + 1) row.hidden = true
-    })
-    return true
-  }
-
   async function buildXLSX() {
-    const formats = getFormats?.()
-    const merge = getMerge?.()
-    const condFormat = getCondFormat?.()
-    const views = getViews?.() || {}
     const ExcelJS = await _excel()
-    const wb = new ExcelJS.Workbook()
-    const used = new Set()
-    const fileNames = new Map()
-    const sheetFormats = new Map()
-    const formulas = await _savedFormulas()
-    for (const sn of sheetNames()) {
-      const view = views[sn]
-      const rows = view?.freezeRows || 0
-      const cols = view?.freezeCols || 0
-      const isGridHidden = !!getHiddenGridlines?.().get(sn)
-      const frozen =
-        rows || cols
-          ? { state: 'frozen', xSplit: cols, ySplit: rows, topLeftCell: cellId(rows, cols) }
-          : {}
-      fileNames.set(sn, _excelSheetName(sn, used))
-      const ws = wb.addWorksheet(fileNames.get(sn), {
-        properties: {
-          defaultColWidth: colWidthToXlsx(view?.defaultColW ?? DEFAULT_COL_W),
-          defaultRowHeight: rowHeightToXlsx(view?.defaultRowH ?? DEFAULT_ROW_H),
-          tabColor: tabColorToXlsx(getTabColors?.().get(sn)),
-        },
-        views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
-      })
-      const zeroHeight = await _buildWorksheet(ws, sn, {
-        formats,
-        merge,
-        condFormat,
-        view,
-        saved: formulas.get(sn),
-      })
-      const customHeight = !!view?.defaultRowH && rowHeightToXlsx(view.defaultRowH) === 15
-      if (zeroHeight || customHeight)
-        sheetFormats.set(fileNames.get(sn), { zeroHeight, customHeight })
-    }
-    const written = await wb.xlsx.writeBuffer()
-    const buf = (await _withSheetFormats(written, sheetFormats)) ?? written
-    return (await _withCharts(buf, fileNames, views)) ?? buf
-  }
-
-  async function _withSheetFormats(buf, sheets) {
-    if (!sheets.size) return null
-    const zip = await _zip(buf)
-    if (!zip) return null
-    for (const [name, path] of await sheetPaths(zip)) {
-      const format = sheets.get(name)
-      const xml = format && (await zip.file(path)?.async('string'))
-      if (xml) zip.file(path, withSheetFormat(xml, format))
-    }
-    return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
-  }
-
-  async function _withCharts(buf, fileNames, views) {
-    const all = getCharts?.()?.list() || []
-    if (!all.length) return null
-    const zip = await _zip(buf)
-    if (!zip) return null
-    const sheets = [...fileNames].map(([sn, name]) => ({
-      name,
-      layout: views[sn],
-      charts: all
-        .filter((c) => c.position?.sheet === sn)
-        .map((c) => ({
-          spec: c,
-          x: c.position.x - ROW_HEADER_W,
-          y: c.position.y - COL_HEADER_H,
-          width: c.position.width,
-          height: c.position.height,
-        })),
-    }))
-    const n = await writeCharts(zip, sheets, (sn) => fileNames.get(sn))
-    return n ? zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }) : null
+    return buildXlsx(
+      {
+        cells,
+        sheetNames,
+        formats: getFormats?.(),
+        merge: getMerge?.(),
+        condFormat: getCondFormat?.(),
+        charts: getCharts?.(),
+        hiddenGridlines: getHiddenGridlines?.(),
+        tabColors: getTabColors?.(),
+        views: getViews?.() || {},
+        isDayFirst: !!isDayFirst?.(),
+      },
+      { newBook: () => new ExcelJS.Workbook(), loadZip: _zip },
+    )
   }
 
   function exportXLSX() {
@@ -418,22 +244,6 @@ export function useExportImport({
 
   function _shortDate(z) {
     return isDayFirst?.() && z === EXCEL_SHORT_DATE ? 'dd/mm/yyyy' : z
-  }
-
-  function _excelSheetName(name, used) {
-    let base =
-      String(name || 'Sheet')
-        .replace(/[[\]:*?/\\]/g, ' ')
-        .slice(0, 31)
-        .trim() || 'Sheet'
-    let out = base,
-      n = 1
-    while (used.has(out.toLowerCase())) {
-      const suffix = ` (${++n})`
-      out = base.slice(0, 31 - suffix.length) + suffix
-    }
-    used.add(out.toLowerCase())
-    return out
   }
 
   async function print(scope) {

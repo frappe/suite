@@ -351,7 +351,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		await scene.context.clearCookies();
 		await scene.goto("/mail/login");
 		await expect(scene.page.getByText("Sign in to your account")).toBeVisible();
-		await expect(button(scene.page, "Log In")).toBeVisible();
+		await expect(button(scene.page, "Log in")).toBeVisible();
 	},
 	events: {
 		async SUBMIT_SLOW(scene) {
@@ -360,7 +360,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 			await scene.page.getByLabel("Password").fill(maya.password);
 			await scene.hold(LOGIN);
 			const asked = scene.page.waitForRequest(LOGIN);
-			await button(scene.page, "Log In").click();
+			await button(scene.page, "Log in").click();
 			await asked;
 		},
 		async LOGIN_GOES_THROUGH(scene) {
@@ -371,18 +371,18 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async SUBMIT_WRONG(scene) {
 			await scene.page.getByLabel("Email").fill("jordan@northwind.test");
 			await scene.page.getByLabel("Password").fill("not-the-password");
-			await button(scene.page, "Log In").click();
+			await button(scene.page, "Log in").click();
 			await expect(scene.page.getByText("Invalid login credentials")).toBeVisible();
 		},
 		async FORGOT_PASSWORD(scene) {
 			await scene.page.getByRole("link", { name: "Forgot password?" }).click();
-			await expect(button(scene.page, "Send Reset Link")).toBeVisible();
+			await expect(button(scene.page, "Send reset link")).toBeVisible();
 		},
 		async SEND_RESET_SLOW(scene) {
 			await scene.page.getByLabel("Email").fill("jordan@northwind.test");
 			await scene.hold(RESET_LINK);
 			const asked = scene.page.waitForRequest(RESET_LINK);
-			await button(scene.page, "Send Reset Link").click();
+			await button(scene.page, "Send reset link").click();
 			await asked;
 		},
 		async RESET_REFUSED(scene) {
@@ -392,13 +392,13 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async SEND_RESET(scene) {
 			await answer(scene.page, RESET_LINK, identityOf("maya").email);
 			await scene.page.getByLabel("Email").fill(identityOf("maya").email);
-			await button(scene.page, "Send Reset Link").click();
+			await button(scene.page, "Send reset link").click();
 			await expect(scene.page.getByText(`We have sent an email to ${identityOf("maya").email}`)).toBeVisible();
 		},
 		async OPEN_BAD_RESET_LINK(scene) {
 			await scene.goto("/mail/reset-password/9d8c7b6a5f4e");
 			await expect(scene.page).toHaveURL(/\/mail\/reset-password$/);
-			await expect(button(scene.page, "Send Reset Link")).toBeVisible();
+			await expect(button(scene.page, "Send reset link")).toBeVisible();
 		},
 		async OPEN_RESET_LINK(scene) {
 			await answer(scene.page, RESET_KEY, identityOf("maya").email);
@@ -409,7 +409,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async OPEN_SIGNUP_CLOSED(scene) {
 			await scene.goto("/mail/signup");
 			await expect(scene.page).toHaveURL(/\/mail\/login$/);
-			await expect(button(scene.page, "Log In")).toBeVisible();
+			await expect(button(scene.page, "Log in")).toBeVisible();
 		},
 		async SIGNUP_OPENS(scene) {
 			await answer(scene.page, SIGNUP_SETTINGS, { allow_signup: 1 });
@@ -441,12 +441,12 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async NEXT_BACKUP_EMAIL(scene) {
 			await scene.page.getByLabel("Backup Email").fill("jordan.lee@gmail.com");
 			await button(scene.page, "Next").click();
-			await expect(button(scene.page, "Sign Up")).toBeVisible();
+			await expect(button(scene.page, "Sign up")).toBeVisible();
 		},
 		async SIGN_UP(scene) {
 			await answer(scene.page, SIGNUP, "8e1f2a3b4c");
 			await scene.page.getByLabel("Password").fill("Lantern-Harbor-42");
-			await button(scene.page, "Sign Up").click();
+			await button(scene.page, "Sign up").click();
 			await expect(scene.page.getByLabel("Verification Code")).toBeVisible();
 		},
 		async OPEN_BAD_INVITE(scene) {

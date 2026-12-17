@@ -362,33 +362,45 @@ class TestOldPathsOnAConvertedDeck(ConversionCase):
         frappe.db.rollback()
         self.assertEqual(self.rows(node), before)
 
-    def test_a_converted_decks_row_saved_into_a_plain_deck_is_refused_and_moves_nothing(self):
+    def test_a_converted_decks_row_saved_into_a_plain_deck_never_moves(self):
         node = self.old_deck([text_element("element")])
         self.convert(node)
         before = self.rows(node)
+        before_names = self.named_rows(node)
         plain = self.old_deck([text_element("other")])
         row = self.owned_row(node)
         deck = frappe.get_doc("Presentation", slides_drive.docname_for_node(plain))
         deck.append("slides", row.as_dict())
 
-        with self.assertRaises(drive.DriveConflict):
+        if hasattr(Document, "set_unknown_children_as_new"):
             frappe.client.save(deck.as_dict())
+            self.assertNotIn(row.name, self.named_rows(plain))
+        else:
+            with self.assertRaises(drive.DriveConflict):
+                frappe.client.save(deck.as_dict())
+            frappe.db.rollback()
 
-        frappe.db.rollback()
+        self.assertEqual(self.named_rows(node), before_names)
         self.assertEqual(self.rows(node), before)
 
-    def test_a_plain_decks_row_saved_into_another_plain_deck_is_refused_and_moves_nothing(self):
+    def test_a_plain_decks_row_saved_into_another_plain_deck_never_moves(self):
         node = self.old_deck([text_element("element")])
         before = self.rows(node)
+        before_names = self.named_rows(node)
         plain = self.old_deck([text_element("other")])
         row = self.owned_row(node)
         deck = frappe.get_doc("Presentation", slides_drive.docname_for_node(plain))
         deck.append("slides", row.as_dict())
 
-        with self.assertRaises(drive.DriveConflict):
+        if hasattr(Document, "set_unknown_children_as_new"):
             frappe.client.save(deck.as_dict())
+            self.assertNotIn(row.name, self.named_rows(plain))
+        else:
+            with self.assertRaises(drive.DriveConflict):
+                frappe.client.save(deck.as_dict())
+            frappe.db.rollback()
 
-        frappe.db.rollback()
+        self.assertEqual(self.named_rows(node), before_names)
         self.assertEqual(self.rows(node), before)
 
     def test_a_plain_deck_still_saves_its_own_rows_and_a_new_one(self):

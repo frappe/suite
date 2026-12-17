@@ -9,7 +9,7 @@ const endOf = (row: { slots: { suffix: () => unknown } }) => {
     h(() => row.slots.suffix()),
     el,
   )
-  return { text: el.textContent?.trim() ?? '', ticked: !!el.querySelector('svg') }
+  return { text: el.textContent?.trim() ?? '', ticked: !!el.querySelector('.lucide-check') }
 }
 
 const accounts = [

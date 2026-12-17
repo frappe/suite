@@ -1,5 +1,5 @@
 <template>
-  <div class="sn-root">
+  <div ref="sheetRoot" class="sn-root">
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -39,6 +39,7 @@
         >{{ __('Reload') }}</Button
       >
       <Button
+        v-if="!focused"
         :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
         @click="emit('close')"
         >{{ __('Back to home') }}</Button
@@ -62,7 +63,7 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
-        <UsersBar v-if="peopleHere.length" :users="peopleHere" />
+        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="goToPerson" />
         <input
           ref="csvInputRef"
           name="csv-import"
@@ -113,6 +114,7 @@
             :font-family-dropdown-options="fontFamilyDropdownOptions"
             :font-family-label="activeFontFamilyLabel"
             :font-family-names="FONT_FAMILY_NAMES"
+            :font-size-mixed="menuMarks.fontSize === null"
             :open-comments="openComments"
             @number-format="toggleNumberFmt"
             @adjust-decimals="adjustDecimals"
@@ -138,7 +140,7 @@
             </template>
           </SheetToolbar>
 
-          <div class="sn-formula-row">
+          <div class="sn-formula-row" :class="{ 'sn-formula-row--expanded': formulaBarExpanded }">
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
               <input
                 ref="nameBoxRef"
@@ -161,7 +163,7 @@
               <span class="sn-fx-label" aria-hidden="true">{{ __('fx') }}</span>
               <div
                 class="sn-formula-field"
-                :class="{ 'sn-formula-field--open': formulaRows > 1 }"
+                :class="{ 'sn-formula-field--open': formulaRows > 1 && !formulaBarExpanded }"
                 @focusin="formulaBarFocused = true"
                 @focusout="formulaBarFocused = false"
               >
@@ -183,6 +185,27 @@
                   @blur="onFormulaBlur"
                 />
               </div>
+              <Tooltip
+                :text="formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')"
+              >
+                <button
+                  type="button"
+                  name="formula-bar-toggle"
+                  class="sn-formula-toggle"
+                  :aria-label="
+                    formulaBarExpanded ? __('Collapse formula bar') : __('Expand formula bar')
+                  "
+                  :aria-expanded="formulaBarExpanded"
+                  @mousedown.prevent
+                  @click="formulaBarExpanded = !formulaBarExpanded"
+                >
+                  <span
+                    :class="formulaBarExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                    class="size-4"
+                    aria-hidden="true"
+                  />
+                </button>
+              </Tooltip>
               <div v-if="acVisible" class="sn-ac-list" :class="{ 'sn-ac-list--up': acUp }">
                 <div
                   v-for="(item, i) in acItems"
@@ -405,6 +428,7 @@
             @tab-click="onTabClick"
             @rename-end="_refocusGridAfterDialog"
             @tab-menu="_onTabMenu"
+            @peer-click="goToPerson"
           />
         </div>
         <slot name="aside" />
@@ -474,6 +498,7 @@
         @pivot="openPivotDialog()"
         @chart="openChartDialog()"
         @slicer="insertSlicer()"
+        @link="fromContextMenu(openHyperlinkDialog)"
       />
 
       <PivotDialog
@@ -775,7 +800,7 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog } from '@/platform/shortcuts'
+import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { chipColor } from '../../canvas/chip-geometry'
@@ -830,12 +855,14 @@ import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
-import { formulaBarRows, isLineBreakKey } from './formulaBarText.js'
+import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
 import { buildMenuBar, phoneMenuItems } from './menubar.config.js'
+import { numberFormatMark } from './menuMarks'
 import NamedRangesDialog from './NamedRangesDialog.vue'
 import NotesPanel from './NotesPanel.vue'
+import { jumpToPerson } from './peerJump'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -847,7 +874,15 @@ import SheetToolbar from './SheetToolbar.vue'
 import SlicerPanel from './SlicerPanel.vue'
 import SortDialog from './SortDialog.vue'
 import SplitTextPopover from './SplitTextPopover.vue'
-import { buildAlignOptions, buildBorderOptions } from './toolbar.config.js'
+import {
+  buildAlignOptions,
+  buildBorderOptions,
+  buildCurrencyOptions,
+  buildFontFamilyOptions,
+  buildNumberFormatOptions,
+  buildTextWrapOptions,
+  TEXT_WRAP_ICON,
+} from './toolbar.config.js'
 import { useAiAssist } from './useAiAssist.js'
 import { useChartIntegration } from './useChartIntegration.js'
 import { useClipboard } from './useClipboard.js'
@@ -856,6 +891,7 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useImportPreview } from './useImportPreview'
 import { useLinkCard } from './useLinkCard.js'
@@ -909,8 +945,16 @@ const props = defineProps({
     type: Object,
     default: () => ({ copy: [], document: [], remove: [] }),
   },
+  followUser: {
+    type: String,
+    default: null,
+  },
+  focused: {
+    type: Boolean,
+    default: false,
+  },
 })
-const emit = defineEmits(['close', 'notes-opened', 'reopen'])
+const emit = defineEmits(['close', 'notes-opened', 'reopen', 'unfollow'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
@@ -973,6 +1017,7 @@ const {
     void _fitWrappedRows()
   },
   onCrash: (reason) => _onEngineCrash(reason),
+  onCellsShown: () => scheduleMenuMarks(),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
   setNumberFormat: (id, sn, numberFormat) => formats.set(id, { numberFormat }, sn),
   isDayFirst: () => isDayFirst.value,
@@ -996,7 +1041,7 @@ const tabColors = createSheetValues(reactive({}))
 const condFormat = createCondFormatEngine({
   readStats: (sn, { r0, c0, r1, c1 }) =>
     _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
-  onStats: () => grid?.render(),
+  onStats: () => grid?.scheduleRender(),
 })
 const clipboard = createClipboard({
   cells: {
@@ -1105,10 +1150,7 @@ function _glueStores() {
     sortFilter,
     view: {
       snapshot: () => _sheetTabs.viewSnapshot(),
-      restore: (snap) => {
-        _sheetTabs.viewRestore(_withLocalZoom(snap))
-        _fitWrappedRowsSoon()
-      },
+      restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
     },
     hiddenGridlines,
     tabColors,
@@ -1144,9 +1186,16 @@ function _onRemoteChange(change) {
     _applyHiddenRows()
     refreshActiveFormat()
     notesPanel.rev++
-    grid?.render?.()
+    grid?.scheduleRender?.()
   }
+  if (change.changedCells) _fitChangedCells(change.changedCells)
+  else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
+}
+function _fitChangedCells(cells) {
+  const sheet = currentSheet.value
+  const here = cells.filter((cell) => cell.sheet === sheet)
+  if (here.length) void document.fonts?.ready.then(() => grid?.fitWrappedRows?.(here))
 }
 let _pivotRebuild = null
 let _pivotRebuildAgain = false
@@ -1229,7 +1278,14 @@ const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
 const formulaBarFocused = ref(false)
-const formulaRows = computed(() => formulaBarRows(formulaValue.value, formulaBarFocused.value))
+const formulaBarExpanded = useFormulaBarExpanded({
+  formulaInputRef,
+  formulaValue,
+  formulaBarFocused,
+})
+const formulaRows = computed(() =>
+  formulaBarRows(formulaValue.value, formulaBarFocused.value, formulaBarExpanded.value),
+)
 const canUndo = ref(false)
 const canRedo = ref(false)
 const currentTitle = ref('Untitled Sheet')
@@ -1665,6 +1721,9 @@ async function adjustDecimals(delta) {
 const {
   formatOp,
   activeFormat,
+  menuMarks,
+  markedIds,
+  scheduleMenuMarks,
   refreshActiveFormat,
   toggleFmt,
   setAlign,
@@ -1682,6 +1741,7 @@ const {
   getGrid: () => grid,
   history,
   selectionIds,
+  isMergedAway: (id) => merge.isSlave(id, currentSheet.value),
   getScope: _selectionScope,
   syncFlags,
   markDirty: () => {
@@ -1703,10 +1763,14 @@ function _selectionScope() {
 function toggleSortFilter() {
   showSortFilter.value = !showSortFilter.value
 }
-const alignDropdownOptions = buildAlignOptions({
-  setAlign,
-  setValign,
-})
+const alignDropdownOptions = computed(() =>
+  buildAlignOptions({
+    setAlign,
+    setValign,
+    align: menuMarks.value.align,
+    valign: menuMarks.value.valign,
+  }),
+)
 const borderDropdownOptions = computed(() =>
   buildBorderOptions({
     applyBorder,
@@ -1730,16 +1794,14 @@ const activeFontFamilyLabel = computed(
     FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label ||
     'Inter',
 )
-const fontFamilyDropdownOptions = computed(() => {
-  const options = FONT_FAMILY_OPTIONS.map((o) => ({
-    label: o.label,
-    selected: o.label === activeFontFamilyLabel.value,
-    onClick: () => setFontFamily(o.value),
-  }))
-  const own = activeOwnFont.value
-  if (!own || options.some((o) => o.label === own)) return options
-  return [{ label: own, selected: true, onClick: () => {} }, ...options]
-})
+const fontFamilyDropdownOptions = computed(() =>
+  buildFontFamilyOptions(FONT_FAMILY_OPTIONS, {
+    label: activeFontFamilyLabel.value,
+    own: activeOwnFont.value,
+    marked: menuMarks.value.fontFamily !== null,
+    setFontFamily,
+  }),
+)
 
 const _FORMAT_LABELS = (() => {
   const m = new Map()
@@ -1782,24 +1844,16 @@ const numberFormatLabel = computed(() => {
   if (type === 'datetime') return 'Date + Time'
   return type[0].toUpperCase() + type.slice(1)
 })
-const numberFormatDropdownOptions = computed(() => [
-  ...NUMBER_FORMAT_GROUPS.map((g) => ({
-    group: g.group,
-    options: g.options.map((it) => ({
-      label: it.label,
-      onClick: () => onNumberFormatChange(activeNumberFormat.value === it.value ? '' : it.value),
-    })),
-  })),
-  {
-    group: 'Custom',
-    options: [
-      {
-        label: 'Custom format…',
-        onClick: () => openCustomFormatDialog(),
-      },
-    ],
-  },
-])
+const selectionNumberFormat = ref(null)
+const _toggleNumberFormat = (value) =>
+  onNumberFormatChange(activeNumberFormat.value === value ? '' : value)
+const numberFormatDropdownOptions = computed(() =>
+  buildNumberFormatOptions(NUMBER_FORMAT_GROUPS, {
+    current: selectionNumberFormat.value,
+    choose: _toggleNumberFormat,
+    openCustom: openCustomFormatDialog,
+  }),
+)
 
 const activeCurrencySymbol = computed(() => {
   const { type, variant } = parseNumberFmt(activeNumberFormat.value)
@@ -1808,12 +1862,9 @@ const activeCurrencySymbol = computed(() => {
   return hit ? hit.symbol : '$'
 })
 const currencyDropdownOptions = computed(() =>
-  CURRENCY_QUICK_PICKS.map((c) => {
-    const fmt = `currency:${c.code}:${c.code === 'JPY' ? 0 : 2}`
-    return {
-      label: c.label,
-      onClick: () => onNumberFormatChange(activeNumberFormat.value === fmt ? '' : fmt),
-    }
+  buildCurrencyOptions(CURRENCY_QUICK_PICKS, {
+    current: selectionNumberFormat.value,
+    choose: _toggleNumberFormat,
   }),
 )
 function repeatLast() {
@@ -1860,31 +1911,12 @@ function toggleWrap() {
   setTextWrap(activeTextWrap.value === 'wrap' ? 'overflow' : 'wrap')
 }
 const activeTextWrap = computed(() => getTextWrap(activeFormat.value))
-const TEXT_WRAP_ICON = {
-  overflow: 'lucide-corner-down-right',
-  clip: 'lucide-minimize',
-  wrap: 'lucide-corner-down-left',
-}
 const textWrapIcon = computed(
   () => TEXT_WRAP_ICON[activeTextWrap.value] || 'lucide-corner-down-left',
 )
-const textWrapDropdownOptions = computed(() => [
-  {
-    label: 'Overflow',
-    icon: TEXT_WRAP_ICON.overflow,
-    onClick: () => setTextWrap('overflow'),
-  },
-  {
-    label: 'Clip',
-    icon: TEXT_WRAP_ICON.clip,
-    onClick: () => setTextWrap('clip'),
-  },
-  {
-    label: 'Wrap',
-    icon: TEXT_WRAP_ICON.wrap,
-    onClick: () => setTextWrap('wrap'),
-  },
-])
+const textWrapDropdownOptions = computed(() =>
+  buildTextWrapOptions({ setTextWrap, wrap: menuMarks.value.wrap }),
+)
 
 function _atActiveCell(action, skipMode = null) {
   return () => {
@@ -1976,7 +2008,7 @@ const menuBar = computed(() =>
     adjustDecimals,
     toggleFormat: toggleFmt,
     fontFamilyOptions: fontFamilyDropdownOptions.value,
-    alignOptions: alignDropdownOptions,
+    alignOptions: alignDropdownOptions.value,
     wrapOptions: textWrapDropdownOptions.value,
     toggleMerge,
     borderOptions: borderDropdownOptions.value,
@@ -2082,6 +2114,7 @@ _sheetTabs = useSheetTabs({
   isLoading: () => isInitialLoad.value,
   shareCursor: () => _shareCursor(grid?.getActiveCell()),
   returnTo: (name) => returnPivotTabFor(name),
+  settled: () => (_client() ? _client().idle() : Promise.resolve()),
 })
 const {
   sheetNames,
@@ -2205,6 +2238,14 @@ const peopleHere = computed(() =>
   })),
 )
 const remoteCursors = collab.cursors
+useFollowSheet({
+  followUser: () => props.followUser,
+  users: presentUsers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  unfollow: () => emit('unfollow'),
+})
 function broadcastCursor(row, col, subSheet, range) {
   const r = range ?? { r0: row, c0: col, r1: row, c1: col }
   collab.shareSelection({ sheet: subSheet, ...r })
@@ -2259,10 +2300,15 @@ function _isEditingFormulaInCell() {
 function _isEditingFormula() {
   return _isEditingFormulaInBar() || _isEditingFormulaInCell()
 }
+function _switchSheetBy(step) {
+  const names = sheetNames.value
+  const next = names[names.indexOf(currentSheet.value) + step]
+  if (next) onTabClick(next)
+}
 function onTabMousedown(e, _name) {
   if (_isEditingFormula()) e.preventDefault()
 }
-function onTabClick(name) {
+function onTabClick(name, e) {
   if (_isEditingFormula()) {
     if (!editingHomeSheet.value) {
       editingHomeSheet.value = currentSheet.value
@@ -2275,10 +2321,25 @@ function onTabClick(name) {
       if (_isEditingFormulaInCell()) return
       formulaInputRef.value?.focus()
     })
+  } else if (e?.detail === 0) {
+    switchSheet(name)
   } else {
     document.activeElement?.blur?.()
     switchSheet(name)
+    canvasRef.value?.focus()
   }
+}
+
+function goToPerson(id) {
+  jumpToPerson(
+    presentUsers.value.find((u) => u.user === id),
+    {
+      currentSheet: () => currentSheet.value,
+      sheetNames: () => sheetNames.value,
+      openSheet: onTabClick,
+      getGrid: () => grid,
+    },
+  )
 }
 
 const tabDragName = ref(null)
@@ -2664,6 +2725,7 @@ function _pinGridWrapScroll() {
 }
 function _setupEventListeners() {
   canvasRef.value.addEventListener('contextmenu', _onCanvasContextMenu)
+  canvasRef.value.addEventListener('keydown', onGridKey)
   ro = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect
     grid.resize(width, height)
@@ -2672,13 +2734,13 @@ function _setupEventListeners() {
   gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
     passive: true,
   })
-  window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('keydown', onSheetKey)
   document.addEventListener('paste', onDocPaste)
   document.addEventListener('copy', onDocCopy)
   document.addEventListener('cut', onDocCut)
   document.addEventListener('mousedown', _onDocMouseDown)
-  window.addEventListener('focus', _refocusGridIfIdle)
-  document.addEventListener('visibilitychange', _refocusGridIfIdle)
+  window.addEventListener('focus', refocusIfIdle)
+  document.addEventListener('visibilitychange', refocusIfIdle)
   window.addEventListener('beforeunload', _onBeforeUnload)
   document.addEventListener('visibilitychange', _saveWhenHidden)
 }
@@ -2692,7 +2754,7 @@ function _lastTab() {
 }
 let _rememberTab = false
 watch(currentSheet, (sn) => {
-  if (!_rememberTab || props.version) return
+  if (!_rememberTab || props.version || props.focused || props.followUser) return
   try {
     localStorage.setItem(_lastTabKey(), sn)
   } catch {}
@@ -2786,7 +2848,14 @@ function _afterWorkbookLoaded() {
   _applyHiddenRows()
   syncNames()
   const last = _lastTab() ?? legacyCurrent.value
-  if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
+  if (
+    !props.focused &&
+    !props.followUser &&
+    last &&
+    last !== currentSheet.value &&
+    sheetNames.value.includes(last)
+  )
+    switchSheet(last)
   _rememberTab = true
   const active = grid.getActiveCell()
   activeCell.value = active
@@ -2871,7 +2940,7 @@ onMounted(async () => {
     isInitialLoad.value = false
     _markLoaded()
   }
-  _refocusGridIfIdle()
+  refocusIfIdle()
 })
 let _unmounted = false
 onBeforeUnmount(() => {
@@ -2884,13 +2953,13 @@ onBeforeUnmount(() => {
   gridWrapRef.value?.removeEventListener('scroll', _pinGridWrapScroll)
   ro?.disconnect()
   grid?.destroy()
-  window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('keydown', onSheetKey)
   document.removeEventListener('paste', onDocPaste)
   document.removeEventListener('copy', onDocCopy)
   document.removeEventListener('cut', onDocCut)
   document.removeEventListener('mousedown', _onDocMouseDown)
-  window.removeEventListener('focus', _refocusGridIfIdle)
-  document.removeEventListener('visibilitychange', _refocusGridIfIdle)
+  window.removeEventListener('focus', refocusIfIdle)
+  document.removeEventListener('visibilitychange', refocusIfIdle)
   window.removeEventListener('beforeunload', _onBeforeUnload)
   document.removeEventListener('visibilitychange', _saveWhenHidden)
 })
@@ -2903,11 +2972,16 @@ function _onEngineCrash(reason) {
   loadError.value = { kind: 'crashed', message: reason }
 }
 function reloadPage() {
+  if (props.focused) {
+    emit('reopen')
+    return
+  }
   window.location.reload()
 }
 function _onBeforeUnload(e) {
   if (!hasUnsavedChanges() || readOnly.value) return
   void flushSave().catch(() => {})
+  if (props.focused) return
   e.preventDefault()
   e.returnValue = ''
 }
@@ -3198,8 +3272,21 @@ function _deleteRowsColsFromSelection() {
     doDeleteRow()
   }
 }
-const { onGlobalKey } = useShortcuts({
+const sheetRoot = ref(null)
+const interactedWithin = useInteractionWithin(
+  (target) => !!sheetRoot.value && sheetRoot.value.contains(target),
+)
+const ownsKeyboard = () => !props.focused || interactedWithin.value
+function refocusIfIdle() {
+  if (!props.focused) _refocusGridIfIdle()
+}
+function onSheetKey(event) {
+  if (ownsKeyboard()) onGlobalKey(event)
+}
+const { onGlobalKey, onGridKey } = useShortcuts({
+  ownsKeyboard,
   formulaInputEl: () => formulaInputRef.value,
+  cellEditorEl: () => grid?.editorElement ?? null,
   undo,
   redo,
   onSave,
@@ -3234,6 +3321,15 @@ const { onGlobalKey } = useShortcuts({
   enterText: (text) => grid?.enterText(text),
   shortcutsOpen: showShortcutsHelp,
   focusNameBox: () => nameBoxRef.value?.focus(),
+  setAlign,
+  applyBorder,
+  unhideRows: doUnhideAllRows,
+  unhideCols: doUnhideAllCols,
+  pasteFormats: () => doPasteSpecial('formats'),
+  switchSheetBy: _switchSheetBy,
+  addSheet,
+  print: (kind) => print(kind),
+  insertChart: () => openChartDialog(),
   readOnly: () => readOnly.value,
 })
 
@@ -3268,6 +3364,7 @@ const {
   captureValidationRange: _captureValidationRange,
   diffRefs: _diffRefs,
   refitRowsFor: _refitRowsFor,
+  ownsKeyboard,
 })
 
 function _syncViewMirrors() {
@@ -3298,7 +3395,25 @@ function _afterHistoryNavigate(id) {
 }
 
 let _numFmtSeq = 0
+let _numMarkSeq = 0
+async function _markNumberFormat() {
+  const seq = ++_numMarkSeq
+  const sn = currentSheet.value
+  const ids = markedIds()
+  const sel = grid?.getSelection()
+  const own = (id) => formats.get(id, sn).numberFormat || ''
+  if (!ids?.length || !sel) {
+    selectionNumberFormat.value = null
+    return
+  }
+  const engine = ids.some((id) => !own(id))
+    ? await _readEngineFormats(sel, sn).catch(() => null)
+    : {}
+  if (seq !== _numMarkSeq) return
+  selectionNumberFormat.value = engine ? numberFormatMark(ids, own, engine) : null
+}
 function _syncNumberFormat(id) {
+  _markNumberFormat()
   const sn = currentSheet.value
   const ours = formats.get(id, sn).numberFormat || ''
   activeNumberFormat.value = ours
@@ -4245,6 +4360,8 @@ function _onEngineVersion() {
   setTimeout(_refreshUsedCells)
   computeSelectionStats()
   _refreshFormulaBar()
+  scheduleMenuMarks()
+  _markNumberFormat()
   const sn = currentSheet.value
   if (!sortFilter.hasFilter(sn)) return
   sortFilter

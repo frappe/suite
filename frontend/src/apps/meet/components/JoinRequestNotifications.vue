@@ -39,7 +39,7 @@
               @click="forceHide(request.user_id)"
             >
               <template #icon>
-                <lucide-x class="w-4 h-4" />
+                <span class="lucide-x w-4 h-4" aria-hidden="true" />
               </template>
             </Button>
           </div>
@@ -52,13 +52,13 @@
               @click="$emit('approve-user', request.user_id)"
             >
               <template #prefix>
-                <lucide-check class="w-3 h-3 mr-1" />
+                <span class="lucide-check w-3 h-3 mr-1" aria-hidden="true" />
               </template>
               {{ __('Admit') }}
             </Button>
             <Button size="sm" class="flex-1" @click="$emit('reject-user', request.user_id)">
               <template #prefix>
-                <lucide-x class="w-3 h-3 mr-1" />
+                <span class="lucide-x w-3 h-3 mr-1" aria-hidden="true" />
               </template>
               {{ __('Deny') }}
             </Button>

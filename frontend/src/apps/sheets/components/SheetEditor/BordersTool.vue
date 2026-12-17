@@ -110,8 +110,8 @@ function closeOnEscape(event: KeyboardEvent, close: () => void) {
 .sn-borders {
   display: flex;
   flex-direction: column;
-  width: 156px;
-  padding: 2px;
+  width: 168px;
+  padding: 8px;
 }
 .sn-borders-grid {
   display: grid;

@@ -237,6 +237,13 @@ def _deliver(output, platform, room, event):
             }
         )
         receipt.insert(ignore_permissions=True, set_name=receipt_name)
+    if output.api == "transcription" and artifact:
+        from suite.meet import summary
+
+        try:
+            summary.request(capture, artifact, room.owner, title, partial=outcome == "partial")
+        except Exception:
+            frappe.logger("meet_summary").warning("Could not queue summary for %s", capture)
 
 
 def _store(output, platform, room, capture, outcome, title, started) -> str:

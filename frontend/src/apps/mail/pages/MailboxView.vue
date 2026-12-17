@@ -266,7 +266,10 @@
             </div>
             <div ref="loadMoreSentinel" class="h-px" />
             <div v-if="loadingMore" class="flex justify-center py-4 sm:py-3">
-              <LoaderCircle class="text-ink-gray-5 size-5 animate-spin sm:size-4" />
+              <span
+                class="lucide-loader-circle text-ink-gray-5 size-5 animate-spin sm:size-4"
+                aria-hidden="true"
+              />
             </div>
           </div>
           <div v-else class="flex h-full flex-col">
@@ -297,8 +300,8 @@
                   {{
                     mailbox !== 'search'
                       ? filter
-                        ? __('No mails found for the selected filter.')
-                        : __('No mails in {0}.', [
+                        ? __('No mail matches the selected filter.')
+                        : __('No mail in {0}.', [
                             inboxCategory ? tabName(inboxCategory) : mailboxName,
                           ])
                       : __('Search your mail')
@@ -378,7 +381,7 @@
       />
       <div v-else class="text-ink-gray-5 flex flex-1 flex-col items-center justify-center">
         <NoMails class="text-ink-gray-2 mb-2 h-16 w-16" />
-        <p>{{ __('No mails in {0}.', [mailboxName]) }}</p>
+        <p>{{ __('No mail in {0}.', [mailboxName]) }}</p>
       </div>
     </div>
   </div>
@@ -402,7 +405,6 @@
 </template>
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
-import { FolderInput, Folders, LoaderCircle } from 'lucide-vue-next'
 import {
   computed,
   h,
@@ -632,10 +634,10 @@ const pull = reactive(
 
 const folderSelectionOptions = computed(() => [
   ...(showMoveTo.value
-    ? [{ label: __('Move To'), icon: FolderInput, options: moveToOptions.value ?? [] }]
+    ? [{ label: __('Move to'), icon: 'lucide-folder-input', options: moveToOptions.value ?? [] }]
     : []),
   ...(folderOptions.value.length
-    ? [{ label: __('Folders'), icon: Folders, options: folderOptions.value }]
+    ? [{ label: __('Folders'), icon: 'lucide-folders', options: folderOptions.value }]
     : []),
 ])
 
@@ -1371,7 +1373,7 @@ const emptyMailboxOptions = computed(() => ({
   actions: [
     { label: __('Cancel'), variant: 'subtle' as const },
     {
-      label: __('Delete Forever'),
+      label: __('Delete forever'),
       variant: 'solid' as const,
       theme: 'red' as const,
       onClick: () => {

@@ -26,9 +26,10 @@
             <div class="select-none text-base text-ink-gray-7">
               {{ theme.title }}
             </div>
-            <LucideCheck
+            <span
               v-if="props.update && theme.name == presentationTheme"
-              class="size-4 stroke-[1.5] text-ink-gray-8"
+              class="lucide-check size-4 text-ink-gray-8"
+              aria-hidden="true"
             />
           </div>
         </div>

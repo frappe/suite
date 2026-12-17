@@ -6,7 +6,7 @@
       :menu-label="__('{0}, pick a date', [titleText])"
       nav-area="calendar"
       class="shrink-0 border-outline-gray-1"
-      :class="{ 'border-b': !isMonth && !isWeek }"
+      :class="{ 'border-b': !isMonth && !isWeek && !isDay }"
       @menu="isPickerOpen = true"
     >
       <template #title>
@@ -26,7 +26,7 @@
     <div
       ref="box"
       class="phone-calendar flex min-h-0 flex-1 flex-col overflow-hidden"
-      :class="{ 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]': isMonth }"
+      :class="{ 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]': isMonth }"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"
@@ -44,34 +44,20 @@
           :inert="offset !== 0 || undefined"
           :aria-hidden="offset !== 0 || undefined"
         >
-          <span
-            v-if="offset"
-            aria-hidden="true"
-            class="pointer-events-none absolute top-0 z-10 border-outline-gray-2"
-            :class="offset > 0 ? 'left-0 border-l' : 'right-0 border-r'"
-            :style="{ bottom: `${seamEnds[offset] ?? 0}px` }"
-          />
           <Calendar
             :ref="(pane) => setPane(offset, pane)"
-            class="min-h-0 flex-1"
+            class="min-h-0 flex-1 px-1.5"
             :events="events"
             :config="config"
             :loading="loading"
             :on-click="
               ({ calendarEvent }) => emit('selectEvent', calendarEvent, calendarEvent.fromDate)
             "
-            :on-cell-click="(slot) => emit('selectSlot', slot)"
+            :on-cell-click="(slot) => slot.isFullDay || emit('selectSlot', slot)"
           >
             <template #header />
             <template #event-description="{ calendarEvent, date }">
               {{ eventRowDescription(calendarEvent, calendarDaySpan(calendarEvent, date)) }}
-            </template>
-            <template #event-suffix="{ calendarEvent }">
-              <component
-                :is="timeOffIcon(calendarEvent)"
-                v-if="timeOffIcon(calendarEvent)"
-                class="size-4 shrink-0 text-ink-gray-6"
-              />
             </template>
           </Calendar>
         </div>
@@ -109,7 +95,7 @@ import {
 
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import { createPressFeedback } from '@/apps/calendar/components/mobile/pressFeedback'
-import { timeOffIcon, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
+import { timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventRowDescription } from '@/apps/calendar/utils/eventMeta'
 import { weekSpanLabel } from '@/apps/calendar/utils/format'
@@ -156,7 +142,8 @@ const config = computed(() => {
     disableModes: (['Agenda', 'Day', 'Week', 'Month'] as const).filter((other) => other !== mode),
     enableShortcuts: false,
     isEditMode: false,
-    noBorder: true,
+    labelsOutsideBox: true,
+    hideEmptyAllDay: true,
     eventIcons: timeOffIcons,
   }
 })
@@ -306,21 +293,6 @@ const alignNeighbours = () => {
   }
 }
 
-const seamEnds = reactive<Record<number, number>>({})
-const measureSeams = () => {
-  for (const offset of [-1, 1]) {
-    const pane = box.value?.querySelector<HTMLElement>(`[data-pane="${offset}"]`)
-    const list = scrollerOf(offset)
-    if (!pane || !list?.hasAttribute('data-phone-scroller')) {
-      seamEnds[offset] = 0
-      continue
-    }
-    const room = parseFloat(getComputedStyle(list).paddingBottom) || 0
-    const end = list.getBoundingClientRect().top + list.scrollHeight - room - list.scrollTop
-    seamEnds[offset] = Math.max(0, pane.getBoundingClientRect().bottom - end)
-  }
-}
-
 const pressFeedback = createPressFeedback()
 
 const onTouchStart = (e: TouchEvent) => {
@@ -337,10 +309,7 @@ const onTouchMove = (e: TouchEvent) => {
   pressFeedback.move(touch)
   const { phase, dx } = gesture.move(touch.screenX, touch.screenY, performance.now())
   if (phase !== 'drag') return
-  if (!slide.dx) {
-    alignNeighbours()
-    measureSeams()
-  }
+  if (!slide.dx) alignNeighbours()
   slide.dx = dx
   heading.value = dragHeading(dx, box.value?.clientWidth ?? window.innerWidth)
   if (e.cancelable) e.preventDefault()
@@ -379,12 +348,42 @@ const onTouchCancel = () => {
 .phone-calendar :deep([data-phone-scroller]) {
   padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
-.phone-calendar :deep([data-time-attr]:not(:has(~ [data-time-attr])) > :first-child),
-.phone-calendar :deep([data-phone-scroller] .w-14.shrink-0) {
-  border-bottom-width: 1px;
+.phone-calendar {
+  --calendar-gutter: 2.625rem;
 }
-.phone-calendar :deep(.grid-cols-7.border-b:last-child) {
-  border-bottom-width: 1px;
+.phone-calendar :deep([data-day-name]),
+.phone-calendar :deep([data-day-number]),
+.phone-calendar :deep(.calendar-column [data-time-attr]::before) {
+  @apply text-2xs;
+}
+.phone-calendar :deep(:has(> div > [data-week-row])) {
+  border-width: 0;
+  border-radius: 0;
+  clip-path: inset(0 round 0.75rem 0.75rem 0 0);
+}
+.phone-calendar :deep(:has(> div > [data-week-row])::before) {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: block;
+  height: 0.75rem;
+  margin-bottom: -0.75rem;
+  border: 1px solid var(--outline-gray-1);
+  border-bottom: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+  pointer-events: none;
+}
+.phone-calendar :deep(:has(> div > [data-week-row])::after) {
+  content: '';
+  display: block;
+  height: 3.5rem;
+}
+.phone-calendar :deep(:has(> [data-week-row])) {
+  overflow: clip;
+  border: 1px solid var(--outline-gray-1);
+  border-top: 0;
+  border-radius: 0 0 0.75rem 0.75rem;
 }
 
 .phone-calendar :deep([data-press-band]) {

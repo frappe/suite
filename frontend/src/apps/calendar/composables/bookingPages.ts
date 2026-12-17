@@ -1,4 +1,3 @@
-import { ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
 import { reactive, watch } from 'vue'
 
 import { api, client, useMutation, useQuery } from '@/api'
@@ -84,17 +83,27 @@ export function useBookingPages() {
       group('page', [
         ...(editing
           ? []
-          : [{ label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) }]),
-        { label: __('Copy link'), icon: Link, onClick: () => copyPageLink(page) },
-        { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
+          : [
+              {
+                label: __('Edit'),
+                icon: 'lucide-pencil',
+                onClick: () => openBookingPageForm(page),
+              },
+            ]),
+        { label: __('Copy link'), icon: 'lucide-link', onClick: () => copyPageLink(page) },
+        { label: __('Open page'), icon: 'lucide-external-link', onClick: () => openPage(page) },
       ]),
       group('state', [
         isOn(page)
-          ? { label: __('Turn off'), icon: PowerOff, onClick: () => switchPage(page, false) }
-          : { label: __('Turn on'), icon: Power, onClick: () => switchPage(page, true) },
+          ? {
+              label: __('Turn off'),
+              icon: 'lucide-power-off',
+              onClick: () => switchPage(page, false),
+            }
+          : { label: __('Turn on'), icon: 'lucide-power', onClick: () => switchPage(page, true) },
         {
           label: __('Delete'),
-          icon: Trash2,
+          icon: 'lucide-trash-2',
           theme: 'red' as const,
           onClick: async () => {
             if ((await remove(page)) && editing) editing.onDeleted()

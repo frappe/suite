@@ -38,7 +38,7 @@
               :class="{ 'cd-type-btn--active': chartType === t }"
               @click="chartType = t"
             >
-              <FeatherIcon :name="CHART_ICONS[t]" class="cd-type-icon" />
+              <span :class="[CHART_ICONS[t], 'cd-type-icon']" aria-hidden="true" />
               <span>{{ _label(t) }}</span>
             </button>
           </div>
@@ -186,15 +186,15 @@
               </button>
             </div>
             <div v-if="chartType !== 'pie' && selectedSeries.length" class="cd-series-colors">
-              <label v-for="s in selectedSeries" :key="s.idx" class="cd-series-color">
-                <input
-                  type="color"
-                  class="cd-color-input"
-                  :value="s.color"
-                  @input="setSeriesColor(s.idx, $event.target.value)"
+              <div v-for="s in selectedSeries" :key="s.idx" class="cd-series-color">
+                <ColorPicker
+                  :model-value="s.color"
+                  :title="__('{0} colour', [s.label])"
+                  :fallback="s.color"
+                  @update:model-value="setSeriesColor(s.idx, $event)"
                 />
                 <span class="cd-series-color-label">{{ s.label }}</span>
-              </label>
+              </div>
             </div>
           </div>
 
@@ -234,7 +234,6 @@
 
 <script setup>
 import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { DialogDescription } from 'reka-ui'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 
@@ -246,15 +245,16 @@ import {
 } from '../../engine/charts.js'
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
 import { parseCellId } from '../../utils/cells.js'
+import ColorPicker from './ColorPicker.vue'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const CHART_ICONS = {
-  line: 'trending-up',
-  bar: 'chart-column',
-  area: 'activity',
-  pie: 'chart-pie',
-  scatter: 'git-commit-horizontal',
+  line: 'lucide-trending-up',
+  bar: 'lucide-chart-column',
+  area: 'lucide-activity',
+  pie: 'lucide-chart-pie',
+  scatter: 'lucide-git-commit-horizontal',
 }
 
 const props = defineProps({
@@ -695,7 +695,7 @@ function _autoDetectRange() {
   @apply shadow-sm rounded-tl-4 rounded-tr-4;
   position: sticky;
   top: -6px;
-  background: var(--surface-elevation-2, #fff);
+  background: var(--surface-elevation-2);
   border-bottom: 1px solid var(--outline-gray-2);
   margin: -6px -6px 4px;
   padding: 8px 12px;
@@ -789,26 +789,8 @@ function _autoDetectRange() {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
   color: var(--ink-gray-8);
   min-width: 0;
-}
-.cd-color-input {
-  @apply rounded-2;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  padding: 0;
-  background: none;
-  border: 1px solid var(--outline-gray-2);
-  cursor: pointer;
-}
-.cd-color-input::-webkit-color-swatch-wrapper {
-  padding: 2px;
-}
-.cd-color-input::-webkit-color-swatch {
-  @apply rounded-1;
-  border: none;
 }
 .cd-series-color-label {
   overflow: hidden;

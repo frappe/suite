@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useNow, useStorage } from '@vueuse/core'
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { Ellipsis } from 'lucide-vue-next'
 import { computed, inject, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
@@ -42,8 +42,6 @@ const emit = defineEmits<{
   selectDate: [date: Date]
   selectEvent: [event: any, e: MouseEvent]
 }>()
-
-const dotStyle = (color: string) => ({ background: eventColor(color) })
 
 const frappeSite = useFrappeSite()
 const calendarGroups = computed(() => {
@@ -164,11 +162,7 @@ const selectView = (view: MobileView) => {
                 : 'bg-surface-gray-2 active:bg-surface-gray-3'
             "
           >
-            <component
-              :is="viewIcon(view)"
-              class="size-6 shrink-0"
-              :class="isCurrentView(view) ? '[stroke-width:1.75]' : '[stroke-width:1.5]'"
-            />
+            <span :class="viewIcon(view)" class="size-6 shrink-0" aria-hidden="true" />
           </span>
           <span
             class="text-sm leading-none"
@@ -202,11 +196,7 @@ const selectView = (view: MobileView) => {
             @click="calendarActions.toggleVisible(calendar)"
           >
             <span class="grid size-[18px] shrink-0 place-items-center">
-              <span
-                class="size-2.5 rounded-full transition-opacity"
-                :class="!calendar.visible && 'opacity-30'"
-                :style="dotStyle(calendarColor(calendar.name))"
-              />
+              <CalendarColorDot :color="calendarColor(calendar.name)" :hidden="!calendar.visible" />
             </span>
             <span class="flex-1 truncate text-left" :class="!calendar.visible && 'text-ink-gray-4'">
               {{ calendarLabel(calendar).label }}
@@ -252,10 +242,9 @@ const selectView = (view: MobileView) => {
           >
             <template #prefix>
               <span class="grid size-4 place-items-center">
-                <span
-                  class="size-2.5 rounded-full transition-opacity"
-                  :class="!calendar.visible && 'opacity-30'"
-                  :style="dotStyle(calendarColor(calendar.name))"
+                <CalendarColorDot
+                  :color="calendarColor(calendar.name)"
+                  :hidden="!calendar.visible"
                 />
               </span>
             </template>
@@ -277,8 +266,9 @@ const selectView = (view: MobileView) => {
                   @click.stop
                 >
                   <template #icon>
-                    <Ellipsis
-                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                    <span
+                      class="lucide-ellipsis size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                      aria-hidden="true"
                     />
                   </template>
                 </Button>

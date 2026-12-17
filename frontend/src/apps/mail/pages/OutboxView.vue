@@ -56,18 +56,21 @@
                     <Button
                       v-if="!row.email_deleted && row.thread_id"
                       variant="ghost"
-                      :tooltip="__('Open email')"
-                      :aria-label="__('Open email')"
+                      :tooltip="__('Open message')"
+                      :aria-label="__('Open message')"
                       @click.stop.prevent="openEmail(row)"
                     >
                       <template #icon>
-                        <Mail class="text-ink-gray-5 h-4 w-4" />
+                        <span class="lucide-mail text-ink-gray-5 h-4 w-4" aria-hidden="true" />
                       </template>
                     </Button>
                     <AdaptiveDropdown :options="rowOptions(row)" align="end">
                       <Button variant="ghost" :aria-label="__('More')" @click.stop.prevent>
                         <template #icon>
-                          <Ellipsis class="text-ink-gray-5 h-4 w-4" />
+                          <span
+                            class="lucide-ellipsis text-ink-gray-5 h-4 w-4"
+                            aria-hidden="true"
+                          />
                         </template>
                       </Button>
                     </AdaptiveDropdown>
@@ -111,7 +114,6 @@
 import { refDebounced, useDebounceFn } from '@vueuse/core'
 import { Badge, Breadcrumbs, Button, LoadingIndicator, Tooltip, usePageMeta } from 'frappe-ui'
 import { ListHeader, ListRow, ListRowItem, ListRows, ListView } from 'frappe-ui/experimental'
-import { Ellipsis, Mail } from 'lucide-vue-next'
 import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -239,14 +241,14 @@ const EMPTY_STATES: Record<
 > = {
   pending: {
     title: __('No pending submissions'),
-    description: __('Scheduled emails and deliveries still in flight will wait here'),
+    description: __('Scheduled messages and deliveries still in flight will wait here'),
   },
   final: {
     title: __('No final submissions'),
     description: __('Concluded deliveries — delivered, sent, or failed — will appear here'),
   },
   canceled: {
-    title: __('No cancelled submissions'),
+    title: __('No canceled submissions'),
     description: __('Deliveries you cancel will appear here.'),
   },
 }
@@ -394,10 +396,10 @@ async function cancelScheduleSubmit() {
     const data = result
     showCancel.value = false
     refresh()
-    if (!data.id) raiseToast(__('Delivery cancelled'), 'success')
+    if (!data.id) raiseToast(__('Delivery canceled'), 'success')
     else
       raiseToast(
-        __('Delivery cancelled. The message is back in your drafts.'),
+        __('Delivery canceled. The message is back in your drafts.'),
         'success',
         store.mailboxIds.drafts
           ? {
@@ -411,8 +413,8 @@ async function cancelScheduleSubmit() {
   }
 }
 const sendNowOptions = computed(() => ({
-  title: __('Send Now'),
-  message: __('Deliver this email immediately instead of at the scheduled time?'),
+  title: __('Send now'),
+  message: __('Deliver this message immediately instead of at the scheduled time?'),
   actions: [
     {
       label: __('Send'),
@@ -423,11 +425,11 @@ const sendNowOptions = computed(() => ({
   ],
 }))
 const retryOptions = computed(() => ({
-  title: __('Send Again'),
+  title: __('Send again'),
   message:
     selected.value?.status === 'failed'
-      ? __('The delivery failed. Try to send this email again now?')
-      : __('Send this email again now?'),
+      ? __('The delivery failed. Try to send this message again now?')
+      : __('Send this message again now?'),
   actions: [
     {
       label: __('Send'),
@@ -438,7 +440,7 @@ const retryOptions = computed(() => ({
   ],
 }))
 const cancelOptions = computed(() => ({
-  title: __('Cancel Delivery'),
+  title: __('Cancel delivery'),
   message: selected.value?.email_deleted
     ? __('Cancel the scheduled delivery?')
     : __('Cancel the scheduled delivery and move the message back to Drafts?'),

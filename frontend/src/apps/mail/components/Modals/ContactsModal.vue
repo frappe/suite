@@ -4,7 +4,7 @@
       <div class="space-y-4">
         <FormControl
           v-model="selectFrom"
-          :label="__('Select From')"
+          :label="__('Select from')"
           type="combobox"
           :open-on-click="true"
           :options="selectFromOptions"
@@ -49,7 +49,7 @@ const { addressBooks } = store
 const listView = useTemplateRef('listView')
 
 const options = computed(() => ({
-  title: __('Select Contacts'),
+  title: __('Select contacts'),
   actions: [
     {
       label: __('Insert'),
@@ -65,7 +65,7 @@ const options = computed(() => ({
 
 const selectFrom = ref('all')
 const selectFromOptions = computed(() => [
-  { label: __('All Contacts'), value: 'all' },
+  { label: __('All contacts'), value: 'all' },
   ...(addressBooks.data ?? []).map((ab) => ({
     label: ab._name,
     value: ab.id,
@@ -112,7 +112,7 @@ function loadMoreContacts(event: Event) {
 
 const LIST_COLUMNS = [
   { label: __('Name'), key: 'full_name' },
-  { label: __('Email'), key: 'email' },
+  { label: __('Email address'), key: 'email' },
 ]
 
 const LIST_OPTIONS = { showTooltip: false, emptyState: { description: __('No contacts.') } }

@@ -102,6 +102,52 @@ describe('moving', () => {
     expect(h.sel.anchor.r).toBe(20)
   })
 
+  it('Home goes to the start of the row, End to the last used column', () => {
+    const h = setup()
+    h.sel.moveTo(3, 5)
+    h.press('End')
+    expect(h.sel.anchor).toEqual({ r: 3, c: 2 })
+    h.press('Home')
+    expect(h.sel.anchor).toEqual({ r: 3, c: 0 })
+  })
+
+  it('Shift+Home and Shift+End extend along the row', () => {
+    const h = setup()
+    h.sel.moveTo(3, 5)
+    h.press('Home', { shiftKey: true })
+    expect(h.sel.anchor).toEqual({ r: 3, c: 5 })
+    expect(h.sel.head).toEqual({ r: 3, c: 0 })
+  })
+
+  it('Ctrl+PageDown leaves the selection for the next-sheet shortcut', () => {
+    const h = setup()
+    const e = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true, ctrlKey: true })
+    h.opts.canvas.dispatchEvent(e)
+    expect(h.sel.anchor).toEqual({ r: 0, c: 0 })
+    expect(e.defaultPrevented).toBe(false)
+  })
+
+  it('Cmd+PageDown still moves a screenful on a Mac', () => {
+    const h = setup()
+    h.press('PageDown', { metaKey: true })
+    expect(h.sel.anchor.r).toBe(20)
+  })
+
+  it.each([
+    ['Alt+Shift+1 on Windows', '!', 'Digit1'],
+    ['Option+Shift+7 on a Mac', '‡', 'Digit7'],
+  ])('%s sets a border and does not start typing', (_, key, code) => {
+    const h = setup()
+    h.press(key, { code, altKey: true, shiftKey: true })
+    expect(h.editor.open).not.toHaveBeenCalled()
+  })
+
+  it('Option+8 on a Mac still types its character', () => {
+    const h = setup()
+    h.press('•', { code: 'Digit8', altKey: true })
+    expect(h.editor.open).toHaveBeenCalledWith('•')
+  })
+
   it('Tab, Tab, Enter returns to the column the run started in', () => {
     const h = setup()
     h.sel.moveTo(0, 2)

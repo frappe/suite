@@ -148,7 +148,7 @@ describe('touching a day on a phone', () => {
     expect(outlined(root)).toBe(false)
   })
 
-  it("outlines a week's all-day cell, where a tap makes an all-day event", async () => {
+  it("leaves a week's all-day cell alone, as a tap there adds no event", async () => {
     vi.useFakeTimers()
     const { root } = mount(() => {})
     await nextTick()
@@ -158,7 +158,7 @@ describe('touching a day on a phone', () => {
 
     touch(calendar.querySelector('.cell')!, 'touchstart')
     vi.advanceTimersByTime(150)
-    expect(outlined(root)).toBe(true)
+    expect(outlined(root)).toBe(false)
   })
 
   it('leaves the day alone when the touch is on its number, which opens the day', async () => {

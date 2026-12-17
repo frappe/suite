@@ -17,6 +17,7 @@ const client = vi.hoisted(() => ({
   sent: fromPartial<unknown[]>([]),
   sheetsCb: fromPartial<null | (() => void)>(null),
   cells: fromPartial<null | number[]>(null),
+  requestRender: fromPartial<null | (() => void)>(null),
 }))
 vi.mock('../../core/client', () => ({
   createWorkbookClient: async () => ({
@@ -36,7 +37,12 @@ vi.mock('../../core/client', () => ({
     terminate: () => {},
   }),
 }))
-vi.mock('../../core/cell-provider', () => ({ createCellProvider: () => ({ dispose() {} }) }))
+vi.mock('../../core/cell-provider', () => ({
+  createCellProvider: (opts: { requestRender: () => void }) => {
+    client.requestRender = opts.requestRender
+    return { dispose() {} }
+  },
+}))
 
 const setSheets = (sheets: string[]) => {
   client.sheets = sheets
@@ -107,14 +113,14 @@ describe('syncDefinedNames and the sheet list', () => {
 })
 
 describe('the used-cell list', () => {
-  it('redraws the grid when it refreshes', async () => {
+  it('redraws the grid on its next frame when it refreshes', async () => {
     client.sheets = ['Sheet1']
     client.cells = [1, 1]
-    const render = vi.fn()
+    const scheduleRender = vi.fn()
     const wb = useWorkbook({
       currentSheet: ref('Sheet1'),
       namedRanges: () => createNamedRanges(),
-      getGrid: () => ({ render }),
+      getGrid: () => ({ scheduleRender }),
       sheetNames: () => ['Sheet1'],
       syncNames: () => {},
       onVersion: () => {},
@@ -123,11 +129,11 @@ describe('the used-cell list', () => {
     })
     await wb.startEngine()
     await vi.waitFor(() => expect(wb.usedCellIds()).toEqual(['A1']))
-    render.mockClear()
+    scheduleRender.mockClear()
     client.cells = [1, 1, 5, 1]
     wb.refreshUsedCells()
     await vi.waitFor(() => expect(wb.usedCellIds()).toEqual(['A1', 'A5']))
-    expect(render).toHaveBeenCalled()
+    expect(scheduleRender).toHaveBeenCalled()
   })
 
   it('keeps the used-cell keys in row then column order', async () => {
@@ -151,5 +157,48 @@ describe('the used-cell list', () => {
       cellKey(1, 0),
       cellKey(1, 2),
     ])
+  })
+})
+
+interface FakeGrid {
+  render: () => void
+  scheduleRender: () => void
+}
+
+describe('cells arriving from IronCalc', () => {
+  const start = (grid: FakeGrid, onCellsShown = () => {}) =>
+    useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => grid,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+      onCellsShown,
+    }).startEngine()
+
+  it('redraws the grid on its next frame and reports them, so the toolbar menus can mark them', async () => {
+    client.sheets = ['Sheet1']
+    const grid = { render: vi.fn(), scheduleRender: vi.fn() }
+    const onCellsShown = vi.fn()
+    await start(grid, onCellsShown)
+    grid.scheduleRender.mockClear()
+    client.requestRender?.()
+    expect(grid.scheduleRender).toHaveBeenCalledOnce()
+    expect(onCellsShown).toHaveBeenCalledOnce()
+  })
+
+  it('ask the grid for a paint on its next frame, not a paint now', async () => {
+    client.sheets = ['Sheet1']
+    client.cells = [1, 1]
+    const grid = { render: vi.fn(), scheduleRender: vi.fn() }
+    await start(grid)
+    grid.render.mockClear()
+    grid.scheduleRender.mockClear()
+    for (let i = 0; i < 20; i++) client.requestRender?.()
+    expect(grid.render).not.toHaveBeenCalled()
+    expect(grid.scheduleRender.mock.calls.length).toBeGreaterThanOrEqual(20)
   })
 })

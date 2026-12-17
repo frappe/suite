@@ -253,6 +253,49 @@ describe('SheetToolbar (row 2)', () => {
     expect(document.querySelector('.sn-font-sizes')).toBeNull()
   })
 
+  it('marks no listed size when the selected cells have different sizes', async () => {
+    const { root } = mountRow({ activeFormat: { fontSize: 14 }, fontSizeMixed: true })
+    const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
+    field.focus()
+    field.click()
+    await settle()
+    const sizes = [...document.querySelectorAll<HTMLButtonElement>('.sn-font-sizes button')]
+    expect(sizes).toHaveLength(9)
+    expect(sizes.filter((o) => o.getAttribute('aria-current') === 'true')).toEqual([])
+  })
+
+  it.each(['Text wrapping', 'Alignment', 'Number format: General', 'Font: Inter', 'Undo'])(
+    'opens no tooltip on %s when a menu closed by the pointer puts focus back on it',
+    async (label) => {
+      const { root } = mountRow()
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      button(root, label).focus()
+      await settle()
+      expect(document.activeElement).toBe(button(root, label))
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    },
+  )
+
+  it('still opens the tooltip of a button reached from the keyboard', async () => {
+    const { root } = mountRow()
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    button(root, 'Text wrapping').focus()
+    await settle()
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Text wrapping')
+  })
+
+  it('still opens the tooltip of the button under the pointer', async () => {
+    vi.useFakeTimers()
+    try {
+      const { root } = mountRow()
+      button(root, 'Text wrapping').dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Text wrapping')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('applies a typed size once, clamped, and drops it when a listed size is picked', async () => {
     const { root, handlers } = mountRow({ activeFormat: { fontSize: 13 } })
     const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
@@ -294,6 +337,18 @@ describe('SheetToolbar (row 2)', () => {
     await settle()
     expect(field.value).toBe('24')
   })
+
+  it.each(['Bold', 'Italic', 'Underline'])(
+    'keeps focus where it was when %s is pressed, so an open cell edit stays open',
+    (label) => {
+      const { root, handlers } = mountRow()
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      button(root, label).dispatchEvent(down)
+      expect(down.defaultPrevented).toBe(true)
+      button(root, label).click()
+      expect(handlers.onToggleFormat).toHaveBeenCalledWith(label.toLowerCase())
+    },
+  )
 
   it('shows Underline as pressed on underlined cells', () => {
     const { root } = mountRow({ activeFormat: { underline: true } })

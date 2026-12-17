@@ -37,7 +37,10 @@
       </span>
       <Tooltip v-if="screened" :text="unknownSendersLabel">
         <span class="flex shrink-0 outline-none" tabindex="-1">
-          <UserRoundSearch class="text-ink-gray-5 size-3.5" :aria-label="unknownSendersLabel" />
+          <span
+            class="lucide-user-round-search text-ink-gray-5 size-3.5"
+            :aria-label="unknownSendersLabel"
+          />
         </span>
       </Tooltip>
       <DraftBadge v-if="(mail.draft || liveDraft) && !drafts" size="sm" />
@@ -57,7 +60,7 @@
             :aria-label="__('Remove from Reminders')"
             @click.stop.prevent="clear"
           >
-            <X class="size-3" />
+            <span class="lucide-x size-3" aria-hidden="true" />
           </button>
         </Tooltip>
       </Badge>
@@ -69,8 +72,8 @@
           ])
         "
       >
-        <BellRing
-          class="text-ink-gray-5 size-3.5 shrink-0"
+        <span
+          class="lucide-bell-ring text-ink-gray-5 size-3.5 shrink-0"
           :aria-label="
             __('Reminder on {0} if nobody replies', [
               formatDateTime(mail.remind_at, 'ddd, MMM D, h:mm A'),
@@ -85,7 +88,7 @@
     </template>
     <template #preview>
       <span v-if="acting" class="flex min-w-0 items-center gap-1.5" role="status">
-        <Loader class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <span class="lucide-loader size-3.5 shrink-0 animate-spin" aria-hidden="true" />
         <span class="truncate">{{ actingText(acting) }}</span>
       </span>
       <HighlightedText v-else :text="preview || __('— No message body —')" :term="searchTerm" />
@@ -158,13 +161,21 @@
                   @click.stop.prevent="openAttachment(idx + 2)"
                 >
                   <div class="text-ink-gray-4">
-                    <Loader
+                    <span
                       v-if="currentlyDownloading.includes(attachment.blob_id)"
-                      class="h-4 w-4 shrink-0 animate-spin"
+                      class="lucide-loader h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
                     />
                     <template v-else>
+                      <span
+                        v-if="typeof getFileIcon(attachment.type) === 'string'"
+                        :class="getFileIcon(attachment.type)"
+                        class="h-4 w-4 shrink-0 sm:group-hover/capsule:hidden"
+                        aria-hidden="true"
+                      />
                       <component
                         :is="getFileIcon(attachment.type)"
+                        v-else
                         class="h-4 w-4 shrink-0 sm:group-hover/capsule:hidden"
                       />
                       <button
@@ -172,7 +183,10 @@
                         :aria-label="__('Download {0}', [attachment.filename])"
                         @click.stop.prevent="downloadAttachment(attachment)"
                       >
-                        <Download class="hover:text-ink-gray-8 h-4 w-4 shrink-0" />
+                        <span
+                          class="lucide-download hover:text-ink-gray-8 h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
                       </button>
                     </template>
                   </div>
@@ -230,7 +244,6 @@
 
 <script setup lang="ts">
 import { Badge, Popover, Tooltip } from 'frappe-ui'
-import { BellRing, Download, Loader, UserRoundSearch, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 

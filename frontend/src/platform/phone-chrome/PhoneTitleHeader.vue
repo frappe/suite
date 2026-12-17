@@ -9,7 +9,7 @@
         :class="ICON_SLOT"
         @click="openAreaSidebar(navArea)"
       >
-        <Menu class="size-5" />
+        <span class="lucide-menu size-5" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -22,13 +22,13 @@
         <span :class="[TITLE, 'text-3xl']"
           ><slot name="title">{{ title }}</slot></span
         >
-        <ChevronDown class="text-ink-gray-5 size-5 shrink-0" />
+        <span class="lucide-chevron-down text-ink-gray-5 size-5 shrink-0" aria-hidden="true" />
       </button>
       <div class="flex-1" />
     </template>
     <div v-else class="flex min-w-0 flex-1 items-center" :class="{ 'pl-3': !withBack }">
       <button v-if="withBack" :aria-label="__('Back')" :class="ICON_SLOT" @click="emit('back')">
-        <ChevronLeft class="size-5" />
+        <span class="lucide-chevron-left size-5" aria-hidden="true" />
       </button>
       <span :class="[TITLE, compact ? 'text-xl' : 'text-3xl']">{{ title }}</span>
     </div>
@@ -37,8 +37,6 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ChevronLeft, Menu } from 'lucide-vue-next'
-
 import { openAreaSidebar } from '@/platform/area-sidebar'
 import { translate as __ } from '@/platform/translation'
 

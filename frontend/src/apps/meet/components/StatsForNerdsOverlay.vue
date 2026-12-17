@@ -23,7 +23,7 @@
             :aria-label="__('Copy diagnostics')"
             @click="copyDiagnostics"
           >
-            <LucideCopy class="size-4" />
+            <span class="lucide-copy size-4" aria-hidden="true" />
           </button>
         </Tooltip>
         <Tooltip :text="expanded ? 'Show less' : 'Show more'">
@@ -32,8 +32,8 @@
             :aria-label="expanded ? __('Show less') : __('Show more')"
             @click="expanded = !expanded"
           >
-            <LucideChevronUp v-if="expanded" class="size-4" />
-            <LucideChevronDown v-else class="size-4" />
+            <span v-if="expanded" class="lucide-chevron-up size-4" aria-hidden="true" />
+            <span v-else class="lucide-chevron-down size-4" aria-hidden="true" />
           </button>
         </Tooltip>
         <Tooltip text="Close">
@@ -42,7 +42,7 @@
             :aria-label="__('Close')"
             @click="close"
           >
-            <LucideX class="size-4" />
+            <span class="lucide-x size-4" aria-hidden="true" />
           </button>
         </Tooltip>
       </div>
@@ -128,10 +128,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideChevronDown from '~icons/lucide/chevron-down'
-import LucideChevronUp from '~icons/lucide/chevron-up'
-import LucideCopy from '~icons/lucide/copy'
-import LucideX from '~icons/lucide/x'
 import { Tooltip } from 'frappe-ui'
 import { computed, defineComponent, h, ref, unref, type Ref } from 'vue'
 

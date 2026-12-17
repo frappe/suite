@@ -13,6 +13,7 @@ export interface PresentUser {
   colour: PeerColour
   idleSince: number | null
   sub_sheet: string | null
+  cell: { row: number; col: number } | null
 }
 
 export interface RemoteCursor {
@@ -137,6 +138,7 @@ export function peopleHere<Here extends Peer>(
       colour,
       idleSince,
       sub_sheet: sel?.sheet ?? null,
+      cell: sel ? { row: sel.r0, col: sel.c0 } : null,
     })
   }
   for (const { labelled, names, peers } of cells.values()) {

@@ -1,6 +1,6 @@
 <template>
   <div class="text-p-sm text-ink-gray-5 flex items-center gap-2">
-    <ImageOff class="size-4 shrink-0" />
+    <span class="lucide-image-off size-4 shrink-0" aria-hidden="true" />
     <span>
       {{
         images === 0
@@ -21,8 +21,6 @@
 </template>
 
 <script setup lang="ts">
-import { ImageOff } from 'lucide-vue-next'
-
 defineProps<{ images: number }>()
 const emit = defineEmits<{ show: [] }>()
 </script>

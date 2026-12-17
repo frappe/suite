@@ -77,6 +77,8 @@ class Presentation(drive.DriveContent, Document):
     def refuse_another_decks_rows(self) -> None:
         """Refuse a row that belongs to another deck: a parent save writes it here without `Slide.save`'s fence."""
         names = [row.name for row in self.slides if row.name]
+        if not names:
+            return
         rows = frappe.db.get_values(
             "Slide",
             {"name": ("in", names)},

@@ -7,7 +7,7 @@ import {
 } from 'echarts/components'
 import { init, use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { buildOption } from './chart-data.js'
 
@@ -131,7 +131,7 @@ describe('buildOption — scatter', () => {
       ['1/2/2026', 4],
     ]
     const fmts = [['general', 'general'], ...rows.slice(1).map(() => ['m/d/yyyy', 'general'])]
-    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, undefined, fmts)
     expect(opt.series[0].data).toEqual([
       [46002, 3],
       [46000, 5],
@@ -151,7 +151,7 @@ describe('buildOption — scatter', () => {
       ['general', 'general'],
       ['dd/mm/yyyy', 'general'],
     ]
-    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, undefined, fmts)
     expect(opt.series[0].data).toEqual([[46000, 5]])
     expect(opt.xAxis.axisLabel.formatter(46000)).toBe('09/12/2025')
   })
@@ -171,7 +171,7 @@ describe('buildOption — scatter', () => {
       ['general', 'general'],
       ['m/d/yyyy', 'general'],
     ]
-    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, undefined, fmts)
     expect(opt.series[0].data).toEqual([
       [46000, 5],
       [46001, 7],
@@ -207,7 +207,7 @@ describe('buildOption — scatter', () => {
       ['2 Jan 2026', 4],
     ]
     const fmts = rows.map(() => ['general', 'general'])
-    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, undefined, fmts)
     expect(opt.series[0].data).toEqual([
       [46002, 3],
       [46000, 5],
@@ -228,7 +228,7 @@ describe('buildOption — scatter', () => {
         ['Day', 'Units'],
         ['Dec 9, 2025', 5],
       ],
-      false,
+      undefined,
       fmts,
     )
     expect(monthFirst.series[0].data).toEqual([[46000, 5]])
@@ -239,7 +239,7 @@ describe('buildOption — scatter', () => {
         ['Day', 'Units'],
         ['9-December-2025', 5],
       ],
-      false,
+      undefined,
       fmts,
     )
     expect(dashed.series[0].data).toEqual([[46000, 5]])
@@ -251,7 +251,7 @@ describe('buildOption — scatter', () => {
       ['9 Dec 2025', 5],
     ]
     const fmts = rows.map(() => ['general', 'general'])
-    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, false, fmts)
+    const opt = buildOption(cfg({ chartType: 'scatter' }), rows, undefined, fmts)
     const shown = opt.tooltip.formatter([
       { marker: '•', seriesName: 'Units <b>', value: [46000, 1500], axisValue: 46000 },
     ])
@@ -294,5 +294,65 @@ describe('buildOption — rendering', () => {
     expect(warnings.mock.calls).toEqual([])
     notices.mockRestore()
     warnings.mockRestore()
+  })
+})
+
+describe('buildOption — theme colours', () => {
+  const NAMES = [
+    '--ink-gray-9',
+    '--ink-gray-6',
+    '--ink-gray-4',
+    '--outline-gray-3',
+    '--outline-gray-1',
+    '--outline-gray-2',
+    '--surface-base',
+    '--surface-elevation-2',
+  ]
+  const tok = (name: string, theme: number) => `rgb(${NAMES.indexOf(name) + 1}, ${theme}, 0)`
+  const useTheme = (theme: number) => {
+    for (const name of NAMES) document.documentElement.style.setProperty(name, tok(name, theme))
+  }
+  const rows = [
+    ['Month', 'Sales'],
+    ['Jan', 10],
+    ['Feb', 20],
+  ]
+  afterEach(() => document.documentElement.removeAttribute('style'))
+
+  it('takes text, axis, grid, legend and tooltip colours from frappe-ui tokens', () => {
+    useTheme(0)
+    const bar = buildOption(cfg({ title: 'Sales', options: { dataLabels: true } }), rows)
+    expect(bar.title.textStyle.color).toBe(tok('--ink-gray-9', 0))
+    expect(bar.series[0].label.color).toBe(tok('--ink-gray-9', 0))
+    expect(bar.series[0].label.textBorderColor).toBe(tok('--surface-base', 0))
+    expect(bar.xAxis.axisLabel.color).toBe(tok('--ink-gray-6', 0))
+    expect(bar.yAxis.axisLabel.color).toBe(tok('--ink-gray-6', 0))
+    expect(bar.legend.textStyle.color).toBe(tok('--ink-gray-6', 0))
+    expect(bar.legend.pageIconColor).toBe(tok('--ink-gray-6', 0))
+    expect(bar.xAxis.axisLine.lineStyle.color).toBe(tok('--outline-gray-3', 0))
+    expect(bar.yAxis.splitLine.lineStyle.color).toBe(tok('--outline-gray-1', 0))
+    expect(bar.tooltip).toMatchObject({
+      backgroundColor: tok('--surface-elevation-2', 0),
+      borderColor: tok('--outline-gray-2', 0),
+      textStyle: { color: tok('--ink-gray-9', 0) },
+    })
+
+    const pie = buildOption(cfg({ chartType: 'pie' }), rows)
+    expect(pie.series[0].itemStyle.borderColor).toBe(tok('--surface-base', 0))
+    expect(pie.series[0].labelLine.lineStyle.color).toBe(tok('--ink-gray-4', 0))
+    expect(pie.series[0].label.color).toBe(tok('--ink-gray-9', 0))
+
+    expect(buildOption(cfg(), []).title.textStyle.color).toBe(tok('--ink-gray-4', 0))
+  })
+
+  it('reads the tokens on every build, so a theme switch reaches the chart', () => {
+    useTheme(0)
+    expect(buildOption(cfg({ title: 'Sales' }), rows).title.textStyle.color).toBe(
+      tok('--ink-gray-9', 0),
+    )
+    useTheme(1)
+    expect(buildOption(cfg({ title: 'Sales' }), rows).title.textStyle.color).toBe(
+      tok('--ink-gray-9', 1),
+    )
   })
 })

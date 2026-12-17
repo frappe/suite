@@ -63,7 +63,7 @@ const daysOff = computed(() => {
     }
   }
   const days = [...wholeDays].flatMap((date) => [
-    dateAttr(date),
+    `[data-time-grid]${dateAttr(date)}`,
     ...dayViewGrid(date),
     ...monthCell(date),
   ])
@@ -83,12 +83,5 @@ const daysOff = computed(() => {
 :root {
   --day-off-grey: color-mix(in oklch, var(--surface-base), var(--surface-gray-1) 70%);
   --day-off-shade: linear-gradient(var(--day-off-grey), var(--day-off-grey));
-}
-.event :has(> div > .leading-mark) {
-  column-gap: 0.375rem;
-}
-.calendar-row span:has(> .leading-mark) {
-  order: -1;
-  align-self: center;
 }
 </style>

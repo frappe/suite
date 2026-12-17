@@ -61,7 +61,8 @@ const copyElements = (e, isCut = false) => {
   e.clipboardData.setData('application/json', clipboardJSON)
 }
 
-const handleCopy = (e) => {
+const handleCopy = (e, ownsKeyboard = () => true) => {
+  if (!ownsKeyboard()) return
   if (isCopyTriggeredByButton.value) return
 
   if (isInputElement(e.target)) return
@@ -75,7 +76,8 @@ const handleCopy = (e) => {
   }
 }
 
-const handleCut = (e) => {
+const handleCut = (e, ownsKeyboard = () => true) => {
+  if (!ownsKeyboard()) return
   if (isInputElement(e.target) || inCropMode.value || inReadonlyMode.value) return
   if (!activeElementIds.value.length || isSelectionLocked.value) return
 
@@ -260,7 +262,8 @@ const handleClipboardTextHTML = (imgSrc) => {
   handleUploadedMedia([{ kind: 'file', getAsFile: () => file }])
 }
 
-const handlePaste = (e) => {
+const handlePaste = (e, ownsKeyboard = () => true) => {
+  if (!ownsKeyboard()) return
   if (isInputElement()) return
 
   if (inCropMode.value) return

@@ -1,18 +1,3 @@
-import {
-  AlarmClockOff,
-  Archive,
-  ArchiveRestore,
-  CircleAlert,
-  CircleCheck,
-  Clock,
-  Mail as MailIcon,
-  MailOpen,
-  Pin,
-  PinOff,
-  Star,
-  StarOff,
-  Trash2,
-} from 'lucide-vue-next'
 import type { Component } from 'vue'
 
 import type { Thread } from '@/apps/mail/types'
@@ -26,7 +11,7 @@ export interface SelectAction {
   label: string
   shortLabel: string
   onClick: () => void
-  icon: typeof Star
+  icon: string
   condition: () => boolean
   menu?: Component
   submenu?: () => TimeMenuOptions
@@ -35,7 +20,7 @@ export interface SelectAction {
 
 export interface FilingMenu {
   label: string
-  icon: Component
+  icon: string
   options: { label: string; icon?: string | Component; onClick?: () => void }[]
 }
 
@@ -83,18 +68,18 @@ export const selectActions = (
   return [
     {
       group: 'act',
-      label: __('Mark as Read (Shift+U)'),
+      label: __('Mark as read (Shift+U)'),
       shortLabel: __('Read'),
       onClick: run.read,
-      icon: MailOpen,
+      icon: 'lucide-mail-open',
       condition: notDrafts((t) => t.seen === 0),
     },
     {
       group: 'act',
-      label: __('Mark as Unread (U)'),
+      label: __('Mark as unread (U)'),
       shortLabel: __('Unread'),
       onClick: run.unread,
-      icon: MailIcon,
+      icon: 'lucide-mail',
       condition: notDrafts((t) => t.seen === 1),
     },
     {
@@ -102,7 +87,7 @@ export const selectActions = (
       label: __('Archive (E)'),
       shortLabel: __('Archive'),
       onClick: run.archive,
-      icon: Archive,
+      icon: 'lucide-archive',
       condition: () =>
         !folder().archive &&
         notDrafts((t) => (boxesOf(t).archive ? !!t.can_archive : !!t.holds_received))(),
@@ -112,7 +97,7 @@ export const selectActions = (
       label: __('Unarchive'),
       shortLabel: __('Unarchive'),
       onClick: () => run.unarchive?.(),
-      icon: ArchiveRestore,
+      icon: 'lucide-archive-restore',
       spare: true,
       condition: () =>
         !!run.unarchive && notDrafts((t) => !!boxesOf(t).archive && !!t.can_unarchive)(),
@@ -122,7 +107,7 @@ export const selectActions = (
       label: __('Mark as Junk (!)'),
       shortLabel: __('Junk'),
       onClick: run.junk,
-      icon: CircleAlert,
+      icon: 'lucide-circle-alert',
       condition: notDrafts((t) => t.junk === 0 && !!t.holds_received),
     },
     {
@@ -130,7 +115,7 @@ export const selectActions = (
       label: __('Mark as Not Junk'),
       shortLabel: __('Not Junk'),
       onClick: run.notJunk,
-      icon: CircleCheck,
+      icon: 'lucide-circle-check',
       spare: true,
       condition: some((t) => t.junk === 1),
     },
@@ -139,7 +124,7 @@ export const selectActions = (
       label: __('Move to Trash (Delete)'),
       shortLabel: __('Trash'),
       onClick: run.trash,
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       condition: () => !folder().trash && !folder().drafts,
     },
     {
@@ -147,15 +132,15 @@ export const selectActions = (
       label: __('Discard (Delete)'),
       shortLabel: __('Discard'),
       onClick: run.delete,
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       condition: () => folder().drafts,
     },
     {
       group: 'act',
-      label: __('Delete Conversations (Shift+Delete)'),
+      label: __('Delete conversations (Shift+Delete)'),
       shortLabel: __('Delete'),
       onClick: run.delete,
-      icon: Trash2,
+      icon: 'lucide-trash-2',
       condition: () => folder().trash,
     },
     {
@@ -167,7 +152,7 @@ export const selectActions = (
       onClick: run.snooze,
       menu: run.snoozeMenu,
       submenu: run.snoozeOptions,
-      icon: Clock,
+      icon: 'lucide-clock',
       condition: () => !!(folder().snoozable || folder().snoozed) && some(() => true)(),
     },
     {
@@ -175,15 +160,15 @@ export const selectActions = (
       label: __('Unsnooze'),
       shortLabel: __('Unsnooze'),
       onClick: run.unsnooze,
-      icon: AlarmClockOff,
+      icon: 'lucide-alarm-clock-off',
       condition: () => !!folder().snoozed && some(() => true)(),
     },
     {
       group: 'later',
-      label: __('Pin to Top'),
+      label: __('Pin to top'),
       shortLabel: __('Pin'),
       onClick: run.pin,
-      icon: Pin,
+      icon: 'lucide-pin',
       condition: () => !!folder().pinnable && some((t) => !t.pinned)(),
     },
     {
@@ -191,7 +176,7 @@ export const selectActions = (
       label: __('Unpin'),
       shortLabel: __('Unpin'),
       onClick: run.unpin,
-      icon: PinOff,
+      icon: 'lucide-pin-off',
       condition: () => !!folder().pinnable && some((t) => !!t.pinned)(),
     },
     {
@@ -199,7 +184,7 @@ export const selectActions = (
       label: __('Star'),
       shortLabel: __('Star'),
       onClick: run.star,
-      icon: Star,
+      icon: 'lucide-star',
       condition: notDrafts((t) => t.flagged === 0 && !onlyDrafts(t)),
     },
     {
@@ -207,7 +192,7 @@ export const selectActions = (
       label: __('Unstar'),
       shortLabel: __('Unstar'),
       onClick: run.unstar,
-      icon: StarOff,
+      icon: 'lucide-star-off',
       condition: notDrafts((t) => t.flagged === 1),
     },
   ]

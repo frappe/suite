@@ -3,7 +3,6 @@ import {
   COL_HEADER_H,
   COLORS,
   FONT_FAMILY,
-  HEADER_ACCENT_W,
   HEADER_FONT_SIZE,
   HEADER_WEIGHT,
   MARKED_HEADER_WEIGHT,
@@ -75,7 +74,6 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H)
     ctx.clip()
-    const accent = mode === 'cell'
     const scrolled = _headerCols(Math.max(c0Scroll, fc), c1Scroll)
     for (const c of scrolled) _drawOneColHeader(c, range, full)
     const shift = fc > 0 ? colX(fc - 1) + cw(fc - 1) - colX(fc) : 0
@@ -95,18 +93,6 @@ export function createHeaderPainter(
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
     ctx.lineTo(cssW, COL_HEADER_H + 0.5)
     ctx.stroke()
-
-    if (!accent) return
-    const marked = (c: number) => c >= range.c0 && c <= range.c1
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H + HEADER_ACCENT_W)
-    ctx.clip()
-    for (const c of scrolled.filter(marked))
-      _accent(colX(c), COL_HEADER_H, cw(c) + 1, HEADER_ACCENT_W)
-    ctx.restore()
-    for (const c of frozen.filter(marked))
-      _accent(colX(c), COL_HEADER_H, cw(c) + 1, HEADER_ACCENT_W)
   }
 
   function _headerCols(c0: number, c1: number): number[] {
@@ -132,11 +118,6 @@ export function createHeaderPainter(
     else _plainLabel()
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
     if (!onEdge) _drawColHeaderSeparator(x, w, _separatorColour(marked && c < range.c1, full))
-  }
-
-  function _accent(x: number, y: number, w: number, h: number): void {
-    ctx.fillStyle = COLORS.selBorder
-    ctx.fillRect(x, y, w, h)
   }
 
   function _separatorColour(inside: boolean, full: boolean): string {
@@ -216,7 +197,6 @@ export function createHeaderPainter(
     ctx.rect(0, mainY, ROW_HEADER_W, Math.max(0, cssH - mainY))
     ctx.clip()
     const rows = visibleRows({ rowY, rh }, Math.max(r0Scroll, fr), r1Scroll)
-    const accent = mode === 'cell'
     for (const r of rows) _drawOneRowHeader(r, range, full)
     const shift = fr > 0 ? rowY(fr - 1) + rh(fr - 1) - rowY(fr) : 0
     const uy = (r: number) => rowY(r) + (r >= fr ? shift : 0)
@@ -235,17 +215,6 @@ export function createHeaderPainter(
     ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H + 1)
     ctx.lineTo(ROW_HEADER_W + 0.5, cssH)
     ctx.stroke()
-
-    if (!accent) return
-    const marked = (r: number) => rh(r) > 0 && r >= range.r0 && r <= range.r1
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, mainY, ROW_HEADER_W + HEADER_ACCENT_W, Math.max(0, cssH - mainY))
-    ctx.clip()
-    for (const r of rows.filter(marked)) _accent(ROW_HEADER_W, rowY(r), HEADER_ACCENT_W, rh(r) + 1)
-    ctx.restore()
-    for (const r of frozen.filter(marked))
-      _accent(ROW_HEADER_W, rowY(r), HEADER_ACCENT_W, rh(r) + 1)
   }
 
   function _drawOneRowHeader(r: number, range: CellBlock, full: boolean): void {

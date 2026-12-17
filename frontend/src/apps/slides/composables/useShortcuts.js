@@ -42,7 +42,12 @@ import {
 const { toggleNavigationPanel } = useNavigationPanel()
 const { activeEditor, toggleMark } = useTextEditor()
 
-export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
+export const useShortcuts = (
+  inReadonlyMode,
+  inSlideShowMode,
+  ownsKeyboard = () => true,
+  allowSlideshow = () => true,
+) => {
   const inEditMode = () => !inReadonlyMode.value && !inSlideShowMode.value && !inCropMode.value
   const inReadonly = () => inReadonlyMode.value && !inSlideShowMode.value
   const inSlideShow = () => inSlideShowMode.value
@@ -150,6 +155,7 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
   let armedByLastKey = false
 
   const trackTyping = (e) => {
+    if (!ownsKeyboard()) return
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
 
     if (isFocusInSidePanel()) return
@@ -191,6 +197,7 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
     !hasOpenOverlay()
 
   const handleTypeToEdit = (e) => {
+    if (!ownsKeyboard()) return
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === '?') return
 
@@ -476,7 +483,9 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
       combo: 'Mod+P',
       description: 'Start',
       group: 'Slideshow',
-      handler: () => {
+      handler: (e) => {
+        e.preventDefault()
+        if (!toValue(allowSlideshow)) return
         if (inEditMode() || inReadonly()) startSlideShow()
       },
     },
@@ -485,7 +494,7 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
   useKeyboardShortcut(
     shortcuts.map((shortcut) => ({
       ...shortcut,
-      enabled: () => !isFocusInSidePanel() && toValue(shortcut.enabled ?? true),
+      enabled: () => ownsKeyboard() && !isFocusInSidePanel() && toValue(shortcut.enabled ?? true),
     })),
   )
 }

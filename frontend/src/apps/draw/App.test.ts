@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
 import App from './App.vue'
-import { DRAWING_PERSISTENCE, type DrawingPersistence } from './canvas/persistence'
+import { DRAWING_DOCUMENT, type DrawingDocument } from './canvas/drawingDocument'
 
 const picker = vi.hoisted(() => vi.fn())
 vi.mock('@/platform/translation', () => ({ translate: (text: string) => text }))
@@ -24,26 +24,24 @@ vi.mock('./components/DrawingToolbar.vue', () => ({
   },
 }))
 let cleanup: () => void
+const ownsKeyboard = ref(true)
 
 afterEach(() => {
+  ownsKeyboard.value = true
   cleanup?.()
   vi.clearAllMocks()
 })
 
-it('routes tool shortcuts through one activation owner and ignores text inputs and modifiers', async () => {
+it('routes tool shortcuts through one activation owner and ignores text inputs, modifiers and a call that holds the keyboard', async () => {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(App)
   app.provide(
-    DRAWING_PERSISTENCE,
-    fromPartial<DrawingPersistence>({
-      drawingTitle: ref('Drawing'),
+    DRAWING_DOCUMENT,
+    fromPartial<DrawingDocument>({
       editable: ref(true),
-      dirty: ref(false),
-      saving: ref(false),
-      drawingLoading: ref(false),
-      loadError: ref(false),
-      session: { canShare: ref(false) },
+      loading: ref(false),
+      ownsKeyboard: () => ownsKeyboard.value,
     }),
   )
   app.mount(host)
@@ -72,6 +70,11 @@ it('routes tool shortcuts through one activation owner and ignores text inputs a
   const input = document.createElement('input')
   host.append(input)
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+  await nextTick()
+  expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('image')
+
+  ownsKeyboard.value = false
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', cancelable: true }))
   await nextTick()
   expect(host.querySelector('[data-tool]')?.getAttribute('data-tool')).toBe('image')
 })

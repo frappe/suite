@@ -1,5 +1,6 @@
 import type { Cell, IndexMap, SelMode, ViewSnapshot } from '../core/view-model.js'
 import type { SparkSpec } from '../engine/sparkline.js'
+import type { CellPos } from '../engine/types.js'
 import type { ValidationRule } from '../engine/validation.js'
 import type { SelRange } from './selection.js'
 
@@ -138,19 +139,24 @@ export interface RowHeightChange {
 export interface Grid {
   resize(w: number, h: number): void
   render(): void
+  scheduleRender(): void
   setCell(id: string, value: CellValue): void
   batchSetCells(map: { [id: string]: CellValue }): void
   clearAll(opts?: { keepEdit?: boolean }): void
   getCell(id: string): CellValue
   getActiveCell(): string
+  getDrawnAlign(id: string): string
   isEditingFormula(): boolean
   isEditing(): boolean
+  readonly editorElement: HTMLTextAreaElement
+  refreshEditor(): void
   retype(text: string): void
   enterText(text: string): void
   getSelection(): SelRange
   setSelection(range?: Partial<SelRange>): void
   getPreMousedownSel(): SelRange | null
   moveTo(r: number, c: number): void
+  reveal(r: number, c: number): void
   openAt(topLeft: Cell, active?: Cell | null): void
 
   getColWidth(c: number): number
@@ -188,7 +194,7 @@ export interface Grid {
   autoFitCol(c: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   autoFitRow(r: number, last?: number, opts?: { dataInSelection?: boolean }): Promise<void>
   refitRows(r0: number, r1: number): Promise<void>
-  fitWrappedRows(): Promise<boolean>
+  fitWrappedRows(changedCells?: readonly CellPos[]): Promise<boolean>
   holdRefits(): (step: 'undo' | 'redo' | null) => void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 
@@ -201,7 +207,10 @@ export interface Grid {
   getZoom(): number
 
   viewSnapshot(): ViewSnapshot
-  viewRestore(snap: Partial<ViewSnapshot> | null | undefined, opts?: { sameSheet?: boolean }): void
+  viewRestore(
+    snap: Partial<ViewSnapshot> | null | undefined,
+    opts?: { sameSheet?: boolean; keepFits?: boolean; keepFilter?: boolean },
+  ): void
   setLazyValues(on: boolean): void
   isLazyValues(): boolean
   destroy(): void

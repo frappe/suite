@@ -8,9 +8,10 @@
       @click="toggleLock()"
     >
       <div :style="styles.stem"></div>
-      <LucideLockOpen
-        class="stroke-[1.5]"
+      <span
+        class="lucide-lock-open"
         :style="[styles.icon, { transform: `rotate(${-rotation}deg)` }]"
+        aria-hidden="true"
       />
     </div>
   </Tooltip>

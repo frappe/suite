@@ -87,7 +87,7 @@ test("Mail sign-in stays outside the shell and registers no push worker", async 
 		const page = await context.newPage();
 		await recordWorkerRegistrations(page);
 		await page.goto("/mail/login");
-		await expect(page.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
 		await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
 		await expect(manifestLinks(page)).toHaveCount(1);
 		expect(await workerRegistrations(page)).toEqual([]);

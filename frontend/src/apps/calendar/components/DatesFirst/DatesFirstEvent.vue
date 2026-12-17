@@ -134,11 +134,7 @@
         <span class="shrink-0 whitespace-pre"> · {{ optionsSummary }}</span>
       </template>
       <template #closed-icon>
-        <span
-          class="size-2.5 rounded-full"
-          :style="{ background: eventColor(pickedCalendar?.color) }"
-          aria-hidden="true"
-        />
+        <CalendarColorDot :color="pickedCalendar?.color" />
       </template>
       <dl class="flex flex-col px-3.5 py-1.5">
         <CalendarRow v-if="calendarOptions.length" v-model="calendar" :options="calendarOptions" />
@@ -212,6 +208,7 @@ import { Avatar, Button, Switch, Textarea, toast } from 'frappe-ui'
 import { computed, inject, reactive, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import { alertPresets, presetLabel } from '@/apps/calendar/components/DatesFirst/alertPresets'
 import CalendarRow from '@/apps/calendar/components/DatesFirst/CalendarRow.vue'
@@ -235,7 +232,6 @@ import { useAvailability, useInviteeStatus } from '@/apps/calendar/composables/u
 import { userStore } from '@/apps/calendar/stores/user'
 import { getMeetUrl } from '@/apps/calendar/utils'
 import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
-import { eventColor } from '@/apps/calendar/utils/color'
 import { endsBeforeStart, type DayRange } from '@/apps/calendar/utils/dayRange'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
 import {

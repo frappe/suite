@@ -4,16 +4,25 @@
     type="button"
   >
     <slot name="leading">
-      <component :is="icon" v-if="icon" class="size-4 shrink-0" :class="iconTint" />
+      <span
+        v-if="typeof icon === 'string'"
+        class="size-4 shrink-0"
+        :class="[icon, iconTint]"
+        aria-hidden="true"
+      />
+      <component :is="icon" v-else-if="icon" class="size-4 shrink-0" :class="iconTint" />
     </slot>
     <span class="min-w-0 flex-1 truncate text-left" :class="labelTint">{{ label }}</span>
     <slot name="trailing" />
-    <ChevronRight v-if="chevron" class="text-ink-gray-4 size-4 shrink-0" />
+    <span
+      v-if="chevron"
+      class="lucide-chevron-right text-ink-gray-4 size-4 shrink-0"
+      aria-hidden="true"
+    />
   </button>
 </template>
 
 <script setup lang="ts">
-import { ChevronRight } from 'lucide-vue-next'
 import { computed, type Component } from 'vue'
 
 const props = withDefaults(

@@ -1,5 +1,4 @@
 import { toast } from 'frappe-ui'
-import { Ban, ExternalLink, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation } from '@/api'
@@ -25,13 +24,13 @@ const WORDS = {
   },
   cancel: {
     label: __('Cancel leave'),
-    icon: Ban,
+    icon: 'lucide-ban',
     success: __('Leave cancelled'),
     failure: __('Could not cancel the leave'),
   },
   delete: {
     label: __('Delete'),
-    icon: Trash2,
+    icon: 'lucide-trash-2',
     success: __('Leave application deleted'),
     failure: __('Could not delete the leave application'),
   },
@@ -82,7 +81,7 @@ export function useLeaveActions(getEvent: () => LeaveEvent | undefined, onDone: 
 
   const options = computed(() => [
     ...(name.value && siteUrl.value
-      ? [{ label: __('Open in ERPNext'), icon: ExternalLink, onClick: openOnSite }]
+      ? [{ label: __('Open in ERPNext'), icon: 'lucide-external-link', onClick: openOnSite }]
       : []),
     ...(['cancel', 'delete'] as const).flatMap((action) =>
       allowed.value?.[action]

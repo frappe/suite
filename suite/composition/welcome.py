@@ -202,10 +202,10 @@ def _budget(root: str) -> str:
 
 
 def _board(root: str) -> str:
-    from suite.draw import get_drawing, save_drawing
+    from suite.draw import start_scene
 
     node = drive.create_document(root, _("Brainstorm board"), content_doctype="Drawing")
-    save_drawing(node, json.dumps(_board_scene()), get_drawing(node)["modified"])
+    start_scene(node, _board_scene())
     return node
 
 

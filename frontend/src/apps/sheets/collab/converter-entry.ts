@@ -7,6 +7,7 @@ import { yjsCopy } from '../sync/fromYjs'
 import { importedCopy } from '../sync/importWorkbook'
 import { nextCopy, type CopyRequest } from '../sync/nextCopy'
 import { APPLY_VERSION } from '../sync/version'
+import { xlsxAnswer, type XlsxRequest } from '../sync/xlsxDownload'
 import { agentAnswer, valuesAnswer, type AgentHeader } from './agent'
 import { readFrames } from './child-input'
 import { convertSheetsData } from './conversion'
@@ -20,6 +21,7 @@ interface ConverterInput extends AgentHeader {
   maxState?: number
   copy?: CopyRequest
   agent?: AgentRequest
+  xlsx?: XlsxRequest
   workbook?: true
   yjs?: true
 }
@@ -43,7 +45,7 @@ async function convertInput() {
   const input = JSON.parse(headerFrame!.toString()) as ConverterInput
 
   let result: Awaited<ReturnType<typeof convertSheetsData>> | undefined
-  const usesSync = input.copy || input.agent || input.workbook || input.yjs
+  const usesSync = input.copy || input.agent || input.xlsx || input.workbook || input.yjs
   if (input.values || usesSync) setFlagsFromString(`--wasm-max-mem-pages=${VALUES_WASM_PAGES}`)
   let wasm: InitOutput | undefined
   if (input.legacy || input.values || usesSync)
@@ -60,11 +62,13 @@ async function convertInput() {
   const copy = input.copy ? { copy: nextCopy(input.copy, parts, isMemoryLow) } : undefined
   const fromImport = input.workbook && imported(parts, wasm)
   const fromYjs = input.yjs && yjsCopy(parts, isMemoryLow)
-  const agent = input.agent
-    ? await agentRequest(input.agent, parts)
-    : input.values
-      ? await valuesAnswer(parts)
-      : agentAnswer(input, parts)
+  const agent = input.xlsx
+    ? await xlsxAnswer(input.xlsx, parts)
+    : input.agent
+      ? await agentRequest(input.agent, parts)
+      : input.values
+        ? await valuesAnswer(parts)
+        : agentAnswer(input, parts)
   const sync = usesSync && { ...copy, ...fromImport, ...fromYjs, apply: APPLY_VERSION }
   process.stdout.write(
     JSON.stringify({ ...answer, ...agent, ...sync, version: __CONVERTER_VERSION__ }),

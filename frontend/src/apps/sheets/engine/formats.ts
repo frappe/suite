@@ -124,6 +124,10 @@ export function createFormatsEngine() {
     _write(sheet, 'cells', id, { ..._cell(id, sheet), ...format })
   }
 
+  function replace(id: string, format: Format | null | undefined, sheet = 'Sheet1') {
+    _write(sheet, 'cells', id, format && !_empty(format) ? { ...format } : undefined)
+  }
+
   function toggle(id: string, key: string, sheet = 'Sheet1') {
     set(id, { [key]: !get(id, sheet)[key] }, sheet)
   }
@@ -433,6 +437,7 @@ export function createFormatsEngine() {
     get,
     getCellFormat,
     set,
+    replace,
     toggle,
     clear,
     applyToRange,

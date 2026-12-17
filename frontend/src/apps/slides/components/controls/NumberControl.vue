@@ -22,10 +22,11 @@
     </label>
   </div>
   <Teleport to="body">
-    <lucide-move-horizontal
+    <span
       v-if="isScrubbing"
-      class="pointer-events-none fixed z-[10000] size-5 -translate-x-1/2 -translate-y-1/2 text-white [filter:drop-shadow(0_0_1.5px_rgb(0_0_0/0.9))]"
+      class="lucide-move-horizontal pointer-events-none fixed z-[10000] size-5 -translate-x-1/2 -translate-y-1/2 text-white [filter:drop-shadow(0_0_1.5px_rgb(0_0_0/0.9))]"
       :style="cursorStyle"
+      aria-hidden="true"
     />
   </Teleport>
 </template>

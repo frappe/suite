@@ -1,6 +1,3 @@
-import { CalendarClock, Mail, RefreshCw, SendHorizontal, X } from 'lucide-vue-next'
-import type { Component } from 'vue'
-
 import { api, type OutputOf } from '@/api'
 
 type WireSubmission = OutputOf<typeof api.mail.scheduled.list>['rows'][number]
@@ -81,7 +78,7 @@ export const statusLabel = (status: SubmissionStatus | string) =>
     delivered: __('Delivered'),
     displayed: __('Read'),
     sent: __('Sent'),
-    cancelled: __('Cancelled'),
+    cancelled: __('Canceled'),
   })[status] || status
 
 export const suppressedExplanation = () =>
@@ -110,7 +107,7 @@ export const undoStatusLabel = (undoStatus: string) =>
   ({
     pending: __('Pending'),
     final: __('Final'),
-    canceled: __('Cancelled'),
+    canceled: __('Canceled'),
   })[undoStatus] || undoStatus
 
 export const undoStatusTheme = (undoStatus: string) => {
@@ -127,7 +124,7 @@ export const subjectLabel = (row: Submission) =>
 
 type SubmissionAction = {
   label: string
-  icon: Component
+  icon: string
   theme?: 'gray' | 'red'
   onClick: () => void
 }
@@ -147,13 +144,13 @@ export const submissionActions = (
 ): SubmissionAction[] => {
   const openEmail =
     on.openEmail && !row.email_deleted && row.thread_id
-      ? [{ label: __('Open email'), icon: Mail, onClick: on.openEmail }]
+      ? [{ label: __('Open message'), icon: 'lucide-mail', onClick: on.openEmail }]
       : []
-  const sendAgain = { label: __('Send again'), icon: RefreshCw, onClick: on.sendAgain }
-  const remove = { label: __('Remove'), icon: X, onClick: on.remove }
+  const sendAgain = { label: __('Send again'), icon: 'lucide-refresh-cw', onClick: on.sendAgain }
+  const remove = { label: __('Remove'), icon: 'lucide-x', onClick: on.remove }
   const cancel = {
     label: __('Cancel delivery'),
-    icon: X,
+    icon: 'lucide-x',
     theme: 'red' as const,
     onClick: on.cancelDelivery,
   }
@@ -170,8 +167,8 @@ export const submissionActions = (
 
     return [
       ...openEmail,
-      { label: __('Send now'), icon: SendHorizontal, onClick: on.sendNow },
-      { label: __('Reschedule'), icon: CalendarClock, onClick: on.reschedule },
+      { label: __('Send now'), icon: 'lucide-send-horizontal', onClick: on.sendNow },
+      { label: __('Reschedule'), icon: 'lucide-calendar-clock', onClick: on.reschedule },
       cancel,
     ]
   }

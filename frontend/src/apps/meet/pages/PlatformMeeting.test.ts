@@ -1,0 +1,281 @@
+import { fromPartial } from '@total-typescript/shoehorn'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
+
+import { autoHideToolbar } from '../data/mediaPreferences'
+import PlatformMeeting from './PlatformMeeting.vue'
+
+interface ShareState {
+  share: Ref<{ name: string } | null> | null
+  canShare: Ref<boolean> | null
+  leave: ReturnType<typeof vi.fn>
+}
+
+const shareState: ShareState = vi.hoisted(() => ({
+  share: null,
+  canShare: null,
+  leave: vi.fn(),
+}))
+
+interface GuestState {
+  proof: { guest_id: string; guest_session_token: string } | null
+  listeners: Map<string, (...args: unknown[]) => void>
+  emit: ReturnType<typeof vi.fn>
+  socket: {
+    on: ReturnType<typeof vi.fn>
+    off: ReturnType<typeof vi.fn>
+    emit: ReturnType<typeof vi.fn>
+  }
+}
+
+const guest: GuestState = vi.hoisted(() => {
+  const listeners = new Map<string, (...args: unknown[]) => void>()
+  const emit = vi.fn()
+  return {
+    proof: null,
+    listeners,
+    emit,
+    socket: {
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener)
+      }),
+      off: vi.fn((event: string) => {
+        listeners.delete(event)
+      }),
+      emit,
+    },
+  }
+})
+const platform: { state: Ref<string> | null } = vi.hoisted(() => ({ state: null }))
+const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
+
+vi.mock('frappe-ui', async () => {
+  const { h } = await import('vue')
+  return {
+    Avatar: empty,
+    Breadcrumbs: empty,
+    Button: {
+      inheritAttrs: false,
+      props: ['label'],
+      emits: ['click'],
+      setup:
+        (
+          props: { label?: string },
+          { attrs, emit }: { attrs: object; emit: (e: 'click') => void },
+        ) =>
+        () =>
+          h('button', { ...attrs, onClick: () => emit('click') }, props.label),
+    },
+    Dialog: empty,
+    toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn(), loading: vi.fn() },
+  }
+})
+vi.mock('@/api', () => ({
+  api: { meet: { rooms: { preview: {} }, chat: { history: {} } } },
+  client: { mutation: vi.fn() },
+  useQuery: () => ({ data: { title: 'Weekly' } }),
+}))
+vi.mock('@/platform/feedback', () => ({ confirm: vi.fn(async () => true) }))
+vi.mock('vue-router', () => ({
+  onBeforeRouteLeave: vi.fn(),
+  useRouter: () => ({ push: vi.fn(async () => {}) }),
+}))
+vi.mock('@/platform/session', async () => {
+  const { ref } = await import('vue')
+  return {
+    getCookieSessionUser: () => 'me@example.com',
+    useSession: () => ({
+      status: ref('authenticated'),
+      user: ref({ fullName: 'Me' }),
+      onLogout: () => {},
+    }),
+  }
+})
+vi.mock('../composables/useContentShare', () => {
+  shareState.share = ref(null)
+  shareState.canShare = ref(false)
+  return {
+    provideContentShare: () => ({
+      share: shareState.share,
+      canShare: shareState.canShare,
+      leave: shareState.leave,
+    }),
+  }
+})
+vi.mock('../media/usePlatformConnection', () => ({
+  usePlatformConnection: () => ({
+    client: shallowRef(undefined),
+    sdk: shallowRef(undefined),
+    snapshot: shallowRef(undefined),
+    state: (platform.state = ref('joined')),
+    error: ref(''),
+    closeCode: ref(''),
+    route: ref({
+      call: 'call-1',
+      transport: 'direct-or-relay',
+      end_to_end_encrypted: false,
+      captions: false,
+      recording: false,
+      transcription: false,
+    }),
+    callState: shallowRef(undefined),
+    chatAccess: shallowRef(undefined),
+    chatParams: () => undefined,
+    guestName: ref(''),
+    enter: vi.fn(),
+    control: vi.fn(),
+    refreshStatus: vi.fn(),
+    leave: vi.fn(),
+    isRecovering: ref(false),
+    guestProof: () => guest.proof,
+  }),
+}))
+vi.mock('../socket', () => ({ useSocket: () => guest.socket }))
+vi.mock('../components/MeetingLayout.vue', () => ({ default: empty }))
+vi.mock('../components/MeetingPictureInPicture.vue', () => ({ default: empty }))
+vi.mock('../components/MeetingPreview.vue', () => ({ default: empty }))
+vi.mock('../components/MeetingToolbar.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      inheritAttrs: false,
+      emits: ['visibility-change', 'end-call'],
+      setup:
+        (_props: unknown, { emit }: { emit: (event: string, value?: boolean) => void }) =>
+        () =>
+          h('div', { 'data-toolbar': '' }, [
+            h(
+              'button',
+              { 'data-hide-toolbar': '', onClick: () => emit('visibility-change', false) },
+              'Hide toolbar',
+            ),
+            h(
+              'button',
+              { 'data-show-toolbar': '', onClick: () => emit('visibility-change', true) },
+              'Show toolbar',
+            ),
+            h('button', { 'data-end-call': '', onClick: () => emit('end-call') }, 'End call'),
+          ]),
+    },
+  }
+})
+
+let app: ReturnType<typeof createApp> | null = null
+let host: HTMLElement | null = null
+
+beforeEach(() => {
+  autoHideToolbar.value = false
+  shareState.share!.value = null
+  shareState.canShare!.value = false
+  guest.proof = null
+  guest.listeners.clear()
+  guest.emit.mockClear()
+  guest.socket.on.mockClear()
+  guest.socket.off.mockClear()
+  if (platform.state) platform.state.value = 'joined'
+})
+
+afterEach(() => {
+  app?.unmount()
+  app = null
+  host?.remove()
+  host = null
+  autoHideToolbar.value = false
+})
+
+function mountPlatformMeeting() {
+  host = document.createElement('div')
+  document.body.append(host)
+  app = createApp(PlatformMeeting, {
+    meetingId: 'room-1',
+    route: fromPartial({
+      call: 'call-1',
+      transport: 'direct-or-relay',
+      end_to_end_encrypted: false,
+      captions: false,
+      recording: false,
+      transcription: false,
+    }),
+  })
+  app.use(createPinia())
+  app.mount(host)
+  return host
+}
+
+function header(root: HTMLElement) {
+  const wrapper = root.querySelector('[data-meeting-component] > div')
+  if (!(wrapper instanceof HTMLElement)) throw new Error('The meeting header is missing')
+  return wrapper
+}
+
+async function settle() {
+  for (let tick = 0; tick < 3; tick++) await nextTick()
+}
+
+describe('the meeting header in focus mode', () => {
+  it('follows the toolbar visibility once a content share takes focus', async () => {
+    const root = mountPlatformMeeting()
+    await settle()
+    expect(header(root).classList.contains('h-11')).toBe(true)
+
+    root.querySelector<HTMLButtonElement>('[data-hide-toolbar]')!.click()
+    await settle()
+    expect(header(root).classList.contains('h-11')).toBe(true)
+
+    shareState.share!.value = { name: 'share-1' }
+    await settle()
+    expect(header(root).classList.contains('h-0')).toBe(true)
+
+    root.querySelector<HTMLButtonElement>('[data-show-toolbar]')!.click()
+    await settle()
+    expect(header(root).classList.contains('h-11')).toBe(true)
+  })
+
+  it('shows the header again when the call leaves the stage while the toolbar is hidden', async () => {
+    const root = mountPlatformMeeting()
+    await settle()
+    autoHideToolbar.value = true
+    await settle()
+    root.querySelector<HTMLButtonElement>('[data-hide-toolbar]')!.click()
+    await settle()
+    expect(header(root).classList.contains('h-0')).toBe(true)
+
+    platform.state!.value = 'closed'
+    await settle()
+
+    expect(header(root).classList.contains('h-11')).toBe(true)
+  })
+})
+
+describe('guests on the alternate media backend', () => {
+  it('subscribe to content share events, resubscribe on reconnect, and unsubscribe on leave', async () => {
+    guest.proof = { guest_id: 'guest-1', guest_session_token: 'proof-1' }
+    const root = mountPlatformMeeting()
+    await settle()
+
+    expect(guest.emit).toHaveBeenNthCalledWith(
+      1,
+      'guest_subscribe',
+      { guest_id: 'guest-1', meeting_id: 'room-1', guest_session_token: 'proof-1' },
+      expect.any(Function),
+    )
+    guest.emit.mockClear()
+    guest.listeners.get('connect')?.()
+    expect(guest.emit).toHaveBeenCalledWith(
+      'guest_subscribe',
+      { guest_id: 'guest-1', meeting_id: 'room-1', guest_session_token: 'proof-1' },
+      expect.any(Function),
+    )
+    guest.emit.mockClear()
+
+    root.querySelector<HTMLButtonElement>('[data-end-call]')!.click()
+    await vi.waitFor(() =>
+      expect(guest.emit).toHaveBeenCalledWith('guest_unsubscribe', {
+        guest_id: 'guest-1',
+        meeting_id: 'room-1',
+        guest_session_token: 'proof-1',
+      }),
+    )
+  })
+})

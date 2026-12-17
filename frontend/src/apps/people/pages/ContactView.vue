@@ -178,7 +178,6 @@ import {
   ListSelectBanner,
   ListView,
 } from 'frappe-ui/experimental'
-import { Trash2 } from 'lucide-vue-next'
 import { capitalize, computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -386,7 +385,7 @@ const DROPDOWN_OPTIONS = [
   {
     label: __('Delete'),
     onClick: () => (showDeleteContact.value = true),
-    icon: Trash2,
+    icon: 'lucide-trash-2',
   },
 ]
 </script>

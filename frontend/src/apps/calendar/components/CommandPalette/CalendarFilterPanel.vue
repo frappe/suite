@@ -9,11 +9,7 @@
           :options="calendarSelectOptions"
         >
           <template #item-prefix="{ item }">
-            <span
-              v-if="item.color"
-              class="size-2.5 shrink-0 rounded-full"
-              :style="{ background: eventColor(item.color) }"
-            />
+            <CalendarColorDot v-if="item.color" :color="item.color" />
           </template>
         </Select>
       </div>
@@ -58,8 +54,8 @@
 import { DatePicker, Select } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import type { CalendarSearchFilter } from '@/apps/calendar/composables/useCalendarSearchFilters'
-import { eventColor } from '@/apps/calendar/utils/color'
 import ContactCombobox from '@/apps/mail/components/Controls/ContactCombobox.vue'
 
 const props = defineProps<{

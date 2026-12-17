@@ -1,9 +1,10 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
-import { createApp, ref } from 'vue'
+import { createApp, h, ref } from 'vue'
 
 import { requireTestElement } from '@/platform/testing/dom'
 
+import { provideRecordedContentShare } from '../src/apps/meet/composables/useContentShare'
 import RecorderRenderer from './RecorderRenderer.vue'
 
 window.matchMedia = fromPartial(
@@ -155,6 +156,30 @@ describe('RecorderRenderer', () => {
         .style.width,
     ).toContain('100%')
     expect(root.textContent).toContain('A')
+    app.unmount()
+  })
+
+  it('shows the card of a document shared into the call, not the document', () => {
+    const root = document.createElement('div')
+    const app = createApp({
+      setup() {
+        provideRecordedContentShare(
+          ref({ title: 'Quarterly plan', sharer_name: 'Ana', kind: 'whiteboard' as const }),
+        )
+        return () =>
+          h(RecorderRenderer, {
+            startedAt: Date.now(),
+            videoManager: { registerVideoElement: vi.fn(), removeVideoElement: vi.fn() },
+            meetingContext: meetingContext(),
+          })
+      },
+    })
+    app.mount(root)
+
+    const card = root.querySelector('[data-content-share-card]')
+    expect(card?.textContent).toContain('Quarterly plan')
+    expect(card?.textContent).toContain('Ana is sharing this')
+    expect(root.querySelector('[data-content-share]')).toBeNull()
     app.unmount()
   })
 
