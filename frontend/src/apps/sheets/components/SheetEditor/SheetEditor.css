@@ -56,6 +56,7 @@
 }
 .sn-load-error-icon {
   line-height: 0;
+  color: var(--ink-gray-4);
   margin-bottom: 4px;
 }
 .sn-load-error-title {
@@ -376,7 +377,7 @@
   @apply rounded-1 shadow-sm;
   position: absolute;
   border: 1px solid var(--outline-gray-2);
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--surface-base) 92%, transparent);
   cursor: pointer;
   pointer-events: all;
   padding: 0;
@@ -402,6 +403,7 @@
 .sn-filter-btn-icon {
   width: 12px;
   height: 12px;
+  font-size: 12px;
 }
 
 .sn-remote-cursor {
@@ -555,16 +557,6 @@
   display: flex;
   align-items: center;
   gap: 2px;
-}
-.sn-comment-resolved {
-  @apply text-2xs rounded-full;
-  margin-left: 6px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: none;
-  color: var(--ink-green-3, #15803d);
-  background: var(--surface-green-2, #e4f3e9);
-  padding: 1px 7px;
 }
 .sn-comment-thread {
   display: flex;

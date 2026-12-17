@@ -31,10 +31,10 @@ describe('chipColor', () => {
 
   it('hashes to a palette colour when there is no rule context', () => {
     const c = chipColor('anything')
-    expect(c).toMatch(/^#[0-9A-F]{6}$/i)
+    expect(c).toMatch(/^var\(--surface-[a-z]+-2\)$/)
   })
 
   it('hashes a value that is not among the options', () => {
-    expect(chipColor('Nope', rule)).toMatch(/^#[0-9A-F]{6}$/i)
+    expect(chipColor('Nope', rule)).toMatch(/^var\(--surface-[a-z]+-2\)$/)
   })
 })
