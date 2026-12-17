@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.installer import update_site_config
+from frappe.utils.synchronization import filelock
 
 from suite.sheets.content import agent
 from suite.sheets.http import routes
@@ -254,6 +255,15 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         self.addCleanup(test_spreadsheet_writes.delete_log, made["name"])
         made_again = routes.spreadsheet_create(self.folder, title, sheets, key=title)
         self.assertEqual((made_again["name"], made_again["rev"]), (made["name"], made["rev"]))
+
+    def test_a_keyed_create_sent_while_the_same_create_runs_waits_for_it(self):
+        sheets, title = [{"name": "Data"}], f"Keyed {frappe.generate_hash(length=8)}"
+        running = agent.create_lock(sync_agent.keyed_sid(frappe.session.user, title))
+
+        with filelock(running), patch.object(agent, "TURN_WAIT_S", 0.1), self.assertRaises(agent.WriteBusy):
+            routes.spreadsheet_create(self.folder, title, sheets, key=title)
+
+        self.assertFalse(frappe.db.exists("Drive Node", {"parent_node": self.folder, "title": title}))
 
     def test_agents_take_the_calculation_places_that_background_copies_take(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])

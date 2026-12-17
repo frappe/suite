@@ -334,6 +334,8 @@ class TestSpreadsheetWrites(IntegrationTestCase):
     def test_a_sheet_added_while_another_write_takes_its_turn_is_busy_and_lands_later(self):
         node = self.create([{"name": "Data"}])
         other = self.create([{"name": "Data"}])
+        while agent.turn_lock(other) == agent.turn_lock(node):
+            other = self.create([{"name": "Data"}])
         before = self.head(node)
 
         with filelock(agent.turn_lock(node)), patch.object(agent, "TURN_WAIT_S", 0.1):

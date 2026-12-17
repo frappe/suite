@@ -1,12 +1,8 @@
-import { gunzipSync } from 'node:zlib'
-
 import {
   checked,
   checkReadEntries,
-  checkReadSize,
   checkValues,
   INPUT_MAX,
-  placer,
   SHEETS_MAX,
   shownSheets,
   startCell,
@@ -15,27 +11,20 @@ import {
   type Value,
   type Write,
 } from '../collab/agent'
-import { inProcessClient } from '../collab/conversion'
 import { dateOrderIn, fromDayFirst } from '../core/date-order'
 import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
-import { BaseForm, checkBase } from './agentBase'
-import { areaRead, areasOf, described, typedRows, type ReadAsk } from './agentRead'
+import { BaseForm, checkBase, coveredIn, type Kept } from './agentBase'
+import { areaRead, areasOf, described, type ReadAsk } from './agentRead'
 import { Refusal, refuse } from './agentRefusal'
+import { askedSheet, withEngine, type Asked } from './asked'
 import type { SavedCopy } from './copy'
-import { openFast } from './fastFile'
 import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
 import type { Tab } from './lists'
-import { cellsIn, openParts, unpacked } from './nextCopy'
+import { cellsIn } from './nextCopy'
 import type { Change, DateOrder, FormatStep, Step } from './steps'
-import { APPLY_VERSION } from './version'
-import { SharedWorkbook } from './workbook'
-
-interface Asked {
-  revs: number[]
-  fast?: true
-}
+import type { SharedWorkbook } from './workbook'
 
 interface WriteRequest extends Asked {
   kind: 'write'
@@ -48,15 +37,6 @@ interface WriteRequest extends Asked {
 type ReadRequest = Asked & ReadAsk & { kind: 'read' | 'values' }
 
 export type AgentRequest = WriteRequest | ReadRequest | (Asked & { kind: 'describe' })
-
-function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
-  if (!fast) return null
-  try {
-    return openFast(head, gunzipSync(fast), APPLY_VERSION)
-  } catch {
-    return null
-  }
-}
 
 const KEEPS_CELLS = new Set<Step['op']>([
   'format',
@@ -130,20 +110,14 @@ function checkSavedSize(kind: 'read' | 'values', copy: SavedCopy, changes: reado
 }
 
 export async function agentRequest(request: AgentRequest, parts: readonly Uint8Array[]) {
-  const fast = request.fast ? parts.at(-1) : undefined
-  const {
-    copy,
-    changes: packed,
-    oldCopy,
-  } = openParts(fast ? parts.slice(0, -1) : parts, request.revs.length)
-  const changes: Change[] = packed.map(unpacked)
+  const { copy, changes, open } = askedSheet(request, parts)
   try {
     const isArea =
       (request.kind === 'read' || request.kind === 'values') &&
       (request.range !== undefined || request.include !== undefined)
     if (request.kind === 'values' || (request.kind === 'read' && request.range === undefined))
       checkSavedSize(request.kind, copy, changes)
-    const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
+    const workbook = open()
     if (request.kind === 'write' && request.base !== undefined)
       return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)
@@ -154,10 +128,10 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
     if (isArea) {
       const asked = areasOf(workbook, request)
       const shown =
-        request.kind === 'values' ? await valuesOf(workbook, typedSheets(workbook)) : undefined
+        request.kind === 'values' ? await valuesOf(workbook, wholeRead(workbook)) : undefined
       return { sheets: areaRead(workbook, asked, shown) }
     }
-    const typed = typedSheets(workbook)
+    const typed = wholeRead(workbook)
     return { sheets: request.kind === 'read' ? typed : await valuesOf(workbook, typed) }
   } catch (error) {
     if (error instanceof Refusal) return { refused: error.refused }
@@ -175,21 +149,14 @@ function writtenFrom(
   checkBase(base, copy.head.rev)
   const seen = request.revs.filter((rev) => rev <= base).length
   for (const change of changes.slice(0, seen)) workbook.apply(change)
-  const form = new BaseForm(
-    workbook,
-    new AgentWrite(workbook, request).steps(checked(request.write)),
-  )
+  const write = new AgentWrite(workbook, request, true)
+  const form = new BaseForm(workbook, write.steps(checked(request.write)), write.kept)
   for (const change of changes.slice(seen)) workbook.apply(change)
   return form.movedTo(workbook)
 }
 
-function typedSheets(workbook: SharedWorkbook): TypedSheet[] {
-  checkReadSize(workbook.lists.live().map((tab) => workbook.typedWidths(tab.id)))
-  const place = placer()
-  return workbook.lists.live().map((tab) => ({
-    name: tab.name,
-    rows: typedRows(workbook, tab, [0, 0, MAX_ROW - 1, MAX_COL - 1], place),
-  }))
+function wholeRead(workbook: SharedWorkbook): TypedSheet[] {
+  return areaRead(workbook, areasOf(workbook, {}))
 }
 
 async function valuesOf(workbook: SharedWorkbook, typed: TypedSheet[]) {
@@ -200,16 +167,13 @@ async function valuesOf(workbook: SharedWorkbook, typed: TypedSheet[]) {
     const style = tab && workbook.style(tab.id, tab.rows.at(row) ?? '', tab.cols.at(col) ?? '')
     return typeof style?.numberFormat === 'string' ? style.numberFormat : undefined
   }
-  workbook.evaluate()
-  const client = await inProcessClient(workbook.engineBytes())
-  try {
-    return await shownSheets(client, typed, formatAt, workbook.dateOrder === 'dmy')
-  } finally {
-    client.terminate()
-  }
+  return withEngine(workbook, (client) =>
+    shownSheets(client, typed, formatAt, workbook.dateOrder === 'dmy'),
+  )
 }
 
 class AgentWrite {
+  readonly kept: Kept[] = []
   private readonly ops: Step[] = []
   private lastId = 0
 
@@ -220,6 +184,7 @@ class AgentWrite {
   constructor(
     private workbook: SharedWorkbook,
     { browser, isNew }: WriteRequest,
+    private readonly isBased = false,
   ) {
     this.browser = browser
     this.dateOrder = workbook.dateOrder
@@ -334,7 +299,7 @@ class AgentWrite {
   }
 
   private type(tab: Tab, at: { row: number; col: number }, rows: Value[][]) {
-    const refusedAt = this.covered(tab)
+    const refusedAt = coveredIn(this.workbook, tab)
     const widest = rows.reduce((n, row) => Math.max(n, row.length), 0)
     if (at.row + rows.length > MAX_ROW || at.col + widest > MAX_COL) refuse('past_grid', tab.name)
     const writes = rows.flatMap((values, r) =>
@@ -343,9 +308,14 @@ class AgentWrite {
         const row = at.row + r
         const col = at.col + c
         const text = this.textOf(value)
-        const now = this.workbook.cellText(tab.id, tab.rows.at(row) ?? '', tab.cols.at(col) ?? '')
-        if (text === (now ?? '')) return []
+        const [rowId, colId] = [tab.rows.at(row), tab.cols.at(col)]
+        const now = this.workbook.cellText(tab.id, rowId ?? '', colId ?? '')
         const cell = colLabel(col) + (row + 1)
+        if (text === (now ?? '')) {
+          if (this.isBased && rowId && colId)
+            this.kept.push({ sheet: tab.id, r: rowId, c: colId, cell })
+          return []
+        }
         if (text.length > INPUT_MAX) refuse('too_long', tab.name, cell)
         const reason = refusedAt(row, col)
         if (reason) refuse(reason, tab.name, cell)
@@ -359,25 +329,6 @@ class AgentWrite {
       tab.id,
       writes.map(({ row, col, text }) => ({ r: rowId(row), c: colId(col), text })),
     )
-  }
-
-  private covered(tab: Tab) {
-    const objects = this.workbook.objects(tab.id)
-    const boxes = objects.flatMap(([, type, { range }]) => {
-      const box = range && this.workbook.range(tab.id, range)
-      return box && (type === 'merge' || type === 'protectedRange') ? [{ type, box }] : []
-    })
-    const isLocked = objects.some(([, type, value]) => type === 'lock' && value.locked === true)
-    return (row: number, col: number) => {
-      if (isLocked) return 'protected'
-      for (const { type, box } of boxes) {
-        const [top, left, bottom, right] = box
-        if (row < top || row > bottom || col < left || col > right) continue
-        if (type === 'protectedRange') return 'protected'
-        if (row !== top || col !== left) return 'merged'
-      }
-      return undefined
-    }
   }
 
   private setHeights(tab: Tab, start: number, heights: (number | null)[]) {
