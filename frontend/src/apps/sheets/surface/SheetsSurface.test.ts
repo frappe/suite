@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import type { DocumentSession } from '@/apps/drive'
+import { shellPhoneNavHidden } from '@/platform/phone-chrome'
 import { railHidden } from '@/platform/rail'
 import { shellShortcutsOpen } from '@/platform/shortcuts'
 
@@ -232,22 +233,28 @@ it('hides the rail while the spreadsheet is open', async () => {
   expect(railHidden.value).toBe(false)
 })
 
-it('keeps the rail on the load-error page', async () => {
+it('keeps the rail and the phone nav on the load-error page', async () => {
   await mountSurface()
 
   editor.hasLoadError = true
   await nextTick()
 
-  expect(railHidden.value).toBe(false)
+  expect({ rail: railHidden.value, phoneNav: shellPhoneNavHidden.value }).toEqual({
+    rail: false,
+    phoneNav: false,
+  })
 })
 
-it('keeps the rail on the no-permission page', async () => {
+it('keeps the rail and the phone nav on the no-permission page', async () => {
   await mountSurface()
 
   role.value = 0
   await settle()
 
-  expect(railHidden.value).toBe(false)
+  expect({ rail: railHidden.value, phoneNav: shellPhoneNavHidden.value }).toEqual({
+    rail: false,
+    phoneNav: false,
+  })
 })
 
 it('offers a signed-out reader of a public spreadsheet no comments or versions', async () => {
@@ -386,6 +393,21 @@ describe('SheetsSurface on a phone', () => {
     await mountSurface()
 
     expect({ writable: writable(), notice: notice() }).toEqual({ writable: 'true', notice: null })
+  })
+
+  it("hides the shell's phone nav off a phone and keeps it on a phone", async () => {
+    screenIs(false)
+    await mountSurface()
+    const offPhone = shellPhoneNavHidden.value
+    unmount?.()
+
+    screenIs(true)
+    await mountSurface()
+
+    expect({ offPhone, onPhone: shellPhoneNavHidden.value }).toEqual({
+      offPhone: true,
+      onPhone: false,
+    })
   })
 
   it("adds the editor's Download, Print and Find, then Version history, to the ⋯ menu", async () => {
