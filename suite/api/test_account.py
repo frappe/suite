@@ -175,12 +175,11 @@ class GetUsers(AccountTestBase):
 
 
 class GetUsersOnSite(IntegrationTestCase):
-    def test_lists_members_who_have_no_desk_access(self):
+    def test_lists_members(self):
         member = frappe.new_doc("User")
         member.email = f"member-{uuid4().hex[:8]}@example.com"
         member.first_name = "Member"
         member.insert(ignore_permissions=True)
-        self.assertEqual(member.user_type, "Website User")
 
         self.assertIn(member.name, [user["name"] for user in account.get_users()])
 

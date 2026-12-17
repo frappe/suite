@@ -65,19 +65,14 @@ def assign_role(user: User, role_name: str) -> None:
     enabled"), and it costs an extra `User.save` per role.
 
     When the Role does not yet exist (e.g. programmatic site setup before the
-    fixture syncs) it is created without Desk access so it matches its fixture.
-    A Role has Desk access unless told otherwise, and `User.set_system_user`
-    keys the new user's `user_type` off it, so leaving it out here would
-    silently make the user a System User.
+    fixture syncs) it is created with Desk access so it matches its fixture.
     """
     identifier = user.name or user.email
     if not identifier or identifier in RESERVED_USERS:
         return
 
     if not frappe.db.exists("Role", role_name):
-        frappe.get_doc({"doctype": "Role", "role_name": role_name, "desk_access": 0}).insert(
-            ignore_permissions=True
-        )
+        frappe.get_doc({"doctype": "Role", "role_name": role_name}).insert(ignore_permissions=True)
 
     if any(row.role == role_name for row in user.get("roles") or []):
         return

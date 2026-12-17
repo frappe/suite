@@ -1,7 +1,6 @@
 """Self-service User preferences with normal document validation.
 
-Both endpoints touch only the session user's own record, so they skip User doctype permissions:
-Suite users are Website Users, who have no role permission on User.
+Both endpoints touch only the session user's own record, so they skip User doctype permissions.
 """
 
 from typing import Literal, TypedDict, cast
