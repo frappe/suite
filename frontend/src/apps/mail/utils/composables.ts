@@ -108,13 +108,11 @@ export const mailSearchRoute = (accountId: string, query: Record<string, string>
   },
   query,
 })
-/** Route query keys of a Mail search that widen where it looks rather than say what it looks for. */
 const SEARCH_SCOPE_KEYS = ['all_accounts', 'junk_and_trash']
 
-/** Whether a Mail search route query key is a filter: neither the searched text nor a scope. */
+/** @returns Whether a Mail search route query key is a filter: neither the searched text nor a scope such as `all_accounts`. */
 export const isSearchFilterKey = (key: string) => key !== 'text' && !SEARCH_SCOPE_KEYS.includes(key)
 
-/** Mail a search left out of its results for being only in Junk or Trash, and which of the two hold it. */
 export interface LeftOutMail {
   count: number
   junk: boolean
@@ -122,8 +120,9 @@ export interface LeftOutMail {
 }
 
 /**
- * The way to bring left-out mail into a search, or take it back out, naming only the folders that
- * hold it: "Show 5 more in Trash". `alone` drops the "more" when the search found nothing else.
+ * @param leftOut Mail a search left out for being only in Junk or Trash, and which of the two hold it.
+ * @param alone Whether the search found nothing else, which drops the "more".
+ * @returns The way to bring that mail in, or take it back out, naming only the folders that hold it: "Show 5 more in Trash".
  */
 export function junkAndTrashLabel(leftOut: LeftOutMail, shown = false, alone = false): string {
   const folders =

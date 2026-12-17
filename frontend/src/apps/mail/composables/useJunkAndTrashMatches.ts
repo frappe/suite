@@ -7,9 +7,8 @@ import { junkAndTrashLabel } from '@/apps/mail/utils/composables'
 type SearchFilter = NonNullable<InputOf<typeof api.mail.messages.search>['filter']>
 
 /**
- * A Mail search leaves out mail found only in Junk or Trash. This is how many conversations that
- * left out and where they are, whether the search shows them anyway (the `junk_and_trash` route query key), and the
- * way to flip it. A search in one folder leaves nothing out.
+ * @returns The mail a search left out for being only in Junk or Trash (none for a search in one
+ * folder), whether the search shows it anyway (the `junk_and_trash` route query key), and the way to flip it.
  */
 export function useJunkAndTrashMatches(search: {
   asked: () => boolean
