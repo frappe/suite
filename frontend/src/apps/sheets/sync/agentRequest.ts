@@ -22,6 +22,7 @@ import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
 import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
+import { BaseForm, BaseRefusal, checkBase } from './agentBase'
 import type { SavedCopy } from './copy'
 import { openFast } from './fastFile'
 import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
@@ -41,6 +42,7 @@ interface WriteRequest extends Asked {
   write: unknown
   browser: number
   isNew: boolean
+  base?: number
 }
 
 export type AgentRequest = WriteRequest | (Asked & { kind: 'read' | 'values' })
@@ -136,6 +138,8 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   try {
     if (request.kind !== 'write') checkSavedSize(request.kind, copy, changes)
     const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
+    if (request.kind === 'write' && request.base !== undefined)
+      return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
@@ -143,9 +147,27 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
     const typed = typedSheets(workbook)
     return { sheets: request.kind === 'read' ? typed : await valuesOf(workbook, typed) }
   } catch (error) {
-    if (error instanceof Refusal) return { refused: error.refused }
+    if (error instanceof Refusal || error instanceof BaseRefusal) return { refused: error.refused }
     throw error
   }
+}
+
+function writtenFrom(
+  base: number,
+  workbook: SharedWorkbook,
+  request: WriteRequest,
+  copy: SavedCopy,
+  changes: readonly Change[],
+): Step[] {
+  checkBase(base, copy.head.rev)
+  const seen = request.revs.filter((rev) => rev <= base).length
+  for (const change of changes.slice(0, seen)) workbook.apply(change)
+  const form = new BaseForm(
+    workbook,
+    new AgentWrite(workbook, request).steps(checked(request.write)),
+  )
+  for (const change of changes.slice(seen)) workbook.apply(change)
+  return form.movedTo(workbook)
 }
 
 function typedSheets(workbook: SharedWorkbook): TypedSheet[] {

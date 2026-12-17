@@ -251,13 +251,38 @@ To change a few cells, write just those cells, with `null` for any between them.
 - A write keeps all of its cells or refuses all of them.
 - A create that answers `WriteBusy` may still leave a blank spreadsheet with that title in the folder. Look for it before creating again.
 - A write that changes nothing, such as one sent again after a lost answer, writes nothing and answers the `rev` the spreadsheet is at.
-- Adding rows sent again, as after a lost answer, adds the rows again. Read the spreadsheet first to see whether the first one landed.
+- Adding rows sent again, as after a lost answer, adds the rows again, unless both calls send the same `key`. Without a key, read the spreadsheet first to see whether the first one landed.
 - Adding a sheet sent again, as after a lost answer, is refused because the name is taken, which can mean the first one landed. Read the spreadsheet first to see.
 - A merged cell shows only its top left cell's value. Send `null` for the cells it covers. A value that would change one of them is refused.
 - A value that would change a cell a tab can't edit, because the sheet is protected, is refused. The message names the cell.
 - A write that names a sheet the spreadsheet doesn't have is refused. Add the sheet first, as in step 7.
 - One call writes up to 10,000 cells. It counts every cell sent, `null` ones too, and an empty row as one. In a create, it counts every sheet's cells together. Build a larger sheet with several writes.
 - A call's body is at most 1 MB.
+
+## Write from a read
+
+A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
+
+```sh
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/cells -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "sheet": "Costs", "start": "C2", "rows": [["paid"]], "base_rev": 41
+}'
+```
+
+- When someone inserted or deleted rows or columns above or left of the cells, or renamed the sheet, the write moves with its cells. Example: you read "Rent" in row 5, and a person then inserted a row at the top. The write lands in row 6, where "Rent" now is.
+- It is refused with `WriteRefused` and a code at the start of the message when:
+  - `GONE`: a row, column or sheet it writes was deleted after `base_rev`. The message names the cell, or the sheet.
+  - `CHANGED`: someone changed a cell it writes after `base_rev`. The message names the cell. Read again, and decide whether your value still applies.
+  - `OLD_REV`: `base_rev` is older than the spreadsheet keeps. `BAD_REV`: `base_rev` is newer than the spreadsheet.
+- A cell that now holds the text you send is not a change.
+- The write saves all of its cells or none of them.
+- Without `base_rev`, a write works out its cells on the spreadsheet as it is when it arrives, and writes over what a person typed after your read. Send `base_rev` whenever you write from a read.
+
+## Send a write again
+
+Every write and a create take an optional `key`, text of 1 to 200 characters that you make up for that one write, such as `"add March rows"`. A call sent again with the same key, by the same user, answers what the first one answered and writes nothing more. Make a new key for each new write. A create's key is kept for 24 hours.
+
+`base_rev`, `key`, `range` and `include` work only on spreadsheets on the new sync. On others they are refused with `SheetsRefused` and the code `NEW_SYNC_ONLY`. Send the call again without them.
 
 ## The agent mark
 
@@ -296,8 +321,8 @@ A wrong API key answers `AuthenticationError` with no `message`.
 | `DriveLinkExpired` | 410 | The link the item is shared by has expired |
 | `DriveConflict` | 409 | On create: the title is taken in the folder, and `free_title` names one that is free, or `parent` is not a folder |
 | `SheetsRefused` | 422 | `sheets` or `rows` is not a list as above, a value is not text, a number, `true`, `false` or `null`, a sheet's name breaks a rule under [Sheets](#sheets) or is taken, the spreadsheet would hold over 200 sheets, `sheet` names no sheet the spreadsheet has, `start` is not a cell, a row height's `start` is not a row from 1 to 1,048,576, `heights` is not a list of 1 to 10,000, a height is not a number from 16 to 400 or `null`, a cell's text is over 32,767 characters, a call holds over 10,000 cells or a body over 1 MB, the rows run past the sheet's last row or column, a value would change a merged or protected cell, a read is over 1,000,000 cells, or a values read is over 50,000 cells with a value or its formulas take over 10 seconds or about 1 GB of memory to work out. The message names which. It names the sheet when its name is taken or missing, the rows run past it or a row height's field is wrong, and the cell and its sheet when a cell's text is too long or the cell is merged or protected. Nothing was written. The same call gets the same answer, so change it |
-| `WriteRefused` | 409 | The spreadsheet refuses the write, with the reason a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. The same call gets the same answer until that changes. A write to a spreadsheet not converted yet asks for its conversion, so write again in a minute |
-| `WriteBusy` | 429 | The spreadsheet is busy, a version is being restored into it or was just restored, the spreadsheet changed during a read, another call adding rows or a sheet or setting row heights was landing on the site, a read found it not converted yet, or the converter gave no answer: it was busy, ran out of time on a write or a typed read, or was being updated. The cells are not at fault. Send the same call again, after `retry_ms` milliseconds when the answer has it |
+| `WriteRefused` | 409 | A write from `base_rev` conflicts with the spreadsheet now: the message starts with `GONE`, `CHANGED`, `OLD_REV` or `BAD_REV`, as [Write from a read](#write-from-a-read) says. Read again. Or the spreadsheet refuses the write, with the reason a tab's edit gets, such as `unconverted`, `doc_full` or `paused`. The same call gets the same answer until that changes. A write to a spreadsheet not converted yet asks for its conversion, so write again in a minute |
+| `WriteBusy` | 429 | The spreadsheet is busy, a version is being restored into it or was just restored, the spreadsheet changed during a read, another call adding rows or a sheet or setting row heights was landing on the spreadsheet, every calculation place of the server was taken, a read found it not converted yet, or the converter gave no answer: it was busy, ran out of time on a write or a typed read, or was being updated. The cells are not at fault. Send the same call again, after `retry_ms` milliseconds when the answer has it |
 | `RateLimitExceededError` | 429 | The user is past a limit above: wait for the minute to end |
 | `RuntimeError` | 500 | The site can't run the converter: Node or the converter's built bundle is missing. Nothing was written. The call is not at fault and gets the same answer until the site is fixed, so tell whoever runs the site |
 

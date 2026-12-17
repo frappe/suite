@@ -37,6 +37,9 @@ TURN_RETRY_MS = 1000
 VALUES_TIMEOUT_S = 10
 TOO_HEAVY_S = 3600
 TOO_HEAVY_KEY = "sheets_agent_too_heavy:{node}"
+KEY_MAX = 200
+CREATED_KEY = "sheets_agent_created:{key}"
+CREATED_S = 24 * 3600
 REASONS = {
     "no_sheets": "sheets must list at least one sheet",
     "too_many_sheets": "A spreadsheet holds at most 200 sheets",
@@ -57,7 +60,14 @@ REASONS = {
     "heights": "heights on {sheet} must be a list of 1 to 10,000 heights",
     "height": "A height on {sheet} must be a number of pixels from 16 to 400, or null",
     "too_heavy": "The formulas take too long or too much memory to work out here: read the spreadsheet as typed",
+    "gone": "GONE: {cell} on {sheet} was deleted after base_rev. Read the spreadsheet again",
+    "gone_sheet": "GONE: the sheet {sheet} was deleted after base_rev. Read the spreadsheet again",
+    "changed": "CHANGED: {cell} on {sheet} changed after base_rev. Read it again before you write it",
+    "old": "OLD_REV: base_rev is older than this spreadsheet keeps. Read the spreadsheet again",
+    "base_ahead": "BAD_REV: base_rev is newer than the spreadsheet. Send the rev a read answered",
 }
+CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
+NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
 
 
 class SheetsRefused(frappe.ValidationError):
@@ -95,8 +105,16 @@ class Logged:
     rows: list[bytes]
 
 
-def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
-    """Create a spreadsheet in the folder `parent` holding `sheets`, and answer its node and rev."""
+def create(parent: str, title: str, sheets: object, key: object = None) -> tuple[str, int]:
+    """Create a spreadsheet in the folder `parent` holding `sheets`, and answer its node and rev.
+
+    A create with a `key` that the same user sent in the last `CREATED_S` answers the spreadsheet it made then.
+    """
+    key = checked_key(key)
+    created = key and CREATED_KEY.format(key=sync_agent.keyed_sid(frappe.session.user, key))
+    if created and (made := frappe.cache.get_value(created)):
+        return made[0], made[1]
+
     if not title.strip():
         raise frappe.ValidationError(_("A Drive file title is required"))
 
@@ -107,32 +125,41 @@ def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
     write = {"kind": "sheets", "sheets": sheets, "timeZone": user_time_zone()}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
-    return node, push(node, write, is_new=True)
+    rev = push(node, write, is_new=True)
+    if created:
+        frappe.cache.set_value(created, [node, rev], expires_in_sec=CREATED_S)
+
+    return node, rev
 
 
-def write_cells(node: str, sheet: object, start: object, rows: object) -> int:
+def write_cells(
+    node: str, sheet: object, start: object, rows: object, base_rev: object = None, key: object = None
+) -> int:
     """Type `rows` into the sheet named `sheet` from the cell `start`, and answer the rev that makes."""
     writable(node)
-    return push(node, {"kind": "cells", "sheet": sheet, "start": start, "rows": rows})
+    write = {"kind": "cells", "sheet": sheet, "start": start, "rows": rows}
+    return push(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
 
 
-def append_rows(node: str, sheet: object, rows: object) -> int:
+def append_rows(node: str, sheet: object, rows: object, key: object = None) -> int:
     """Type `rows` into the sheet named `sheet` below its last used row, and answer the rev that makes."""
     writable(node)
-    return in_turn(node, {"kind": "rows", "sheet": sheet, "rows": rows})
+    return in_turn(node, {"kind": "rows", "sheet": sheet, "rows": rows}, key=checked_key(key))
 
 
-def add_sheet(node: str, name: object, rows: object) -> int:
+def add_sheet(node: str, name: object, rows: object, key: object = None) -> int:
     """Add a sheet named `name` after the others, holding `rows` from A1, and answer the rev that makes."""
     writable(node)
     sheet = {"name": name}
     if rows is not None:
         sheet["rows"] = rows
 
-    return in_turn(node, {"kind": "sheets", "sheets": [sheet]})
+    return in_turn(node, {"kind": "sheets", "sheets": [sheet]}, key=checked_key(key))
 
 
-def set_row_heights(node: str, sheet: str, start: object, heights: object) -> int:
+def set_row_heights(
+    node: str, sheet: str, start: object, heights: object, base_rev: object = None, key: object = None
+) -> int:
     """Size the rows of `sheet` from row `start` to `heights`, as a tab's drag does, and answer the rev."""
     writable(node)
     try:
@@ -140,14 +167,43 @@ def set_row_heights(node: str, sheet: str, start: object, heights: object) -> in
     except ValueError:
         raise SheetsRefused(_(REASONS["height"]).format(sheet=sheet)) from None
 
-    return in_turn(node, {"kind": "heights", "sheet": sheet, "start": start, "heights": heights})
+    write = {"kind": "heights", "sheet": sheet, "start": start, "heights": heights}
+    return in_turn(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
 
 
-def in_turn(node: str, write: dict) -> int:
-    """Push `write` while no other write that picks its place from a read runs, and answer its rev."""
+def turn_lock(node: str) -> str:
+    """Name the lock that a spreadsheet's writes which pick their place from a read take in turn."""
+    return f"{TURN_LOCK}_{node}"
+
+
+def checked_rev(base_rev: object) -> int | None:
+    """Answer a write's `base_rev`, refused when it isn't a rev."""
+    if base_rev is None:
+        return None
+
+    if isinstance(base_rev, bool) or not isinstance(base_rev, int) or base_rev < 0:
+        raise SheetsRefused(_("base_rev must be the rev a read answered, a whole number"))
+
+    return base_rev
+
+
+def checked_key(key: object) -> str | None:
+    """Answer a write's `key`, refused when it isn't 1 to `KEY_MAX` characters of text."""
+    if key is None:
+        return None
+
+    if not isinstance(key, str) or not 0 < len(key) <= KEY_MAX:
+        raise SheetsRefused(_("key must be text of 1 to {0} characters").format(KEY_MAX))
+
+    return key
+
+
+def in_turn(node: str, write: dict, *, base_rev: int | None = None, key: str | None = None) -> int:
+    """Push `write` while no other write to the spreadsheet that picks its place from a read runs, and answer its
+    rev."""
     try:
-        with filelock(TURN_LOCK, timeout=TURN_WAIT_S):
-            return push(node, write)
+        with filelock(turn_lock(node), timeout=TURN_WAIT_S):
+            return push(node, write, base_rev=base_rev, key=key)
     except LockTimeoutError:
         raise WriteBusy(
             _("Another write that adds rows, adds a sheet or sets row heights is landing. Try again."),
@@ -156,14 +212,19 @@ def in_turn(node: str, write: dict) -> int:
 
 
 def read(node: str) -> dict:
-    """Answer each sheet's cells as typed, from A1 to its last used row, in the form a write takes."""
+    """Answer each sheet's cells as typed, from A1 to its last used row, in the form a write takes.
+
+    On the new sync it answers the rev it read at too, for a write to send back as `base_rev`.
+    """
     check_readable(node)
     doc = sync_rows.find_doc(node)
     if doc:
         try:
-            return {"sheets": synced(doc, "read")["sheets"]}
+            rev, answer = synced(doc, "read")
         except node_child.NodeFailed:
             raise no_answer() from None
+
+        return {"sheets": answer["sheets"], "rev": rev}
 
     logged = logged_parts(node)
     return {"sheets": answered({"read": True}, logged.checkpoint, logged.rows)["sheets"]}
@@ -179,7 +240,7 @@ def values(node: str) -> dict:
     else:
         logged = logged_parts(node)
         head = logged.head
-        work_out = partial(asked, {"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
+        work_out = partial(unsynced, {"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
 
     too_heavy = TOO_HEAVY_KEY.format(node=node)
     if frappe.cache.get_value(too_heavy) == head:
@@ -196,7 +257,13 @@ def values(node: str) -> dict:
         frappe.cache.set_value(too_heavy, head, expires_in_sec=TOO_HEAVY_S)
         raise SheetsRefused(_(REASONS["too_heavy"])) from None
 
-    return {"sheets": answer["sheets"]}
+    rev, shown = answer
+    return {"sheets": shown["sheets"]} if rev is None else {"sheets": shown["sheets"], "rev": rev}
+
+
+def unsynced(*args: object) -> tuple[None, dict]:
+    """Answer a read of a spreadsheet on today's log, which has no rev to write from."""
+    return None, asked(*args)
 
 
 def check_readable(node: str) -> None:
@@ -205,22 +272,27 @@ def check_readable(node: str) -> None:
         raise drive.DriveNotFound(_("That spreadsheet was not found"))
 
 
-def synced(doc: frappe._dict, kind: str, timeout_s: float = node_child.TIMEOUT_S) -> dict:
-    """Answer a read of a spreadsheet on the new sync; the child's failure stays NodeFailed when it ran."""
+def synced(
+    doc: frappe._dict, kind: str, timeout_s: float = node_child.TIMEOUT_S, **request: object
+) -> tuple[int, dict]:
+    """Answer the rev and a read of a spreadsheet on the new sync; the child's failure stays NodeFailed when it ran."""
     try:
-        _rev, answer = sync_agent.ask(doc.id, kind, timeout_s)
+        return sync_agent.ask(doc.id, kind, timeout_s, **request)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
-    except (LockTimeoutError, CopyFailed):
+    except (sync_agent.NoPlace, CopyFailed):
         raise no_answer() from None
-
-    return answer
 
 
 def refuse(refused: dict) -> NoReturn:
-    """Raise what the child refused, in words."""
-    words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
-    raise SheetsRefused(_(REASONS[refused["reason"]]).format(**words))
+    """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict."""
+    reason = refused["reason"]
+    if reason == "gone" and not refused.get("cell"):
+        reason = "gone_sheet"
+
+    words = {"sheet": refused.get("sheet") or "", "cell": refused.get("cell")}
+    refusal = WriteRefused if reason in CONFLICTS else SheetsRefused
+    raise refusal(_(REASONS[reason]).format(**words))
 
 
 def writable(node: str) -> None:
@@ -285,11 +357,16 @@ def check_carried(header: dict) -> None:
         raise SheetsRefused(_(REASONS["value"])) from None
 
 
-def push(node: str, write: dict, *, is_new: bool = False) -> int:
+def push(
+    node: str, write: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+) -> int:
     """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
     doc = sync_rows.find_doc(node)
     if doc:
-        return push_synced(doc, write, is_new=is_new)
+        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key)
+
+    if base_rev is not None or key is not None:
+        raise SheetsRefused(_(NEW_SYNC_ONLY))
 
     try:
         return content.write(APP, node, writing(write))
@@ -319,18 +396,20 @@ def push(node: str, write: dict, *, is_new: bool = False) -> int:
         raise WriteRefused(reason) from None
 
 
-def push_synced(doc: frappe._dict, write: dict, *, is_new: bool) -> int:
+def push_synced(
+    doc: frappe._dict, write: dict, *, is_new: bool, base_rev: int | None = None, key: str | None = None
+) -> int:
     """Push `write` to a spreadsheet on the new sync."""
     check_carried(write)
     try:
-        return sync_agent.write(doc, write, is_new=is_new)
+        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
     except sync_agent.SaveRefused as refused:
         raise WriteRefused(str(refused)) from None
     except (sync_agent.Busy, content.Refusal):
         raise WriteBusy("busy") from None
-    except (LockTimeoutError, CopyFailed, node_child.NodeFailed):
+    except (sync_agent.NoPlace, CopyFailed, node_child.NodeFailed):
         raise no_answer() from None
 
 

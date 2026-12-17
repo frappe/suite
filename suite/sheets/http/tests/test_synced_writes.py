@@ -6,8 +6,10 @@ from frappe.installer import update_site_config
 from suite.sheets.content import agent
 from suite.sheets.http import routes
 from suite.sheets.http.tests import test_spreadsheet_writes
-from suite.sheets.sync import copy_jobs, fast_copies, rows
+from suite.sheets.sync import agent as sync_agent
+from suite.sheets.sync import copies, copy_jobs, fast_copies, places, rows
 from suite.sheets.sync import node as node_child
+from suite.sheets.sync.tables import SESSION_TABLE
 from suite.sheets.sync.tests.support import OpenSheet, typed
 
 
@@ -23,6 +25,7 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
     test_rows_added_while_other_rows_land_wait_for_them = None
     test_the_readable_copy_follows_an_agent_write = None
     test_writes_inside_a_minute_of_the_copy_leave_it_owed_to_the_sweep = None
+    test_new_fields_are_refused_by_their_code_on_a_spreadsheet_on_todays_log = None
 
     @classmethod
     def setUpClass(cls):
@@ -47,6 +50,9 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
     def head(self, node: str) -> int:
         return int(rows.find_doc(node).head_rev)
+
+    def read_rev(self, node: str) -> dict:
+        return {"rev": self.head(node)}
 
     def open_in_a_tab(self, node: str) -> None:
         self.doc_id = rows.find_doc(node).id
@@ -147,3 +153,118 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
         rev = agent.set_row_heights(node, "Data", 2, [40, None, 50])
         self.assertEqual(agent.set_row_heights(node, "Data", 2, [40, None, 50]), rev)
+
+    def insert_row_at_top(self) -> None:
+        insert = {"op": "insert", "sheet": "0.1", "axis": "row", "ids": [self.session, 1, 1], "before": "0.1"}
+        self.assertIn("rev", self.save(insert))
+
+    def test_a_write_from_its_read_lands_on_the_row_it_read_after_a_row_is_inserted_above(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        read = routes.spreadsheet_read(node)
+        self.insert_row_at_top()
+
+        routes.spreadsheet_cells_write(node, "Data", "B2", [["next to b"]], base_rev=read["rev"])
+
+        self.assertEqual(self.cells(node)["Data"], {"A2": "a", "A3": "b", "B3": "next to b"})
+        self.assertEqual(routes.spreadsheet_values(node)["rev"], self.head(node))
+
+    def test_a_write_whose_row_was_deleted_since_its_read_is_refused_and_writes_nothing(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_read(node)["rev"]
+        self.assertIn("rev", self.save({"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}))
+        head = self.head(node)
+
+        with self.assertRaisesRegex(agent.WriteRefused, "^GONE: A2 on Data was deleted"):
+            routes.spreadsheet_cells_write(node, "Data", "A1", [["x"], ["y"]], base_rev=rev)
+
+        self.assertEqual((self.head(node), self.cells(node)["Data"]), (head, {"A1": "a"}))
+
+    def test_a_write_over_a_persons_edit_since_its_read_is_refused_naming_the_cell(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_read(node)["rev"]
+        self.save(typed(A2="typed by a person"))
+
+        with self.assertRaisesRegex(agent.WriteRefused, "^CHANGED: A2 on Data changed after base_rev"):
+            routes.spreadsheet_cells_write(node, "Data", "A1", [["x"], ["y"]], base_rev=rev)
+
+        self.assertEqual(self.cells(node)["Data"], {"A1": "a", "A2": "typed by a person"})
+        routes.spreadsheet_cells_write(node, "Data", "A1", [["x"], ["y"]])
+        self.assertEqual(self.cells(node)["Data"], {"A1": "x", "A2": "y"})
+
+    def test_a_persons_edit_landing_while_the_write_is_worked_out_refuses_the_write(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_read(node)["rev"]
+        ask = node_child.ask
+        typed_in = []
+
+        def ask_while_a_person_types(*args):
+            answer = ask(*args)
+            if not typed_in:
+                typed_in.append(self.save(typed(A1="person")))
+
+            return answer
+
+        with (
+            patch.object(node_child, "ask", ask_while_a_person_types),
+            self.assertRaisesRegex(agent.WriteRefused, "^CHANGED: A1 on Data"),
+        ):
+            routes.spreadsheet_cells_write(node, "Data", "A1", [["agent"]], base_rev=rev)
+
+        self.assertIn("rev", typed_in[0])
+        self.assertEqual(self.cells(node)["Data"], {"A1": "person"})
+
+    def test_a_write_from_before_the_saved_copy_starts_from_an_older_kept_copy(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_read(node)["rev"]
+        self.insert_row_at_top()
+        copy_jobs.make_copy(self.doc_id)
+        self.assertGreater(int(self.doc.copy_rev), rev)
+
+        with patch.object(copies, "copy_revs", return_value=[]):
+            with self.assertRaisesRegex(agent.WriteRefused, "^OLD_REV: "):
+                routes.spreadsheet_cells_write(node, "Data", "B2", [["x"]], base_rev=rev)
+
+        with self.assertRaisesRegex(agent.WriteRefused, "^BAD_REV: "):
+            routes.spreadsheet_cells_write(node, "Data", "B2", [["x"]], base_rev=self.head(node) + 1)
+
+        routes.spreadsheet_cells_write(node, "Data", "B2", [["next to b"]], base_rev=rev)
+        self.assertEqual(self.cells(node)["Data"], {"A2": "a", "A3": "b", "B3": "next to b"})
+
+    def test_a_write_sent_again_with_its_key_answers_the_first_rev_and_lands_once(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+
+        first = routes.spreadsheet_rows_append(node, "Data", [["b"]], key="add b")["rev"]
+        again = routes.spreadsheet_rows_append(node, "Data", [["b"]], key="add b")["rev"]
+        other = routes.spreadsheet_rows_append(node, "Data", [["c"]], key="add c")["rev"]
+
+        self.assertEqual(again, first)
+        self.assertGreater(other, first)
+        self.assertEqual(self.cells(node)["Data"], {"A1": "a", "A2": "b", "A3": "c"})
+        sid = sync_agent.keyed_sid(frappe.session.user, "add b")
+        doc_id = rows.find_doc(node).id
+        self.assertEqual(frappe.db.count(SESSION_TABLE, {"doc_id": doc_id, "sid": sid}), 1)
+
+        sheets, title = [{"name": "Data"}], f"Keyed {frappe.generate_hash(length=8)}"
+        made = routes.spreadsheet_create(self.folder, title, sheets, key=title)
+        self.addCleanup(test_spreadsheet_writes.delete_log, made["name"])
+        made_again = routes.spreadsheet_create(self.folder, title, sheets, key=title)
+        self.assertEqual((made_again["name"], made_again["rev"]), (made["name"], made["rev"]))
+
+    def test_agents_take_the_calculation_places_that_background_copies_take(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        self.enterContext(patch.object(sync_agent, "WAIT_S", 0.3))
+        self.enterContext(patch.object(places, "KEY_PREFIX", f"{places.KEY_PREFIX}{frappe.generate_hash()}:"))
+
+        with patch.dict(frappe.local.conf, sheets_calculation_places=2), places.place_now() as held:
+            self.assertTrue(held)
+            self.assertEqual(routes.spreadsheet_read(node)["sheets"][0]["rows"], [["a"]])
+
+        with patch.dict(frappe.local.conf, sheets_calculation_places=1), places.place_now() as held:
+            self.assertTrue(held)
+            with self.assertRaises(agent.WriteBusy):
+                routes.spreadsheet_read(node)

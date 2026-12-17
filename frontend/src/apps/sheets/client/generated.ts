@@ -39,6 +39,7 @@ export type SpreadsheetCreateInput = {
   parent: string
   title: string
   sheets: Array<SpreadsheetCreateInputSheetCells>
+  key?: string
 }
 
 export type SpreadsheetCreateOutput = {
@@ -144,6 +145,8 @@ export type SpreadsheetCellsWriteInput = {
   sheet: string
   start: string
   rows: Array<Array<string | number | number | boolean | null>>
+  base_rev?: number
+  key?: string
   node: string
 }
 
@@ -247,6 +250,7 @@ export type SpreadsheetRowsAppendOutputPreviewShape = { url: string; expires: nu
 export type SpreadsheetRowsAppendInput = {
   sheet: string
   rows: Array<Array<string | number | number | boolean | null>>
+  key?: string
   node: string
 }
 
@@ -350,6 +354,7 @@ export type SpreadsheetSheetAddOutputPreviewShape = { url: string; expires: numb
 export type SpreadsheetSheetAddInput = {
   name: string
   rows?: Array<Array<string | number | number | boolean | null>>
+  key?: string
   node: string
 }
 
@@ -454,6 +459,8 @@ export type SpreadsheetRowHeightsSetInput = {
   sheet: string
   start: number
   heights: Array<number | null>
+  base_rev?: number
+  key?: string
   node: string
 }
 
@@ -529,7 +536,7 @@ export type SpreadsheetReadOutputTypedSheet = { name: string; rows: Array<Array<
 
 export type SpreadsheetReadInput = { node: string }
 
-export type SpreadsheetReadOutput = { sheets: Array<SpreadsheetReadOutputTypedSheet> }
+export type SpreadsheetReadOutput = { sheets: Array<SpreadsheetReadOutputTypedSheet>; rev?: number }
 
 export type SpreadsheetReadError =
   | 'DriveError'
@@ -575,7 +582,10 @@ export type SpreadsheetValuesOutputTypedSheet = { name: string; rows: Array<Arra
 
 export type SpreadsheetValuesInput = { node: string }
 
-export type SpreadsheetValuesOutput = { sheets: Array<SpreadsheetValuesOutputTypedSheet> }
+export type SpreadsheetValuesOutput = {
+  sheets: Array<SpreadsheetValuesOutputTypedSheet>
+  rev?: number
+}
 
 export type SpreadsheetValuesError =
   | 'DriveError'

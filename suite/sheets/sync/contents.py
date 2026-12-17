@@ -48,12 +48,18 @@ def beginning(files: list[bytes]) -> Contents:
     return Contents("", 0, 0, APPLY_VERSION, 1, {0: files}, {})
 
 
-def read(doc_id: str, *, bytes_max: int | None = None) -> Contents:
-    """Read the sheet as the caller's transaction sees it, with at most `bytes_max` of changes but always the next one."""
+def read(doc_id: str, *, bytes_max: int | None = None, from_copy: int | None = None) -> Contents:
+    """Read the sheet as the caller's transaction sees it, with at most `bytes_max` of changes but always the next one.
+
+    It starts from the saved copy at `from_copy` when given, which must be one whose later changes are all kept.
+    """
     control, change = Table(DOC_TABLE), Table(CHANGE_TABLE)
     columns = (control.head_rev, control.copy_rev, control.apply_version, control.next_browser)
     [found] = frappe.qb.from_(control).select(*columns).where(control.id == doc_id).run()
     head_rev, copy_rev, apply_version, next_browser = map(int, found)
+    if from_copy is not None:
+        copy_rev = from_copy
+
     after = (change.doc_id == doc_id) & (change.rev > copy_rev) & (change.rev <= head_rev)
     sizes = frappe.qb.from_(change).select(change.rev, Length(change.gz)).where(after).orderby(change.rev)
     rev, size = copy_rev, 0

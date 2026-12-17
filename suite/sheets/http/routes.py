@@ -101,27 +101,37 @@ class SheetCells(TypedDict):
     rows: NotRequired[list[list[Value]]]
 
 
+class AddSheet(SheetCells):
+    key: NotRequired[str]
+
+
 class CreateSpreadsheet(TypedDict):
     parent: str
     title: str
     sheets: list[SheetCells]
+    key: NotRequired[str]
 
 
 class WriteCells(TypedDict):
     sheet: str
     start: str
     rows: list[list[Value]]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
 
 
 class AppendRows(TypedDict):
     sheet: str
     rows: list[list[Value]]
+    key: NotRequired[str]
 
 
 class RowHeights(TypedDict):
     sheet: str
     start: int
     heights: list[float | None]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
 
 
 class WrittenSpreadsheet(drive.NodeShape):
@@ -137,6 +147,7 @@ class TypedSheet(TypedDict):
 
 class SpreadsheetCells(TypedDict):
     sheets: list[TypedSheet]
+    rev: NotRequired[int]
 
 
 WRITE_REFUSALS = (agent.SheetsRefused, agent.WriteRefused, agent.WriteBusy)
@@ -191,9 +202,11 @@ def text(value: Given, name: str) -> str:
 @write_limit
 @refusing
 @bounded
-def spreadsheet_create(parent: Given = None, title: Given = None, sheets: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_create(
+    parent: Given = None, title: Given = None, sheets: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Create a spreadsheet holding sheets of typed cells, as an agent does."""
-    node, rev = agent.create(text(parent, "parent"), text(title, "title"), sheets)
+    node, rev = agent.create(text(parent, "parent"), text(title, "title"), sheets, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -202,10 +215,15 @@ def spreadsheet_create(parent: Given = None, title: Given = None, sheets: Given 
 @refusing
 @bounded
 def spreadsheet_cells_write(
-    node: str, sheet: Given = None, start: Given = None, rows: Given = None
+    node: str,
+    sheet: Given = None,
+    start: Given = None,
+    rows: Given = None,
+    base_rev: Given = None,
+    key: Given = None,
 ) -> WrittenSpreadsheet:
     """Type a block of cells into a sheet from one cell, leaving the cells around it."""
-    rev = agent.write_cells(node, text(sheet, "sheet"), start, rows)
+    rev = agent.write_cells(node, text(sheet, "sheet"), start, rows, base_rev, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -213,9 +231,11 @@ def spreadsheet_cells_write(
 @write_limit
 @refusing
 @bounded
-def spreadsheet_rows_append(node: str, sheet: Given = None, rows: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_rows_append(
+    node: str, sheet: Given = None, rows: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Type rows into a sheet below its last used row."""
-    rev = agent.append_rows(node, text(sheet, "sheet"), rows)
+    rev = agent.append_rows(node, text(sheet, "sheet"), rows, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -223,9 +243,11 @@ def spreadsheet_rows_append(node: str, sheet: Given = None, rows: Given = None) 
 @write_limit
 @refusing
 @bounded
-def spreadsheet_sheet_add(node: str, name: Given = None, rows: Given = None) -> WrittenSpreadsheet:
+def spreadsheet_sheet_add(
+    node: str, name: Given = None, rows: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
     """Add a sheet after the others, empty or holding rows from A1."""
-    rev = agent.add_sheet(node, name, rows)
+    rev = agent.add_sheet(node, name, rows, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -234,10 +256,15 @@ def spreadsheet_sheet_add(node: str, name: Given = None, rows: Given = None) -> 
 @refusing
 @bounded
 def spreadsheet_row_heights_set(
-    node: str, sheet: Given = None, start: Given = None, heights: Given = None
+    node: str,
+    sheet: Given = None,
+    start: Given = None,
+    heights: Given = None,
+    base_rev: Given = None,
+    key: Given = None,
 ) -> WrittenSpreadsheet:
     """Size a sheet's rows from one row, each to its height in pixels, as a tab's drag does."""
-    rev = agent.set_row_heights(node, text(sheet, "sheet"), start, heights)
+    rev = agent.set_row_heights(node, text(sheet, "sheet"), start, heights, base_rev, key)
     return {**drive.get_node(node), "rev": rev}
 
 
@@ -316,7 +343,7 @@ ROUTES = (
         "POST",
         "spreadsheets/{node}/sheets",
         "spreadsheet_sheet_add",
-        body=SheetCells,
+        body=AddSheet,
         output=WrittenSpreadsheet,
         errors=SHEETS_ERRORS,
         kind="mutation",

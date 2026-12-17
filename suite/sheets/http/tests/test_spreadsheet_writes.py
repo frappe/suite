@@ -88,6 +88,10 @@ class TestSpreadsheetWrites(IntegrationTestCase):
     def head(self, node: str) -> int:
         return int(content.find(sheets_content.APP, node).head_rev)
 
+    def read_rev(self, node: str) -> dict:
+        """What a read answers besides its sheets: nothing on today's log."""
+        return {}
+
     def copy_of(self, node: str) -> str:
         docname = frappe.db.get_value("Drive Node", node, "content_docname")
         return frappe.db.get_value("Sheet", docname, "html") or ""
@@ -328,10 +332,15 @@ class TestSpreadsheetWrites(IntegrationTestCase):
 
     def test_a_sheet_added_while_another_write_takes_its_turn_is_busy_and_lands_later(self):
         node = self.create([{"name": "Data"}])
+        other = self.create([{"name": "Data"}])
         before = self.head(node)
 
-        with filelock(agent.TURN_LOCK), patch.object(agent, "TURN_WAIT_S", 0.1):
+        with filelock(agent.turn_lock(node)), patch.object(agent, "TURN_WAIT_S", 0.1):
             response = self.sent("POST", f"spreadsheets/{node}/sheets", {"name": "Notes"})
+            elsewhere = self.sent("POST", f"spreadsheets/{other}/sheets", {"name": "Notes"})
+
+        self.assertEqual(elsewhere.status_code, 200, elsewhere.get_data(as_text=True))
+        self.assertEqual(list(self.cells(other)), ["Data", "Notes"])
 
         self.assertEqual(response.status_code, 429, response.get_data(as_text=True))
         (error,) = response.json["errors"]
@@ -344,6 +353,21 @@ class TestSpreadsheetWrites(IntegrationTestCase):
 
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(list(self.cells(node)), ["Data", "Notes"])
+
+    def test_new_fields_are_refused_by_their_code_on_a_spreadsheet_on_todays_log(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        before = self.head(node)
+
+        for path, body in (
+            (f"spreadsheets/{node}/cells", {"sheet": "Data", "start": "A1", "rows": [["x"]], "base_rev": 1}),
+            (f"spreadsheets/{node}/rows", {"sheet": "Data", "rows": [["x"]], "key": "retry-1"}),
+        ):
+            with self.subTest(path):
+                response = self.sent("POST", path, body)
+                self.assertEqual(response.status_code, 422, response.get_data(as_text=True))
+                self.assertIn("NEW_SYNC_ONLY", response.json["errors"][0]["message"])
+
+        self.assertEqual(self.head(node), before)
 
     def test_a_sheet_whose_name_is_taken_or_bad_is_not_added(self):
         node = self.create([{"name": "Data"}])
@@ -420,7 +444,8 @@ class TestSpreadsheetWrites(IntegrationTestCase):
                 "sheets": [
                     {"name": "Budget", "rows": [["Item", "Amount"], [], ["Rent", "=B5*2"]]},
                     {"name": "Empty", "rows": []},
-                ]
+                ],
+                **self.read_rev(node),
             },
         )
         again = self.create(read["sheets"])
@@ -442,7 +467,8 @@ class TestSpreadsheetWrites(IntegrationTestCase):
                     ],
                 },
                 {"name": "Empty", "rows": []},
-            ]
+            ],
+            **self.read_rev(node),
         }
         self.assertEqual(sheets_routes.spreadsheet_read(node), typed)
 
@@ -463,7 +489,8 @@ class TestSpreadsheetWrites(IntegrationTestCase):
                         ],
                     },
                     {"name": "Empty", "rows": []},
-                ]
+                ],
+                **self.read_rev(node),
             },
         )
         self.assertEqual(sheets_routes.spreadsheet_read(node), typed)
