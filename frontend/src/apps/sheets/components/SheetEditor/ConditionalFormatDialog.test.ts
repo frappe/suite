@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 import { translationPlugin } from '@/platform/translation'
+import { setCatalog } from '@/platform/translation/translate'
 
 import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 
@@ -35,12 +36,12 @@ vi.mock('frappe-ui', () => ({
 
 vi.mock('./ColorPicker.vue', () => ({
   default: defineComponent({
-    props: { title: String },
+    props: { title: String, defaultLabel: String },
     emits: ['update:modelValue'],
     setup:
       (props, { slots, emit }) =>
       () =>
-        h('div', { 'data-picker': props.title }, [
+        h('div', { 'data-picker': props.title, 'data-default-label': props.defaultLabel }, [
           slots.trigger?.({ toggle: () => {}, open: false }),
           h('button', { class: 'pick-none', onClick: () => emit('update:modelValue', '') }),
         ]),
@@ -93,6 +94,19 @@ describe('ConditionalFormatDialog', () => {
     root.querySelector<HTMLButtonElement>('[data-picker="Fill colour"] .pick-none')?.click()
     await nextTick()
     expect(underline(root, 'Fill colour')?.style.background).toBe('var(--surface-base)')
+  })
+
+  it('translates the Automatic and No fill reset labels', async () => {
+    setCatalog({ Automatic: 'Automatique', 'No fill': 'Sans remplissage' })
+    try {
+      const root = await openDialog()
+      const label = (title: string) =>
+        root.querySelector<HTMLElement>(`[data-picker="${title}"]`)?.dataset.defaultLabel
+      expect(label('Text colour')).toBe('Automatique')
+      expect(label('Fill colour')).toBe('Sans remplissage')
+    } finally {
+      setCatalog({})
+    }
   })
 
   it('shows swatch glyphs as lucide icons', async () => {

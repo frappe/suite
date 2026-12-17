@@ -61,7 +61,7 @@
             <ColorPicker
               v-model="cfDialog.fmtColor"
               allow-default
-              default-label="Automatic"
+              :default-label="__('Automatic')"
               :title="__('Text colour')"
               fallback="#171717"
             >
@@ -84,7 +84,7 @@
             <ColorPicker
               v-model="cfDialog.fmtBg"
               allow-default
-              default-label="No fill"
+              :default-label="__('No fill')"
               :default-text="__('None')"
               :title="__('Fill colour')"
               fallback="#ffffff"

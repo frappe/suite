@@ -208,6 +208,29 @@ describe('ColorPicker', () => {
     }
   })
 
+  it('translates its default title and reset label', async () => {
+    setCatalog({ Colour: 'Couleur', Default: 'Par défaut' })
+    try {
+      const root = document.createElement('div')
+      document.body.append(root)
+      const app = createApp({ setup: () => () => h(ColorPicker, { allowDefault: true }) })
+      app.use(translationPlugin)
+      app.mount(root)
+      cleanup = () => {
+        app.unmount()
+        root.remove()
+      }
+      const trigger = root.querySelector<HTMLButtonElement>('.sn-cp-trigger')!
+      expect(trigger.getAttribute('aria-label')).toBe('Couleur')
+      trigger.click()
+      await settle()
+      expect(document.querySelector('button[aria-label="Par défaut"]')).not.toBeNull()
+      expect(tooltipTexts(app)).toEqual(expect.arrayContaining(['Couleur', 'Par défaut']))
+    } finally {
+      setCatalog({})
+    }
+  })
+
   it('opens the custom input at a theme token fallback, light and dark', async () => {
     const root = document.documentElement
     const custom = () => document.querySelector<HTMLInputElement>('input[type="color"]')!.value

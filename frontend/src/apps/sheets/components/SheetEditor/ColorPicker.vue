@@ -2,12 +2,12 @@
   <Popover bare side="bottom" align="start" @open="refreshRecentColours">
     <template #trigger="{ setOpen, open }">
       <slot name="trigger" :toggle="() => setOpen(!open)" :open :color="modelValue">
-        <Tooltip :text="title">
+        <Tooltip :text="title || __('Colour')">
           <button
             type="button"
             class="sn-cp-trigger"
             :class="{ open }"
-            :aria-label="title"
+            :aria-label="title || __('Colour')"
             aria-haspopup="dialog"
             :aria-expanded="open"
             @click="setOpen(!open)"
@@ -68,12 +68,12 @@
           </div>
         </div>
         <div class="sn-cp-foot">
-          <Tooltip v-if="allowDefault" :text="defaultLabel">
+          <Tooltip v-if="allowDefault" :text="defaultLabel || __('Default')">
             <button
               type="button"
               class="sn-cp-iconbtn sn-cp-default"
               :class="{ sel: !isHex(modelValue) }"
-              :aria-label="defaultLabel"
+              :aria-label="defaultLabel || __('Default')"
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
             >
@@ -226,9 +226,9 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   allowDefault: { type: Boolean, default: false },
   defaultValue: { type: String, default: '' },
-  defaultLabel: { type: String, default: 'Default' },
+  defaultLabel: { type: String, default: '' },
   defaultText: { type: String, default: '' },
-  title: { type: String, default: 'Colour' },
+  title: { type: String, default: '' },
   fallback: { type: String, default: '#000000' },
 })
 const emit = defineEmits(['update:modelValue', 'done'])
