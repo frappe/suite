@@ -1,5 +1,14 @@
 <template>
-  <div class="select-none text-ink-gray-8">
+  <PhoneMonth
+    v-if="touch"
+    v-model:month="shown"
+    :first="range.first"
+    :last="range.last"
+    :disabled
+    :jump
+    @pick="(day) => emit('pick', day)"
+  />
+  <div v-else class="select-none text-ink-gray-8">
     <div class="flex items-center gap-1 pb-2">
       <span class="flex-1 whitespace-nowrap text-base font-medium">
         {{ shown.format('MMMM YYYY') }}
@@ -19,24 +28,19 @@
         />
       </div>
     </div>
-    <div class="grid grid-cols-7 text-center text-xs text-ink-gray-5">
-      <span v-for="name in weekdays" :key="name" class="pb-1.5">{{ name }}</span>
+    <div class="grid grid-cols-7 py-1 text-center text-xs text-ink-gray-5">
+      <span v-for="(letter, index) in weekdays" :key="index">{{ letter }}</span>
     </div>
-    <div class="grid grid-cols-7 gap-y-1">
-      <button
-        v-for="day in cells"
-        :key="`${shown.format('YYYY-MM')}-${day.key}`"
-        type="button"
-        class="flex items-center justify-center text-base tabular-nums transition-colors"
-        :class="[touch ? 'aspect-square' : 'h-9', look(day), { 'font-semibold': isToday(day) }]"
-        :aria-label="day.date.format('dddd, D MMMM')"
-        :aria-current="day.key === today ? 'date' : undefined"
-        :aria-pressed="day.key >= range.first && day.key <= range.last"
+    <div class="grid grid-cols-7">
+      <MonthDay
+        v-for="day in days"
+        :key="day.key"
+        :day
+        :first="range.first"
+        :last="range.last"
         :disabled
         @click="emit('pick', day.key)"
-      >
-        {{ day.date.date() }}
-      </button>
+      />
     </div>
     <div v-if="before || after" class="flex items-center pt-1">
       <Button
@@ -62,11 +66,15 @@
 </template>
 
 <script setup lang="ts">
+import type { Dayjs } from 'dayjs/esm'
 import { Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
+import MonthDay from '@/apps/calendar/components/MonthDay.vue'
+import PhoneMonth, { type MonthJump } from '@/apps/calendar/components/PhoneMonth.vue'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import type { DayRange } from '@/apps/calendar/utils/dayRange'
+import { monthCells } from '@/apps/calendar/utils/monthCells'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -76,8 +84,7 @@ const {
 } = defineProps<{ range: DayRange; touch?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ pick: [day: string] }>()
 
-const today = dayjs().format('YYYY-MM-DD')
-const weekdays = Array.from({ length: 7 }, (_, day) => dayjs().day(day).format('ddd'))
+const weekdays = Array.from({ length: 7 }, (_, day) => dayjs().day(day).format('dd').charAt(0))
 
 const shown = ref(dayjs(range.first).startOf('month'))
 watch(
@@ -86,40 +93,30 @@ watch(
     if (!dayjs(first).isSame(shown.value, 'month')) shown.value = dayjs(first).startOf('month')
   },
 )
+const days = computed(() => monthCells(shown.value))
 
-const before = computed(() => {
+const startBefore = (month: Dayjs) => {
   const first = dayjs(range.first)
-  return first.isBefore(shown.value, 'day') ? first : null
-})
-const after = computed(() => {
+  return first.isBefore(month.startOf('month'), 'day') ? first : null
+}
+const endAfter = (month: Dayjs) => {
   const last = dayjs(range.last)
-  return last.isAfter(shown.value.endOf('month'), 'day') ? last : null
-})
+  return last.isAfter(month.endOf('month'), 'day') ? last : null
+}
+const before = computed(() => startBefore(shown.value))
+const after = computed(() => endAfter(shown.value))
 
-const cells = computed(() => {
-  const weeks = Math.ceil((shown.value.day() + shown.value.daysInMonth()) / 7)
-  const start = shown.value.subtract(shown.value.day(), 'day')
-  return Array.from({ length: weeks * 7 }, (_, i) => {
-    const date = start.add(i, 'day')
-    return { key: date.format('YYYY-MM-DD'), date }
-  })
-})
-
-const isEnd = (day: { key: string }) => day.key === range.first || day.key === range.last
-const isToday = (day: { key: string }) => day.key === today && !isEnd(day)
-const look = (day: (typeof cells.value)[number]) => {
-  const outside = !day.date.isSame(shown.value, 'month')
-  const first = day.key === range.first
-  const last = day.key === range.last
-  if (isEnd(day))
-    return [
-      'bg-surface-gray-10 font-medium text-ink-gray-1',
-      first && last ? 'rounded-4' : first ? 'rounded-l-4' : 'rounded-r-4',
-    ]
-  if (day.key > range.first && day.key < range.last)
-    return ['bg-surface-gray-2', outside ? 'text-ink-gray-4' : 'text-ink-gray-8']
-  const hover = disabled ? '' : 'hover:bg-surface-gray-2'
-  if (outside) return ['rounded-4 text-ink-gray-3', hover]
-  return ['rounded-4 text-ink-gray-8', hover]
+const jump = (month: Dayjs): MonthJump | null => {
+  const start = startBefore(month)
+  if (start)
+    return {
+      label: __('Starts {0}', [start.format('D MMM')]),
+      to: start.startOf('month'),
+      back: true,
+    }
+  const end = endAfter(month)
+  if (end)
+    return { label: __('Ends {0}', [end.format('D MMM')]), to: end.startOf('month'), back: false }
+  return null
 }
 </script>

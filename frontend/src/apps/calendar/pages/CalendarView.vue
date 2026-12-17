@@ -1081,16 +1081,16 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
             <div class="mb-4 flex items-center justify-between">
               <div class="flex items-center gap-x-1">
                 <Button
+                  variant="subtle"
+                  :label="__('Today')"
+                  :tooltip="__('Go to today (T)')"
+                  @click="setCalendarDate()"
+                />
+                <Button
                   variant="ghost"
                   icon="lucide-chevron-left"
                   :tooltip="__('Previous (←)')"
                   @click="decrement"
-                />
-                <Button
-                  variant="ghost"
-                  :label="__('Today')"
-                  :tooltip="__('Go to today (T)')"
-                  @click="setCalendarDate()"
                 />
                 <Button
                   variant="ghost"
@@ -1170,7 +1170,6 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
       :selected="mobileDate"
       :now="now"
       :loading="eventsPending"
-      :calendar-color="calendarColor"
       @select-date="(date) => (mobileDate = date)"
       @select-view="(view) => (mobileView = view)"
       @select-event="openEventRow"

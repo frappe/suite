@@ -210,7 +210,6 @@ const selectView = (view: MobileView) => {
       <MiniMonth
         :month
         :year
-        :calendar-color="calendarColor"
         :selected="day != null ? new Date(year, month, day) : undefined"
         @select="(date) => emit('selectDate', date)"
       />

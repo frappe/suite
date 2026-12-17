@@ -65,16 +65,9 @@
               <div ref="aside" class="flex flex-col gap-2 empty:hidden" />
             </div>
           </SectionCard>
-          <BottomSheet v-model:open="showMonth" :title="rangeLabel(range)">
-            <div class="flex flex-col gap-3 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+          <BottomSheet v-model:open="showMonth">
+            <div class="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2">
               <RangeMonth :range touch @pick="pick" />
-              <Button
-                variant="solid"
-                size="lg"
-                :label="__('Done')"
-                class="w-full"
-                @click="showMonth = false"
-              />
             </div>
           </BottomSheet>
           <template v-for="tab in tabs" :key="tab.value">

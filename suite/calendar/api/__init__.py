@@ -676,77 +676,10 @@ def _search_calendar_events(
     return events
 
 
-@frappe.whitelist()
-def get_calendar_event_density(account: str, from_date: str, to_date: str, time_zone: str) -> list[dict]:
-    """The bare minimum needed to mark a day as busy, for the sidebar's mini month.
-
-    That card is a navigation aid: it has to draw a tick under any day with something on
-    it, in whatever month it is paged to, which is not the window the main view fetched.
-    Asking `get_calendar_events` for a month to draw at most three dots a day would pull
-    every description, location, link and participant avatar in it, so this returns only
-    what a tick is made of — when the event runs, and whose calendar it is on.
-
-    Deliberately NOT bucketed into days here. Which day an event lands on is the viewer's
-    zone, all-day-ness and inclusive-end arithmetic that the client already does for the
-    grid (`isAllDayEvent`, `eventLastDay`); a second implementation of it in Python is a
-    second implementation to disagree with the first. The client places these rows with
-    the same code it places real events with.
-    """
-
-    return _event_density(account, from_date, to_date, time_zone, _own_emails(account))
-
-
 def _own_emails(account: str) -> set[str]:
     """The account's own addresses — what tells a decline of the viewer's from anyone else's."""
 
     return {(identity.get("email") or "").lower() for identity in get_participant_identities(account)}
-
-
-def _event_density(
-    account: str,
-    from_date: str,
-    to_date: str,
-    time_zone: str,
-    own_emails: set[str],
-    calendar_ids: list[str] | None = None,
-) -> list[dict]:
-    events = _events_in_window(account, from_date, to_date, time_zone, calendar_ids)
-
-    return [_density_row(event, own_emails) for event in events]
-
-
-def _density_row(event: dict, own_emails: set[str]) -> dict:
-    """What a tick on the mini month is made of, wherever the event came from.
-
-    A decline or a cancellation gives the time back, so neither is density.
-    """
-
-    return {
-        "start": event.get("start"),
-        "duration": event.get("duration"),
-        "time_zone": event.get("time_zone"),
-        "show_without_time": event.get("show_without_time"),
-        "calendars": [cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")],
-        "is_declined": _gives_time_back(event, own_emails),
-    }
-
-
-@frappe.whitelist()
-def get_calendar_event_density_with_shared(
-    account: str, from_date: str, to_date: str, time_zone: str
-) -> list[dict]:
-    """`get_calendar_event_density` for the account, the calendars shared with the user, and the
-    ones this site keeps for them."""
-
-    own_emails = _own_emails(account)
-    rows = _with_shared(
-        account,
-        lambda each, calendar_ids: _event_density(
-            each, from_date, to_date, time_zone, own_emails, calendar_ids
-        ),
-    )
-    external = external_events(frappe.session.user, from_date, to_date)
-    return rows + [_density_row(event, own_emails) for event in external]
 
 
 MAX_AVAILABILITY_PEOPLE = 20

@@ -22,7 +22,6 @@ from suite.calendar.api import (
     delete_calendar_event_series_from,
     edit_calendar,
     edit_calendar_event,
-    get_calendar_event_density_with_shared,
     get_calendar_events,
     get_calendar_events_with_shared,
     get_calendars_with_shared,
@@ -482,15 +481,6 @@ class PersonAvailability(TypedDict):
     away: bool
 
 
-class DensityRow(TypedDict):
-    start: str
-    duration: str
-    time_zone: str
-    show_without_time: Literal[0, 1]
-    calendars: list[str]
-    is_declined: bool
-
-
 CONTRACT_ROUTES: tuple[Route, ...] = (
     Route(
         "POST",
@@ -543,21 +533,6 @@ CONTRACT_ROUTES: tuple[Route, ...] = (
         envelope="message",
         body=CalendarWindow,
         output=list[CalendarEvent],
-        errors=(
-            frappe.PermissionError,
-            frappe.ValidationError,
-        ),
-    ),
-    Route(
-        "POST",
-        "/api/method/suite.calendar.api.get_calendar_event_density_with_shared",
-        "get_calendar_event_density_with_shared",
-        id="get_calendar_event_density_with_shared",
-        kind="query",
-        public_name="events.density",
-        envelope="message",
-        body=CalendarWindow,
-        output=list[DensityRow],
         errors=(
             frappe.PermissionError,
             frappe.ValidationError,
