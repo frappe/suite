@@ -62,9 +62,10 @@ const settle = async () => {
 }
 function setup(
   confirm: (options: CaptureOptions) => Promise<unknown> = vi.fn(async () => undefined),
+  extraProps: { summaryAvailable?: boolean } = {},
 ) {
   const root = document.createElement('div')
-  const app = createApp(RecordingPreflightDialog, { open: true, confirm })
+  const app = createApp(RecordingPreflightDialog, { open: true, confirm, ...extraProps })
   app.mount(root)
   const switches = root.querySelectorAll('input')
   const toggle = async (index: number) => {
@@ -144,5 +145,20 @@ describe('capture output selection', () => {
     finish()
     await settle()
     view.unmount()
+  })
+
+  it('shows the AI summary hint only when inference is available and transcription is enabled', async () => {
+    const view = setup(undefined, { summaryAvailable: true })
+    expect(view.root.textContent).not.toContain('Includes an AI summary.')
+    await view.toggle(1)
+    expect(view.root.textContent).toContain('Includes an AI summary.')
+    await view.toggle(1)
+    expect(view.root.textContent).not.toContain('Includes an AI summary.')
+    view.unmount()
+
+    const unconfigured = setup(undefined, { summaryAvailable: false })
+    await unconfigured.toggle(1)
+    expect(unconfigured.root.textContent).not.toContain('Includes an AI summary.')
+    unconfigured.unmount()
   })
 })
