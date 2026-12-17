@@ -37,7 +37,7 @@ Rejected: xlsx write-back with a `load` change. Rejected for now: a write-back t
 
 A change in the log is not all-or-nothing by itself. When a step is skipped, for example a cell whose before text no longer matches, every later step that is not a layout step is stopped (`frontend/src/apps/sheets/sync/workbook.ts:295-303`). The server never compares text. So:
 - Node checks the before text itself, and refuses the whole call if a step would be skipped.
-- One new server rule covers agent changes (the `batch` mark): a change is refused if a change it did not see wrote into cells it names, using the `writes` labels as rule d does. `sync/agent.py write()` already retries on refusals.
+- One new server rule covers agent changes (the `batch` mark): a change is refused if a change it did not see wrote into cells it names, using the `writes` labels as rule d does. `write()` in `suite/sheets/sync/agent.py` already retries on refusals.
 
 Steps apply only to spreadsheets on the new sync. On a Yjs sheet the new steps get a fixed refusal, and the old calls keep working (`suite/sheets/content/agent.py:288-292`). Steps are checked under `frontend/src/apps/sheets/sync/`, not in `frontend/src/apps/sheets/collab/agent.ts`, which goes away when Yjs is removed.
 Rejected: one endpoint for each operation. That gives more calls to document and rate-limit, and two calls cannot save together.
