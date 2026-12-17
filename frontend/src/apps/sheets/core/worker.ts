@@ -1,5 +1,6 @@
 import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
+import { cellKey, cellOfKey } from '../utils/cells.js'
 import type { ViewportResult } from './client.js'
 import { dayFirstCode, dayFirstShown, shownInput, toDayFirst } from './date-order.js'
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
@@ -70,15 +71,13 @@ function optStr(obj: unknown, key: string): string | undefined {
   return v
 }
 
-const PLACE_STRIDE = 1 << 16
-
 function placeKey(row: number, col: number): number {
-  return row * PLACE_STRIDE + col
+  return cellKey(row - 1, col - 1)
 }
 
 function placeOf(key: number): [row: number, col: number] {
-  const row = Math.floor(key / PLACE_STRIDE)
-  return [row, key - row * PLACE_STRIDE]
+  const { row, col } = cellOfKey(key)
+  return [row + 1, col + 1]
 }
 
 function isCellList(v: unknown): v is number[] {

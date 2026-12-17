@@ -87,7 +87,7 @@ export function createFormatsEngine() {
     const id = `${layer}|${key}|${sheet}`
     if (written && !written.has(id))
       written.set(id, { sheet, layer, key, was: _held(sheet, layer, key) })
-    const held = ensure(sheet)[layer]
+    const held = _writable(sheet)[layer]
     if (format) Object.assign(held, { [key]: format })
     else Reflect.deleteProperty(held, key)
   }
@@ -105,7 +105,7 @@ export function createFormatsEngine() {
   }
 
   let revision = 0
-  function ensure(sheet: string): FormatSheet {
+  function _writable(sheet: string): FormatSheet {
     revision++
     if (!store[sheet]) store[sheet] = { cells: {}, cols: {}, rows: {} }
     return store[sheet]
@@ -275,7 +275,7 @@ export function createFormatsEngine() {
     newIdFn: (p: CellPos) => string,
     descending: boolean,
   ) {
-    const cells = ensure(sheet).cells
+    const cells = _writable(sheet).cells
     const entries = _entries(cells, pred)
     entries.sort((a, b) =>
       descending ? b.p.row - a.p.row || b.p.col - a.p.col : a.p.row - b.p.row || a.p.col - b.p.col,
@@ -307,11 +307,11 @@ export function createFormatsEngine() {
       (p) => colLabel(p.col) + (p.row + 2),
       true,
     )
-    _shiftAxis(ensure(sheet).rows, atRow, +1)
+    _shiftAxis(_writable(sheet).rows, atRow, +1)
   }
 
   function deleteRow(atRow: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     for (const id of Object.keys(s.cells)) {
       const p = parseCellId(id)
       if (p && p.row === atRow) delete s.cells[id]
@@ -327,7 +327,7 @@ export function createFormatsEngine() {
   }
 
   function insertCol(atCol: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const entries = _entries(s.cells, (p) => p.col >= atCol)
     entries.sort((a, b) => b.p.col - a.p.col)
     for (const { id, p, fmt } of entries) {
@@ -338,7 +338,7 @@ export function createFormatsEngine() {
   }
 
   function deleteCol(atCol: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     for (const id of Object.keys(s.cells)) {
       const p = parseCellId(id)
       if (p && p.col === atCol) delete s.cells[id]
@@ -354,19 +354,19 @@ export function createFormatsEngine() {
   }
 
   function remapCols(mapCol: IndexMap, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     s.cells = remapCellKeys(s.cells, mapCol, null)
     s.cols = remapIndexKeys(s.cols, mapCol)
   }
 
   function remapRows(mapRow: IndexMap, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     s.cells = remapCellKeys(s.cells, null, mapRow)
     s.rows = remapIndexKeys(s.rows, mapRow)
   }
 
   function copyRow(from: number, to: number, count: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const cells = _entries(s.cells, (p) => p.row === from)
     const perCell = cells.length * count <= MAX_COPIED_CELLS
     for (let r = to; r < to + count; r++) {
@@ -376,7 +376,7 @@ export function createFormatsEngine() {
   }
 
   function copyCol(from: number, to: number, count: number, sheet = 'Sheet1') {
-    const s = ensure(sheet)
+    const s = _writable(sheet)
     const cells = _entries(s.cells, (p) => p.col === from)
     const perCell = cells.length * count <= MAX_COPIED_CELLS
     for (let c = to; c < to + count; c++) {
