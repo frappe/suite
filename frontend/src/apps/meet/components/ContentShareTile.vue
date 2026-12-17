@@ -44,7 +44,10 @@
           :label="__('Follow {0}', [share.sharer_name])"
           @click="following = true"
         />
-        <Dropdown v-if="controller?.isSharer.value && share.granted" :options="roleOptions">
+        <Dropdown
+          v-if="!isFullscreen && controller?.isSharer.value && share.granted"
+          :options="roleOptions"
+        >
           <Button size="sm" variant="ghost" :label="roleLabel" icon-right="lucide-chevron-down" />
         </Dropdown>
         <Button
@@ -54,7 +57,15 @@
           :label="__('Stop sharing')"
           @click="controller.stop()"
         />
-        <Dropdown :options="moreOptions" placement="right">
+        <Button
+          v-if="isFullscreen"
+          size="sm"
+          variant="ghost"
+          icon-left="lucide-minimize-2"
+          :label="__('Exit fullscreen')"
+          @click="toggleFullscreen"
+        />
+        <Dropdown v-else :options="moreOptions" placement="right">
           <Button
             size="sm"
             variant="ghost"
@@ -175,8 +186,8 @@ const roleOptions = computed(() => [
 ])
 const moreOptions = computed(() => [
   {
-    icon: isFullscreen.value ? 'lucide-minimize-2' : 'lucide-maximize-2',
-    label: isFullscreen.value ? __('Exit fullscreen') : __('Fullscreen'),
+    icon: 'lucide-maximize-2',
+    label: __('Fullscreen'),
     onClick: () => void toggleFullscreen(),
   },
   {
