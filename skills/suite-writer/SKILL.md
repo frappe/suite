@@ -18,7 +18,7 @@ Three ways in:
   ```
 
   - `-X` is the row's verb. Pass it on every call: a wrong verb answers "Not permitted".
-  - The fields are the HTTP body's, plus `node` where the path has one. `-f key=value` sends text. `-F key:=<json>` sends a number, a list or an object.
+  - The fields are the call's query and body fields, plus `node` where the path has one. `-f key=value` sends text. `-F key:=<json>` sends a number, a list or an object.
   - frappectl prints the result itself, with no `data` around it.
   - frappectl prints only a refusal's message, not its class or fields. When a step below needs those, use HTTP.
 - **HTTP.** An API key of the user you work for, read from the environment. Send both headers on every call, with your own name in the second:
