@@ -22,6 +22,7 @@ import { openParts, unpacked } from './nextCopy'
 import type { HeldObject } from './steps'
 import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
+import { installXmlParser } from './xmlParser'
 
 export const XLSX_LIMITS = { cells: 200_000, ms: 60_000 }
 
@@ -136,6 +137,7 @@ async function loadZip(buf: ArrayBuffer | Uint8Array): Promise<XZip | null> {
 }
 
 export async function xlsxOf(workbook: SharedWorkbook, deadline = Infinity): Promise<Uint8Array> {
+  installXmlParser()
   const { lists } = workbook
   const states = tabStates(workbook)
   const formats = createFormatsEngine()

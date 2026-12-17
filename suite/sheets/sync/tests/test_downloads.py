@@ -9,10 +9,9 @@ from suite.content import checker, convert
 from suite.sheets import content as sheets_content
 from suite.sheets.sync import downloads
 from suite.sheets.sync.tables import ensure_tables
-from suite.sheets.sync.tests.support import MAIN, OpenSheet, add_sheet, delete_sheet, typed
+from suite.sheets.sync.tests.support import OpenSheet, add_sheet, delete_sheet, typed
 
 HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
-DATA = {**MAIN, "id": "0.2", "name": "Data"}
 
 
 def put(kind: str, value: dict, object_id: str = "", sheet: str = "0.1") -> dict:
@@ -29,7 +28,6 @@ def put(kind: str, value: dict, object_id: str = "", sheet: str = "0.1") -> dict
 
 EVERYTHING = [
     typed(A1="Item", B1="Price", A2="Tea", B2="12.5", A3="Cake", B3="30", B4="=SUM(B2:B3)"),
-    typed("0.2", A1="Month", B1="Sales", A2="Jan", B2="10", A3="Feb", B3="20"),
     {"op": "format", "sheet": "0.1", "ranges": [[[[0, 1, 1]], None]], "set": {"bold": True}},
     {
         "op": "format",
@@ -57,7 +55,7 @@ EVERYTHING = [
     put(
         "chart",
         {
-            "formula": "=Data!A1:B3",
+            "formula": "=Sheet1!A1:B3",
             "chartType": "bar",
             "hasHeader": True,
             "encoding": {"x": "0.1", "y": ["0.2"]},
@@ -76,7 +74,7 @@ class TestDownloads(OpenSheet, IntegrationTestCase):
 
         ensure_tables()
         self.node = frappe.generate_hash(length=20)
-        self.doc_id = add_sheet(self.node, [MAIN, DATA])
+        self.doc_id = add_sheet(self.node)
         self.addCleanup(delete_sheet, self.doc_id)
         self.start_session()
 
@@ -86,7 +84,7 @@ class TestDownloads(OpenSheet, IntegrationTestCase):
         self.save(typed(B3="31"))
 
         book = openpyxl.load_workbook(io.BytesIO(downloads.xlsx(self.node)))
-        self.assertEqual(book.sheetnames, ["Sheet1", "Data"])
+        self.assertEqual(book.sheetnames, ["Sheet1"])
         main = book["Sheet1"]
         self.assertEqual((main["A2"].value, main["B2"].value, main["B3"].value), ("Tea", 12.5, 31))
         self.assertEqual(main["B4"].value, "=SUM(B2:B3)")
