@@ -35,11 +35,11 @@
             :style="{ background: c }"
             @click="choose(c, close)"
           >
-            <FeatherIcon
+            <span
               v-if="eqHex(c, modelValue)"
-              name="check"
-              class="sn-cp-check"
+              class="lucide-check sn-cp-check"
               :style="{ color: contrast(c) }"
+              aria-hidden="true"
             />
           </button>
         </div>
@@ -58,11 +58,11 @@
               :style="{ background: c }"
               @click="choose(c, close)"
             >
-              <FeatherIcon
+              <span
                 v-if="eqHex(c, modelValue)"
-                name="check"
-                class="sn-cp-check"
+                class="lucide-check sn-cp-check"
                 :style="{ color: contrast(c) }"
+                aria-hidden="true"
               />
             </button>
           </div>
@@ -77,7 +77,7 @@
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
             >
-              <FeatherIcon name="slash" class="sn-cp-icon" aria-hidden="true" />
+              <span class="lucide-slash sn-cp-icon" aria-hidden="true" />
               <span>{{ defaultText || __('Default') }}</span>
             </button>
           </Tooltip>
@@ -93,9 +93,9 @@
             @keydown.enter.prevent="commitHex(close)"
             @blur="commitHex(null)"
           />
-          <Tooltip text="Custom colour">
+          <Tooltip :text="__('Custom colour')">
             <label class="sn-cp-iconbtn">
-              <FeatherIcon name="plus" class="sn-cp-icon" />
+              <span class="lucide-plus sn-cp-icon" aria-hidden="true" />
               <input
                 type="color"
                 :aria-label="__('Custom colour')"
@@ -113,7 +113,6 @@
 
 <script setup>
 import { Popover, Tooltip } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { ref, watch } from 'vue'
 
 import { recentColours, refreshRecentColours, rememberColour } from './recentColours'
@@ -307,8 +306,8 @@ function contrast(hex) {
   @apply rounded-5 shadow-2xl;
   padding: 12px;
   width: 252px;
-  background: var(--surface-elevation-2, #fff);
-  border: 1px solid var(--outline-elevation-2, var(--outline-gray-2));
+  background: var(--surface-elevation-2);
+  border: 1px solid var(--outline-elevation-2);
 }
 
 .sn-cp-grid {
