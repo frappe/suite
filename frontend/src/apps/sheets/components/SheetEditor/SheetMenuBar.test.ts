@@ -274,6 +274,7 @@ describe('SheetMenuBar', () => {
     await settle()
     expect(openMenu()).toBeNull()
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Note')
+    expect(itemRan).not.toHaveBeenCalled()
   })
 
   it('leaves the label after an item in a submenu has run', async () => {
