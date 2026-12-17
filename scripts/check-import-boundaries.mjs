@@ -254,9 +254,7 @@ const unstableFrappeUIDebtGroups = [
   {
     owner: 'Sheets frontend owner',
     removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
-    entries: [
-      'sheets/components/SheetEditor/index.vue|frappe-ui/experimental',
-    ],
+    entries: ['sheets/components/SheetEditor/index.vue|frappe-ui/experimental'],
   },
 ]
 
