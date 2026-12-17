@@ -193,10 +193,15 @@ vi.mock('./useCollabRoom', async () => {
     }),
   }
 })
-vi.mock('./usePhone', async () => {
+const tabsBar = vi.hoisted(() => ({
+  click: (_name: string, _e: MouseEvent) => {},
+}))
+
+const phone = await vi.hoisted(async () => {
   const { ref } = await import('vue')
-  return { usePhone: () => ref(false) }
+  return ref(false)
 })
+vi.mock('./usePhone', () => ({ usePhone: () => phone }))
 
 vi.mock('./AISettingsDialog.vue', () => ({ default: empty('AISettingsDialog') }))
 vi.mock('./AskBar.vue', () => ({ default: empty('AskBar') }))
@@ -214,7 +219,19 @@ vi.mock('./SheetContextMenu.vue', () => ({ default: empty('SheetContextMenu') })
 vi.mock('./SheetImportBanner.vue', () => ({ default: empty('SheetImportBanner') }))
 vi.mock('./SheetMenuBar.vue', () => ({ default: empty('SheetMenuBar') }))
 vi.mock('./SheetTabMenu.vue', () => ({ default: empty('SheetTabMenu') }))
-vi.mock('./SheetTabsBar.vue', () => ({ default: empty('SheetTabsBar') }))
+vi.mock('./SheetTabsBar.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      name: 'SheetTabsBar',
+      emits: ['tab-click'],
+      setup(_props, { emit }) {
+        tabsBar.click = (name, e) => emit('tab-click', name, e)
+        return () => null
+      },
+    }),
+  }
+})
 vi.mock('./SheetToolbar.vue', () => ({ default: empty('SheetToolbar') }))
 vi.mock('./SlicerPanel.vue', () => ({ default: empty('SlicerPanel') }))
 vi.mock('./SortDialog.vue', () => ({ default: empty('SortDialog') }))
@@ -237,6 +254,7 @@ afterEach(() => {
   sheetTabs.names.value = ['Sheet1', 'Budget']
   sheetTabs.switchSheet.mockClear()
   sheetTabs.synced = 0
+  phone.value = false
   collab.open.mockClear()
   collab.open.mockImplementation(async () => {
     throw new Error('offline')
@@ -334,6 +352,25 @@ describe('restoring the last tab', () => {
       await nextTick()
       await nextTick()
       expect(localStorage.getItem(key)).toBe('Sheet1')
+    },
+  )
+})
+
+describe('focus after a tab click', () => {
+  it.each([
+    { onPhone: false, focuses: true },
+    { onPhone: true, focuses: false },
+  ])(
+    'focuses the grid after a tab click: on a phone $onPhone, focuses $focuses',
+    async ({ onPhone, focuses }) => {
+      phone.value = onPhone
+      await mountEditor(false, null, false)
+      await vi.waitFor(() => expect(sheetTabs.synced).toBeGreaterThan(0))
+      const focus = vi.spyOn(HTMLCanvasElement.prototype, 'focus')
+      tabsBar.click('Budget', new MouseEvent('click', { detail: 1 }))
+      expect(sheetTabs.switchSheet).toHaveBeenCalledWith('Budget')
+      if (focuses) expect(focus).toHaveBeenCalled()
+      else expect(focus).not.toHaveBeenCalled()
     },
   )
 })
