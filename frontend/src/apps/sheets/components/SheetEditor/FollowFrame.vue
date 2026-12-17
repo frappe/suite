@@ -1,19 +1,20 @@
 <template>
   <div class="sn-follow peer-colour" :style="colourStyle(colour)" data-following>
-    <Button
-      class="sn-follow-stop"
-      size="sm"
-      variant="outline"
-      icon-right="lucide-x"
-      :label="__('Following {0}', [name])"
-      :aria-label="__('Stop following {0}', [name])"
-      :tooltip="__('Stop following')"
-      @click="emit('stop')"
-    >
-      <template #prefix>
-        <span class="sn-follow-dot" aria-hidden="true" />
-      </template>
-    </Button>
+    <div class="sn-follow-bar">
+      <Button
+        size="sm"
+        variant="outline"
+        icon-right="lucide-x"
+        :label="__('Following {0}', [name])"
+        :aria-label="__('Stop following {0}', [name])"
+        :tooltip="__('Stop following')"
+        @click="emit('stop')"
+      >
+        <template #prefix>
+          <span class="sn-follow-dot" aria-hidden="true" />
+        </template>
+      </Button>
+    </div>
   </div>
 </template>
 
@@ -35,14 +36,14 @@ const emit = defineEmits<{ stop: [] }>()
   inset: 0;
   pointer-events: none;
   position: absolute;
-  z-index: 6;
+  z-index: 26;
 }
 
-.sn-follow-stop {
+.sn-follow-bar {
   left: 50%;
   pointer-events: auto;
   position: absolute;
-  top: 8px;
+  top: 0;
   transform: translateX(-50%);
 }
 

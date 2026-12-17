@@ -21,56 +21,44 @@ function person(overrides: Partial<FollowedPerson> = {}): FollowedPerson {
 
 function setup() {
   const users = ref<FollowedPerson[]>([person()])
-  const followers = ref(0)
   const sheetNames = ref(['Sheet1', 'Sheet2'])
   const currentSheet = ref('Sheet1')
-  const area = document.createElement('div')
-  const renders = new Set<() => void>()
-  let topLeft = { r: 0, c: 0 }
+  const area = document.body.appendChild(document.createElement('div'))
+  const picker = document.body.appendChild(document.createElement('button'))
+  picker.dataset.followPicker = ''
+  let isEditing = false
   const grid = {
     reveal: vi.fn(),
     showTopLeft: vi.fn(),
-    getTopLeft: () => topLeft,
-    onRender: (cb: () => void) => {
-      renders.add(cb)
-      return () => renders.delete(cb)
-    },
+    isEditing: () => isEditing,
   }
   const switchSheet = vi.fn((name: string) => (currentSheet.value = name))
   const shareFollowing = vi.fn()
-  const shareView = vi.fn()
   const scope = effectScope()
   const follow = scope.run(() =>
     useFollowPerson({
       users,
-      followers,
       sheetNames,
       currentSheet,
       switchSheet,
       getGrid: () => grid,
       area: () => area,
+      keeps: '[data-follow-picker]',
       shareFollowing,
-      shareView,
-      viewEveryMs: 100,
     }),
   )!
-  const scrollTo = (r: number, c: number) => {
-    topLeft = { r, c }
-    for (const cb of renders) cb()
-  }
+  const startEditing = () => (isEditing = true)
   return {
     users,
-    followers,
     currentSheet,
     area,
+    picker,
     grid,
-    renders,
     switchSheet,
     shareFollowing,
-    shareView,
     scope,
     follow,
-    scrollTo,
+    startEditing,
   }
 }
 
@@ -82,7 +70,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   scope.stop()
-  vi.useRealTimers()
+  document.body.innerHTML = ''
 })
 
 describe('following a person', () => {
@@ -109,10 +97,42 @@ describe('following a person', () => {
     expect(h.switchSheet).toHaveBeenLastCalledWith('Sheet1')
     expect(h.grid.reveal).toHaveBeenLastCalledWith(3, 0)
 
-    h.users.value = [person({ sub_sheet: 'Sheet1', view: { sheet: 'Sheet1', row: 200, col: 5 } })]
+    h.users.value = [
+      person({
+        sub_sheet: 'Sheet1',
+        view: { sheet: 'Sheet1', row: 200, col: 5, lastRow: 230, lastCol: 12 },
+      }),
+    ]
     await settle()
     expect(h.grid.showTopLeft).toHaveBeenLastCalledWith(200, 5)
     expect(h.follow.followed.value).toBe('ben@example.com')
+  })
+
+  it('shows their selection while it is in their view, even when your window is smaller', async () => {
+    const view = { sheet: 'Sheet2', row: 30, col: 0, lastRow: 60, lastCol: 25 }
+    h.users.value = [person({ view })]
+    h.follow.follow('ben@example.com')
+    await settle()
+    expect(h.grid.showTopLeft).toHaveBeenLastCalledWith(30, 0)
+    expect(h.grid.reveal).toHaveBeenLastCalledWith(40, 2)
+
+    h.users.value = [person({ view, cell: { row: 45, col: 19 } })]
+    await settle()
+    expect(h.grid.reveal).toHaveBeenLastCalledWith(45, 19)
+  })
+
+  it('matches their view, and leaves their selection when they scrolled away from it', async () => {
+    h.follow.follow('ben@example.com')
+    await settle()
+    const reveals = h.grid.reveal.mock.calls.length
+
+    h.users.value = [
+      person({ view: { sheet: 'Sheet2', row: 300, col: 0, lastRow: 330, lastCol: 10 } }),
+    ]
+    await settle()
+
+    expect(h.grid.showTopLeft).toHaveBeenLastCalledWith(300, 0)
+    expect(h.grid.reveal.mock.calls.length).toBe(reveals)
   })
 
   it('does not move again when nothing about them changed', async () => {
@@ -156,6 +176,40 @@ describe('stopping', () => {
     expect(h.grid.reveal.mock.calls.length).toBe(reveals)
   })
 
+  it.each([
+    ['click', () => new PointerEvent('pointerdown', { bubbles: true })],
+    ['key press', () => new KeyboardEvent('keydown', { key: 'a', bubbles: true })],
+  ])('stops on a %s anywhere on the page, not only in the grid', (_, event) => {
+    document.body.dispatchEvent(event())
+
+    expect(h.follow.followed.value).toBeNull()
+  })
+
+  it('leaves a click on an avatar to that avatar, so picking them again can stop', () => {
+    h.picker.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+
+    expect(h.follow.followed.value).toBe('ben@example.com')
+  })
+
+  it('stops instead of switching tabs while you are editing a cell', async () => {
+    h.startEditing()
+    h.switchSheet.mockClear()
+    h.users.value = [person({ sub_sheet: 'Sheet1' })]
+    await settle()
+
+    expect(h.switchSheet).not.toHaveBeenCalled()
+    expect(h.follow.followed.value).toBeNull()
+  })
+
+  it('leaves Enter on a button to that button, but stops on other keys there', () => {
+    const button = document.body.appendChild(document.createElement('button'))
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(h.follow.followed.value).toBe('ben@example.com')
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(h.follow.followed.value).toBeNull()
+  })
+
   it('keeps following when only a modifier key is pressed', () => {
     h.area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
 
@@ -194,37 +248,5 @@ describe('stopping', () => {
 
     expect(h.follow.followed.value).toBeNull()
     expect(h.shareFollowing).toHaveBeenLastCalledWith(null)
-  })
-})
-
-describe('being followed', () => {
-  it('shares nothing about the view while nobody follows', () => {
-    h.scrollTo(30, 1)
-
-    expect(h.renders.size).toBe(0)
-    expect(h.shareView).not.toHaveBeenCalled()
-  })
-
-  it('shares the top-left cell while someone follows, at most once per interval, and clears it after', async () => {
-    vi.useFakeTimers()
-    h.followers.value = 1
-    await settle()
-    expect(h.shareView).toHaveBeenLastCalledWith({ sheet: 'Sheet1', r0: 0, c0: 0, r1: 0, c1: 0 })
-
-    h.scrollTo(30, 1)
-    h.scrollTo(31, 1)
-    expect(h.shareView).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(100)
-    expect(h.shareView).toHaveBeenCalledTimes(2)
-    expect(h.shareView).toHaveBeenLastCalledWith({ sheet: 'Sheet1', r0: 31, c0: 1, r1: 31, c1: 1 })
-
-    vi.advanceTimersByTime(100)
-    h.scrollTo(31, 1)
-    expect(h.shareView).toHaveBeenCalledTimes(2)
-
-    h.followers.value = 0
-    await settle()
-    expect(h.shareView).toHaveBeenLastCalledWith(null)
-    expect(h.renders.size).toBe(0)
   })
 })

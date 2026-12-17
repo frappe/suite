@@ -17,15 +17,21 @@ function mount() {
   return grid
 }
 
-describe('the top-left cell of the view', () => {
+describe('the cells in view', () => {
   let grid: ReturnType<typeof mount>
   beforeEach(() => {
     document.body.innerHTML = ''
     grid = mount()
   })
 
-  it('is A1 before any scroll', () => {
-    expect(grid.getTopLeft()).toEqual({ r: 0, c: 0 })
+  it('starts at A1 and reaches as far as the grid is big', () => {
+    const { r0, c0, r1, c1 } = grid.getVisible()
+
+    expect([r0, c0]).toEqual([0, 0])
+    expect(r1).toBeGreaterThan(10)
+    expect(c1).toBeGreaterThan(3)
+    expect(grid.getCellRect(r1, 0).y).toBeLessThan(600)
+    expect(grid.getCellRect(r1 + 1, 0).y).toBeGreaterThanOrEqual(600)
   })
 
   it('moves to the cell shown at the top-left, and leaves the selection alone', () => {
@@ -33,7 +39,7 @@ describe('the top-left cell of the view', () => {
 
     grid.showTopLeft(49, 3)
 
-    expect(grid.getTopLeft()).toEqual({ r: 49, c: 3 })
+    expect(grid.getVisible()).toMatchObject({ r0: 49, c0: 3 })
     expect(grid.getActiveCell()).toBe('B3')
   })
 
@@ -41,6 +47,6 @@ describe('the top-left cell of the view', () => {
     grid.showTopLeft(49, 3)
     grid.showTopLeft(10, 0)
 
-    expect(grid.getTopLeft()).toEqual({ r: 10, c: 0 })
+    expect(grid.getVisible()).toMatchObject({ r0: 10, c0: 0 })
   })
 })

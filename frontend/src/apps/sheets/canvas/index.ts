@@ -619,7 +619,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       editor.reposition()
       render()
     },
-    getTopLeft: () => ({ r: geo.firstVisRow(), c: geo.firstVisCol() }),
+    getVisible() {
+      const r0 = geo.firstVisRow()
+      const c0 = geo.firstVisCol()
+      const r1 = Math.max(r0, geo.lastVisRow(r0, vp.cssH) - 1)
+      const c1 = Math.max(c0, geo.lastVisCol(c0, vp.cssW) - 1)
+      return { r0, c0, r1, c1 }
+    },
     showTopLeft(r, c) {
       vp.scrollToTopLeft(r, c)
       editor.reposition()

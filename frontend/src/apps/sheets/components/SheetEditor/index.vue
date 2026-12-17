@@ -63,7 +63,9 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
-        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="following.follow" />
+        <div v-if="peopleHere.length" class="contents" data-follow-picker>
+          <UsersBar :users="peopleHere" @pick="following.follow" />
+        </div>
         <input
           ref="csvInputRef"
           name="csv-import"
@@ -827,6 +829,7 @@ import { usePhone } from './usePhone'
 import { usePivotIntegration } from './usePivotIntegration.js'
 import { useProtection } from './useProtection.js'
 import { useRemoteCursorNames } from './useRemoteCursorNames'
+import { useShareView } from './useShareView'
 import { useSheetTabs } from './useSheetTabs.js'
 import { useShortcuts } from './useShortcuts.js'
 import { useSlicers } from './useSlicers.js'
@@ -2278,18 +2281,21 @@ function onTabClick(name, e) {
 
 const following = useFollowPerson({
   users: presentUsers,
-  followers: collab.followers,
   sheetNames,
   currentSheet,
   switchSheet,
   getGrid: () => grid,
   area: () => gridWrapRef.value,
+  keeps: '[data-follow-picker], .sn-tab-peer-dot, [data-following]',
   shareFollowing: collab.shareFollowing,
+})
+const followedPerson = following.person
+useShareView({
+  followers: collab.followers,
+  currentSheet,
+  getGrid: () => grid,
   shareView: collab.shareView,
 })
-const followedPerson = computed(
-  () => presentUsers.value.find((u) => u.user === following.followed.value) ?? null,
-)
 
 const tabDragName = ref(null)
 const tabDragOver = ref(null)

@@ -10,6 +10,8 @@ export interface PeerView {
   sheet: string
   row: number
   col: number
+  lastRow: number
+  lastCol: number
 }
 
 export interface PresentUser {
@@ -94,7 +96,7 @@ export function readPresence(
   )
 }
 
-export function readFollowing(raw: unknown): number | null {
+function readFollowing(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isSafeInteger(raw) ? raw : null
 }
 
@@ -113,7 +115,7 @@ export function peopleHere<Here extends Peer>(
   me: string,
   person: (user: string) => Person,
   placeOf: (peer: Here) => PeerPlace | null,
-  followOf: (peer: Here) => PeerFollow = () => ({ view: null, following: null }),
+  followOf: (peer: Here) => PeerFollow,
 ): ReadPresenceResult {
   const own: Peer = {
     pid: presence.ownPid,
@@ -177,7 +179,13 @@ export function peopleHere<Here extends Peer>(
       idleSince,
       sub_sheet: sel?.sheet ?? null,
       cell: sel ? { row: sel.r0, col: sel.c0 } : null,
-      view: view && { sheet: view.sheet, row: view.r0, col: view.c0 },
+      view: view && {
+        sheet: view.sheet,
+        row: view.r0,
+        col: view.c0,
+        lastRow: view.r1,
+        lastCol: view.c1,
+      },
     })
   }
   for (const { labelled, names, peers } of cells.values()) {
