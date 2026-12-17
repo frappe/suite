@@ -10,11 +10,13 @@ import ShareDocumentDialog from './ShareDocumentDialog.vue'
 const feedback: {
   confirmed: boolean
   asked: number
+  lastMessage: string
   errors: string[]
   pickOptions: null | { doctypes?: readonly string[] }
 } = vi.hoisted(() => ({
   confirmed: true,
   asked: 0,
+  lastMessage: '',
   errors: new Array<string>(),
   pickOptions: null,
 }))
@@ -49,8 +51,9 @@ vi.mock('@/apps/drive', () => ({
   }),
 }))
 vi.mock('@/platform/feedback', () => ({
-  confirm: async () => {
+  confirm: async (options: { message?: string }) => {
     feedback.asked += 1
+    feedback.lastMessage = options.message ?? ''
     return feedback.confirmed
   },
   refusalText: (_error: unknown, fallback: string) => fallback,
@@ -62,7 +65,13 @@ let app: App | null = null
 afterEach(() => {
   app?.unmount()
   app = null
-  Object.assign(feedback, { confirmed: true, asked: 0, errors: [], pickOptions: null })
+  Object.assign(feedback, {
+    confirmed: true,
+    asked: 0,
+    lastMessage: '',
+    errors: [],
+    pickOptions: null,
+  })
 })
 
 function opened(startNew: ContentShareController['startNew']) {
@@ -94,7 +103,7 @@ describe('sharing a document into a call', () => {
       if (!replace) {
         throw new TransportError({
           type: 'ContentShareActive',
-          message: 'Ana is already sharing',
+          message: 'Request failed',
           status: 409,
         })
       }
@@ -105,6 +114,9 @@ describe('sharing a document into a call', () => {
     await settle()
 
     expect([calls, feedback.asked, open.value]).toEqual([[false, true], 1, false])
+    expect(feedback.lastMessage).toBe(
+      'This will stop sharing the current file for everyone in the call.',
+    )
   })
 
   it('keeps the dialog open and shares nothing when the person declines to replace', async () => {
