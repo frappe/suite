@@ -16,6 +16,7 @@ PATCH = "suite.suite_core.patches.make_suite_users_system_users"
 ROLE_PATCHES = (
     "suite.meet.patches.switch_meet_user_to_suite_user",
     "suite.mail.patches.create_suite_user_role",
+    "suite.mail.patches.rename_mail_admin_to_suite_admin",
 )
 SUITE_ROLES = ("Suite User", "Suite Admin")
 
@@ -67,7 +68,7 @@ class MakeSuiteUsersSystemUsers(IntegrationTestCase):
         frappe.db.delete("Has Role", {"parent": ("in", (admin, outsider)), "role": "Suite User"})
         unsaveable = make_user()
         frappe.db.set_value("User", unsaveable, "first_name", "")
-        disabled = make_user()
+        disabled = make_user(sessions=1)
         frappe.db.set_value("User", disabled, "enabled", 0)
         on_custom_type = make_user(sessions=1)
         frappe.get_doc({"doctype": "User Type", "name": "Custom Type"}).db_insert()
