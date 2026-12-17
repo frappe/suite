@@ -6,14 +6,14 @@ sheets on the new sync can be built here.
 
 import base64
 
-import frappe
-
-from suite.sheets.sync import agent, contents, fast_copies, node, places, rows
+from suite.sheets.sync import agent, node, rows
 
 TIMEOUT_S = 90
+LIMITS = {"cells": 200_000, "box": 1_000_000, "ms": 60_000}
 OLD_FORMAT = "download_old_format"
 TOO_LARGE = "download_too_large"
 TOO_SLOW = "download_too_slow"
+FAILED = "download_failed"
 
 
 class DownloadRefused(Exception):
@@ -27,27 +27,21 @@ class DownloadRefused(Exception):
 def xlsx(node_name: str) -> bytes:
     """Answer the spreadsheet at `node_name` as an .xlsx file, as it is now.
 
-    Raises DownloadRefused for a sheet that is not on the new sync, one with too many cells, or one that takes too
-    long to build, and agent.NoPlace when every calculation place of the server stays taken; no part of the file is
-    answered then.
+    The file holds at most `LIMITS["cells"]` cells with a value or a look, within `LIMITS["box"]` places from A1 to
+    each sheet's last used cell, and is built in at most `LIMITS["ms"]`. Raises DownloadRefused for a sheet that is
+    not on the new sync, one past those limits or past the child's memory, and agent.NoPlace when every calculation
+    place of the server stays taken; no part of the file is answered then.
     """
     doc = rows.find_doc(node_name)
     if not doc:
         raise DownloadRefused(OLD_FORMAT)
 
-    now = contents.read(doc.id)
-    fast = fast_copies.load(doc.id, now.copy_rev)
-    frappe.db.rollback()
-    header = {"xlsx": {"revs": now.applied_revs, **({"fast": True} if fast else {})}}
-    parts = contents.parts_of(now, now.applied_revs)
     try:
-        with places.place_now(agent.WAIT_S) as has_place:
-            if not has_place:
-                raise agent.NoPlace
-
-            answer = node.ask(header, [*parts, fast] if fast else parts, TIMEOUT_S)
+        _rev, answer = agent.ask_child(doc.id, "xlsx", {"limits": LIMITS}, TIMEOUT_S)
     except node.NodeTimedOut:
         raise DownloadRefused(TOO_SLOW) from None
+    except node.NodeOutOfMemory:
+        raise DownloadRefused(TOO_LARGE) from None
 
     if "refused" in answer:
         raise DownloadRefused(answer["refused"]["reason"])

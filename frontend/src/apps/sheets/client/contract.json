@@ -2782,7 +2782,6 @@
         "DriveLocked",
         "DriveLinkExpired",
         "SheetsRefused",
-        "WriteRefused",
         "WriteBusy"
       ],
       "entity": null,
@@ -3181,8 +3180,8 @@
         "DriveLocked",
         "DriveLinkExpired",
         "SheetsRefused",
-        "WriteRefused",
-        "WriteBusy"
+        "WriteBusy",
+        "DriveConflict"
       ],
       "entity": null,
       "nodeParams": [

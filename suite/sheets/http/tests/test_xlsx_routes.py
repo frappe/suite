@@ -1,4 +1,5 @@
 import io
+import re
 import subprocess
 import uuid
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 
 from suite import drive
+from suite.composition.http import SKILLS
 from suite.sheets.content import agent
 from suite.sheets.content.agent import SheetsRefused, WriteBusy
 from suite.sheets.content.tests.support import require_converter
@@ -120,6 +122,7 @@ class TestXlsxRoutes(IntegrationTestCase):
             (downloads.TOO_LARGE, "^TOO_LARGE: "),
             (downloads.TOO_SLOW, "^TOO_SLOW: "),
         ):
+            frappe.cache.delete_value(agent.XLSX_REFUSED_KEY.format(node=self.node))
             with (
                 self.subTest(reason),
                 patch.object(downloads, "xlsx", side_effect=downloads.DownloadRefused(reason)),
@@ -132,11 +135,60 @@ class TestXlsxRoutes(IntegrationTestCase):
         )
 
     def test_a_file_past_the_converters_memory_is_refused_as_too_large(self):
-        crashed = node_child.NodeFailed("exit 134: JavaScript heap out of memory")
+        crashed = node_child.NodeOutOfMemory("exit 134: JavaScript heap out of memory")
         crashed.__cause__ = subprocess.CalledProcessError(134, ["node"])
         with (
             patch.object(node_child, "ask", side_effect=crashed),
             self.assertRaisesRegex(SheetsRefused, "^TOO_LARGE: "),
+        ):
+            routes.spreadsheet_xlsx(self.node)
+
+    def test_a_converter_that_fails_on_the_file_is_named_as_failing_not_as_too_large(self):
+        crashed = node_child.NodeFailed("exit 1: TypeError")
+        crashed.__cause__ = subprocess.CalledProcessError(1, ["node"])
+        with (
+            patch.object(node_child, "ask", side_effect=crashed),
+            patch.object(frappe, "log_error") as logged,
+            self.assertRaisesRegex(SheetsRefused, "^FAILED: "),
+        ):
+            routes.spreadsheet_xlsx(self.node)
+
+        logged.assert_called_once()
+
+    def test_a_refused_download_is_refused_again_at_that_rev_until_a_write(self):
+        with (
+            patch.object(downloads, "TIMEOUT_S", 0.001),
+            self.assertRaisesRegex(SheetsRefused, "^TOO_SLOW: "),
+        ):
+            routes.spreadsheet_xlsx(self.node)
+
+        with patch.object(node_child, "ask", wraps=node_child.ask) as asked:
+            with self.assertRaisesRegex(SheetsRefused, "^TOO_SLOW: "):
+                routes.spreadsheet_xlsx(self.node)
+
+            self.assertEqual(asked.call_count, 0)
+
+        routes.spreadsheet_cells_write(self.node, "Data", "A2", [["Coffee"]])
+        self.assertEqual(
+            self.book(routes.spreadsheet_xlsx(self.node).get_data())["Data"]["A2"].value, "Coffee"
+        )
+
+    def test_the_guide_and_the_refusal_give_the_limits_a_download_is_held_to(self):
+        cells, places, seconds = (
+            f"{downloads.LIMITS['cells']:,}",
+            f"{downloads.LIMITS['box']:,}",
+            str(downloads.LIMITS["ms"] // 1000),
+        )
+        for page in ("agent-guide.md", "download.md"):
+            text = (SKILLS / "suite-sheets" / page).read_text(encoding="utf-8")
+            with self.subTest(page):
+                self.assertIn(f"{cells} cells", text)
+                self.assertIn(f"{places} places", text)
+                self.assertIn(f"{seconds} seconds", text)
+
+        with (
+            patch.object(downloads, "xlsx", side_effect=downloads.DownloadRefused(downloads.TOO_LARGE)),
+            self.assertRaisesRegex(SheetsRefused, re.escape(f"{cells} cells")),
         ):
             routes.spreadsheet_xlsx(self.node)
 
