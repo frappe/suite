@@ -140,14 +140,62 @@ class WrittenSpreadsheet(drive.NodeShape):
     rev: int
 
 
+class LineSizes(TypedDict):
+    rows: dict[str, dict[str, float | bool]]
+    cols: dict[str, dict[str, float | bool]]
+
+
+class SheetObject(TypedDict):
+    id: str
+    type: str
+    range: NotRequired[str]
+    value: dict[str, object]
+
+
 class TypedSheet(TypedDict):
     name: str
     rows: list[list[str]]
+    start: NotRequired[str]
+    formats: NotRequired[dict[str, dict[str, object]]]
+    sizes: NotRequired[LineSizes]
+    merges: NotRequired[list[str]]
+    objects: NotRequired[list[SheetObject]]
 
 
 class SpreadsheetCells(TypedDict):
     sheets: list[TypedSheet]
     rev: NotRequired[int]
+
+
+class ReadQuery(TypedDict):
+    range: NotRequired[str]
+    include: NotRequired[str]
+
+
+class Frozen(TypedDict):
+    rows: int
+    cols: int
+
+
+class PlacedObject(TypedDict):
+    id: str
+    type: str
+    range: NotRequired[str]
+
+
+class SheetOutline(TypedDict):
+    name: str
+    used: str | None
+    frozen: Frozen
+    merges: list[str]
+    protected: list[str]
+    locked: bool
+    objects: list[PlacedObject]
+
+
+class SpreadsheetOutline(TypedDict):
+    sheets: list[SheetOutline]
+    rev: int
 
 
 WRITE_REFUSALS = (agent.SheetsRefused, agent.WriteRefused, agent.WriteBusy)
@@ -271,17 +319,25 @@ def spreadsheet_row_heights_set(
 @frappe.whitelist(methods=["GET"])
 @read_limit
 @refusing
-def spreadsheet_read(node: str) -> SpreadsheetCells:
+def spreadsheet_read(node: str, range: Given = None, include: Given = None) -> SpreadsheetCells:
     """Answer a spreadsheet's sheets as the cells typed in them, in the form a write takes."""
-    return agent.read(node)
+    return agent.read(node, range, include)
 
 
 @frappe.whitelist(methods=["GET"])
 @values_limit
 @refusing
-def spreadsheet_values(node: str) -> SpreadsheetCells:
+def spreadsheet_values(node: str, range: Given = None, include: Given = None) -> SpreadsheetCells:
     """Answer a spreadsheet's sheets as a tab shows them, a formula as its result."""
-    return agent.values(node)
+    return agent.values(node, range, include)
+
+
+@frappe.whitelist(methods=["GET"])
+@read_limit
+@refusing
+def spreadsheet_describe(node: str) -> SpreadsheetOutline:
+    """Answer how a spreadsheet's sheets are laid out, without their cells."""
+    return agent.describe(node)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
@@ -363,6 +419,7 @@ ROUTES = (
         "GET",
         "spreadsheets/{node}",
         "spreadsheet_read",
+        query=ReadQuery,
         output=SpreadsheetCells,
         errors=SHEETS_ERRORS,
         kind="query",
@@ -372,10 +429,20 @@ ROUTES = (
         "GET",
         "spreadsheets/{node}/values",
         "spreadsheet_values",
+        query=ReadQuery,
         output=SpreadsheetCells,
         errors=SHEETS_ERRORS,
         kind="query",
         public_name="spreadsheets.readValues",
+    ),
+    Route(
+        "GET",
+        "spreadsheets/{node}/describe",
+        "spreadsheet_describe",
+        output=SpreadsheetOutline,
+        errors=SHEETS_ERRORS,
+        kind="query",
+        public_name="spreadsheets.describe",
     ),
     Route(
         "GET",

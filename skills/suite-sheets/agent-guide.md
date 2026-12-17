@@ -259,6 +259,45 @@ To change a few cells, write just those cells, with `null` for any between them.
 - One call writes up to 10,000 cells. It counts every cell sent, `null` ones too, and an empty row as one. In a create, it counts every sheet's cells together. Build a larger sheet with several writes.
 - A call's body is at most 1 MB.
 
+## Read part of a sheet, and how it looks
+
+Both reads take two optional query fields. Without them, a read answers as above.
+
+- `range` reads one sheet, or a part of one: `Costs`, `Costs!B2:D10`, `Costs!C5`, `Costs!A:C` (whole columns) or `Costs!2:5` (whole rows). Put a sheet name with spaces in quotes: `'Q1 costs'!A1:B9`. The answer has that one sheet, with `start`, the cell its first row and column begin at. `rows` count from `start`, not from A1.
+- `include` adds how the cells look, as a comma-separated list: `formats`, `sizes`, `merges`, `objects`. Each one is a field of the sheet:
+  - `formats`: each cell with a look, by its address, such as `{"B2": {"bold": true, "numberFormat": "0.00%"}}`. [data-model.md](data-model.md) names the fields. One call answers formats for up to 100,000 cells: send a smaller `range` for more.
+  - `sizes`: rows and columns with their own size, or hidden: `{"rows": {"2": {"size": 40, "manual": true}}, "cols": {"B": {"hidden": true}}}`.
+  - `merges`: the merged ranges that meet the range, such as `["A1:C1"]`.
+  - `objects`: everything on the sheet that meets the range other than merges, such as conditional formats, validation, filters, charts and the sheet's settings: `{"id", "type", "range", "value"}`. `range` is missing for a setting of the whole sheet, such as `freeze`.
+
+```sh
+curl -H "$AUTH" -H "$AGENT" "$SITE/api/suite/sheets/spreadsheets/<node>?range=Costs!A1:B5&include=formats,merges"
+```
+
+```json
+{ "data": { "rev": 41, "sheets": [
+  { "name": "Costs", "start": "A1", "rows": [["Item", "Cost"], ["Rent", "1200"]],
+    "formats": { "A1": { "bold": true } }, "merges": [] }
+] } }
+```
+
+A values read takes the same fields. It still works out the whole spreadsheet, so its limits stay those of a whole values read.
+
+To see how a spreadsheet is laid out without its cells, describe it:
+
+```sh
+curl -H "$AUTH" -H "$AGENT" $SITE/api/suite/sheets/spreadsheets/<node>/describe
+```
+
+```json
+{ "data": { "rev": 41, "sheets": [
+  { "name": "Costs", "used": "A1:D20", "frozen": { "rows": 1, "cols": 0 }, "merges": ["A1:D1"],
+    "protected": ["D2:D20"], "locked": false, "objects": [{ "id": "7.3", "type": "condFormat", "range": "D2:D20" }] }
+] } }
+```
+
+`used` is the smallest range that holds every typed cell, or `null` for an empty sheet. `protected` ranges and a `locked` sheet refuse writes, as in a tab. `range` with an unknown form is refused with `SheetsRefused` and `RANGE`, and an unknown `include` with `INCLUDE`.
+
 ## Write from a read
 
 A read answers `rev`, the revision it read. Send it back as `base_rev` in a cell write or a row height set. The write then lands where the cells were when you read them, not where they are now:
@@ -294,7 +333,7 @@ Every write and a create take an optional `key`, text of 1 to 200 characters tha
 
 ## Limits
 
-One user makes up to 30 creates, 30 cell writes, 30 row adds, 30 sheet adds and 30 row height sets a minute, each counted on its own, 60 reads and 10 values reads. A call past that answers `RateLimitExceededError` until the minute ends.
+One user makes up to 30 creates, 30 cell writes, 30 row adds, 30 sheet adds and 30 row height sets a minute, each counted on its own, 60 reads, describes counted with them, and 10 values reads. A call past that answers `RateLimitExceededError` until the minute ends.
 
 A read gives up to 1,000,000 cells, the empty ones before each sheet's last used cell included. A larger spreadsheet is refused with `SheetsRefused`.
 

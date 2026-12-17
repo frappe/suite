@@ -532,9 +532,29 @@ const operationSpreadsheetRowHeightsSet: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSpreadsheetRowHeightsSet,
 }
 
-export type SpreadsheetReadOutputTypedSheet = { name: string; rows: Array<Array<string>> }
+export type SpreadsheetReadOutputLineSizes = {
+  rows: { [key: string]: { [key: string]: number | boolean } }
+  cols: { [key: string]: { [key: string]: number | boolean } }
+}
 
-export type SpreadsheetReadInput = { node: string }
+export type SpreadsheetReadOutputSheetObject = {
+  id: string
+  type: string
+  range?: string
+  value: { [key: string]: unknown }
+}
+
+export type SpreadsheetReadOutputTypedSheet = {
+  name: string
+  rows: Array<Array<string>>
+  start?: string
+  formats?: { [key: string]: { [key: string]: unknown } }
+  sizes?: SpreadsheetReadOutputLineSizes
+  merges?: Array<string>
+  objects?: Array<SpreadsheetReadOutputSheetObject>
+}
+
+export type SpreadsheetReadInput = { range?: string; include?: string; node: string }
 
 export type SpreadsheetReadOutput = { sheets: Array<SpreadsheetReadOutputTypedSheet>; rev?: number }
 
@@ -578,9 +598,29 @@ const operationSpreadsheetRead: QueryRef<
   loadValidators: async () => (await import('./validators')).operationSpreadsheetRead,
 }
 
-export type SpreadsheetValuesOutputTypedSheet = { name: string; rows: Array<Array<string>> }
+export type SpreadsheetValuesOutputLineSizes = {
+  rows: { [key: string]: { [key: string]: number | boolean } }
+  cols: { [key: string]: { [key: string]: number | boolean } }
+}
 
-export type SpreadsheetValuesInput = { node: string }
+export type SpreadsheetValuesOutputSheetObject = {
+  id: string
+  type: string
+  range?: string
+  value: { [key: string]: unknown }
+}
+
+export type SpreadsheetValuesOutputTypedSheet = {
+  name: string
+  rows: Array<Array<string>>
+  start?: string
+  formats?: { [key: string]: { [key: string]: unknown } }
+  sizes?: SpreadsheetValuesOutputLineSizes
+  merges?: Array<string>
+  objects?: Array<SpreadsheetValuesOutputSheetObject>
+}
+
+export type SpreadsheetValuesInput = { range?: string; include?: string; node: string }
 
 export type SpreadsheetValuesOutput = {
   sheets: Array<SpreadsheetValuesOutputTypedSheet>
@@ -625,6 +665,67 @@ const operationSpreadsheetValues: QueryRef<
     'WriteBusy',
   ],
   loadValidators: async () => (await import('./validators')).operationSpreadsheetValues,
+}
+
+export type SpreadsheetDescribeOutputFrozen = { rows: number; cols: number }
+
+export type SpreadsheetDescribeOutputPlacedObject = { id: string; type: string; range?: string }
+
+export type SpreadsheetDescribeOutputSheetOutline = {
+  name: string
+  used: string | null
+  frozen: SpreadsheetDescribeOutputFrozen
+  merges: Array<string>
+  protected: Array<string>
+  locked: boolean
+  objects: Array<SpreadsheetDescribeOutputPlacedObject>
+}
+
+export type SpreadsheetDescribeInput = { node: string }
+
+export type SpreadsheetDescribeOutput = {
+  sheets: Array<SpreadsheetDescribeOutputSheetOutline>
+  rev: number
+}
+
+export type SpreadsheetDescribeError =
+  | 'DriveError'
+  | 'RateLimitExceededError'
+  | 'DriveNotFound'
+  | 'DriveForbidden'
+  | 'DriveLocked'
+  | 'DriveLinkExpired'
+  | 'SheetsRefused'
+  | 'WriteRefused'
+  | 'WriteBusy'
+
+const operationSpreadsheetDescribe: QueryRef<
+  SpreadsheetDescribeInput,
+  SpreadsheetDescribeOutput,
+  SpreadsheetDescribeError
+> = {
+  id: 'spreadsheet_describe',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'spreadsheets.describe',
+  method: 'GET',
+  path: 'spreadsheets/{node}/describe',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: [
+    'DriveError',
+    'RateLimitExceededError',
+    'DriveNotFound',
+    'DriveForbidden',
+    'DriveLocked',
+    'DriveLinkExpired',
+    'SheetsRefused',
+    'WriteRefused',
+    'WriteBusy',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSpreadsheetDescribe,
 }
 
 export type AgentGuideInput = Record<string, never>
@@ -1067,6 +1168,7 @@ export const api = {
     setRowHeights: operationSpreadsheetRowHeightsSet,
     read: operationSpreadsheetRead,
     readValues: operationSpreadsheetValues,
+    describe: operationSpreadsheetDescribe,
   },
   agentGuide: {
     read: operationAgentGuide,

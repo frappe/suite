@@ -2237,10 +2237,95 @@
       "pathParams": [
         "node"
       ],
-      "query": null,
+      "query": {
+        "properties": {
+          "range": {
+            "title": "Range",
+            "type": "string"
+          },
+          "include": {
+            "title": "Include",
+            "type": "string"
+          }
+        },
+        "title": "ReadQuery",
+        "type": "object"
+      },
       "body": null,
       "output": {
         "$defs": {
+          "LineSizes": {
+            "properties": {
+              "rows": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "title": "Rows",
+                "type": "object"
+              },
+              "cols": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "title": "Cols",
+                "type": "object"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "title": "LineSizes",
+            "type": "object"
+          },
+          "SheetObject": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "type": {
+                "title": "Type",
+                "type": "string"
+              },
+              "range": {
+                "title": "Range",
+                "type": "string"
+              },
+              "value": {
+                "additionalProperties": true,
+                "title": "Value",
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "value"
+            ],
+            "title": "SheetObject",
+            "type": "object"
+          },
           "TypedSheet": {
             "properties": {
               "name": {
@@ -2255,6 +2340,35 @@
                   "type": "array"
                 },
                 "title": "Rows",
+                "type": "array"
+              },
+              "start": {
+                "title": "Start",
+                "type": "string"
+              },
+              "formats": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Formats",
+                "type": "object"
+              },
+              "sizes": {
+                "$ref": "#/$defs/LineSizes"
+              },
+              "merges": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Merges",
+                "type": "array"
+              },
+              "objects": {
+                "items": {
+                  "$ref": "#/$defs/SheetObject"
+                },
+                "title": "Objects",
                 "type": "array"
               }
             },
@@ -2314,10 +2428,95 @@
       "pathParams": [
         "node"
       ],
-      "query": null,
+      "query": {
+        "properties": {
+          "range": {
+            "title": "Range",
+            "type": "string"
+          },
+          "include": {
+            "title": "Include",
+            "type": "string"
+          }
+        },
+        "title": "ReadQuery",
+        "type": "object"
+      },
       "body": null,
       "output": {
         "$defs": {
+          "LineSizes": {
+            "properties": {
+              "rows": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "title": "Rows",
+                "type": "object"
+              },
+              "cols": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "title": "Cols",
+                "type": "object"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "title": "LineSizes",
+            "type": "object"
+          },
+          "SheetObject": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "type": {
+                "title": "Type",
+                "type": "string"
+              },
+              "range": {
+                "title": "Range",
+                "type": "string"
+              },
+              "value": {
+                "additionalProperties": true,
+                "title": "Value",
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "value"
+            ],
+            "title": "SheetObject",
+            "type": "object"
+          },
           "TypedSheet": {
             "properties": {
               "name": {
@@ -2332,6 +2531,35 @@
                   "type": "array"
                 },
                 "title": "Rows",
+                "type": "array"
+              },
+              "start": {
+                "title": "Start",
+                "type": "string"
+              },
+              "formats": {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Formats",
+                "type": "object"
+              },
+              "sizes": {
+                "$ref": "#/$defs/LineSizes"
+              },
+              "merges": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Merges",
+                "type": "array"
+              },
+              "objects": {
+                "items": {
+                  "$ref": "#/$defs/SheetObject"
+                },
+                "title": "Objects",
                 "type": "array"
               }
             },
@@ -2360,6 +2588,158 @@
           "sheets"
         ],
         "title": "SpreadsheetCells",
+        "type": "object"
+      },
+      "errors": [
+        "DriveError",
+        "RateLimitExceededError",
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked",
+        "DriveLinkExpired",
+        "SheetsRefused",
+        "WriteRefused",
+        "WriteBusy"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "spreadsheet_describe",
+      "kind": "query",
+      "publicName": "spreadsheets.describe",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "spreadsheets/{node}/describe",
+      "pathParams": [
+        "node"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "Frozen": {
+            "properties": {
+              "rows": {
+                "title": "Rows",
+                "type": "integer"
+              },
+              "cols": {
+                "title": "Cols",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rows",
+              "cols"
+            ],
+            "title": "Frozen",
+            "type": "object"
+          },
+          "PlacedObject": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "type": {
+                "title": "Type",
+                "type": "string"
+              },
+              "range": {
+                "title": "Range",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "title": "PlacedObject",
+            "type": "object"
+          },
+          "SheetOutline": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "used": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Used"
+              },
+              "frozen": {
+                "$ref": "#/$defs/Frozen"
+              },
+              "merges": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Merges",
+                "type": "array"
+              },
+              "protected": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Protected",
+                "type": "array"
+              },
+              "locked": {
+                "title": "Locked",
+                "type": "boolean"
+              },
+              "objects": {
+                "items": {
+                  "$ref": "#/$defs/PlacedObject"
+                },
+                "title": "Objects",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "used",
+              "frozen",
+              "merges",
+              "protected",
+              "locked",
+              "objects"
+            ],
+            "title": "SheetOutline",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "sheets": {
+            "items": {
+              "$ref": "#/$defs/SheetOutline"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sheets",
+          "rev"
+        ],
+        "title": "SpreadsheetOutline",
         "type": "object"
       },
       "errors": [

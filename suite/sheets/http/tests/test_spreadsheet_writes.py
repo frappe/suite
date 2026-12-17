@@ -5,6 +5,7 @@ import tempfile
 import uuid
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -368,6 +369,16 @@ class TestSpreadsheetWrites(IntegrationTestCase):
                 self.assertIn("NEW_SYNC_ONLY", response.json["errors"][0]["message"])
 
         self.assertEqual(self.head(node), before)
+        for read in (
+            partial(sheets_routes.spreadsheet_read, node, "Data!A1"),
+            partial(sheets_routes.spreadsheet_values, node, None, "formats"),
+            partial(sheets_routes.spreadsheet_describe, node),
+        ):
+            with (
+                self.subTest(read.func.__name__),
+                self.assertRaisesRegex(agent.SheetsRefused, "^NEW_SYNC_ONLY"),
+            ):
+                read()
 
     def test_a_sheet_whose_name_is_taken_or_bad_is_not_added(self):
         node = self.create([{"name": "Data"}])

@@ -1,4 +1,5 @@
 import { colLabel } from '../utils/cells'
+import { refuse } from './agentRefusal'
 import { fromRuns, type Axis, type Run } from './ids'
 import type { Lists } from './lists'
 import { toIds } from './refs'
@@ -6,27 +7,6 @@ import { composeSteps } from './session/compose'
 import { listsAfter, type FormStep, type WriteForm } from './session/forms'
 import type { CellEdit, Step } from './steps'
 import type { SharedWorkbook } from './workbook'
-
-type BaseReason = 'gone' | 'changed' | 'old'
-
-interface BaseRefused {
-  reason: BaseReason
-  sheet?: string
-  cell?: string
-}
-
-export class BaseRefusal extends Error {
-  constructor(readonly refused: BaseRefused) {
-    super(refused.reason)
-  }
-}
-
-function refuse(reason: BaseReason, sheet?: string, cell?: string): never {
-  const refused: BaseRefused = { reason }
-  if (sheet !== undefined) refused.sheet = sheet
-  if (cell !== undefined) refused.cell = cell
-  throw new BaseRefusal(refused)
-}
 
 export function checkBase(base: number, copyRev: number) {
   if (base < copyRev) refuse('old')
@@ -78,12 +58,13 @@ export class BaseForm {
     cells: CellEdit[],
   ): WriteForm {
     const tab = lists.tab(sheet)
+    if (!tab) throw new Error(`An agent write set cells of a sheet it does not hold`)
     const before = base.tab(sheet)
     return {
       op: 'set',
       sheet,
       cells: cells.map(([r, c, text, numFmt]) => {
-        const name = colLabel(tab?.cols.pos(c) ?? 0) + ((tab?.rows.pos(r) ?? 0) + 1)
+        const name = colLabel(tab.cols.pos(c)) + (tab.rows.pos(r) + 1)
         this.cellNames.set(`${sheet}|${r}|${c}`, name)
         const row = before?.rows.pos(r) ?? -1
         const col = before?.cols.pos(c) ?? -1
@@ -115,7 +96,7 @@ export class BaseForm {
     const composed = composeSteps(this.form, false, { workbook, touchedAt: new Map() })
     if ('drop' in composed) {
       if (composed.drop === null) return []
-      return refuse('gone')
+      throw new Error(`An agent write was dropped: ${composed.drop}`)
     }
     const [gone] = composed.gone
     if (gone) refuse('gone', this.nameOf(gone.sheet), this.cellName(gone.sheet, gone.row, gone.col))
@@ -135,7 +116,7 @@ export class BaseForm {
 
   private checkAlive(head: Lists) {
     for (const sheet of this.sheetNames.keys())
-      if (!head.tab(sheet)) refuse('gone', this.nameOf(sheet))
+      if (!head.tab(sheet)) refuse('gone_sheet', this.nameOf(sheet))
     for (const { sheet, axis, id, name } of this.lines)
       if ((head.line(sheet, axis)?.pos(id) ?? -1) < 0) refuse('gone', this.nameOf(sheet), name)
   }
@@ -145,6 +126,8 @@ export class BaseForm {
   }
 
   private cellName(sheet: string, r: string, c: string): string {
-    return this.cellNames.get(`${sheet}|${r}|${c}`) ?? ''
+    const name = this.cellNames.get(`${sheet}|${r}|${c}`)
+    if (name === undefined) throw new Error(`An agent write moved to a cell it did not name`)
+    return name
   }
 }

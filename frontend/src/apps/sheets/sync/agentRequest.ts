@@ -7,8 +7,6 @@ import {
   checkValues,
   INPUT_MAX,
   placer,
-  Refusal,
-  refuse,
   SHEETS_MAX,
   shownSheets,
   startCell,
@@ -18,11 +16,13 @@ import {
   type Write,
 } from '../collab/agent'
 import { inProcessClient } from '../collab/conversion'
-import { dateOrderIn, fromDayFirst, toDayFirst } from '../core/date-order'
+import { dateOrderIn, fromDayFirst } from '../core/date-order'
 import { detectHyperlink, isAutoLinkText } from '../engine/links'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
-import { BaseForm, BaseRefusal, checkBase } from './agentBase'
+import { BaseForm, checkBase } from './agentBase'
+import { areaRead, areasOf, described, typedRows, type ReadAsk } from './agentRead'
+import { Refusal, refuse } from './agentRefusal'
 import type { SavedCopy } from './copy'
 import { openFast } from './fastFile'
 import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
@@ -45,7 +45,9 @@ interface WriteRequest extends Asked {
   base?: number
 }
 
-export type AgentRequest = WriteRequest | (Asked & { kind: 'read' | 'values' })
+type ReadRequest = Asked & ReadAsk & { kind: 'read' | 'values' }
+
+export type AgentRequest = WriteRequest | ReadRequest | (Asked & { kind: 'describe' })
 
 function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
   if (!fast) return null
@@ -136,18 +138,29 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
   } = openParts(fast ? parts.slice(0, -1) : parts, request.revs.length)
   const changes: Change[] = packed.map(unpacked)
   try {
-    if (request.kind !== 'write') checkSavedSize(request.kind, copy, changes)
+    const isArea =
+      (request.kind === 'read' || request.kind === 'values') &&
+      (request.range !== undefined || request.include !== undefined)
+    if (request.kind === 'values' || (request.kind === 'read' && request.range === undefined))
+      checkSavedSize(request.kind, copy, changes)
     const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
     if (request.kind === 'write' && request.base !== undefined)
       return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)
     if (request.kind === 'write')
       return { ops: new AgentWrite(workbook, request).steps(checked(request.write)) }
+    if (request.kind === 'describe') return { sheets: described(workbook) }
     if (request.kind === 'values' && workbook.hasTypedOver(VALUES_MAX)) refuse('too_many_values')
+    if (isArea) {
+      const asked = areasOf(workbook, request)
+      const shown =
+        request.kind === 'values' ? await valuesOf(workbook, typedSheets(workbook)) : undefined
+      return { sheets: areaRead(workbook, asked, shown) }
+    }
     const typed = typedSheets(workbook)
     return { sheets: request.kind === 'read' ? typed : await valuesOf(workbook, typed) }
   } catch (error) {
-    if (error instanceof Refusal || error instanceof BaseRefusal) return { refused: error.refused }
+    if (error instanceof Refusal) return { refused: error.refused }
     throw error
   }
 }
@@ -173,13 +186,10 @@ function writtenFrom(
 function typedSheets(workbook: SharedWorkbook): TypedSheet[] {
   checkReadSize(workbook.lists.live().map((tab) => workbook.typedWidths(tab.id)))
   const place = placer()
-  const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
-  return workbook.lists.live().map((tab) => {
-    const rows: string[][] = []
-    for (const { row, col, text } of workbook.typedCells(tab.id))
-      place(rows, row, col, asTyped(text))
-    return { name: tab.name, rows }
-  })
+  return workbook.lists.live().map((tab) => ({
+    name: tab.name,
+    rows: typedRows(workbook, tab, [0, 0, MAX_ROW - 1, MAX_COL - 1], place),
+  }))
 }
 
 async function valuesOf(workbook: SharedWorkbook, typed: TypedSheet[]) {

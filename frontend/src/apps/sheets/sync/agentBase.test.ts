@@ -93,7 +93,7 @@ describe('agentRequest write from a known rev', () => {
     const remove: Step = { op: 'tab', do: 'delete', sheet: MAIN }
     const { answer } = await writeAfter({ A1: 'a' }, [remove], cellsWrite('A1', [['x']]))
 
-    expect(answer).toEqual({ refused: { reason: 'gone', sheet: 'Main' } })
+    expect(answer).toEqual({ refused: { reason: 'gone_sheet', sheet: 'Main' } })
   })
 
   it('is refused, naming the cell, when someone typed in a cell it writes since', async () => {

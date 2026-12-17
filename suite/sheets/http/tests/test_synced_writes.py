@@ -268,3 +268,35 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
             self.assertTrue(held)
             with self.assertRaises(agent.WriteBusy):
                 routes.spreadsheet_read(node)
+
+    def test_a_read_of_a_range_answers_its_cells_how_they_look_and_the_sheet_outline(self):
+        node = self.create([{"name": "Data", "rows": [["a", "b"], ["c", "=A1"]]}, {"name": "Notes"}])
+        self.open_in_a_tab(node)
+        self.save(self.put("merge", {"range": ["0.1", "0.1", "0.1", "0.2"]}))
+        head = self.head(node)
+
+        read = routes.spreadsheet_read(node, "Data!A1:B2", "merges,sizes")
+        shown = routes.spreadsheet_values(node, "Data!B2")
+        outline = routes.spreadsheet_describe(node)
+
+        self.assertEqual(
+            read["sheets"],
+            [
+                {
+                    "name": "Data",
+                    "start": "A1",
+                    "rows": [["a", "b"], ["c", "=A1"]],
+                    "merges": ["A1:B1"],
+                    "sizes": {"rows": {}, "cols": {}},
+                }
+            ],
+        )
+        self.assertEqual(shown, {"sheets": [{"name": "Data", "start": "B2", "rows": [["a"]]}], "rev": head})
+        self.assertEqual(
+            [(sheet["name"], sheet["used"], sheet["merges"]) for sheet in outline["sheets"]],
+            [("Data", "A1:B2", ["A1:B1"]), ("Notes", None, [])],
+        )
+        self.assertEqual((read["rev"], outline["rev"]), (head, head))
+        for range_, include, refused in (("Data!B", None, "^RANGE: "), (None, "colours", "^INCLUDE: ")):
+            with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
+                routes.spreadsheet_read(node, range_, include)

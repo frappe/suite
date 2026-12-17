@@ -65,6 +65,9 @@ REASONS = {
     "changed": "CHANGED: {cell} on {sheet} changed after base_rev. Read it again before you write it",
     "old": "OLD_REV: base_rev is older than this spreadsheet keeps. Read the spreadsheet again",
     "base_ahead": "BAD_REV: base_rev is newer than the spreadsheet. Send the rev a read answered",
+    "range": "RANGE: range must name a sheet, or a sheet and its cells, such as Costs, Costs!B2:D10, Costs!A:C or Costs!2:5",
+    "include": "INCLUDE: include must list some of formats, sizes, merges and objects",
+    "too_large_range": "TOO_LARGE: formats on {sheet} cover over 100,000 cells: send a smaller range",
 }
 CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
@@ -211,33 +214,44 @@ def in_turn(node: str, write: dict, *, base_rev: int | None = None, key: str | N
         ) from None
 
 
-def read(node: str) -> dict:
+def read(node: str, range: object = None, include: object = None) -> dict:
     """Answer each sheet's cells as typed, from A1 to its last used row, in the form a write takes.
 
-    On the new sync it answers the rev it read at too, for a write to send back as `base_rev`.
+    On the new sync it answers the rev it read at too, for a write to send back as `base_rev`. `range` reads one
+    sheet or part of one, and `include` adds how its cells look.
     """
     check_readable(node)
+    area = area_of(range, include)
     doc = sync_rows.find_doc(node)
     if doc:
         try:
-            rev, answer = synced(doc, "read")
+            rev, answer = synced(doc, "read", request=area)
         except node_child.NodeFailed:
             raise no_answer() from None
 
         return {"sheets": answer["sheets"], "rev": rev}
 
+    if area:
+        raise SheetsRefused(_(NEW_SYNC_ONLY))
+
     logged = logged_parts(node)
     return {"sheets": answered({"read": True}, logged.checkpoint, logged.rows)["sheets"]}
 
 
-def values(node: str) -> dict:
+def values(node: str, range: object = None, include: object = None) -> dict:
     """Answer each sheet's cells as a tab shows them, in the typed read's shape: a formula as its result."""
     check_readable(node)
+    area = area_of(range, include)
     doc = sync_rows.find_doc(node)
     if doc:
         head = int(doc.head_rev)
-        work_out = partial(synced, doc, "values", VALUES_TIMEOUT_S)
+        work_out: Callable[[], tuple[int | None, dict]] = partial(
+            synced, doc, "values", VALUES_TIMEOUT_S, area
+        )
     else:
+        if area:
+            raise SheetsRefused(_(NEW_SYNC_ONLY))
+
         logged = logged_parts(node)
         head = logged.head
         work_out = partial(unsynced, {"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
@@ -261,9 +275,32 @@ def values(node: str) -> dict:
     return {"sheets": shown["sheets"]} if rev is None else {"sheets": shown["sheets"], "rev": rev}
 
 
-def unsynced(*args: object) -> tuple[None, dict]:
+def unsynced(
+    header: dict, checkpoint: bytes | None, rows: Sequence[bytes], timeout_s: float | None = None
+) -> tuple[None, dict]:
     """Answer a read of a spreadsheet on today's log, which has no rev to write from."""
-    return None, asked(*args)
+    return None, asked(header, checkpoint, rows, timeout_s)
+
+
+def describe(node: str) -> dict:
+    """Answer each sheet's used range, frozen rows and columns, merges, protected ranges and objects, without its
+    cells, and the rev."""
+    check_readable(node)
+    doc = sync_rows.find_doc(node)
+    if not doc:
+        raise SheetsRefused(_(NEW_SYNC_ONLY))
+
+    try:
+        rev, answer = synced(doc, "describe")
+    except node_child.NodeFailed:
+        raise no_answer() from None
+
+    return {"sheets": answer["sheets"], "rev": rev}
+
+
+def area_of(range: object, include: object) -> dict:
+    """Answer what a read asks for besides every sheet's cells, for the child to check."""
+    return {name: value for name, value in (("range", range), ("include", include)) if value is not None}
 
 
 def check_readable(node: str) -> None:
@@ -273,11 +310,11 @@ def check_readable(node: str) -> None:
 
 
 def synced(
-    doc: frappe._dict, kind: str, timeout_s: float = node_child.TIMEOUT_S, **request: object
+    doc: frappe._dict, kind: str, timeout_s: float = node_child.TIMEOUT_S, request: dict | None = None
 ) -> tuple[int, dict]:
     """Answer the rev and a read of a spreadsheet on the new sync; the child's failure stays NodeFailed when it ran."""
     try:
-        return sync_agent.ask(doc.id, kind, timeout_s, **request)
+        return sync_agent.ask(doc.id, kind, timeout_s, request=request)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
     except (sync_agent.NoPlace, CopyFailed):
@@ -287,10 +324,7 @@ def synced(
 def refuse(refused: dict) -> NoReturn:
     """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict."""
     reason = refused["reason"]
-    if reason == "gone" and not refused.get("cell"):
-        reason = "gone_sheet"
-
-    words = {"sheet": refused.get("sheet") or "", "cell": refused.get("cell")}
+    words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
     refusal = WriteRefused if reason in CONFLICTS else SheetsRefused
     raise refusal(_(REASONS[reason]).format(**words))
 
