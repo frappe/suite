@@ -74,8 +74,16 @@ host. It has no separate homepage. Drive owns creation, titles, sharing, and
 navigation. The editor keeps its toolbar and property bar, and a reader sees
 neither the property bar nor editing and history actions. The `/draw/` entry
 redirects to Home. Existing `/draw/editor?drawing=<name>` links open the adopted
-node through the document host. The editor has no version panel; Drive keeps
-versions from the log, and restoring one into a live drawing is not offered yet.
+node through the document host.
+
+The drawing's menu has Drive's Versions panel. Picking a version shows it read
+only over the live drawing, which stays as it is. Someone who can edit can
+restore it inside the open editor, as Writer and Slides do, because the server
+refuses a row restore for a drawing with a log. The tab reads the version (a
+live state, or an old `drawing/1` scene that it upgrades with the converter),
+and the content layer keeps the current state as a version first. Then one
+change makes the drawing match the version and keeps the ids of shapes that
+are still there, so everyone in the drawing sees it live.
 
 ## Live editing
 
