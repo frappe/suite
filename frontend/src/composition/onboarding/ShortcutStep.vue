@@ -49,7 +49,12 @@ function onPick(label: string) {
         {{ __('That was easy. “{0}” is one keystroke away from anywhere.', [picked]) }}
       </template>
       <template v-else>
-        {{ __('That’s it. Press {0} K from anywhere to search Suite.', [MOD_KEY]) }}
+        {{
+          __(
+            'That’s it. Press {0} K to search Suite. On a spreadsheet’s cells, it adds a link instead.',
+            [MOD_KEY],
+          )
+        }}
       </template>
     </p>
     <p v-else class="text-base text-ink-gray-5">{{ __('Try it now') }}</p>

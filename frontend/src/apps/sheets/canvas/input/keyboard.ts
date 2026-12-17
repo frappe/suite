@@ -1,4 +1,5 @@
 import { cellId, colLabel } from '../../utils/cells.js'
+import { isRefToggle, toggleRefAt } from '../../utils/formula-ref-toggle.js'
 import type { Cell, Selection, SelRange } from '../selection.js'
 import type { Editor, LeaveMove } from './editor.js'
 import { isPickToggle, isRefInput, type PickInput, type RangePicker } from './range-picker.js'
@@ -35,6 +36,8 @@ export interface KeyboardOptions {
   skipHiddenRow(r: number, dr: number): number
   skipHiddenCol(c: number, dc: number): number
   pageRows(): number
+  reveal(r: number, c: number): void
+  onMac(): boolean
   editValue(r: number, c: number): string
   forgetCells(ids: readonly string[]): void
   render(): void
@@ -198,6 +201,15 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return
     }
 
+    if (mod && e.key === 'Backspace') {
+      e.preventDefault()
+      o.reveal(r, c)
+      o.render()
+      return
+    }
+
+    if (e.key === 'Delete' && e.shiftKey && !mod && !o.onMac()) return
+
     if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
       e.preventDefault()
       clearSelection()
@@ -270,6 +282,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       e.preventDefault()
       if (barPicking === t && picker.isKeyPicking(t)) picker.keyCommit()
       barPicking = barPicking === t ? null : t
+      return
+    }
+    if (isRefToggle(e) && isRefInput(t) && !t.readOnly) {
+      if (picker.isKeyPicking(t)) picker.keyCommit()
+      const toggled = toggleRefAt(t.value, t.selectionEnd ?? t.value.length)
+      if (!toggled) return
+      e.preventDefault()
+      t.value = toggled.value
+      t.setSelectionRange(toggled.caret, toggled.caret)
+      t.dispatchEvent(new Event('input', { bubbles: true }))
       return
     }
     const target = picker.target()

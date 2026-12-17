@@ -17,6 +17,11 @@ export interface ClipboardTargetState {
 const TEXT_FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 
+function inPopup(el: unknown): boolean {
+  if (typeof el !== 'object' || el === null) return false
+  return 'closest' in el && typeof el.closest === 'function' && !!el.closest(POPUPS)
+}
+
 function isQuietControl(el: unknown): boolean {
   if (typeof el !== 'object' || el === null) return false
   if ('isContentEditable' in el && el.isContentEditable === true) return false
@@ -26,7 +31,7 @@ function isQuietControl(el: unknown): boolean {
     TEXT_FIELDS.has(el.tagName.toUpperCase())
   )
     return false
-  return !('closest' in el && typeof el.closest === 'function' && el.closest(POPUPS))
+  return !inPopup(el)
 }
 
 export function isCanvasClipboardTarget({
@@ -41,7 +46,8 @@ export function isCanvasClipboardTarget({
   editing,
 }: ClipboardTargetState): boolean {
   if (editing || activeEl === formulaEl) return false
-  if (activeEl === canvasEl || !!gridWrap?.contains(activeEl)) return true
+  if (activeEl === canvasEl) return true
+  if (gridWrap?.contains(activeEl)) return !inPopup(activeEl)
   if (!gridWrap || !editorRoot) return false
   if (pageTextSelected && action !== 'paste') return false
   if (activeEl == null || activeEl === bodyEl) return true

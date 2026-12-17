@@ -122,6 +122,7 @@ export interface GridOptions {
   cells?: CellProvider
   host?: GridHost
   lazyValues?: boolean
+  onMac?: () => boolean
 }
 
 export interface PxRect {
