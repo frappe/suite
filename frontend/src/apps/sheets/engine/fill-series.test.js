@@ -129,6 +129,15 @@ describe('planFill', () => {
     expect(writes).toEqual({ A1: 'red', B1: 'sky' })
   })
 
+  it('counts single letters back when filling upward, mirroring the downward series', () => {
+    const writes = planFill(
+      { r0: 2, c0: 0, r1: 3, c1: 0 },
+      { r0: 0, c0: 0, r1: 3, c1: 0 },
+      from({ A3: 'r', A4: 's' }),
+    )
+    expect(writes).toEqual({ A1: 'p', A2: 'q' })
+  })
+
   it('shifts each formula from its own source row when filling upward', () => {
     const writes = planFill(
       { r0: 2, c0: 0, r1: 3, c1: 0 },
