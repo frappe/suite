@@ -98,11 +98,17 @@ class TestTranscriptionGatewayClient(unittest.TestCase):
             "size": len(pcm),
             "sha256": hashlib.sha256(pcm).hexdigest(),
         }
-        ok_resp = Mock(status_code=200, ok=True, content=pcm)
+        ok_resp = Mock(status_code=200, ok=True)
+        ok_resp.__enter__ = Mock(return_value=ok_resp)
+        ok_resp.__exit__ = Mock(return_value=False)
+        ok_resp.iter_content.return_value = [pcm[:40], pcm[40:]]
         with patch("suite.meet.transcription.client.requests.get", return_value=ok_resp):
             self.assertEqual(client.download_source(seg), pcm)
 
-        bad_resp = Mock(status_code=200, ok=True, content=b"\xff" * len(pcm))
+        bad_resp = Mock(status_code=200, ok=True)
+        bad_resp.__enter__ = Mock(return_value=bad_resp)
+        bad_resp.__exit__ = Mock(return_value=False)
+        bad_resp.iter_content.return_value = [b"\xff" * len(pcm)]
         with (
             patch("suite.meet.transcription.client.requests.get", return_value=bad_resp),
             self.assertRaises(TranscriptionError) as ctx,
@@ -110,3 +116,38 @@ class TestTranscriptionGatewayClient(unittest.TestCase):
             client.download_source(seg)
         self.assertEqual(ctx.exception.code, "source_integrity_mismatch")
         self.assertFalse(ctx.exception.transient)
+
+        oversized_resp = Mock(status_code=200, ok=True)
+        oversized_resp.__enter__ = Mock(return_value=oversized_resp)
+        oversized_resp.__exit__ = Mock(return_value=False)
+        oversized_resp.iter_content.return_value = [b"\x01" * (len(pcm) + 1)]
+        with (
+            patch("suite.meet.transcription.client.requests.get", return_value=oversized_resp),
+            self.assertRaises(TranscriptionError) as ctx,
+        ):
+            client.download_source(seg)
+        self.assertEqual(ctx.exception.code, "source_integrity_mismatch")
+        self.assertFalse(ctx.exception.transient)
+
+    def test_enqueue_passes_transcription_job_not_reserved_job_name(self):
+        from suite.meet.transcription import runner
+
+        with patch("suite.meet.transcription.runner.frappe.enqueue") as enqueue:
+            runner.enqueue("MTJ-0001")
+        kwargs = enqueue.call_args.kwargs
+        self.assertEqual(kwargs["transcription_job"], "MTJ-0001")
+        self.assertNotIn("job_name", kwargs)
+        self.assertEqual(kwargs["job_id"], "meet-transcription:MTJ-0001")
+        self.assertTrue(kwargs["deduplicate"])
+
+    def test_owns_lease_requires_matching_token_hash_and_processing_status(self):
+        from suite.meet.transcription import runner
+
+        token_hash = hashlib.sha256(b"tok-1").hexdigest()
+        other_hash = hashlib.sha256(b"tok-2").hexdigest()
+        doc = frappe._dict(status="Processing", lease_token_hash=token_hash)
+        self.assertTrue(runner._owns_lease(doc, token_hash))
+        self.assertFalse(runner._owns_lease(doc, other_hash))
+        self.assertFalse(
+            runner._owns_lease(frappe._dict(status="Queued", lease_token_hash=token_hash), token_hash)
+        )

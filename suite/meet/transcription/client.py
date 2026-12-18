@@ -163,25 +163,34 @@ def authorize_manifest(job):
 
 
 def download_source(segment: dict) -> bytes:
+    expected_size = segment["size"]
     try:
-        response = requests.get(
+        with requests.get(
             segment["url"],
             headers={"Authorization": segment["authorization"]},
             timeout=(5, 30),
             allow_redirects=False,
-        )
+            stream=True,
+        ) as response:
+            if 300 <= response.status_code < 400:
+                raise TranscriptionError("source_redirect_refused", transient=False)
+            if response.status_code == 404:
+                raise TranscriptionError("source_missing", transient=False)
+            if response.status_code >= 500 or response.status_code == 429:
+                raise TranscriptionError("source_download_failed", transient=True)
+            if not response.ok:
+                raise TranscriptionError("source_download_rejected", transient=False)
+            buf = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                if len(buf) + len(chunk) > expected_size:
+                    raise TranscriptionError("source_integrity_mismatch", transient=False)
+                buf.extend(chunk)
     except requests.RequestException as err:
         raise TranscriptionError("source_download_failed", transient=True) from err
-    if 300 <= response.status_code < 400:
-        raise TranscriptionError("source_redirect_refused", transient=False)
-    if response.status_code == 404:
-        raise TranscriptionError("source_missing", transient=False)
-    if response.status_code >= 500 or response.status_code == 429:
-        raise TranscriptionError("source_download_failed", transient=True)
-    if not response.ok:
-        raise TranscriptionError("source_download_rejected", transient=False)
-    pcm = response.content
-    if len(pcm) != segment["size"] or hashlib.sha256(pcm).hexdigest() != segment["sha256"]:
+    pcm = bytes(buf)
+    if len(pcm) != expected_size or hashlib.sha256(pcm).hexdigest() != segment["sha256"]:
         raise TranscriptionError("source_integrity_mismatch", transient=False)
     return pcm
 
