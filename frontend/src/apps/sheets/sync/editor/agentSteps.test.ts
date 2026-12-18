@@ -10,21 +10,24 @@ import { isRecord } from './values'
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
 
-async function agentSteps(sheet: Sheet, steps: unknown[]) {
+function agentAsk(sheet: Sheet, steps: unknown[], base = sheet.server.head) {
   const { server } = sheet
   const saved = server.changes(0)
   const parts = [
     ...packedFiles(emptyCopy).map((file) => Buffer.from(file, 'base64')),
     ...saved.map(({ change }) => gzipSync(JSON.stringify(change))),
   ]
-  const browser = server.session('agent')
+  const browser = server.session(`agent ${server.head}`)
   const revs = saved.map(({ rev }) => rev)
   const write = { kind: 'steps', steps }
-  const answer = await agentRequest(
-    { revs, kind: 'write', write, browser, isNew: false, base: server.head },
-    parts,
-  )
+  return agentRequest({ revs, kind: 'write', write, browser, isNew: false, base }, parts)
+}
+
+async function agentSteps(sheet: Sheet, steps: unknown[], base?: number): Promise<number> {
+  const { server } = sheet
+  const answer = await agentAsk(sheet, steps, base)
   if (!('ops' in answer)) throw new Error(JSON.stringify(answer))
+  const browser = server.session(`agent ${server.head}`)
   const head = server.head
   const change = { v: 1, frame: head, batch: 1, ops: answer.ops }
   const push = { lineage: server.lineage, epoch: server.epoch, apply: server.apply }
@@ -37,6 +40,7 @@ async function agentSteps(sheet: Sheet, steps: unknown[]) {
   const message = { lineage: server.lineage, epoch: server.epoch, head: server.head }
   sheet.tell({ kind: 'changes', message: { ...message, changes: server.changes(head) } })
   await settle()
+  return landed.rev
 }
 
 const viewOf = (editor: Editor, name: string) => {
@@ -90,5 +94,54 @@ describe('an agent steps call seen live in an open tab', { timeout: 20_000 }, ()
     expect(await shownIn(ann)).toEqual({})
     expect(ann.stores.formats.get('A1', 'Main')).toEqual({ italic: true })
     expect(ann.stores.view.snapshot()).toHaveProperty('Notes')
+  })
+})
+
+describe('an agent undo seen live in an open tab', { timeout: 20_000 }, () => {
+  it('takes back the agent’s change, and Ctrl+Z still undoes only the tab’s own typing', async () => {
+    const sheet = new Sheet()
+    const ann = await openEditor(sheet, 'ann')
+    const bob = await openEditor(sheet, 'bob')
+    await type(ann, { A1: 'Item', A2: 'Rent' })
+    await settle()
+    const rev = await agentSteps(sheet, [
+      { op: 'set', range: 'Main!B1', rows: [['Cost'], [1200]] },
+      { op: 'format', range: 'Main!A1:B1', set: { bold: true } },
+    ])
+    await type(ann, { C1: 'note' })
+    await settle()
+    expect(await shownIn(ann)).toEqual({
+      A1: 'Item',
+      A2: 'Rent',
+      B1: 'Cost',
+      B2: '1200',
+      C1: 'note',
+    })
+
+    await agentSteps(sheet, [{ op: 'undo', rev }], rev - 1)
+
+    expect(await shownIn(ann)).toEqual({ A1: 'Item', A2: 'Rent', C1: 'note' })
+    expect(ann.stores.formats.get('A1', 'Main') ?? {}).toEqual({})
+    expect(await shownIn(bob)).toEqual({ A1: 'Item', A2: 'Rent', C1: 'note' })
+    await bob.sync.undo()
+    await ann.sync.undo()
+    await settle()
+    expect(await shownIn(ann)).toEqual({ A1: 'Item', A2: 'Rent' })
+    expect(await shownIn(bob)).toEqual({ A1: 'Item', A2: 'Rent' })
+  })
+
+  it('is refused, naming the cell, when the tab typed over what the agent wrote', async () => {
+    const sheet = new Sheet()
+    const ann = await openEditor(sheet, 'ann')
+    const rev = await agentSteps(sheet, [{ op: 'set', range: 'Main!A1', rows: [['agent']] }])
+    await type(ann, { A1: 'ann' })
+    await settle()
+
+    const answer = await agentAsk(sheet, [{ op: 'undo', rev }], rev - 1)
+
+    expect(answer).toEqual({
+      refused: { reason: 'undo_changed', sheet: 'Main', cell: 'A1', step: 1 },
+    })
+    expect(await shownIn(ann)).toEqual({ A1: 'ann' })
   })
 })

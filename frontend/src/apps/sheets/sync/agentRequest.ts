@@ -19,6 +19,7 @@ import { BaseForm, checkBase, coveredIn, type Kept } from './agentBase'
 import { areaRead, areasOf, described, type ReadAsk } from './agentRead'
 import { Refusal, refuse } from './agentRefusal'
 import { stepsWritten } from './agentSteps'
+import { undoneRev, undoneSteps } from './agentUndo'
 import { askedSheet, withEngine, type Asked } from './asked'
 import type { SavedCopy } from './copy'
 import { fromRuns, NEW_TAB, toRuns, type Axis } from './ids'
@@ -119,8 +120,16 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
     if (request.kind === 'values' || (request.kind === 'read' && request.range === undefined))
       checkSavedSize(request.kind, copy, changes)
     const workbook = open()
-    if (request.kind === 'write' && isSteps(request.write))
-      return { ops: stepsFrom(workbook, open, request, request.write.steps, copy, changes) }
+    if (request.kind === 'write' && isSteps(request.write)) {
+      const { steps } = request.write
+      const undone = undoneRev(steps)
+      return {
+        ops:
+          undone === null
+            ? stepsFrom(workbook, open, request, steps, copy, changes)
+            : undoneSteps(workbook, undone, request.revs, changes),
+      }
+    }
     if (request.kind === 'write' && request.base !== undefined)
       return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)

@@ -48,12 +48,15 @@ def ask(
     timeout_s: float = node.TIMEOUT_S,
     base_rev: int | None = None,
     request: dict | None = None,
+    from_rev: int | None = None,
 ) -> tuple[int, dict]:
     """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now.
 
-    With `base_rev` the child gets the sheet from a saved copy at or before it.
+    With `base_rev` the child gets the sheet from a saved copy at or before it. With `from_rev` it gets the sheet from a
+    saved copy at or before that rev too, without a base.
     """
-    from_copy = None if base_rev is None else copy_before(doc_id, base_rev)
+    at = base_rev if from_rev is None else from_rev
+    from_copy = None if at is None else copy_before(doc_id, at)
     based = {} if base_rev is None else {"base": base_rev}
     rev, answer = ask_child(doc_id, "agent", {"kind": kind, **(request or {}), **based}, timeout_s, from_copy)
     if "refused" in answer:
@@ -108,6 +111,25 @@ def copy_before(doc_id: str, base_rev: int) -> int | None:
     return kept[0]
 
 
+def check_undo(doc: frappe._dict, rev: int, user: str) -> None:
+    """Refuse an undo of `rev` unless it is a write that `user` made through these calls, after a saved copy the sheet
+    still keeps.
+
+    Only these calls mark their change `batch`, so a change saved in a tab is never one.
+    """
+    found = rows.load_change(doc.id, rev)
+    if found is None and rev <= int(doc.trimmed_rev):
+        raise CellsRefused({"reason": "undo_old"})
+
+    if found is None or found[0] != user or found[1].get("batch") != 1:
+        raise CellsRefused({"reason": "undo_rev"})
+
+    try:
+        copy_before(doc.id, rev - 1)
+    except CellsRefused:
+        raise CellsRefused({"reason": "undo_old"}) from None
+
+
 def keyed_sid(user: str, key: str) -> str:
     """Answer the session id that a write's key names, apart for each user."""
     return hashlib.sha256(f"{user}\n{key}".encode()).hexdigest()[:32]
@@ -119,6 +141,7 @@ def write(
     *,
     is_new: bool = False,
     base_rev: int | None = None,
+    undo: int | None = None,
     key: str | None = None,
     timeout_s: float = node.TIMEOUT_S,
 ) -> int:
@@ -126,8 +149,9 @@ def write(
 
     The browser's code turns it into a change; when someone else's change is in its way, it does so again on the newest
     sheet. In a sheet that `is_new`, the first tab added is the empty one it has. A write from `base_rev` carries the
-    text its cells had then, and is refused when a change it missed wrote in them. The child gets `timeout_s` for
-    each try.
+    text its cells had then, and is refused when a change it missed wrote in them. An `undo` takes back the change at
+    that rev, worked out from a saved copy before it, and is checked the same way. The child gets `timeout_s` for each
+    try.
     """
     user = frappe.session.user
     sid = frappe.generate_hash(length=32) if key is None else keyed_sid(user, key)
@@ -140,12 +164,13 @@ def write(
     for tried in range(TRIES):
         current = rows.load_doc(doc.id) or doc
         request = {"write": op, "browser": browser, "isNew": is_new}
-        rev, answer = ask(doc.id, "write", timeout_s, base_rev=base_rev, request=request)
+        from_rev = None if undo is None else undo - 1
+        rev, answer = ask(doc.id, "write", timeout_s, base_rev=base_rev, request=request, from_rev=from_rev)
         if not answer["ops"]:
             return rev
 
         change = {"v": 1, "frame": rev, "batch": 1, "ops": answer["ops"]}
-        if base_rev is not None:
+        if base_rev is not None or undo is not None:
             change["checked"] = 1
 
         push = {

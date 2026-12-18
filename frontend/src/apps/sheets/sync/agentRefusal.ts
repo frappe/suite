@@ -30,6 +30,11 @@ type Reason =
   | 'last_line'
   | 'sort_merged'
   | 'sort_too_large'
+  | 'undo_changed'
+  | 'undo_looks'
+  | 'undo_gone'
+  | 'undo_nothing'
+  | 'cant_undo'
 
 interface Refused {
   reason: Reason

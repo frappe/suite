@@ -127,6 +127,42 @@ export function listsAfter(lists: Lists, step: Step, oldTabs: OldTabs): Lists {
   return next
 }
 
+export const noOldTabs: OldTabs = () => []
+
+export interface Walked {
+  step: Step
+  before: Lists
+  after: Lists
+}
+
+export function walkOf(lists: Lists, steps: readonly Step[], oldTabs: OldTabs): Walked[] {
+  let at = steps.some(changesLists) ? lists.clone() : lists
+  return steps.map((step) => {
+    const before = at
+    at = listsAfter(before, step, oldTabs)
+    return { step, before, after: at }
+  })
+}
+
+export function namedTabs(step: Step): string[] {
+  const named = [
+    'sheet' in step ? step.sheet : null,
+    'from' in step ? step.from : null,
+    'cut' in step ? step.cut?.sheet : null,
+  ]
+  return named.flatMap((sheet) => (sheet ? [sheet] : []))
+}
+
+export function touchedBy(forms: readonly FormStep[][], step: Step, result: StepResult): Wrote {
+  const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
+  if (wrote.length && 'sheet' in step && step.sheet !== null)
+    for (const form of forms) touch(form, step.sheet, wrote)
+  return wrote
+}
+
+export const isFollowed = (step: Step, { status }: StepResult): boolean =>
+  movesForms(step) && status !== 'skip' && status !== 'stopped'
+
 export function lineOf(lists: Lists, step: { sheet: string; axis: Axis }): Line | undefined {
   return lists.line(step.sheet, step.axis)
 }

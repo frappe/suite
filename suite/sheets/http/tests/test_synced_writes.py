@@ -11,7 +11,7 @@ from suite.sheets.http.tests import test_spreadsheet_writes
 from suite.sheets.sync import agent as sync_agent
 from suite.sheets.sync import copies, copy_jobs, fast_copies, places, rows
 from suite.sheets.sync import node as node_child
-from suite.sheets.sync.tables import SESSION_TABLE
+from suite.sheets.sync.tables import CHANGE_TABLE, SESSION_TABLE
 from suite.sheets.sync.tests.support import OpenSheet, typed
 
 
@@ -367,6 +367,105 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         ):
             with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
                 routes.spreadsheet_steps_apply(node, steps)
+
+        self.assertEqual(self.head(node), head)
+
+    def test_an_agent_undoes_its_own_steps_and_an_undo_of_the_undo_redoes_them(self):
+        node = self.create([{"name": "Data", "rows": [["Item", "Cost"], ["pear", 2]]}])
+        self.open_in_a_tab(node)
+        steps = [
+            {"op": "set", "range": "Data!B2", "rows": [[5]]},
+            {"op": "format", "range": "Data!A1:B1", "set": {"bold": True}},
+            {"op": "add_tab", "name": "Notes"},
+        ]
+        rev = routes.spreadsheet_steps_apply(node, steps)["rev"]
+        self.save(typed(A3="a person's row"))
+
+        undo = routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])["rev"]
+
+        self.assertEqual(undo, self.head(node))
+        self.assertEqual(
+            self.cells(node),
+            {"Data": {"A1": "Item", "B1": "Cost", "A2": "pear", "B2": "2", "A3": "a person's row"}},
+        )
+        self.assertEqual(routes.spreadsheet_read(node, "Data!A1", "formats")["sheets"][0]["formats"], {})
+
+        routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": undo}])
+        self.assertEqual(self.cells(node)["Data"]["B2"], "5")
+        self.assertEqual(
+            [sheet["name"] for sheet in routes.spreadsheet_describe(node)["sheets"]], ["Data", "Notes"]
+        )
+
+    def test_an_undo_is_refused_for_a_change_that_is_not_the_users_own_agent_write(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        self.open_in_a_tab(node)
+        typed_in_a_tab = self.save(typed(B1="tab"))["rev"]
+        others = routes.spreadsheet_steps_apply(
+            node, [{"op": "set", "range": "Data!C1", "rows": [["other"]]}]
+        )["rev"]
+        change = frappe.qb.Table(CHANGE_TABLE)
+        frappe.qb.update(change).set(change.user, "Guest").where(change.rev == others).where(
+            change.doc_id == self.doc_id
+        ).run()
+        own = routes.spreadsheet_steps_apply(node, [{"op": "set", "range": "Data!A1", "rows": [["mine"]]}])[
+            "rev"
+        ]
+        head = self.head(node)
+
+        for steps, refused in (
+            ([{"op": "undo", "rev": typed_in_a_tab}], "^UNDO_REV: "),
+            ([{"op": "undo", "rev": others}], "^UNDO_REV: "),
+            ([{"op": "undo", "rev": head + 1}], "^UNDO_REV: "),
+            (
+                [{"op": "undo", "rev": own}, {"op": "format", "range": "Data!A1", "set": {"bold": True}}],
+                "^UNDO: ",
+            ),
+            ([{"op": "undo", "rev": "last"}], r"^STEP: the field rev .* \(step 1\)$"),
+            ([{"op": "undo", "rev": own, "range": "Data!A1"}], r"^STEP: the field range .* \(step 1\)$"),
+        ):
+            with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
+                routes.spreadsheet_steps_apply(node, steps)
+
+        with self.assertRaisesRegex(agent.SheetsRefused, "^UNDO: "):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": own}], base_rev=head)
+
+        self.assertEqual(self.head(node), head)
+
+    def test_an_undo_over_a_persons_edit_since_is_refused_naming_the_cell(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "set", "range": "Data!A1", "rows": [["b", "c"]]}])[
+            "rev"
+        ]
+        self.save(typed(B1="person"))
+        head = self.head(node)
+
+        with self.assertRaisesRegex(
+            agent.WriteRefused, r"^CHANGED: B1 on Data changed after the change you undo"
+        ):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        self.assertEqual((self.head(node), self.cells(node)["Data"]), (head, {"A1": "b", "B1": "person"}))
+
+    def test_an_undo_of_a_change_older_than_the_kept_copies_or_undone_already_is_refused(self):
+        node = self.create([{"name": "Data", "rows": [["a"], ["b"]]}])
+        self.open_in_a_tab(node)
+        rev = routes.spreadsheet_steps_apply(node, [{"op": "insert_rows", "range": "Data!2:2"}])["rev"]
+        [inserted] = rows.load_change(self.doc_id, rev)[1]["ops"]
+        self.assertIn(
+            "rev", self.save({"op": "delete", "sheet": "0.1", "axis": "row", "ids": [inserted["ids"]]})
+        )
+        head = self.head(node)
+
+        with self.assertRaisesRegex(agent.WriteRefused, r"^NOTHING: .* \(step 1\)$"):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
+
+        copy_jobs.make_copy(self.doc_id)
+        with (
+            patch.object(copies, "copy_revs", return_value=[]),
+            self.assertRaisesRegex(agent.WriteRefused, "^OLD_REV: the change is older"),
+        ):
+            routes.spreadsheet_steps_apply(node, [{"op": "undo", "rev": rev}])
 
         self.assertEqual(self.head(node), head)
 

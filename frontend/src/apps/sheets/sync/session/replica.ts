@@ -8,14 +8,17 @@ import { cellKey, movedBack, movesIn, stillOwn, toForm, type Moved } from './edi
 import {
   changesLists,
   follow,
+  isFollowed,
   isWrite,
   listsAfter,
   movesForms,
+  namedTabs,
   sheetsOf,
-  touch,
+  touchedBy,
   touchLooks,
   undoForm,
   waitsForServer,
+  walkOf,
   type FormCell,
   type FormStep,
   type SavedChange,
@@ -512,14 +515,9 @@ export class Replica {
   }
 
   private walk(steps: readonly Step[]) {
-    let lists = this.workbook.lists
-    if (steps.some(changesLists)) lists = lists.clone()
-    this.listsThen = lists
-    return steps.map((step) => {
-      const before = lists
-      lists = listsAfter(before, step, this.oldTabs)
-      return { step, before, after: lists }
-    })
+    const walk = walkOf(this.workbook.lists, steps, this.oldTabs)
+    this.listsThen = walk[0]?.before ?? this.workbook.lists
+    return walk
   }
 
   private forgetUndo(): void {
@@ -542,9 +540,7 @@ export class Replica {
     const forms = this.formsBefore(rev)
     if (!isOwn) {
       for (const sheet of namedTabs(step)) this.touchedAt.set(sheet, rev)
-      const wrote = (result.cells ?? []).filter(({ status }) => status === 'write')
-      if (wrote.length && 'sheet' in step && step.sheet !== null)
-        for (const form of forms) touch(form, step.sheet, wrote)
+      const wrote = touchedBy(forms, step, result)
       for (const unsent of this.unsent)
         if (
           unsent.kind !== 'edit' &&
@@ -553,7 +549,7 @@ export class Replica {
         )
           this.options.tell({ kind: 'cant-undo', action: actionOf(unsent), cells: [] })
     }
-    if (!movesForms(step) || result.status === 'skip' || result.status === 'stopped') return
+    if (!isFollowed(step, result)) return
     this.landed.follow(step)
     for (const form of forms) follow(form, step, before, after)
   }
@@ -718,15 +714,6 @@ function skippedCells(steps: readonly Step[], results: readonly StepResult[]): C
       )
     return [...skippedIn(cells, step.sheet), ...skippedIn(cut, step.cut?.sheet ?? step.sheet)]
   })
-}
-
-function namedTabs(step: Step): string[] {
-  const named = [
-    'sheet' in step ? step.sheet : null,
-    'from' in step ? step.from : null,
-    'cut' in step ? step.cut?.sheet : null,
-  ]
-  return named.flatMap((sheet) => (sheet ? [sheet] : []))
 }
 
 export function updateOf(steps: readonly Step[], from: SheetUpdate['from']): SheetUpdate {
