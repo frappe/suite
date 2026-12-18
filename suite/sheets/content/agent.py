@@ -86,8 +86,6 @@ REASONS = {
     "a value. Sort it in a tab",
     "sort_too_heavy": "TOO_HEAVY: the formulas take too long or too much memory to work out for a sort here. Sort it "
     "in a tab",
-    "sort_failed": "FAILED: the converter failed to work out the values for a sort. It gets the same answer until "
-    "the spreadsheet changes. Sort it in a tab",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
     downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
     "spread over more than {places} places, or more memory than the server gives a file: read it instead",
@@ -125,12 +123,8 @@ class WriteBusy(frappe.ValidationError):
         self.retry_ms = retry_ms
 
 
-class SortStopped(Exception):
-    """A sort's child ran out of time or memory, or failed, while it worked out the values."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
+class SortTooHeavy(Exception):
+    """A steps call's child, given a values read's time for its sort, ran out of time or memory."""
 
 
 class Unchanged(Exception):
@@ -227,8 +221,8 @@ def set_row_heights(
 def apply_steps(node: str, steps: object, base_rev: object = None, key: object = None) -> int:
     """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes.
 
-    A call with a sort works out the spreadsheet's values, so it has a values read's limits, and one refused for its
-    time, its memory or a failure is refused again at once until the spreadsheet changes.
+    A call with a sort works out the spreadsheet's values, so it has a values read's size and time, and one that runs out
+    of time or memory is refused again at once until the spreadsheet changes.
     """
     writable(node)
     doc = sync_rows.find_doc(node)
@@ -242,14 +236,14 @@ def apply_steps(node: str, steps: object, base_rev: object = None, key: object =
 
     heavy = SORT_HEAVY_KEY.format(node=node)
     head = int(doc.head_rev)
-    if reason := refused_at(heavy, head):
-        raise SheetsRefused(_(REASONS[f"sort_{reason}"]))
+    if refused_at(heavy, head):
+        raise SheetsRefused(_(REASONS["sort_too_heavy"]))
 
     try:
         return in_turn(node, write, base_rev=base, key=keyed, timeout_s=VALUES_TIMEOUT_S)
-    except SortStopped as stopped:
-        remember_refusal(heavy, head, stopped.reason)
-        raise SheetsRefused(_(REASONS[f"sort_{stopped.reason}"])) from None
+    except SortTooHeavy:
+        remember_refusal(heavy, head, "too_heavy")
+        raise SheetsRefused(_(REASONS["sort_too_heavy"])) from None
 
 
 def sorts(steps: object) -> bool:
@@ -640,7 +634,7 @@ def push_synced(
     timeout_s: float | None = None,
 ) -> int:
     """Push `write` to a spreadsheet on the new sync. With `timeout_s` the child gets that long, and one that runs out
-    of time or memory, or fails, raises SortStopped."""
+    of time or memory raises SortTooHeavy."""
     check_carried(write)
     limit = {} if timeout_s is None else {"timeout_s": timeout_s}
     try:
@@ -652,8 +646,8 @@ def push_synced(
     except (sync_agent.Busy, content.Refusal):
         raise WriteBusy("busy") from None
     except node_child.NodeFailed as failed:
-        if timeout_s is not None and (reason := stopped_reason(failed)):
-            raise SortStopped(reason) from None
+        if timeout_s is not None and isinstance(failed, node_child.NodeTimedOut | node_child.NodeOutOfMemory):
+            raise SortTooHeavy from None
 
         raise no_answer() from None
     except (sync_agent.NoPlace, CopyFailed):

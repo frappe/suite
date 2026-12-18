@@ -120,7 +120,7 @@ export async function agentRequest(request: AgentRequest, parts: readonly Uint8A
       checkSavedSize(request.kind, copy, changes)
     const workbook = open()
     if (request.kind === 'write' && isSteps(request.write))
-      return { ops: stepsFrom(workbook, request, request.write.steps, copy, changes) }
+      return { ops: stepsFrom(workbook, open, request, request.write.steps, copy, changes) }
     if (request.kind === 'write' && request.base !== undefined)
       return { ops: writtenFrom(request.base, workbook, request, copy, changes) }
     for (const change of changes) workbook.apply(change)
@@ -148,6 +148,7 @@ function isSteps(write: unknown): write is { kind: 'steps'; steps: unknown } {
 
 function stepsFrom(
   workbook: SharedWorkbook,
+  open: () => SharedWorkbook,
   request: WriteRequest,
   steps: unknown,
   copy: SavedCopy,
@@ -158,8 +159,13 @@ function stepsFrom(
   const seen =
     base === undefined ? changes.length : request.revs.filter((rev) => rev <= base).length
   for (const change of changes.slice(0, seen)) workbook.apply(change)
-  const later = base === undefined ? null : changes.slice(seen)
-  return stepsWritten(workbook, new AgentWrite(workbook, request), steps, later)
+  const atHead = () => {
+    const head = open()
+    for (const change of changes) head.apply(change)
+    return head
+  }
+  const typist = new AgentWrite(workbook, request)
+  return stepsWritten(workbook, typist, steps, seen < changes.length ? atHead : null)
 }
 
 function writtenFrom(

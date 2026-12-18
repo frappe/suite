@@ -370,7 +370,7 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
         self.assertEqual(self.head(node), head)
 
-    def test_a_sort_whose_child_fails_is_refused_at_that_rev_and_gets_the_values_reads_time(self):
+    def test_a_sort_past_the_values_reads_time_is_refused_at_that_rev_and_a_crash_is_not_kept(self):
         node = self.create([{"name": "Data", "rows": [[2], [1]]}])
         sort = [{"op": "sort", "range": "Data!A:A", "by": [{"col": "A"}]}]
         crashed = node_child.NodeFailed("exit 1: TypeError")
@@ -378,10 +378,16 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
 
         with patch.object(node_child, "ask", side_effect=crashed) as asked:
             for _try in range(2):
-                with self.assertRaisesRegex(agent.SheetsRefused, "^FAILED: .*sort"):
+                with self.assertRaises(agent.WriteBusy):
                     routes.spreadsheet_steps_apply(node, sort)
+        self.assertEqual(asked.call_count, 2)
 
+        with patch.object(node_child, "ask", side_effect=node_child.NodeTimedOut("TimeoutExpired")) as asked:
+            for _try in range(2):
+                with self.assertRaisesRegex(agent.SheetsRefused, "^TOO_HEAVY: .*sort"):
+                    routes.spreadsheet_steps_apply(node, sort)
         self.assertEqual((asked.call_count, asked.call_args.args[2]), (1, agent.VALUES_TIMEOUT_S))
+
         routes.spreadsheet_cells_write(node, "Data", "A3", [[0]])
         routes.spreadsheet_steps_apply(node, sort)
         self.assertEqual(self.cells(node)["Data"], {"A1": "0", "A2": "1", "A3": "2"})

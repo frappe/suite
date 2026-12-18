@@ -123,6 +123,14 @@ describe('agent steps: rows and columns', () => {
     expect(workbook.textAt('A2')).toBe('x')
   })
 
+  it('deletes columns and what is in them', async () => {
+    const workbook = await applied(sheetWith({ A1: 'a', B1: 'b', C1: 'c', D1: '=C1' }), [
+      { op: 'delete_cols', range: 'Main!B:B' },
+    ])
+
+    expect(['A1', 'B1', 'C1'].map((cell) => workbook.textAt(cell))).toEqual(['a', 'c', '=B1'])
+  })
+
   it('refuses a step that names cells where it wants whole rows', async () => {
     const answer = await stepsOn(new TestWorkbook(), [{ op: 'insert_rows', range: 'Main!A2' }])
 
@@ -308,6 +316,31 @@ describe('agent steps from a known rev', () => {
     )
 
     expect(refused(answer)).toEqual({ reason: 'gone', sheet: 'Main', cell: 'row 2', step: 1 })
+  })
+
+  it('deletes rows, adds, copies and moves tabs and sorts when a person typed elsewhere since', async () => {
+    const workbook = await applied(
+      sheetWith({ A1: 'c', A2: 'a', A3: 'b' }),
+      [
+        { op: 'delete_rows', range: 'Main!2:2' },
+        { op: 'add_tab', name: 'New' },
+        { op: 'duplicate_tab', sheet: 'Main', name: 'Main copy' },
+        { op: 'move_tab', sheet: 'New', to: 1 },
+        { op: 'sort', range: 'Main!A1:A2', by: [{ col: 'A' }] },
+      ],
+      [set({ C5: 'typed by a person' })],
+      1,
+    )
+
+    const names = workbook.lists.live().map(({ name }) => name)
+    expect(names).toEqual(['New', 'Main', 'Main copy', 'Data'])
+    expect(['A1', 'A2', 'C4'].map((cell) => workbook.textAt(cell))).toEqual([
+      'b',
+      'c',
+      'typed by a person',
+    ])
+    const copy = workbook.lists.named('Main copy')?.id ?? ''
+    expect(['A1', 'A2'].map((cell) => workbook.textAt(cell, copy))).toEqual(['c', 'b'])
   })
 
   it('is refused when someone typed in a cell it writes since', async () => {

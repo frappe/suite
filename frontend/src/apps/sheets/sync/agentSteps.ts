@@ -20,7 +20,7 @@ import { composeSteps } from './session/compose'
 import { addedLines, toForm } from './session/edits'
 import { listsAfter, type FormStep, type WriteForm } from './session/forms'
 import type { Edit, SortKey } from './session/types'
-import type { CellEdit, Change, Json, ObjectType, Step } from './steps'
+import type { CellEdit, Json, ObjectType, Step } from './steps'
 import type { SharedWorkbook } from './workbook'
 
 export const STEPS_MAX = 100
@@ -144,32 +144,22 @@ export function stepsWritten(
   workbook: SharedWorkbook,
   typist: AgentWrite,
   given: unknown,
-  later: readonly Change[] | null,
+  atHead: (() => SharedWorkbook) | null,
 ): Step[] {
   const steps = checkedSteps(given)
   if (steps.some(({ op }) => op === 'sort') && workbook.hasTypedOver(VALUES_MAX))
     refuse('sort_too_large')
   const build = new StepsBuild(workbook, typist)
   const groups = steps.map((step, at) => inStep(at, () => build.add(step)))
-  build.takeBack()
-  if (!later?.length) return build.steps
-  for (const change of later) workbook.apply(change)
-  const landed: Step[] = []
-  const takeBacks: (() => void)[] = []
-  try {
-    groups.forEach((group, at) =>
-      inStep(at, () => {
-        checkAlive(workbook, group)
-        checkKept(workbook, group)
-        const { steps: made, takeBack } = composedOn(workbook, group)
-        takeBacks.push(takeBack)
-        landed.push(...made)
-      }),
-    )
-  } finally {
-    for (const takeBack of takeBacks.reverse()) takeBack()
-  }
-  return landed
+  if (!atHead) return build.steps
+  const head = atHead()
+  return groups.flatMap((group, at) =>
+    inStep(at, () => {
+      checkAlive(head, group)
+      checkKept(head, group)
+      return composedOn(head, group)
+    }),
+  )
 }
 
 function checkAlive(workbook: SharedWorkbook, group: Group) {
@@ -199,27 +189,22 @@ function composedOn(workbook: SharedWorkbook, group: Group) {
   if ('drop' in composed) {
     const first = [...group.tabs.values()][0]
     if (composed.drop === 'sort-merged') refuse('sort_merged', first)
-    if (composed.drop === null) return { steps: [], takeBack: () => {} }
+    if (composed.drop === null) return []
     refuse('gone_sheet', first)
   }
   const [gone] = composed.gone
   if (gone) refuse('gone', nameOf(gone.sheet), cellOf(gone.sheet, gone.row, gone.col))
-  const { results, takeBack } = workbook.try(composed.steps)
-  try {
-    composed.steps.forEach((step, at) => {
-      if (step.op !== 'set' && step.op !== 'paste') return
-      for (const { r, c, status } of results[at]?.cells ?? []) {
-        if (status === 'dead') refuse('gone', nameOf(step.sheet), cellOf(step.sheet, r, c))
-        if (status === 'skip' || status === 'stopped')
-          refuse('changed', nameOf(step.sheet), cellOf(step.sheet, r, c))
-      }
-    })
-    checkCovered(workbook, composed.steps, group)
-  } catch (error) {
-    takeBack()
-    throw error
-  }
-  return { steps: composed.steps, takeBack }
+  const { results } = workbook.try(composed.steps)
+  composed.steps.forEach((step, at) => {
+    if (step.op !== 'set' && step.op !== 'paste') return
+    for (const { r, c, status } of results[at]?.cells ?? []) {
+      if (status === 'dead') refuse('gone', nameOf(step.sheet), cellOf(step.sheet, r, c))
+      if (status === 'skip' || status === 'stopped')
+        refuse('changed', nameOf(step.sheet), cellOf(step.sheet, r, c))
+    }
+  })
+  checkCovered(workbook, composed.steps, group)
+  return composed.steps
 }
 
 function checkCovered(workbook: SharedWorkbook, steps: readonly Step[], group: Group) {
@@ -239,7 +224,6 @@ type Builder = (build: StepsBuild, step: Fields, group: Group) => Edit[]
 
 class StepsBuild {
   readonly steps: Step[] = []
-  private readonly takeBacks: (() => void)[] = []
   private cellCount = 0
   private keptSeen = 0
 
@@ -263,16 +247,11 @@ class StepsBuild {
       if (composed.drop !== null) throw new Error(`An agent step was dropped: ${composed.drop}`)
       return group
     }
-    const { results, takeBack } = this.workbook.try(composed.steps)
-    this.takeBacks.push(takeBack)
+    const { results } = this.workbook.try(composed.steps)
     if (results.some(({ status }) => status === 'skip' || status === 'stopped'))
       throw new Error('An agent step was skipped on the sheet it was made on')
     this.steps.push(...composed.steps)
     return group
-  }
-
-  takeBack() {
-    for (const takeBack of this.takeBacks.splice(0).reverse()) takeBack()
   }
 
   count(cells: number) {
@@ -474,8 +453,8 @@ function insertLines(axis: Axis): Builder {
     if (first > line.length) build.idAt(tab, axis, first - 1)
     build.takeTyped()
     const [browser, start] = build.typist.newIds(count).split('.').map(Number)
-    const before = line.at(first)
-    const like = before ?? line.at(first - 1)
+    const before = line.at(first) ?? null
+    const like = before ?? line.at(first - 1) ?? null
     const numberFormats: [string, string][] = []
     if (like)
       for (const [r, c] of build.workbook.filled(tab.id, { axis, ids: toRuns([like]) })) {
@@ -666,20 +645,19 @@ function sort(build: StepsBuild, step: Fields, group: Group): Edit[] {
   if (step.header !== undefined && typeof step.header !== 'boolean') refuseField('header')
   const { by } = step
   if (!Array.isArray(by) || !by.length || by.length > SORT_KEYS_MAX) refuseField('by')
-  const keys = by.map((key): SortKey => {
+  const keys = by.flatMap((key): SortKey[] => {
     if (!isRecord(key) || !Object.keys(key).every((field) => field === 'col' || field === 'order'))
       refuseField('by')
     const col = colNumber(key.col, 'by')
     if (col < box[1] || col > box[3]) refuseField('by')
     if (key.order !== undefined && !oneOf('asc', 'desc')(key.order)) refuseField('by')
     const id = tab.cols.at(col)
-    if (!id) refuseField('by')
-    return { col: id, direction: key.order === 'desc' ? 'desc' : 'asc' }
+    return id ? [{ col: id, direction: key.order === 'desc' ? 'desc' : 'asc' }] : []
   })
   const top = box[0] + (step.header ? 1 : 0)
   const bottom = Math.min(box[2], tab.rows.length - 1)
   const right = Math.min(box[3], tab.cols.length - 1)
-  if (bottom <= top) return []
+  if (bottom <= top || !keys.length) return []
   if (isProtected(build, tab, [top, box[1], bottom, right]))
     refuse('protected', tab.name, a1([top, box[1], bottom, right]))
   const rows = build.lineRuns(tab, 'row', top, bottom, group)
