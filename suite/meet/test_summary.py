@@ -73,7 +73,10 @@ class TestSummaryPipeline(unittest.TestCase):
                     {"text": "Ungrounded", "owner": "Rohan", "due": None, "refs": []},
                 ],
                 "discussion_notes": [{"topic": "Security & <Tags>", "summary": "Escaped.", "refs": ["S4"]}],
-                "open_questions": [],
+                "open_questions": [
+                    {"text": "No open questions were raised in this meeting.", "refs": ["S1"]},
+                    {"text": "None.", "refs": ["S2"]},
+                ],
             },
             parsed,
         )

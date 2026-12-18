@@ -41,6 +41,18 @@ TERMINAL_STATUSES = ("Completed", "Cancelled", "Failed")
 _LINE_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\s*-\s*(\d{2}:\d{2}:\d{2})\]\s+(.+)$")
 _GAP_RE = re.compile(r"^\[(?:Possible )?[Mm]issing audio:.*\]$")
 _XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_EMPTY_ITEM_RE = re.compile(
+    r"^(?:"
+    r"none\b|"
+    r"n/?a\b|"
+    r"no\s+(?:explicit\s+|concrete\s+|specific\s+|clear\s+|new\s+|unresolved\s+|formal\s+)?"
+    r"(?:decisions?|action\s+items?|commitments?|tasks?|follow[- ]?ups?|open\s+questions?|questions?|discussion\s+notes?|items?)\b|"
+    r"nothing\s+(?:concrete|decided|assigned|unresolved|raised|to\s+report)\b|"
+    r"there\s+(?:were|are)\s+no\s+(?:explicit\s+|concrete\s+)?"
+    r"(?:decisions?|action\s+items?|commitments?|open\s+questions?|questions?|follow[- ]?ups?)\b"
+    r")",
+    re.IGNORECASE,
+)
 _TransientLLMError = inference.TransientInferenceError
 _PermanentLLMError = inference.PermanentInferenceError
 
@@ -241,12 +253,17 @@ def _valid_refs(refs: Any, seg_map: dict[str, Segment]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _is_placeholder(text: str) -> bool:
+    return bool(_EMPTY_ITEM_RE.match(text.strip()))
+
+
 def _collect_text_items(items: Any, seg_map: dict[str, Segment], limit: int) -> tuple[TextItem, ...]:
     out: list[TextItem] = []
     for item in items or []:
         if (
             isinstance(item, dict)
             and (text := _clean(item.get("text"), 200))
+            and not _is_placeholder(text)
             and (refs := _valid_refs(item.get("refs"), seg_map))
         ):
             out.append(TextItem(text, refs))
@@ -264,7 +281,7 @@ def validate_summary(raw: dict[str, Any], parsed: ParsedTranscript) -> Validated
         if not isinstance(item, dict):
             continue
         text, refs = _clean(item.get("text"), 200), _valid_refs(item.get("refs"), seg_map)
-        if text and refs:
+        if text and not _is_placeholder(text) and refs:
             raw_owner = _clean(item.get("owner"), 120)
             owner = speakers.get(raw_owner.casefold()) if raw_owner else None
             actions.append(ActionItem(text, owner, _clean(item.get("due"), 60) or None, refs))
@@ -280,7 +297,7 @@ def validate_summary(raw: dict[str, Any], parsed: ParsedTranscript) -> Validated
             _clean(item.get("summary"), 220),
             _valid_refs(item.get("refs"), seg_map),
         )
-        if topic and body and refs:
+        if topic and body and not _is_placeholder(body) and refs:
             notes.append(DiscussionNote(topic, body, refs))
             if len(notes) >= 8:
                 break
@@ -352,7 +369,8 @@ def _summarize_chunks(
         "- Only emit an action item for an explicit commitment; set `owner` to the exact speaker name "
         "only if that speaker committed or was explicitly assigned, else null.\n"
         "- Every item MUST cite only exact segment IDs from this chunk (e.g. 'S12') in `refs`. Return "
-        "empty arrays when nothing concrete exists. Never emit timestamps, HTML, or URLs.\n"
+        "`[]` for any section with no concrete items — NEVER emit placeholder items like 'No decisions "
+        "were made', 'None', or 'No action items'. Never emit timestamps, HTML, or URLs.\n"
         f"- Write prose in language code '{language}', keeping names, numbers, and domain terms verbatim."
     )
     active_cfg = cfg
