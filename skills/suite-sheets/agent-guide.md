@@ -404,6 +404,8 @@ Each step has `op` and the fields its page gives:
 | `insert_rows`, `insert_cols`, `delete_rows`, `delete_cols`, `move_rows`, `move_cols`, `height`, `width`, `hide`, `show`, `merge`, `unmerge`, `freeze` | [steps-rows-columns.md](steps-rows-columns.md) |
 | `add_tab`, `rename_tab`, `move_tab`, `duplicate_tab`, `delete_tab` | [steps-tabs.md](steps-tabs.md) |
 | `sort`, `filter`, `clear_filter` | [steps-sort-filter.md](steps-sort-filter.md) |
+| `add_rule`, `update_rule`, `remove_rule`, `set_validation`, `clear_validation` | [steps-rules-dropdowns.md](steps-rules-dropdowns.md) |
+| `add_chart`, `update_chart`, `remove_chart` | [steps-charts.md](steps-charts.md) |
 | `undo` | [steps-undo.md](steps-undo.md) |
 
 - A `range` names a sheet and its cells, as a read's `range` does, such as `Costs!B2:D10`, `Costs!A:C` or `Costs!2:5`.
