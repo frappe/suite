@@ -404,6 +404,7 @@ Each step has `op` and the fields its page gives:
 | `insert_rows`, `insert_cols`, `delete_rows`, `delete_cols`, `move_rows`, `move_cols`, `height`, `width`, `hide`, `show`, `merge`, `unmerge`, `freeze` | [steps-rows-columns.md](steps-rows-columns.md) |
 | `add_tab`, `rename_tab`, `move_tab`, `duplicate_tab`, `delete_tab` | [steps-tabs.md](steps-tabs.md) |
 | `sort`, `filter`, `clear_filter` | [steps-sort-filter.md](steps-sort-filter.md) |
+| `undo` | [steps-undo.md](steps-undo.md) |
 
 - A `range` names a sheet and its cells, as a read's `range` does, such as `Costs!B2:D10`, `Costs!A:C` or `Costs!2:5`.
 - With `base_rev`, each step lands where its cells were at that rev, as [Write from a read](#write-from-a-read) says, and is refused with `GONE` or `CHANGED` in the same cases. A format, merge or sort follows the rows and columns that a person inserted or deleted after your read.
@@ -431,5 +432,6 @@ A refused step answers `SheetsRefused` or `WriteRefused`, with ` (step N)` at th
 | `MERGED` | A sort crosses merged cells |
 | `TOO_LARGE`, `TOO_HEAVY` | A sort's values can't be worked out, as [steps-sort-filter.md](steps-sort-filter.md) says |
 | `GONE`, `CHANGED`, `OLD_REV`, `BAD_REV` | As in [Write from a read](#write-from-a-read) |
+| `UNDO`, `UNDO_REV`, `CANT_UNDO`, `NOTHING` | An `undo` step can't take its change back, as [steps-undo.md](steps-undo.md) says. From an `undo` step, `GONE` and `CHANGED` mean after the change it undoes |
 
 Other refusals, such as a taken sheet name, a missing sheet or a merged cell, carry the message the other calls give.
