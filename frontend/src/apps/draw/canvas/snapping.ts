@@ -1,8 +1,14 @@
 import type { Point } from './geometry'
-import { rectangleCorners } from './rectangle-interactions'
-import type { RectangleShape } from './scene'
+import {
+  oppositeCorner,
+  rectangleCorners,
+  resizeFromCorner,
+  type Corner,
+} from './rectangle-interactions'
+import { squareEndPoint, type RectangleShape } from './scene'
 
 const ALIGNMENT_SNAP_SCREEN_DISTANCE = 6
+const MATCH_EPSILON = 1e-6
 
 export type Axis = 'x' | 'y'
 
@@ -20,6 +26,7 @@ export type AlignmentGuide = {
   position: number
   start: number
   end: number
+  marks: number[]
 }
 
 export type SpacingMarker = {
@@ -29,8 +36,10 @@ export type SpacingMarker = {
   cross: number
 }
 
-export type ShapeMoveSnap = {
-  shape: RectangleShape
+export type SnapAxes = { x: boolean; y: boolean }
+
+export type MoveSnap = {
+  delta: Point
   alignmentGuides: AlignmentGuide[]
   spacingMarkers: SpacingMarker[]
 }
@@ -43,81 +52,218 @@ export type ResizeSnap = {
   alignmentGuides: AlignmentGuide[]
 }
 
+type AnchorRole = 'edge' | 'center'
+
+type Anchor = { value: number; role: AnchorRole }
+
 type AxisCandidate = {
   delta: number
-  guide?: AlignmentGuide
+  distance: number
+  priority: number
   markers?: SpacingMarker[]
-  priority?: number
 }
 
-export function snapShapeMove(
-  shape: RectangleShape,
-  shapes: RectangleShape[],
+const BOTH_AXES: SnapAxes = { x: true, y: true }
+
+export function visualBounds(shape: RectangleShape): Bounds {
+  const corners = Object.values(rectangleCorners(shape))
+  return boundsFrom(
+    Math.min(...corners.map((point) => point.x)),
+    Math.min(...corners.map((point) => point.y)),
+    Math.max(...corners.map((point) => point.x)),
+    Math.max(...corners.map((point) => point.y)),
+  )
+}
+
+export function boundsFrom(left: number, top: number, right: number, bottom: number): Bounds {
+  return { left, top, right, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
+}
+
+export function snapReferences(shapes: RectangleShape[], view: Bounds): Bounds[] {
+  return shapes.flatMap((shape) => {
+    const bounds = visualBounds(shape)
+    const visible =
+      bounds.right >= view.left &&
+      bounds.left <= view.right &&
+      bounds.bottom >= view.top &&
+      bounds.top <= view.bottom
+    return visible ? [bounds] : []
+  })
+}
+
+export function snapMove(
+  active: Bounds,
+  references: Bounds[],
   scale: number,
-): ShapeMoveSnap {
-  const references = shapes.filter((candidate) => candidate.id !== shape.id)
-  if (references.length === 0) return emptyMoveSnap(shape)
-
-  const bounds = visualBounds(shape)
-  const referenceBounds = references.map(visualBounds)
+  axes: SnapAxes = BOTH_AXES,
+): MoveSnap {
   const tolerance = ALIGNMENT_SNAP_SCREEN_DISTANCE / scale
-  const xCandidate = bestAxisCandidate('x', bounds, referenceBounds, tolerance, scale)
-  const yCandidate = bestAxisCandidate('y', bounds, referenceBounds, tolerance, scale)
-  const nextShape = {
-    ...shape,
-    x: shape.x + (xCandidate?.delta ?? 0),
-    y: shape.y + (yCandidate?.delta ?? 0),
-  }
-
+  const x = axes.x ? bestAxisCandidate('x', active, references, tolerance, scale) : undefined
+  const y = axes.y ? bestAxisCandidate('y', active, references, tolerance, scale) : undefined
+  const delta = { x: x?.delta ?? 0, y: y?.delta ?? 0 }
   return {
-    shape: nextShape,
-    alignmentGuides: [xCandidate?.guide, yCandidate?.guide].filter(isDefined),
-    spacingMarkers: [...(xCandidate?.markers ?? []), ...(yCandidate?.markers ?? [])],
+    delta,
+    alignmentGuides: alignmentGuidesAt(translate(active, delta), references),
+    spacingMarkers: [...(x?.markers ?? []), ...(y?.markers ?? [])],
   }
+}
+
+export function snapPoint(
+  point: Point,
+  references: Bounds[],
+  scale: number,
+  centerFrom?: Point,
+): ResizeSnap {
+  const tolerance = ALIGNMENT_SNAP_SCREEN_DISTANCE / scale
+  const x = bestCoordinate('x', point.x, references, tolerance, centerFrom?.x)
+  const y = bestCoordinate('y', point.y, references, tolerance, centerFrom?.y)
+  const snapped = { x: point.x + (x?.delta ?? 0), y: point.y + (y?.delta ?? 0) }
+  return { point: snapped, alignmentGuides: pointGuides(snapped, references) }
+}
+
+export function snapScaledCorner(
+  corner: Point,
+  fixed: Point,
+  references: Bounds[],
+  scale: number,
+  snapCenter = false,
+): ResizeSnap {
+  const tolerance = ALIGNMENT_SNAP_SCREEN_DISTANCE / scale
+  const candidates = (['x', 'y'] as const).flatMap((axis) => {
+    const span = corner[axis] - fixed[axis]
+    if (Math.abs(span) < MATCH_EPSILON) return []
+    const candidate = bestCoordinate(
+      axis,
+      corner[axis],
+      references,
+      tolerance,
+      snapCenter ? fixed[axis] : undefined,
+    )
+    if (!candidate) return []
+    const factor = (span + candidate.delta) / span
+    return factor > 0 ? [{ candidate, factor }] : []
+  })
+  const best = candidates.reduce<(typeof candidates)[number] | undefined>(
+    (current, next) =>
+      !current || isBetter(next.candidate.distance, next.candidate.priority, current.candidate)
+        ? next
+        : current,
+    undefined,
+  )
+  if (!best) return { point: corner, alignmentGuides: pointGuides(corner, references) }
+  const point = {
+    x: fixed.x + (corner.x - fixed.x) * best.factor,
+    y: fixed.y + (corner.y - fixed.y) * best.factor,
+  }
+  return { point, alignmentGuides: pointGuides(point, references) }
+}
+
+export function snapNewShapeCorner(
+  start: Point,
+  end: Point,
+  references: Bounds[],
+  scale: number,
+  options: { square: boolean; fromCenter: boolean },
+): Point {
+  const centerFrom = options.fromCenter ? undefined : start
+  if (!options.square) return snapPoint(end, references, scale, centerFrom).point
+  return snapScaledCorner(squareEndPoint(start, end), start, references, scale, !options.fromCenter)
+    .point
+}
+
+export function snapResize(
+  original: RectangleShape,
+  handle: ResizeHandle,
+  point: Point,
+  references: Bounds[],
+  scale: number,
+  keepProportions: boolean,
+): ResizeSnap | undefined {
+  if (!keepProportions || !isCornerHandle(handle))
+    return snapResizeHandlePoint(point, original, handle, references, scale)
+  if (original.rotation !== 0) return undefined
+  const fixed = rectangleCorners(original)[oppositeCorner(handle)]
+  const corners = Object.values(rectangleCorners(resizeFromCorner(original, handle, point, true)))
+  const reach = (point: Point) => Math.hypot(point.x - fixed.x, point.y - fixed.y)
+  const corner = corners.reduce((farthest, candidate) =>
+    reach(candidate) > reach(farthest) ? candidate : farthest,
+  )
+  return snapScaledCorner(corner, fixed, references, scale)
 }
 
 export function snapResizeHandlePoint(
   point: Point,
   shape: RectangleShape,
   handle: ResizeHandle,
-  shapes: RectangleShape[],
+  references: Bounds[],
   scale: number,
 ): ResizeSnap {
-  const references = shapes.flatMap((candidate) =>
-    candidate.id !== shape.id ? [visualBounds(candidate)] : [],
-  )
-  const tolerance = ALIGNMENT_SNAP_SCREEN_DISTANCE / scale
-  if (isCornerHandle(handle)) {
-    const xCandidate = bestPointAlignment('x', point, references, tolerance)
-    const yCandidate = bestPointAlignment('y', point, references, tolerance)
-    return {
-      point: {
-        x: point.x + (xCandidate?.delta ?? 0),
-        y: point.y + (yCandidate?.delta ?? 0),
-      },
-      alignmentGuides: [xCandidate?.guide, yCandidate?.guide].filter(isDefined),
-    }
-  }
+  if (isCornerHandle(handle)) return snapPoint(point, references, scale)
 
+  const tolerance = ALIGNMENT_SNAP_SCREEN_DISTANCE / scale
   const angle =
     ((shape.rotation + (handle === 'north' || handle === 'south' ? 90 : 0)) * Math.PI) / 180
   const normal = { x: Math.cos(angle), y: Math.sin(angle) }
-  const candidate = bestEdgeHandleAlignment(point, normal, references, tolerance)
+  const travel = bestEdgeTravel(point, normal, references, tolerance)
+  const snapped = travel
+    ? { x: point.x + normal.x * travel.delta, y: point.y + normal.y * travel.delta }
+    : point
   return {
-    point: candidate
-      ? { x: point.x + normal.x * candidate.delta, y: point.y + normal.y * candidate.delta }
-      : point,
-    alignmentGuides: candidate?.guide ? [candidate.guide] : [],
+    point: snapped,
+    alignmentGuides: pointGuides(snapped, references, {
+      x: Math.abs(normal.x) >= MATCH_EPSILON,
+      y: Math.abs(normal.y) >= MATCH_EPSILON,
+    }),
   }
 }
 
-export function visualBounds(shape: RectangleShape): Bounds {
-  const corners = Object.values(rectangleCorners(shape))
-  const left = Math.min(...corners.map((point) => point.x))
-  const top = Math.min(...corners.map((point) => point.y))
-  const right = Math.max(...corners.map((point) => point.x))
-  const bottom = Math.max(...corners.map((point) => point.y))
-  return { left, top, right, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
+export function alignmentGuidesAt(
+  active: Bounds,
+  references: Bounds[],
+  lines: Record<Axis, number[]> = {
+    x: anchors(active, 'x').map((anchor) => anchor.value),
+    y: anchors(active, 'y').map((anchor) => anchor.value),
+  },
+): AlignmentGuide[] {
+  return (['x', 'y'] as const).flatMap((axis) =>
+    uniqueValues(lines[axis]).flatMap((position) => {
+      const matches = references.flatMap((reference) =>
+        anchors(reference, axis)
+          .filter((anchor) => same(anchor.value, position))
+          .map((anchor) => ({ bounds: reference, role: anchor.role })),
+      )
+      if (matches.length === 0) return []
+      const activeMatches = anchors(active, axis)
+        .filter((anchor) => same(anchor.value, position))
+        .map((anchor) => ({ bounds: active, role: anchor.role }))
+      const spanned = [active, ...matches.map((match) => match.bounds)]
+      const across = otherAxis(axis)
+      return [
+        {
+          axis,
+          position,
+          start: Math.min(...spanned.map((bounds) => minimum(bounds, across))),
+          end: Math.max(...spanned.map((bounds) => maximum(bounds, across))),
+          marks: uniqueValues(
+            [...matches, ...activeMatches].flatMap((match) =>
+              markPoints(match.bounds, match.role, axis),
+            ),
+          ),
+        },
+      ]
+    }),
+  )
+}
+
+function pointGuides(
+  point: Point,
+  references: Bounds[],
+  axes: SnapAxes = BOTH_AXES,
+): AlignmentGuide[] {
+  return alignmentGuidesAt(boundsFrom(point.x, point.y, point.x, point.y), references, {
+    x: axes.x ? [point.x] : [],
+    y: axes.y ? [point.y] : [],
+  })
 }
 
 function bestAxisCandidate(
@@ -131,7 +277,7 @@ function bestAxisCandidate(
   const spacing = bestSpacingCandidate(axis, active, references, tolerance, scale)
   if (!alignment) return spacing
   if (!spacing) return alignment
-  return Math.abs(alignment.delta) <= Math.abs(spacing.delta) ? alignment : spacing
+  return alignment.distance <= spacing.distance ? alignment : spacing
 }
 
 function bestAlignmentCandidate(
@@ -140,65 +286,46 @@ function bestAlignmentCandidate(
   references: Bounds[],
   tolerance: number,
 ): AxisCandidate | undefined {
-  const activeAnchors = alignmentAnchors(active, axis)
+  const activeAnchors = anchors(active, axis)
   let best: AxisCandidate | undefined
-
   references.forEach((reference) => {
-    alignmentAnchors(reference, axis).forEach((referenceAnchor) => {
+    anchors(reference, axis).forEach((referenceAnchor) => {
       activeAnchors.forEach((activeAnchor) => {
         const delta = referenceAnchor.value - activeAnchor.value
         const priority = alignmentPriority(activeAnchor.role, referenceAnchor.role)
-        if (Math.abs(delta) > tolerance || !isBetter(delta, best, priority)) return
-        best = {
-          delta,
-          priority,
-          guide: alignmentGuide(axis, referenceAnchor.value, active, reference),
-        }
+        if (Math.abs(delta) > tolerance || !isBetter(Math.abs(delta), priority, best)) return
+        best = { delta, distance: Math.abs(delta), priority }
       })
     })
   })
-
   return best
 }
 
-function bestPointAlignment(
+function bestCoordinate(
   axis: Axis,
-  point: Point,
+  value: number,
   references: Bounds[],
   tolerance: number,
+  centerFrom?: number,
 ): AxisCandidate | undefined {
   let best: AxisCandidate | undefined
+  const consider = (delta: number, distance: number, priority: number) => {
+    if (distance > tolerance || !isBetter(distance, priority, best)) return
+    best = { delta, distance, priority }
+  }
   references.forEach((reference) => {
-    alignmentAnchors(reference, axis).forEach((anchor) => {
-      const value = axis === 'x' ? point.x : point.y
-      const otherValue = axis === 'x' ? point.y : point.x
-      const delta = anchor.value - value
-      if (Math.abs(delta) > tolerance || !isBetter(delta, best, anchor.role === 'center' ? 0 : 1))
-        return
-      best = {
-        delta,
-        priority: anchor.role === 'center' ? 0 : 1,
-        guide:
-          axis === 'x'
-            ? {
-                axis,
-                position: anchor.value,
-                start: Math.min(otherValue, reference.top),
-                end: Math.max(otherValue, reference.bottom),
-              }
-            : {
-                axis,
-                position: anchor.value,
-                start: Math.min(otherValue, reference.left),
-                end: Math.max(otherValue, reference.right),
-              },
-      }
+    anchors(reference, axis).forEach((anchor) => {
+      const priority = anchor.role === 'center' ? 0 : 1
+      consider(anchor.value - value, Math.abs(anchor.value - value), priority)
+      if (centerFrom === undefined) return
+      const delta = 2 * anchor.value - centerFrom - value
+      consider(delta, Math.abs(delta) / 2, priority + 2)
     })
   })
   return best
 }
 
-function bestEdgeHandleAlignment(
+function bestEdgeTravel(
   point: Point,
   normal: Point,
   references: Bounds[],
@@ -209,30 +336,11 @@ function bestEdgeHandleAlignment(
     const component = normal[axis]
     if (Math.abs(component) < 0.0001) return
     references.forEach((reference) => {
-      alignmentAnchors(reference, axis).forEach((anchor) => {
+      anchors(reference, axis).forEach((anchor) => {
         const travel = (anchor.value - point[axis]) / component
         const priority = anchor.role === 'center' ? 0 : 1
-        if (Math.abs(travel) > tolerance || !isBetter(travel, best, priority)) return
-        const snappedOther =
-          point[axis === 'x' ? 'y' : 'x'] + normal[axis === 'x' ? 'y' : 'x'] * travel
-        best = {
-          delta: travel,
-          priority,
-          guide:
-            axis === 'x'
-              ? {
-                  axis,
-                  position: anchor.value,
-                  start: Math.min(snappedOther, reference.top),
-                  end: Math.max(snappedOther, reference.bottom),
-                }
-              : {
-                  axis,
-                  position: anchor.value,
-                  start: Math.min(snappedOther, reference.left),
-                  end: Math.max(snappedOther, reference.right),
-                },
-        }
+        if (Math.abs(travel) > tolerance || !isBetter(Math.abs(travel), priority, best)) return
+        best = { delta: travel, distance: Math.abs(travel), priority }
       })
     })
   })
@@ -246,33 +354,29 @@ function bestSpacingCandidate(
   tolerance: number,
   scale: number,
 ): AxisCandidate | undefined {
-  const ordered = [...references].sort((left, right) => minimum(left, axis) - minimum(right, axis))
+  const lane = references
+    .filter((reference) => overlapsOnOtherAxis(active, reference, axis))
+    .sort((left, right) => minimum(left, axis) - minimum(right, axis))
   let best: AxisCandidate | undefined
 
-  for (let firstIndex = 0; firstIndex < ordered.length; firstIndex += 1) {
-    for (let secondIndex = firstIndex + 1; secondIndex < ordered.length; secondIndex += 1) {
-      const first = ordered[firstIndex]
-      const second = ordered[secondIndex]
-      if (!first || !second || !sharesLane(active, first, second, axis)) continue
-
+  for (let firstIndex = 0; firstIndex < lane.length; firstIndex += 1) {
+    for (let secondIndex = firstIndex + 1; secondIndex < lane.length; secondIndex += 1) {
+      const first = lane[firstIndex]
+      const second = lane[secondIndex]
+      if (!first || !second) continue
       const pairGap = minimum(second, axis) - maximum(first, axis)
-      if (pairGap < 0) continue
+      if (pairGap < 0 || !isClear(lane, maximum(first, axis), minimum(second, axis), axis)) continue
 
-      best = chooseSpacingCandidate(
-        best,
+      const candidates = [
         trailingSpacingCandidate(axis, active, first, second, pairGap, scale),
-        tolerance,
-      )
-      best = chooseSpacingCandidate(
-        best,
         leadingSpacingCandidate(axis, active, first, second, pairGap, scale),
-        tolerance,
-      )
-      best = chooseSpacingCandidate(
-        best,
         betweenSpacingCandidate(axis, active, first, second, scale),
-        tolerance,
-      )
+      ]
+      candidates.forEach((candidate) => {
+        if (!candidate || candidate.distance > tolerance) return
+        if (!isSpacingClear(lane, candidate, axis)) return
+        if (isBetter(candidate.distance, candidate.priority, best)) best = candidate
+      })
     }
   }
 
@@ -288,11 +392,12 @@ function trailingSpacingCandidate(
   scale: number,
 ): AxisCandidate | undefined {
   if (minimum(active, axis) < maximum(second, axis)) return undefined
-  const targetMinimum = maximum(second, axis) + gap
-  const delta = targetMinimum - minimum(active, axis)
+  const delta = maximum(second, axis) + gap - minimum(active, axis)
   const cross = markerCross(axis, [first, second, active], scale)
   return {
     delta,
+    distance: Math.abs(delta),
+    priority: 0,
     markers: [
       spacingMarker(axis, maximum(first, axis), minimum(second, axis), cross),
       spacingMarker(axis, maximum(second, axis), minimum(active, axis) + delta, cross),
@@ -309,11 +414,12 @@ function leadingSpacingCandidate(
   scale: number,
 ): AxisCandidate | undefined {
   if (maximum(active, axis) > minimum(first, axis)) return undefined
-  const targetMaximum = minimum(first, axis) - gap
-  const delta = targetMaximum - maximum(active, axis)
+  const delta = minimum(first, axis) - gap - maximum(active, axis)
   const cross = markerCross(axis, [active, first, second], scale)
   return {
     delta,
+    distance: Math.abs(delta),
+    priority: 0,
     markers: [
       spacingMarker(axis, maximum(active, axis) + delta, minimum(first, axis), cross),
       spacingMarker(axis, maximum(first, axis), minimum(second, axis), cross),
@@ -336,12 +442,12 @@ function betweenSpacingCandidate(
   }
   const available = minimum(second, axis) - maximum(first, axis) - size(active, axis)
   if (available < 0) return undefined
-  const gap = available / 2
-  const targetMinimum = maximum(first, axis) + gap
-  const delta = targetMinimum - minimum(active, axis)
+  const delta = maximum(first, axis) + available / 2 - minimum(active, axis)
   const cross = markerCross(axis, [first, active, second], scale)
   return {
     delta,
+    distance: Math.abs(delta),
+    priority: 0,
     markers: [
       spacingMarker(axis, maximum(first, axis), minimum(active, axis) + delta, cross),
       spacingMarker(axis, maximum(active, axis) + delta, minimum(second, axis), cross),
@@ -349,34 +455,17 @@ function betweenSpacingCandidate(
   }
 }
 
-function chooseSpacingCandidate(
-  current: AxisCandidate | undefined,
-  candidate: AxisCandidate | undefined,
-  tolerance: number,
-): AxisCandidate | undefined {
-  if (!candidate || Math.abs(candidate.delta) > tolerance) return current
-  return isBetter(candidate.delta, current) ? candidate : current
+function isSpacingClear(lane: Bounds[], candidate: AxisCandidate, axis: Axis): boolean {
+  return (candidate.markers ?? []).every((marker) =>
+    isClear(lane, Math.min(marker.start, marker.end), Math.max(marker.start, marker.end), axis),
+  )
 }
 
-function alignmentGuide(
-  axis: Axis,
-  position: number,
-  active: Bounds,
-  reference: Bounds,
-): AlignmentGuide {
-  return axis === 'x'
-    ? {
-        axis,
-        position,
-        start: Math.min(active.top, reference.top),
-        end: Math.max(active.bottom, reference.bottom),
-      }
-    : {
-        axis,
-        position,
-        start: Math.min(active.left, reference.left),
-        end: Math.max(active.right, reference.right),
-      }
+function isClear(lane: Bounds[], from: number, to: number, axis: Axis): boolean {
+  return lane.every(
+    (bounds) =>
+      maximum(bounds, axis) <= from + MATCH_EPSILON || minimum(bounds, axis) >= to - MATCH_EPSILON,
+  )
 }
 
 function spacingMarker(axis: Axis, start: number, end: number, cross: number): SpacingMarker {
@@ -390,20 +479,13 @@ function markerCross(axis: Axis, bounds: Bounds[], scale: number): number {
     : Math.max(...bounds.map((item) => item.right)) + offset
 }
 
-function sharesLane(active: Bounds, first: Bounds, second: Bounds, axis: Axis): boolean {
-  return overlapsOnOtherAxis(active, first, axis) && overlapsOnOtherAxis(active, second, axis)
-}
-
 function overlapsOnOtherAxis(first: Bounds, second: Bounds, axis: Axis): boolean {
   return axis === 'x'
     ? Math.min(first.bottom, second.bottom) >= Math.max(first.top, second.top)
     : Math.min(first.right, second.right) >= Math.max(first.left, second.left)
 }
 
-function alignmentAnchors(
-  bounds: Bounds,
-  axis: Axis,
-): Array<{ value: number; role: 'edge' | 'center' }> {
+function anchors(bounds: Bounds, axis: Axis): Anchor[] {
   return axis === 'x'
     ? [
         { value: bounds.left, role: 'edge' },
@@ -415,6 +497,25 @@ function alignmentAnchors(
         { value: bounds.centerY, role: 'center' },
         { value: bounds.bottom, role: 'edge' },
       ]
+}
+
+function markPoints(bounds: Bounds, role: AnchorRole, axis: Axis): number[] {
+  const across = otherAxis(axis)
+  if (role === 'center') return [across === 'x' ? bounds.centerX : bounds.centerY]
+  return [minimum(bounds, across), maximum(bounds, across)]
+}
+
+function translate(bounds: Bounds, delta: Point): Bounds {
+  return boundsFrom(
+    bounds.left + delta.x,
+    bounds.top + delta.y,
+    bounds.right + delta.x,
+    bounds.bottom + delta.y,
+  )
+}
+
+function otherAxis(axis: Axis): Axis {
+  return axis === 'x' ? 'y' : 'x'
 }
 
 function minimum(bounds: Bounds, axis: Axis): number {
@@ -429,38 +530,35 @@ function size(bounds: Bounds, axis: Axis): number {
   return maximum(bounds, axis) - minimum(bounds, axis)
 }
 
-function isBetter(delta: number, current: AxisCandidate | undefined, priority = 0): boolean {
-  if (!current) return true
-  const distance = Math.abs(delta)
-  const currentDistance = Math.abs(current.delta)
-  return (
-    distance < currentDistance ||
-    (distance === currentDistance && priority < (current.priority ?? 0))
+function same(first: number, second: number): boolean {
+  return Math.abs(first - second) <= MATCH_EPSILON * Math.max(1, Math.abs(first), Math.abs(second))
+}
+
+function uniqueValues(values: number[]): number[] {
+  return values.reduce<number[]>(
+    (unique, value) => (unique.some((kept) => same(kept, value)) ? unique : [...unique, value]),
+    [],
   )
 }
 
-function alignmentPriority(
-  activeRole: 'edge' | 'center',
-  referenceRole: 'edge' | 'center',
-): number {
+function isBetter(distance: number, priority: number, current: AxisCandidate | undefined): boolean {
+  if (!current) return true
+  return (
+    distance < current.distance || (distance === current.distance && priority < current.priority)
+  )
+}
+
+function alignmentPriority(activeRole: AnchorRole, referenceRole: AnchorRole): number {
   if (activeRole === 'center' && referenceRole === 'center') return 0
   if (activeRole === referenceRole) return 1
   return 2
 }
 
-function isCornerHandle(handle: ResizeHandle): boolean {
+function isCornerHandle(handle: ResizeHandle): handle is Corner {
   return (
     handle === 'northwest' ||
     handle === 'northeast' ||
     handle === 'southeast' ||
     handle === 'southwest'
   )
-}
-
-function emptyMoveSnap(shape: RectangleShape): ShapeMoveSnap {
-  return { shape, alignmentGuides: [], spacingMarkers: [] }
-}
-
-function isDefined<T>(value: T | undefined): value is T {
-  return value !== undefined
 }

@@ -216,7 +216,7 @@ function unrotatedCorner(rectangle: RectangleShape, corner: Corner): Point {
   return { x, y }
 }
 
-function oppositeCorner(corner: Corner): Corner {
+export function oppositeCorner(corner: Corner): Corner {
   const corners: Record<Corner, Corner> = {
     northwest: 'southeast',
     northeast: 'southwest',
