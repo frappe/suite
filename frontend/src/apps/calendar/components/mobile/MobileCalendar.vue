@@ -379,7 +379,7 @@ const onTouchCancel = () => {
 .phone-calendar :deep(:has(> div > [data-week-row])) {
   border-width: 0;
   border-radius: 0;
-  clip-path: inset(0 round 0.75rem 0.75rem 0 0);
+  clip-path: inset(0 round var(--radius-6) var(--radius-6) 0 0);
 }
 .phone-calendar :deep(:has(> div > [data-week-row])::before) {
   content: '';
@@ -387,11 +387,11 @@ const onTouchCancel = () => {
   top: 0;
   z-index: 2;
   display: block;
-  height: 0.75rem;
-  margin-bottom: -0.75rem;
+  height: var(--radius-6);
+  margin-bottom: calc(var(--radius-6) * -1);
   border: 1px solid var(--outline-gray-1);
   border-bottom: 0;
-  border-radius: 0.75rem 0.75rem 0 0;
+  border-radius: var(--radius-6) var(--radius-6) 0 0;
   pointer-events: none;
 }
 .phone-calendar :deep(:has(> div > [data-week-row])::after) {
@@ -403,7 +403,7 @@ const onTouchCancel = () => {
   overflow: clip;
   border: 1px solid var(--outline-gray-1);
   border-top: 0;
-  border-radius: 0 0 0.75rem 0.75rem;
+  border-radius: 0 0 var(--radius-6) var(--radius-6);
 }
 
 .phone-calendar :deep([data-press-band]) {
@@ -416,7 +416,7 @@ const onTouchCancel = () => {
   content: '';
   position: absolute;
   inset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-3);
   box-shadow: inset 0 0 0 1.5px var(--outline-gray-8);
 }
 .phone-calendar :deep([data-press-band][data-released]) {

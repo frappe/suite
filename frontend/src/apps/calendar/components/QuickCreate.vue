@@ -115,7 +115,7 @@
         </div>
 
         <div v-if="!timeOff" class="flex h-9 items-center gap-3">
-          <MeetIcon class="size-4 shrink-0 text-[#E54E17]" aria-hidden="true" />
+          <MeetIcon class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">{{ MEET }}</span>
           <Switch :model-value="meetOn" :aria-label="MEET" @update:model-value="setMeet" />
         </div>
