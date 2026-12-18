@@ -99,7 +99,7 @@ export type NoticeKind =
 
 export interface Notice {
   kind: NoticeKind
-  action: string
+  actions: string[]
   cells: CellPlace[]
 }
 
