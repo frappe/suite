@@ -487,7 +487,10 @@ describe('standard Google Sheets shortcuts', () => {
     config.handler(key({ key: typed }))
 
     expect(a[action]).toHaveBeenCalledWith(...args)
-    expect(config.allowInInput).toBeFalsy()
+    if (config.allowInInput) {
+      config.handler(key({ key: typed, target: { tagName: 'INPUT' } }))
+      expect(a[action]).toHaveBeenCalledTimes(1)
+    }
     readOnly = true
     if (action !== 'switchSheetBy') expect(config.enabled()).toBe(false)
   })
@@ -712,6 +715,26 @@ describe('the shortcuts panel lists', () => {
   ])('%s', (combo) => {
     useShortcuts(makeActions())
     expect(listed().some((c) => c.combo === combo)).toBe(true)
+  })
+
+  it.each([
+    ['Shift+Delete', 'Cut'],
+    ['Ctrl+Insert', 'Copy'],
+    ['Shift+Insert', 'Paste'],
+    ['Mod+Backspace', 'Scroll to the active cell'],
+  ])('%s as %s, and leaves the key to the grid and the browser', (combo, description) => {
+    useShortcuts(makeActions())
+    const row = listed().find((c) => c.combo === combo)
+    expect(row?.description).toBe(description)
+    expect(row?.handler).toBeUndefined()
+    expect(row?.preventDefault).toBe(false)
+  })
+
+  it('F4 as repeat on the grid and the $ toggle in a formula', () => {
+    useShortcuts(makeActions())
+    const f4 = registered.filter((c) => c.combo === 'F4')
+    expect(f4).toHaveLength(1)
+    expect(f4[0].description).toBe('Repeat last action, or toggle $ in a formula')
   })
 
   it('Ctrl+Space, not Cmd+Space (Spotlight), for selecting a column', () => {

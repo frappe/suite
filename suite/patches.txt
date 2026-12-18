@@ -174,5 +174,7 @@ suite.mail.patches.heal_push_subscriptions_for_url_token
 suite.mail.patches.mark_own_mail_read
 # Allow Public Links is new and on by default; a Check with no stored value would read as off.
 suite.suite_core.patches.store_public_links_default
+# Sheets: give back the convert tries an out-of-date converter bundle used up, and queue those sheets again.
+suite.sheets.patches.retry_sheets_a_stale_converter_left
 # Runs before the fixture sync, which would otherwise save every Website User who holds a Suite role.
 suite.suite_core.patches.make_suite_users_system_users

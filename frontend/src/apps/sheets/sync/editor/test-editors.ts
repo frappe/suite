@@ -38,6 +38,8 @@ export class Sheet {
   ready: PreparedRestore = { rev: 0 }
   readonly peersSeenBy = new Map<string, SheetPeer[]>()
   readonly selectedBy = new Map<string, PeerSelection | null>()
+  readonly viewedBy = new Map<string, PeerSelection | null>()
+  readonly followingBy = new Map<string, number | null>()
 
   constructor({ maxChars }: { maxChars?: number } = {}) {
     this.server = new TestServer(emptyCopy.head.tabs, { maxChars })
@@ -79,7 +81,7 @@ export class Sheet {
   }
 
   hostFor(user: string): PageHost {
-    const { peersSeenBy, selectedBy } = this
+    const { peersSeenBy, selectedBy, viewedBy, followingBy } = this
     return {
       node: 'sheet',
       user,
@@ -93,6 +95,8 @@ export class Sheet {
         ownArrival: 1,
         select: (selection) => void selectedBy.set(user, selection),
         type() {},
+        view: (view) => void viewedBy.set(user, view),
+        follow: (pid) => void followingBy.set(user, pid),
         onChange: () => () => {},
       },
       close() {},

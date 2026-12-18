@@ -5,7 +5,7 @@ interface XmlAttribute {
 }
 
 const TOKEN =
-  /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][\s\S]*?>|<(\/?)([\w:.-]+)([^>]*?)(\/?)>|([^<]+)/g
+  /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][\s\S]*?>|<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g
 const ATTRIBUTE = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const ENTITY = /&(?:#x([\da-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi
 const NAMED = new Map([
@@ -85,6 +85,13 @@ export class XmlParser {
   }
 }
 
-export function installXmlParser(): void {
-  if (!('DOMParser' in globalThis)) Object.assign(globalThis, { DOMParser: XmlParser })
+export async function withXmlParser<T>(use: () => Promise<T>): Promise<T> {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser')
+  Object.assign(globalThis, { DOMParser: XmlParser })
+  try {
+    return await use()
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'DOMParser', had)
+    else Reflect.deleteProperty(globalThis, 'DOMParser')
+  }
 }

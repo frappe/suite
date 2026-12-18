@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import ExcelJS from 'exceljs'
+import { JSDOM } from 'jsdom'
 import JSZip from 'jszip'
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
@@ -99,6 +100,11 @@ describe('an .xlsx made on the server', () => {
     expect(chart).toContain("'Data'!$B$2:$B$3")
   })
 
+  it('leaves the global DOMParser as it found it', async () => {
+    await xlsxOf(new TestWorkbook().do(...everything))
+    expect('DOMParser' in globalThis).toBe(false)
+  })
+
   it('shows a formula as its result after a later change', async () => {
     const workbook = new TestWorkbook().do(set({ A1: '2', A2: '=A1*10' }), set({ A1: '5' }))
     const main = (await readBack(await xlsxOf(workbook))).getWorksheet('Main')!
@@ -147,9 +153,11 @@ async function browserDownload(steps: Step[]) {
     getViews: () => stores.view.snapshot(),
     isDayFirst: () => false,
   })
+  Object.assign(globalThis, { DOMParser: new JSDOM().window.DOMParser })
   try {
     return await buildXLSX()
   } finally {
+    Reflect.deleteProperty(globalThis, 'DOMParser')
     book.stopEngine()
   }
 }
@@ -162,6 +170,7 @@ describe("the browser's Download", () => {
 })
 
 describe('the download call in the converter', () => {
+  const limits = { cells: 1000, box: 1000, ms: 60_000 }
   const copy = new TestWorkbook().save(1)
   const step = set({ A1: 'a', A2: 'b', A3: '=A1&A2' })
   const parts = [
@@ -170,14 +179,14 @@ describe('the download call in the converter', () => {
   ]
 
   it('builds the file from the saved copy and the changes after it', async () => {
-    const answer = await xlsxAnswer({ revs: [2] }, parts)
+    const answer = await xlsxAnswer({ revs: [2], limits }, parts)
     if (!('xlsx' in answer)) throw new Error('refused')
     const main = (await readBack(Buffer.from(answer.xlsx, 'base64'))).getWorksheet('Main')!
     expect(main.getCell('A3').value).toEqual({ formula: 'A1&A2', result: 'ab' })
   })
 
   it('refuses a sheet over the cell limit, with no file', async () => {
-    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 2, box: 1000, ms: 60_000 })
+    const answer = await xlsxAnswer({ revs: [2], limits: { ...limits, cells: 2 } }, parts)
     expect(answer).toEqual({ refused: { reason: 'download_too_large' } })
   })
 
@@ -186,12 +195,12 @@ describe('the download call in the converter', () => {
       ...packedFiles(copy).map((file) => Buffer.from(file, 'base64')),
       gzipSync(JSON.stringify({ v: 1, frame: 1, ops: [set({ A1: 'a', Z900: 'z' })] })),
     ]
-    const answer = await xlsxAnswer({ revs: [2] }, far, { cells: 1000, box: 10_000, ms: 60_000 })
+    const answer = await xlsxAnswer({ revs: [2], limits: { ...limits, box: 10_000 } }, far)
     expect(answer).toEqual({ refused: { reason: 'download_too_large' } })
   })
 
   it('refuses when it runs past its time, with no file', async () => {
-    const answer = await xlsxAnswer({ revs: [2] }, parts, { cells: 1000, box: 1000, ms: -1 })
+    const answer = await xlsxAnswer({ revs: [2], limits: { ...limits, ms: -1 } }, parts)
     expect(answer).toEqual({ refused: { reason: 'download_too_slow' } })
   })
 })

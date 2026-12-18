@@ -26,7 +26,7 @@ import type { CalendarRow } from '@/apps/calendar/utils/calendars'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const { calendar } = defineProps<{ calendar?: CalendarRow }>()
 

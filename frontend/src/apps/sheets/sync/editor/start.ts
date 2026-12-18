@@ -1,7 +1,7 @@
 import type { OpenSheetOptions } from '../../collab/open-sync'
 import type { OpenedSync } from '../../collab/sheet-sync'
-import type { GlueStores } from '../../collab/stores'
 import { pageHost } from '../session/page'
+import type { GlueStores } from './glueStores'
 import type { FromWorker } from './messages'
 import { openEditorSync, type WorkerLink } from './open'
 import type { EditorStores } from './storeEdits'

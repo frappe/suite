@@ -13,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 const tab = computed({
   get: () => (route.path.endsWith('/invitations') ? 'invitations' : 'users'),
-  set: (value) =>
+  set: (value: string | number) =>
     void router.push(value === 'invitations' ? '/admin/users/invitations' : '/admin/users'),
 })
 const OPTIONS = [

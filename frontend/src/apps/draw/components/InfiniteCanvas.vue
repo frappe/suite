@@ -8,10 +8,21 @@ import { translate as __ } from '@/platform/translation'
 
 import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
+import {
+  bindTargetAt,
+  createFollower,
+  detachUnless,
+  isBindable,
+  remapBindings,
+  routeLine,
+  withBinding,
+  type BindableShape,
+} from '../canvas/binding'
 import { useDrawingDocument } from '../canvas/drawingDocument'
 import {
   clampScale,
   dotInterval,
+  fitViewport,
   MAX_SCALE,
   MIN_SCALE,
   nextZoomStep,
@@ -72,6 +83,8 @@ import {
 } from '../canvas/scene'
 import {
   bounds,
+  isDiamond,
+  isEllipse,
   isFreeDraw,
   isLine,
   parseScene,
@@ -80,9 +93,16 @@ import {
   type Shape,
 } from '../canvas/selection'
 import {
-  snapResizeHandlePoint,
-  snapShapeMove,
+  alignmentGuidesAt,
+  boundsFrom,
+  snapMove,
+  snapNewShape,
+  snapPoint,
+  snapReferences,
+  snapResize,
+  visualBounds,
   type AlignmentGuide,
+  type Bounds,
   type SpacingMarker,
 } from '../canvas/snapping'
 import { layoutText, TEXT_FONT_FAMILIES, TEXT_LINE_HEIGHT } from '../canvas/text-layout'
@@ -140,7 +160,7 @@ const textAlignOptions = [
   { value: 'justify', label: __('Justify'), icon: 'lucide-align-justify' },
 ] satisfies { value: TextAlign; label: string; icon: string }[]
 
-const props = defineProps<{ activeTool: DrawingTool | null }>()
+const props = defineProps<{ activeTool: DrawingTool | null; phone?: boolean }>()
 const { resolvedMode } = useTheme()
 function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
   return paletteColor(color, resolvedMode.value === 'dark', usage)
@@ -209,11 +229,14 @@ const isCurving = ref(false)
 const isMoveReady = ref(false)
 const isHoveringSelectedShape = ref(false)
 const alignmentGuides = ref<AlignmentGuide[]>([])
+const bindHighlights = ref<BindableShape[]>([])
+const follower = createFollower()
 const spacingMarkers = ref<SpacingMarker[]>([])
 const latestGesturePoint = ref<Point>()
 
 let resizeObserver: ResizeObserver | undefined
 let singlePointerStart: { point: Point; viewport: Viewport } | undefined
+let lastTap: { point: Point; time: number } | undefined
 let pinchStart: { distance: number; centroid: Point; viewport: Viewport } | undefined
 let announceTimer: number | undefined
 let viewportFrame: number | undefined
@@ -406,7 +429,7 @@ const selectionCount = computed(() => selectedShapes.value.length)
 const combinedBounds = computed(() => bounds(selectedShapes.value))
 let creationLast: Point | undefined
 let rectangleGesture: { pointerId: number; start: Point } | undefined
-let lineGesture: { pointerId: number; start: Point } | undefined
+let lineGesture: { pointerId: number; start: Point; last: Point; startTarget?: string } | undefined
 let drawPointerId: number | undefined
 let eraserPointerId: number | undefined
 let eraserLastPoint: Point | undefined
@@ -453,6 +476,9 @@ const LINE_HIT_RADIUS = 10
 const TEXT_DRAG_THRESHOLD = 6
 const AUTO_PAN_EDGE = 48
 const AUTO_PAN_SPEED = 12
+const TAP_SLOP = 10
+const DOUBLE_TAP_SLOP = 30
+const DOUBLE_TAP_MS = 350
 const LABEL_PADDING = 12
 const MIN_LABEL_FONT_SIZE = 12
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -545,8 +571,12 @@ const croppingImage = computed(() => {
   return shape && isImage(shape) ? shape : undefined
 })
 const hasMultipleSelection = computed(() => selectedShapeIds.value.length > 1)
+const multiSelectionBounds = computed(() =>
+  hasMultipleSelection.value ? (multiSelectionFrame.value ?? combinedBounds.value) : undefined,
+)
 const selectionFrame = computed<RectangleShape | undefined>(() => {
-  if (hasMultipleSelection.value && multiSelectionFrame.value) return multiSelectionFrame.value
+  if (hasMultipleSelection.value && multiSelectionFrame.value)
+    return selectionOutline(multiSelectionFrame.value)
   if (selectedLabel.value) return selectionOutline(labelSelectionBounds(selectedLabel.value))
   const rectangle = hasMultipleSelection.value ? combinedBounds.value : selectedRectangle.value
   if (!rectangle) return undefined
@@ -807,23 +837,44 @@ function copyScene(
 }
 
 function commitScene() {
+  followBindings()
   let order = Math.max(0, ...allShapes.value.map((s) => s.order ?? 0))
   for (const shape of allShapes.value) if (shape.order === undefined) shape.order = ++order
   drawing.commit()
   drawing.settle()
 }
 
+function replaceScene(scene: SceneSnapshot) {
+  const replaced = copyScene(scene)
+  rectangles.value = replaced.rectangles
+  lines.value = replaced.lines
+  follower.reset(replaced.rectangles)
+}
+
+function followBindings() {
+  const followed = follower.follow(lines.value, rectangles.value)
+  if (followed) lines.value = followed
+}
+
+watch(rectangles, followBindings, { deep: 1, flush: 'pre' })
+
+function bindableById(id: string): BindableShape | undefined {
+  const shape = rectangles.value.find((candidate) => candidate.id === id)
+  return shape && isBindable(shape) ? shape : undefined
+}
+
+function bindTarget(point: Point, excluded?: string): BindableShape | undefined {
+  if (modifiers.bypass) return undefined
+  return bindTargetAt(allShapes.value, point, latestViewport().scale, excluded)
+}
+
 function showScene(scene: SceneSnapshot) {
-  const shown = copyScene(scene)
-  rectangles.value = shown.rectangles
-  lines.value = shown.lines
-  const available = new Set([...shown.rectangles, ...shown.lines].map((s) => s.id))
+  replaceScene(scene)
+  const available = new Set(allShapes.value.map((s) => s.id))
   if (selectedShapeIds.value.some((id) => !available.has(id)))
     setSelection(selectedShapeIds.value.filter((id) => available.has(id)))
   multiSelectionFrame.value = hasMultipleSelection.value
-    ? selectionOutline(
-        bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))!,
-      )
+    ? bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))
     : undefined
   hoveredSelectionHandle.value = undefined
   isHoveringSelectedShape.value = false
@@ -906,7 +957,7 @@ function setSelection(ids: string[]) {
   selectedShapeIds.value = selected
   multiSelectionFrame.value =
     selected.length > 1
-      ? selectionOutline(bounds(allShapes.value.filter((shape) => selected.includes(shape.id)))!)
+      ? bounds(allShapes.value.filter((shape) => selected.includes(shape.id)))
       : undefined
   liveMessage.value = __('{0} objects selected', [selected.length])
 }
@@ -925,14 +976,21 @@ function copySelectedShape(): boolean {
 function insertScene(scene: SceneSnapshot, offset = 10, commit = true) {
   const groups = new Map<string, string>()
   let order = Math.max(0, ...allShapes.value.map((shape) => shape.order ?? 0))
+  const ids = new Map(
+    [...scene.lines, ...scene.rectangles].map((shape) => [
+      shape.id,
+      createId(isLine(shape) ? 'line' : 'rectangle'),
+    ]),
+  )
   const clone = (shape: Shape): Shape => {
     const groupId = shape.groupId ? (groups.get(shape.groupId) ?? createId('group')) : undefined
     if (shape.groupId && groupId) groups.set(shape.groupId, groupId)
     const delta = { x: offset, y: offset }
+    const id = ids.get(shape.id)!
     if (isLine(shape))
-      return { ...moveLine(shape, delta), id: createId('line'), order: ++order, groupId }
+      return { ...remapBindings(moveLine(shape, delta), ids), id, order: ++order, groupId }
     const moved = isFreeDraw(shape) ? moveFreeDraw(shape, delta) : moveRectangle(shape, delta)
-    return { ...moved, id: createId('rectangle'), order: ++order, groupId }
+    return { ...moved, id, order: ++order, groupId }
   }
   const shapes = [...scene.lines, ...scene.rectangles]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -1211,12 +1269,25 @@ function cyclePropertyTextAlign() {
   })
 }
 
+function shiftLockedAxis(delta: Point): 'x' | 'y' | undefined {
+  if (!isShiftPressed.value) return undefined
+  return Math.abs(delta.x) >= Math.abs(delta.y) ? 'y' : 'x'
+}
+
 function constrainDelta(delta: Point): Point {
-  return isShiftPressed.value
-    ? Math.abs(delta.x) >= Math.abs(delta.y)
-      ? { x: delta.x, y: 0 }
-      : { x: 0, y: delta.y }
-    : delta
+  const locked = shiftLockedAxis(delta)
+  if (locked === 'y') return { x: delta.x, y: 0 }
+  if (locked === 'x') return { x: 0, y: delta.y }
+  return delta
+}
+
+function movedShapesBounds(gesture: { original: RectangleShape; originalScene: SceneSnapshot }) {
+  if (!hasMultipleSelection.value) return gesture.original
+  const { rectangles: shapes, lines: segments } = gesture.originalScene
+  const selected = [...shapes, ...segments].filter((shape) =>
+    selectedShapeIds.value.includes(shape.id),
+  )
+  return bounds(selected) ?? gesture.original
 }
 
 function moveSelectedShape(x: number, y: number): boolean {
@@ -1235,7 +1306,9 @@ function moveSelectedShapes(scene: SceneSnapshot, delta: Point) {
   })
   lines.value = lines.value.map((shape) => {
     const original = scene.lines.find((candidate) => candidate.id === shape.id)
-    return original && selectedShapeIds.value.includes(shape.id) ? moveLine(original, delta) : shape
+    return original && selectedShapeIds.value.includes(shape.id)
+      ? detachUnless(moveLine(original, delta), (id) => selectedShapeIds.value.includes(id))
+      : shape
   })
 }
 
@@ -1379,6 +1452,41 @@ function edgePanDelta(value: number, maximum: number): number {
 function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
+
+function noteViewerTap(event: PointerEvent, start: Point | undefined, wasPinching: boolean) {
+  const point = localPoint(event)
+  const isTap =
+    !wasPinching &&
+    event.type === 'pointerup' &&
+    event.pointerType === 'touch' &&
+    !!start &&
+    distance(point, start) <= TAP_SLOP
+  const previous = lastTap
+  lastTap = isTap ? { point, time: event.timeStamp } : undefined
+  if (!isTap || !previous) return
+  if (
+    event.timeStamp - previous.time > DOUBLE_TAP_MS ||
+    distance(point, previous.point) > DOUBLE_TAP_SLOP
+  )
+    return
+  lastTap = undefined
+  drawing.unfollow()
+  fitDrawing(true)
+}
+
+function fitDrawing(announce = false): boolean {
+  const box = bounds(allShapes.value)
+  if (!box || size.x <= 0 || size.y <= 0) return false
+  queueViewport(fitViewport(box, size), announce)
+  return true
+}
+
+const stopFitOnOpen = watch(
+  () => props.phone && !drawingLoading.value && allShapes.value.length > 0 && size.x > 0,
+  (ready) => {
+    if (ready && fitDrawing()) stopFitOnOpen()
+  },
+)
 
 function centroid(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
@@ -1830,10 +1938,14 @@ function updateLabel(id: string, label: string | undefined) {
 }
 
 function beginRectangle(event: PointerEvent, point: Point) {
-  const start = screenToWorld(point, latestViewport())
-  rectangleGesture = { pointerId: event.pointerId, start }
-  creationLast = start
+  const pressed = screenToWorld(point, latestViewport())
   modifiers.alt = event.altKey
+  modifiers.bypass = event.ctrlKey || event.metaKey
+  const start = modifiers.bypass
+    ? pressed
+    : snapPoint(pressed, snapTargets([]), viewport.scale).point
+  rectangleGesture = { pointerId: event.pointerId, start }
+  creationLast = pressed
   latestGesturePoint.value = point
   pendingRectangle.value = shapeFromPoints(start, start, 'pending')
   root.value?.setPointerCapture(event.pointerId)
@@ -1848,15 +1960,19 @@ function updateRectangle(point: Point) {
     rectangleGesture.start.y += end.y - creationLast.y
   }
   creationLast = end
-  pendingRectangle.value = shapeFromPoints(
-    rectangleGesture.start,
-    screenToWorld(point, latestViewport()),
-    'pending',
-    isShiftPressed.value,
-  )
+  const references = modifiers.bypass ? [] : snapTargets([])
+  const square = isShiftPressed.value
+  const snapped = references.length
+    ? snapNewShape(rectangleGesture.start, end, references, viewport.scale, {
+        square,
+        fromCenter: modifiers.alt,
+        shape: shapeFromPoints(rectangleGesture.start, rectangleGesture.start, 'pending'),
+      })
+    : { start: rectangleGesture.start, end }
+  pendingRectangle.value = shapeFromPoints(snapped.start, snapped.end, 'pending', square)
   if (modifiers.alt && pendingRectangle.value) {
     const p = pendingRectangle.value,
-      c = rectangleGesture.start
+      c = snapped.start
     pendingRectangle.value = {
       ...p,
       x: c.x - p.width,
@@ -1865,6 +1981,8 @@ function updateRectangle(point: Point) {
       height: p.height * 2,
     }
   }
+  alignmentGuides.value = alignmentGuidesAt(visualBounds(pendingRectangle.value), references)
+  spacingMarkers.value = []
 }
 
 function finishRectangle(event: PointerEvent) {
@@ -1888,6 +2006,7 @@ function finishRectangle(event: PointerEvent) {
   drawing.preview(null)
   rectangleGesture = undefined
   latestGesturePoint.value = undefined
+  clearSnapFeedback()
   releasePointer(event.pointerId)
   return true
 }
@@ -1898,9 +2017,17 @@ function lineToolKind(): LineShape['kind'] {
 
 function beginLine(event: PointerEvent, point: Point) {
   const start = screenToWorld(point, latestViewport())
-  lineGesture = { pointerId: event.pointerId, start }
-  creationLast = start
   modifiers.alt = event.altKey
+  modifiers.bypass = event.ctrlKey || event.metaKey
+  lineGesture = {
+    pointerId: event.pointerId,
+    start,
+    last: start,
+    startTarget: bindTargetAt(allShapes.value, start, latestViewport().scale)?.id,
+  }
+  creationLast = start
+  const startShape = lineStartShape()
+  bindHighlights.value = startShape ? [startShape] : []
   latestGesturePoint.value = point
   pendingLine.value = lineFromPoints(start, start, 'pending', false, lineToolKind())
   root.value?.setPointerCapture(event.pointerId)
@@ -1927,12 +2054,36 @@ function updateLine(point: Point) {
       x: 2 * lineGesture.start.x - pendingLine.value.end.x,
       y: 2 * lineGesture.start.y - pendingLine.value.end.y,
     }
+  lineGesture.last = end
+  attachPendingLine(end)
+}
+
+function lineStartShape(): BindableShape | undefined {
+  const target = lineGesture?.startTarget
+  if (!target || modifiers.alt || modifiers.bypass) return undefined
+  return bindableById(target)
+}
+
+function attachPendingLine(end: Point) {
+  const line = pendingLine.value
+  if (!lineGesture || !line) return
+  const startShape = lineStartShape()
+  const endShape = bindTarget(end, startShape?.id)
+  pendingLine.value = routeLine(
+    withBinding(withBinding(line, 'startBinding', startShape?.id), 'endBinding', endShape?.id),
+    bindableById,
+  )
+  bindHighlights.value = [startShape, endShape].filter((shape) => shape !== undefined)
 }
 
 function finishLine(event: PointerEvent) {
   if (!lineGesture || lineGesture.pointerId !== event.pointerId) return false
   const line = pendingLine.value
-  if (line && distance(line.start, line.end) > 0) {
+  if (
+    line &&
+    distance(line.start, line.end) > 0 &&
+    distance(lineGesture.start, lineGesture.last) > 0
+  ) {
     const committed = { ...line, id: createId(line.kind) }
     lines.value.push(committed)
     selectShape(committed)
@@ -1955,8 +2106,9 @@ function startSelection(event: PointerEvent, point: Point) {
   const worldPoint = screenToWorld(point, latestViewport())
   const handle = selectionHandleAt(point)
   const rectangleHandle = handle === 'line-curve' ? undefined : handle
-  const rectangle =
-    hasMultipleSelection.value || selectedLabel.value
+  const rectangle = hasMultipleSelection.value
+    ? multiSelectionBounds.value
+    : selectedLabel.value
       ? selectionFrame.value
       : selectedRectangle.value
   const line = selectedLine.value
@@ -2035,7 +2187,7 @@ function startSelection(event: PointerEvent, point: Point) {
         pointerId: event.pointerId,
         kind: 'move',
         start: worldPoint,
-        original: { ...(hasMultipleSelection.value ? selectionFrame.value! : hit) },
+        original: { ...(hasMultipleSelection.value ? multiSelectionBounds.value! : hit) },
         originalScene: copyScene(),
       }
     } else {
@@ -2048,7 +2200,7 @@ function startSelection(event: PointerEvent, point: Point) {
           pointerId: event.pointerId,
           kind: 'move',
           start: worldPoint,
-          original: { ...selectionFrame.value },
+          original: { ...multiSelectionBounds.value! },
           originalScene: copyScene(),
         }
       } else {
@@ -2076,12 +2228,16 @@ function startSelection(event: PointerEvent, point: Point) {
     }
   }
 
-  if (hasMultipleSelection.value && lineSelectionGesture?.kind === 'move' && selectionFrame.value) {
+  if (
+    hasMultipleSelection.value &&
+    lineSelectionGesture?.kind === 'move' &&
+    multiSelectionBounds.value
+  ) {
     selectionGesture = {
       pointerId: event.pointerId,
       kind: 'move',
       start: worldPoint,
-      original: { ...selectionFrame.value },
+      original: { ...multiSelectionBounds.value },
       originalScene: copyScene(),
     }
     lineSelectionGesture = undefined
@@ -2132,34 +2288,35 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     selectionGesture.handle &&
     isCorner(selectionGesture.handle),
   )
-  const moved = moveRectangle(
-    original,
-    constrainDelta({
-      x: pointer.x - selectionGesture.start.x,
-      y: pointer.y - selectionGesture.start.y,
-    }),
-  )
+  const dragged = {
+    x: pointer.x - selectionGesture.start.x,
+    y: pointer.y - selectionGesture.start.y,
+  }
+  const delta = constrainDelta(dragged)
+  const moved = moveRectangle(original, delta)
+  const lockedAxis = shiftLockedAxis(dragged)
   const moveSnap =
-    selectionGesture.kind === 'move' && !modifiers.bypass && !isShiftPressed.value
-      ? snapShapeMove(
-          moved,
-          rectangles.value.filter((s) => !selectedShapeIds.value.includes(s.id)),
+    selectionGesture.kind === 'move' && !modifiers.bypass
+      ? snapMove(
+          visualBounds(moveRectangle(movedShapesBounds(selectionGesture), delta)),
+          snapTargets(),
           viewport.scale,
+          { x: lockedAxis !== 'x', y: lockedAxis !== 'y' },
         )
       : undefined
   const resizeSnap =
     selectionGesture.kind === 'resize' &&
     selectionGesture.handle &&
-    !constrainProportions &&
     !textCornerResize &&
     !modifiers.bypass &&
     !modifiers.alt
-      ? snapResizeHandlePoint(
-          resizePointer(pointer),
+      ? snapResize(
           original,
           selectionGesture.handle,
-          rectangles.value.filter((s) => !selectedShapeIds.value.includes(s.id)),
+          resizePointer(pointer),
+          snapTargets(),
           viewport.scale,
+          constrainProportions,
         )
       : undefined
   if (moveSnap) {
@@ -2173,7 +2330,9 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
   }
   let next =
     selectionGesture.kind === 'move'
-      ? (moveSnap?.shape ?? moved)
+      ? moveSnap
+        ? moveRectangle(moved, moveSnap.delta)
+        : moved
       : selectionGesture.kind === 'resize' && selectionGesture.handle
         ? isCorner(selectionGesture.handle)
           ? resizeFromCorner(
@@ -2215,7 +2374,8 @@ function updateSelection(point: Point, constrainProportions = isShiftPressed.val
     for (const shape of [...source.rectangles, ...source.lines]) {
       if (!selectedShapeIds.value.includes(shape.id)) continue
       const transformed = transformShape(shape, original, next)
-      if (isLine(transformed)) replaceLine(transformed)
+      if (isLine(transformed))
+        replaceLine(detachUnless(transformed, (id) => selectedShapeIds.value.includes(id)))
       else replaceRectangle(transformed)
     }
     return
@@ -2267,7 +2427,12 @@ function updateLineSelection(point: Point) {
     return
   }
 
-  replaceLine(rotateLineEndpoint(original, kind, pointer, isShiftPressed.value))
+  const end = kind === 'start' ? 'startBinding' : 'endBinding'
+  const other = kind === 'start' ? original.endBinding : original.startBinding
+  const target = bindTarget(pointer, other?.id)
+  const turned = rotateLineEndpoint(original, kind, pointer, isShiftPressed.value)
+  replaceLine(routeLine(withBinding(turned, end, target?.id), bindableById))
+  bindHighlights.value = target ? [target] : []
 }
 
 function finishSelection(event: PointerEvent, restore = false): boolean {
@@ -2543,8 +2708,19 @@ function clearShapeSnapFeedback() {
   spacingMarkers.value = []
 }
 
+function snapTargets(excluded: string[] = selectedShapeIds.value): Bounds[] {
+  const view = latestViewport()
+  const topLeft = screenToWorld({ x: 0, y: 0 }, view)
+  const bottomRight = screenToWorld(size, view)
+  return snapReferences(
+    rectangles.value.filter((shape) => !excluded.includes(shape.id)),
+    boundsFrom(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y),
+  )
+}
+
 function clearSnapFeedback() {
   clearShapeSnapFeedback()
+  bindHighlights.value = []
 }
 
 function updateSelectionHover(point: Point) {
@@ -2785,14 +2961,6 @@ function isCurveHandle(handle: SelectionHandle): handle is CurveHandle {
 
 function isRotateHandle(handle: SelectionHandle | undefined): handle is RotationHandle {
   return handle === 'rotate' || Boolean(handle?.startsWith('rotate-'))
-}
-
-function isEllipse(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'ellipse'
-}
-
-function isDiamond(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'diamond'
 }
 
 function isText(shape: Shape): shape is TextShape {
@@ -3495,10 +3663,12 @@ function finishPointer(event: PointerEvent) {
   if (finishSelection(event)) return
   if (!pointers.has(event.pointerId)) return
   const wasPinching = pointers.size >= 2 || Boolean(pinchStart)
+  const tapStart = singlePointerStart?.point
   pointers.delete(event.pointerId)
   releasePointer(event.pointerId)
   singlePointerStart = undefined
   pinchStart = undefined
+  if (props.phone && !editable.value) noteViewerTap(event, tapStart, wasPinching)
 
   if (wasPinching && pointers.size > 0) awaitingTouchRelease.value = true
   if (pointers.size === 0) {
@@ -3567,14 +3737,10 @@ function handleCancelPointer(event: PointerEvent) {
 }
 
 function restoreGestureScene(scene: SceneSnapshot, frame?: RectangleShape) {
-  const restored = copyScene(scene)
-  rectangles.value = restored.rectangles
-  lines.value = restored.lines
+  replaceScene(scene)
   multiSelectionFrame.value = hasMultipleSelection.value
     ? (frame ??
-      selectionOutline(
-        bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id)))!,
-      ))
+      bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id))))
     : undefined
 }
 function cancelGesture() {
@@ -4323,6 +4489,31 @@ onBeforeUnmount(() => {
           :scale="viewport.scale"
         />
         <g
+          v-for="target in bindHighlights"
+          :key="`attach-${target.id}`"
+          class="attach-highlight"
+          data-testid="attach-highlight"
+          :transform="`rotate(${target.rotation} ${target.x + target.width / 2} ${target.y + target.height / 2})`"
+        >
+          <ellipse
+            v-if="isEllipse(target)"
+            :cx="target.x + target.width / 2"
+            :cy="target.y + target.height / 2"
+            :rx="target.width / 2"
+            :ry="target.height / 2"
+          />
+          <path v-else-if="isDiamond(target)" :d="diamondPath(target)" />
+          <rect
+            v-else
+            :x="target.x"
+            :y="target.y"
+            :width="target.width"
+            :height="target.height"
+            :rx="target.cornerRadius"
+            :ry="target.cornerRadius"
+          />
+        </g>
+        <g
           v-if="croppingImage && cropFrame"
           class="crop-overlay"
           :transform="`rotate(${croppingImage.rotation} ${croppingImage.x + croppingImage.width / 2} ${croppingImage.y + croppingImage.height / 2})`"
@@ -4746,6 +4937,7 @@ onBeforeUnmount(() => {
       ></Tooltip>
     </div>
     <div
+      v-if="!phone"
       class="history-controls"
       role="group"
       :aria-label="__('History controls')"
@@ -5385,6 +5577,15 @@ onBeforeUnmount(() => {
 .curve-handle,
 .text-box-preview {
   vector-effect: non-scaling-stroke;
+}
+
+.attach-highlight > * {
+  fill: none;
+  stroke: var(--selection-blue);
+  stroke-width: 4px;
+  stroke-opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 
 .selection-line {

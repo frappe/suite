@@ -1,7 +1,7 @@
 import { colLabel } from '../utils/cells'
 import { refuse } from './agentRefusal'
 import { fromRuns, type Axis, type Run } from './ids'
-import type { Lists } from './lists'
+import type { Lists, Tab } from './lists'
 import { toIds } from './refs'
 import { composeSteps } from './session/compose'
 import { listsAfter, type FormStep, type WriteForm } from './session/forms'
@@ -10,6 +10,36 @@ import type { SharedWorkbook } from './workbook'
 
 export function checkBase(base: number, copyRev: number) {
   if (base < copyRev) refuse('old')
+}
+
+export function coveredIn(workbook: SharedWorkbook, tab: Tab) {
+  const objects = workbook.objects(tab.id)
+  const boxes = objects.flatMap(([, type, { range }]) => {
+    const box = range && workbook.range(tab.id, range)
+    return box && (type === 'merge' || type === 'protectedRange') ? [{ type, box }] : []
+  })
+  const isLocked = objects.some(([, type, value]) => type === 'lock' && value.locked === true)
+  return (row: number, col: number): 'protected' | 'merged' | undefined => {
+    if (isLocked) return 'protected'
+    for (const { type, box } of boxes) {
+      const [top, left, bottom, right] = box
+      if (row < top || row > bottom || col < left || col > right) continue
+      if (type === 'protectedRange') return 'protected'
+      if (row !== top || col !== left) return 'merged'
+    }
+    return undefined
+  }
+}
+
+export interface Kept {
+  sheet: string
+  r: string
+  c: string
+  cell: string
+}
+
+interface KeptAt extends Kept {
+  before: string
 }
 
 interface Named {
@@ -24,9 +54,15 @@ export class BaseForm {
   private readonly cellNames = new Map<string, string>()
   private readonly sheetNames = new Map<string, string>()
   private readonly lines: Named[] = []
+  private readonly kept: KeptAt[]
 
-  constructor(workbook: SharedWorkbook, steps: readonly Step[]) {
+  constructor(workbook: SharedWorkbook, steps: readonly Step[], kept: readonly Kept[] = []) {
     const base = workbook.lists
+    this.kept = kept.map((one) => {
+      this.sheetNames.set(one.sheet, base.tab(one.sheet)?.name ?? '')
+      const before = toIds(workbook.cellText(one.sheet, one.r, one.c) ?? '', one.sheet, base)
+      return { ...one, before }
+    })
     let lists = base
     for (const step of steps) {
       if ('sheet' in step && step.sheet !== null) {
@@ -93,6 +129,7 @@ export class BaseForm {
 
   movedTo(workbook: SharedWorkbook): Step[] {
     this.checkAlive(workbook.lists)
+    this.checkKept(workbook)
     const composed = composeSteps(this.form, false, { workbook, touchedAt: new Map() })
     if ('drop' in composed) {
       if (composed.drop === null) return []
@@ -111,7 +148,32 @@ export class BaseForm {
           refuse('changed', this.nameOf(step.sheet), cell)
       }
     })
+    this.checkCovered(workbook, composed.steps)
     return composed.steps
+  }
+
+  private checkKept(workbook: SharedWorkbook) {
+    const { lists } = workbook
+    for (const { sheet, r, c, cell, before } of this.kept) {
+      const tab = lists.tab(sheet)
+      if (!tab || tab.rows.pos(r) < 0 || tab.cols.pos(c) < 0)
+        refuse('gone', this.nameOf(sheet), cell)
+      if (toIds(workbook.cellText(sheet, r, c) ?? '', sheet, lists) !== before)
+        refuse('changed', this.nameOf(sheet), cell)
+    }
+  }
+
+  private checkCovered(workbook: SharedWorkbook, steps: readonly Step[]) {
+    for (const step of steps) {
+      if (step.op !== 'set' || !('cells' in step)) continue
+      const tab = workbook.lists.tab(step.sheet)
+      if (!tab) continue
+      const reasonAt = coveredIn(workbook, tab)
+      for (const [r, c] of step.cells) {
+        const reason = reasonAt(tab.rows.pos(r), tab.cols.pos(c))
+        if (reason) refuse(reason, this.nameOf(step.sheet), this.cellName(step.sheet, r, c))
+      }
+    }
   }
 
   private checkAlive(head: Lists) {
@@ -122,7 +184,9 @@ export class BaseForm {
   }
 
   private nameOf(sheet: string): string {
-    return this.sheetNames.get(sheet) ?? sheet
+    const name = this.sheetNames.get(sheet)
+    if (name === undefined) throw new Error(`An agent write moved to a sheet it did not name`)
+    return name
   }
 
   private cellName(sheet: string, r: string, c: string): string {

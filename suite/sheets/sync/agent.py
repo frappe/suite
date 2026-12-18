@@ -51,33 +51,44 @@ def ask(
 ) -> tuple[int, dict]:
     """Answer the sheet's rev and the child's reply to the agent's request on the sheet as it is now.
 
-    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does. With
-    `base_rev` the child gets the sheet from a saved copy at or before it.
+    With `base_rev` the child gets the sheet from a saved copy at or before it.
     """
-    now = contents.read(doc_id, from_copy=None if base_rev is None else copy_before(doc_id, base_rev))
-    fast = fast_copies.load(doc_id, now.copy_rev)
-    frappe.db.rollback()
+    from_copy = None if base_rev is None else copy_before(doc_id, base_rev)
     based = {} if base_rev is None else {"base": base_rev}
-    header = {
-        "agent": {
-            "revs": now.applied_revs,
-            "kind": kind,
-            **(request or {}),
-            **based,
-            **({"fast": True} if fast else {}),
-        }
-    }
+    rev, answer = ask_child(doc_id, "agent", {"kind": kind, **(request or {}), **based}, timeout_s, from_copy)
+    if "refused" in answer:
+        raise CellsRefused(answer["refused"])
+
+    return rev, answer
+
+
+def ask_child(
+    doc_id: str, call: str, request: dict, timeout_s: float, from_copy: int | None = None
+) -> tuple[int, dict]:
+    """Answer the sheet's rev and the child's reply to the `call` header holding `request`, on the sheet as it is now.
+
+    A big sheet's copy has a fast file too, sent last, so the child opens the sheet from it as a browser does. The
+    child runs in one of the server's calculation places, with the request's transaction ended.
+    """
+    now = contents.read(doc_id, from_copy=from_copy)
+    fast = fast_copies.load(doc_id, now.copy_rev)
+    end_read()
+    header = {call: {"revs": now.applied_revs, **request, **({"fast": True} if fast else {})}}
     parts = contents.parts_of(now, now.applied_revs)
     with places.place_now(WAIT_S) as has_place:
         if not has_place:
             raise NoPlace
 
-        answer = node.ask(header, [*parts, fast] if fast else parts, timeout_s)
+        return now.rev, node.ask(header, [*parts, fast] if fast else parts, timeout_s)
 
-    if "refused" in answer:
-        raise CellsRefused(answer["refused"])
 
-    return now.rev, answer
+def end_read() -> None:
+    """End the request's transaction before a child runs, so it holds no read open meanwhile; what the request wrote
+    before is committed, not dropped."""
+    if frappe.db.transaction_writes:
+        frappe.db.commit()
+    else:
+        frappe.db.rollback()
 
 
 def copy_before(doc_id: str, base_rev: int) -> int | None:
@@ -103,13 +114,20 @@ def keyed_sid(user: str, key: str) -> str:
 
 
 def write(
-    doc: frappe._dict, op: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+    doc: frappe._dict,
+    op: dict,
+    *,
+    is_new: bool = False,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float = node.TIMEOUT_S,
 ) -> int:
     """Save the agent's write as a change of the request's user, and answer the sheet's rev after it.
 
     The browser's code turns it into a change; when someone else's change is in its way, it does so again on the newest
     sheet. In a sheet that `is_new`, the first tab added is the empty one it has. A write from `base_rev` carries the
-    text its cells had then, and is refused when a change it missed wrote in them.
+    text its cells had then, and is refused when a change it missed wrote in them. The child gets `timeout_s` for
+    each try.
     """
     user = frappe.session.user
     sid = frappe.generate_hash(length=32) if key is None else keyed_sid(user, key)
@@ -122,7 +140,7 @@ def write(
     for tried in range(TRIES):
         current = rows.load_doc(doc.id) or doc
         request = {"write": op, "browser": browser, "isNew": is_new}
-        rev, answer = ask(doc.id, "write", base_rev=base_rev, request=request)
+        rev, answer = ask(doc.id, "write", timeout_s, base_rev=base_rev, request=request)
         if not answer["ops"]:
             return rev
 

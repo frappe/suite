@@ -124,7 +124,8 @@ jobs:
             run: |
               paths=(frontend frappe-ui 'vite*checker.config.ts' 'tsconfig*.json'
                 package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches
-                'suite/*/content/converter-version.json' .github/scripts/build-backend-content.sh)
+                'suite/*/content/converter-version.json' scripts/build-content.mjs
+                .github/scripts/build-backend-content.sh)
               inputs=$(git ls-files -s -- "${paths[@]}" | sha256sum)
               pnpm_ver=$(jq -r '.devEngines.packageManager.version' package.json)
               echo "key=backend-bundles-${{ runner.os }}-${{ runner.arch }}-$(node --version)-${pnpm_ver}-${inputs%% *}" >> "$GITHUB_OUTPUT"

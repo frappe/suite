@@ -435,3 +435,37 @@ describe('closing after a commit', () => {
     )
   })
 })
+
+describe('F4 while typing a formula', () => {
+  it('toggles $ on the reference at the caret, A1 → $A$1 → A$1', () => {
+    const h = setup()
+    h.editor.open('=A1*2', 'edit')
+    h.el.setSelectionRange(3, 3)
+    h.press('F4')
+    expect(h.el.value).toBe('=$A$1*2')
+    expect(h.el.selectionStart).toBe(5)
+    expect(h.opts.onInput).toHaveBeenLastCalledWith('=$A$1*2')
+    h.press('F4')
+    expect(h.el.value).toBe('=A$1*2')
+    expect(h.editor.isOpen()).toBe(true)
+  })
+
+  it('ends a keyboard pick first, then toggles the picked reference', () => {
+    const h = setup()
+    h.editor.open('=')
+    h.press('ArrowDown')
+    expect(h.picker.isKeyPicking()).toBe(true)
+    h.el.value = '=D4'
+    h.el.setSelectionRange(3, 3)
+    h.press('F4')
+    expect(h.picker.keyCommit).toHaveBeenCalled()
+    expect(h.el.value).toBe('=$D$4')
+  })
+
+  it('does nothing in plain text', () => {
+    const h = setup()
+    h.editor.open('A1', 'edit')
+    h.press('F4')
+    expect(h.el.value).toBe('A1')
+  })
+})

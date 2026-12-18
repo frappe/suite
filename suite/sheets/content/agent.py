@@ -9,6 +9,7 @@ import base64
 import io
 import json
 import subprocess
+import zlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -34,11 +35,15 @@ from suite.sheets.time_zone import user_time_zone
 TITLE_MAX = 140
 PASSING = ("busy", "compacting", "restoring", "restored")
 TURN_LOCK = "sheets_agent_turn"
+CREATE_LOCK = "sheets_agent_create"
+LOCK_STRIPES = 1024
 TURN_WAIT_S = 10
 TURN_RETRY_MS = 1000
 VALUES_TIMEOUT_S = 10
 TOO_HEAVY_S = 3600
 TOO_HEAVY_KEY = "sheets_agent_too_heavy:{node}"
+SORT_HEAVY_KEY = "sheets_agent_sort_heavy:{node}"
+XLSX_REFUSED_KEY = "sheets_agent_xlsx_refused:{node}"
 KEY_MAX = 200
 CREATED_KEY = "sheets_agent_created:{key}"
 CREATED_S = 24 * 3600
@@ -62,6 +67,8 @@ REASONS = {
     "heights": "heights on {sheet} must be a list of 1 to 10,000 heights",
     "height": "A height on {sheet} must be a number of pixels from 16 to 400, or null",
     "too_heavy": "The formulas take too long or too much memory to work out here: read the spreadsheet as typed",
+    "failed": "FAILED: the converter failed to work out the values. It gets the same answer until the spreadsheet "
+    "changes: read the spreadsheet as typed",
     "gone": "GONE: {cell} on {sheet} was deleted after base_rev. Read the spreadsheet again",
     "gone_sheet": "GONE: the sheet {sheet} was deleted after base_rev. Read the spreadsheet again",
     "changed": "CHANGED: {cell} on {sheet} changed after base_rev. Read it again before you write it",
@@ -70,14 +77,28 @@ REASONS = {
     "range": "RANGE: range must name a sheet, or a sheet and its cells, such as Costs, Costs!B2:D10, Costs!A:C or Costs!2:5",
     "include": "INCLUDE: include must list some of formats, sizes, merges and objects",
     "too_large_range": "TOO_LARGE: formats on {sheet} cover over 100,000 cells: send a smaller range",
+    "steps": "STEPS: steps must be a list of 1 to 100 steps",
+    "step": "STEP: the field {field} is missing or wrong. The steps guide gives each step's fields",
+    "last_sheet": "LAST_SHEET: {sheet} is the only sheet, and a spreadsheet keeps at least one",
+    "last_line": "LAST_LINE: a delete would leave {sheet} with no rows or no columns",
+    "sort_merged": "MERGED: the sort on {sheet} crosses merged cells. Unmerge them first, as in a tab",
+    "sort_too_large": "TOO_LARGE: a sort works out the spreadsheet's values, and it holds over 50,000 cells with "
+    "a value. Sort it in a tab",
+    "sort_too_heavy": "TOO_HEAVY: the formulas take too long or too much memory to work out for a sort here. Sort it "
+    "in a tab",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
-    downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over 200,000 cells, cells "
-    "spread over more than 1,000,000 places, or more memory than the server gives a file: read it instead",
-    downloads.TOO_SLOW: "TOO_SLOW: the file took over a minute to build: try once more later, or read the "
-    "spreadsheet instead",
+    downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
+    "spread over more than {places} places, or more memory than the server gives a file: read it instead",
+    downloads.TOO_SLOW: "TOO_SLOW: the file took over {seconds} seconds to build. It gets the same answer until the "
+    "spreadsheet changes: read it instead",
+    downloads.FAILED: "FAILED: the converter failed to build the file. It gets the same answer until the spreadsheet "
+    "changes: read it instead",
 }
 CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
+NEW_SYNC_STEPS = (
+    "NEW_SYNC_ONLY: steps work only on spreadsheets on the new sync. Use the cell, row and sheet calls"
+)
 
 
 class SheetsRefused(frappe.ValidationError):
@@ -102,6 +123,10 @@ class WriteBusy(frappe.ValidationError):
         self.retry_ms = retry_ms
 
 
+class SortTooHeavy(Exception):
+    """A steps call's child, given a values read's time for its sort, ran out of time or memory."""
+
+
 class Unchanged(Exception):
     """The write holds only what the cells hold already."""
 
@@ -118,13 +143,29 @@ class Logged:
 def create(parent: str, title: str, sheets: object, key: object = None) -> tuple[str, int]:
     """Create a spreadsheet in the folder `parent` holding `sheets`, and answer its node and rev.
 
-    A create with a `key` that the same user sent in the last `CREATED_S` answers the spreadsheet it made then.
+    A create with a `key` that the same user sent in the last `CREATED_S` answers the spreadsheet it made then, and
+    one sent while that create still runs waits for it.
     """
     key = checked_key(key)
-    created = key and CREATED_KEY.format(key=sync_agent.keyed_sid(frappe.session.user, key))
-    if created and (made := frappe.cache.get_value(created)):
-        return made[0], made[1]
+    if key is None:
+        return made(parent, title, sheets)
 
+    sid = sync_agent.keyed_sid(frappe.session.user, key)
+    created = CREATED_KEY.format(key=sid)
+    try:
+        with filelock(create_lock(sid), timeout=TURN_WAIT_S):
+            if found := frappe.cache.get_value(created):
+                return found[0], found[1]
+
+            node, rev = made(parent, title, sheets)
+            frappe.cache.set_value(created, [node, rev], expires_in_sec=CREATED_S)
+            return node, rev
+    except LockTimeoutError:
+        raise WriteBusy(_("Another create is still running. Try again."), retry_ms=TURN_RETRY_MS) from None
+
+
+def made(parent: str, title: str, sheets: object) -> tuple[str, int]:
+    """Create a spreadsheet in the folder `parent` holding `sheets`, and answer its node and rev."""
     if not title.strip():
         raise frappe.ValidationError(_("A Drive file title is required"))
 
@@ -135,11 +176,7 @@ def create(parent: str, title: str, sheets: object, key: object = None) -> tuple
     write = {"kind": "sheets", "sheets": sheets, "timeZone": user_time_zone()}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
-    rev = push(node, write, is_new=True)
-    if created:
-        frappe.cache.set_value(created, [node, rev], expires_in_sec=CREATED_S)
-
-    return node, rev
+    return node, push(node, write, is_new=True)
 
 
 def write_cells(
@@ -181,9 +218,57 @@ def set_row_heights(
     return in_turn(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
 
 
+def apply_steps(node: str, steps: object, base_rev: object = None, key: object = None) -> int:
+    """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes.
+
+    A call with a sort works out the spreadsheet's values, so it has a values read's size and time, and one that runs out
+    of time or memory is refused again at once until the spreadsheet changes. One from an older `base_rev` works the
+    sheet out twice, so its refusal is not kept.
+    """
+    writable(node)
+    doc = sync_rows.find_doc(node)
+    if not doc:
+        raise SheetsRefused(_(NEW_SYNC_STEPS))
+
+    write = {"kind": "steps", "steps": steps}
+    base, keyed = checked_rev(base_rev), checked_key(key)
+    if not sorts(steps):
+        return in_turn(node, write, base_rev=base, key=keyed)
+
+    heavy = SORT_HEAVY_KEY.format(node=node)
+    head = int(doc.head_rev)
+    if refused_at(heavy, head):
+        raise SheetsRefused(_(REASONS["sort_too_heavy"]))
+
+    try:
+        return in_turn(node, write, base_rev=base, key=keyed, timeout_s=VALUES_TIMEOUT_S)
+    except SortTooHeavy:
+        if base is None or base >= head:
+            remember_refusal(heavy, head, "too_heavy")
+        raise SheetsRefused(_(REASONS["sort_too_heavy"])) from None
+
+
+def sorts(steps: object) -> bool:
+    """Whether a steps call holds a sort."""
+    return isinstance(steps, list) and any(
+        isinstance(step, dict) and step.get("op") == "sort" for step in steps
+    )
+
+
 def turn_lock(node: str) -> str:
     """Name the lock that a spreadsheet's writes which pick their place from a read take in turn."""
-    return f"{TURN_LOCK}_{node}"
+    return striped(TURN_LOCK, node)
+
+
+def create_lock(sid: str) -> str:
+    """Name the lock a create with the key that `sid` names holds while it runs."""
+    return striped(CREATE_LOCK, sid)
+
+
+def striped(lock: str, name: str) -> str:
+    """Name the one of `LOCK_STRIPES` locks called `lock` that `name` takes, so a site never keeps a lock file for each
+    spreadsheet or key."""
+    return f"{lock}_{zlib.crc32(name.encode()) % LOCK_STRIPES}"
 
 
 def checked_rev(base_rev: object) -> int | None:
@@ -208,15 +293,24 @@ def checked_key(key: object) -> str | None:
     return key
 
 
-def in_turn(node: str, write: dict, *, base_rev: int | None = None, key: str | None = None) -> int:
+def in_turn(
+    node: str,
+    write: dict,
+    *,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
+) -> int:
     """Push `write` while no other write to the spreadsheet that picks its place from a read runs, and answer its
     rev."""
     try:
         with filelock(turn_lock(node), timeout=TURN_WAIT_S):
-            return push(node, write, base_rev=base_rev, key=key)
+            return push(node, write, base_rev=base_rev, key=key, timeout_s=timeout_s)
     except LockTimeoutError:
         raise WriteBusy(
-            _("Another write that adds rows, adds a sheet or sets row heights is landing. Try again."),
+            _(
+                "Another write that adds rows, adds a sheet, sets row heights or applies steps is landing. Try again."
+            ),
             retry_ms=TURN_RETRY_MS,
         ) from None
 
@@ -264,38 +358,86 @@ def values(node: str, range: object = None, include: object = None) -> dict:
         work_out = partial(unsynced, {"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
 
     too_heavy = TOO_HEAVY_KEY.format(node=node)
-    if frappe.cache.get_value(too_heavy) == head:
-        raise SheetsRefused(_(REASONS["too_heavy"]))
+    if reason := refused_at(too_heavy, head):
+        raise SheetsRefused(_(REASONS[reason]))
 
     try:
         answer = work_out()
     except checker.CheckerBusy:
         raise no_answer() from None
     except (checker.CheckerFailed, node_child.NodeFailed) as failed:
-        if not isinstance(failed.__cause__, subprocess.TimeoutExpired | subprocess.CalledProcessError):
+        reason = stopped_reason(failed)
+        if reason is None:
             raise no_answer() from None
 
-        frappe.cache.set_value(too_heavy, head, expires_in_sec=TOO_HEAVY_S)
-        raise SheetsRefused(_(REASONS["too_heavy"])) from None
+        if reason == "failed":
+            frappe.log_error(
+                title="Sheets: the converter failed on a values read",
+                message=f"{node}: {failed}",
+                defer_insert=True,
+            )
+
+        remember_refusal(too_heavy, head, reason)
+        raise SheetsRefused(_(REASONS[reason])) from None
 
     rev, shown = answer
     return {"sheets": shown["sheets"]} if rev is None else {"sheets": shown["sheets"], "rev": rev}
 
 
 def xlsx(node: str) -> tuple[str, bytes]:
-    """Answer the file name and the .xlsx file of a spreadsheet as it is now."""
+    """Answer the file name and the .xlsx file of a spreadsheet as it is now.
+
+    A download refused for its size, its time or a converter failure is refused again at once until the spreadsheet
+    changes, as a values read that is too heavy is.
+    """
     check_readable(node)
+    doc = sync_rows.find_doc(node)
+    if not doc:
+        raise SheetsRefused(download_words(downloads.OLD_FORMAT))
+
+    refused_key = XLSX_REFUSED_KEY.format(node=node)
+    head = int(doc.head_rev)
+    if reason := refused_at(refused_key, head):
+        raise SheetsRefused(download_words(reason))
+
     try:
         return xlsx_name(drive.node_title(node)), downloads.xlsx(node)
     except downloads.DownloadRefused as refused:
-        raise SheetsRefused(_(REASONS[refused.reason])) from None
-    except node_child.NodeFailed as failed:
-        if isinstance(failed.__cause__, subprocess.CalledProcessError):
-            raise SheetsRefused(_(REASONS[downloads.TOO_LARGE])) from None
+        remember_refusal(refused_key, head, refused.reason)
+        raise SheetsRefused(download_words(refused.reason)) from None
+    except (node_child.NodeFailed, sync_agent.NoPlace, CopyFailed):
+        raise no_answer() from None
 
-        raise no_answer() from None
-    except (sync_agent.NoPlace, CopyFailed):
-        raise no_answer() from None
+
+def download_words(reason: str) -> str:
+    """Word a download's refusal, with the limits the server holds a download to."""
+    limits = downloads.LIMITS
+    return _(REASONS[reason]).format(
+        cells=f"{limits['cells']:,}", places=f"{limits['box']:,}", seconds=limits["ms"] // 1000
+    )
+
+
+def stopped_reason(failed: Exception) -> str | None:
+    """Answer the reason a values read whose child stopped is refused at this rev: too heavy when it ran out of time or
+    memory, failed when the new sync's child failed in another way; None when it never ran."""
+    if isinstance(failed, node_child.NodeTimedOut | node_child.NodeOutOfMemory):
+        return "too_heavy"
+
+    if not isinstance(failed.__cause__, subprocess.TimeoutExpired | subprocess.CalledProcessError):
+        return None
+
+    return "failed" if isinstance(failed, node_child.NodeFailed) else "too_heavy"
+
+
+def refused_at(key: str, head: int) -> str | None:
+    """Answer the reason a call on the spreadsheet was refused at `head`, kept under `key`, if it was."""
+    held = frappe.cache.get_value(key)
+    return held[1] if isinstance(held, list) and held[0] == head else None
+
+
+def remember_refusal(key: str, head: int, reason: str) -> None:
+    """Keep the reason a call on the spreadsheet is refused at `head` under `key`."""
+    frappe.cache.set_value(key, [head, reason], expires_in_sec=TOO_HEAVY_S)
 
 
 def xlsx_name(title: str) -> str:
@@ -365,11 +507,16 @@ def synced(
 
 
 def refuse(refused: dict) -> NoReturn:
-    """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict."""
+    """Raise what the child refused, in words: a write from a rev that conflicts with the sheet now as a conflict. A
+    refusal of one of a call's steps names the step."""
     reason = refused["reason"]
-    words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
+    words = {name: refused.get(name) for name in ("sheet", "cell", "field")}
     refusal = WriteRefused if reason in CONFLICTS else SheetsRefused
-    raise refusal(_(REASONS[reason]).format(**words))
+    message = _(REASONS[reason]).format(**words)
+    if step := refused.get("step"):
+        message = _("{0} (step {1})").format(message, step)
+
+    raise refusal(message)
 
 
 def writable(node: str) -> None:
@@ -435,12 +582,18 @@ def check_carried(header: dict) -> None:
 
 
 def push(
-    node: str, write: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+    node: str,
+    write: dict,
+    *,
+    is_new: bool = False,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
 ) -> int:
     """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
     doc = sync_rows.find_doc(node)
     if doc:
-        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key)
+        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key, timeout_s=timeout_s)
 
     if base_rev is not None or key is not None:
         raise SheetsRefused(_(NEW_SYNC_ONLY))
@@ -474,19 +627,32 @@ def push(
 
 
 def push_synced(
-    doc: frappe._dict, write: dict, *, is_new: bool, base_rev: int | None = None, key: str | None = None
+    doc: frappe._dict,
+    write: dict,
+    *,
+    is_new: bool,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
 ) -> int:
-    """Push `write` to a spreadsheet on the new sync."""
+    """Push `write` to a spreadsheet on the new sync. With `timeout_s` the child gets that long, and one that runs out
+    of time or memory raises SortTooHeavy."""
     check_carried(write)
+    limit = {} if timeout_s is None else {"timeout_s": timeout_s}
     try:
-        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key)
+        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key, **limit)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
     except sync_agent.SaveRefused as refused:
         raise WriteRefused(str(refused)) from None
     except (sync_agent.Busy, content.Refusal):
         raise WriteBusy("busy") from None
-    except (sync_agent.NoPlace, CopyFailed, node_child.NodeFailed):
+    except node_child.NodeFailed as failed:
+        if timeout_s is not None and isinstance(failed, node_child.NodeTimedOut | node_child.NodeOutOfMemory):
+            raise SortTooHeavy from None
+
+        raise no_answer() from None
+    except (sync_agent.NoPlace, CopyFailed):
         raise no_answer() from None
 
 

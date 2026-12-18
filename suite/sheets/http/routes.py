@@ -134,6 +134,12 @@ class RowHeights(TypedDict):
     key: NotRequired[str]
 
 
+class ApplySteps(TypedDict):
+    steps: list[dict[str, object]]
+    base_rev: NotRequired[int]
+    key: NotRequired[str]
+
+
 class WrittenSpreadsheet(drive.NodeShape):
     """The spreadsheet's node as Drive answers it, and the revision the write made."""
 
@@ -211,7 +217,7 @@ BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 VALUES_A_MINUTE = 10
-API_VERSION = 3
+API_VERSION = 4
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -322,6 +328,18 @@ def spreadsheet_row_heights_set(
     return {**drive.get_node(node), "rev": rev}
 
 
+@frappe.whitelist(methods=["POST"])
+@write_limit
+@refusing
+@bounded
+def spreadsheet_steps_apply(
+    node: str, steps: Given = None, base_rev: Given = None, key: Given = None
+) -> WrittenSpreadsheet:
+    """Apply a list of steps to a spreadsheet as one change: every step, or none of them."""
+    rev = agent.apply_steps(node, steps, base_rev, key)
+    return {**drive.get_node(node), "rev": rev}
+
+
 @frappe.whitelist(methods=["GET"])
 @read_limit
 @refusing
@@ -383,15 +401,16 @@ def unknown() -> None:
     raise frappe.DoesNotExistError(_("That Sheets address does not exist"))
 
 
-SHEETS_ERRORS = (
+DRIVE_ERRORS = (
     drive.DriveError,
     frappe.RateLimitExceededError,
     drive.DriveNotFound,
     drive.DriveForbidden,
     drive.DriveLocked,
     drive.DriveLinkExpired,
-    *WRITE_REFUSALS,
 )
+SHEETS_ERRORS = (*DRIVE_ERRORS, *WRITE_REFUSALS)
+DOWNLOAD_ERRORS = (*DRIVE_ERRORS, agent.SheetsRefused, agent.WriteBusy)
 
 ROUTES = (
     Route(
@@ -445,6 +464,16 @@ ROUTES = (
         public_name="spreadsheets.setRowHeights",
     ),
     Route(
+        "POST",
+        "spreadsheets/{node}/steps",
+        "spreadsheet_steps_apply",
+        body=ApplySteps,
+        output=WrittenSpreadsheet,
+        errors=SHEETS_ERRORS,
+        kind="mutation",
+        public_name="spreadsheets.applySteps",
+    ),
+    Route(
         "GET",
         "spreadsheets/{node}",
         "spreadsheet_read",
@@ -478,7 +507,7 @@ ROUTES = (
         "spreadsheets/{node}/xlsx",
         "spreadsheet_xlsx",
         stream=True,
-        errors=SHEETS_ERRORS,
+        errors=DOWNLOAD_ERRORS,
         kind="query",
         public_name="spreadsheets.downloadXlsx",
     ),
@@ -488,7 +517,7 @@ ROUTES = (
         "spreadsheet_xlsx_save",
         body=SaveXlsx,
         output=drive.NodeShape,
-        errors=SHEETS_ERRORS,
+        errors=(*DOWNLOAD_ERRORS, drive.DriveConflict),
         kind="mutation",
         public_name="spreadsheets.saveXlsx",
     ),

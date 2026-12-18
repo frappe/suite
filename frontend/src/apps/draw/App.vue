@@ -8,6 +8,7 @@ import type { DrawingTool } from './canvas/tools'
 import DrawingToolbar from './components/DrawingToolbar.vue'
 import InfiniteCanvas from './components/InfiniteCanvas.vue'
 
+const props = defineProps<{ phone?: boolean }>()
 const { editable, ownsKeyboard } = useDrawingDocument()
 const canvas = ref<InstanceType<typeof InfiniteCanvas> | null>(null)
 const activeTool = ref<DrawingTool | null>('select')
@@ -103,6 +104,7 @@ onBeforeUnmount(() => {
     <InfiniteCanvas
       ref="canvas"
       :active-tool="activeTool"
+      :phone="props.phone"
       @cancel-tool="cancelTool"
       @rectangle-created="finishTool"
       @diamond-created="finishTool"
@@ -110,6 +112,7 @@ onBeforeUnmount(() => {
       @line-created="finishTool"
     />
     <DrawingToolbar
+      v-if="!props.phone"
       :active-tool="activeTool"
       :inert="!editable || undefined"
       @select="selectTool"

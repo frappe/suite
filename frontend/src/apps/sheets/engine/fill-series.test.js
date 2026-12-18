@@ -529,3 +529,54 @@ describe('planFill on rarer sources, as Excel fills them (L-30)', () => {
     expect(planFill(src, total, from(cells), mode)).toEqual({ A2: '5', B2: '3/4/2026' })
   })
 })
+
+describe('planFill follow-ups (L-58)', () => {
+  it('a lone 4/Mar/2026 down steps the day, not the year', () => {
+    expect(down(A1, 2, { A1: '4/Mar/2026' })).toEqual({ A2: '5/Mar/2026', A3: '6/Mar/2026' })
+  })
+
+  it('a lone Mar/31/2026 down gives Apr/1/2026', () => {
+    expect(down(A1, 1, { A1: 'Mar/31/2026' })).toEqual({ A2: 'Apr/1/2026' })
+  })
+
+  it('4/Mar/2026 | 4/Apr/2026 down steps a month', () => {
+    expect(down({ ...A1, r1: 1 }, 2, { A1: '4/Mar/2026', A2: '4/Apr/2026' })).toEqual({
+      A3: '4/May/2026',
+    })
+  })
+
+  it('reads 4/Mar/2026 the same in a day-first sheet', () => {
+    expect(planFill(A1, { ...A1, r1: 1 }, from({ A1: '4/Mar/2026' }), 'auto', 'dmy')).toEqual({
+      A2: '5/Mar/2026',
+    })
+  })
+
+  it('a lone date serial with a date format steps a day, up or down', () => {
+    const isDate = () => true
+    expect(planFill(A1, { ...A1, r1: 2 }, from({ A1: '46085' }), 'auto', 'mdy', isDate)).toEqual({
+      A2: '46086',
+      A3: '46087',
+    })
+    const A3 = { ...A1, r0: 2, r1: 2 }
+    expect(planFill(A3, { ...A1, r1: 2 }, from({ A3: '46085' }), 'auto', 'mdy', isDate)).toEqual({
+      A2: '46084',
+      A1: '46083',
+    })
+  })
+
+  it('Ctrl on a lone date serial with a date format copies it', () => {
+    const cells = from({ A1: '46085' })
+    const total = { ...A1, r1: 1 }
+    const mode = ctrlFillMode(A1, total, cells, 'mdy', () => true)
+    expect(mode).toBe('copy')
+    expect(planFill(A1, total, cells, mode, 'mdy', () => true)).toEqual({ A2: '46085' })
+  })
+
+  it('5 | a date serial with a date format down copies 5 and steps the date', () => {
+    const src = { ...A1, c1: 1 }
+    const isDate = (_r, c) => c === 1
+    expect(
+      planFill(src, { ...src, r1: 1 }, from({ A1: '5', B1: '46085' }), 'auto', 'mdy', isDate),
+    ).toEqual({ A2: '5', B2: '46086' })
+  })
+})

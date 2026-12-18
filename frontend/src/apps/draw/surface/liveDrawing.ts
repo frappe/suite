@@ -9,9 +9,12 @@ import {
   type CollabRoom,
   type RoomPresence,
   type RoomStatus,
+  type VersionRestored,
 } from '@/platform/collab'
 import { peerName, peopleOf, presenceColours } from '@/platform/collab/peers'
+import type { RestoreNotice } from '@/platform/collab/restoreNotices'
 import { randomId } from '@/platform/random-id'
+import { translate as __ } from '@/platform/translation'
 
 import type {
   CanvasHost,
@@ -25,6 +28,7 @@ import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
 import { compactDraft, drawPosition, MAX_SHARED_SHAPES, type PeerDraft } from '../collab/presence'
 import { readScene, type StoredScene } from '../collab/scene'
+import { restoreVersion, withinFlushWait } from './restoreVersion'
 
 const EDIT_ROLE = 40
 const READ_ROLE = 10
@@ -36,6 +40,7 @@ export type DrawingMode = 'opening' | 'live' | 'converting' | 'refused' | 'faile
 export interface LiveDrawing extends DrawingDocument {
   readonly mode: Readonly<Ref<DrawingMode>>
   readonly readable: ComputedRef<boolean>
+  readonly writable: ComputedRef<boolean>
   readonly saveState: ComputedRef<'clean' | 'saving' | 'unsaved' | 'failed'>
   readonly isPaused: ComputedRef<boolean>
   readonly isUnreadable: Readonly<Ref<boolean>>
@@ -45,7 +50,17 @@ export interface LiveDrawing extends DrawingDocument {
   open: () => Promise<void>
   reopen: () => Promise<void>
   close: () => void
+  currentView: () => CanvasView | null
+  currentScene: () => Scene
+  currentSelection: () => readonly string[]
+  loadPicture: (source: string) => Promise<string>
+  pictureName: (source: string) => Promise<string>
+  saveFirst: () => Promise<void>
+  restoreVersion: (seq: number, bytes: Uint8Array) => Promise<RestoreNotice>
 }
+
+const PICTURE_WAIT_MS = 5000
+const UPLOAD_PREFIX = /^[\da-f]{8} /
 
 function oldScene(content: string): Scene {
   try {
@@ -53,6 +68,13 @@ function oldScene(content: string): Scene {
   } catch {
     return { rectangles: [], lines: [] }
   }
+}
+
+function canReopenSafely(status: RoomStatus) {
+  return (
+    status.isReopenNeeded &&
+    (!status.unsentCount || (status.isKeptOnDevice && !status.hasCopyFailed))
+  )
 }
 
 function isStopped(status: RoomStatus) {
@@ -67,6 +89,8 @@ export interface LiveDrawingOptions {
   follow?: () => string | null
   onUnfollow?: () => void
   ownsKeyboard?: () => boolean
+  onVersionRestored?: (restored: VersionRestored) => void
+  mayEdit?: () => boolean
 }
 
 export function createLiveDrawing(
@@ -87,7 +111,7 @@ export function createLiveDrawing(
       role.value >= READ_ROLE &&
       status.value?.blockReason !== 'lost_read',
   )
-  const editable = computed(
+  const writable = computed(
     () =>
       mode.value === 'live' &&
       session.state.value === 'Active' &&
@@ -97,6 +121,7 @@ export function createLiveDrawing(
       status.value.blockReason === null &&
       !isUnreadable.value,
   )
+  const editable = computed(() => writable.value && (options.mayEdit?.() ?? true))
   const saveState = computed(() => status.value?.saveState ?? 'clean')
   const isPaused = computed(
     () =>
@@ -210,6 +235,7 @@ export function createLiveDrawing(
     if (presence) readPeople(presence)
     const stopStatus = opened.onChange(() => {
       status.value = { ...opened.status }
+      if (canReopenSafely(opened.status)) void reopen()
     })
     status.value = { ...opened.status }
     if (pointer || selection.length || view) publish()
@@ -251,7 +277,11 @@ export function createLiveDrawing(
     const request = ++opening
     stopWaiting()
     try {
-      const opened = await openCollabRoom({ session, adapter: drawAdapter })
+      const opened = await openCollabRoom({
+        session,
+        adapter: drawAdapter,
+        onVersionRestored: options.onVersionRestored,
+      })
       if (request !== opening || isClosed) {
         if (opened.state === 'live') void opened.room.close()
         return
@@ -316,6 +346,43 @@ export function createLiveDrawing(
     return node.name
   }
 
+  function loadPicture(source: string): Promise<string> {
+    if (!isPictureNode(source)) return Promise.resolve(source)
+    const handle = session.media(source)
+    return new Promise((resolve) => {
+      const settled = () => {
+        if (handle.status.value === 'refused') return ''
+        return handle.status.value === 'ready' ? handle.src.value || undefined : undefined
+      }
+      const now = settled()
+      if (now !== undefined) return resolve(now)
+      const timer = setTimeout(() => finish(''), PICTURE_WAIT_MS)
+      const stop = watch([handle.status, handle.src], () => {
+        const url = settled()
+        if (url !== undefined) finish(url)
+      })
+      function finish(url: string) {
+        clearTimeout(timer)
+        stop()
+        resolve(url)
+      }
+    })
+  }
+
+  async function pictureName(source: string): Promise<string> {
+    if (!isPictureNode(source)) return __('Untitled picture')
+    try {
+      const node = await client.query(
+        api.drive.nodes.get,
+        { node: source },
+        { context: session.credentials.context },
+      )
+      return node.title.replace(UPLOAD_PREFIX, '')
+    } catch {
+      return __('Untitled picture')
+    }
+  }
+
   function pictureUrl(source: string) {
     if (!isPictureNode(source)) return source
     const handle = session.media(source)
@@ -327,6 +394,7 @@ export function createLiveDrawing(
     room,
     readable,
     editable,
+    writable,
     loading,
     saveState,
     isPaused,
@@ -358,6 +426,8 @@ export function createLiveDrawing(
     },
     storePicture,
     pictureUrl,
+    loadPicture,
+    pictureName,
     pointAt(point) {
       pointer = point
       pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
@@ -384,5 +454,26 @@ export function createLiveDrawing(
     open,
     reopen,
     close,
+    currentView: () => view,
+    currentScene: () => host?.scene() ?? shown,
+    currentSelection: () => [...selection],
+    async saveFirst() {
+      live?.push()
+      const opened = room.value
+      if (opened) await withinFlushWait(opened.flush())
+      if (opened?.status.unsentCount)
+        throw new Error(__('Some changes have not reached the server yet. Try again in a moment.'))
+    },
+    async restoreVersion(seq, bytes) {
+      const opened = room.value
+      const liveScene = live
+      if (!opened || !liveScene || !editable.value)
+        return {
+          isRestored: false,
+          message: __("This drawing can't be edited right now, so nothing was restored"),
+        }
+      liveScene.push()
+      return restoreVersion(opened, seq, bytes, () => liveScene.forgetSteps())
+    },
   }
 }

@@ -1,11 +1,19 @@
 import { getTokens } from '@ironcalc/wasm'
 
+import { parseNumberFmt } from '../utils/format-number.js'
 import type { NumFmtAt } from './percent-format.js'
 
 const DATE_FUNCTIONS = new Set(['TODAY', 'NOW', 'DATE', 'DATEVALUE', 'EDATE', 'EOMONTH', 'WORKDAY'])
 
 export function isDateFormat(fmt: string): boolean {
   return /[dy]/i.test(fmt.replace(/"[^"]*"/g, '').replace(/\\./g, '')) && !/general/i.test(fmt)
+}
+
+const DATE_TYPES = new Set(['date', 'datetime'])
+
+export function isDateNumberFmt(fmt: unknown): boolean {
+  const { type, pattern } = parseNumberFmt(fmt)
+  return DATE_TYPES.has(type) || (type === 'custom' && isDateFormat(pattern ?? ''))
 }
 
 type Token = unknown

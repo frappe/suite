@@ -4,6 +4,8 @@ import { watch } from 'vue'
 import { isMacPlatform as onMac, provideAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
+import { isTextField as isField } from '../../utils/text-field'
+
 /**
  * Keyboard shortcut dispatch for SheetEditor.
  *
@@ -64,18 +66,26 @@ const NUMBER_FORMAT_KEYS = {
   Backquote: '',
 }
 
-const GRID_KEYS = {
-  Minus: (a) => a.deleteRowsCols?.(),
-  Digit9: (a) => a.hideRows?.(),
-  Digit0: (a) => a.hideCols?.(),
+const FORMAT_KEYS = {
   Digit2: (a) => a.toggleFmt?.('bold'),
   Digit3: (a) => a.toggleFmt?.('italic'),
   Digit4: (a) => a.toggleFmt?.('underline'),
   Digit5: (a) => a.toggleFmt?.('strikethrough'),
 }
 
-const GRID_SHIFT_KEYS = {
+const FORMAT_SHIFT_KEYS = {
   Minus: (a) => a.applyBorder?.('none'),
+}
+
+const GRID_KEYS = {
+  ...FORMAT_KEYS,
+  Minus: (a) => a.deleteRowsCols?.(),
+  Digit9: (a) => a.hideRows?.(),
+  Digit0: (a) => a.hideCols?.(),
+}
+
+const GRID_SHIFT_KEYS = {
+  ...FORMAT_SHIFT_KEYS,
   Digit9: (a) => a.unhideRows?.(),
   Digit0: (a) => a.unhideCols?.(),
 }
@@ -83,10 +93,6 @@ const GRID_SHIFT_KEYS = {
 function isLetter(e, letter) {
   if (e.key?.toLowerCase() === letter) return true
   return onMac() && e.code === `Key${letter.toUpperCase()}`
-}
-
-function isField(el) {
-  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')
 }
 
 const twoDigits = (n) => String(n).padStart(2, '0')
@@ -178,18 +184,24 @@ export function useShortcuts(actions) {
     return ae?.tagName === 'INPUT' && ae !== formulaInputEl?.()
   }
 
-  function cellStyle(style) {
+  function whileEditing(run, { typesOnMac = false, typed = null } = {}) {
     return {
       allowInInput: true,
       preventDefault: false,
       handler: (e) => {
         const t = e.target
-        const isField = t?.isContentEditable || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA'
-        if (isField && t !== cellEditorEl?.()) return
+        if (typed && !typed.includes(e.key)) return
+        const inEditor = !!t && t === cellEditorEl?.()
+        if (isField(t) && !inEditor) return
+        if (inEditor && typesOnMac && onMac()) return
         e.preventDefault()
-        toggleFmt(style)
+        run()
       },
     }
+  }
+
+  function cellStyle(style) {
+    return whileEditing(() => toggleFmt(style))
   }
 
   function openFind() {
@@ -299,7 +311,7 @@ export function useShortcuts(actions) {
     { combo: 'Mod+Y', description: 'Redo', group: 'Editing', enabled: notReadOnly, handler: redo },
     {
       combo: 'F4',
-      description: 'Repeat last action',
+      description: __('Repeat last action, or toggle $ in a formula'),
       group: 'Editing',
       enabled: notReadOnly,
       handler: repeatLast,
@@ -448,21 +460,21 @@ export function useShortcuts(actions) {
       description: 'Strikethrough',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('strikethrough'),
+      ...cellStyle('strikethrough'),
     },
     {
       combo: 'Mod+Backslash',
       description: __('Clear formatting'),
       group: 'Formatting',
       enabled: notReadOnly,
-      ...whenTyped(['\\'], () => clearFormatting()),
+      ...whileEditing(() => clearFormatting(), { typed: ['\\'] }),
     },
     {
       combo: 'Alt+Shift+Digit5',
       description: 'Strikethrough',
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => toggleFmt('strikethrough'),
+      ...whileEditing(() => toggleFmt('strikethrough'), { typesOnMac: true }),
     },
     ...[
       ['L', 'left', __('Align left')],
@@ -473,7 +485,7 @@ export function useShortcuts(actions) {
       description,
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => setAlign?.(align),
+      ...whileEditing(() => setAlign?.(align)),
     })),
     ...[
       ['Alt+Shift+Digit1', 'top', __('Top border')],
@@ -488,7 +500,7 @@ export function useShortcuts(actions) {
       description,
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => applyBorder?.(preset),
+      ...whileEditing(() => applyBorder?.(preset), { typesOnMac: combo.startsWith('Alt') }),
     })),
 
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
@@ -552,6 +564,12 @@ export function useShortcuts(actions) {
       group: 'Navigation',
       preventDefault: false,
     },
+    {
+      combo: 'Mod+Backspace',
+      description: __('Scroll to the active cell'),
+      group: 'Navigation',
+      preventDefault: false,
+    },
 
     { combo: 'Shift+Space', description: 'Select row', group: 'Selection', preventDefault: false },
     {
@@ -598,6 +616,27 @@ export function useShortcuts(actions) {
       description: 'Paste',
       group: 'Editing',
       enabled: notReadOnly,
+      preventDefault: false,
+    },
+    {
+      combo: 'Shift+Delete',
+      description: __('Cut'),
+      group: 'Editing',
+      enabled: () => notReadOnly() && !onMac(),
+      preventDefault: false,
+    },
+    {
+      combo: 'Ctrl+Insert',
+      description: __('Copy'),
+      group: 'Editing',
+      enabled: () => !onMac(),
+      preventDefault: false,
+    },
+    {
+      combo: 'Shift+Insert',
+      description: __('Paste'),
+      group: 'Editing',
+      enabled: () => notReadOnly() && !onMac(),
       preventDefault: false,
     },
     {
@@ -784,6 +823,14 @@ export function useShortcuts(actions) {
       e.preventDefault()
       applyNumberFormat?.(NUMBER_FORMAT_KEYS[e.code])
       return
+    }
+    if (mod && !e.altKey && e.target === cellEditorEl?.()) {
+      const format = (e.shiftKey ? FORMAT_SHIFT_KEYS : FORMAT_KEYS)[e.code]
+      if (format) {
+        e.preventDefault()
+        format(actions)
+        return
+      }
     }
     if (isField(e.target) || e.shiftKey) return
     const run = optionLetterAction(e)

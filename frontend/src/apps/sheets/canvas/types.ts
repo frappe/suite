@@ -95,6 +95,8 @@ export interface CellProvider {
   hidesGridlines?(): boolean
 }
 
+export type CellEditPlace = 'tools' | 'popup' | null
+
 export interface GridHost {
   onSelect?(label: string): void
   onInput?(id: string, value: string): void
@@ -103,6 +105,7 @@ export interface GridHost {
   onBatchCommit?(cells: { id: string; value: string }[]): void
   onFill?(src: CellBlock, total: SelRange, opts: { withModifier: boolean }): void
   onBlockedEdit?(): void
+  cellEditPlace?(next: Element, held: boolean): CellEditPlace
   onHyperlinkClick?(url: string): void
   onLinkHover?(info: LinkHover | null): void
   onDropdownClick?(id: string, rule: ValidationRule, pos: DropdownPos): void
@@ -122,6 +125,7 @@ export interface GridOptions {
   cells?: CellProvider
   host?: GridHost
   lazyValues?: boolean
+  onMac?: () => boolean
 }
 
 export interface PxRect {
@@ -158,6 +162,8 @@ export interface Grid {
   moveTo(r: number, c: number): void
   reveal(r: number, c: number): void
   openAt(topLeft: Cell, active?: Cell | null): void
+  getVisible(): CellBlock
+  showTopLeft(r: number, c: number): void
 
   getColWidth(c: number): number
   setColWidth(c: number, w: number): void

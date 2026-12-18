@@ -23,7 +23,7 @@ const RANGE_MAX = 300
 const CELLS = /^([A-Z]{1,3})?([0-9]{1,7})?(?::([A-Z]{1,3})?([0-9]{1,7})?)?$/
 const OUTLINED: ReadonlySet<string> = new Set(['merge', 'protectedRange', 'freeze', 'lock'])
 
-interface Area {
+export interface Area {
   tab: Tab
   box: Box
   isWhole: boolean
@@ -68,7 +68,7 @@ function wholeArea(tab: Tab): Area {
   return { tab, box: [0, 0, MAX_ROW - 1, MAX_COL - 1], isWhole: true }
 }
 
-function areaOf(workbook: SharedWorkbook, range: unknown): Area {
+export function areaOf(workbook: SharedWorkbook, range: unknown): Area {
   if (typeof range !== 'string' || !range || range.length > RANGE_MAX) refuse('range')
   const bang = range.lastIndexOf('!')
   const quoted = bang < 0 ? range : range.slice(0, bang)
@@ -102,7 +102,7 @@ function includesOf(include: unknown): Include[] {
   return asked
 }
 
-export function typedRows(workbook: SharedWorkbook, tab: Tab, box: Box, place: Place): string[][] {
+function typedRows(workbook: SharedWorkbook, tab: Tab, box: Box, place: Place): string[][] {
   const asTyped = workbook.dateOrder === 'dmy' ? toDayFirst : (text: string) => text
   const rows: string[][] = []
   for (const { row, col, text } of workbook.typedCells(tab.id))

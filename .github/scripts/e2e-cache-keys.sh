@@ -26,6 +26,7 @@ assets_hash="$(git ls-files -s -- \
   .pnpmfile.cjs \
   patches \
   scripts/build-all.mjs \
+  scripts/build-content.mjs \
   scripts/copy-noise-suppression-assets.mjs \
   'suite/*/content/converter-version.json' \
   suite/meet/types \

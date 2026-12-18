@@ -63,7 +63,15 @@
         />
       </DefineTopbarStatus>
       <DefineTopbarActions>
-        <UsersBar v-if="peopleHere.length" :users="peopleHere" @pick="goToPerson" />
+        <FollowPill
+          v-if="followedPerson"
+          :name="followedPerson.full_name"
+          :colour="followedPerson.colour"
+          @stop="following.stop"
+        />
+        <div v-if="peopleHere.length" class="contents" data-follow-picker>
+          <UsersBar :users="peopleHere" @pick="following.follow" />
+        </div>
         <input
           ref="csvInputRef"
           name="csv-import"
@@ -254,6 +262,7 @@
             @mouseleave="remoteCursorNames.clearPointer"
           >
             <canvas ref="canvasRef" @mousedown="_startPainting" />
+            <FollowFrame v-if="followedPerson" :colour="followedPerson.colour" />
 
             <div v-if="isInitialLoad && !isPreviewShown" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -426,7 +435,7 @@
             @tab-click="onTabClick"
             @rename-end="_refocusGridAfterDialog"
             @tab-menu="_onTabMenu"
-            @peer-click="goToPerson"
+            @peer-click="following.follow"
           />
         </div>
         <slot name="aside" />
@@ -714,7 +723,7 @@ import { api, client } from '@/api'
 import { useCurrentUser } from '@/boot/session'
 import { colourStyle } from '@/platform/collab/colours'
 import UsersBar from '@/platform/collab/UsersBar.vue'
-import { ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
+import { isMacPlatform, ShortcutsDialog, useInteractionWithin } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { DEFAULT_FONT_SIZE } from '../../canvas/constants'
@@ -762,6 +771,7 @@ import { nameBoxLabel, nameBoxOverflow, parseNameBox } from '../../utils/name-bo
 import { getTextWrap } from '../../utils/text-wrap.js'
 import AISettingsDialog from './AISettingsDialog.vue'
 import AskBar from './AskBar.vue'
+import { cellEditPlace } from './cellEditTools'
 import CellListMenu from './CellListMenu.vue'
 import ChartDialog from './ChartDialog.vue'
 import ChartOverlay from './ChartOverlay.vue'
@@ -769,6 +779,8 @@ import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
 import { showFailure, unsavedReason, useFailureToasts } from './feedback'
 import FilterPanel from './FilterPanel.vue'
 import FindReplace from './FindReplace.vue'
+import FollowFrame from './FollowFrame.vue'
+import FollowPill from './FollowPill.vue'
 import { formulaBarRows, isLineBreakKey, useFormulaBarExpanded } from './formulaBarText.js'
 import HyperlinkDialog from './HyperlinkDialog.vue'
 import LinkPreviewCard from './LinkPreviewCard.vue'
@@ -778,7 +790,6 @@ import NamedRangesDialog from './NamedRangesDialog.vue'
 import { createNoteDrafts } from './noteDrafts'
 import NotePopover from './NotePopover.vue'
 import NotesPanel from './NotesPanel.vue'
-import { jumpToPerson } from './peerJump'
 import PivotDialog from './PivotDialog.vue'
 import SheetContextMenu from './SheetContextMenu.vue'
 import SheetImportBanner from './SheetImportBanner.vue'
@@ -807,6 +818,7 @@ import { useContextMenu } from './useContextMenu.js'
 import { useEditOps } from './useEditOps.js'
 import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
+import { useFollowPerson } from './useFollowPerson'
 import { useFollowSheet } from './useFollowSheet'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useHiddenRows } from './useHiddenRows.js'
@@ -819,6 +831,7 @@ import { usePhone } from './usePhone'
 import { usePivotIntegration } from './usePivotIntegration.js'
 import { useProtection } from './useProtection.js'
 import { useRemoteCursorNames } from './useRemoteCursorNames'
+import { useShareView } from './useShareView'
 import { useSheetTabs } from './useSheetTabs.js'
 import { useShortcuts } from './useShortcuts.js'
 import { useSlicers } from './useSlicers.js'
@@ -913,6 +926,8 @@ const {
   refreshUsedCells: _refreshUsedCells,
   usedCellIds: _usedCellIds,
   usedCellKeys: _usedCellKeys,
+  formulaCellKeys: _formulaCellKeys,
+  changedDisplays: _changedDisplays,
   usedExtent: _usedExtent,
   readWholeSheet: _readWholeSheet,
   sheetExtent: _sheetExtent,
@@ -933,6 +948,14 @@ const {
     _fitOnNextCells = false
     void _fitWrappedRows()
   },
+  onUsedCells: () => void _fitChangedWrapped(),
+  onWritten: (sheet, ids) =>
+    _fitChangedCells(
+      ids.flatMap((id) => {
+        const p = parseCellId(id)
+        return p ? [{ sheet, row: p.row, col: p.col }] : []
+      }),
+    ),
   onCrash: (reason) => _onEngineCrash(reason),
   onCellsShown: () => scheduleMenuMarks(),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
@@ -1108,6 +1131,15 @@ function _onRemoteChange(change) {
   if (change.changedCells) _fitChangedCells(change.changedCells)
   else if (change.stores.includes('view')) _fitWrappedRowsSoon()
   if (change.cells) _recomputeAllPivots()
+}
+async function _fitChangedWrapped() {
+  const sheet = currentSheet.value
+  const ids = formats.wrappedCells(sheet, _formulaCellKeys())
+  const changed = await _changedDisplays(sheet, ids).catch((e) => {
+    console.error('[sheets] reading changed wrapped cells failed', e)
+    return []
+  })
+  if (changed.length) _fitChangedCells(changed)
 }
 function _fitChangedCells(cells) {
   const sheet = currentSheet.value
@@ -2249,17 +2281,23 @@ function onTabClick(name, e) {
   }
 }
 
-function goToPerson(id) {
-  jumpToPerson(
-    presentUsers.value.find((u) => u.user === id),
-    {
-      currentSheet: () => currentSheet.value,
-      sheetNames: () => sheetNames.value,
-      openSheet: onTabClick,
-      getGrid: () => grid,
-    },
-  )
-}
+const following = useFollowPerson({
+  users: presentUsers,
+  sheetNames,
+  currentSheet,
+  switchSheet,
+  getGrid: () => grid,
+  area: () => gridWrapRef.value,
+  keeps: '[data-follow-picker], .sn-tab-peer-dot, [data-following]',
+  shareFollowing: collab.shareFollowing,
+})
+const followedPerson = following.person
+useShareView({
+  followers: collab.followers,
+  currentSheet,
+  getGrid: () => grid,
+  shareView: collab.shareView,
+})
 
 const tabDragName = ref(null)
 const tabDragOver = ref(null)
@@ -2571,6 +2609,7 @@ function _setupGridInstance() {
         return editingHomeSheet.value
       },
       onBlockedEdit: () => _flashProtected(currentSheet.value),
+      cellEditPlace,
       onFill(src, total, { withModifier = false } = {}) {
         if (_fillDestBlocked(src, total)) return
         _fillFromHandle(src, total, withModifier).catch((e) =>
@@ -2629,6 +2668,7 @@ function _setupGridInstance() {
       canEdit: () => !readOnly.value,
     },
     lazyValues: true,
+    onMac: isMacPlatform,
   })
   grid.onRender(() => {
     onLinkGridRender()

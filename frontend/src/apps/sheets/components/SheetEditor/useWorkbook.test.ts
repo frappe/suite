@@ -17,6 +17,9 @@ const client = vi.hoisted(() => ({
   sent: fromPartial<unknown[]>([]),
   sheetsCb: fromPartial<null | (() => void)>(null),
   cells: fromPartial<null | number[]>(null),
+  formulas: fromPartial<undefined | number[]>(undefined),
+  watched: fromPartial<{ sheet: string; cells?: number[] }[]>([]),
+  changed: fromPartial<number[]>([]),
   requestRender: fromPartial<null | (() => void)>(null),
 }))
 vi.mock('../../core/client', () => ({
@@ -32,8 +35,14 @@ vi.mock('../../core/client', () => ({
     },
     onVersion: () => () => {},
     onCrash: () => () => {},
-    usedCells: () =>
-      client.cells ? Promise.resolve({ cells: client.cells }) : new Promise(() => {}),
+    usedAndFormulaCells: () =>
+      client.cells
+        ? Promise.resolve({ cells: client.cells, formulas: client.formulas ?? [] })
+        : new Promise(() => {}),
+    changedDisplays: (args: { sheet: string; cells?: number[] }) => {
+      client.watched.push(args)
+      return Promise.resolve({ cells: client.changed })
+    },
     terminate: () => {},
   }),
 }))
@@ -157,6 +166,123 @@ describe('the used-cell list', () => {
       cellKey(1, 0),
       cellKey(1, 2),
     ])
+  })
+
+  it('keeps the same list when a refresh finds the same cells, and reports every refresh', async () => {
+    client.sheets = ['Sheet1']
+    client.cells = [1, 1, 3, 2]
+    client.formulas = [3, 2]
+    const onUsedCells = vi.fn()
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onUsedCells,
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    await vi.waitFor(() => expect(onUsedCells).toHaveBeenCalledOnce())
+    const ids = wb.usedCellIds()
+    const keys = wb.usedCellKeys()
+    const formulas = wb.formulaCellKeys()
+    expect(ids).toEqual(['A1', 'B3'])
+    expect([...formulas]).toEqual([cellKey(2, 1)])
+    client.cells = [1, 1, 3, 2]
+    client.formulas = [3, 2]
+    wb.refreshUsedCells()
+    await vi.waitFor(() => expect(onUsedCells).toHaveBeenCalledTimes(2))
+    expect(wb.usedCellIds()).toBe(ids)
+    expect(wb.usedCellKeys()).toBe(keys)
+    expect(wb.formulaCellKeys()).toBe(formulas)
+    client.cells = [1, 1, 3, 3]
+    client.formulas = []
+    wb.refreshUsedCells()
+    await vi.waitFor(() => expect(onUsedCells).toHaveBeenCalledTimes(3))
+    expect(wb.usedCellIds()).toEqual(['A1', 'C3'])
+    expect([...wb.usedCellKeys()]).toEqual([cellKey(0, 0), cellKey(2, 2)])
+    expect([...wb.formulaCellKeys()]).toEqual([])
+    client.formulas = undefined
+  })
+})
+
+describe('wrapped cells whose shown value changed', () => {
+  async function start() {
+    client.sheets = ['Sheet1']
+    client.watched = []
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    return wb
+  }
+
+  it('sends the cells to watch only when the list changes, and answers the changed ones', async () => {
+    const wb = await start()
+    const ids = ['A1', 'C4']
+    client.changed = [4, 3]
+    expect(await wb.changedDisplays('Sheet1', ids)).toEqual([{ sheet: 'Sheet1', row: 3, col: 2 }])
+    client.changed = []
+    expect(await wb.changedDisplays('Sheet1', ids)).toEqual([])
+    await wb.changedDisplays('Sheet1', ['A1'])
+    expect(client.watched).toEqual([
+      { sheet: 'Sheet1', cells: [1, 1, 4, 3] },
+      { sheet: 'Sheet1' },
+      { sheet: 'Sheet1', cells: [1, 1] },
+    ])
+  })
+
+  it('asks nothing while no wrapped formula cell is watched', async () => {
+    const wb = await start()
+    expect(await wb.changedDisplays('Sheet1', [])).toEqual([])
+    expect(await wb.changedDisplays('Sheet1', [])).toEqual([])
+    expect(client.watched).toEqual([])
+  })
+
+  it('tells the worker once when the last watched cell goes', async () => {
+    const wb = await start()
+    await wb.changedDisplays('Sheet1', ['A1'])
+    await wb.changedDisplays('Sheet1', [])
+    await wb.changedDisplays('Sheet1', [])
+    expect(client.watched).toEqual([
+      { sheet: 'Sheet1', cells: [1, 1] },
+      { sheet: 'Sheet1', cells: [] },
+    ])
+  })
+})
+
+describe('writing cells', () => {
+  it('reports the cells it writes, so their rows can fit their text', async () => {
+    client.sheets = ['Sheet1']
+    client.sent = []
+    const onWritten = vi.fn()
+    const wb = useWorkbook({
+      currentSheet: ref('Sheet1'),
+      namedRanges: () => createNamedRanges(),
+      getGrid: () => null,
+      sheetNames: () => ['Sheet1'],
+      syncNames: () => {},
+      onVersion: () => {},
+      onUsedExtent: () => {},
+      onWritten,
+      onCrash: () => {},
+    })
+    await wb.startEngine()
+    wb.writeInputs('Sheet1', { C4: 'long text', D5: '' })
+    expect(onWritten).toHaveBeenCalledWith('Sheet1', ['C4', 'D5'])
+    onWritten.mockClear()
+    wb.writeInputs('Sheet1', {})
+    expect(onWritten).not.toHaveBeenCalled()
   })
 })
 

@@ -9,11 +9,11 @@ A spreadsheet is a node in Drive. The node's `name` is the id that every call ta
 
 Read and change spreadsheets with `frappectl`. Use only the methods this file names. A write as a plain Frappe document is refused.
 
-This skill is for Sheets API version 3. `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md` prints the site's own guide. Its first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
+This skill is for Sheets API version 4. `frappectl -s <profile> skill show suite/suite-sheets --file agent-guide.md` prints the site's own guide. Its first line names the site's version. When the site's version is higher, read that guide before you call, as calls may have changed.
 
 ## What a spreadsheet holds
 
-A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are merges, frozen rows, protected ranges, filters, conditional formats, validation and charts. Every change gets the next `rev`.
+A spreadsheet has sheets. A sheet has cells and objects. A cell has its typed text, its shown value and its look. Objects are frozen rows, protected ranges, filters, conditional formats, validation and charts. Merges are kept apart from objects: a read gives them with `include=merges`. Every change gets the next `rev`.
 
 Open the page you need, when you need it:
 
@@ -21,6 +21,7 @@ Open the page you need, when you need it:
 | --- | --- |
 | Learn the parts, the format fields and the object types | [data-model.md](data-model.md) |
 | Make a call: every field, limit and refusal | [agent-guide.md](agent-guide.md) |
+| Change looks, rows and columns, merges, freeze, sheets, sort or filter | [agent-guide.md](agent-guide.md#apply-steps), then the page for the step |
 | Read a part of a sheet, or how it looks | [agent-guide.md](agent-guide.md#read-part-of-a-sheet-and-how-it-looks) |
 | Write without losing a person's edit | [agent-guide.md](agent-guide.md#write-from-a-read) |
 | Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
@@ -65,6 +66,7 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 | Write a block | `spreadsheet_cells_write` | POST | `node`, `sheet`, `start`, `rows` |
 | Add rows at the end | `spreadsheet_rows_append` | POST | `node`, `sheet`, `rows` |
 | Add a sheet | `spreadsheet_sheet_add` | POST | `node`, `name`, `rows` |
+| Apply steps: looks, rows and columns, merges, freeze, sheets, sort, filter | `spreadsheet_steps_apply` | POST | `node`, `steps` |
 | Set row heights | `spreadsheet_row_heights_set` | POST | `node`, `sheet`, `start`, `heights` |
 | Keep an .xlsx copy in Drive | `spreadsheet_xlsx_save` | POST | `node`, `parent` |
 | Find a person | `suite.api.routes.people_get` | GET | `q` |
@@ -142,7 +144,7 @@ One call takes up to 10,000 cells and 1 MB, counted across every sheet. For a la
 - A refusal about a cell, a sheet or a value gets the same answer every time. Change the call.
 - A refusal that says the spreadsheet is busy asks for the same call again in a moment.
 - A refusal that says the spreadsheet is not converted yet asks for the same call again in a minute.
-- A download refused as too slow can pass later. [download.md](download.md) says when.
+- A values read or a download refused for its time, its memory or a failure gets the same answer until the spreadsheet changes.
 - Do not guess at a refusal that the guide's [Refusals](agent-guide.md#refusals) table does not explain, because a guessed fix can change what the user did not ask for. Give the user the call and the message.
 - Never work around a refusal about access. Give the user its message. The person who manages the item can give access.
 - When the item is in the trash, the suite-drive skill can take it out.

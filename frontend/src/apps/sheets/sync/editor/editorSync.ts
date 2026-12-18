@@ -30,6 +30,7 @@ import type {
   CellArea,
   EditResult,
   KeptEdits,
+  PeerSelection,
   SessionStatus,
   SheetPresence,
 } from '../session/types'
@@ -51,6 +52,16 @@ type TabEdit = PageEdit & { op: 'tab' }
 interface Memo {
   sheet: string
   range: CellRange
+}
+
+function memoOfPeer({ sheet, row, col, lastRow, lastCol }: PeerSelection): Memo {
+  return { sheet, range: [row, col, lastRow, lastCol] }
+}
+
+function peerOfMemo(memo: Memo | null): PeerSelection | null {
+  const [row, col, lastRow, lastCol] = memo?.range ?? []
+  if (!memo || !row || !col || !lastRow || !lastCol) return null
+  return { sheet: memo.sheet, row, col, lastRow, lastCol }
 }
 
 export interface EditorSyncOptions {
@@ -386,24 +397,33 @@ export class EditorSync implements SheetSync, ServerEdits {
   }
 
   people(me: string, person: (user: string) => Person): ReturnType<typeof readPresence> {
-    return peopleHere(this.options.presence, me, person, ({ selection: held, typed }) => {
-      if (!held) return null
-      const { sheet, row, col, lastRow, lastCol } = held
-      const selection = this.selectionAt({ sheet, range: [row, col, lastRow, lastCol] })
-      return selection && { selection, moveKey: JSON.stringify([held, typed]) }
-    })
+    return peopleHere(
+      this.options.presence,
+      me,
+      person,
+      ({ selection: held, typed }) => {
+        const selection = held && this.selectionAt(memoOfPeer(held))
+        return selection && { selection, moveKey: JSON.stringify([held, typed]) }
+      },
+      ({ view, following }) => ({ view: view && this.selectionAt(memoOfPeer(view)), following }),
+    )
   }
 
   shareSelection(selection: Selection | null): void {
     this.selected = this.memoOf(selection)
-    const [row, col, lastRow, lastCol] = this.selected?.range ?? []
-    const isWhole = this.selected && row && col && lastRow && lastCol
-    const { sheet = '' } = this.selected ?? {}
-    this.options.presence.select(isWhole ? { sheet, row, col, lastRow, lastCol } : null)
+    this.options.presence.select(peerOfMemo(this.selected))
   }
 
   shareTyping(): void {
     this.options.presence.type()
+  }
+
+  shareView(view: Selection | null): void {
+    this.options.presence.view(peerOfMemo(this.memoOf(view)))
+  }
+
+  shareFollowing(pid: number | null): void {
+    this.options.presence.follow(pid)
   }
 
   sharedSelection(): Selection | null {

@@ -4,9 +4,10 @@ import * as Y from 'yjs'
 import declared from '../../../../../suite/draw/content/schema.json'
 import { convertLegacy } from './conversion'
 import { drawFault } from './fault'
-import { readScene, ROOT, SHAPE_FIELDS, type ShapeField } from './scene'
+import { readScene, ROOT, SHAPE_FIELDS, writeChanges, writeScene, type ShapeField } from './scene'
 
 const BOX = { id: 'box-1', x: 1, y: 2, width: 3, height: 4, rotation: 0, cornerRadius: 8 }
+const ARROW = { id: 'a-1', kind: 'arrow', start: { x: 0, y: 0 }, end: { x: 4, y: 4 } }
 
 describe('the drawing schema the server checks pushes against', () => {
   it('declares every root and every field the canvas writes', () => {
@@ -38,6 +39,48 @@ describe('a drawing the checker judges', () => {
     const other = new Y.Doc()
     other.getMap('slides').set('a', 1)
     expect(drawFault(other)).toMatch(/unknown root/)
+  })
+
+  function withLine(fields: Record<string, unknown>) {
+    const doc = new Y.Doc()
+    const line = new Y.Map<unknown>()
+    const { id: _id, ...shape } = { ...ARROW, ...fields }
+    for (const [key, value] of Object.entries(shape)) line.set(key, value)
+    doc.getMap(ROOT.lines).set('a-1', line)
+    return doc
+  }
+
+  it('passes an arrow attached to shapes, also one whose shape is gone', () => {
+    expect(
+      drawFault(withLine({ startBinding: { id: 'box-1' }, endBinding: { id: 'gone' } })),
+    ).toBeNull()
+  })
+
+  it('faults an attachment that names no shape', () => {
+    expect(drawFault(withLine({ startBinding: 'box-1' }))).toMatch(/does not draw/)
+    expect(drawFault(withLine({ endBinding: { id: 7 } }))).toMatch(/does not draw/)
+  })
+})
+
+describe('an older open tab that does not know arrow attachments', () => {
+  const known = (shape: Record<string, unknown>) =>
+    new Map(
+      Object.entries(shape)
+        .filter(([key]) => key !== 'id' && key !== 'startBinding' && key !== 'endBinding')
+        .map(([key, value]) => [key, JSON.stringify(value)]),
+    )
+
+  it('moves the arrow without stripping its attachment', () => {
+    const doc = new Y.Doc()
+    const attached = { ...ARROW, startBinding: { id: 'box-1' } }
+    writeScene(doc, { rectangles: [BOX], lines: [attached] })
+    const moved = { ...attached, end: { x: 9, y: 9 } }
+    writeChanges(
+      doc,
+      new Map([['a-1', { root: ROOT.lines, fields: known(attached) }]]),
+      new Map([['a-1', { root: ROOT.lines, fields: known(moved) }]]),
+    )
+    expect(readScene(doc).lines).toEqual([moved])
   })
 })
 

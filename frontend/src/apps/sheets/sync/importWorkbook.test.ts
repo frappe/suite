@@ -127,3 +127,50 @@ describe('the styles of an import', () => {
     expect(workbook.objects('0.2')).toEqual([])
   })
 })
+
+describe('a one-cell array formula (L-59)', () => {
+  const plan = (below: unknown[] = ['2', '5']) => ({
+    ...file({
+      Plan: {
+        rows: {
+          '0': ['1', '4', null, '=SUM(A1:A3*B1:B3)', '=A1:A3*2'],
+          '1': below,
+          '2': ['3', '6'],
+        },
+      },
+    }),
+    arrayFallbacks: { Plan: { D1: '32', E1: '2' } },
+  })
+  const at = (workbook: SharedWorkbook, row: number, col: number) => {
+    workbook.evaluate()
+    return workbook.cellAt('0.1', row, col)
+  }
+
+  it('takes the value Excel saved when its result is a range, so nothing spills below it', () => {
+    const { workbook, notes } = imported(plan())
+
+    expect(at(workbook, 0, 4)).toMatchObject({ content: '2', shown: '2' })
+    expect([at(workbook, 1, 4)?.shown, at(workbook, 2, 4)?.shown]).toEqual(['', ''])
+    expect(notes()).toMatchObject({ arrays: ['Plan!E1'], arrayCount: 1 })
+  })
+
+  it('takes it too when the cells below are not empty', () => {
+    const { workbook } = imported(plan(['2', '5', null, null, 'kept']))
+
+    expect(at(workbook, 0, 4)).toMatchObject({ content: '2', shown: '2' })
+    expect(at(workbook, 1, 4)?.content).toBe('kept')
+  })
+
+  it('stays a formula when its result is one value', () => {
+    const { workbook } = imported(plan())
+
+    expect(at(workbook, 0, 3)).toMatchObject({ content: '=SUM(A1:A3*B1:B3)', shown: '32' })
+  })
+
+  it('skips the calculation when there is no one-cell array formula', () => {
+    const evaluate = vi.spyOn(SharedWorkbook.prototype, 'evaluate')
+    imported(file({ Plan: { rows: { '0': ['a'] } } }))
+    expect(evaluate).not.toHaveBeenCalled()
+    evaluate.mockRestore()
+  })
+})

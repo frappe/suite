@@ -532,6 +532,110 @@ const operationSpreadsheetRowHeightsSet: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSpreadsheetRowHeightsSet,
 }
 
+export type SpreadsheetStepsApplyOutputAccessShape = {
+  role?: number
+  via_link?: string | null
+  source_node?: string | null
+  source_principal?: string | null
+  can_manage?: boolean
+}
+
+export type SpreadsheetStepsApplyOutputAudienceShape = {
+  kind: 'public' | 'organization' | 'link' | 'people'
+  people: number
+}
+
+export type SpreadsheetStepsApplyOutputBreadcrumbShape = {
+  name: string
+  title: string
+  kind: string
+  role: number
+}
+
+export type SpreadsheetStepsApplyOutputPerson = {
+  id: string
+  full_name: string
+  user_image: string | null
+  email: string | null
+}
+
+export type SpreadsheetStepsApplyOutputPreviewShape = { url: string; expires: number }
+
+export type SpreadsheetStepsApplyInput = {
+  steps: Array<{ [key: string]: unknown }>
+  base_rev?: number
+  key?: string
+  node: string
+}
+
+export type SpreadsheetStepsApplyOutput = {
+  name: string
+  title: string
+  kind: string
+  parent_node: string | null
+  root: string
+  state: string
+  trash_root: string | null
+  size: number
+  mime: string | null
+  url: string | null
+  content_doctype: string | null
+  content_docname: string | null
+  is_template: number
+  owner: SpreadsheetStepsApplyOutputPerson
+  creation: string | null
+  modified: string | null
+  content_modified: string | null
+  access?: SpreadsheetStepsApplyOutputAccessShape
+  audience?: SpreadsheetStepsApplyOutputAudienceShape
+  breadcrumbs?: Array<SpreadsheetStepsApplyOutputBreadcrumbShape>
+  contents_size?: number
+  preview?: SpreadsheetStepsApplyOutputPreviewShape | null
+  opened_at?: string | null
+  favourite?: boolean
+  rev: number
+}
+
+export type SpreadsheetStepsApplyError =
+  | 'DriveError'
+  | 'RateLimitExceededError'
+  | 'DriveNotFound'
+  | 'DriveForbidden'
+  | 'DriveLocked'
+  | 'DriveLinkExpired'
+  | 'SheetsRefused'
+  | 'WriteRefused'
+  | 'WriteBusy'
+
+const operationSpreadsheetStepsApply: MutationRef<
+  SpreadsheetStepsApplyInput,
+  SpreadsheetStepsApplyOutput,
+  SpreadsheetStepsApplyError
+> = {
+  id: 'spreadsheet_steps_apply',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'spreadsheets.applySteps',
+  method: 'POST',
+  path: 'spreadsheets/{node}/steps',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: [
+    'DriveError',
+    'RateLimitExceededError',
+    'DriveNotFound',
+    'DriveForbidden',
+    'DriveLocked',
+    'DriveLinkExpired',
+    'SheetsRefused',
+    'WriteRefused',
+    'WriteBusy',
+  ],
+  loadValidators: async () => (await import('./validators')).operationSpreadsheetStepsApply,
+}
+
 export type SpreadsheetReadOutputLineSizes = {
   rows: { [key: string]: { [key: string]: number | boolean } }
   cols: { [key: string]: { [key: string]: number | boolean } }
@@ -740,7 +844,6 @@ export type SpreadsheetXlsxError =
   | 'DriveLocked'
   | 'DriveLinkExpired'
   | 'SheetsRefused'
-  | 'WriteRefused'
   | 'WriteBusy'
 
 const operationSpreadsheetXlsx: QueryRef<
@@ -767,7 +870,6 @@ const operationSpreadsheetXlsx: QueryRef<
     'DriveLocked',
     'DriveLinkExpired',
     'SheetsRefused',
-    'WriteRefused',
     'WriteBusy',
   ],
   loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsx,
@@ -839,8 +941,8 @@ export type SpreadsheetXlsxSaveError =
   | 'DriveLocked'
   | 'DriveLinkExpired'
   | 'SheetsRefused'
-  | 'WriteRefused'
   | 'WriteBusy'
+  | 'DriveConflict'
 
 const operationSpreadsheetXlsxSave: MutationRef<
   SpreadsheetXlsxSaveInput,
@@ -865,8 +967,8 @@ const operationSpreadsheetXlsxSave: MutationRef<
     'DriveLocked',
     'DriveLinkExpired',
     'SheetsRefused',
-    'WriteRefused',
     'WriteBusy',
+    'DriveConflict',
   ],
   loadValidators: async () => (await import('./validators')).operationSpreadsheetXlsxSave,
 }
@@ -1309,6 +1411,7 @@ export const api = {
     appendRows: operationSpreadsheetRowsAppend,
     addSheet: operationSpreadsheetSheetAdd,
     setRowHeights: operationSpreadsheetRowHeightsSet,
+    applySteps: operationSpreadsheetStepsApply,
     read: operationSpreadsheetRead,
     readValues: operationSpreadsheetValues,
     describe: operationSpreadsheetDescribe,

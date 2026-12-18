@@ -1,7 +1,4 @@
-import { gunzipSync } from 'node:zlib'
-
 import type { WorkbookClient } from '../core/client'
-import { inProcessClient } from '../core/in-process'
 import { MAX_VIEWPORT_CELLS } from '../core/limits'
 import { createChartEngine } from '../engine/charts'
 import { createCondFormatEngine } from '../engine/cond-format'
@@ -10,23 +7,24 @@ import { createMergeEngine } from '../engine/merge'
 import { createSheetValues } from '../engine/sheet-values'
 import { parseSparkline } from '../engine/sparkline'
 import { buildXlsx, type XlsxCells, type XlsxSource, type XZip } from '../engine/xlsx-export'
-import type { SavedCopy } from './copy'
+import { askedSheet, withEngine, type Asked } from './asked'
 import { formatsOf } from './editor/formatLayers'
+import { heldStore } from './editor/glueStores'
 import type { TabShown } from './editor/messages'
 import type { TabState } from './editor/objectKind'
 import { writeObjects } from './editor/storeObjects'
 import { tabShown } from './editor/tabShown'
-import { openFast } from './fastFile'
-import { openParts, unpacked } from './nextCopy'
-import { APPLY_VERSION } from './version'
-import { SharedWorkbook } from './workbook'
-import { installXmlParser } from './xmlParser'
+import type { SharedWorkbook } from './workbook'
+import { withXmlParser } from './xmlParser'
 
-export const XLSX_LIMITS = { cells: 200_000, box: 1_000_000, ms: 60_000 }
+export interface XlsxLimits {
+  cells: number
+  box: number
+  ms: number
+}
 
-export interface XlsxRequest {
-  revs: number[]
-  fast?: true
+export interface XlsxRequest extends Asked {
+  limits: XlsxLimits
 }
 
 export type XlsxReason = 'download_too_large' | 'download_too_slow'
@@ -36,15 +34,6 @@ export type XlsxAnswer = { xlsx: string } | { refused: { reason: XlsxReason } }
 class TooSlow extends Error {}
 
 class TooLarge extends Error {}
-
-function openedFast({ head }: SavedCopy, fast: Uint8Array | undefined) {
-  if (!fast) return null
-  try {
-    return openFast(head, gunzipSync(fast), APPLY_VERSION)
-  } catch {
-    return null
-  }
-}
 
 function cellsToWrite(workbook: SharedWorkbook): number {
   let count = 0
@@ -56,14 +45,6 @@ function cellsToWrite(workbook: SharedWorkbook): number {
     add(workbook.looks(tab.id)?.cells ?? [])
   }
   return count
-}
-
-function held() {
-  let value: Record<string, unknown> = {}
-  return {
-    snapshot: () => structuredClone(value),
-    restore: (next: Record<string, unknown>) => (value = next),
-  }
 }
 
 function tabStates(workbook: SharedWorkbook): (TabState & Omit<TabShown, 'id'>)[] {
@@ -142,7 +123,6 @@ export async function xlsxOf(
   workbook: SharedWorkbook,
   { deadline = Infinity, box = Infinity } = {},
 ): Promise<Uint8Array> {
-  installXmlParser()
   const { lists } = workbook
   const states = tabStates(workbook)
   const formats = createFormatsEngine()
@@ -154,13 +134,11 @@ export async function xlsxOf(
     charts: createChartEngine(),
     hiddenGridlines: createSheetValues<boolean>(),
     tabColors: createSheetValues<string>(),
-    view: held(),
+    view: heldStore(),
   }
   writeObjects(stores, lists, states)
-  workbook.evaluate()
   const dayFirst = workbook.dateOrder === 'dmy'
-  const client = await inProcessClient(workbook.engineBytes())
-  try {
+  return withEngine(workbook, async (client) => {
     const source: XlsxSource = {
       ...stores,
       cells: sheetReads(client, dayFirst, () => Date.now() > deadline, box),
@@ -169,27 +147,23 @@ export async function xlsxOf(
       isDayFirst: dayFirst,
     }
     const { default: ExcelJS } = await import('exceljs')
-    const built = await buildXlsx(source, { newBook: () => new ExcelJS.Workbook(), loadZip })
+    const built = await withXmlParser(() =>
+      buildXlsx(source, { newBook: () => new ExcelJS.Workbook(), loadZip }),
+    )
     return new Uint8Array(built)
-  } finally {
-    client.terminate()
-  }
+  })
 }
 
 export async function xlsxAnswer(
   request: XlsxRequest,
   parts: readonly Uint8Array[],
-  limits = XLSX_LIMITS,
 ): Promise<XlsxAnswer> {
+  const { limits } = request
   const deadline = Date.now() + limits.ms
-  const fast = request.fast ? parts.at(-1) : undefined
-  const { copy, changes, oldCopy } = openParts(
-    fast ? parts.slice(0, -1) : parts,
-    request.revs.length,
-  )
-  const workbook = new SharedWorkbook(openedFast(copy, fast) ?? copy, oldCopy)
+  const { changes, open } = askedSheet(request, parts)
+  const workbook = open()
   try {
-    for (const change of changes) workbook.apply(unpacked(change))
+    for (const change of changes) workbook.apply(change)
     if (cellsToWrite(workbook) > limits.cells) return { refused: { reason: 'download_too_large' } }
     const file = await xlsxOf(workbook, { deadline, box: limits.box })
     if (Date.now() > deadline) return { refused: { reason: 'download_too_slow' } }

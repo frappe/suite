@@ -37,7 +37,7 @@ const OPERATIONS: Record<SyncRequest['address'], Operation> = {
   preview: api.sync.preview,
 }
 
-function readTyped(raw: unknown): number | null {
+function readCount(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isSafeInteger(raw) ? raw : null
 }
 
@@ -53,6 +53,31 @@ function readSelection(raw: unknown): PeerSelection | null {
   }
   const isRead = [sheet, row, col, lastRow, lastCol].every((id) => ID.test(id))
   return isRead ? { sheet, row, col, lastRow, lastCol } : null
+}
+
+interface SharedCursor {
+  selection: PeerSelection | null
+  view: PeerSelection | null
+  following: number | null
+}
+
+function readCursor(raw: unknown): SharedCursor {
+  const view = isObject(raw) && 'view' in raw ? raw.view : null
+  const following = isObject(raw) && 'following' in raw ? raw.following : null
+  return {
+    selection: readSelection(raw),
+    view: readSelection(view),
+    following: readCount(following),
+  }
+}
+
+function writeCursor({ selection, view, following }: SharedCursor): object | null {
+  if (!selection && !view && following === null) return null
+  return { ...selection, ...(view && { view }), ...(following !== null && { following }) }
+}
+
+function isObject(raw: unknown): raw is object {
+  return !!raw && typeof raw === 'object'
 }
 
 type SheetPage = Pick<CollabSession, 'nodeId' | 'credentials'>
@@ -84,7 +109,7 @@ export function pageHost(page: SheetPage, socket = getRealtimeSocket()): PageHos
     isGuest: () => user === 'Guest',
     appliedThrough: () => 0,
     showsCaret: () => true,
-    position: readSelection,
+    position: (raw) => writeCursor(readCursor(raw)),
     controlHeard: () => ({ pull: false }),
     reconnected: () => {},
   })
@@ -121,13 +146,18 @@ export function pageHost(page: SheetPage, socket = getRealtimeSocket()): PageHos
 }
 
 function sheetPresence(presence: Live['presence']): SheetPresence {
+  const own: SharedCursor = { selection: null, view: null, following: null }
+  const share = (change: Partial<SharedCursor>) => {
+    Object.assign(own, change)
+    presence.awareness.setLocalStateField('cursor', writeCursor(own))
+  }
   return {
     get peers() {
       const states = presence.awareness.getStates()
       return presence.peers.map((peer): SheetPeer => ({
         ...peer,
-        selection: readSelection(states.get(peer.pid)?.cursor),
-        typed: readTyped(states.get(peer.pid)?.typed),
+        ...readCursor(states.get(peer.pid)?.cursor),
+        typed: readCount(states.get(peer.pid)?.typed),
       }))
     },
     get ownPid() {
@@ -136,11 +166,13 @@ function sheetPresence(presence: Live['presence']): SheetPresence {
     get ownArrival() {
       return presence.ownArrival
     },
-    select: (selection) => presence.awareness.setLocalStateField('cursor', selection),
+    select: (selection) => share({ selection }),
     type() {
-      const typed = readTyped(presence.awareness.getLocalState()?.typed) ?? 0
+      const typed = readCount(presence.awareness.getLocalState()?.typed) ?? 0
       presence.awareness.setLocalStateField('typed', typed + 1)
     },
+    view: (view) => share({ view }),
+    follow: (following) => share({ following }),
     onChange: (listener) => presence.onChange(listener),
   }
 }

@@ -1,6 +1,12 @@
 <template>
   <SettingsDrillIn v-if="isMobile" v-model:open="open" :groups="groups" :tab="requestedTab" />
-  <SettingsDialog v-else v-model:open="open" v-model:tab="activeTab" size="5xl">
+  <SettingsDialog
+    v-else
+    v-model:open="open"
+    :tab="activeTab"
+    size="5xl"
+    @update:tab="activeTab = typeof $event === 'string' ? $event : undefined"
+  >
     <template #title>{{ __('Settings') }}</template>
     <Dialog.Close as-child>
       <Button
