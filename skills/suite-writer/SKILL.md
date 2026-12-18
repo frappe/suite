@@ -116,7 +116,7 @@ The guide's [Pictures](agent-guide.md#pictures) section gives the refusals.
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot answer Markdown. See [Read over MCP](#read-over-mcp).
 
 ### Read over MCP
 

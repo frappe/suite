@@ -66,7 +66,7 @@ Every method in this table starts with `suite.drive.http.routes.`, except the on
 - In a row, `kind` is `folder`, `file`, `document` or `link`. A document's `mime` names its app: `frappe/writer`, `frappe/sheet` or `frappe/slides`.
 - A create, a move, a rename and a trash answer the item's row.
 - A move, a rename and a trash keep the item's id.
-- `expand=access` adds `access` to the item. Its `role` is the user's own role, as a number from [Share](#share). `can_manage` says whether the user may share the item.
+- `expand=access` adds `access` to the item. Its `role` is the user's own role, as a number from [Share](#share). `can_manage` says whether the user may share the item. Trust it over `role`, because a Suite Admin may share without a role.
 
 ## Ask first
 
@@ -175,7 +175,7 @@ An uploaded `.md` file stays a plain file. To make a Writer document from it, se
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. It cannot upload a file.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only. A PATCH, PUT or DELETE row is "Not permitted" there. It cannot upload a file.
 
 ## Report
 

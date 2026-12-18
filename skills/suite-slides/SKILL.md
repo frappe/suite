@@ -137,7 +137,7 @@ The call moves the file into the presentation. A raw picture names it as `src`. 
 
 ## Without frappectl
 
-Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
+Frappe's MCP `call_method` tool takes `{"method": "<method>", "args": {...}}`, and answers under `result`. `<site>` is the address of the site the MCP server names. It serves the GET and POST rows only, so a share does not work there. It cannot upload a file.
 
 The guide's [agent mark](agent-guide.md#the-agent-mark) section says how an MCP call is named.
 
