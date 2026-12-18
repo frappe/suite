@@ -7,8 +7,9 @@ export interface DatesFirstStart {
   day: Date
   time?: string | null
   allDay?: boolean
-  kind: 'event' | 'time-off'
+  kind: Kind
   draft?: NewEventDraft
+  switchable?: boolean
 }
 
 export interface When {

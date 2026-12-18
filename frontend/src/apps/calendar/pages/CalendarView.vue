@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { useMediaQuery, useNow } from '@vueuse/core'
+import { useEventListener, useMediaQuery, useMutationObserver, useNow } from '@vueuse/core'
 import { Button, Dropdown, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
 import {
   Calendar,
   CalendarActiveEvent,
   calendarDaySpan,
+  type CalendarCellClickData,
   type CalendarMode,
 } from 'frappe-ui/experimental'
 import {
@@ -25,7 +26,7 @@ import { api, useMutation, useQuery } from '@/api'
 import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client/generated'
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
 import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
-import type { DatesFirstStart } from '@/apps/calendar/components/DatesFirst/kinds'
+import type { DatesFirstStart, Kind } from '@/apps/calendar/components/DatesFirst/kinds'
 import type { EditedEvent } from '@/apps/calendar/components/DatesFirst/useEventUpdate'
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
 import EventPopover from '@/apps/calendar/components/EventPopover.vue'
@@ -34,20 +35,24 @@ import EventDetailSheet from '@/apps/calendar/components/mobile/EventDetailSheet
 import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue'
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import QuickCreate from '@/apps/calendar/components/QuickCreate.vue'
 import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { TIME_OFF_HOURS, timeOffIcons } from '@/apps/calendar/components/timeOffIcons'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { useGuestCopy } from '@/apps/calendar/composables/useGuestCopy'
+import { QUICK_ROW_ID, useQuickCreate } from '@/apps/calendar/composables/useQuickCreate'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
 import {
   canEditEvent,
   calendarColor as colorOf,
+  defaultCalendar,
   drawnAsDraft,
   FRAPPE_ACCOUNT,
   FRAPPE_HOLIDAYS,
+  FRAPPE_LEAVE,
   isFromFrappe,
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
@@ -76,6 +81,7 @@ import {
   viewForRoute,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
+import type { NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 import {
   invitesOthers,
   notifyActions,
@@ -523,6 +529,123 @@ const handleOpenEvent = async (e) => {
 
 const selectedCalendarEvent = ref(null)
 
+const {
+  slot: quickSlot,
+  anchor: quickAnchor,
+  opened: quickOpened,
+  row: quickRow,
+  open: openQuick,
+  close: closeQuick,
+  moveTo: moveQuick,
+  draft: quickDraft,
+} = useQuickCreate(() => colorOf(store.calendars.data, `${FRAPPE_ACCOUNT}|${FRAPPE_LEAVE}`))
+
+const gridEvents = computed(() =>
+  quickRow.value ? [...visibleEvents.value, quickRow.value] : visibleEvents.value,
+)
+
+let popoverOpenAtPress = false
+useEventListener(
+  window,
+  'pointerdown',
+  () => (popoverOpenAtPress = !!cardAnchor.value || !!quickSlot.value),
+  { capture: true },
+)
+
+const quickDefault = () => {
+  const fallback = defaultCalendar(store.calendars.data)
+  if (!fallback) return undefined
+  const calendar = `${store.accountId}|${fallback.id}`
+  return { calendar, color: colorOf(store.calendars.data, calendar) }
+}
+
+const openQuickCreate = (e: CalendarCellClickData) => {
+  if (popoverOpenAtPress) return
+  if (!store.organizerIdentity) return handleOpenEvent(e)
+  const cell = e.e?.currentTarget instanceof Element ? e.e.currentTarget : null
+  openQuick(
+    {
+      date: calendarDayjs(e.date).format('YYYY-MM-DD'),
+      time:
+        !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null,
+      allDay: e.isFullDay === true,
+    },
+    cell,
+    quickDefault(),
+  )
+}
+
+const quickSaved = async () => {
+  await Promise.all([events.refetch(), todayEvents.refetch()]).catch(() => {})
+  closeQuick()
+}
+
+const quickMoreOptions = ({
+  kind,
+  ...extras
+}: Pick<NewEventDraft, 'participants' | 'meet'> & { kind: Kind }) => {
+  const made = quickSlot.value
+  if (!made) return
+  const draft = { ...quickDraft(), ...extras }
+  closeQuick()
+  openDatesFirst({
+    day: calendarDayjs(made.date).toDate(),
+    time: made.isAllDay ? null : made.startTime,
+    allDay: made.isAllDay,
+    kind,
+    draft,
+    switchable: true,
+  })
+}
+
+const quickSide = computed((): 'bottom' | 'left' =>
+  visibleRange.value?.view === 'Day' ? 'bottom' : 'left',
+)
+
+watch(visibleRange, () => {
+  const made = quickSlot.value
+  if (!made) return
+  if (onPage(made.date)) anchorQuickToPill()
+  else closeQuick()
+})
+
+const onPage = (date: string) => {
+  const range = visibleRange.value
+  return !!range && date >= range.startDate && date <= range.endDate
+}
+
+let quickAnchorRun = 0
+const anchorQuickToPill = async () => {
+  const run = (quickAnchorRun += 1)
+  CalendarActiveEvent.value = QUICK_ROW_ID
+  for (let frame = 0; frame < ANCHOR_FRAMES; frame += 1) {
+    await nextTick()
+    const pill = activePill()
+    if (pill && quickSlot.value) quickAnchor.value = pill
+    await new Promise(requestAnimationFrame)
+    if (run !== quickAnchorRun || !quickSlot.value) return
+    if (frame >= 2 && quickAnchor.value?.isConnected) break
+  }
+  quickAnchor.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+watch(
+  () => [
+    quickOpened.value,
+    quickSlot.value?.isAllDay,
+    quickSlot.value?.date,
+    quickSlot.value?.kind,
+  ],
+  () => {
+    const made = quickSlot.value
+    if (!made) return
+    if (onPage(made.date)) return anchorQuickToPill()
+    calendarRef.value?.setCalendarDate(made.date)
+  },
+)
+watch(quickSlot, (made) => {
+  if (!made && CalendarActiveEvent.value === QUICK_ROW_ID) CalendarActiveEvent.value = ''
+})
+
 const handleEventClick = ({ calendarEvent }) =>
   router.replace({
     query: {
@@ -685,6 +808,7 @@ useKeyboardShortcut([
 ])
 
 const toggleEventDetail = (calendarEvent, anchor: Element | null = null, viaRail = false) => {
+  if (calendarEvent.id === QUICK_ROW_ID) return
   clickedAnchor.value = anchor
   if (sameEvent(openEvent.value, calendarEvent)) return closeEventDetail()
   if (!viaRail) return handleEventClick({ calendarEvent })
@@ -706,6 +830,16 @@ const pillOf = (e: Event) => (e.target instanceof Element ? e.target.closest(PIL
 const rowOf = (e: Event) => (e.currentTarget instanceof Element ? e.currentTarget : null)
 
 const activePill = () => gridRef.value?.querySelector('.event.active, .calendar-row.active') ?? null
+
+useMutationObserver(
+  gridRef,
+  () => {
+    if (!quickSlot.value || quickAnchor.value?.isConnected) return
+    const pill = activePill()
+    if (pill) quickAnchor.value = pill
+  },
+  { childList: true, subtree: true },
+)
 
 const ANCHOR_FRAMES = 20
 const ANCHOR_FRAME_CEILING = 180
@@ -887,6 +1021,10 @@ watch([showRecurringEventModal, showNotifyModal], ([recurring, notify]) => {
 })
 
 const handleUpdate = (e) => {
+  if (e.id === QUICK_ROW_ID) {
+    moveQuick(e)
+    return anchorQuickToPill()
+  }
   if (!canEditEvent(e, calendars.data)) {
     revertUpdate()
     return toast.info(__("This event can't be edited"))
@@ -1076,7 +1214,7 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
       <div ref="grid" class="min-h-0 min-w-0 flex-1 p-4">
         <Calendar
           ref="calendar"
-          :events="visibleEvents"
+          :events="gridEvents"
           :loading="eventsPending"
           :config="{
             isEditMode: true,
@@ -1088,7 +1226,7 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
           }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
           :on-dbl-click="(event) => handleOpenEvent(event)"
-          :on-cell-click="(event) => handleOpenEvent(event)"
+          :on-cell-click="openQuickCreate"
           @update="handleUpdate"
           @range-change="(range) => (visibleRange = range)"
         >
@@ -1175,6 +1313,22 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
           @edit="editFromDetail"
           @reload-events="reloadEvents"
           @email-participants="emailParticipants"
+        />
+      </EventPopover>
+      <EventPopover
+        :open="!!quickSlot"
+        :anchor="quickAnchor"
+        :side="quickSide"
+        glides
+        @close="closeQuick"
+      >
+        <QuickCreate
+          v-if="quickSlot"
+          :key="quickOpened"
+          v-model="quickSlot"
+          @saved="quickSaved"
+          @more="quickMoreOptions"
+          @close="closeQuick"
         />
       </EventPopover>
     </div>

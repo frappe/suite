@@ -4,7 +4,12 @@
       <ConflictNote v-if="!problem" :conflicts="conflicts" :dated="range.first !== range.last" />
     </Teleport>
     <Teleport defer :to="titleTo ?? 'body'" :disabled="!titleTo || !active">
-      <TitleField v-model="title" :label="__('Title')" :placeholder="__('Time off')" />
+      <TitleField
+        v-model="title"
+        :label="__('Title')"
+        :placeholder="__('Time off')"
+        :autofocus="active && !touch"
+      />
     </Teleport>
     <SectionCard
       v-if="calendarOptions.length"

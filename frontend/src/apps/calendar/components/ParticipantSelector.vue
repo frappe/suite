@@ -31,6 +31,7 @@ const props = withDefaults(
     inviteeStatus?: Record<string, InviteeStatus>
     variant?: 'dropdown' | 'inline'
     compact?: boolean
+    quiet?: boolean
   }>(),
   {
     label: () => __('Participants'),
@@ -186,9 +187,11 @@ const removeParticipant = (email: string) => {
         ref="combobox"
         v-model:open="showSuggestions"
         class="w-full"
+        :class="quiet && '[&_[data-slot=chevron]]:hidden !bg-transparent !outline-none'"
         :options="options"
         :filterable="false"
         :placeholder="placeholder"
+        :variant="quiet ? 'ghost' : undefined"
         @update:query="handleInput($event)"
         @update:selected-option="handleParticipantSelect($event)"
         @keyup.enter="handleParticipantEnter($event)"
