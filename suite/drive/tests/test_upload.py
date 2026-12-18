@@ -533,7 +533,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
     def test_a_refused_store_keeps_the_upload_and_reads_none_of_it(self):
         other_root = create_root(kind="Personal", title="Other root", user=OTHER)
         self._root_ids.add(other_root.name)
-        with frappe.storage.fake():
+        with storage_v2_on(), frappe.storage.fake():
             uploaded = self._uploaded(USER)
             with (
                 patch("frappe.core.doctype.file.file.File.get_content", side_effect=AssertionError("read")),
