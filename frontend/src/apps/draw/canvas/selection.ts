@@ -33,6 +33,12 @@ export type Scene = {
   )[]
   lines: LineShape[]
 }
+export function isEllipse(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'ellipse'
+}
+export function isDiamond(shape: Shape): boolean {
+  return 'kind' in shape && shape.kind === 'diamond'
+}
 export function isLine(shape: Shape): shape is LineShape {
   return 'kind' in shape && (shape.kind === 'line' || shape.kind === 'arrow')
 }

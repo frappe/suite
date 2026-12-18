@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  BIND_DISTANCE,
   bindTargetAt,
+  createFollower,
   detachUnless,
-  followShapes,
   outlinePoint,
   remapBindings,
   routeLine,
-  shapeGeometry,
 } from './binding'
 import type { DiamondShape, EllipseShape, LineShape, RectangleShape } from './scene'
 import type { Shape } from './selection'
@@ -45,8 +43,8 @@ describe('finding the shape an arrow end attaches to', () => {
   })
 
   it('attaches within 8 screen pixels of the edge, at any zoom', () => {
-    expect(bindTargetAt([a], { x: 100 + BIND_DISTANCE - 0.5, y: 10 }, 1)?.id).toBe('a')
-    expect(bindTargetAt([a], { x: 100 + BIND_DISTANCE + 0.5, y: 10 }, 1)).toBeUndefined()
+    expect(bindTargetAt([a], { x: 107.5, y: 10 }, 1)?.id).toBe('a')
+    expect(bindTargetAt([a], { x: 108.5, y: 10 }, 1)).toBeUndefined()
     expect(bindTargetAt([a], { x: 100 + 3.9, y: 10 }, 2)?.id).toBe('a')
     expect(bindTargetAt([a], { x: 100 + 4.1, y: 10 }, 2)).toBeUndefined()
     expect(bindTargetAt([a], { x: 100 + 15, y: 10 }, 0.5)?.id).toBe('a')
@@ -162,25 +160,30 @@ describe('moving shapes that arrows are attached to', () => {
     endBinding: { id: 'b' },
   }
 
+  function follower() {
+    const made = createFollower()
+    made.reset([a, b])
+    return made
+  }
+
   it('carries the attached ends along and leaves other lines untouched', () => {
-    const before = shapeGeometry([a, b])
     const loose = { ...arrow({ x: 0, y: 0 }, { x: 9, y: 9 }), id: 'loose' }
-    const moved = followShapes([tied, loose], [a, box('b', 300, 200)], before)
-    expect(moved.lines?.[1]).toBe(loose)
-    close(moved.lines![0]!.start, 87.5, 50)
-    expect(moved.lines![0]!.end.y).toBeGreaterThan(150)
-    expect(moved.lines![0]!.startBinding).toEqual({ id: 'a' })
+    const moved = follower().follow([tied, loose], [a, box('b', 300, 200)])
+    expect(moved?.[1]).toBe(loose)
+    close(moved![0]!.start, 87.5, 50)
+    close(moved![0]!.end, 312.5, 200)
+    expect(moved![0]!.startBinding).toEqual({ id: 'a' })
   })
 
-  it('changes nothing when no attached shape moved', () => {
-    const before = shapeGeometry([a, b])
-    expect(followShapes([tied], [{ ...a }, { ...b }], before).lines).toBeUndefined()
+  it('changes nothing when no attached shape moved, nor after the scene is replaced', () => {
+    expect(follower().follow([tied], [{ ...a }, { ...b }])).toBeUndefined()
+    const replaced = follower()
+    replaced.reset([a, box('b', 300, 200)])
+    expect(replaced.follow([tied], [a, box('b', 300, 200)])).toBeUndefined()
   })
 
   it('frees the ends of a deleted shape where they are', () => {
-    const before = shapeGeometry([a, b])
-    const result = followShapes([tied], [a], before)
-    expect(result.lines).toEqual([
+    expect(follower().follow([tied], [a])).toEqual([
       { ...arrow({ x: 100, y: 25 }, { x: 300, y: 25 }), startBinding: { id: 'a' } },
     ])
   })

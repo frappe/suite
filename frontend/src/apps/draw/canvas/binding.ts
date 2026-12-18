@@ -1,7 +1,7 @@
 import type { Point } from './geometry'
 import { containsPoint, rectangleCenter, rotatePoint } from './rectangle-interactions'
 import type { FreeDrawShape, LineBinding, LineShape, RectangleShape } from './scene'
-import { isFreeDraw, isLine, type Shape } from './selection'
+import { isDiamond, isEllipse, isFreeDraw, isLine, type Shape } from './selection'
 
 export const BIND_DISTANCE = 8
 
@@ -13,17 +13,18 @@ const ENDS: readonly LineEnd[] = ['startBinding', 'endBinding']
 
 type Geometry = readonly [number, number, number, number, number, string]
 
-export interface FollowedShapes {
+interface FollowedShapes {
   lines?: LineShape[]
   geometry: Map<string, Geometry>
 }
 
-export function isBindable(shape: Shape): shape is BindableShape {
-  return !isLine(shape) && !isFreeDraw(shape)
+export interface ShapeFollower {
+  reset: (shapes: readonly Shape[]) => void
+  follow: (lines: readonly LineShape[], shapes: readonly Shape[]) => LineShape[] | undefined
 }
 
-function kindOf(shape: RectangleShape): string {
-  return 'kind' in shape && typeof shape.kind === 'string' ? shape.kind : 'rectangle'
+export function isBindable(shape: Shape): shape is BindableShape {
+  return !isLine(shape) && !isFreeDraw(shape)
 }
 
 function localOffset(shape: RectangleShape, point: Point): Point {
@@ -37,10 +38,9 @@ function edgeScale(shape: RectangleShape, offset: Point): number | undefined {
   const halfWidth = shape.width / 2
   const halfHeight = shape.height / 2
   if (halfWidth <= 0 || halfHeight <= 0) return 0
-  const kind = kindOf(shape)
-  if (kind === 'ellipse')
+  if (isEllipse(shape))
     return 1 / Math.sqrt((offset.x / halfWidth) ** 2 + (offset.y / halfHeight) ** 2)
-  if (kind === 'diamond')
+  if (isDiamond(shape))
     return 1 / (Math.abs(offset.x) / halfWidth + Math.abs(offset.y) / halfHeight)
   return Math.min(
     offset.x ? halfWidth / Math.abs(offset.x) : Infinity,
@@ -62,12 +62,11 @@ export function outlineDistance(shape: RectangleShape, point: Point): number {
   const offset = localOffset(shape, point)
   const halfWidth = shape.width / 2
   const halfHeight = shape.height / 2
-  const kind = kindOf(shape)
-  if (kind === 'ellipse') {
+  if (isEllipse(shape)) {
     const scale = edgeScale(shape, offset) ?? 0
     return Math.hypot(offset.x, offset.y) * Math.max(0, 1 - scale)
   }
-  if (kind === 'diamond')
+  if (isDiamond(shape))
     return segmentDistance(
       { x: Math.abs(offset.x), y: Math.abs(offset.y) },
       { x: halfWidth, y: 0 },
@@ -155,7 +154,11 @@ export function remapBindings(line: LineShape, ids: ReadonlyMap<string, string>)
   return result
 }
 
-export function shapeGeometry(shapes: readonly Shape[]): Map<string, Geometry> {
+function kindOf(shape: BindableShape): string {
+  return 'kind' in shape && typeof shape.kind === 'string' ? shape.kind : 'rectangle'
+}
+
+function shapeGeometry(shapes: readonly Shape[]): Map<string, Geometry> {
   const geometry = new Map<string, Geometry>()
   for (const shape of shapes) {
     if (!isBindable(shape)) continue
@@ -175,7 +178,7 @@ function sameGeometry(one: Geometry, other: Geometry): boolean {
   return one.every((value, index) => value === other[index])
 }
 
-export function followShapes(
+function followShapes(
   lines: readonly LineShape[],
   shapes: readonly Shape[],
   before: ReadonlyMap<string, Geometry>,
@@ -205,4 +208,18 @@ export function followShapes(
     return result
   })
   return changed ? { lines: next, geometry } : { geometry }
+}
+
+export function createFollower(): ShapeFollower {
+  let known = shapeGeometry([])
+  return {
+    reset(shapes) {
+      known = shapeGeometry(shapes)
+    },
+    follow(lines, shapes) {
+      const followed = followShapes(lines, shapes, known)
+      known = followed.geometry
+      return followed.lines
+    },
+  }
 }

@@ -10,12 +10,11 @@ import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
 import { textInk } from '../canvas/appearance'
 import {
   bindTargetAt,
+  createFollower,
   detachUnless,
-  followShapes,
   isBindable,
   remapBindings,
   routeLine,
-  shapeGeometry,
   withBinding,
   type BindableShape,
 } from '../canvas/binding'
@@ -83,6 +82,8 @@ import {
 } from '../canvas/scene'
 import {
   bounds,
+  isDiamond,
+  isEllipse,
   isFreeDraw,
   isLine,
   parseScene,
@@ -228,7 +229,7 @@ const isMoveReady = ref(false)
 const isHoveringSelectedShape = ref(false)
 const alignmentGuides = ref<AlignmentGuide[]>([])
 const bindHighlights = ref<BindableShape[]>([])
-let knownGeometry = shapeGeometry([])
+const follower = createFollower()
 const spacingMarkers = ref<SpacingMarker[]>([])
 const latestGesturePoint = ref<Point>()
 
@@ -838,14 +839,16 @@ function commitScene() {
   drawing.settle()
 }
 
-function rememberShapes() {
-  knownGeometry = shapeGeometry(rectangles.value)
+function replaceScene(scene: SceneSnapshot) {
+  const replaced = copyScene(scene)
+  rectangles.value = replaced.rectangles
+  lines.value = replaced.lines
+  follower.reset(replaced.rectangles)
 }
 
 function followBindings() {
-  const followed = followShapes(lines.value, rectangles.value, knownGeometry)
-  knownGeometry = followed.geometry
-  if (followed.lines) lines.value = followed.lines
+  const followed = follower.follow(lines.value, rectangles.value)
+  if (followed) lines.value = followed
 }
 
 watch(rectangles, followBindings, { deep: 1, flush: 'pre' })
@@ -861,11 +864,8 @@ function bindTarget(point: Point, excluded?: string): BindableShape | undefined 
 }
 
 function showScene(scene: SceneSnapshot) {
-  const shown = copyScene(scene)
-  rectangles.value = shown.rectangles
-  lines.value = shown.lines
-  rememberShapes()
-  const available = new Set([...shown.rectangles, ...shown.lines].map((s) => s.id))
+  replaceScene(scene)
+  const available = new Set(allShapes.value.map((s) => s.id))
   if (selectedShapeIds.value.some((id) => !available.has(id)))
     setSelection(selectedShapeIds.value.filter((id) => available.has(id)))
   multiSelectionFrame.value = hasMultipleSelection.value
@@ -1978,10 +1978,15 @@ function beginLine(event: PointerEvent, point: Point) {
   const start = screenToWorld(point, latestViewport())
   modifiers.alt = event.altKey
   modifiers.bypass = event.ctrlKey || event.metaKey
-  const startTarget = modifiers.alt ? undefined : bindTarget(start)
-  lineGesture = { pointerId: event.pointerId, start, last: start, startTarget: startTarget?.id }
+  lineGesture = {
+    pointerId: event.pointerId,
+    start,
+    last: start,
+    startTarget: bindTargetAt(allShapes.value, start, latestViewport().scale)?.id,
+  }
   creationLast = start
-  bindHighlights.value = startTarget ? [startTarget] : []
+  const startShape = lineStartShape()
+  bindHighlights.value = startShape ? [startShape] : []
   latestGesturePoint.value = point
   pendingLine.value = lineFromPoints(start, start, 'pending', false, lineToolKind())
   root.value?.setPointerCapture(event.pointerId)
@@ -2012,11 +2017,16 @@ function updateLine(point: Point) {
   attachPendingLine(end)
 }
 
+function lineStartShape(): BindableShape | undefined {
+  const target = lineGesture?.startTarget
+  if (!target || modifiers.alt || modifiers.bypass) return undefined
+  return bindableById(target)
+}
+
 function attachPendingLine(end: Point) {
   const line = pendingLine.value
   if (!lineGesture || !line) return
-  const startId = modifiers.alt || modifiers.bypass ? undefined : lineGesture.startTarget
-  const startShape = startId ? bindableById(startId) : undefined
+  const startShape = lineStartShape()
   const endShape = bindTarget(end, startShape?.id)
   pendingLine.value = routeLine(
     withBinding(withBinding(line, 'startBinding', startShape?.id), 'endBinding', endShape?.id),
@@ -2912,14 +2922,6 @@ function isRotateHandle(handle: SelectionHandle | undefined): handle is Rotation
   return handle === 'rotate' || Boolean(handle?.startsWith('rotate-'))
 }
 
-function isEllipse(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'ellipse'
-}
-
-function isDiamond(shape: Shape): boolean {
-  return 'kind' in shape && shape.kind === 'diamond'
-}
-
 function isText(shape: Shape): shape is TextShape {
   return 'kind' in shape && shape.kind === 'text'
 }
@@ -3692,10 +3694,7 @@ function handleCancelPointer(event: PointerEvent) {
 }
 
 function restoreGestureScene(scene: SceneSnapshot, frame?: RectangleShape) {
-  const restored = copyScene(scene)
-  rectangles.value = restored.rectangles
-  lines.value = restored.lines
-  rememberShapes()
+  replaceScene(scene)
   multiSelectionFrame.value = hasMultipleSelection.value
     ? (frame ??
       bounds(allShapes.value.filter((shape) => selectedShapeIds.value.includes(shape.id))))
