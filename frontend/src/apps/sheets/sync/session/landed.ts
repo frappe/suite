@@ -4,7 +4,8 @@ import { fromIds, isFormula } from '../refs'
 import { sortedRows, type Change, type Step } from '../steps'
 import type { SharedWorkbook, StepResult } from '../workbook'
 import { boxIn, isHiddenBy, isWrite, type FormStep } from './forms'
-import type { CellPlace, Notice, NoticeKind } from './types'
+import type { Told } from './replica'
+import type { CellPlace, NoticeKind } from './types'
 
 export interface LandedText {
   rev: number
@@ -28,7 +29,7 @@ export class LandedWork {
 
   constructor(
     private readonly workbook: SharedWorkbook,
-    private readonly tell: (notice: Notice) => void,
+    private readonly tell: (told: Told) => void,
     texts: readonly LandedText[] = [],
   ) {
     this.texts = texts.map((text) => ({ ...text }))

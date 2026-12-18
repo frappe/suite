@@ -65,7 +65,8 @@ export interface PushedChange {
   change: Change
 }
 
-export interface Told extends Notice {
+export interface Told extends Omit<Notice, 'actions'> {
+  action: string
   unsent?: Unsent
   rest?: Unsent[]
 }
