@@ -169,6 +169,20 @@
             </div>
             <div class="cd-palettes">
               <button
+                type="button"
+                class="cd-palette"
+                :class="{ 'cd-palette--active': !hasCustomColors }"
+                :title="__('Default')"
+                @click="resetColors"
+              >
+                <span
+                  v-for="(c, i) in defaultColors.slice(0, 5)"
+                  :key="i"
+                  class="cd-palette-stop"
+                  :style="{ background: c }"
+                />
+              </button>
+              <button
                 v-for="p in CHART_PALETTES"
                 :key="p.name"
                 type="button"
@@ -234,15 +248,11 @@
 
 <script setup>
 import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
+import { useChartTokens } from 'frappe-ui/charts'
 import { DialogDescription } from 'reka-ui'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 
-import {
-  CHART_AGGREGATIONS,
-  CHART_PALETTES,
-  CHART_TYPES,
-  ESPRESSO_PALETTE,
-} from '../../engine/charts.js'
+import { CHART_AGGREGATIONS, CHART_PALETTES, CHART_TYPES } from '../../engine/charts.js'
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
 import { parseCellId } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
@@ -434,15 +444,17 @@ function selectNumericSeries() {
   yCols.value = columns.value.filter((c) => c.idx !== xCol.value && c.isNumeric).map((c) => c.idx)
 }
 
+const { tokens: chartTokens } = useChartTokens(ref())
+const defaultColors = computed(() => chartTokens.value.categorical)
 const effectiveColors = computed(() =>
-  opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : ESPRESSO_PALETTE,
+  opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : defaultColors.value,
 )
 const hasCustomColors = computed(
   () => Array.isArray(opts.colorScheme) && opts.colorScheme.length > 0,
 )
 
 const activePaletteName = computed(() => {
-  if (!hasCustomColors.value) return 'Espresso'
+  if (!hasCustomColors.value) return null
   const cur = opts.colorScheme
   const match = CHART_PALETTES.find(
     (p) =>
@@ -467,9 +479,9 @@ function applyPalette(p) {
 function setSeriesColor(colIdx, hex) {
   const pos = yCols.value.indexOf(colIdx)
   if (pos < 0) return
-  const base =
-    opts.colorScheme && opts.colorScheme.length ? [...opts.colorScheme] : [...ESPRESSO_PALETTE]
-  while (base.length <= pos) base.push(ESPRESSO_PALETTE[base.length % ESPRESSO_PALETTE.length])
+  const base = [...effectiveColors.value]
+  const fill = defaultColors.value
+  while (base.length <= pos) base.push(fill[base.length % fill.length])
   base[pos] = hex
   opts.colorScheme = base
 }
