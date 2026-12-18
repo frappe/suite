@@ -1,6 +1,6 @@
 import { displayNumber } from '../../utils/format-number'
 import { fromRuns, runsHave, toRuns, type Run } from '../ids'
-import type { Lists, TabLines } from '../lists'
+import type { Lists } from '../lists'
 import type { Box } from '../objects'
 import { carry, fromIds, hasDead, type CellText } from '../refs'
 import type { CellEdit, FormatStep, ObjectValue, Step, WriteStep } from '../steps'
@@ -11,6 +11,7 @@ import {
   lineOf,
   listsAfter,
   liveRuns,
+  noOldTabs,
   waitsForServer,
   type FormCell,
   type FormStep,
@@ -45,7 +46,6 @@ const BLOCK_CELLS = 50
 const GONE: Drop = { drop: 'gone' }
 const CANT_UNDO: Drop = { drop: 'cant-undo' }
 const NOTHING: Drop = { drop: null }
-const noOldTabs = (): TabLines[] => []
 
 const isDrop = (part: Step[] | Drop): part is Drop => 'drop' in part
 

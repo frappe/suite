@@ -86,6 +86,20 @@ REASONS = {
     "a value. Sort it in a tab",
     "sort_too_heavy": "TOO_HEAVY: the formulas take too long or too much memory to work out for a sort here. Sort it "
     "in a tab",
+    "undo_alone": "UNDO: an undo step goes alone in its steps call, without base_rev",
+    "undo_rev": "UNDO_REV: that rev is not a change you made through these calls. An edit in a tab, or another "
+    "user's change, can't be undone here",
+    "undo_old": "OLD_REV: the change is older than this spreadsheet keeps, so it can't be undone here. Use version "
+    "history",
+    "undo_changed": "CHANGED: {cell} on {sheet} changed after the change you undo. Read it, and write it yourself if "
+    "you still want it changed",
+    "undo_looks": "CHANGED: someone changed how cells on {sheet} look after the change you undo. Read them, and set "
+    "the looks yourself",
+    "undo_gone": "GONE: rows, columns or a sheet that the change you undo wrote, on {sheet}, were deleted after it. "
+    "Read the spreadsheet again",
+    "cant_undo": "CANT_UNDO: the change can't be undone any more: someone typed in the rows, columns or sheet it "
+    "added, sorted its rows again, or restored a version since. Read the spreadsheet, and change it yourself",
+    "undo_nothing": "NOTHING: everything the change did is undone already, so nothing was written",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
     downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
     "spread over more than {places} places, or more memory than the server gives a file: read it instead",
@@ -94,7 +108,19 @@ REASONS = {
     downloads.FAILED: "FAILED: the converter failed to build the file. It gets the same answer until the spreadsheet "
     "changes: read it instead",
 }
-CONFLICTS = {"gone", "gone_sheet", "changed", "old", "base_ahead"}
+CONFLICTS = {
+    "gone",
+    "gone_sheet",
+    "changed",
+    "old",
+    "base_ahead",
+    "undo_old",
+    "undo_changed",
+    "undo_looks",
+    "undo_gone",
+    "undo_nothing",
+    "cant_undo",
+}
 NEW_SYNC_ONLY = "NEW_SYNC_ONLY: base_rev, key, range and include work only on spreadsheets on the new sync"
 NEW_SYNC_STEPS = (
     "NEW_SYNC_ONLY: steps work only on spreadsheets on the new sync. Use the cell, row and sheet calls"
@@ -232,6 +258,14 @@ def apply_steps(node: str, steps: object, base_rev: object = None, key: object =
 
     write = {"kind": "steps", "steps": steps}
     base, keyed = checked_rev(base_rev), checked_key(key)
+    if undone := undone_rev(steps, base):
+        try:
+            sync_agent.check_undo(doc, undone, frappe.session.user)
+        except sync_agent.CellsRefused as refused:
+            refuse(refused.refused)
+
+        return in_turn(node, write, undo=undone, key=keyed)
+
     if not sorts(steps):
         return in_turn(node, write, base_rev=base, key=keyed)
 
@@ -246,6 +280,28 @@ def apply_steps(node: str, steps: object, base_rev: object = None, key: object =
         if base is None or base >= head:
             remember_refusal(heavy, head, "too_heavy")
         raise SheetsRefused(_(REASONS["sort_too_heavy"])) from None
+
+
+def undone_rev(steps: object, base_rev: int | None) -> int | None:
+    """Answer the rev that a steps call's undo step names, or None for a call without one; refused unless the undo goes
+    alone, without `base_rev`, with only its fields."""
+    if not isinstance(steps, list) or not any(
+        isinstance(step, dict) and step.get("op") == "undo" for step in steps
+    ):
+        return None
+
+    if len(steps) != 1 or base_rev is not None:
+        refuse({"reason": "undo_alone"})
+
+    [step] = steps
+    for field in step.keys() - {"op", "rev"}:
+        refuse({"reason": "step", "field": field, "step": 1})
+
+    rev = step.get("rev")
+    if isinstance(rev, bool) or not isinstance(rev, int) or rev < 1:
+        refuse({"reason": "step", "field": "rev", "step": 1})
+
+    return rev
 
 
 def sorts(steps: object) -> bool:
@@ -298,6 +354,7 @@ def in_turn(
     write: dict,
     *,
     base_rev: int | None = None,
+    undo: int | None = None,
     key: str | None = None,
     timeout_s: float | None = None,
 ) -> int:
@@ -305,7 +362,7 @@ def in_turn(
     rev."""
     try:
         with filelock(turn_lock(node), timeout=TURN_WAIT_S):
-            return push(node, write, base_rev=base_rev, key=key, timeout_s=timeout_s)
+            return push(node, write, base_rev=base_rev, undo=undo, key=key, timeout_s=timeout_s)
     except LockTimeoutError:
         raise WriteBusy(
             _(
@@ -587,13 +644,16 @@ def push(
     *,
     is_new: bool = False,
     base_rev: int | None = None,
+    undo: int | None = None,
     key: str | None = None,
     timeout_s: float | None = None,
 ) -> int:
     """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
     doc = sync_rows.find_doc(node)
     if doc:
-        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key, timeout_s=timeout_s)
+        return push_synced(
+            doc, write, is_new=is_new, base_rev=base_rev, undo=undo, key=key, timeout_s=timeout_s
+        )
 
     if base_rev is not None or key is not None:
         raise SheetsRefused(_(NEW_SYNC_ONLY))
@@ -632,6 +692,7 @@ def push_synced(
     *,
     is_new: bool,
     base_rev: int | None = None,
+    undo: int | None = None,
     key: str | None = None,
     timeout_s: float | None = None,
 ) -> int:
@@ -640,7 +701,7 @@ def push_synced(
     check_carried(write)
     limit = {} if timeout_s is None else {"timeout_s": timeout_s}
     try:
-        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key, **limit)
+        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, undo=undo, key=key, **limit)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
     except sync_agent.SaveRefused as refused:

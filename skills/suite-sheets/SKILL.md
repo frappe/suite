@@ -22,6 +22,7 @@ Open the page you need, when you need it:
 | Change looks, rows and columns, merges, freeze, sheets, sort or filter | [agent-guide.md](agent-guide.md#apply-steps), then the page for the step |
 | Read a part of a sheet, or how it looks | [agent-guide.md](agent-guide.md#read-part-of-a-sheet-and-how-it-looks) |
 | Write without losing a person's edit | [agent-guide.md](agent-guide.md#write-from-a-read) |
+| Undo a change you made | [steps-undo.md](steps-undo.md) |
 | Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
 | Add rows to a sheet with a total, import a file, and other traps | [recipes.md](recipes.md) |
 
