@@ -51,13 +51,15 @@ frappectl -s <p> method call suite.writer.http.routes.document_create -f parent=
 - The suite-drive skill also lists, searches, moves, renames and trashes.
 - When you name a document to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives.
+[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <p> skill show suite/suite-writer --file agent-guide.md`.
 
 Comments go through the suite-drive skill's Comments section. Use the anchor `document`. A thread on chosen words cannot be made there, so quote the words in the comment.
 
 ## 3. Ask first
 
 Ask the user before you share a document, unless they asked for that share. For a share, name who gets access and at which role.
+
+Before you change a document, check that it is the one the user named: its owner and its folder. When it is not, or more than one document matches, ask.
 
 Ask before any `replace`, even for a small change, unless the user said to replace the text.
 

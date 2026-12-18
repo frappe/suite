@@ -84,7 +84,12 @@ A share takes the person's user id as `principal`. The id is not always their em
    ```
 
 - When no row matches in step 3, ask the user.
-- `role` is `10` read, `20` comment, `40` edit or `50` manage. On a folder, `30` lets the person add to it.
+- `role` is one of these numbers:
+  - `10` read
+  - `20` comment
+  - `30` add items, for a folder
+  - `40` edit
+  - `50` manage
 - Stopping a share removes that share alone, and answers how many it removed as `count`. Access that a parent folder gives stays.
 - `role` `0` is different. It shuts the person out, even from what a parent folder gives. Use it only when the user asks for that.
 
@@ -126,6 +131,8 @@ frappectl -s <p> method call suite.drive.http.routes.node_thread_create -f node=
 Ask the user before you share an item, lower or remove access, or trash an item. Skip the question only when the user asked for exactly that. For a share, name who gets access and at which role.
 
 Ask before you delete a comment or tag a person, unless the user asked for that.
+
+Before you change an item, check that it is the one the user named: its owner and its folder. When it is not, or more than one item matches, ask.
 
 ## 6. Upload a local file
 

@@ -60,13 +60,15 @@ Every method in this table starts with `suite.slides.http.routes.`, except those
 - The suite-drive skill also lists, searches, moves, renames and trashes.
 - When you name a presentation to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-[agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives.
+[agent-guide.md](agent-guide.md) holds every field, layout, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <p> skill show suite/suite-slides --file agent-guide.md`.
 
 Comments go through the suite-drive skill's Comments section. Use the anchor `document`.
 
 ## 3. Ask first
 
 Ask the user before you share a presentation, unless they asked for that share. For a share, name who gets access and at which role.
+
+Before you change a presentation, check that it is the one the user named: its owner and its folder. When it is not, or more than one presentation matches, ask.
 
 Ask before a `replace` that drops slides the user did not name. A `replace` that sends every slide back, such as a reorder, needs no ask.
 

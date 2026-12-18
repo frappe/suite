@@ -26,6 +26,8 @@ Open the page you need, when you need it:
 | Download a spreadsheet as an .xlsx file, or keep one in Drive | [download.md](download.md) |
 | Add rows to a sheet with a total, import a file, and other traps | [reference/recipes.md](reference/recipes.md) |
 
+When you cannot open a page, run `frappectl -s <p> skill show suite/suite-sheets --file <page>`, such as `--file reference/recipes.md`.
+
 ## 1. Connect
 
 Ask the user for a frappectl profile of their Suite site. Pass it as `-s <p>` on every call. Check it first:
@@ -84,13 +86,15 @@ Every method in this table starts with `suite.sheets.http.routes.`, except those
 - The suite-drive skill also lists, searches, moves, renames and trashes.
 - When you name a spreadsheet to the user, link its title to `<site>/d/<node>`. `<site>` is the `site` that `auth whoami` answers.
 
-[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives.
+[agent-guide.md](agent-guide.md) holds every field, limit and refusal. Read it when a call needs more than this file gives. When you cannot open the file, run `frappectl -s <p> skill show suite/suite-sheets --file agent-guide.md`.
 
 Comments go through the suite-drive skill's Comments section. For one cell, use the anchor `sheets:cell:<cell>!<sheet>`, such as `sheets:cell:B2!Costs`. For the whole spreadsheet, use `document`.
 
 ## 3. Ask first
 
 Ask the user before you share a spreadsheet, unless they asked for that share. For a share, name who gets access and at which role.
+
+Before you change a spreadsheet, check that it is the one the user named: its owner and its folder. When it is not, or more than one spreadsheet matches, ask.
 
 ## 4. Turn an Excel or CSV file into a spreadsheet
 
