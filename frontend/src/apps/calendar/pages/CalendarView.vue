@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { useNow } from '@vueuse/core'
-import { Button, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
-import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
+import { useMediaQuery, useNow } from '@vueuse/core'
+import { Button, Dropdown, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
+import {
+  Calendar,
+  CalendarActiveEvent,
+  calendarDaySpan,
+  type CalendarMode,
+} from 'frappe-ui/experimental'
 import {
   computed,
   inject,
@@ -550,8 +555,29 @@ const editFromDetail = () => handleOpenEvent({ calendarEvent: openEvent.value })
 
 const splitYear = (title: string) => {
   const match = /^(.*?)[,\s]*(\d{4})$/.exec(title || '')
-  return match ? { label: match[1], year: match[2] } : { label: title, year: '' }
+  if (!match || /\d{4}/.test(match[1])) return { label: title, year: '' }
+  return { label: match[1], year: match[2] }
 }
+
+const roomyHeader = useMediaQuery('(min-width: 1280px)')
+const labelledCreate = useMediaQuery('(max-width: 767px), (min-width: 832px)')
+const newButton = computed(() =>
+  labelledCreate.value
+    ? { iconLeft: 'lucide-calendar-plus', label: __('Create') }
+    : { icon: 'lucide-calendar-plus', 'aria-label': __('Create') },
+)
+
+type ViewMode = { label: string; value: CalendarMode; iconLeft: string }
+
+const viewTabs = (modes: ViewMode[]) => modes.map((mode) => ({ ...mode, label: __(mode.label) }))
+
+const viewMenu = (modes: ViewMode[], active: CalendarMode, pick: (view: CalendarMode) => void) =>
+  viewTabs(modes).map((mode) => ({
+    label: mode.label,
+    icon: mode.iconLeft,
+    selected: mode.value === active,
+    onClick: () => pick(mode.value),
+  }))
 
 let rangeSettle: ReturnType<typeof setTimeout> | null = null
 
@@ -1077,14 +1103,13 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
               setCalendarDate,
             }"
           >
-            <div class="mb-4 flex items-center justify-between">
-              <div class="flex items-center gap-x-1">
-                <Button
-                  variant="subtle"
-                  :label="__('Today')"
-                  :tooltip="__('Go to today (T)')"
-                  @click="setCalendarDate()"
-                />
+            <header class="mb-4 flex h-8 items-center gap-2">
+              <Button
+                :label="__('Today')"
+                :tooltip="__('Go to today (T)')"
+                @click="setCalendarDate()"
+              />
+              <div class="flex shrink-0">
                 <Button
                   variant="ghost"
                   icon="lucide-chevron-left"
@@ -1097,30 +1122,36 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
                   :tooltip="__('Next (→)')"
                   @click="increment"
                 />
-                <div class="flex items-baseline gap-1.5 px-2 text-lg leading-5">
-                  <span class="font-medium text-ink-gray-9">{{
-                    headerTitle(currentMonthYear).label
-                  }}</span>
-                  <span v-if="headerTitle(currentMonthYear).year" class="text-ink-gray-4">
-                    {{ headerTitle(currentMonthYear).year }}
-                  </span>
-                </div>
               </div>
-              <div class="flex items-center gap-x-2">
+              <h1 class="min-w-0 truncate text-lg-medium text-ink-gray-8 xl:text-2xl-medium">
+                {{ headerTitle(currentMonthYear).label }}
+                <span v-if="headerTitle(currentMonthYear).year" class="font-normal text-ink-gray-5">
+                  {{ headerTitle(currentMonthYear).year }}
+                </span>
+              </h1>
+              <div class="ml-auto flex shrink-0 items-center gap-2">
                 <TabButtons
+                  v-if="roomyHeader"
                   size="md"
-                  :options="enabledModes"
+                  :options="viewTabs(enabledModes)"
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
+                <Dropdown v-else :options="viewMenu(enabledModes, activeView, updateActiveView)">
+                  <Button
+                    :icon-left="enabledModes.find((mode) => mode.value === activeView)?.iconLeft"
+                    icon-right="lucide-chevron-down"
+                    :label="__(activeView)"
+                  />
+                </Dropdown>
                 <Button
                   variant="subtle"
-                  icon-left="lucide-calendar-plus"
-                  :label="__('Create')"
+                  v-bind="newButton"
+                  :tooltip="__('New event (E)')"
                   @click="handleOpenEvent({ date: newEventDate() })"
                 />
               </div>
-            </div>
+            </header>
           </template>
 
           <template #event-description="{ calendarEvent, date }">

@@ -601,7 +601,6 @@ export const calendar = defineFlow<Event, BaseScene>({
 		},
 		async NEW_EVENT(scene) {
 			await scene.page.getByRole("button", { name: "Create", exact: true }).click();
-			await scene.page.getByRole("menu").getByRole("menuitem", { name: "Event", exact: true }).click();
 			await expect(eventForm(scene).getByRole("textbox", { name: "Add title" })).toBeVisible();
 		},
 		async TYPE_TITLE(scene) {
