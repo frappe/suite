@@ -8,6 +8,7 @@ import SheetTabsBar from './SheetTabsBar.vue'
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tabs')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/directives/onOutsideClick')),
   toast: { error: vi.fn() },
 }))

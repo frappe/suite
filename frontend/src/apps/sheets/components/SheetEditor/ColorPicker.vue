@@ -1,5 +1,5 @@
 <template>
-  <Popover bare side="bottom" align="start" @open="refreshRecentColours">
+  <Popover bare side="bottom" align="start" @open="onOpen" @close="emit('close')">
     <template #trigger="{ setOpen, open }">
       <slot name="trigger" :toggle="() => setOpen(!open)" :open :color="modelValue">
         <Tooltip :text="title || __('Colour')">
@@ -69,27 +69,27 @@
         </div>
         <div class="sn-cp-foot">
           <Tooltip v-if="allowDefault" :text="defaultLabel || __('Default')">
-            <button
-              type="button"
-              class="sn-cp-iconbtn sn-cp-default"
-              :class="{ sel: !isHex(modelValue) }"
+            <Button
+              class="sn-cp-default"
+              :variant="isHex(modelValue) ? 'ghost' : 'subtle'"
+              size="xs"
+              icon-left="lucide-slash"
+              :label="defaultText || __('Default')"
               :aria-label="defaultLabel || __('Default')"
               :aria-pressed="!isHex(modelValue)"
               @click="choose(defaultValue, close)"
-            >
-              <span class="lucide-slash sn-cp-icon" aria-hidden="true" />
-              <span>{{ defaultText || __('Default') }}</span>
-            </button>
+            />
           </Tooltip>
           <span class="sn-cp-hash">#</span>
-          <input
+          <TextInput
             class="sn-cp-hex"
+            size="sm"
             :aria-label="__('Hex colour')"
-            :value="hexBody"
+            :model-value="hexBody"
             maxlength="6"
             :placeholder="__('rrggbb')"
             spellcheck="false"
-            @input="hexBody = norm($event.target.value)"
+            @update:model-value="hexBody = norm($event)"
             @keydown.enter.prevent="commitHex(close)"
             @blur="commitHex(null)"
           />
@@ -112,7 +112,7 @@
 </template>
 
 <script setup>
-import { Popover, Tooltip } from 'frappe-ui'
+import { Button, Popover, TextInput, Tooltip } from 'frappe-ui'
 import { ref, watch } from 'vue'
 
 import { cssColor } from '../../canvas/constants'
@@ -231,7 +231,12 @@ const props = defineProps({
   title: { type: String, default: '' },
   fallback: { type: String, default: '#000000' },
 })
-const emit = defineEmits(['update:modelValue', 'done'])
+const emit = defineEmits(['update:modelValue', 'done', 'open', 'close'])
+
+function onOpen() {
+  refreshRecentColours()
+  emit('open')
+}
 
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
 const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCase()
@@ -370,19 +375,11 @@ function contrast(hex) {
   margin-left: 2px;
 }
 .sn-cp-hex {
-  @apply text-sm rounded-4;
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  text-transform: uppercase;
-  border: 1px solid var(--outline-gray-2);
-  color: var(--ink-gray-9);
-  background: var(--surface-base);
-  outline: none;
 }
-.sn-cp-hex:focus {
-  border-color: var(--outline-gray-4);
+.sn-cp-hex :deep(input) {
+  text-transform: uppercase;
 }
 .sn-cp-iconbtn {
   @apply rounded-4;
@@ -402,14 +399,7 @@ function contrast(hex) {
   background: var(--surface-gray-2);
 }
 .sn-cp-default {
-  @apply text-sm;
-  width: auto;
-  gap: 4px;
-  padding: 0 8px;
-}
-.sn-cp-iconbtn.sel {
-  border-color: var(--outline-gray-4);
-  color: var(--ink-gray-9);
+  flex-shrink: 0;
 }
 .sn-cp-icon {
   width: 15px;
