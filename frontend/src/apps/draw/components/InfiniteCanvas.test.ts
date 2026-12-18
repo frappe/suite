@@ -5,7 +5,14 @@ import * as Y from 'yjs'
 
 import { toast } from '@/platform/feedback'
 
-import { DRAWING_DOCUMENT, type CanvasHost, type DrawingDocument } from '../canvas/drawingDocument'
+import { bigDrawing } from '../canvas/bigDrawing.fakes'
+import {
+  DRAWING_DOCUMENT,
+  type CanvasHost,
+  type DrawingDocument,
+  type PeerOnCanvas,
+} from '../canvas/drawingDocument'
+import { freeDrawPath, moveFreeDraw, type FreeDrawShape } from '../canvas/scene'
 import { parseScene, type Scene } from '../canvas/selection'
 import type { DrawingTool } from '../canvas/tools'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
@@ -38,6 +45,10 @@ vi.mock('frappe-ui', async () => {
     Tooltip: passthrough('Tooltip'),
     TooltipProvider: passthrough('TooltipProvider'),
   }
+})
+vi.mock('../canvas/scene', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../canvas/scene')>()
+  return { ...actual, freeDrawPath: vi.fn(actual.freeDrawPath) }
 })
 vi.mock('@/platform/feedback', () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
@@ -111,6 +122,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
   const unfollow = vi.fn()
   const doc = new Y.Doc()
   const editable = ref(options.editable ?? false)
+  const peers = ref<PeerOnCanvas[]>([])
   let live: LiveScene | null = null
   const settle = vi.fn(() => live?.settle())
   const drawing = fromPartial<DrawingDocument>({
@@ -118,7 +130,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
     editable,
     canUndo: ref(false),
     canRedo: ref(false),
-    peers: ref([]),
+    peers,
     followedView: ref(null),
     attach: (canvasHost: CanvasHost) => {
       if (!options.liveScene) return () => {}
@@ -186,7 +198,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
           hasPointerCapture: vi.fn(() => false),
         },
   )
-  return { canvas, unfollow, doc, settle, editable, drawing }
+  return { canvas, unfollow, doc, settle, editable, drawing, peers }
 }
 
 describe('showing a pen stroke and the laser to others while they happen', () => {
@@ -939,5 +951,92 @@ describe('arrows attached to shapes', () => {
     })
 
     expect(lines()).toEqual([stale, free])
+  })
+})
+
+describe('a big drawing', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function strokes(count: number): Scene {
+    const drawn = bigDrawing(count * 5).rectangles.filter(
+      (shape): shape is FreeDrawShape => 'points' in shape,
+    )
+    return {
+      rectangles: drawn.map((stroke, index) =>
+        moveFreeDraw(stroke, { x: index * 150 - stroke.x, y: -stroke.y }),
+      ),
+      lines: [],
+    }
+  }
+
+  async function mountBig(initial: Scene) {
+    vi.stubGlobal(
+      'FormData',
+      class {
+        constructor(private form: HTMLFormElement) {}
+        get() {
+          return this.form.querySelector('textarea')?.value ?? ''
+        }
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 800 }),
+    )
+    const mounted = await mountCanvas({ liveScene: true, initial, editable: true })
+    await nextTick()
+    vi.mocked(freeDrawPath).mockClear()
+    return mounted
+  }
+
+  const drawn = (canvas: HTMLElement) => canvas.querySelectorAll('[data-shape-id]')
+
+  it('draws only the shapes near the screen, and still lists every shape', async () => {
+    const { canvas } = await mountBig(bigDrawing(200))
+
+    expect(drawn(canvas).length).toBeGreaterThan(0)
+    expect(drawn(canvas).length).toBeLessThan(60)
+    expect(canvas.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toMatch(/of 200/)
+    expect(canvas.querySelector('[data-shape-id="big-0"]')).not.toBeNull()
+    expect(canvas.querySelector('[data-shape-id="big-199"]')).toBeNull()
+  })
+
+  it("doesn't redraw any shape when someone else's pointer moves", async () => {
+    const { peers } = await mountBig(strokes(5))
+
+    peers.value = [
+      {
+        pid: 2,
+        user: 'other@example.com',
+        name: 'Other',
+        colour: undefined,
+        pointer: { x: 40, y: 40 },
+        selection: [],
+        draft: null,
+        view: null,
+      },
+    ]
+    await nextTick()
+
+    expect(freeDrawPath).not.toHaveBeenCalled()
+  })
+
+  it('redraws only the shape someone else changed', async () => {
+    const initial = strokes(5)
+    const { doc, canvas } = await mountBig(initial)
+    const [moved, ...rest] = initial.rectangles.filter(
+      (shape): shape is FreeDrawShape => 'points' in shape,
+    )
+    const shifted = {
+      ...moved!,
+      points: moved!.points.map((point) => ({ x: point.x + 30, y: point.y })),
+    }
+
+    writeScene(doc, { rectangles: [shifted, ...rest], lines: [] })
+    await nextTick()
+
+    expect(freeDrawPath).toHaveBeenCalledTimes(1)
+    expect(canvas.querySelector(`[data-shape-id="${moved!.id}"] path`)?.getAttribute('d')).toBe(
+      freeDrawPath(shifted),
+    )
   })
 })

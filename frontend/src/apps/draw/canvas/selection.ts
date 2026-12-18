@@ -1,3 +1,5 @@
+import { toRaw } from 'vue'
+
 import { translate as __ } from '@/platform/translation/translate'
 
 import type { Point } from './geometry'
@@ -59,6 +61,15 @@ export function bounds(shapes: Shape[]): RectangleShape | undefined {
     })(),
   )
   return box && { id: 'selection', ...box, rotation: 0, cornerRadius: 0 }
+}
+const shapeBoxes = new WeakMap<Shape, RectangleShape | undefined>()
+export function shapeBounds(shape: Shape): RectangleShape | undefined {
+  const raw = toRaw(shape)
+  if (!shapeBoxes.has(raw)) shapeBoxes.set(raw, bounds([raw]))
+  return shapeBoxes.get(raw)
+}
+export function sceneBounds(shapes: readonly Shape[]): RectangleShape | undefined {
+  return bounds(shapes.flatMap((shape) => shapeBounds(shape) ?? []))
 }
 export function pointBounds(
   points: Iterable<Point>,

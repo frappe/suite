@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 
 import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
@@ -67,6 +67,7 @@ import {
   ellipseFromPoints,
   freeDrawPath,
   isClosedFreeDraw,
+  isSameValue,
   lineControlPoint,
   lineFromPoints,
   linePath,
@@ -90,6 +91,7 @@ import {
   isLine,
   parseScene,
   pointBounds,
+  shapeBounds,
   transformShape,
   type Shape,
 } from '../canvas/selection'
@@ -278,6 +280,29 @@ const armedTextStyle = reactive<
 const allShapes = computed(() =>
   [...lines.value, ...rectangles.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
 )
+const DRAWN_MARGIN = 0.5
+const drawnShapes = computed(() => {
+  const shapes = allShapes.value
+  if (size.x <= 0 || size.y <= 0) return shapes.map((shape, index) => ({ shape, index }))
+  const margin = Math.max(size.x, size.y) * DRAWN_MARGIN
+  const topLeft = screenToWorld({ x: -margin, y: -margin }, viewport)
+  const bottomRight = screenToWorld({ x: size.x + margin, y: size.y + margin }, viewport)
+  const drawn: { shape: Shape; index: number }[] = []
+  shapes.forEach((shape, index) => {
+    const box = shapeBounds(shape)
+    if (
+      !box ||
+      (box.x <= bottomRight.x &&
+        box.x + box.width >= topLeft.x &&
+        box.y <= bottomRight.y &&
+        box.y + box.height >= topLeft.y)
+    )
+      drawn.push({ shape, index })
+  })
+  return drawn
+})
+const selectedIdSet = computed(() => new Set(selectedShapeIds.value))
+const erasedIdSet = computed(() => new Set(erasedShapeIds.value))
 const selectedShapes = computed(() =>
   allShapes.value.filter((s) => selectedShapeIds.value.includes(s.id)),
 )
@@ -846,11 +871,19 @@ function commitScene() {
   drawing.settle()
 }
 
+function keepUnchanged<T extends Shape>(next: T[], current: T[]): T[] {
+  const byId = new Map(current.map((shape) => [shape.id, toRaw(shape)]))
+  return next.map((shape) => {
+    const kept = byId.get(shape.id)
+    return kept && isSameValue(kept, shape) ? kept : shape
+  })
+}
+
 function replaceScene(scene: SceneSnapshot) {
   const replaced = copyScene(scene)
-  rectangles.value = replaced.rectangles
-  lines.value = replaced.lines
-  follower.reset(replaced.rectangles)
+  rectangles.value = keepUnchanged(replaced.rectangles, rectangles.value)
+  lines.value = keepUnchanged(replaced.lines, lines.value)
+  follower.reset(rectangles.value)
 }
 
 function followBindings() {
@@ -1255,6 +1288,25 @@ function shapeLabel(shape: Shape) {
             (isDiamond(shape) ? 'Diamond' : isEllipse(shape) ? 'Ellipse' : 'Rectangle')
 }
 
+function shapeMemo(shape: Shape, index: number): unknown[] {
+  return [
+    shape,
+    index,
+    allShapes.value.length,
+    selectedIdSet.value.has(shape.id),
+    erasedIdSet.value.has(shape.id),
+    textEditor.value?.shapeId === shape.id,
+    resolvedMode.value,
+    isLine(shape) && shape.kind === 'arrow' ? viewport.scale : 0,
+    !isLine(shape) && isImage(shape) ? drawing.pictureUrl(shape.src) : '',
+    isLine(shape) || isFreeDraw(shape) || isImage(shape)
+      ? undefined
+      : isText(shape)
+        ? textLayouts.value.get(shape.id)
+        : shape.label && labelLayout(shape, shape.label),
+  ]
+}
+
 function textX(shape: TextShape): number {
   if (shape.textAlign === 'center') return shape.x + shape.width / 2
   if (shape.textAlign === 'right') return shape.x + shape.width
@@ -1300,17 +1352,18 @@ function moveSelectedShape(x: number, y: number): boolean {
 }
 
 function moveSelectedShapes(scene: SceneSnapshot, delta: Point) {
+  const selected = selectedIdSet.value
   rectangles.value = rectangles.value.map((shape) => {
+    if (!selected.has(shape.id)) return shape
     const original = scene.rectangles.find((candidate) => candidate.id === shape.id)
-    if (!original || !selectedShapeIds.value.includes(shape.id)) return shape
+    if (!original) return shape
     const moved = moveRectangle(original, delta)
     return isFreeDraw(original) ? moveFreeDraw(original, delta) : moved
   })
   lines.value = lines.value.map((shape) => {
+    if (!selected.has(shape.id)) return shape
     const original = scene.lines.find((candidate) => candidate.id === shape.id)
-    return original && selectedShapeIds.value.includes(shape.id)
-      ? detachUnless(moveLine(original, delta), (id) => selectedShapeIds.value.includes(id))
-      : shape
+    return original ? detachUnless(moveLine(original, delta), (id) => selected.has(id)) : shape
   })
 }
 
@@ -4236,15 +4289,16 @@ onBeforeUnmount(() => {
         :transform="`translate(${viewport.translationX} ${viewport.translationY}) scale(${viewport.scale})`"
       >
         <g
-          v-for="(object, index) in allShapes"
+          v-for="{ shape: object, index } in drawnShapes"
           :key="object.id"
+          v-memo="shapeMemo(object, index)"
           :data-shape-id="object.id"
           role="option"
           :aria-label="shapeLabel(object)"
           :aria-posinset="index + 1"
           :aria-setsize="allShapes.length"
-          :aria-selected="selectedShapeIds.includes(object.id)"
-          :class="{ 'will-erase': erasedShapeIds.includes(object.id) }"
+          :aria-selected="selectedIdSet.has(object.id)"
+          :class="{ 'will-erase': erasedIdSet.has(object.id) }"
         >
           <path
             v-for="draw in isFreeDraw(object) ? [object] : []"
