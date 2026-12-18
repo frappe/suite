@@ -328,3 +328,66 @@ class TestSyncedWrites(OpenSheet, test_spreadsheet_writes.TestSpreadsheetWrites)
         for range_, include, refused in (("Data!B", None, "^RANGE: "), (None, "colours", "^INCLUDE: ")):
             with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
                 routes.spreadsheet_read(node, range_, include)
+
+    def test_steps_land_as_one_change_that_formats_sorts_renames_and_freezes(self):
+        node = self.create([{"name": "Data", "rows": [["Item", "Cost"], ["pear", 2], ["apple", 3]]}])
+        head = self.head(node)
+
+        written = routes.spreadsheet_steps_apply(
+            node,
+            [
+                {"op": "format", "range": "Data!A1:B1", "set": {"bold": True}},
+                {"op": "sort", "range": "Data!A1:B3", "header": True, "by": [{"col": "A"}]},
+                {"op": "rename_tab", "sheet": "Data", "name": "Costs"},
+                {"op": "freeze", "sheet": "Costs", "rows": 1},
+            ],
+        )
+
+        self.assertEqual(written["rev"], head + 1)
+        self.assertEqual(
+            self.cells(node),
+            {"Costs": {"A1": "Item", "B1": "Cost", "A2": "apple", "B2": "3", "A3": "pear", "B3": "2"}},
+        )
+        read = routes.spreadsheet_read(node, "Costs!A1:B1", "formats")
+        self.assertEqual(read["sheets"][0]["formats"], {"A1": {"bold": True}, "B1": {"bold": True}})
+        self.assertEqual(routes.spreadsheet_describe(node)["sheets"][0]["frozen"], {"rows": 1, "cols": 0})
+
+    def test_a_refused_step_is_named_by_its_number_and_nothing_is_written(self):
+        node = self.create([{"name": "Data", "rows": [["a"]]}])
+        head = self.head(node)
+        bold = {"op": "format", "range": "Data!A1", "set": {"bold": True}}
+
+        for steps, refused in (
+            (
+                [bold, {"op": "delete_tab", "sheet": "Data"}],
+                r"^LAST_SHEET: Data is the only sheet.* \(step 2\)$",
+            ),
+            ([{"op": "height", "range": "Data!1:1", "size": 2}], r"^STEP: the field size .* \(step 1\)$"),
+            ([], "^STEPS: "),
+        ):
+            with self.subTest(refused), self.assertRaisesRegex(agent.SheetsRefused, refused):
+                routes.spreadsheet_steps_apply(node, steps)
+
+        self.assertEqual(self.head(node), head)
+
+    def test_a_sort_past_the_values_reads_time_is_refused_at_that_rev_and_a_crash_is_not_kept(self):
+        node = self.create([{"name": "Data", "rows": [[2], [1]]}])
+        sort = [{"op": "sort", "range": "Data!A:A", "by": [{"col": "A"}]}]
+        crashed = node_child.NodeFailed("exit 1: TypeError")
+        crashed.__cause__ = subprocess.CalledProcessError(1, ["node"])
+
+        with patch.object(node_child, "ask", side_effect=crashed) as asked:
+            for _try in range(2):
+                with self.assertRaises(agent.WriteBusy):
+                    routes.spreadsheet_steps_apply(node, sort)
+        self.assertEqual(asked.call_count, 2)
+
+        with patch.object(node_child, "ask", side_effect=node_child.NodeTimedOut("TimeoutExpired")) as asked:
+            for _try in range(2):
+                with self.assertRaisesRegex(agent.SheetsRefused, "^TOO_HEAVY: .*sort"):
+                    routes.spreadsheet_steps_apply(node, sort)
+        self.assertEqual((asked.call_count, asked.call_args.args[2]), (1, agent.VALUES_TIMEOUT_S))
+
+        routes.spreadsheet_cells_write(node, "Data", "A3", [[0]])
+        routes.spreadsheet_steps_apply(node, sort)
+        self.assertEqual(self.cells(node)["Data"], {"A1": "0", "A2": "1", "A3": "2"})

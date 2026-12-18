@@ -1,4 +1,4 @@
-Sheets API version 3
+Sheets API version 4
 
 # Working on a spreadsheet as an agent
 
@@ -377,3 +377,59 @@ A wrong API key answers `AuthenticationError` with no `message`.
 A spreadsheet from before live editing is converted before it can be read or written. A read, a write or a tab that opens it asks for the conversion, and it most often lands within a minute. Until then a read answers `WriteBusy` with "This spreadsheet is not converted yet", and a write answers `WriteRefused` with `unconverted`.
 
 When both still answer that after a few tries a minute apart, stop asking. Either the spreadsheet can't be converted, and it stays read-only, or the site converts nothing right now. More calls change neither.
+
+## Apply steps
+
+The steps call changes how a spreadsheet looks and is laid out: formats, rows and columns, merges, freeze, sheets, sort and filter. It takes a list of steps and saves them as one change, every step or none. Each step works on the spreadsheet as the steps before it in the call left it.
+
+```sh
+curl -X POST $SITE/api/suite/sheets/spreadsheets/<node>/steps -H "$AUTH" -H "$AGENT" -H 'Content-Type: application/json' -d '{
+  "steps": [
+    { "op": "insert_rows", "range": "Costs!2:2" },
+    { "op": "set", "range": "Costs!A2", "rows": [["Water", 80]] },
+    { "op": "format", "range": "Costs!A1:B1", "set": { "bold": true, "backgroundColor": "#f3f4f6" } },
+    { "op": "freeze", "sheet": "Costs", "rows": 1 }
+  ],
+  "base_rev": 41
+}'
+```
+
+It answers as a cell write does, with the `rev` it made. Over MCP, call `suite.sheets.http.routes.spreadsheet_steps_apply` with `{"node", "steps"}`, and `base_rev` and `key` when you send them.
+
+Each step has `op` and the fields its page gives:
+
+| `op` | Page |
+| --- | --- |
+| `set`, `format` | [steps-format.md](steps-format.md) |
+| `insert_rows`, `insert_cols`, `delete_rows`, `delete_cols`, `move_rows`, `move_cols`, `height`, `width`, `hide`, `show`, `merge`, `unmerge`, `freeze` | [steps-rows-columns.md](steps-rows-columns.md) |
+| `add_tab`, `rename_tab`, `move_tab`, `duplicate_tab`, `delete_tab` | [steps-tabs.md](steps-tabs.md) |
+| `sort`, `filter`, `clear_filter` | [steps-sort-filter.md](steps-sort-filter.md) |
+
+- A `range` names a sheet and its cells, as a read's `range` does, such as `Costs!B2:D10`, `Costs!A:C` or `Costs!2:5`.
+- With `base_rev`, each step lands where its cells were at that rev, as [Write from a read](#write-from-a-read) says, and is refused with `GONE` or `CHANGED` in the same cases. A format, merge or sort follows the rows and columns that a person inserted or deleted after your read.
+- `key` works as in [Send a write again](#send-a-write-again).
+- Only a spreadsheet on the new sync takes steps. Others are refused with `SheetsRefused` and `NEW_SYNC_ONLY`: use the cell, row and sheet calls there.
+- One call holds 1 to 100 steps. Its `set` steps write up to 10,000 cells together. The body is at most 1 MB.
+- One user makes up to 30 steps calls a minute, counted apart from the other writes. A call with a sort counts as a steps call, not as a values read.
+
+A protected range or a protected sheet refuses the steps a tab refuses, and takes the rest:
+
+| Step | On a protected range or sheet |
+| --- | --- |
+| `set` | Refused when a value would change a protected cell. The message names the cell |
+| `sort` | Refused when the sorted rows meet a protected range, or the sheet is protected. The message names the cells |
+| Every other step | Done, as in a tab |
+
+A refused step answers `SheetsRefused` or `WriteRefused`, with ` (step N)` at the end of the message: N counts the steps from 1. Nothing was written. The codes at the start of the message:
+
+| Code | Meaning |
+| --- | --- |
+| `STEPS` | `steps` is not a list of 1 to 100 steps |
+| `STEP` | A step's field is missing or wrong, or its `op` is unknown. The message names the field, such as `set.fontSize` or `range` |
+| `LAST_SHEET` | A `delete_tab` would leave no sheet |
+| `LAST_LINE` | A delete would leave a sheet with no rows or no columns |
+| `MERGED` | A sort crosses merged cells |
+| `TOO_LARGE`, `TOO_HEAVY` | A sort's values can't be worked out, as [steps-sort-filter.md](steps-sort-filter.md) says |
+| `GONE`, `CHANGED`, `OLD_REV`, `BAD_REV` | As in [Write from a read](#write-from-a-read) |
+
+Other refusals, such as a taken sheet name, a missing sheet or a merged cell, carry the message the other calls give.

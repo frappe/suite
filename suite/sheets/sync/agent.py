@@ -114,13 +114,20 @@ def keyed_sid(user: str, key: str) -> str:
 
 
 def write(
-    doc: frappe._dict, op: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+    doc: frappe._dict,
+    op: dict,
+    *,
+    is_new: bool = False,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float = node.TIMEOUT_S,
 ) -> int:
     """Save the agent's write as a change of the request's user, and answer the sheet's rev after it.
 
     The browser's code turns it into a change; when someone else's change is in its way, it does so again on the newest
     sheet. In a sheet that `is_new`, the first tab added is the empty one it has. A write from `base_rev` carries the
-    text its cells had then, and is refused when a change it missed wrote in them.
+    text its cells had then, and is refused when a change it missed wrote in them. The child gets `timeout_s` for
+    each try.
     """
     user = frappe.session.user
     sid = frappe.generate_hash(length=32) if key is None else keyed_sid(user, key)
@@ -133,7 +140,7 @@ def write(
     for tried in range(TRIES):
         current = rows.load_doc(doc.id) or doc
         request = {"write": op, "browser": browser, "isNew": is_new}
-        rev, answer = ask(doc.id, "write", base_rev=base_rev, request=request)
+        rev, answer = ask(doc.id, "write", timeout_s, base_rev=base_rev, request=request)
         if not answer["ops"]:
             return rev
 
