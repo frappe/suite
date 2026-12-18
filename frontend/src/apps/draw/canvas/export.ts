@@ -27,7 +27,7 @@ export type ExportFont = { family: string; source: string; weight?: string; styl
 export type ExportOptions = {
   pictures: ReadonlyMap<string, string>
   fonts?: readonly ExportFont[]
-  background?: string | null
+  transparent?: boolean
 }
 
 export type ExportBox = { x: number; y: number; width: number; height: number }
@@ -47,12 +47,17 @@ export function pictureSources(shapes: readonly Shape[]): string[] {
   return [...new Set(shapes.flatMap((shape) => (isImage(shape) ? [shape.src] : [])))]
 }
 
-export function usesFont(shapes: readonly Shape[], family: keyof typeof TEXT_FONT_FAMILIES) {
-  return shapes.some((shape) =>
-    isText(shape)
-      ? (shape.fontFamily ?? 'shantell') === family
-      : !isLine(shape) && !!shape.label && (shape.labelFontFamily ?? 'shantell') === family,
+export function fontsUsed(shapes: readonly Shape[]): string[] {
+  const keys = new Set(
+    shapes.flatMap((shape) =>
+      isText(shape)
+        ? [shape.fontFamily ?? 'shantell']
+        : !isLine(shape) && shape.label
+          ? [shape.labelFontFamily ?? 'shantell']
+          : [],
+    ),
   )
+  return [...keys].map((key) => TEXT_FONT_FAMILIES[key].split(',')[0]!.replace(/["']/g, '').trim())
 }
 
 export function exportBounds(shapes: readonly Shape[]): ExportBox | undefined {
@@ -85,19 +90,18 @@ export function renderExportSvg(
     width: Math.ceil(content.width + EXPORT_MARGIN * 2),
     height: Math.ceil(content.height + EXPORT_MARGIN * 2),
   }
-  const background = options.background === undefined ? EXPORT_BACKGROUND : options.background
   const fonts = (options.fonts ?? []).map(fontFace).join('')
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">`,
     fonts ? `<defs><style>${escapeText(fonts)}</style></defs>` : '',
-    background
+    !options.transparent
       ? element('rect', {
           'data-export-background': '',
           x: box.x,
           y: box.y,
           width: box.width,
           height: box.height,
-          fill: background,
+          fill: EXPORT_BACKGROUND,
         })
       : '',
     ...drawn.map((shape, index) => shapeGroup(shape, index, options.pictures)),
@@ -377,27 +381,44 @@ function outlinePoints(shape: Shape): Point[] {
 }
 
 function curveExtremes(line: LineShape): Point[] {
-  const control = lineControlPoint(line)
-  const points = [line.start, line.end]
+  return [line.start, ...quadraticExtremes(line.start, lineControlPoint(line), line.end), line.end]
+}
+
+function quadraticExtremes(start: Point, control: Point, end: Point): Point[] {
+  const points: Point[] = []
   for (const axis of ['x', 'y'] as const) {
-    const denominator = line.start[axis] - 2 * control[axis] + line.end[axis]
+    const denominator = start[axis] - 2 * control[axis] + end[axis]
     if (!denominator) continue
-    const t = (line.start[axis] - control[axis]) / denominator
+    const t = (start[axis] - control[axis]) / denominator
     if (t <= 0 || t >= 1) continue
     const inverse = 1 - t
     points.push({
-      x: inverse * inverse * line.start.x + 2 * inverse * t * control.x + t * t * line.end.x,
-      y: inverse * inverse * line.start.y + 2 * inverse * t * control.y + t * t * line.end.y,
+      x: inverse * inverse * start.x + 2 * inverse * t * control.x + t * t * end.x,
+      y: inverse * inverse * start.y + 2 * inverse * t * control.y + t * t * end.y,
     })
   }
   return points
 }
 
 function pathPoints(path: string): Point[] {
-  const numbers = path.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number) ?? []
+  const tokens = path.match(/[MLQZ]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []
   const points: Point[] = []
-  for (let index = 0; index + 1 < numbers.length; index += 2) {
-    points.push({ x: numbers[index]!, y: numbers[index + 1]! })
+  let command = 'M'
+  let index = 0
+  const next = (): Point => ({ x: Number(tokens[index++]), y: Number(tokens[index++]) })
+  while (index < tokens.length) {
+    if (/^[MLQZ]$/i.test(tokens[index]!)) {
+      command = tokens[index++]!.toUpperCase()
+      continue
+    }
+    if (command === 'Q') {
+      const start = points.at(-1) ?? { x: 0, y: 0 }
+      const control = next()
+      const end = next()
+      points.push(...quadraticExtremes(start, control, end), end)
+    } else {
+      points.push(next())
+    }
   }
   return points
 }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
-import { EXPORT_MARGIN, exportBounds, exportShapes, renderExportSvg } from './export'
+import { EXPORT_MARGIN, exportBounds, exportShapes, fontsUsed, renderExportSvg } from './export'
 import type { ImageShape, LineShape, RectangleShape, TextShape } from './scene'
 import type { Scene } from './selection'
 
@@ -94,7 +94,7 @@ it('draws light colours on white, whatever the theme, with no theme variables le
 })
 
 it('leaves the background out when asked for a transparent one', () => {
-  const { root } = render([box], { background: null })
+  const { root } = render([box], { transparent: true })
 
   expect(root.querySelector('[data-export-background]')).toBeNull()
 })
@@ -153,4 +153,21 @@ it('keeps the shapes in stacking order', () => {
   expect(
     [...root.querySelectorAll('[data-shape-id]')].map((g) => g.getAttribute('data-shape-id')),
   ).toEqual(['under', 'over'])
+})
+
+it('bounds an arrow by its drawn outline, so its margin matches the other sides', () => {
+  const arrow: LineShape = { ...line, kind: 'arrow', curve: 0 }
+  const bounds = exportBounds([arrow])!
+
+  expect(bounds.x).toBeCloseTo(0, 0)
+  expect(bounds.x + bounds.width).toBeCloseTo(100, 0)
+  expect(bounds.height).toBeLessThan(2 * 2.2 * 2 * 1.12)
+})
+
+it('lists the CSS font families the exported text uses', () => {
+  const note = { ...box, kind: 'text' as const, text: 'a', fontSize: 16, wrap: false }
+  const labelled = { ...box, id: 'l', label: 'x', labelFontFamily: 'inter' as const }
+
+  expect(fontsUsed([note, labelled, line]).sort()).toEqual(['InterVar', 'Shantell'])
+  expect(fontsUsed([box])).toEqual([])
 })

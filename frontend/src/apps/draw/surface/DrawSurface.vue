@@ -9,7 +9,6 @@ import {
   DriveDocumentSidePanel,
   DriveVersionShownBar,
   fetchVersion,
-  loadDriveNodeSummary,
   useDocumentComments,
   type DocumentPanel,
   type DocumentSession,
@@ -25,7 +24,6 @@ import { translate as __ } from '@/platform/translation'
 
 import DrawEditor from '../App.vue'
 import { DRAWING_DOCUMENT } from '../canvas/drawingDocument'
-import { isPictureNode } from '../canvas/selection'
 import DrawVersionPreview from './DrawVersionPreview.vue'
 import { canExport, exportDrawing, saveFile, type ExportFormat } from './exportDrawing'
 import { createLiveDrawing } from './liveDrawing'
@@ -85,14 +83,19 @@ const canEditVersions = computed(() => editable.value && !!room.value)
 const isExportable = ref(false)
 const transfer = computed(() => [
   {
-    label: __('Export'),
+    label: __('Export as PNG'),
     icon: 'lucide-download',
     disabled: !isExportable.value,
     submenu: [
-      { label: __('PNG'), onClick: () => void exportAs('png') },
-      { label: __('PNG, transparent background'), onClick: () => void exportAs('png', true) },
-      { label: __('SVG'), onClick: () => void exportAs('svg') },
+      { label: __('White background'), onClick: () => void exportAs('png') },
+      { label: __('Transparent background'), onClick: () => void exportAs('png', true) },
     ],
+  },
+  {
+    label: __('Export as SVG'),
+    icon: 'lucide-download',
+    disabled: !isExportable.value,
+    onClick: () => void exportAs('svg'),
   },
 ])
 
@@ -103,42 +106,30 @@ function noteMenu(open: boolean) {
 async function exportAs(format: ExportFormat, transparent = false) {
   await finishInput()
   try {
-    const result = await exportDrawing({
+    const { file, missing } = await exportDrawing({
       scene: drawing.currentScene(),
       selection: drawing.currentSelection(),
       format,
       transparent,
-      pictureUrl: drawing.pictureUrl,
+      loadPicture: drawing.loadPicture,
       fetch: props.session.credentials.fetch,
     })
-    if (!result?.file) {
+    if (file) saveFile(file, `${props.session.title.value}.${format}`)
+    if (missing.length) {
+      const names = await Promise.all(missing.map((source) => drawing.pictureName(source)))
+      toast.warning(
+        file
+          ? __('Some pictures could not be loaded, so they were left out')
+          : __('The pictures could not be loaded, so nothing was exported'),
+        { description: names.join(', ') },
+      )
+    } else if (!file) {
       toast.error(__('There is nothing to export'))
-      return
-    }
-    saveFile(result.file, `${props.session.title.value}.${format}`)
-    if (result.missing.length) {
-      toast.warning(__('Some pictures could not be loaded, so they were left out'), {
-        description: (await pictureNames(result.missing)).join(', '),
-      })
     }
   } catch (error) {
     console.error(error)
     toast.error(__('Could not export this drawing'))
   }
-}
-
-function pictureNames(sources: string[]): Promise<string[]> {
-  return Promise.all(
-    sources.map(async (source) => {
-      if (!isPictureNode(source)) return source
-      try {
-        const { title } = await loadDriveNodeSummary(source)
-        return title.replace(/^[\w-]{8} /, '')
-      } catch {
-        return __('Untitled picture')
-      }
-    }),
-  )
 }
 
 function togglePanel(name: DocumentPanel) {
@@ -192,12 +183,10 @@ async function downloadVersion(version: DocumentVersion) {
     return
   }
 
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${props.session.title.value} (${versionTitle(version)}).json`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveFile(
+    new Blob([new Uint8Array(bytes)], { type: 'application/json' }),
+    `${props.session.title.value} (${versionTitle(version)}).json`,
+  )
 }
 
 async function finishInput() {

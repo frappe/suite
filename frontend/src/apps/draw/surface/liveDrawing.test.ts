@@ -31,7 +31,12 @@ const shared: {
   onClose: null,
 }))
 
-vi.mock('@/api', () => ({ api: {}, client: {}, useUpload: () => ({}) }))
+const nodes = vi.hoisted(() => ({ query: vi.fn() }))
+vi.mock('@/api', () => ({
+  api: { drive: { nodes: { get: 'drive.nodes.get' } } },
+  client: { query: nodes.query },
+  useUpload: () => ({}),
+}))
 vi.mock('@/platform/collab/peers', () => ({
   peerName: () => 'Ana',
   peopleOf: () => [],
@@ -296,5 +301,59 @@ describe('restoring a version', () => {
 
     expect(shared.opened?.onVersionRestored).toBe(told)
     drawing.close()
+  })
+})
+
+describe('pictures for an export', () => {
+  function pictureSession(status: string, src: string | null) {
+    const handle = { status: ref(status), src: ref(src) }
+    const drawing = createLiveDrawing(
+      fromPartial<DocumentSession>({
+        nodeId: 'node-1',
+        state: ref('Active'),
+        access: ref({ role: 40 }),
+        media: () => handle,
+        credentials: { context: { scope: 'link' } },
+      }),
+    )
+    return { drawing, handle }
+  }
+
+  it('waits for a loading picture, and gives up on a refused one at once', async () => {
+    const { drawing, handle } = pictureSession('loading', null)
+    const loading = drawing.loadPicture('pic1')
+    handle.src.value = '/files/pic1.png'
+    handle.status.value = 'ready'
+
+    expect(await loading).toBe('/files/pic1.png')
+    expect(await pictureSession('refused', null).drawing.loadPicture('pic2')).toBe('')
+    expect(await drawing.loadPicture('https://example.com/a.png')).toBe('https://example.com/a.png')
+  })
+
+  it('gives up on a picture that never loads', async () => {
+    vi.useFakeTimers()
+    try {
+      const loading = pictureSession('unanswered', null).drawing.loadPicture('pic3')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await loading).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names a picture by its Drive title without the upload prefix', async () => {
+    const { drawing } = pictureSession('ready', '/x')
+    nodes.query.mockResolvedValueOnce({ title: '0a1b2c3d beach.png' })
+    nodes.query.mockResolvedValueOnce({ title: 'Business plan.png' })
+    nodes.query.mockRejectedValueOnce(new Error('refused'))
+
+    expect(await drawing.pictureName('pic1')).toBe('beach.png')
+    expect(await drawing.pictureName('pic2')).toBe('Business plan.png')
+    expect(await drawing.pictureName('pic3')).toBe('Untitled picture')
+    expect(nodes.query).toHaveBeenCalledWith(
+      'drive.nodes.get',
+      { node: 'pic1' },
+      { context: { scope: 'link' } },
+    )
   })
 })

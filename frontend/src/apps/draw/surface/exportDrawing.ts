@@ -1,9 +1,8 @@
-import shantellFont from '../assets/ShantellSans-Normal-Regular.woff2?url'
 import {
   exportShapes,
+  fontsUsed,
   pictureSources,
   renderExportSvg,
-  usesFont,
   type ExportFont,
   type RenderedExport,
 } from '../canvas/export'
@@ -14,8 +13,6 @@ export type ExportFormat = 'png' | 'svg'
 export const PNG_SCALE = 2
 const MAX_CANVAS_SIDE = 16384
 const MAX_CANVAS_AREA = 16384 * 8192
-const PICTURE_WAIT_MS = 5000
-const PICTURE_POLL_MS = 100
 
 type Fetch = (url: string) => Promise<Response>
 
@@ -24,9 +21,8 @@ export type ExportRequest = {
   selection: readonly string[]
   format: ExportFormat
   transparent?: boolean
-  pictureUrl: (source: string) => string
+  loadPicture: (source: string) => Promise<string>
   fetch: Fetch
-  wait?: (ms: number) => Promise<void>
 }
 
 export type ExportResult = { file: Blob | null; missing: string[] }
@@ -35,20 +31,18 @@ export function canExport(scene: Scene, selection: readonly string[]): boolean {
   return exportShapes(scene, selection).length > 0
 }
 
-export async function exportDrawing(request: ExportRequest): Promise<ExportResult | undefined> {
-  const fetchFile = request.fetch
+export async function exportDrawing(request: ExportRequest): Promise<ExportResult> {
   const shapes = exportShapes(request.scene, request.selection)
-  if (!shapes.length) return
   const sources = pictureSources(shapes)
   const [pictures, fonts] = await Promise.all([
-    loadPictures(sources, request.pictureUrl, fetchFile, request.wait ?? sleep),
-    loadFonts(shapes, fetchFile),
+    loadPictures(sources, request.loadPicture, request.fetch),
+    loadFonts(fontsUsed(shapes), request.fetch),
   ])
   const missing = sources.filter((source) => !pictures.get(source))
   const rendered = renderExportSvg(shapes, {
     pictures,
     fonts,
-    background: request.format === 'png' && request.transparent ? null : undefined,
+    transparent: request.format === 'png' && request.transparent,
   })
   if (!rendered) return { file: null, missing }
   const svg = new Blob([rendered.svg], { type: 'image/svg+xml' })
@@ -57,16 +51,14 @@ export async function exportDrawing(request: ExportRequest): Promise<ExportResul
 
 export async function loadPictures(
   sources: readonly string[],
-  pictureUrl: (source: string) => string,
+  loadPicture: (source: string) => Promise<string>,
   fetchFile: Fetch,
-  wait: (ms: number) => Promise<void> = sleep,
 ): Promise<Map<string, string>> {
   const loaded = await Promise.all(
     sources.map(async (source) => {
       try {
-        const url = await shownUrl(source, pictureUrl, wait)
-        if (!url) return [source, ''] as const
-        if (url.startsWith('data:')) return [source, url] as const
+        const url = await loadPicture(source)
+        if (!url || url.startsWith('data:')) return [source, url] as const
         return [source, await dataUrl(fetchFile, url)] as const
       } catch {
         return [source, ''] as const
@@ -76,36 +68,9 @@ export async function loadPictures(
   return new Map(loaded)
 }
 
-async function shownUrl(
-  source: string,
-  pictureUrl: (source: string) => string,
-  wait: (ms: number) => Promise<void>,
-): Promise<string> {
-  for (let waited = 0; ; waited += PICTURE_POLL_MS) {
-    const url = pictureUrl(source)
-    if (url || waited >= PICTURE_WAIT_MS) return url
-    await wait(PICTURE_POLL_MS)
-  }
-}
-
-async function loadFonts(
-  shapes: Parameters<typeof usesFont>[0],
-  fetchFile: Fetch,
-): Promise<ExportFont[]> {
-  const wanted: Promise<ExportFont[]>[] = []
-  if (usesFont(shapes, 'shantell')) {
-    wanted.push(
-      dataUrl(fetchFile, shantellFont).then(
-        (source) => [{ family: 'Shantell', source }],
-        () => [],
-      ),
-    )
-  }
-  if (usesFont(shapes, 'inter')) wanted.push(pageFonts('InterVar', fetchFile))
-  return (await Promise.all(wanted)).flat()
-}
-
-async function pageFonts(family: string, fetchFile: Fetch): Promise<ExportFont[]> {
+async function loadFonts(families: readonly string[], fetchFile: Fetch): Promise<ExportFont[]> {
+  if (!families.length) return []
+  const wanted = new Set(families)
   const faces: Promise<ExportFont | undefined>[] = []
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList
@@ -116,8 +81,8 @@ async function pageFonts(family: string, fetchFile: Fetch): Promise<ExportFont[]
     }
     for (const rule of Array.from(rules)) {
       if (!(rule instanceof CSSFontFaceRule)) continue
-      if (rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim() !== family)
-        continue
+      const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim()
+      if (!wanted.has(family)) continue
       const url = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(rule.style.getPropertyValue('src'))?.[1]
       if (!url) continue
       const resolved = new URL(url, sheet.href ?? location.href).href
@@ -186,8 +151,4 @@ export function saveFile(file: Blob, name: string) {
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

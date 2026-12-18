@@ -99,10 +99,6 @@ vi.mock('@/apps/drive', () => ({
     },
   },
   fetchVersion: ui.fetched,
-  loadDriveNodeSummary: vi.fn(async (node: string) => {
-    if (node === 'unknown') throw new Error('not found')
-    return { title: `a1b2c3d4 ${node}.png` }
-  }),
   useDocumentComments: () => ({}),
 }))
 const exporting = vi.hoisted(() => ({
@@ -172,6 +168,8 @@ vi.mock('./liveDrawing', async () => {
         currentView: () => ({ x: 4, y: 5, scale: 2 }),
         currentScene: () => scene.value,
         currentSelection: () => scene.selection,
+        loadPicture: async (source: string) => source,
+        pictureName: async (source: string) => `${source}.png`,
         pictureUrl: (source: string) => source,
         saveFirst: vi.fn(async () => {}),
         restoreVersion: vi.fn(async () => ({ isRestored: true, message: 'Version restored' })),
@@ -452,11 +450,10 @@ type MenuOption = {
   onClick?: () => void
 }
 
-function exportEntry(): MenuOption {
+function exportEntries(): MenuOption[] {
   const transfer: unknown = drawing.menu?.transfer
   if (!Array.isArray(transfer)) throw new Error('No transfer options')
-  const entry: MenuOption = transfer.find((option) => option.label === 'Export')
-  return entry
+  return transfer.filter((option) => String(option.label).startsWith('Export'))
 }
 
 async function openMenu() {
@@ -469,20 +466,22 @@ it('offers Export as PNG or SVG, also to readers, and only when there is somethi
   opened.editable.value = false
   await openMenu()
 
-  expect(exportEntry().disabled).toBe(true)
-  expect(exportEntry().submenu?.map((option) => option.label)).toEqual([
-    'PNG',
-    'PNG, transparent background',
-    'SVG',
+  expect(exportEntries().map((option) => [option.label, option.disabled])).toEqual([
+    ['Export as PNG', true],
+    ['Export as SVG', true],
+  ])
+  expect(exportEntries()[0]!.submenu?.map((option) => option.label)).toEqual([
+    'White background',
+    'Transparent background',
   ])
 
   scene.value = { rectangles: [BOX], lines: [] }
   await openMenu()
-  expect(exportEntry().disabled).toBe(false)
+  expect(exportEntries().every((option) => !option.disabled)).toBe(true)
 
   scene.selection = ['gone']
   await openMenu()
-  expect(exportEntry().disabled).toBe(true)
+  expect(exportEntries().every((option) => option.disabled)).toBe(true)
 })
 
 it('exports the selection after finishing typing, and saves it under the drawing title', async () => {
@@ -491,12 +490,13 @@ it('exports the selection after finishing typing, and saves it under the drawing
   scene.selection = ['box']
   const file = new Blob(['png'])
   exporting.run.mockResolvedValue({ file, missing: [] })
+  committed.order.length = 0
   await openMenu()
 
-  exportEntry().submenu![1]!.onClick!()
+  exportEntries()[0]!.submenu![1]!.onClick!()
   await vi.waitFor(() => expect(exporting.save).toHaveBeenCalled())
 
-  expect(committed.order).toContain('commit')
+  expect(committed.order).toEqual(['commit'])
   expect(exporting.run).toHaveBeenCalledWith(
     expect.objectContaining({
       scene: { rectangles: [BOX], lines: [] },
@@ -513,15 +513,32 @@ it('exports the selection after finishing typing, and saves it under the drawing
 it('still saves the file when pictures are left out, and names them', async () => {
   openDrawing()
   scene.value = { rectangles: [BOX], lines: [] }
-  exporting.run.mockResolvedValue({ file: new Blob(['svg']), missing: ['beach', 'unknown'] })
+  exporting.run.mockResolvedValue({ file: new Blob(['svg']), missing: ['beach', 'dog'] })
   await openMenu()
 
-  exportEntry().submenu![2]!.onClick!()
+  exportEntries()[1]!.onClick!()
   await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
 
   expect(exporting.save).toHaveBeenCalledWith(expect.any(Blob), 'Plan.svg')
   expect(ui.warning).toHaveBeenCalledWith(
     'Some pictures could not be loaded, so they were left out',
-    { description: 'beach.png, Untitled picture' },
+    { description: 'beach.png, dog.png' },
+  )
+})
+
+it('names the pictures when none could be loaded and there is no file', async () => {
+  openDrawing()
+  scene.value = { rectangles: [BOX], lines: [] }
+  exporting.run.mockResolvedValue({ file: null, missing: ['beach'] })
+  await openMenu()
+
+  exportEntries()[1]!.onClick!()
+  await vi.waitFor(() => expect(ui.warning).toHaveBeenCalled())
+
+  expect(exporting.save).not.toHaveBeenCalled()
+  expect(ui.error).not.toHaveBeenCalled()
+  expect(ui.warning).toHaveBeenCalledWith(
+    'The pictures could not be loaded, so nothing was exported',
+    { description: 'beach.png' },
   )
 })
