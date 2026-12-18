@@ -56,6 +56,11 @@ export function offeredTypes({ folders }: { folders: boolean }): TypeFilterOptio
   return folders ? ALL : ALL.filter((option) => option.value !== 'folder')
 }
 
+export function documentDoctypeOf(type: DriveListingType): string | null {
+  const sample = OPTIONS.get(type)?.sample
+  return sample?.kind === 'document' ? sample.content_doctype : null
+}
+
 export function typesFromQuery(
   raw: unknown,
   offered: readonly TypeFilterOption[],
