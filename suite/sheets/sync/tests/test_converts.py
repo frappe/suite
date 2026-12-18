@@ -22,7 +22,7 @@ from suite.sheets import content as sheets_content
 from suite.sheets.content.tests.support import DEVELOP_BODY, in_job, require_converter
 from suite.sheets.content.tests.test_pushes import call_route
 from suite.sheets.doctype.sheet.storage import encode_sheets_data
-from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, versions
+from suite.sheets.sync import contents, converts, fast_copies, node, places, rows, upgrades, versions
 from suite.sheets.sync.systems import new_sync_setting, system_of
 from suite.sheets.sync.tests.support import (
     add_sheet,
@@ -35,6 +35,8 @@ from suite.tests.utils import ensure_user
 
 APP = sheets_content.APP
 OWNER = "sheets-converts-owner@example.com"
+OUT_OF_DATE = "Sheets: the converter bundle is out of date, rebuild it"
+STALE = "the converter failed: the built converter is of another version"
 
 
 def type_in_first_cell(text: str):
@@ -54,6 +56,7 @@ class TestConvertAll(IntegrationTestCase):
         cls.addClassCleanup(remove_test_users, OWNER)
         ensure_user(OWNER)
         logged.ensure_tables()
+        connection_for("Error Log")
         frappe.db.commit()
 
     def setUp(self):
@@ -454,3 +457,63 @@ class TestConvertAll(IntegrationTestCase):
 
         self.assertNotIn(sheet, self.hourly() or [])
         self.assertEqual(len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet})), 1)
+
+    def test_a_converter_bundle_of_another_version_uses_up_no_try_and_is_logged_once_an_hour(self):
+        sheets = [self.old_sheet(), self.old_sheet()]
+        frappe.cache.delete_value("suite_sheets_converter_out_of_date")
+        self.addCleanup(frappe.cache.delete_value, "suite_sheets_converter_out_of_date")
+
+        with (
+            patch.object(upgrades, "APPLY_VERSION", upgrades.APPLY_VERSION + 1),
+            patch.object(converts.node_child, "ask", wraps=node.ask) as ask,
+        ):
+            for _ in range(converts.MAX_TRIES + 1):
+                queued = self.hourly() or []
+                self.assertLessEqual(set(sheets), set(queued))
+                ask.reset_mock()
+                self.assertEqual(self.run_queued(queued, sheets)["failed"], {})
+                self.assertEqual(ask.call_count, 1, "the run stops at the first sheet")
+
+        self.assertEqual([system_of(sheet) for sheet in sheets], ["old", "old"])
+        self.assertEqual(self.error_logs({"method": converts.STAYS, "reference_name": ["in", sheets]}), [])
+        self.assertEqual(len(self.error_logs({"method": OUT_OF_DATE, "creation": [">", self.started]})), 1)
+        self.assertEqual(self.convert_all(sheets)["converted"], {sheet: [] for sheet in sheets})
+
+    def test_the_update_forgets_only_the_tries_a_stale_converter_used_up_and_queues_those_sheets(self):
+        from suite.sheets.patches import retry_sheets_a_stale_converter_left as patch_module
+
+        stale_only, real_only, both = self.old_sheet(), self.old_sheet(), self.old_sheet()
+        real = "the converter failed: exit 1: boom"
+        for sheet, reasons in (
+            (stale_only, [STALE] * 3),
+            (real_only, [real] * 3),
+            (both, [STALE, STALE, real]),
+        ):
+            for reason in reasons:
+                frappe.log_error(
+                    title=converts.STAYS,
+                    message=f"{sheet}: {reason}",
+                    reference_doctype="Drive Node",
+                    reference_name=sheet,
+                )
+        frappe.db.commit()
+        self.assertEqual([converts.tries(sheet) for sheet in (stale_only, real_only, both)], [3, 3, 3])
+
+        frappe.set_user("Administrator")
+        with (
+            patch.dict(frappe.local.conf, sheets_new_sync="new"),
+            patch.object(converts, "is_job_enqueued", return_value=False),
+            patch.object(frappe, "enqueue") as enqueue,
+        ):
+            patch_module.execute()
+            frappe.db.commit()
+        frappe.set_user(OWNER)
+
+        self.assertEqual([converts.tries(sheet) for sheet in (stale_only, real_only, both)], [0, 3, 1])
+        self.assertEqual(
+            self.error_logs({"method": converts.STAYS, "reference_name": both}), [f"{both}: {real}"]
+        )
+        queued = enqueue.call_args.kwargs["nodes"]
+        self.assertIn(stale_only, queued)
+        self.assertIn(both, queued)
+        self.assertNotIn(real_only, queued)
