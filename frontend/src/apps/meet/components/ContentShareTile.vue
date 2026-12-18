@@ -12,9 +12,7 @@
       <span class="min-w-0 truncate text-base font-medium" :title="share.title">
         {{ share.title || __('Untitled') }}
       </span>
-      <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
-        {{ subtitle }}
-      </span>
+      <span class="min-w-0 flex-1" />
       <Badge
         v-if="isEncryptedCall"
         variant="subtle"
@@ -32,14 +30,16 @@
         @click="togglePin"
       />
       <template v-if="isPinned && interactive">
-        <Button
-          v-if="!controller?.isSharer.value && !following"
-          size="sm"
-          variant="ghost"
-          icon-left="lucide-locate-fixed"
-          :label="__('Follow {0}', [share.sharer_name])"
-          @click="following = true"
-        />
+        <button
+          v-if="followedPeer"
+          type="button"
+          class="grid size-7 shrink-0 place-items-center rounded-full ring-2 ring-outline-blue-3"
+          :aria-label="__('Stop following {0}', [followedPeer.name])"
+          :title="__('Following {0}. Click to stop.', [followedPeer.name])"
+          @click="followedUser = null"
+        >
+          <MeetAvatar :image="followedPeer.avatar" :label="followedPeer.name" size="sm" />
+        </button>
         <Button
           v-if="controller?.canStop.value"
           size="sm"
@@ -47,15 +47,7 @@
           :label="__('Stop sharing')"
           @click="controller.stop()"
         />
-        <Button
-          v-if="isFullscreen"
-          size="sm"
-          variant="ghost"
-          icon-left="lucide-minimize-2"
-          :label="__('Exit fullscreen')"
-          @click="toggleFullscreen"
-        />
-        <Dropdown v-else :options="moreOptions" placement="right">
+        <Dropdown :options="moreOptions" :portal-to="tile ?? undefined" align="end">
           <Button
             size="sm"
             variant="ghost"
@@ -77,9 +69,9 @@
         :key="session.nodeId"
         :session="session"
         focused
-        :follow="followed"
+        :follow="followedUser"
         class="h-full min-h-0 w-full min-w-0"
-        @update:follow="following = false"
+        @update:follow="followedUser = $event"
       />
       <div v-else-if="failure" class="m-auto max-w-sm px-6 text-center" role="status">
         <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
@@ -93,13 +85,18 @@
       >
         <span class="lucide-loader-circle size-5 animate-spin" aria-hidden="true" />
       </div>
+      <div
+        v-if="isPinned && interactive && followedPeer"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 z-10 border-2 border-outline-blue-3"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { Badge, Button } from 'frappe-ui'
+import { Badge, Button, type DropdownOption } from 'frappe-ui'
 import {
   computed,
   inject,
@@ -126,6 +123,7 @@ import { useContentShare, type ContentShare } from '../composables/useContentSha
 import { useE2EEState } from '../composables/useE2EEState'
 import { useMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingStage } from '../composables/useMeetingStage'
+import MeetAvatar from './MeetAvatar.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -156,31 +154,54 @@ const ICONS = new Map([
   ['Drawing', 'lucide-pen-tool'],
 ])
 const icon = computed(() => ICONS.get(props.share.content_doctype) ?? 'lucide-file')
-const following = ref(true)
-const followed = computed(() =>
-  following.value && !controller?.isSharer.value ? props.share.sharer : null,
-)
+type FollowablePeer = { id: string; name: string; avatar?: string | null }
+const followedUser = ref<string | null>(null)
 watch(
   () => props.share.name,
-  () => (following.value = true),
+  () => {
+    followedUser.value = controller?.isSharer.value ? null : props.share.sharer
+  },
+  { immediate: true },
+)
+const localUserId = computed(() => {
+  const local = stage?.local?.value ?? meetingCtx?.currentUser?.currentUser?.value
+  return local?.user_id ? String(local.user_id) : null
+})
+const followablePeers = computed(() => {
+  const byId = new Map<string, FollowablePeer>()
+  const participants = stage?.participants?.value ?? meetingCtx?.participantStore?.participants
+  if (!participants && !controller?.isSharer.value && props.share.sharer) {
+    byId.set(props.share.sharer, { id: props.share.sharer, name: props.share.sharer_name })
+  }
+  for (const participant of Object.values(participants ?? {})) {
+    if (!participant.user_id || participant.is_guest || participant.user_id === localUserId.value)
+      continue
+    byId.set(participant.user_id, {
+      id: participant.user_id,
+      name: participant.user_name || participant.user_id,
+      avatar: participant.avatar,
+    })
+  }
+  return [...byId.values()]
+})
+watch(followablePeers, (peers) => {
+  if (followedUser.value && !peers.some((peer) => peer.id === followedUser.value)) {
+    followedUser.value = null
+  }
+})
+const followedPeer = computed(() =>
+  followablePeers.value.find((peer) => peer.id === followedUser.value),
 )
 const isPinned = computed(() =>
   grid
     ? grid.pinnedTiles.value.some((tile) => tile.type === 'content' && tile.id === props.share.name)
     : props.pinned,
 )
-const subtitle = computed(() => {
-  if (!controller?.isSharer.value) return __('{0} is sharing', [props.share.sharer_name])
-  if (!props.share.granted) return __('You are sharing')
-  return props.share.role === 'edit'
-    ? __('You are sharing · Can edit')
-    : __('You are sharing · Can view')
-})
 const moreOptions = computed(() => {
-  const options = [
+  const options: DropdownOption[] = [
     {
-      icon: 'lucide-maximize-2',
-      label: __('Fullscreen'),
+      icon: isFullscreen.value ? 'lucide-minimize-2' : 'lucide-maximize-2',
+      label: isFullscreen.value ? __('Exit fullscreen') : __('Fullscreen'),
       onClick: () => void toggleFullscreen(),
     },
     {
@@ -208,6 +229,29 @@ const moreOptions = computed(() => {
             onClick: () => void controller.setRole('edit'),
           },
     )
+  }
+  if (followablePeers.value.length) {
+    options.unshift({
+      icon: 'lucide-eye',
+      label: __('Follow'),
+      submenu: [
+        ...followablePeers.value.map((peer) => ({
+          label: peer.name,
+          description: peer.id === props.share.sharer ? __('Sharing') : undefined,
+          selected: peer.id === followedUser.value,
+          onClick: () => (followedUser.value = peer.id),
+        })),
+        ...(followedPeer.value
+          ? [
+              {
+                icon: 'lucide-eye-off',
+                label: __('Stop following'),
+                onClick: () => (followedUser.value = null),
+              },
+            ]
+          : []),
+      ],
+    })
   }
   return options
 })

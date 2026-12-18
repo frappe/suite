@@ -39,17 +39,27 @@ vi.mock('@/apps/drive', async () => {
     },
   }
 })
+type MenuItem = {
+  label: string
+  selected?: boolean
+  onClick: () => void
+  submenu?: MenuItem[]
+}
+const dropdownPortal = vi.hoisted(() => ({ targets: new Array<unknown>() }))
 const dropdownOptions = vi.hoisted(() => ({
-  latest: new Array<{ label: string; onClick: () => void }>(),
+  latest: new Array<MenuItem>(),
 }))
 vi.mock('@/platform/feedback', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     Dropdown: defineComponent({
-      props: ['options'],
+      props: ['options', 'portalTo'],
       setup(props, { slots }) {
         return () => {
-          if (Array.isArray(props.options)) dropdownOptions.latest = props.options
+          if (Array.isArray(props.options)) {
+            dropdownOptions.latest = props.options
+          }
+          dropdownPortal.targets.push(props.portalTo)
           return h('div', { 'data-dropdown': '' }, slots.default?.())
         }
       },
@@ -76,13 +86,19 @@ let app: App | null = null
 afterEach(() => {
   app?.unmount()
   app = null
+  focus.controller.isSharer.value = false
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
   Object.assign(drive, { opened: [], disposed: 0, remembered: [], refuse: false, states: [] })
 })
 
 function mounted(
   share: ContentShare,
-  options: { pinned?: boolean; interactive?: boolean; grid?: GridLayout } = {},
+  options: {
+    pinned?: boolean
+    interactive?: boolean
+    grid?: GridLayout
+    participants?: Record<string, { user_id: string; user_name: string; is_guest?: boolean }>
+  } = {},
 ) {
   const props = reactive({
     share,
@@ -90,21 +106,36 @@ function mounted(
     interactive: options.interactive ?? true,
   })
   const root = document.createElement('div')
+  const participants = ref(options.participants ?? {})
   app = createApp({
     setup() {
-      if (options.grid) provideMeetingStage(fromPartial({ grid: options.grid }))
+      if (options.grid || options.participants) {
+        provideMeetingStage(
+          fromPartial({
+            grid: options.grid,
+            participants,
+          }),
+        )
+      }
       return () => h(ContentShareTile, props)
     },
   })
+  const followed: Array<string | null> = []
   app.provide(DOCUMENT_TYPES_KEY, [
     fromPartial({
       contentDoctype: 'Writer Document',
       focusable: true,
-      loadSurface: async () => ({ render: () => h('div', { 'data-surface': '' }) }),
+      loadSurface: async () => ({
+        props: ['follow'],
+        setup: (surfaceProps: { follow?: string | null }) => () => {
+          followed.push(surfaceProps.follow ?? null)
+          return h('div', { 'data-surface': '', 'data-follow': surfaceProps.follow ?? '' })
+        },
+      }),
     }),
   ])
   app.mount(root)
-  return { props, root }
+  return { props, root, followed, participants }
 }
 
 const settle = async () => {
@@ -210,18 +241,66 @@ describe('a shared document on the stage', () => {
     action('Fullscreen').onClick()
     await settle()
     expect(requestFullscreen).toHaveBeenCalledTimes(1)
-    expect(root.querySelector('button[aria-label="More actions"]')).toBeNull()
-    const exitButton = root.querySelector<HTMLButtonElement>('button[label="Exit fullscreen"]')
-    expect(exitButton).not.toBeNull()
+    expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
 
-    exitButton!.click()
+    action('Exit fullscreen').onClick()
     await settle()
     expect(exitFullscreen).toHaveBeenCalledTimes(1)
-    expect(root.querySelector('button[aria-label="More actions"]')).not.toBeNull()
+    expect(action('Fullscreen')).toBeDefined()
 
     action('Unpin document').onClick()
     await settle()
     expect(grid.pinnedTiles.value).toEqual([])
     expect(root.querySelector('[inert]')).not.toBeNull()
+  })
+
+  it('defaults to following the sharer and lets any signed-in participant be followed from the menu', async () => {
+    const { root, participants } = mounted(shared(), {
+      participants: {
+        'ana@example.com': { user_id: 'ana@example.com', user_name: 'Ana' },
+        'bob@example.com': { user_id: 'bob@example.com', user_name: 'Bob' },
+        'guest-1': { user_id: 'guest-1', user_name: 'Guest', is_guest: true },
+      },
+    })
+    await settle()
+    const follow = () => root.querySelector('[data-surface]')?.getAttribute('data-follow')
+    const people = () => dropdownOptions.latest.find((o) => o.submenu)!.submenu!.map((o) => o.label)
+    const pick = (label: string) =>
+      dropdownOptions.latest
+        .find((o) => o.submenu)!
+        .submenu!.find((o) => o.label === label)!
+        .onClick()
+    expect(root.textContent).not.toContain('Following')
+    expect(follow()).toBe('ana@example.com')
+    expect(people()).toEqual(['Ana', 'Bob', 'Stop following'])
+
+    pick('Bob')
+    await settle()
+    expect(follow()).toBe('bob@example.com')
+    expect(
+      dropdownOptions.latest.find((o) => o.submenu)!.submenu!.find((o) => o.selected)!.label,
+    ).toBe('Bob')
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Stop following Bob"]')!.click()
+    await settle()
+    expect(follow()).toBe('')
+    expect(people()).toEqual(['Ana', 'Bob'])
+    pick('Ana')
+    await settle()
+    expect(follow()).toBe('ana@example.com')
+    delete participants.value['ana@example.com']
+    await settle()
+    expect(follow()).toBe('')
+  })
+
+  it('opens the menu inside the tile so it still works in native fullscreen', async () => {
+    focus.controller.isSharer.value = true
+    const { root } = mounted(shared(), {
+      participants: { 'eve@example.com': { user_id: 'eve@example.com', user_name: 'Eve' } },
+    })
+    await settle()
+    const tile = root.querySelector('[data-content-share]')!
+    expect(dropdownPortal.targets.at(-1)).toBe(tile)
+    expect(tile.querySelector('[data-surface]')?.getAttribute('data-follow')).toBe('')
   })
 })
