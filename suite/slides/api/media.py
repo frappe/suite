@@ -49,7 +49,7 @@ def add(docname: str, file: str | None = None) -> dict:
     """
     node = slides_drive.node_of(docname)
     if file:
-        with drive.taken_file(file) as upload:
+        with drive.taken_file(file, into=node) as upload:
             return store_media(node, upload)
 
     return store_media(node, frappe.request.files.get("file"))

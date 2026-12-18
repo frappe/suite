@@ -39,7 +39,7 @@ def add(file_id: str, file: str | None = None) -> dict:
         frappe.throw("This document does not exist", frappe.DoesNotExistError)
 
     if file:
-        with drive.taken_file(file) as upload:
+        with drive.taken_file(file, into=file_id) as upload:
             return store_embed(file_id, upload)
 
     return store_embed(file_id, frappe.request.files.get("file"))

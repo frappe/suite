@@ -776,11 +776,11 @@ def store_file(
     )
 
 
-def taken_file(file: str) -> AbstractContextManager[FileStorage]:
-    """Hold the caller's own private, unattached File as an upload; it is deleted once the block succeeds."""
+def taken_file(file: str, *, into: str) -> AbstractContextManager[FileStorage]:
+    """Hold the caller's own private, unattached File as an upload into node `into`; it is deleted once the block succeeds."""
     from suite.drive._core.upload import taken_file as _taken_file
 
-    return _taken_file(_principals(), file)
+    return _taken_file(_principals(), file, into=into)
 
 
 def create_link(node: str, role: int, *, expires_on: datetime) -> ShareLink:

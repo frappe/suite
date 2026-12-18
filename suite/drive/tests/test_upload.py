@@ -530,14 +530,23 @@ class TestDriveFileAccounting(IntegrationTestCase):
             self.assertTrue(frappe.db.exists("File", uploaded.name), case)
         self.assertEqual(nodes_in_root(self.root.name), before)
 
-    def test_a_refused_store_keeps_the_upload(self):
+    def test_a_refused_store_keeps_the_upload_and_reads_none_of_it(self):
         other_root = create_root(kind="Personal", title="Other root", user=OTHER)
         self._root_ids.add(other_root.name)
         with frappe.storage.fake():
             uploaded = self._uploaded(USER)
-            with self.assertRaises(DriveNotFound):
+            with (
+                patch("frappe.core.doctype.file.file.File.get_content", side_effect=AssertionError("read")),
+                self.assertRaises(DriveNotFound),
+            ):
                 from_file(self.principals, other_root.name, uploaded.name)
+
+            page = self._uploaded(USER, b"<html><body>hi</body></html>", f"page-{uuid4().hex[:8]}.html")
+            renamed = self._uploaded(USER, file_name="page.pdf", content=None, file_url=page.file_url)
+            with self.assertRaisesRegex(frappe.ValidationError, "does not match its extension"):
+                from_file(self.principals, self.root.name, renamed.name)
         self.assertTrue(frappe.db.exists("File", uploaded.name))
+        self.assertTrue(frappe.db.exists("File", renamed.name))
 
     def test_a_replace_session_may_reuse_its_own_title_and_finishes_only_as_that_replace(self):
         frappe.set_user(USER)

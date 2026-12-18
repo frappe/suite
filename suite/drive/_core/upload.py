@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
+from frappe.storage.blob import validate_upload
 from frappe.storage.upload import (
     create_blob_upload,
     finish_upload_to_blob,
@@ -228,20 +229,27 @@ def finish_upload(
 
 def from_file(principals: Principals, parent: str, file: str) -> str:
     """Move one File the caller uploaded privately into a new file node below `parent`."""
-    with taken_file(principals, file) as upload:
+    with taken_file(principals, file, into=parent) as upload:
         return store_file(principals, parent, upload.filename, upload.stream)
 
 
 @contextmanager
-def taken_file(principals: Principals, file: str) -> Iterator[FileStorage]:
-    """Yield the caller's own private, unattached File as an upload, and delete it once the block succeeds.
+def taken_file(principals: Principals, file: str, *, into: str) -> Iterator[FileStorage]:
+    """Yield the caller's own private, unattached File as an upload into node `into`, and delete it once the block succeeds.
 
     This is how a client that cannot reach Drive's upload sessions sends bytes:
     it uploads a File first, then names it. Any other File is refused as not
-    found, so a caller learns nothing about Files that are not theirs.
+    found, so a caller learns nothing about Files that are not theirs. UPLOAD on
+    `into` is checked before a byte is read, so a refused call reads nothing.
+    The extension check runs again, because a File that adopted a stored blob
+    skipped it at insert.
     """
     row = frappe.db.get_value(
-        "File", file, ("owner", "is_private", "is_folder", "attached_to_doctype", "file_name"), as_dict=True
+        "File",
+        file,
+        ("owner", "is_private", "is_folder", "attached_to_doctype", "file_name", "blob"),
+        as_dict=True,
+        for_update=True,
     )
     if (
         principals.user == "Guest"
@@ -252,6 +260,9 @@ def taken_file(principals: Principals, file: str) -> Iterator[FileStorage]:
         or row.attached_to_doctype
     ):
         raise DriveNotFound(_("{0} is not a private, unattached file you uploaded").format(file))
+    require(_node(into), UPLOAD, principals)
+    if row.blob:
+        validate_upload(frappe.get_doc("File Blob", row.blob), row.file_name)
     content = frappe.get_doc("File", file).get_content(encodings=())
     mime = mimetypes.guess_type(row.file_name)[0] or "application/octet-stream"
     yield FileStorage(io.BytesIO(content), filename=row.file_name, content_type=mime)
