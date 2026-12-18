@@ -47,7 +47,11 @@
           :label="__('Stop sharing')"
           @click="controller.stop()"
         />
-        <Dropdown :options="moreOptions" :portal-to="tile ?? undefined" align="end">
+        <Dropdown
+          :options="moreOptions"
+          :portal-to="isFullscreen ? (tile ?? undefined) : undefined"
+          align="end"
+        >
           <Button
             size="sm"
             variant="ghost"

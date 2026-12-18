@@ -293,14 +293,19 @@ describe('a shared document on the stage', () => {
     expect(follow()).toBe('')
   })
 
-  it('opens the menu inside the tile so it still works in native fullscreen', async () => {
+  it('opens the menu on the page, where the tile cannot clip it, and inside the tile in native fullscreen', async () => {
     focus.controller.isSharer.value = true
     const { root } = mounted(shared(), {
       participants: { 'eve@example.com': { user_id: 'eve@example.com', user_name: 'Eve' } },
     })
     await settle()
     const tile = root.querySelector('[data-content-share]')!
-    expect(dropdownPortal.targets.at(-1)).toBe(tile)
-    expect(tile.querySelector('[data-surface]')?.getAttribute('data-follow')).toBe('')
+    const onPage = dropdownPortal.targets.at(-1)
+
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: tile })
+    document.dispatchEvent(new Event('fullscreenchange'))
+    await settle()
+
+    expect([onPage, dropdownPortal.targets.at(-1)]).toEqual([undefined, tile])
   })
 })
