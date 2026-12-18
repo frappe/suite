@@ -32,10 +32,6 @@ export function labelTextAlign(shape: RectangleShape): NonNullable<TextShape['te
   return shape.labelTextAlign ?? 'center'
 }
 
-export function labelLines(shape: RectangleShape): string[] {
-  return labelLayout(shape, shape.label ?? '').lines
-}
-
 export function labelLineX(shape: RectangleShape): number {
   return labelTextAlign(shape) === 'left' || labelTextAlign(shape) === 'justify'
     ? labelTextX(shape)

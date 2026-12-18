@@ -856,13 +856,14 @@ function resetZoom() {
 }
 
 function copyScene(
-  scene: SceneSnapshot = { rectangles: toRaw(rectangles.value), lines: toRaw(lines.value) },
+  scene: SceneSnapshot = { rectangles: rectangles.value, lines: lines.value },
 ): SceneSnapshot {
   return {
-    rectangles: scene.rectangles.map((rectangle) =>
-      isFreeDraw(rectangle) ? copyFreeDraw(rectangle) : { ...rectangle },
-    ),
-    lines: scene.lines.map((line) => ({
+    rectangles: scene.rectangles.map((shape) => {
+      const rectangle = toRaw(shape)
+      return isFreeDraw(rectangle) ? copyFreeDraw(rectangle) : { ...rectangle }
+    }),
+    lines: scene.lines.map(toRaw).map((line) => ({
       ...line,
       start: { ...line.start },
       end: { ...line.end },

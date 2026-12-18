@@ -5,6 +5,7 @@ import { useTheme } from '@/platform/theme'
 
 import { textInk } from '../canvas/appearance'
 import { useDrawingDocument } from '../canvas/drawingDocument'
+import { labelTextWidth } from '../canvas/labels'
 import { paletteColor } from '../canvas/palette'
 import {
   diamondPath,
@@ -53,7 +54,7 @@ const labelLayouts = computed(
         )
         .map((shape) => [
           shape.id,
-          layoutText(shape.label ?? '', labelWidth(shape), shape.labelFontSize ?? 16, true, {
+          layoutText(shape.label ?? '', labelTextWidth(shape), shape.labelFontSize ?? 16, true, {
             fontFamily: shape.labelFontFamily,
           }),
         ]),
@@ -72,11 +73,6 @@ function stroke(shape: Shape): string {
 
 function fill(shape: RectangleShape): string {
   return paletteColor(shape.fill, dark.value, 'fill') ?? 'none'
-}
-
-function labelWidth(shape: RectangleShape): number {
-  const width = isDiamond(shape) || isEllipse(shape) ? shape.width / Math.SQRT2 : shape.width
-  return Math.max(1, width - 24)
 }
 
 function shapeMemo(shape: Shape): unknown[] {

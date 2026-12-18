@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import { shapeStyle, textInk } from '../canvas/appearance'
-import { labelLines, labelLineX, labelTextAlign, labelTextWidth } from '../canvas/labels'
+import { labelLayout, labelLineX, labelTextAlign, labelTextWidth } from '../canvas/labels'
 import { paletteColor } from '../canvas/palette'
 import { diamondPath, freeDrawPath, linePath } from '../canvas/scene'
 import {
@@ -32,18 +32,18 @@ const textLayout = computed(() => {
     ? layoutText(shape.text, shape.width, shape.fontSize, shape.wrap, shape)
     : undefined
 })
+const label = computed(() => {
+  const shape = props.shape
+  if (isLine(shape) || isFreeDraw(shape) || isImage(shape) || isText(shape) || !shape.label)
+    return undefined
+  return labelLayout(shape, shape.label)
+})
 </script>
 
 <template>
-  <path
-    v-for="draw in isFreeDraw(shape) ? [shape] : []"
-    :key="draw.id"
-    :d="freeDrawPath(draw)"
-    class="free-draw"
-    :style="style"
-  />
+  <path v-if="isFreeDraw(shape)" :d="freeDrawPath(shape)" class="free-draw" :style="style" />
   <ArrowShape
-    v-if="isLine(shape) && shape.kind === 'arrow'"
+    v-else-if="isLine(shape) && shape.kind === 'arrow'"
     :shape="shape"
     :gradient-id="`canvas-arrow-${shape.id}`"
     :scale="arrowScale"
@@ -51,115 +51,91 @@ const textLayout = computed(() => {
   />
   <path v-else-if="isLine(shape)" :d="linePath(shape)" class="drawn-line" :style="style" />
   <g
-    v-for="image in !isLine(shape) && isImage(shape) ? [shape] : []"
-    :key="image.id"
-    :transform="`rotate(${image.rotation} ${image.x + image.width / 2} ${image.y + image.height / 2})`"
-    :clip-path="`url(#image-clip-${image.id})`"
+    v-else-if="isImage(shape)"
+    :transform="`rotate(${shape.rotation} ${shape.x + shape.width / 2} ${shape.y + shape.height / 2})`"
+    :clip-path="`url(#image-clip-${shape.id})`"
   >
     <svg
-      v-if="image.crop"
-      :x="image.x"
-      :y="image.y"
-      :width="image.width"
-      :height="image.height"
-      :viewBox="`${image.crop.x} ${image.crop.y} ${image.crop.width} ${image.crop.height}`"
+      v-if="shape.crop"
+      :x="shape.x"
+      :y="shape.y"
+      :width="shape.width"
+      :height="shape.height"
+      :viewBox="`${shape.crop.x} ${shape.crop.y} ${shape.crop.width} ${shape.crop.height}`"
       preserveAspectRatio="none"
     >
       <image
         :href="pictureUrl"
-        :width="image.naturalWidth"
-        :height="image.naturalHeight"
+        :width="shape.naturalWidth"
+        :height="shape.naturalHeight"
         class="drawn-image"
         :style="style"
       />
     </svg>
     <image
       v-else
-      :x="image.x"
-      :y="image.y"
-      :width="image.width"
-      :height="image.height"
+      :x="shape.x"
+      :y="shape.y"
+      :width="shape.width"
+      :height="shape.height"
       :href="pictureUrl"
       preserveAspectRatio="none"
       class="drawn-image"
       :style="style"
     />
     <rect
-      :x="image.x"
-      :y="image.y"
-      :width="image.width"
-      :height="image.height"
-      :rx="image.cornerRadius"
-      :ry="image.cornerRadius"
+      :x="shape.x"
+      :y="shape.y"
+      :width="shape.width"
+      :height="shape.height"
+      :rx="shape.cornerRadius"
+      :ry="shape.cornerRadius"
       class="drawn-image-border"
       :style="style"
     />
   </g>
   <g
-    v-for="rectangle in !isLine(shape) && !isFreeDraw(shape) && !isText(shape) && !isImage(shape)
-      ? [shape]
-      : []"
-    :key="rectangle.id"
-    :transform="`rotate(${rectangle.rotation} ${rectangle.x + rectangle.width / 2} ${rectangle.y + rectangle.height / 2})`"
+    v-else-if="isText(shape)"
+    v-show="!editing"
+    :transform="`rotate(${shape.rotation} ${shape.x + shape.width / 2} ${shape.y + shape.height / 2})`"
   >
-    <path
-      v-if="isDiamond(rectangle)"
-      :d="diamondPath(rectangle)"
-      class="drawn-diamond"
-      :style="style"
-    />
-    <ellipse
-      v-else-if="isEllipse(rectangle)"
-      :cx="rectangle.x + rectangle.width / 2"
-      :cy="rectangle.y + rectangle.height / 2"
-      :rx="rectangle.width / 2"
-      :ry="rectangle.height / 2"
-      class="drawn-ellipse"
-      :style="style"
-    />
     <rect
-      v-else
-      :x="rectangle.x"
-      :y="rectangle.y"
-      :width="rectangle.width"
-      :height="rectangle.height"
-      :rx="rectangle.cornerRadius"
-      :ry="rectangle.cornerRadius"
-      class="drawn-rectangle"
-      :style="style"
+      v-if="shape.backgroundColor"
+      :x="shape.x"
+      :y="shape.y"
+      :width="shape.width"
+      :height="shape.height"
+      :rx="shape.cornerRadius"
+      :ry="shape.cornerRadius"
+      :style="{
+        fill: paletteColor(shape.backgroundColor, dark, 'fill'),
+        opacity: shape.opacity ?? 1,
+      }"
     />
     <text
-      v-if="rectangle.label && !editing"
-      :x="rectangle.x + rectangle.width / 2"
-      :y="rectangle.y + rectangle.height / 2"
-      :font-size="rectangle.labelFontSize ?? 16"
-      class="shape-label"
+      :x="textX(shape)"
+      :y="shape.y + (textLayout?.baseline ?? shape.fontSize)"
+      :font-size="shape.fontSize"
+      class="drawn-text"
       :style="{
-        fill: textInk(rectangle.labelFill, rectangle.fill, dark),
-        fontFamily: TEXT_FONT_FAMILIES[rectangle.labelFontFamily ?? 'shantell'],
-        fontWeight: rectangle.labelFontWeight ?? 400,
-        fontStyle: rectangle.labelFontStyle ?? 'normal',
-        textDecoration: rectangle.labelTextDecoration ?? 'none',
+        fill: textInk(shape.fill, shape.backgroundColor, dark),
+        opacity: shape.opacity ?? 1,
+        fontFamily: TEXT_FONT_FAMILIES[shape.fontFamily ?? 'shantell'],
+        fontWeight: shape.fontWeight ?? 400,
+        fontStyle: shape.fontStyle ?? 'normal',
+        textDecoration: shape.textDecoration ?? 'none',
         textAnchor:
-          labelTextAlign(rectangle) === 'center'
-            ? 'middle'
-            : labelTextAlign(rectangle) === 'right'
-              ? 'end'
-              : 'start',
+          shape.textAlign === 'center' ? 'middle' : shape.textAlign === 'right' ? 'end' : 'start',
       }"
     >
       <tspan
-        v-for="(line, index) in labelLines(rectangle)"
+        v-for="(line, index) in textLayout?.lines"
         :key="index"
-        :x="labelLineX(rectangle)"
-        :dy="
-          index === 0
-            ? -(labelLines(rectangle).length - 1) * (rectangle.labelFontSize ?? 16) * 0.625
-            : (rectangle.labelFontSize ?? 16) * 1.25
-        "
+        :x="textX(shape)"
+        :dy="index ? shape.fontSize * 1.25 : 0"
         :textLength="
-          labelTextAlign(rectangle) === 'justify' && index < labelLines(rectangle).length - 1
-            ? labelTextWidth(rectangle)
+          shape.textAlign === 'justify' && index < (textLayout?.lines.length ?? 0) - 1
+            ? shape.width
             : undefined
         "
         lengthAdjust="spacing"
@@ -169,48 +145,62 @@ const textLayout = computed(() => {
     </text>
   </g>
   <g
-    v-for="text in !isLine(shape) && isText(shape) ? [shape] : []"
-    v-show="!editing"
-    :key="text.id"
-    :transform="`rotate(${text.rotation} ${text.x + text.width / 2} ${text.y + text.height / 2})`"
+    v-else
+    :transform="`rotate(${shape.rotation} ${shape.x + shape.width / 2} ${shape.y + shape.height / 2})`"
   >
+    <path v-if="isDiamond(shape)" :d="diamondPath(shape)" class="drawn-diamond" :style="style" />
+    <ellipse
+      v-else-if="isEllipse(shape)"
+      :cx="shape.x + shape.width / 2"
+      :cy="shape.y + shape.height / 2"
+      :rx="shape.width / 2"
+      :ry="shape.height / 2"
+      class="drawn-ellipse"
+      :style="style"
+    />
     <rect
-      v-if="text.backgroundColor"
-      :x="text.x"
-      :y="text.y"
-      :width="text.width"
-      :height="text.height"
-      :rx="text.cornerRadius"
-      :ry="text.cornerRadius"
-      :style="{
-        fill: paletteColor(text.backgroundColor, dark, 'fill'),
-        opacity: text.opacity ?? 1,
-      }"
+      v-else
+      :x="shape.x"
+      :y="shape.y"
+      :width="shape.width"
+      :height="shape.height"
+      :rx="shape.cornerRadius"
+      :ry="shape.cornerRadius"
+      class="drawn-rectangle"
+      :style="style"
     />
     <text
-      :x="textX(text)"
-      :y="text.y + (textLayout?.baseline ?? text.fontSize)"
-      :font-size="text.fontSize"
-      class="drawn-text"
+      v-if="label && !editing"
+      :x="shape.x + shape.width / 2"
+      :y="shape.y + shape.height / 2"
+      :font-size="shape.labelFontSize ?? 16"
+      class="shape-label"
       :style="{
-        fill: textInk(text.fill, text.backgroundColor, dark),
-        opacity: text.opacity ?? 1,
-        fontFamily: TEXT_FONT_FAMILIES[text.fontFamily ?? 'shantell'],
-        fontWeight: text.fontWeight ?? 400,
-        fontStyle: text.fontStyle ?? 'normal',
-        textDecoration: text.textDecoration ?? 'none',
+        fill: textInk(shape.labelFill, shape.fill, dark),
+        fontFamily: TEXT_FONT_FAMILIES[shape.labelFontFamily ?? 'shantell'],
+        fontWeight: shape.labelFontWeight ?? 400,
+        fontStyle: shape.labelFontStyle ?? 'normal',
+        textDecoration: shape.labelTextDecoration ?? 'none',
         textAnchor:
-          text.textAlign === 'center' ? 'middle' : text.textAlign === 'right' ? 'end' : 'start',
+          labelTextAlign(shape) === 'center'
+            ? 'middle'
+            : labelTextAlign(shape) === 'right'
+              ? 'end'
+              : 'start',
       }"
     >
       <tspan
-        v-for="(line, index) in textLayout?.lines"
+        v-for="(line, index) in label.lines"
         :key="index"
-        :x="textX(text)"
-        :dy="index ? text.fontSize * 1.25 : 0"
+        :x="labelLineX(shape)"
+        :dy="
+          index === 0
+            ? -(label.lines.length - 1) * (shape.labelFontSize ?? 16) * 0.625
+            : (shape.labelFontSize ?? 16) * 1.25
+        "
         :textLength="
-          text.textAlign === 'justify' && index < (textLayout?.lines.length ?? 0) - 1
-            ? text.width
+          labelTextAlign(shape) === 'justify' && index < label.lines.length - 1
+            ? labelTextWidth(shape)
             : undefined
         "
         lengthAdjust="spacing"
