@@ -753,6 +753,7 @@ class TestArchitecture(unittest.TestCase):
                 "stored_agent",
                 "stream_file",
                 "take_version",
+                "taken_file",
                 "throw_again",
                 "touch",
                 "transfer_user_drive",
