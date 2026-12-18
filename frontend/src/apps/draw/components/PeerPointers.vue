@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import '@/platform/collab/peers.css'
 
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 
 import { colourStyle } from '@/platform/collab/colours'
 
 import type { PeerOnCanvas } from '../canvas/drawingDocument'
+import { freeDrawPath } from '../canvas/scene'
 import { bounds, type Shape } from '../canvas/selection'
-import type { PeerBoxDraft, PeerFreedrawDraft, PeerLineDraft } from '../collab/presence'
+import type { PeerBoxDraft, PeerDraft, PeerFreedrawDraft, PeerLineDraft } from '../collab/presence'
 
 const props = defineProps<{
   peers: readonly PeerOnCanvas[]
   shapes: readonly Shape[]
   scale: number
+  ink?: (colour: string | undefined) => string | undefined
 }>()
 
+const FINISHING_MS = 1500
 const OUTLINE_GAP = 4
 const LABEL_OFFSET = 14
 const ARROW_HEAD_LENGTH = 10
@@ -45,11 +48,59 @@ function arrowDraftPath(draft: PeerLineDraft, scale: number): string {
   return `${base} M ${leftX} ${leftY} L ${draft.end.x} ${draft.end.y} L ${rightX} ${rightY}`
 }
 
-function freedrawDraftPath(draft: PeerFreedrawDraft): string {
-  const [first, ...rest] = draft.points
-  if (!first) return ''
-  if (!rest.length) return `M ${first.x} ${first.y} L ${first.x + 0.1} ${first.y}`
-  return `M ${first.x} ${first.y} ${rest.map((point) => `L ${point.x} ${point.y}`).join(' ')}`
+function freedrawStyle(draft: PeerFreedrawDraft) {
+  return {
+    stroke: props.ink?.(draft.stroke) ?? draft.stroke ?? 'var(--peer-solid)',
+    strokeWidth: `${draft.strokeWidth ?? 2}px`,
+    strokeDasharray:
+      draft.strokeStyle === 'dashed' ? '8 5' : draft.strokeStyle === 'dotted' ? '1 5' : undefined,
+    opacity: draft.opacity ?? 1,
+  }
+}
+
+const finishing = shallowRef(new Map<number, PeerFreedrawDraft>())
+const finishingTimers = new Map<number, ReturnType<typeof setTimeout>>()
+
+function stopFinishing(pid: number) {
+  clearTimeout(finishingTimers.get(pid))
+  finishingTimers.delete(pid)
+  if (!finishing.value.has(pid)) return
+  const next = new Map(finishing.value)
+  next.delete(pid)
+  finishing.value = next
+}
+
+watch(
+  () => props.peers,
+  (peers, previous) => {
+    const now = new Map(peers.map((peer) => [peer.pid, peer.draft]))
+    for (const pid of finishing.value.keys()) {
+      if (now.get(pid)) stopFinishing(pid)
+    }
+    for (const peer of previous ?? []) {
+      const ended = peer.draft
+      if (ended?.kind !== 'freedraw' || !ended.id) continue
+      const current = now.get(peer.pid)
+      if (current?.kind === 'freedraw' && current.id === ended.id) continue
+      if (current) continue
+      stopFinishing(peer.pid)
+      finishing.value = new Map(finishing.value).set(peer.pid, ended)
+      finishingTimers.set(
+        peer.pid,
+        setTimeout(() => stopFinishing(peer.pid), FINISHING_MS),
+      )
+    }
+  },
+)
+
+onBeforeUnmount(() => {
+  for (const timer of finishingTimers.values()) clearTimeout(timer)
+})
+
+function drawnDraft(peer: PeerOnCanvas, byId: ReadonlyMap<string, Shape>): PeerDraft | null {
+  const draft = peer.draft ?? finishing.value.get(peer.pid) ?? null
+  if (draft?.kind === 'freedraw' && draft.id && byId.has(draft.id)) return null
+  return draft
 }
 
 const shown = computed(() => {
@@ -59,6 +110,7 @@ const shown = computed(() => {
     const box = selected.length ? bounds(selected) : undefined
     return {
       peer,
+      draft: drawnDraft(peer, byId),
       style: peer.colour ? colourStyle(peer.colour) : {},
       outline: box && {
         x: box.x - OUTLINE_GAP / props.scale,
@@ -73,55 +125,60 @@ const shown = computed(() => {
 
 <template>
   <g class="peer-pointers" aria-hidden="true">
-    <g v-for="{ peer, style, outline } in shown" :key="peer.pid" class="peer-colour" :style="style">
+    <g
+      v-for="{ peer, draft, style, outline } in shown"
+      :key="peer.pid"
+      class="peer-colour"
+      :style="style"
+    >
       <rect
-        v-if="peer.draft?.kind === 'rectangle'"
+        v-if="draft?.kind === 'rectangle'"
         class="peer-draft"
-        :x="peer.draft.x"
-        :y="peer.draft.y"
-        :width="peer.draft.width"
-        :height="peer.draft.height"
-        :rx="peer.draft.cornerRadius ?? 0"
-        :ry="peer.draft.cornerRadius ?? 0"
+        :x="draft.x"
+        :y="draft.y"
+        :width="draft.width"
+        :height="draft.height"
+        :rx="draft.cornerRadius ?? 0"
+        :ry="draft.cornerRadius ?? 0"
         :stroke-width="2 / scale"
         :data-peer-draft="peer.pid"
       />
       <ellipse
-        v-else-if="peer.draft?.kind === 'ellipse'"
+        v-else-if="draft?.kind === 'ellipse'"
         class="peer-draft"
-        :cx="peer.draft.x + peer.draft.width / 2"
-        :cy="peer.draft.y + peer.draft.height / 2"
-        :rx="peer.draft.width / 2"
-        :ry="peer.draft.height / 2"
+        :cx="draft.x + draft.width / 2"
+        :cy="draft.y + draft.height / 2"
+        :rx="draft.width / 2"
+        :ry="draft.height / 2"
         :stroke-width="2 / scale"
         :data-peer-draft="peer.pid"
       />
       <path
-        v-else-if="peer.draft?.kind === 'diamond'"
+        v-else-if="draft?.kind === 'diamond'"
         class="peer-draft"
-        :d="diamondDraftPath(peer.draft)"
+        :d="diamondDraftPath(draft)"
         :stroke-width="2 / scale"
         :data-peer-draft="peer.pid"
       />
       <path
-        v-else-if="peer.draft?.kind === 'line'"
+        v-else-if="draft?.kind === 'line'"
         class="peer-draft"
-        :d="lineDraftPath(peer.draft)"
+        :d="lineDraftPath(draft)"
         :stroke-width="2 / scale"
         :data-peer-draft="peer.pid"
       />
       <path
-        v-else-if="peer.draft?.kind === 'arrow'"
+        v-else-if="draft?.kind === 'arrow'"
         class="peer-draft"
-        :d="arrowDraftPath(peer.draft, scale)"
+        :d="arrowDraftPath(draft, scale)"
         :stroke-width="2 / scale"
         :data-peer-draft="peer.pid"
       />
       <path
-        v-else-if="peer.draft?.kind === 'freedraw'"
+        v-else-if="draft?.kind === 'freedraw'"
         class="peer-draft peer-draft-freedraw"
-        :d="freedrawDraftPath(peer.draft)"
-        :stroke-width="peer.draft.strokeWidth ?? 3"
+        :d="freeDrawPath(draft)"
+        :style="freedrawStyle(draft)"
         :data-peer-draft="peer.pid"
       />
       <rect
@@ -162,6 +219,7 @@ const shown = computed(() => {
 
 .peer-draft-freedraw {
   stroke-dasharray: none;
+  opacity: 1;
 }
 
 .peer-outline {

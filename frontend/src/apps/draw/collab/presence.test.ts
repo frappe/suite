@@ -1,33 +1,348 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
 import type { PeerOnCanvas } from '../canvas/drawingDocument'
+import type { Point } from '../canvas/geometry'
+import type { FreeDrawShape } from '../canvas/scene'
+import PeerLasers from '../components/PeerLasers.vue'
 import PeerPointers from '../components/PeerPointers.vue'
-import { compactDraft, drawPosition, MAX_DRAFT_POINTS, type PeerDraft } from './presence'
+import {
+  drawPosition,
+  laserSource,
+  PeerPaths,
+  presenceCursor,
+  type CursorWire,
+  type LaserSource,
+  type PeerDraft,
+  type PeerLaser,
+} from './presence'
 
-describe('live peer drawing drafts in presence', () => {
-  it('compacts long freedraw strokes within the realtime presence byte budget', () => {
-    const points = Array.from({ length: 500 }, (_, i) => ({
-      x: i * 1.33333,
-      y: Math.sin(i) * 200.66666,
-    }))
-    const compacted = compactDraft({ kind: 'freedraw', points, strokeWidth: 3.25 })
-    expect(compacted.kind).toBe('freedraw')
-    if (compacted.kind !== 'freedraw') return
-    expect(compacted.points.length).toBe(MAX_DRAFT_POINTS)
-    expect(compacted.points[0]).toEqual({ x: 0, y: 0 })
-    expect(compacted.points.at(-1)).toEqual({
-      x: Math.round(points.at(-1)!.x * 10) / 10,
-      y: Math.round(points.at(-1)!.y * 10) / 10,
+const PRESENCE_BYTES = 2048
+
+function spiral(length: number, size = 1): Point[] {
+  return Array.from({ length }, (_, i) => ({
+    x: 4000.123 * size + Math.cos(i / 25) * (i / 3.7),
+    y: -3000.456 * size + Math.sin(i / 25) * (i / 3.7),
+  }))
+}
+
+function rounded(point: Point): Point {
+  return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }
+}
+
+function overTheWire(cursor: CursorWire | null): unknown {
+  const state = { cursor, at: 123_456_789, typed: 12_345, idleFor: 299_999, hiddenFor: 59_999 }
+  expect(new TextEncoder().encode(JSON.stringify(state)).byteLength).toBeLessThanOrEqual(
+    PRESENCE_BYTES,
+  )
+  return JSON.parse(JSON.stringify(cursor))
+}
+
+function freedraw(points: Point[], id = 'draw-0123456789abcdef0123456789abcdef'): PeerDraft {
+  return {
+    kind: 'freedraw',
+    id,
+    points,
+    strokeWidth: 2,
+    stroke: '#1e1e1e',
+    strokeStyle: 'solid',
+    opacity: 1,
+  }
+}
+
+function sendStroke(points: Point[], step: number, delivered: (message: number) => boolean) {
+  const paths = new PeerPaths()
+  const ends: number[] = []
+  for (let end = 1; end < points.length; end += step) ends.push(end)
+  ends.push(points.length)
+  let shown: PeerDraft | undefined
+  ends.forEach((end, message) => {
+    const cursor = presenceCursor({
+      pointer: points[end - 1]!,
+      selection: [],
+      draft: freedraw(points.slice(0, end)),
+      view: { x: 1, y: 2, scale: 1 },
+      laser: null,
     })
+    const wire = overTheWire(cursor)
+    if (delivered(message) || end === points.length) shown = paths.read(7, wire)?.draft
+  })
+  return shown
+}
 
-    const state = {
-      cursor: { pointer: { x: 100, y: 200 }, selection: [], draft: compacted },
-      at: 42,
-    }
-    expect(new TextEncoder().encode(JSON.stringify(state)).byteLength).toBeLessThanOrEqual(2048)
+describe('a long pen stroke seen by others while it is drawn', () => {
+  it('arrives point for point, for a 2,000-point stroke, in messages under 2 KB', () => {
+    const points = spiral(2000)
+    const shown = sendStroke(points, 9, () => true)
+    expect(shown?.kind).toBe('freedraw')
+    if (shown?.kind !== 'freedraw') return
+    expect(shown.points).toEqual(points.map(rounded))
   })
 
+  it('still arrives whole when the live server keeps only some of the messages', () => {
+    const points = spiral(2000)
+    const shown = sendStroke(points, 12, (message) => message % 4 === 0)
+    if (shown?.kind !== 'freedraw') throw new Error('no stroke')
+    expect(shown.points).toEqual(points.map(rounded))
+  })
+
+  it('stays under 2 KB with far-away points and a full selection', () => {
+    const points = spiral(400, 30)
+    const cursor = presenceCursor({
+      pointer: points.at(-1)!,
+      selection: Array.from({ length: 50 }, (_, i) => `draw-${String(i).padStart(32, '0')}`),
+      draft: freedraw(points),
+      view: { x: -123_456.7, y: 765_432.1, scale: 0.1234 },
+      laser: null,
+    })
+    expect(new PeerPaths().read(7, overTheWire(cursor))?.draft?.kind).toBe('freedraw')
+  })
+
+  it('starts a new stroke over when the id changes', () => {
+    const paths = new PeerPaths()
+    const first = spiral(30)
+    paths.read(7, overTheWire(presenceCursor({ draft: freedraw(first, 'draw-a') })))
+    const second = spiral(5)
+    const shown = paths.read(7, overTheWire(presenceCursor({ draft: freedraw(second, 'draw-b') })))
+    if (shown?.draft?.kind !== 'freedraw') throw new Error('no stroke')
+    expect(shown.draft.points).toEqual(second.map(rounded))
+    expect(shown.draft.id).toBe('draw-b')
+  })
+
+  it('draws the stroke with the same curve and colour the drawer sees', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const peer: PeerOnCanvas = {
+      pid: 7,
+      user: 'alex@example.com',
+      name: 'Alex',
+      colour: undefined,
+      pointer: null,
+      selection: [],
+      draft: {
+        kind: 'freedraw',
+        id: 'draw-1',
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 20, y: 10 },
+          { x: 30, y: 10 },
+          { x: 40, y: 0 },
+        ],
+        strokeWidth: 4,
+        stroke: '#e03131',
+        strokeStyle: 'dashed',
+        opacity: 0.5,
+      },
+      laser: null,
+      view: null,
+    }
+    const app = createApp({
+      render: () =>
+        h('svg', [
+          h(PeerPointers, {
+            peers: [peer],
+            shapes: [],
+            scale: 1,
+            ink: (colour: string | undefined) => colour,
+          }),
+        ]),
+    })
+    app.mount(host)
+    try {
+      const stroke = host.querySelector<SVGPathElement>('path[data-peer-draft="7"]')
+      expect(stroke?.getAttribute('d')).toBe('M 0 0 Q 10 0 15 5 Q 20 10 25 10 Q 30 10 35 5 L 40 0')
+      expect(stroke?.style.stroke).toBe('rgb(224, 49, 49)')
+      expect(stroke?.style.strokeWidth).toBe('4px')
+      expect(stroke?.style.strokeDasharray).toBe('8 5')
+      expect(stroke?.style.opacity).toBe('0.5')
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})
+
+describe('a finished stroke taking over from its preview', () => {
+  afterEach(() => vi.useRealTimers())
+
+  function mount(draft: () => PeerDraft | null, shapes: () => FreeDrawShape[]) {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({
+      render: () =>
+        h('svg', [
+          h(PeerPointers, {
+            peers: [
+              {
+                pid: 7,
+                user: 'alex@example.com',
+                name: 'Alex',
+                colour: undefined,
+                pointer: null,
+                selection: [],
+                draft: draft(),
+                laser: null,
+                view: null,
+              } satisfies PeerOnCanvas,
+            ],
+            shapes: shapes(),
+            scale: 1,
+          }),
+        ]),
+    })
+    app.mount(host)
+    return {
+      shown: () => host.querySelector('[data-peer-draft="7"]'),
+      unmount: () => {
+        app.unmount()
+        host.remove()
+      },
+    }
+  }
+
+  const stroke = freedraw(spiral(20), 'draw-done')
+  const finished: FreeDrawShape = {
+    id: 'draw-done',
+    kind: 'freedraw',
+    points: spiral(20),
+    pressures: [],
+    simulatePressure: true,
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
+    rotation: 0,
+    cornerRadius: 0,
+  }
+
+  it('keeps the preview after the pen lifts until the finished stroke arrives', async () => {
+    const draft = ref<PeerDraft | null>(stroke)
+    const shapes = ref<FreeDrawShape[]>([])
+    const view = mount(
+      () => draft.value,
+      () => shapes.value,
+    )
+    try {
+      draft.value = null
+      await nextTick()
+      expect(view.shown()).not.toBeNull()
+      shapes.value = [finished]
+      await nextTick()
+      expect(view.shown()).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('lets the preview go if the finished stroke never arrives', async () => {
+    vi.useFakeTimers()
+    const draft = ref<PeerDraft | null>(stroke)
+    const view = mount(
+      () => draft.value,
+      () => [],
+    )
+    try {
+      draft.value = null
+      await nextTick()
+      expect(view.shown()).not.toBeNull()
+      vi.advanceTimersByTime(2000)
+      await nextTick()
+      expect(view.shown()).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('hides the live preview once the finished stroke is on the canvas', () => {
+    const view = mount(
+      () => stroke,
+      () => [finished],
+    )
+    try {
+      expect(view.shown()).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+})
+
+describe('the laser seen by others', () => {
+  function sweep(paths: PeerPaths, points: Point[], step: number, id = 'laser-1') {
+    let source: LaserSource | null = null
+    let shown: PeerLaser | undefined
+    points.forEach((point, index) => {
+      source = laserSource(index === 0 ? null : source, point, id)
+      if (index % step === step - 1 || index === points.length - 1) {
+        const cursor = presenceCursor({ pointer: point, laser: source })
+        shown = paths.read(7, overTheWire(cursor))?.laser
+      }
+    })
+    return shown
+  }
+
+  it('sends each laser move, so others can draw the same trail', () => {
+    const points = spiral(300)
+    const shown = sweep(new PeerPaths(), points, 6)
+    expect(shown?.id).toBe('laser-1')
+    expect(shown && shown.from + shown.points.length).toBe(300)
+    expect(shown?.points.at(-1)).toEqual(rounded(points.at(-1)!))
+    expect(shown?.points.slice(-20)).toEqual(points.slice(-20).map(rounded))
+  })
+
+  it('drops the laser when it is no longer held', () => {
+    const paths = new PeerPaths()
+    sweep(paths, spiral(10), 3)
+    expect(paths.read(7, overTheWire(presenceCursor({ pointer: { x: 1, y: 1 } })))?.laser).toBe(
+      undefined,
+    )
+  })
+
+  it('draws a peer laser trail in their colour', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({
+      render: () =>
+        h('svg', [
+          h(PeerLasers, {
+            peers: [
+              {
+                pid: 7,
+                user: 'alex@example.com',
+                name: 'Alex',
+                colour: undefined,
+                pointer: { x: 40, y: 0 },
+                selection: [],
+                draft: null,
+                laser: {
+                  id: 'laser-1',
+                  from: 0,
+                  points: [
+                    { x: 0, y: 0 },
+                    { x: 20, y: 5 },
+                    { x: 40, y: 0 },
+                  ],
+                },
+                view: null,
+              } satisfies PeerOnCanvas,
+            ],
+            scale: 1,
+          }),
+        ]),
+    })
+    app.mount(host)
+    try {
+      await vi.waitFor(() =>
+        expect(host.querySelector('[data-peer-laser="7"] path')?.getAttribute('d')).toBeTruthy(),
+      )
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+})
+
+describe('live peer drawing drafts in presence', () => {
   it('parses valid drafts and drops malformed ones', () => {
     expect(
       drawPosition({
@@ -72,6 +387,7 @@ describe('live peer drawing drafts in presence', () => {
                   pointer: { x: 110, y: 80 },
                   selection: [],
                   draft: draft.value,
+                  laser: null,
                   view: null,
                 } satisfies PeerOnCanvas,
               ],

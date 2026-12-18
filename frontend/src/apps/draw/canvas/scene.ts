@@ -105,7 +105,7 @@ export function moveFreeDraw(shape: FreeDrawShape, delta: Point): FreeDrawShape 
   }
 }
 
-export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
+export function isClosedFreeDraw(shape: Pick<FreeDrawShape, 'points'>): boolean {
   const first = shape.points[0]
   const last = shape.points.at(-1)
   return Boolean(
@@ -113,7 +113,7 @@ export function isClosedFreeDraw(shape: FreeDrawShape): boolean {
   )
 }
 
-export function freeDrawPath(shape: FreeDrawShape): string {
+export function freeDrawPath(shape: Pick<FreeDrawShape, 'points'>): string {
   if (!shape.points.length) return ''
   if (shape.points.length === 1) return `M ${shape.points[0]!.x} ${shape.points[0]!.y} l .01 0`
   let path = `M ${shape.points[0]!.x} ${shape.points[0]!.y}`

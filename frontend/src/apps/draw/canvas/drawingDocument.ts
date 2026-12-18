@@ -3,7 +3,7 @@ import { inject, type InjectionKey, type Ref } from 'vue'
 import type { PeerColour } from '@/platform/collab/colours'
 import { translate as __ } from '@/platform/translation'
 
-import type { PeerDraft } from '../collab/presence'
+import type { PeerDraft, PeerLaser } from '../collab/presence'
 import type { Point } from './geometry'
 import type { Scene } from './selection'
 
@@ -27,6 +27,7 @@ export interface PeerOnCanvas {
   pointer: Point | null
   selection: string[]
   draft: PeerDraft | null
+  laser: PeerLaser | null
   view: CanvasView | null
 }
 
@@ -48,6 +49,7 @@ export interface DrawingDocument {
   pointAt: (point: Point | null) => void
   select: (ids: readonly string[]) => void
   preview: (draft: PeerDraft | null) => void
+  laser: (point: Point | null, newStroke?: boolean) => void
   showView: (view: CanvasView) => void
   unfollow: () => void
   ownsKeyboard: () => boolean

@@ -26,7 +26,13 @@ import type { Point } from '../canvas/geometry'
 import { isPictureNode, parseScene, type Scene } from '../canvas/selection'
 import { drawAdapter } from '../collab/adapter'
 import { openLiveScene, type LiveScene } from '../collab/liveScene'
-import { compactDraft, drawPosition, MAX_SHARED_SHAPES, type PeerDraft } from '../collab/presence'
+import {
+  laserSource,
+  PeerPaths,
+  presenceCursor,
+  type LaserSource,
+  type PeerDraft,
+} from '../collab/presence'
 import { readScene, type StoredScene } from '../collab/scene'
 import { restoreVersion, withinFlushWait } from './restoreVersion'
 
@@ -145,7 +151,9 @@ export function createLiveDrawing(
   let pointer: Point | null = null
   let selection: string[] = []
   let draft: PeerDraft | null = null
+  let laser: LaserSource | null = null
   let view: CanvasView | null = null
+  const peerPaths = new PeerPaths()
   let pointerTimer: ReturnType<typeof setTimeout> | undefined
   let stopWaiting = () => {}
   let opening = 0
@@ -185,26 +193,19 @@ export function createLiveDrawing(
     pointerTimer = undefined
     const awareness = room.value?.presence?.awareness
     if (!awareness) return
-    let cursor: {
-      pointer: Point | null
-      selection: string[]
-      draft?: PeerDraft
-      view?: CanvasView
-    } | null = null
-    if (pointer || selection.length || draft || view) {
-      cursor = { pointer, selection: selection.slice(0, MAX_SHARED_SHAPES) }
-      if (draft) cursor.draft = draft
-      if (view) cursor.view = view
-    }
-    awareness.setLocalStateField('cursor', cursor)
+    awareness.setLocalStateField(
+      'cursor',
+      presenceCursor({ pointer, selection, draft, view, laser }),
+    )
   }
 
   function readPeople(presence: RoomPresence) {
     const colours = presenceColours(presence)
     const states = presence.awareness.getStates()
     collaborators.value = peopleOf(presence.peers, colours)
+    peerPaths.keep(new Set(presence.peers.map((peer) => peer.pid)))
     people.value = presence.peers.map((peer) => {
-      const position = drawPosition(states.get(peer.pid)?.cursor)
+      const position = peerPaths.read(peer.pid, states.get(peer.pid)?.cursor)
       return {
         pid: peer.pid,
         user: peer.user,
@@ -213,6 +214,7 @@ export function createLiveDrawing(
         pointer: position?.pointer ?? null,
         selection: position?.selection ?? [],
         draft: position?.draft ?? null,
+        laser: position?.laser ?? null,
         view: position?.view ?? null,
       }
     })
@@ -437,11 +439,28 @@ export function createLiveDrawing(
       publish()
     },
     preview(next) {
-      const compacted = next ? compactDraft(next) : null
-      if (!compacted && !draft) return
-      draft = compacted
+      if (!next && !draft) return
+      if (!next && draft?.kind === 'freedraw') {
+        publish()
+        draft = null
+        pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+        return
+      }
+      draft = next
       if (!draft) publish()
       else pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+    },
+    laser(point, newStroke = false) {
+      if (!point) {
+        if (!laser) return
+        publish()
+        laser = null
+        pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
+        return
+      }
+      const previous = newStroke ? null : laser
+      laser = laserSource(previous, point, previous?.id ?? randomId().slice(0, 12))
+      pointerTimer ??= setTimeout(publish, POINTER_FRAME_MS)
     },
     showView(next) {
       view = next

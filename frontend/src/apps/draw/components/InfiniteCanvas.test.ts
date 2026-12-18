@@ -147,6 +147,7 @@ async function mountCanvas(options: CanvasOptions = {}) {
     pointAt: vi.fn(),
     select: vi.fn(),
     preview: vi.fn(),
+    laser: vi.fn(),
     showView: vi.fn(),
     unfollow,
     ownsKeyboard: () => true,
@@ -185,8 +186,43 @@ async function mountCanvas(options: CanvasOptions = {}) {
           hasPointerCapture: vi.fn(() => false),
         },
   )
-  return { canvas, unfollow, doc, settle, editable }
+  return { canvas, unfollow, doc, settle, editable, drawing }
 }
+
+describe('showing a pen stroke and the laser to others while they happen', () => {
+  it('hands each laser move to the room and lets go when the button lifts', async () => {
+    const { canvas, drawing } = await mountCanvas({ editable: true, activeTool: 'laser' })
+    mouse(canvas, 'pointerdown', 100, 100)
+    mouse(canvas, 'pointermove', 140, 120)
+    mouse(canvas, 'pointerup', 180, 120)
+
+    const calls = vi.mocked(drawing.laser).mock.calls
+    expect(calls.map(([point]) => point && Math.round(point.x))).toEqual([100, 140, 180, null])
+    expect(calls[0]?.[1]).toBe(true)
+  })
+
+  it('names the stroke preview with the id the finished stroke is saved under', async () => {
+    const { canvas, drawing, doc } = await mountCanvas({
+      editable: true,
+      activeTool: 'draw',
+      liveScene: true,
+    })
+    mouse(canvas, 'pointerdown', 20, 20)
+    mouse(canvas, 'pointermove', 60, 60)
+    mouse(canvas, 'pointermove', 90, 40)
+    await nextTick()
+    mouse(canvas, 'pointerup', 120, 80)
+    await nextTick()
+
+    const previewed = vi
+      .mocked(drawing.preview)
+      .mock.calls.flatMap(([draft]) => (draft?.kind === 'freedraw' ? [draft] : []))
+    expect(previewed.at(-1)?.points.length).toBeGreaterThan(1)
+    const ids = readScene(doc).rectangles.map((shape) => shape.id)
+    expect(previewed[0]?.id).toMatch(/^draw-/)
+    expect(ids).toContain(previewed[0]?.id)
+  })
+})
 
 describe('pinching the drawing canvas', () => {
   it('stops following a shared view when two fingers zoom or pan', async () => {
