@@ -34,7 +34,7 @@
     </div>
     <div class="relative min-h-0 flex-1 overflow-hidden">
       <div :key="isMobile ? threadID : 'thread'" class="flex h-full flex-col" :style="trackStyle">
-        <div ref="threadContainer" class="flex-1 overflow-y-auto">
+        <div ref="threadContainer" class="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <LoadError
             v-if="loadFailed"
             :title="__('Couldn’t open this conversation')"
