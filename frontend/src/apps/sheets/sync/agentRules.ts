@@ -123,12 +123,17 @@ function stepFieldsOf({ kind, condition, format, scale, bar, icons }: RuleLook):
   const colors = scale && defined({ ...scale, variant: undefined, midPercent: undefined })
   return defined({
     kind,
-    condition,
+    condition: condition && conditionFields(condition),
     format,
     scale: colors,
     bar,
     icons: icons && { set: icons.set },
   })
+}
+
+function conditionFields({ type, value, value2 }: NonNullable<CfRule['condition']>): Fields {
+  if (NO_VALUE.includes(type)) return { type }
+  return defined({ type, value, value2: type === 'between' ? value2 : undefined })
 }
 
 function ordered(made: Edit[], order: number): Edit[] {

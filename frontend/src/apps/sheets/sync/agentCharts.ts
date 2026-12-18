@@ -244,8 +244,8 @@ export function chartShown(workbook: SharedWorkbook, tab: Tab, value: ObjectValu
   }
   const place = isRecord(position) && {
     anchor: anchorAt(workbook, tab, Number(position.x) || 0, Number(position.y) || 0),
-    width: position.width,
-    height: position.height,
+    width: Math.round(Number(position.width) || DEFAULT_CHART_SIZE.width),
+    height: Math.round(Number(position.height) || DEFAULT_CHART_SIZE.height),
   }
   return defined({
     type: value.chartType,

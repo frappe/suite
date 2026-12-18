@@ -774,6 +774,63 @@ describe('agent steps: chart and rule changes that keep the rest', () => {
   })
 })
 
+describe('agent steps on rules and charts made in a tab', () => {
+  it('changes and reads back a rule saved by the tab’s dialog, with its empty second value', async () => {
+    const workbook = sheetWith({ A1: '9' }).do({
+      op: 'put',
+      sheet: MAIN,
+      type: 'condFormat',
+      id: '77',
+      value: {
+        range: ['0.1', '0.1', '0.2', '0.1'],
+        order: 0,
+        condition: { type: 'gt', value: '5', value2: '' },
+        format: { color: '#111111' },
+      },
+      before: null,
+    })
+
+    await applied(workbook, [{ op: 'update_rule', id: '77', format: { color: '#222222' } }])
+
+    const parts = packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
+    const read = await agentRequest(
+      { revs: [], kind: 'read', range: 'Main', include: 'objects' },
+      parts,
+    )
+    const [rule] = 'sheets' in read ? (read.sheets[0]?.objects ?? []) : []
+    expect(rule?.value).toEqual({
+      condition: { type: 'gt', value: '5' },
+      format: { color: '#222222' },
+    })
+    await applied(workbook, [{ op: 'update_rule', id: '77', ...rule?.value }])
+  })
+
+  it('reads a chart resized in a tab to whole pixels', async () => {
+    const workbook = await applied(sheetWith({ A1: 'x', B1: 'y' }), [
+      { op: 'add_chart', type: 'bar', source: 'Main!A1:B3', anchor: 'Main!D2' },
+    ])
+    const [[id, , value] = ['', 'chart', {}]] = objectsOf(workbook, 'chart')
+    const position = Object.assign({}, value.position, { width: 400.4, height: 300.6 })
+    workbook.do({
+      op: 'put',
+      sheet: MAIN,
+      type: 'chart',
+      id,
+      value: { ...value, position },
+      before: value,
+    })
+    const parts = packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
+
+    const read = await agentRequest(
+      { revs: [], kind: 'read', range: 'Main', include: 'objects' },
+      parts,
+    )
+
+    const [chart] = 'sheets' in read ? (read.sheets[0]?.objects ?? []) : []
+    expect(chart?.value).toMatchObject({ width: 400, height: 301 })
+  })
+})
+
 describe('agent read of colour rules, dropdowns and charts', () => {
   it('shows a chart by its source, series letters and anchor cell, and a rule’s formula as typed', async () => {
     const workbook = await applied(sheetWith({ A1: 'Month', B1: 'Sales' }), [
