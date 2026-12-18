@@ -299,10 +299,7 @@ const {
   NOTIFY_DELETE_OPTIONS,
 } = useEventDelete(
   () => calendarEvent,
-  () => {
-    emit('reloadEvents')
-    emit('close')
-  },
+  () => emit('close'),
 )
 
 const {

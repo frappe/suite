@@ -24,8 +24,8 @@ export const useCalendarActions = () => {
 
   const toggleVisible = (calendar: CalendarRow) => {
     const visible = calendar.visible ? 0 : 1
-    calendar.visible = visible
     if (!calendar.may_write_all) {
+      calendar.visible = visible
       store.sharedVisibility = { ...store.sharedVisibility, [calendar.name]: visible }
       return
     }
@@ -35,9 +35,7 @@ export const useCalendarActions = () => {
         id: calendar.id,
         visible: !!visible,
       })
-      .catch(() => {
-        calendar.visible = visible ? 0 : 1
-      })
+      .catch(() => {})
   }
 
   const create = () => edit(undefined)
