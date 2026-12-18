@@ -97,6 +97,58 @@ describe('an agent steps call seen live in an open tab', { timeout: 20_000 }, ()
   })
 })
 
+describe(
+  'agent colour rules, dropdowns and charts seen live in an open tab',
+  { timeout: 20_000 },
+  () => {
+    it('shows the rule, the dropdown and the chart in the tab’s stores as they land, and takes them away on undo', async () => {
+      const sheet = new Sheet()
+      const ann = await openEditor(sheet, 'ann')
+      await type(ann, { A1: 'Month', B1: 'Sales', A2: 'Jan', B2: '10', A3: 'Feb', B3: '20' })
+      await settle()
+
+      const rev = await agentSteps(sheet, [
+        {
+          op: 'add_rule',
+          range: 'Main!B2:B3',
+          condition: { type: 'gt', value: 15 },
+          format: { backgroundColor: '#ffcccc' },
+        },
+        { op: 'set_validation', range: 'Main!C2:C3', type: 'list', options: ['Open', 'Done'] },
+        { op: 'add_chart', type: 'line', source: 'Main!A1:B3', anchor: 'Main!E2', title: 'Sales' },
+      ])
+
+      const [rule] = ann.stores.condFormat.snapshot().Main ?? []
+      expect(rule).toMatchObject({
+        range: { r0: 1, c0: 1, r1: 2, c1: 1 },
+        condition: { type: 'gt', value: '15' },
+        format: { backgroundColor: '#ffcccc' },
+      })
+      expect(Object.keys(ann.stores.validation.snapshot().Main ?? {}).sort()).toEqual(['C2', 'C3'])
+      expect(ann.stores.validation.snapshot().Main?.C2).toMatchObject({
+        type: 'list',
+        options: ['Open', 'Done'],
+      })
+      expect(Object.values(ann.stores.charts.snapshot().charts)).toEqual([
+        expect.objectContaining({
+          chartType: 'line',
+          title: 'Sales',
+          sourceSheet: 'Main',
+          sourceRange: 'A1:B3',
+          encoding: { x: 0, y: [1] },
+          position: { sheet: 'Main', x: 450, y: 52, width: 480, height: 320 },
+        }),
+      ])
+
+      await agentSteps(sheet, [{ op: 'undo', rev }], rev - 1)
+
+      expect(ann.stores.condFormat.snapshot().Main ?? []).toEqual([])
+      expect(ann.stores.validation.snapshot().Main ?? {}).toEqual({})
+      expect(ann.stores.charts.snapshot().charts).toEqual({})
+    })
+  },
+)
+
 describe('an agent undo seen live in an open tab', { timeout: 20_000 }, () => {
   it('takes back the agent’s change, and Ctrl+Z still undoes only the tab’s own typing', async () => {
     const sheet = new Sheet()

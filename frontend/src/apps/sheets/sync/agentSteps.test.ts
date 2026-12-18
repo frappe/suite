@@ -502,3 +502,282 @@ describe('agent steps on another tab', () => {
     expect(workbook.styleAt('A1')).toEqual({})
   })
 })
+
+const COL_W = 100
+const ROW_H = 26
+const HEADER_W = 50
+const HEADER_H = 26
+
+describe('agent steps: colour rules', () => {
+  it('adds a rule, changes it and removes it, as the editor saves rules', async () => {
+    const workbook = await applied(sheetWith({ B1: 'Cost', B2: '120' }), [
+      {
+        op: 'add_rule',
+        range: 'Main!B2:B4',
+        condition: { type: 'gt', value: 100 },
+        format: { backgroundColor: '#ffcccc' },
+      },
+    ])
+    const [[id, , value] = ['', 'condFormat', {}]] = objectsOf(workbook, 'condFormat')
+    expect(id).toMatch(/^[1-9]\d*$/)
+    expect(value).toEqual({
+      range: ['0.2', '0.2', '0.4', '0.2'],
+      order: 0,
+      condition: { type: 'gt', value: '100' },
+      format: { backgroundColor: '#ffcccc' },
+    })
+
+    await applied(workbook, [
+      { op: 'update_rule', id, range: 'Main!B2:B9', format: { color: '#990000' } },
+    ])
+    expect(objectsOf(workbook, 'condFormat')).toEqual([
+      [
+        id,
+        'condFormat',
+        {
+          range: ['0.2', '0.2', '0.9', '0.2'],
+          order: 0,
+          condition: { type: 'gt', value: '100' },
+          format: { color: '#990000' },
+        },
+      ],
+    ])
+
+    await applied(workbook, [{ op: 'remove_rule', id }])
+    expect(objectsOf(workbook, 'condFormat')).toEqual([])
+  })
+
+  it('puts a new rule after the ones the sheet has, and covers whole columns to the sheet’s end', async () => {
+    const workbook = await applied(new TestWorkbook(), [
+      {
+        op: 'add_rule',
+        range: 'Main!A1:A2',
+        condition: { type: 'empty' },
+        format: { color: '#111111' },
+      },
+      {
+        op: 'add_rule',
+        range: 'Main!C:C',
+        kind: 'color-scale',
+        scale: { variant: '2color', minColor: '#ffffff', maxColor: '#00aa00' },
+      },
+    ])
+    const rules = objectsOf(workbook, 'condFormat').map(([, , value]) => value)
+    const scale = rules.find((rule) => rule.kind === 'color-scale')
+    const rows = workbook.lists.tab(MAIN)!.rows
+
+    expect(rules.map((rule) => rule.order).sort((a, b) => Number(a) - Number(b))).toEqual([0, 1])
+    expect(scale?.order).toBe(1)
+    expect(scale?.range).toEqual(['0.1', '0.3', rows.at(rows.length - 1), '0.3'])
+  })
+
+  it('refuses a rule with no look, a bad colour, or an id the sheet does not have', async () => {
+    const workbook = new TestWorkbook()
+    const cases: [unknown, { field: string }][] = [
+      [{ op: 'add_rule', range: 'Main!A1' }, { field: 'condition' }],
+      [
+        {
+          op: 'add_rule',
+          range: 'Main!A1',
+          condition: { type: 'gt', value: 1 },
+          format: { color: 'red' },
+        },
+        { field: 'format' },
+      ],
+      [
+        { op: 'add_rule', range: 'Main!A1', condition: { type: 'bigger' }, format: {} },
+        { field: 'condition' },
+      ],
+      [{ op: 'remove_rule', id: '42' }, { field: 'id' }],
+    ]
+    for (const [step, refusal] of cases)
+      expect(refused(await stepsOn(workbook, [step]))).toEqual({
+        reason: 'step',
+        step: 1,
+        ...refusal,
+      })
+  })
+})
+
+describe('agent steps: dropdowns', () => {
+  it('sets a dropdown on each cell of a range, changes it and clears it', async () => {
+    const workbook = await applied(new TestWorkbook(), [
+      { op: 'set_validation', range: 'Main!B2:B3', type: 'list', options: ['Open', 'Done'] },
+    ])
+    const rules = () =>
+      objectsOf(workbook, 'validation')
+        .map(([, , value]) => value)
+        .sort((a, b) => String(a.range?.[0]).localeCompare(String(b.range?.[0])))
+    expect(rules()).toEqual([
+      {
+        range: ['0.2', '0.2', '0.2', '0.2'],
+        type: 'list',
+        options: ['Open', 'Done'],
+        dateOrder: 'mdy',
+      },
+      {
+        range: ['0.3', '0.2', '0.3', '0.2'],
+        type: 'list',
+        options: ['Open', 'Done'],
+        dateOrder: 'mdy',
+      },
+    ])
+    const ids = objectsOf(workbook, 'validation').map(([id]) => id)
+
+    await applied(workbook, [
+      {
+        op: 'set_validation',
+        range: 'Main!B2:B3',
+        type: 'list',
+        options: ['Open', 'Done', 'Late'],
+        colors: { Late: '#ff0000' },
+        severity: 'reject',
+      },
+    ])
+    expect(objectsOf(workbook, 'validation').map(([id]) => id)).toEqual(ids)
+    expect(rules()[0]).toMatchObject({
+      options: ['Open', 'Done', 'Late'],
+      colors: { Late: '#ff0000' },
+      severity: 'reject',
+    })
+
+    await applied(workbook, [{ op: 'clear_validation', range: 'Main!B3' }])
+    expect(rules().map(({ range }) => range?.[0])).toEqual(['0.2'])
+  })
+
+  it('types FALSE into the blank cells of a checkbox range, as the editor does', async () => {
+    const workbook = await applied(sheetWith({ A2: 'TRUE' }), [
+      { op: 'set_validation', range: 'Main!A1:A3', type: 'checkbox' },
+    ])
+
+    expect(['A1', 'A2', 'A3'].map((cell) => workbook.textAt(cell))).toEqual([
+      'FALSE',
+      'TRUE',
+      'FALSE',
+    ])
+    expect(objectsOf(workbook, 'validation')).toHaveLength(3)
+  })
+
+  it('refuses a list with no options and a number rule with no operator', async () => {
+    const workbook = new TestWorkbook()
+    for (const [step, field] of [
+      [{ op: 'set_validation', range: 'Main!A1', type: 'list' }, 'options'],
+      [{ op: 'set_validation', range: 'Main!A1', type: 'number', min: 1 }, 'operator'],
+    ] as const)
+      expect(refused(await stepsOn(workbook, [step]))).toEqual({ reason: 'step', step: 1, field })
+  })
+})
+
+describe('agent steps: charts', () => {
+  it('adds a chart at an anchor cell, sized in pixels, moves it and removes it', async () => {
+    const workbook = await applied(
+      sheetWith({ A1: 'Month', B1: 'Sales', A2: 'Jan', B2: '10', A3: 'Feb', B3: '20' }),
+      [
+        { op: 'width', range: 'Main!B:B', size: 160 },
+        {
+          op: 'add_chart',
+          type: 'bar',
+          source: 'Main!A1:B3',
+          anchor: 'Main!D2',
+          title: 'Sales',
+          width: 400,
+          height: 300,
+        },
+      ],
+    )
+    const [[id, , value] = ['', 'chart', {}]] = objectsOf(workbook, 'chart')
+    expect(id).toMatch(/^chart_/)
+    expect(value).toEqual({
+      chartType: 'bar',
+      title: 'Sales',
+      hasHeader: true,
+      formula: expect.anything(),
+      encoding: { x: '0.1', y: ['0.2'] },
+      position: { x: HEADER_W + COL_W * 2 + 160, y: HEADER_H + ROW_H, width: 400, height: 300 },
+    })
+
+    await applied(workbook, [{ op: 'update_chart', id, anchor: 'Main!A5', type: 'line' }])
+    const [[, , moved] = []] = objectsOf(workbook, 'chart')
+    expect(moved).toMatchObject({
+      chartType: 'line',
+      title: 'Sales',
+      position: { x: HEADER_W, y: HEADER_H + ROW_H * 4, width: 400, height: 300 },
+    })
+
+    await applied(workbook, [{ op: 'remove_chart', id }])
+    expect(objectsOf(workbook, 'chart')).toEqual([])
+  })
+
+  it('takes the series columns by letter, inside the source', async () => {
+    const workbook = await applied(sheetWith({ A1: 'x' }), [
+      {
+        op: 'add_chart',
+        type: 'line',
+        source: 'Main!A1:D4',
+        anchor: 'Main!F1',
+        x: 'B',
+        y: ['D', 'C'],
+        options: { smooth: true, showLegend: false },
+      },
+    ])
+    const [[, , value] = []] = objectsOf(workbook, 'chart')
+
+    expect(value).toMatchObject({
+      encoding: { x: '0.2', y: ['0.4', '0.3'] },
+      options: { smooth: true, showLegend: false },
+      position: { width: 480, height: 320 },
+    })
+    const answer = await stepsOn(workbook, [
+      { op: 'add_chart', type: 'line', source: 'Main!A1:B4', anchor: 'Main!F1', y: ['E'] },
+    ])
+    expect(refused(answer)).toEqual({ reason: 'step', step: 1, field: 'y' })
+  })
+})
+
+describe('agent read of colour rules, dropdowns and charts', () => {
+  it('shows a chart by its source, series letters and anchor cell, and a rule’s formula as typed', async () => {
+    const workbook = await applied(sheetWith({ A1: 'Month', B1: 'Sales' }), [
+      {
+        op: 'add_chart',
+        type: 'bar',
+        source: 'Main!A1:B3',
+        anchor: 'Main!D2',
+        width: 400,
+        height: 300,
+      },
+      {
+        op: 'add_rule',
+        range: 'Main!A2:A3',
+        condition: { type: 'formula', value: '=B2>10' },
+        format: { color: '#00aa00' },
+      },
+      { op: 'set_validation', range: 'Main!C2', type: 'list', options: ['a', 'b'] },
+    ])
+    const parts = packedFiles(workbook.save(1)).map((file) => Buffer.from(file, 'base64'))
+    const read = await agentRequest(
+      { revs: [], kind: 'read', range: 'Main', include: 'objects' },
+      parts,
+    )
+    const objects = 'sheets' in read ? (read.sheets[0]?.objects ?? []) : []
+    const byType = (type: string) => objects.find((one) => one.type === type)
+
+    expect(byType('chart')?.value).toEqual({
+      chartType: 'bar',
+      hasHeader: true,
+      source: 'Main!A1:B3',
+      x: 'A',
+      y: ['B'],
+      anchor: 'D2',
+      width: 400,
+      height: 300,
+    })
+    expect(byType('condFormat')).toMatchObject({
+      range: 'A2:A3',
+      value: { condition: { type: 'formula', value: '=B2>10' }, format: { color: '#00aa00' } },
+    })
+    expect(byType('validation')).toMatchObject({
+      range: 'C2',
+      value: { type: 'list', options: ['a', 'b'] },
+    })
+  })
+})

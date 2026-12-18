@@ -2,6 +2,7 @@ import { checkReadSize, placer } from '../collab/agent'
 import { toDayFirst } from '../core/date-order'
 import { colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW } from '../utils/legacy-sheet'
+import { shownValue } from './agentObjects'
 import { refuse } from './agentRefusal'
 import type { Tab } from './lists'
 import type { Box } from './objects'
@@ -179,7 +180,8 @@ function objectsIn(workbook: SharedWorkbook, { tab, box }: Area): ReadSheet['obj
     if (type === 'merge') return []
     const placed = range ? workbook.range(tab.id, range) : null
     if (range && (!placed || !meets(placed, box))) return []
-    const object: NonNullable<ReadSheet['objects']>[number] = { id, type, value }
+    const shown = shownValue(workbook, tab, type, value)
+    const object: NonNullable<ReadSheet['objects']>[number] = { id, type, value: shown }
     if (placed) object.range = a1(placed)
     return [object]
   })
