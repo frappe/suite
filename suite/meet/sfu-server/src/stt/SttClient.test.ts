@@ -179,69 +179,69 @@ describe('SttClient Realtime protocol', () => {
 	it.each([
 		{ transcript: '', expected: '' },
 		{ transcript: undefined, expected: 'tentative guess' },
-	])(
-		'uses the final transcript when it is $transcript',
-		async ({ transcript, expected }) => {
-			server = createServer((_request, response) => response.end('ok'));
-			websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
-			await new Promise<void>((resolve) =>
-				server!.listen(0, '127.0.0.1', resolve),
-			);
-			const address = server.address();
-			if (!address || typeof address === 'string')
-				throw new Error('Missing test server address');
+	])('uses the final transcript when it is $transcript', async ({
+		transcript,
+		expected,
+	}) => {
+		server = createServer((_request, response) => response.end('ok'));
+		websocketServer = new WebSocketServer({ server, path: '/v1/realtime' });
+		await new Promise<void>((resolve) =>
+			server!.listen(0, '127.0.0.1', resolve),
+		);
+		const address = server.address();
+		if (!address || typeof address === 'string')
+			throw new Error('Missing test server address');
 
-			websocketServer.on('connection', (socket) => {
-				socket.send(JSON.stringify({ type: 'session.created' }));
-				socket.on('message', (raw) => {
-					const event = fromPartial<ClientEvent>(JSON.parse(raw.toString()));
-					if (event.type === 'session.update')
-						socket.send(JSON.stringify({ type: 'session.updated' }));
-					if (event.type !== 'input_audio_buffer.commit') return;
-					socket.send(
-						JSON.stringify({
-							type: 'input_audio_buffer.committed',
-							item_id: 'item-1',
-						}),
-					);
-					socket.send(
-						JSON.stringify({
-							type: 'conversation.item.input_audio_transcription.delta',
-							item_id: 'item-1',
-							delta: 'tentative guess',
-						}),
-					);
-					socket.send(
-						JSON.stringify({
-							type: 'conversation.item.input_audio_transcription.completed',
-							item_id: 'item-1',
-							transcript,
-						}),
-					);
-				});
+		websocketServer.on('connection', (socket) => {
+			socket.send(JSON.stringify({ type: 'session.created' }));
+			socket.on('message', (raw) => {
+				const event = fromPartial<ClientEvent>(JSON.parse(raw.toString()));
+				if (event.type === 'session.update')
+					socket.send(JSON.stringify({ type: 'session.updated' }));
+				if (event.type !== 'input_audio_buffer.commit') return;
+				socket.send(
+					JSON.stringify({
+						type: 'input_audio_buffer.committed',
+						item_id: 'item-1',
+					}),
+				);
+				socket.send(
+					JSON.stringify({
+						type: 'conversation.item.input_audio_transcription.delta',
+						item_id: 'item-1',
+						delta: 'tentative guess',
+					}),
+				);
+				socket.send(
+					JSON.stringify({
+						type: 'conversation.item.input_audio_transcription.completed',
+						item_id: 'item-1',
+						transcript,
+					}),
+				);
 			});
+		});
 
-			client = new SttClient(`http://127.0.0.1:${address.port}`);
-			const transcripts: SttTranscriptEvent[] = [];
-			const stream = await client.createStream(
-				{ sessionId: 'meet-session-1', sampleRate: 24000 },
-				(event) => transcripts.push(event),
-			);
-			stream.sendAudio(Buffer.alloc(4800));
-			stream.markFinal(100);
-			await stream.close();
+		client = new SttClient(`http://127.0.0.1:${address.port}`);
+		const transcripts: SttTranscriptEvent[] = [];
+		const stream = await client.createStream(
+			{ sessionId: 'meet-session-1', sampleRate: 24000 },
+			(event) => transcripts.push(event),
+		);
+		stream.sendAudio(Buffer.alloc(4800));
+		stream.markFinal(100);
+		await stream.close();
 
-			expect(transcripts).toEqual([
-				{
-					text: 'tentative guess',
-					isFinal: false,
-					durationMs: 100,
-					sequence: 1,
-				},
-				{ text: expected, isFinal: true, durationMs: 100, sequence: 2 },
-			]);
-		},
-	);
+		expect(transcripts).toEqual([
+			{
+				text: 'tentative guess',
+				isFinal: false,
+				durationMs: 100,
+				sequence: 1,
+			},
+			{ text: expected, isFinal: true, durationMs: 100, sequence: 2 },
+		]);
+	});
 
 	it('reports a configured Realtime stream closing unexpectedly', async () => {
 		server = createServer((_request, response) => {
@@ -601,6 +601,116 @@ describe('SttClient Realtime protocol', () => {
 		client.destroy();
 
 		expect(signal?.aborted).toBe(true);
+		expect(client.isAvailable()).toBe(false);
+	});
+
+	it('uses /v1/models health check and ?model= query when model is configured', async () => {
+		let upgradeUrl: string | undefined;
+		let healthPath: string | undefined;
+		let authHeader: string | undefined;
+		let sessionModel: unknown;
+		server = createServer((req, res) => {
+			healthPath = req.url;
+			authHeader = req.headers.authorization;
+			if (req.url === '/openai/v1/models') {
+				res.writeHead(200, { 'Content-Type': 'application/json' });
+				res.end(JSON.stringify({ data: [{ id: 'qwen3-asr-1.7b' }] }));
+				return;
+			}
+			res.writeHead(404);
+			res.end();
+		});
+		websocketServer = new WebSocketServer({
+			server,
+			path: '/openai/v1/realtime',
+		});
+		websocketServer.on('connection', (socket: WebSocket, req) => {
+			upgradeUrl = req.url;
+			socket.send(JSON.stringify({ type: 'session.created' }));
+			socket.on('message', (raw) => {
+				const event: unknown = JSON.parse(raw.toString());
+				if (
+					typeof event === 'object' &&
+					event !== null &&
+					'type' in event &&
+					event.type === 'session.update'
+				) {
+					if (
+						'session' in event &&
+						typeof event.session === 'object' &&
+						event.session !== null &&
+						'audio' in event.session
+					) {
+						const audio = event.session.audio;
+						if (
+							typeof audio === 'object' &&
+							audio !== null &&
+							'input' in audio &&
+							typeof audio.input === 'object' &&
+							audio.input !== null &&
+							'transcription' in audio.input &&
+							typeof audio.input.transcription === 'object' &&
+							audio.input.transcription !== null &&
+							'model' in audio.input.transcription
+						) {
+							sessionModel = audio.input.transcription.model;
+						}
+					}
+					socket.send(JSON.stringify({ type: 'session.updated' }));
+				}
+			});
+		});
+		await new Promise<void>((resolve) =>
+			server!.listen(0, '127.0.0.1', resolve),
+		);
+		const address = server.address();
+		if (!address || typeof address === 'string') throw new Error('no address');
+
+		client = new SttClient(
+			`http://127.0.0.1:${address.port}/openai/v1`,
+			'gw-key',
+			'qwen3-asr-1.7b',
+		);
+		await vi.waitFor(() => expect(client?.isAvailable()).toBe(true));
+		expect(healthPath).toBe('/openai/v1/models');
+		expect(authHeader).toBe('Bearer gw-key');
+
+		const stream = await client.createStream(
+			{ sessionId: 'session-1', sampleRate: 24000 },
+			() => {},
+		);
+		expect(upgradeUrl).toBe('/openai/v1/realtime?model=qwen3-asr-1.7b');
+		expect(sessionModel).toBe('qwen3-asr-1.7b');
+		await stream.close();
+	});
+
+	it('marks model-mode health check unavailable when model is unlisted or response is non-JSON', async () => {
+		let body = '<html>not json</html>';
+		server = createServer((_req, res) => {
+			res.writeHead(200, { 'Content-Type': 'text/html' });
+			res.end(body);
+		});
+		await new Promise<void>((resolve) =>
+			server!.listen(0, '127.0.0.1', resolve),
+		);
+		const address = server.address();
+		if (!address || typeof address === 'string') throw new Error('no address');
+
+		client = new SttClient(
+			`http://127.0.0.1:${address.port}/openai`,
+			'gw-key',
+			'qwen3-asr-1.7b',
+		);
+		const internals = fromPartial<{
+			healthCheckInFlight: boolean;
+			checkHealth: () => void;
+		}>(client);
+		await vi.waitFor(() => expect(internals.healthCheckInFlight).toBe(false));
+		expect(client.isAvailable()).toBe(false);
+
+		body = JSON.stringify({ data: [{ id: 'other-model' }] });
+		internals.checkHealth();
+		await vi.waitFor(() => expect(internals.healthCheckInFlight).toBe(false));
 		expect(client.isAvailable()).toBe(false);
 	});
 });
