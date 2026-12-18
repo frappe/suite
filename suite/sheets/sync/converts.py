@@ -57,6 +57,7 @@ def convert_all(nodes: list[str] | None = None) -> dict:
         except node_child.ConverterOutOfDate as stale:
             frappe.db.rollback()
             node_child.report_out_of_date(stale)
+            print(f"Stopped: {node_child.OUT_OF_DATE} (it answers apply version {stale.answered}).")
             break
         except Exception as error:
             frappe.db.rollback()

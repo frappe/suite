@@ -14,9 +14,19 @@ STALE = "%: the converter failed: the built converter is of another version"
 
 
 def execute() -> None:
-    """Delete the stale-bundle tries, then queue the convert once migrate has committed this patch."""
+    """Delete the stale-bundle tries, and the "given up" entry of each sheet that has tries again, then queue the
+    convert once migrate has committed this patch."""
     logs = connection_for("Error Log")
+    given_back = logs.get_all(
+        "Error Log",
+        {"method": converts.STAYS, "error": ["like", STALE]},
+        pluck="reference_name",
+        distinct=True,
+    )
     logs.delete("Error Log", {"method": converts.STAYS, "error": ["like", STALE]})
+    for node in given_back:
+        if converts.tries(node) < converts.MAX_TRIES:
+            logs.delete("Error Log", {"method": converts.GIVEN_UP, "reference_name": node})
     logs.commit()
     if new_sync_setting() == "new":
         frappe.db.after_commit.add(queue_left)

@@ -496,6 +496,9 @@ class TestConvertAll(IntegrationTestCase):
                     reference_doctype="Drive Node",
                     reference_name=sheet,
                 )
+            frappe.log_error(
+                title=converts.GIVEN_UP, message=sheet, reference_doctype="Drive Node", reference_name=sheet
+            )
         frappe.db.commit()
         self.assertEqual([converts.tries(sheet) for sheet in (stale_only, real_only, both)], [3, 3, 3])
 
@@ -513,6 +516,11 @@ class TestConvertAll(IntegrationTestCase):
         self.assertEqual(
             self.error_logs({"method": converts.STAYS, "reference_name": both}), [f"{both}: {real}"]
         )
+        given_up = [
+            len(self.error_logs({"method": converts.GIVEN_UP, "reference_name": sheet}))
+            for sheet in (stale_only, real_only, both)
+        ]
+        self.assertEqual(given_up, [0, 1, 0])
         queued = enqueue.call_args.kwargs["nodes"]
         self.assertIn(stale_only, queued)
         self.assertIn(both, queued)
