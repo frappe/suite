@@ -32,19 +32,19 @@
       </div>
     </component>
     <div class="flex shrink-0 items-center justify-end sm:ml-auto">
-      <TabButtons
-        v-if="invite.participant"
-        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&>div]:p-0.5 max-sm:[&_[data-slot=tab-button]>span]:h-10 max-sm:[&_[data-slot=tab-button]>span]:w-full"
-        :options="RSVP_OPTIONS"
-        :model-value="selectedResponse"
-        @update:model-value="handleRsvp"
-      />
       <Button
-        v-else-if="!invite.exists"
+        v-if="!invite.exists"
         class="max-sm:!h-10 max-sm:w-full"
         :label="__('Add to Calendar')"
         :loading="addInvite.isPending"
         @click="addInviteSubmit()"
+      />
+      <TabButtons
+        v-else-if="invite.participant"
+        class="max-sm:w-full max-sm:[&>div>[data-slot=tab-button]]:flex-1 max-sm:[&>div]:w-full max-sm:[&>div]:p-0.5 max-sm:[&_[data-slot=tab-button]>span]:h-10 max-sm:[&_[data-slot=tab-button]>span]:w-full"
+        :options="RSVP_OPTIONS"
+        :model-value="selectedResponse"
+        @update:model-value="handleRsvp"
       />
       <Button
         v-else
