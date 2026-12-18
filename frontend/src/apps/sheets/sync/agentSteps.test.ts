@@ -223,7 +223,7 @@ describe('agent steps: all or nothing, and protection', () => {
     expect(refused(answer)).toEqual({ reason: 'no_sheet', sheet: 'Nowhere', step: 2 })
   })
 
-  it('refuses values in a protected range, and lets formats and inserts through as a tab does', async () => {
+  it('refuses values and a sort in a protected range, and lets formats and inserts through as a tab does', async () => {
     const workbook = sheetWith({ A1: 'b', A2: 'a' }).do({
       op: 'put',
       sheet: MAIN,
@@ -234,6 +234,16 @@ describe('agent steps: all or nothing, and protection', () => {
     })
     const typed = await stepsOn(workbook, [{ op: 'set', range: 'Main!A2', rows: [['x']] }])
     expect(refused(typed)).toEqual({ reason: 'protected', sheet: 'Main', cell: 'A2', step: 1 })
+
+    const sorted = await stepsOn(workbook, [
+      { op: 'sort', range: 'Main!A1:A2', by: [{ col: 'A' }] },
+    ])
+    expect(refused(sorted)).toEqual({
+      reason: 'protected',
+      sheet: 'Main',
+      cell: 'A1:A2',
+      step: 1,
+    })
 
     await applied(workbook, [
       { op: 'format', range: 'Main!A1:A2', set: { bold: true } },
@@ -312,6 +322,66 @@ describe('agent steps from a known rev', () => {
     )
 
     expect(refused(answer)).toEqual({ reason: 'changed', sheet: 'Main', cell: 'A2', step: 2 })
+  })
+})
+
+describe('agent steps: sort and filter', () => {
+  it('sorts rows under a header by a column, carrying the rows beside it', async () => {
+    const workbook = await applied(
+      sheetWith({ A1: 'Item', B1: 'Cost', A2: 'Rent', B2: '1200', A3: 'Food', B3: '300' }),
+      [{ op: 'sort', range: 'Main!A1:B3', header: true, by: [{ col: 'B', order: 'asc' }] }],
+    )
+
+    expect(['A1', 'A2', 'A3'].map((cell) => workbook.textAt(cell))).toEqual([
+      'Item',
+      'Food',
+      'Rent',
+    ])
+    expect(workbook.textAt('B2')).toBe('300')
+  })
+
+  it('sorts what an earlier step of the same call typed', async () => {
+    const workbook = await applied(new TestWorkbook(), [
+      { op: 'set', range: 'Main!A1', rows: [['c'], ['a'], ['b']] },
+      { op: 'sort', range: 'Main!A1:A3', by: [{ col: 'A', order: 'desc' }] },
+    ])
+
+    expect(['A1', 'A2', 'A3'].map((cell) => workbook.textAt(cell))).toEqual(['c', 'b', 'a'])
+  })
+
+  it('refuses a sort across merged cells, as a tab does', async () => {
+    const answer = await stepsOn(sheetWith({ A1: 'b', A2: 'a', A3: 'c' }), [
+      { op: 'merge', range: 'Main!A2:A3' },
+      { op: 'sort', range: 'Main!A1:A3', by: [{ col: 'A' }] },
+    ])
+
+    expect(refused(answer)).toEqual({ reason: 'sort_merged', sheet: 'Main', step: 2 })
+  })
+
+  it('refuses a sort by a column outside its range', async () => {
+    const answer = await stepsOn(new TestWorkbook(), [
+      { op: 'sort', range: 'Main!A1:B3', by: [{ col: 'D' }] },
+    ])
+
+    expect(refused(answer)).toEqual({ reason: 'step', step: 1, field: 'by' })
+  })
+
+  it('sets a filter with a column rule, and clears it', async () => {
+    const workbook = await applied(sheetWith({ A1: 'Item', A2: 'Rent' }), [
+      {
+        op: 'filter',
+        range: 'Main!A1:B3',
+        columns: { B: { operator: 'gt', value: 100 } },
+      },
+    ])
+    const [[, , value] = []] = objectsOf(workbook, 'filter')
+    expect(value).toEqual({
+      range: ['0.1', '0.1', '0.3', '0.2'],
+      columns: { '0.2': { operator: 'gt', value: 100 } },
+    })
+
+    await applied(workbook, [{ op: 'clear_filter', sheet: 'Main' }])
+    expect(objectsOf(workbook, 'filter')).toEqual([])
   })
 })
 

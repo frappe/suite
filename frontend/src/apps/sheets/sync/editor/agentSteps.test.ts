@@ -45,7 +45,7 @@ const viewOf = (editor: Editor, name: string) => {
 }
 
 describe('an agent steps call seen live in an open tab', { timeout: 20_000 }, () => {
-  it('shows the formats, merge, freeze and tab rename as they land', async () => {
+  it('shows the formats, merge, freeze, sort and tab rename as they land', async () => {
     const sheet = new Sheet()
     const ann = await openEditor(sheet, 'ann')
     await type(ann, { A1: 'Item', B1: 'Cost', A2: 'Rent', B2: '1200', A3: 'Food', B3: '300' })
@@ -53,6 +53,7 @@ describe('an agent steps call seen live in an open tab', { timeout: 20_000 }, ()
 
     await agentSteps(sheet, [
       { op: 'format', range: 'Main!A1:B1', set: { bold: true } },
+      { op: 'sort', range: 'Main!A1:B3', header: true, by: [{ col: 'B' }] },
       { op: 'merge', range: 'Main!D1:E1' },
       { op: 'freeze', sheet: 'Main', rows: 1 },
       { op: 'rename_tab', sheet: 'Main', name: 'Costs' },
@@ -62,10 +63,10 @@ describe('an agent steps call seen live in an open tab', { timeout: 20_000 }, ()
     expect(await shownIn(ann, 'Costs')).toEqual({
       A1: 'Item',
       B1: 'Cost',
-      A2: 'Rent',
-      B2: '1200',
-      A3: 'Food',
-      B3: '300',
+      A2: 'Food',
+      B2: '300',
+      A3: 'Rent',
+      B3: '1200',
     })
     expect(Object.keys(ann.stores.merge.snapshot().Costs?.masterMap ?? {})).toEqual(['D1'])
     expect(viewOf(ann, 'Costs').freezeRows).toBe(1)

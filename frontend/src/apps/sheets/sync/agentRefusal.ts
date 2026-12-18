@@ -28,6 +28,8 @@ type Reason =
   | 'step'
   | 'last_sheet'
   | 'last_line'
+  | 'sort_merged'
+  | 'sort_too_large'
 
 interface Refused {
   reason: Reason

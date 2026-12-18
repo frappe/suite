@@ -1,9 +1,10 @@
-import { SHEETS_MAX, type Value } from '../collab/agent'
+import { SHEETS_MAX, VALUES_MAX, type Value } from '../collab/agent'
 import { BORDER_STYLES } from '../engine/borders'
+import type { FilterSpec } from '../engine/sortFilter'
 import { cellId, colLabel } from '../utils/cells'
 import { MAX_COL, MAX_ROW, validSheetName } from '../utils/legacy-sheet'
 import { coveredIn, type Kept } from './agentBase'
-import { areaOf, type Area } from './agentRead'
+import { a1, areaOf, type Area } from './agentRead'
 import { inStep, Refusal, refuse, refuseField } from './agentRefusal'
 import type { AgentWrite } from './agentRequest'
 import { savedNumFmt } from './editor/commands'
@@ -18,7 +19,7 @@ import { toIds } from './refs'
 import { composeSteps } from './session/compose'
 import { addedLines, toForm } from './session/edits'
 import { listsAfter, type FormStep, type WriteForm } from './session/forms'
-import type { Edit } from './session/types'
+import type { Edit, SortKey } from './session/types'
 import type { CellEdit, Change, Json, ObjectType, Step } from './steps'
 import type { SharedWorkbook } from './workbook'
 
@@ -26,6 +27,7 @@ export const STEPS_MAX = 100
 const CELLS_MAX = 10_000
 const LINES_MAX = 10_000
 const FREEZE_MAX = 1000
+const SORT_KEYS_MAX = 10
 const HEIGHTS: [number, number] = [16, 400]
 const WIDTHS: [number, number] = [16, 1000]
 const FONT_SIZES: [number, number] = [6, 400]
@@ -73,6 +75,8 @@ const FORMAT_FIELDS = new Map<string, Check>([
   ['borderLeft', isBorder],
   ['borderRight', isBorder],
 ])
+
+const FILTER_OPERATORS = ['contains', 'equals', 'gt', 'lt', 'empty', 'notempty', 'inSet']
 
 const isWholeRows = (box: Box) => box[1] === 0 && box[3] === MAX_COL - 1
 const isWholeCols = (box: Box) => box[0] === 0 && box[2] === MAX_ROW - 1
@@ -143,6 +147,8 @@ export function stepsWritten(
   later: readonly Change[] | null,
 ): Step[] {
   const steps = checkedSteps(given)
+  if (steps.some(({ op }) => op === 'sort') && workbook.hasTypedOver(VALUES_MAX))
+    refuse('sort_too_large')
   const build = new StepsBuild(workbook, typist)
   const groups = steps.map((step, at) => inStep(at, () => build.add(step)))
   build.takeBack()
@@ -192,6 +198,7 @@ function composedOn(workbook: SharedWorkbook, group: Group) {
   const cellOf = (sheet: string, r: string, c: string) => group.cells.get(`${sheet}|${r}|${c}`)
   if ('drop' in composed) {
     const first = [...group.tabs.values()][0]
+    if (composed.drop === 'sort-merged') refuse('sort_merged', first)
     if (composed.drop === null) return { steps: [], takeBack: () => {} }
     refuse('gone_sheet', first)
   }
@@ -252,6 +259,7 @@ class StepsBuild {
       touchedAt: new Map(),
     })
     if ('drop' in composed) {
+      if (composed.drop === 'sort-merged') refuse('sort_merged', [...group.tabs.values()][0])
       if (composed.drop !== null) throw new Error(`An agent step was dropped: ${composed.drop}`)
       return group
     }
@@ -645,6 +653,84 @@ function duplicateTab(build: StepsBuild, step: Fields, group: Group): Edit[] {
   return [{ op: 'tab', do: 'duplicate', sheet, from: from.id, name, before }]
 }
 
+function isProtected(build: StepsBuild, tab: Tab, box: Box): boolean {
+  const objects = build.workbook.objects(tab.id)
+  if (objects.some(([, type, value]) => type === 'lock' && value.locked === true)) return true
+  return build.held(tab, 'protectedRange').some(([, held]) => !!held && meets(held, box))
+}
+
+function sort(build: StepsBuild, step: Fields, group: Group): Edit[] {
+  known(step, ['op', 'range', 'by', 'header'])
+  const { tab, box, isWhole } = build.area(step, group)
+  if (isWhole || isWholeRows(box)) refuseField('range')
+  if (step.header !== undefined && typeof step.header !== 'boolean') refuseField('header')
+  const { by } = step
+  if (!Array.isArray(by) || !by.length || by.length > SORT_KEYS_MAX) refuseField('by')
+  const keys = by.map((key): SortKey => {
+    if (!isRecord(key) || !Object.keys(key).every((field) => field === 'col' || field === 'order'))
+      refuseField('by')
+    const col = colNumber(key.col, 'by')
+    if (col < box[1] || col > box[3]) refuseField('by')
+    if (key.order !== undefined && !oneOf('asc', 'desc')(key.order)) refuseField('by')
+    const id = tab.cols.at(col)
+    if (!id) refuseField('by')
+    return { col: id, direction: key.order === 'desc' ? 'desc' : 'asc' }
+  })
+  const top = box[0] + (step.header ? 1 : 0)
+  const bottom = Math.min(box[2], tab.rows.length - 1)
+  const right = Math.min(box[3], tab.cols.length - 1)
+  if (bottom <= top) return []
+  if (isProtected(build, tab, [top, box[1], bottom, right]))
+    refuse('protected', tab.name, a1([top, box[1], bottom, right]))
+  const rows = build.lineRuns(tab, 'row', top, bottom, group)
+  const cols = build.lineRuns(tab, 'col', box[1], right, group)
+  return [{ op: 'sort', sheet: tab.id, rows, cols, by: keys }]
+}
+
+function filterSpec(spec: unknown): FilterSpec {
+  if (!isRecord(spec) || !oneOf(...FILTER_OPERATORS)(spec.operator)) refuseField('columns')
+  const { operator, value, values } = spec
+  const isValue = value === undefined || typeof value === 'string' || typeof value === 'number'
+  const texts =
+    Array.isArray(values) && values.every((one): one is string => typeof one === 'string')
+      ? values
+      : null
+  const fields = Object.keys(spec).every((field) => ['operator', 'value', 'values'].includes(field))
+  if (!isValue || (values !== undefined && !texts) || !fields) refuseField('columns')
+  return {
+    operator,
+    ...(value !== undefined && { value }),
+    ...(texts && { values: texts }),
+  }
+}
+
+function filter(build: StepsBuild, step: Fields, group: Group): Edit[] {
+  known(step, ['op', 'range', 'columns'])
+  const { tab, box } = cellBox(build, step, group)
+  const byCol: Record<string, FilterSpec> = {}
+  if (step.columns !== undefined) {
+    if (!isRecord(step.columns)) refuseField('columns')
+    for (const [letters, spec] of Object.entries(step.columns)) {
+      const col = colNumber(letters, 'columns')
+      if (col < box[1] || col > box[3]) refuseField('columns')
+      byCol[col] = filterSpec(spec)
+    }
+  }
+  rangesOf(build, { tab, box, isWhole: false }, group)
+  build.takeTyped()
+  const range = { r0: box[0], c0: box[1], r1: box[2], c1: box[3] }
+  const filters = { [tab.name]: { range, byCol } }
+  return build.objects({ sortFilter: { snapshot: () => filters, restore: () => {} } }, tab)
+}
+
+function clearFilter(build: StepsBuild, step: Fields, group: Group): Edit[] {
+  known(step, ['op', 'sheet'])
+  const tab = build.tab(step, group)
+  return build
+    .held(tab, 'filter')
+    .map(([id]): Edit => ({ op: 'put', sheet: tab.id, type: 'filter', id, value: null }))
+}
+
 const BUILDERS = new Map<string, Builder>([
   ['set', set],
   ['format', format],
@@ -666,4 +752,7 @@ const BUILDERS = new Map<string, Builder>([
   ['delete_tab', deleteTab],
   ['move_tab', moveTab],
   ['duplicate_tab', duplicateTab],
+  ['sort', sort],
+  ['filter', filter],
+  ['clear_filter', clearFilter],
 ])

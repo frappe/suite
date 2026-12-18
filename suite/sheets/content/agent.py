@@ -42,6 +42,7 @@ TURN_RETRY_MS = 1000
 VALUES_TIMEOUT_S = 10
 TOO_HEAVY_S = 3600
 TOO_HEAVY_KEY = "sheets_agent_too_heavy:{node}"
+SORT_HEAVY_KEY = "sheets_agent_sort_heavy:{node}"
 XLSX_REFUSED_KEY = "sheets_agent_xlsx_refused:{node}"
 KEY_MAX = 200
 CREATED_KEY = "sheets_agent_created:{key}"
@@ -80,6 +81,13 @@ REASONS = {
     "step": "STEP: the field {field} is missing or wrong. The steps guide gives each step's fields",
     "last_sheet": "LAST_SHEET: {sheet} is the only sheet, and a spreadsheet keeps at least one",
     "last_line": "LAST_LINE: a delete would leave {sheet} with no rows or no columns",
+    "sort_merged": "MERGED: the sort on {sheet} crosses merged cells. Unmerge them first, as in a tab",
+    "sort_too_large": "TOO_LARGE: a sort works out the spreadsheet's values, and it holds over 50,000 cells with "
+    "a value. Sort it in a tab",
+    "sort_too_heavy": "TOO_HEAVY: the formulas take too long or too much memory to work out for a sort here. Sort it "
+    "in a tab",
+    "sort_failed": "FAILED: the converter failed to work out the values for a sort. It gets the same answer until "
+    "the spreadsheet changes. Sort it in a tab",
     downloads.OLD_FORMAT: "NEW_SYNC_ONLY: only a spreadsheet on the new sync can be downloaded here: read it instead",
     downloads.TOO_LARGE: "TOO_LARGE: the spreadsheet is too large to download here: over {cells} cells, cells "
     "spread over more than {places} places, or more memory than the server gives a file: read it instead",
@@ -115,6 +123,14 @@ class WriteBusy(frappe.ValidationError):
     def __init__(self, *args: object, retry_ms: int | None = None) -> None:
         super().__init__(*args)
         self.retry_ms = retry_ms
+
+
+class SortStopped(Exception):
+    """A sort's child ran out of time or memory, or failed, while it worked out the values."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class Unchanged(Exception):
@@ -209,13 +225,38 @@ def set_row_heights(
 
 
 def apply_steps(node: str, steps: object, base_rev: object = None, key: object = None) -> int:
-    """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes."""
+    """Apply `steps` to the spreadsheet as one change, all of them or none, and answer the rev that makes.
+
+    A call with a sort works out the spreadsheet's values, so it has a values read's limits, and one refused for its
+    time, its memory or a failure is refused again at once until the spreadsheet changes.
+    """
     writable(node)
-    if not sync_rows.find_doc(node):
+    doc = sync_rows.find_doc(node)
+    if not doc:
         raise SheetsRefused(_(NEW_SYNC_STEPS))
 
     write = {"kind": "steps", "steps": steps}
-    return in_turn(node, write, base_rev=checked_rev(base_rev), key=checked_key(key))
+    base, keyed = checked_rev(base_rev), checked_key(key)
+    if not sorts(steps):
+        return in_turn(node, write, base_rev=base, key=keyed)
+
+    heavy = SORT_HEAVY_KEY.format(node=node)
+    head = int(doc.head_rev)
+    if reason := refused_at(heavy, head):
+        raise SheetsRefused(_(REASONS[f"sort_{reason}"]))
+
+    try:
+        return in_turn(node, write, base_rev=base, key=keyed, timeout_s=VALUES_TIMEOUT_S)
+    except SortStopped as stopped:
+        remember_refusal(heavy, head, stopped.reason)
+        raise SheetsRefused(_(REASONS[f"sort_{stopped.reason}"])) from None
+
+
+def sorts(steps: object) -> bool:
+    """Whether a steps call holds a sort."""
+    return isinstance(steps, list) and any(
+        isinstance(step, dict) and step.get("op") == "sort" for step in steps
+    )
 
 
 def turn_lock(node: str) -> str:
@@ -256,12 +297,19 @@ def checked_key(key: object) -> str | None:
     return key
 
 
-def in_turn(node: str, write: dict, *, base_rev: int | None = None, key: str | None = None) -> int:
+def in_turn(
+    node: str,
+    write: dict,
+    *,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
+) -> int:
     """Push `write` while no other write to the spreadsheet that picks its place from a read runs, and answer its
     rev."""
     try:
         with filelock(turn_lock(node), timeout=TURN_WAIT_S):
-            return push(node, write, base_rev=base_rev, key=key)
+            return push(node, write, base_rev=base_rev, key=key, timeout_s=timeout_s)
     except LockTimeoutError:
         raise WriteBusy(
             _(
@@ -538,12 +586,18 @@ def check_carried(header: dict) -> None:
 
 
 def push(
-    node: str, write: dict, *, is_new: bool = False, base_rev: int | None = None, key: str | None = None
+    node: str,
+    write: dict,
+    *,
+    is_new: bool = False,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
 ) -> int:
     """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
     doc = sync_rows.find_doc(node)
     if doc:
-        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key)
+        return push_synced(doc, write, is_new=is_new, base_rev=base_rev, key=key, timeout_s=timeout_s)
 
     if base_rev is not None or key is not None:
         raise SheetsRefused(_(NEW_SYNC_ONLY))
@@ -577,19 +631,32 @@ def push(
 
 
 def push_synced(
-    doc: frappe._dict, write: dict, *, is_new: bool, base_rev: int | None = None, key: str | None = None
+    doc: frappe._dict,
+    write: dict,
+    *,
+    is_new: bool,
+    base_rev: int | None = None,
+    key: str | None = None,
+    timeout_s: float | None = None,
 ) -> int:
-    """Push `write` to a spreadsheet on the new sync."""
+    """Push `write` to a spreadsheet on the new sync. With `timeout_s` the child gets that long, and one that runs out
+    of time or memory, or fails, raises SortStopped."""
     check_carried(write)
+    limit = {} if timeout_s is None else {"timeout_s": timeout_s}
     try:
-        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key)
+        return sync_agent.write(doc, write, is_new=is_new, base_rev=base_rev, key=key, **limit)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
     except sync_agent.SaveRefused as refused:
         raise WriteRefused(str(refused)) from None
     except (sync_agent.Busy, content.Refusal):
         raise WriteBusy("busy") from None
-    except (sync_agent.NoPlace, CopyFailed, node_child.NodeFailed):
+    except node_child.NodeFailed as failed:
+        if timeout_s is not None and (reason := stopped_reason(failed)):
+            raise SortStopped(reason) from None
+
+        raise no_answer() from None
+    except (sync_agent.NoPlace, CopyFailed):
         raise no_answer() from None
 
 
