@@ -38,7 +38,7 @@ const settle = async () => {
 const RULE = { options: ['Open', 'Done', 'Mine'], colors: { Mine: '#1e3a8a' } }
 
 async function openList(value = '') {
-  const on = { onPick: vi.fn(), onClose: vi.fn() }
+  const on = { onPick: vi.fn(), onClose: vi.fn(), onEdit: vi.fn() }
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
@@ -75,7 +75,13 @@ const press = async (key: string) => {
 describe('CellListMenu', () => {
   it('lists the options as coloured chips with the current one checked', async () => {
     await openList('Done')
-    expect(items().map((el) => el.textContent?.trim())).toEqual(['Open', 'Done', 'Mine', 'Clear'])
+    expect(items().map((el) => el.textContent?.trim())).toEqual([
+      'Open',
+      'Done',
+      'Mine',
+      'Clear',
+      'Edit options',
+    ])
     expect(byText('Done').getAttribute('data-state')).toBe('checked')
     expect(byText('Open').getAttribute('data-state')).not.toBe('checked')
     const chip = byText('Mine').querySelector<HTMLElement>('.sn-list-chip')!
@@ -87,7 +93,12 @@ describe('CellListMenu', () => {
 
   it('offers Clear only when the cell has a value', async () => {
     await openList('')
-    expect(items().map((el) => el.textContent?.trim())).toEqual(['Open', 'Done', 'Mine'])
+    expect(items().map((el) => el.textContent?.trim())).toEqual([
+      'Open',
+      'Done',
+      'Mine',
+      'Edit options',
+    ])
   })
 
   it('picks an option on click', async () => {
@@ -111,6 +122,17 @@ describe('CellListMenu', () => {
     byText('Clear').click()
     await settle()
     expect(onPick).toHaveBeenCalledWith('')
+  })
+
+  it('ends with an Edit options row that asks to edit the list', async () => {
+    const { onPick, onEdit } = await openList('Open')
+    const last = items().at(-1)!
+    expect(last.textContent?.trim()).toBe('Edit options')
+    expect(last.querySelector('.lucide-pencil')).not.toBeNull()
+    last.click()
+    await settle()
+    expect(onEdit).toHaveBeenCalledOnce()
+    expect(onPick).not.toHaveBeenCalled()
   })
 
   it('closes on Escape without picking', async () => {
