@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Button, Select, TextInput, Tooltip, TooltipProvider } from 'frappe-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 
 import { toast } from '@/platform/feedback'
 import { useTheme } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
 
 import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
-import { textInk } from '../canvas/appearance'
+import { shapeStyle, textInk } from '../canvas/appearance'
 import {
   bindTargetAt,
   createFollower,
@@ -34,6 +34,14 @@ import {
   type Point,
   type Viewport,
 } from '../canvas/geometry'
+import {
+  LABEL_PADDING,
+  labelLayout,
+  labelTextAlign,
+  labelTextWidth,
+  labelTextX,
+  shapeLabel,
+} from '../canvas/labels'
 import {
   applyLassoSelection,
   shapesIntersectingLasso,
@@ -66,14 +74,13 @@ import {
   diamondPath,
   ellipseFromPoints,
   freeDrawPath,
-  isClosedFreeDraw,
+  isSameValue,
   lineControlPoint,
   lineFromPoints,
   linePath,
   linePointAt,
   moveFreeDraw,
   rectangleFromPoints,
-  strokeStyle,
   type FreeDrawShape,
   type ImageShape,
   type LineShape,
@@ -87,9 +94,12 @@ import {
   isDiamond,
   isEllipse,
   isFreeDraw,
+  isImage,
   isLine,
+  isText,
   parseScene,
   pointBounds,
+  shapeBounds,
   transformShape,
   type Shape,
 } from '../canvas/selection'
@@ -111,6 +121,7 @@ import type { DrawingTool } from '../canvas/tools'
 import type { PeerDraft } from '../collab/presence'
 import ArrowShape from './ArrowShape.vue'
 import CanvasMinimap from './CanvasMinimap.vue'
+import CanvasShapes from './CanvasShapes.vue'
 import LaserTrail from './LaserTrail.vue'
 import PeerPointers from './PeerPointers.vue'
 import ShapeColorPicker from './ShapeColorPicker.vue'
@@ -278,6 +289,40 @@ const armedTextStyle = reactive<
 const allShapes = computed(() =>
   [...lines.value, ...rectangles.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
 )
+const DRAWN_MARGIN = 0.5
+const drawnShapes = computed<readonly { shape: Shape; index: number }[]>((previous) => {
+  const shapes = allShapes.value
+  const drawn =
+    size.x <= 0 || size.y <= 0
+      ? shapes.map((shape, index) => ({ shape, index }))
+      : visibleShapes(shapes)
+  return previous?.length === drawn.length &&
+    drawn.every(
+      (entry, i) => entry.shape === previous[i]?.shape && entry.index === previous[i]?.index,
+    )
+    ? previous
+    : drawn
+})
+function visibleShapes(shapes: Shape[]) {
+  const margin = Math.max(size.x, size.y) * DRAWN_MARGIN
+  const topLeft = screenToWorld({ x: -margin, y: -margin }, viewport)
+  const bottomRight = screenToWorld({ x: size.x + margin, y: size.y + margin }, viewport)
+  const drawn: { shape: Shape; index: number }[] = []
+  shapes.forEach((shape, index) => {
+    const box = shapeBounds(shape)
+    if (
+      !box ||
+      (box.x <= bottomRight.x &&
+        box.x + box.width >= topLeft.x &&
+        box.y <= bottomRight.y &&
+        box.y + box.height >= topLeft.y)
+    )
+      drawn.push({ shape, index })
+  })
+  return drawn
+}
+const selectedIdSet = computed(() => new Set(selectedShapeIds.value))
+const erasedIdSet = computed(() => new Set(erasedShapeIds.value))
 const selectedShapes = computed(() =>
   allShapes.value.filter((s) => selectedShapeIds.value.includes(s.id)),
 )
@@ -481,7 +526,6 @@ const AUTO_PAN_SPEED = 12
 const TAP_SLOP = 10
 const DOUBLE_TAP_SLOP = 30
 const DOUBLE_TAP_MS = 350
-const LABEL_PADDING = 12
 const MIN_LABEL_FONT_SIZE = 12
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -707,17 +751,6 @@ const isTextSelected = computed(() =>
     (selectedLabel.value || (selectedRectangle.value && isText(selectedRectangle.value))),
   ),
 )
-const textLayouts = computed(
-  () =>
-    new Map(
-      rectangles.value
-        .filter(isText)
-        .map((shape) => [
-          shape.id,
-          layoutText(shape.text, shape.width, shape.fontSize, shape.wrap, shape),
-        ]),
-    ),
-)
 const textEditorStyle = computed(() => {
   const editor = textEditor.value
   if (!editor) return undefined
@@ -826,10 +859,11 @@ function copyScene(
   scene: SceneSnapshot = { rectangles: rectangles.value, lines: lines.value },
 ): SceneSnapshot {
   return {
-    rectangles: scene.rectangles.map((rectangle) =>
-      isFreeDraw(rectangle) ? copyFreeDraw(rectangle) : { ...rectangle },
-    ),
-    lines: scene.lines.map((line) => ({
+    rectangles: scene.rectangles.map((shape) => {
+      const rectangle = toRaw(shape)
+      return isFreeDraw(rectangle) ? copyFreeDraw(rectangle) : { ...rectangle }
+    }),
+    lines: scene.lines.map(toRaw).map((line) => ({
       ...line,
       start: { ...line.start },
       end: { ...line.end },
@@ -846,11 +880,19 @@ function commitScene() {
   drawing.settle()
 }
 
+function keepUnchanged<T extends Shape>(next: T[], current: T[]): T[] {
+  const byId = new Map(current.map((shape) => [shape.id, toRaw(shape)]))
+  return next.map((shape) => {
+    const kept = byId.get(shape.id)
+    return kept && isSameValue(kept, shape) ? kept : shape
+  })
+}
+
 function replaceScene(scene: SceneSnapshot) {
   const replaced = copyScene(scene)
-  rectangles.value = replaced.rectangles
-  lines.value = replaced.lines
-  follower.reset(replaced.rectangles)
+  rectangles.value = keepUnchanged(replaced.rectangles, rectangles.value)
+  lines.value = keepUnchanged(replaced.lines, lines.value)
+  follower.reset(rectangles.value)
 }
 
 function followBindings() {
@@ -1240,27 +1282,6 @@ function ungroupSelection() {
   commitScene()
 }
 
-function shapeLabel(shape: Shape) {
-  return isLine(shape)
-    ? shape.kind === 'arrow'
-      ? 'Arrow'
-      : 'Line'
-    : isFreeDraw(shape)
-      ? 'Drawing'
-      : isImage(shape)
-        ? 'Image'
-        : isText(shape)
-          ? shape.text
-          : shape.label ||
-            (isDiamond(shape) ? 'Diamond' : isEllipse(shape) ? 'Ellipse' : 'Rectangle')
-}
-
-function textX(shape: TextShape): number {
-  if (shape.textAlign === 'center') return shape.x + shape.width / 2
-  if (shape.textAlign === 'right') return shape.x + shape.width
-  return shape.x
-}
-
 function cyclePropertyTextAlign() {
   if (!textPropertyControlsEnabled.value) return
   const index = textAlignOptions.findIndex(
@@ -1300,17 +1321,18 @@ function moveSelectedShape(x: number, y: number): boolean {
 }
 
 function moveSelectedShapes(scene: SceneSnapshot, delta: Point) {
+  const selected = selectedIdSet.value
   rectangles.value = rectangles.value.map((shape) => {
+    if (!selected.has(shape.id)) return shape
     const original = scene.rectangles.find((candidate) => candidate.id === shape.id)
-    if (!original || !selectedShapeIds.value.includes(shape.id)) return shape
+    if (!original) return shape
     const moved = moveRectangle(original, delta)
     return isFreeDraw(original) ? moveFreeDraw(original, delta) : moved
   })
   lines.value = lines.value.map((shape) => {
+    if (!selected.has(shape.id)) return shape
     const original = scene.lines.find((candidate) => candidate.id === shape.id)
-    return original && selectedShapeIds.value.includes(shape.id)
-      ? detachUnless(moveLine(original, delta), (id) => selectedShapeIds.value.includes(id))
-      : shape
+    return original ? detachUnless(moveLine(original, delta), (id) => selected.has(id)) : shape
   })
 }
 
@@ -2526,16 +2548,6 @@ function replaceLine(next: LineShape) {
   if (index >= 0) lines.value.splice(index, 1, next)
 }
 
-function shapeStyle(shape: Shape) {
-  return {
-    ...strokeStyle(shape, displayColor),
-    fill:
-      isLine(shape) || isImage(shape) || (isFreeDraw(shape) && !isClosedFreeDraw(shape))
-        ? 'none'
-        : (displayColor(shape.fill, 'fill') ?? 'none'),
-  }
-}
-
 function previewSelectedStyle(
   patch: Pick<RectangleShape, 'stroke' | 'fill' | 'strokeWidth' | 'strokeStyle' | 'opacity'>,
 ): boolean {
@@ -2970,14 +2982,6 @@ function isRotateHandle(handle: SelectionHandle | undefined): handle is Rotation
   return handle === 'rotate' || Boolean(handle?.startsWith('rotate-'))
 }
 
-function isText(shape: Shape): shape is TextShape {
-  return 'kind' in shape && shape.kind === 'text'
-}
-
-function isImage(shape: Shape): shape is ImageShape {
-  return 'kind' in shape && shape.kind === 'image'
-}
-
 function resizeText(original: TextShape, next: RectangleShape, scaleFont: boolean): TextShape {
   const scale = Math.max(8 / original.fontSize, next.width / original.width)
   const fontSize = normalizeFontSize(scaleFont ? original.fontSize * scale : original.fontSize)
@@ -3028,15 +3032,6 @@ function resizeLabel(original: RectangleShape, next: RectangleShape): RectangleS
   }
 }
 
-function labelTextWidth(shape: RectangleShape): number {
-  const width = isEllipse(shape) || isDiamond(shape) ? shape.width / Math.SQRT2 : shape.width
-  return Math.max(1, width - LABEL_PADDING * 2)
-}
-
-function labelTextX(shape: RectangleShape): number {
-  return shape.x + (shape.width - labelTextWidth(shape)) / 2
-}
-
 function labelSelectionBounds(shape: RectangleShape): RectangleShape {
   const layout = labelLayout(shape, shape.label ?? '')
   const innerWidth = labelTextWidth(shape)
@@ -3069,36 +3064,6 @@ function containsLabelPoint(shape: RectangleShape, point: Point): boolean {
     local.y >= box.y &&
     local.y <= box.y + box.height
   )
-}
-
-function labelTextAlign(shape: RectangleShape): NonNullable<TextShape['textAlign']> {
-  return shape.labelTextAlign ?? 'center'
-}
-
-function labelLines(shape: RectangleShape): string[] {
-  return labelLayout(shape, shape.label ?? '').lines
-}
-
-function labelLineX(shape: RectangleShape): number {
-  return labelTextAlign(shape) === 'left' || labelTextAlign(shape) === 'justify'
-    ? labelTextX(shape)
-    : labelTextAlign(shape) === 'right'
-      ? labelTextX(shape) + labelTextWidth(shape)
-      : shape.x + shape.width / 2
-}
-
-function labelLayout(
-  shape: RectangleShape,
-  text: string,
-  fontSize = shape.labelFontSize ?? 16,
-  fontFamily: TextFontFamily = shape.labelFontFamily ?? 'shantell',
-  style: Pick<TextShape, 'fontWeight' | 'fontStyle'> = {},
-) {
-  return layoutText(text, labelTextWidth(shape), fontSize, true, {
-    fontFamily,
-    fontWeight: style.fontWeight ?? shape.labelFontWeight ?? 400,
-    fontStyle: style.fontStyle ?? shape.labelFontStyle ?? 'normal',
-  })
 }
 
 function fitLabel(
@@ -4235,216 +4200,15 @@ onBeforeUnmount(() => {
       <g
         :transform="`translate(${viewport.translationX} ${viewport.translationY}) scale(${viewport.scale})`"
       >
-        <g
-          v-for="(object, index) in allShapes"
-          :key="object.id"
-          :data-shape-id="object.id"
-          role="option"
-          :aria-label="shapeLabel(object)"
-          :aria-posinset="index + 1"
-          :aria-setsize="allShapes.length"
-          :aria-selected="selectedShapeIds.includes(object.id)"
-          :class="{ 'will-erase': erasedShapeIds.includes(object.id) }"
-        >
-          <path
-            v-for="draw in isFreeDraw(object) ? [object] : []"
-            :key="draw.id"
-            :d="freeDrawPath(draw)"
-            class="free-draw"
-            :style="shapeStyle(draw)"
-          />
-          <ArrowShape
-            v-if="isLine(object) && object.kind === 'arrow'"
-            :shape="object"
-            :gradient-id="`canvas-arrow-${object.id}`"
-            :scale="viewport.scale"
-            :opacity="object.opacity ?? 1"
-          />
-          <path
-            v-else-if="isLine(object)"
-            :d="linePath(object)"
-            class="drawn-line"
-            :style="shapeStyle(object)"
-          />
-          <g
-            v-for="image in !isLine(object) && isImage(object) ? [object] : []"
-            :key="image.id"
-            :transform="`rotate(${image.rotation} ${image.x + image.width / 2} ${image.y + image.height / 2})`"
-            :clip-path="`url(#image-clip-${image.id})`"
-          >
-            <svg
-              v-if="image.crop"
-              :x="image.x"
-              :y="image.y"
-              :width="image.width"
-              :height="image.height"
-              :viewBox="`${image.crop.x} ${image.crop.y} ${image.crop.width} ${image.crop.height}`"
-              preserveAspectRatio="none"
-            >
-              <image
-                :href="drawing.pictureUrl(image.src)"
-                :width="image.naturalWidth"
-                :height="image.naturalHeight"
-                class="drawn-image"
-                :style="shapeStyle(image)"
-              />
-            </svg>
-            <image
-              v-else
-              :x="image.x"
-              :y="image.y"
-              :width="image.width"
-              :height="image.height"
-              :href="drawing.pictureUrl(image.src)"
-              preserveAspectRatio="none"
-              class="drawn-image"
-              :style="shapeStyle(image)"
-            />
-            <rect
-              :x="image.x"
-              :y="image.y"
-              :width="image.width"
-              :height="image.height"
-              :rx="image.cornerRadius"
-              :ry="image.cornerRadius"
-              class="drawn-image-border"
-              :style="shapeStyle(image)"
-            />
-          </g>
-          <g
-            v-for="rectangle in !isLine(object) &&
-            !isFreeDraw(object) &&
-            !isText(object) &&
-            !isImage(object)
-              ? [object]
-              : []"
-            :key="rectangle.id"
-            :transform="`rotate(${rectangle.rotation} ${rectangle.x + rectangle.width / 2} ${rectangle.y + rectangle.height / 2})`"
-          >
-            <path
-              v-if="isDiamond(rectangle)"
-              :d="diamondPath(rectangle)"
-              class="drawn-diamond"
-              :style="shapeStyle(rectangle)"
-            />
-            <ellipse
-              v-else-if="isEllipse(rectangle)"
-              :cx="rectangle.x + rectangle.width / 2"
-              :cy="rectangle.y + rectangle.height / 2"
-              :rx="rectangle.width / 2"
-              :ry="rectangle.height / 2"
-              class="drawn-ellipse"
-              :style="shapeStyle(rectangle)"
-            />
-            <rect
-              v-else
-              :x="rectangle.x"
-              :y="rectangle.y"
-              :width="rectangle.width"
-              :height="rectangle.height"
-              :rx="rectangle.cornerRadius"
-              :ry="rectangle.cornerRadius"
-              class="drawn-rectangle"
-              :style="shapeStyle(rectangle)"
-            />
-            <text
-              v-if="rectangle.label && textEditor?.shapeId !== rectangle.id"
-              :x="rectangle.x + rectangle.width / 2"
-              :y="rectangle.y + rectangle.height / 2"
-              :font-size="rectangle.labelFontSize ?? 16"
-              class="shape-label"
-              :style="{
-                fill: textInk(rectangle.labelFill, rectangle.fill, resolvedMode === 'dark'),
-                fontFamily: TEXT_FONT_FAMILIES[rectangle.labelFontFamily ?? 'shantell'],
-                fontWeight: rectangle.labelFontWeight ?? 400,
-                fontStyle: rectangle.labelFontStyle ?? 'normal',
-                textDecoration: rectangle.labelTextDecoration ?? 'none',
-                textAnchor:
-                  labelTextAlign(rectangle) === 'center'
-                    ? 'middle'
-                    : labelTextAlign(rectangle) === 'right'
-                      ? 'end'
-                      : 'start',
-              }"
-            >
-              <tspan
-                v-for="(line, index) in labelLines(rectangle)"
-                :key="index"
-                :x="labelLineX(rectangle)"
-                :dy="
-                  index === 0
-                    ? -(labelLines(rectangle).length - 1) * (rectangle.labelFontSize ?? 16) * 0.625
-                    : (rectangle.labelFontSize ?? 16) * 1.25
-                "
-                :textLength="
-                  labelTextAlign(rectangle) === 'justify' &&
-                  index < labelLines(rectangle).length - 1
-                    ? labelTextWidth(rectangle)
-                    : undefined
-                "
-                lengthAdjust="spacing"
-              >
-                {{ line }}
-              </tspan>
-            </text>
-          </g>
-          <g
-            v-for="text in !isLine(object) && isText(object) ? [object] : []"
-            v-show="textEditor?.shapeId !== text.id"
-            :key="text.id"
-            :transform="`rotate(${text.rotation} ${text.x + text.width / 2} ${text.y + text.height / 2})`"
-          >
-            <rect
-              v-if="text.backgroundColor"
-              :x="text.x"
-              :y="text.y"
-              :width="text.width"
-              :height="text.height"
-              :rx="text.cornerRadius"
-              :ry="text.cornerRadius"
-              :style="{
-                fill: displayColor(text.backgroundColor, 'fill'),
-                opacity: text.opacity ?? 1,
-              }"
-            />
-            <text
-              :x="textX(text)"
-              :y="text.y + (textLayouts.get(text.id)?.baseline ?? text.fontSize)"
-              :font-size="text.fontSize"
-              class="drawn-text"
-              :style="{
-                fill: textInk(text.fill, text.backgroundColor, resolvedMode === 'dark'),
-                opacity: text.opacity ?? 1,
-                fontFamily: TEXT_FONT_FAMILIES[text.fontFamily ?? 'shantell'],
-                fontWeight: text.fontWeight ?? 400,
-                fontStyle: text.fontStyle ?? 'normal',
-                textDecoration: text.textDecoration ?? 'none',
-                textAnchor:
-                  text.textAlign === 'center'
-                    ? 'middle'
-                    : text.textAlign === 'right'
-                      ? 'end'
-                      : 'start',
-              }"
-            >
-              <tspan
-                v-for="(line, index) in textLayouts.get(text.id)?.lines"
-                :key="index"
-                :x="textX(text)"
-                :dy="index ? text.fontSize * 1.25 : 0"
-                :textLength="
-                  text.textAlign === 'justify' &&
-                  index < (textLayouts.get(text.id)?.lines.length ?? 0) - 1
-                    ? text.width
-                    : undefined
-                "
-                lengthAdjust="spacing"
-              >
-                {{ line }}
-              </tspan>
-            </text>
-          </g>
-        </g>
+        <CanvasShapes
+          :shapes="drawnShapes"
+          :total="allShapes.length"
+          :selected="selectedIdSet"
+          :erasing="erasedIdSet"
+          :editing-id="textEditor?.shapeId"
+          :dark="resolvedMode === 'dark'"
+          :scale="viewport.scale"
+        />
         <path
           v-if="pendingRectangle && isDiamond(pendingRectangle)"
           :d="diamondPath(pendingRectangle)"
@@ -4480,7 +4244,7 @@ onBeforeUnmount(() => {
           v-if="pendingDraw"
           :d="freeDrawPath(pendingDraw)"
           class="free-draw"
-          :style="shapeStyle(pendingDraw)"
+          :style="shapeStyle(pendingDraw, resolvedMode === 'dark')"
         />
         <rect
           v-if="pendingText"
@@ -5440,25 +5204,25 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
 }
 
-.drawn-rectangle,
-.drawn-diamond,
-.drawn-ellipse,
-.drawn-line,
-.free-draw,
-.drawn-image-border {
+:deep(.drawn-rectangle),
+:deep(.drawn-diamond),
+:deep(.drawn-ellipse),
+:deep(.drawn-line),
+:deep(.free-draw),
+:deep(.drawn-image-border) {
   fill: none;
   stroke: var(--draw-ink);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
 
-.drawn-line,
-.free-draw {
+:deep(.drawn-line),
+:deep(.free-draw) {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.will-erase {
+:deep(.will-erase) {
   opacity: 0.22;
   transition: opacity 180ms ease-out;
 }
@@ -5469,7 +5233,7 @@ onBeforeUnmount(() => {
     crosshair;
 }
 
-.drawn-image-border {
+:deep(.drawn-image-border) {
   fill: none;
 }
 
@@ -5485,15 +5249,15 @@ onBeforeUnmount(() => {
   vector-effect: non-scaling-stroke;
 }
 
-.drawn-text,
-.shape-label {
+:deep(.drawn-text),
+:deep(.shape-label) {
   fill: var(--draw-ink);
   font-family: InterVar, ui-sans-serif, system-ui, sans-serif;
   dominant-baseline: alphabetic;
   white-space: pre;
 }
 
-.shape-label {
+:deep(.shape-label) {
   text-anchor: middle;
   dominant-baseline: middle;
 }

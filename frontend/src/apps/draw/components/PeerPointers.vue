@@ -98,14 +98,14 @@ function drawnDraft(peer: PeerOnCanvas, byId: ReadonlyMap<string, Shape>): PeerD
   return draft
 }
 
+const shapesById = computed(() => new Map(props.shapes.map((shape) => [shape.id, shape])))
 const shown = computed(() => {
-  const byId = new Map(props.shapes.map((shape) => [shape.id, shape]))
   return props.peers.map((peer) => {
-    const selected = peer.selection.flatMap((id) => byId.get(id) ?? [])
+    const selected = peer.selection.flatMap((id) => shapesById.value.get(id) ?? [])
     const box = selected.length ? bounds(selected) : undefined
     return {
       peer,
-      draft: drawnDraft(peer, byId),
+      draft: drawnDraft(peer, shapesById.value),
       style: peer.colour ? colourStyle(peer.colour) : {},
       outline: box && {
         x: box.x - OUTLINE_GAP / props.scale,

@@ -281,6 +281,25 @@ function angleConstrainedEndPoint(start: Point, end: Point): Point {
   return { x: start.x + length * Math.cos(radians), y: start.y + length * Math.sin(radians) }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function definedKeys(value: Record<string, unknown>): string[] {
+  return Object.keys(value).filter((key) => value[key] !== undefined)
+}
+
+export function isSameValue(one: unknown, other: unknown): boolean {
+  if (Object.is(one, other)) return true
+  if (!isRecord(one) || !isRecord(other)) return false
+  if (Array.isArray(one) !== Array.isArray(other)) return false
+  const keys = definedKeys(one)
+  return (
+    keys.length === definedKeys(other).length &&
+    keys.every((key) => isSameValue(one[key], other[key]))
+  )
+}
+
 export function createId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return prefix + '-' + Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
