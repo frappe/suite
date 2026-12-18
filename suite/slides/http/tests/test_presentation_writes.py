@@ -23,7 +23,7 @@ from werkzeug.wrappers import Request
 
 from suite import content, drive
 from suite.composition.http import SKILLS
-from suite.content import checker, checkpoints, compaction, convert, jobs, scheduling
+from suite.content import capacity, checker, checkpoints, compaction, convert, jobs, scheduling
 from suite.slides import content as slides_content
 from suite.slides.content import agent
 from suite.slides.content.agent import SlidesRefused, WriteBusy, WriteRefused
@@ -781,7 +781,13 @@ class TestPresentationWrites(LoggedDeckCase):
         node = self.deck_with_text("First")
         upload = self.uploaded("chart.png", png())
 
-        with patch.object(agent, "push", side_effect=WriteBusy("compacting")), self.assertRaises(WriteBusy):
+        frappe.db.sql(
+            "UPDATE `__slides_content_doc` SET `state_bytes` = %s WHERE `node` = %s",
+            (capacity.STATE_MAX, node),
+        )
+        frappe.db.commit()
+
+        with self.assertRaisesRegex(WriteRefused, "doc_full"):
             slides_routes.presentation_write(node, [picture_slide(upload)], "replace")
 
         frappe.db.rollback()

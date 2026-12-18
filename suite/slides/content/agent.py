@@ -11,6 +11,7 @@ import itertools
 import json
 import re
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from html.parser import HTMLParser
 from typing import Literal, NamedTuple, cast
 
@@ -141,7 +142,8 @@ def create(parent: str, title: str, slides: object, template: str | None = None)
             EDITOR.doctype, docname_for_node(node), "theme", theme["name"], update_modified=False
         )
 
-    return node, push(node, replacing(adopted(node, deck)))
+    with ExitStack() as uploads:
+        return node, push(node, replacing(adopted(node, deck, uploads)))
 
 
 def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
@@ -150,13 +152,15 @@ def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
     theme = functools.partial(theme_of, node)
     if mode == "append":
         held = item_ids(current_doc(node))
-        return push(node, appending(adopted(node, deck_state(slides, theme, held))))
+        with ExitStack() as uploads:
+            return push(node, appending(adopted(node, deck_state(slides, theme, held), uploads)))
 
-    source, uploads = copied(node, deck_state(slides, theme))
+    source, files = copied(node, deck_state(slides, theme))
     if content.find(APP, node):
         keep_version(node)
 
-    return push(node, replacing(taken(node, source, uploads)))
+    with ExitStack() as uploads:
+        return push(node, replacing(taken(node, source, files, uploads)))
 
 
 def write_slide(node: str, slide_id: str, slide: object) -> int:
@@ -182,7 +186,8 @@ def write_slide(node: str, slide_id: str, slide: object) -> int:
 
     held = item_ids(doc) - {slide_id} - set(elements_on(doc, slide_id))
     deck = deck_state([{**slide, "id": slide_id}], functools.partial(theme_of, node), held, slide_id)
-    return push(node, rewriting(slide_id, adopted(node, deck)))
+    with ExitStack() as uploads:
+        return push(node, rewriting(slide_id, adopted(node, deck, uploads)))
 
 
 def read(node: str) -> dict:
@@ -773,10 +778,10 @@ def is_media_id(value: object) -> bool:
     return value is None or (isinstance(value, str) and MEDIA_ID.fullmatch(value) is not None)
 
 
-def adopted(node: str, deck: Deck) -> pycrdt.Doc:
+def adopted(node: str, deck: Deck, uploads: ExitStack) -> pycrdt.Doc:
     """Load `deck`, with each picture it names brought under the presentation, as a paste brings one."""
-    source, uploads = copied(node, deck)
-    return taken(node, source, uploads)
+    source, files = copied(node, deck)
+    return taken(node, source, files, uploads)
 
 
 def copied(node: str, deck: Deck) -> tuple[pycrdt.Doc, list[str]]:
@@ -790,9 +795,9 @@ def copied(node: str, deck: Deck) -> tuple[pycrdt.Doc, list[str]]:
     return source, uploads
 
 
-def taken(node: str, source: pycrdt.Doc, uploads: list[str]) -> pycrdt.Doc:
-    """Move each File in `uploads` under the presentation, after a replace's version commits, and rename it in `source`."""
-    renamed(source, {file: uploaded_id(node, file) for file in uploads})
+def taken(node: str, source: pycrdt.Doc, files: list[str], uploads: ExitStack) -> pycrdt.Doc:
+    """Store each File in `files` under the presentation and rename it in `source`; the File goes when `uploads` closes."""
+    renamed(source, {file: uploaded_id(node, file, uploads) for file in files})
     return source
 
 
@@ -856,10 +861,10 @@ def adopted_id(node: str, picture: str, place: str) -> str | None:
     )
 
 
-def uploaded_id(node: str, file: str) -> str:
-    """Move the File the writer uploaded under the presentation, with the checks and refusals of `media.add`."""
-    with drive.taken_file(file, into=node) as upload:
-        return store_media(node, upload)["file_url"]
+def uploaded_id(node: str, file: str, uploads: ExitStack) -> str:
+    """Store the File the writer uploaded under the presentation, with the checks and refusals of `media.add`."""
+    upload = uploads.enter_context(drive.taken_file(file, into=node))
+    return store_media(node, upload)["file_url"]
 
 
 def converted(rows: list[frappe._dict], labels: list[str], held: frozenset[str]) -> convert.Converted:
