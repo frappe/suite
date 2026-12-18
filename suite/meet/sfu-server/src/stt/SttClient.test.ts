@@ -604,17 +604,19 @@ describe('SttClient Realtime protocol', () => {
 		expect(client.isAvailable()).toBe(false);
 	});
 
-	it('uses /v1/models health check and ?model= query when model is configured', async () => {
+	it('uses /v1/models health check, intent=transcription, and gateway-mode session.update when model is configured', async () => {
 		let upgradeUrl: string | undefined;
 		let healthPath: string | undefined;
 		let authHeader: string | undefined;
+		let sawSessionUpdate = false;
 		let sessionModel: unknown;
+		let sessionLanguage: unknown;
 		server = createServer((req, res) => {
 			healthPath = req.url;
 			authHeader = req.headers.authorization;
 			if (req.url === '/openai/v1/models') {
 				res.writeHead(200, { 'Content-Type': 'application/json' });
-				res.end(JSON.stringify({ data: [{ id: 'qwen3-asr-1.7b' }] }));
+				res.end(JSON.stringify({ data: [{ id: 'morph/transcribe-live' }] }));
 				return;
 			}
 			res.writeHead(404);
@@ -650,12 +652,19 @@ describe('SttClient Realtime protocol', () => {
 							audio.input !== null &&
 							'transcription' in audio.input &&
 							typeof audio.input.transcription === 'object' &&
-							audio.input.transcription !== null &&
-							'model' in audio.input.transcription
+							audio.input.transcription !== null
 						) {
-							sessionModel = audio.input.transcription.model;
+							sessionModel =
+								'model' in audio.input.transcription
+									? audio.input.transcription.model
+									: undefined;
+							sessionLanguage =
+								'language' in audio.input.transcription
+									? audio.input.transcription.language
+									: undefined;
 						}
 					}
+					sawSessionUpdate = true;
 					socket.send(JSON.stringify({ type: 'session.updated' }));
 				}
 			});
@@ -669,18 +678,22 @@ describe('SttClient Realtime protocol', () => {
 		client = new SttClient(
 			`http://127.0.0.1:${address.port}/openai/v1`,
 			'gw-key',
-			'qwen3-asr-1.7b',
+			'morph/transcribe-live',
 		);
 		await vi.waitFor(() => expect(client?.isAvailable()).toBe(true));
 		expect(healthPath).toBe('/openai/v1/models');
 		expect(authHeader).toBe('Bearer gw-key');
 
 		const stream = await client.createStream(
-			{ sessionId: 'session-1', sampleRate: 24000 },
+			{ sessionId: 'session-1', sampleRate: 16000 },
 			() => {},
 		);
-		expect(upgradeUrl).toBe('/openai/v1/realtime?model=qwen3-asr-1.7b');
-		expect(sessionModel).toBe('qwen3-asr-1.7b');
+		expect(upgradeUrl).toBe(
+			'/openai/v1/realtime?intent=transcription&model=morph%2Ftranscribe-live',
+		);
+		expect(sawSessionUpdate).toBe(true);
+		expect(sessionModel).toBeUndefined();
+		expect(sessionLanguage).toBeUndefined();
 		await stream.close();
 	});
 
